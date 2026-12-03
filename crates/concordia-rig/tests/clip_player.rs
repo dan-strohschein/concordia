@@ -145,6 +145,7 @@ fn walk() -> ClipData {
 fn anim() -> AnimLibrary {
     let skeleton = arm::skeleton();
     let graph = AnimGraph {
+        version: concordia_assets::ANIMGRAPH_VERSION,
         parameters: BTreeMap::new(),
         nodes: BTreeMap::from([(
             "walk".to_owned(),

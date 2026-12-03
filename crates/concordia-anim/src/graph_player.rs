@@ -75,6 +75,8 @@ pub struct NodeState {
     pub path: Vec<u32>,
     /// State machine: the current state's playback ended last tick.
     pub ended: bool,
+    /// State machine: the current state's playback loops (so `ended` was a wrap).
+    pub looping: bool,
     /// State machine: the current state's playback position last tick.
     pub position: f32,
 }

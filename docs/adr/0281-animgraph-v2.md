@@ -1,20 +1,37 @@
 # ADR-0281: `.animgraph.ron` version 2
-- Status: Proposed (stub from M13's refinement, approved by the author 2026-12-03; written in full by step 13.1)
+- Status: Accepted (M13 step 13.1, 2026-12-03)
 - Date: 2026-12-03
 - Builds on: ADR-0017 (M13), ADR-0074 (the `.animgraph.ron` contract), ADR-0264 (the one curve module, R16)
 
 ## Context
-`.animgraph.ron` has no version field (`AnimGraph { parameters, nodes, root }`); only the importer's `version()` returns 1. M13 adds Godot fields whose defaults differ from 2.4.3's behavior: 2.4.3 ends a looping state, one-shot or transition input at every wrap, which is Godot's `break_loop_at_end = true`, while Godot's default is `false`.
+`.animgraph.ron` had no version field (`AnimGraph { parameters, nodes, root }`); only the importer's `version()` returned 1. M13 adds Godot fields whose defaults differ from 2.4.3's behavior: 2.4.3 ends a looping state, one-shot or transition input at every wrap, which is Godot's `break_loop_at_end = true`, while Godot's default is `false`. Unreal has no such flag: its automatic transition rule measures the time left in the current cycle, so a looping state ends at every wrap.
 
-## Decision (from the refinement; 13.1 fills in the details)
-1. A top-level `version: u32`. A file without it is version 1. `deny_unknown_fields` stays. `AnimGraphImporter::version()` becomes 2.
-2. **Version 1 files migrate on read.** One-shots, transition inputs and `AtEnd` state transitions get `break_loop_at_end: true`, and a one-shot's `curve` becomes both `fade_in_curve` and `fade_out_curve`. The writer always writes version 2, so there is one evaluator path and version 1 behavior is kept by data.
-3. **Fade curves:** `FadeCurve::Curve(Vec<CurvePoint { x, y, left, right }>)` holds plain data in `concordia-assets`. Binding builds a `concordia_anim::curve::Curve` (cubic, `Tangent::User(left, right)`), so no second Hermite exists. Points must be in 0..=1, strictly increasing and finite. Tangents are slopes, as Godot stores them; 13.0's oracle confirms this.
-4. `Playback` gains `looping`, so a loop's wrap and a clip's end can be told apart.
+## Decision (as built in 13.1)
+1. **A top-level `version: u32`** (`ANIMGRAPH_VERSION = 2`, as `CLIP_VERSION` does for `.clip.ron`). Text without it is version 1; any other version is a parse error naming it. `deny_unknown_fields` stays, and `AnimNode` gains it too, so a version 2 one-shot with v1's `curve` is an error. `AnimGraphImporter::version()` is 2, so cached v1 imports re-import. In memory a graph is always version 2: `validate` rejects any other value, and `AnimGraph::default()` is version 2.
+2. **Version 1 text migrates on read** (`anim_graph_migrate.rs`). The RON is converted to JSON (`document_json`), rewritten, then checked against the reflected schema and deserialized:
+   - every `OneShot` gets `break_loop_at_end: true`, and its `curve` (default `Linear`) becomes both `fade_in_curve` and `fade_out_curve`;
+   - every `Transition` input gets `break_loop_at_end: true`;
+   - every state transition gets `break_loop_at_end: true` (it matters only for `AtEnd`);
+   - a v1 file that uses a version 2 field (`fade_in_curve`, `fade_out_curve`, `break_loop_at_end`) is an error asking for `version: 2`.
+   `write_animgraph` always writes version 2. There is one evaluator path, and version 1 behavior is kept by data: `v1_graphs_keep_their_sampled_poses` replays the fixture character's graph, both Lamplight graphs and a loop fixture against bone poses recorded from the v1 evaluator before any change (`tests/fixtures/anim/v1-baseline/`, within 1e-6).
+3. **Fade curves:** `FadeCurve::Curve(Vec<CurvePoint { x, y, left, right }>)` is plain data in `concordia-assets` (`left`/`right` default to 0, Godot's default). `FadeCurve` is `Clone + PartialEq` (no longer `Copy + Eq`). Validation: at least one point, all values finite, x in 0..=1 and strictly increasing. Errors name the node and the field (`fade_in_curve`, `fade_out_curve`, `curve`), plus the point index. `BoundGraph::bind` turns the points into a `concordia_anim::curve::Curve` (`Interp::Cubic`, `Tangent::User(left, right)`), and `shape()` samples it. No second Hermite exists. Godot's `Curve` samples a Bézier with control values `y₀ + h·m₀/3` and `y₁ − h·m₁/3`, which is the same cubic as M12's Hermite with slopes scaled by the span `h`. Tangents are slopes (dy/dx), as Godot stores them in `.tres` (Q12; 13.0's oracle confirms this).
+4. **`break_loop_at_end` defaults to `true`** on `OneShot`, `TransitionInput` and `StateTransition` (author 2026-12-03: match Unreal; Unreal's automatic rule ends a looping state at each cycle). This is also v1's behavior, so migration and the default agree. `false` is Godot's default, kept as an option that M5's AnimationTree importer writes explicitly.
+5. **Split one-shot curves:** a one-shot's weight is `fade_in_curve(w_in)` when `w_in ≤ w_out`, else `fade_out_curve(w_out)`. Here `w_in = elapsed / fade_in` and `w_out = remaining / fade_out`, each clamped to 0..=1. With equal curves this is exactly v1's `curve(min(w_in, w_out))`.
+6. **Loop ends:** `Playback` gains `looping`. A playback's end *counts* (`Playback::ends`) when it reached the end of a clip that doesn't loop, or when it wrapped and the consumer's `break_loop_at_end` is true.
+   - A one-shot's shot ends, and its fade-out counts down, only at an end that counts. A looping shot without the flag has infinite remaining time, so it never fades out or ends on its own.
+   - A state machine `AtEnd` transition fires on an end that counts, using that transition's flag. `NodeState` gains `looping` to carry it to the next tick.
+   - A transition input's flag is bound (`Input::break_loop_at_end`) for 13.4's auto-advance. A transition node passes its input's looping playback up unchanged, as Godot does.
+7. **`AnimGraphError::Transition { node, index, reason }`** (G10) covers every state transition error: unknown state, a transition to itself, condition type, xfade and curve. `node()` returns the machine.
 
 ## Consequences
-To be written by 13.1. Later steps add their fields to version 2 (13.2 one-shot requests and autorestart, 13.3b `mix`, 13.4 transition extras, 13.5b `expression`, 13.7 `TimeSeek`).
+- Every `.animgraph.ron` keeps working without edits: v1 files read as before and play the same poses. Writing one through the engine (any `write_animgraph`) upgrades it to version 2 text, with the migrated fields explicit.
+- Canonical text gains `version: 2` and the new defaulted fields (`break_loop_at_end`, the two fade curves). The `character_canonical` snapshot was re-accepted after review. The editor's generated `AnimGraph`/`AnimNode`/`FadeCurve`/`NodeState` types drift until `just editor-schemas` runs.
+- Text that omits `break_loop_at_end` behaves as v1 and Unreal do: a loop ends at each wrap. Godot graphs need `break_loop_at_end: false` written, which M5's importer does. Rust code that builds a `StateTransition`, `TransitionInput` or `OneShot` literal sets the field explicitly.
+- `NodeState` (hashed simulation state) gains `looping`, so graph state hashes differ from before 13.1. Replays recorded before 13.1 that hash graph states won't match.
+- Later steps add their fields to version 2 (13.2 one-shot requests and autorestart, 13.3b `mix`, 13.4 transition extras, 13.5b `expression`, 13.7 `TimeSeek`). Each is a new field with a Godot default that v1 migration doesn't need to touch, unless its v1 behavior differs from that default.
 
 ## Alternatives considered
 - **Version branches in the evaluator:** two behaviors to keep forever.
 - **Inferring the version from fields present:** fragile, and a version 2 file that uses only defaults would read as version 1.
+- **Separate v1 serde types:** a full copy of the schema to keep in step. The JSON rewrite touches only the three fields that changed.
+- **Keeping v1's single one-shot `curve` beside the split ones:** two ways to say one thing. Godot has only the split curves.

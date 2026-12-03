@@ -56,15 +56,21 @@ export type AnimNode =
          * The underlying input.
          */
         base: string;
-        curve?: FadeCurve;
+        /**
+         * A looping shot ends (fading out) at its loop's end (default, Unreal's); false plays it
+         * until stopped (Godot's default).
+         */
+        break_loop_at_end?: boolean;
         /**
          * Fade-in seconds.
          */
         fade_in?: number;
+        fade_in_curve?: FadeCurve;
         /**
          * Fade-out seconds, ending at the shot's end.
          */
         fade_out?: number;
+        fade_out_curve?: FadeCurve1;
         /**
          * Bones the shot drives (empty: all); the others keep `base`.
          */
@@ -93,7 +99,7 @@ export type AnimNode =
     }
   | {
       Transition: {
-        curve?: FadeCurve1;
+        curve?: FadeCurve2;
         /**
          * The inputs.
          */
@@ -127,13 +133,32 @@ export type AnimNode =
       };
     };
 /**
- * Fade curve.
+ * Fade-in curve (Godot's `fadein_curve`).
  */
-export type FadeCurve = "Linear" | "Smooth";
+export type FadeCurve =
+  | "Linear"
+  | "Smooth"
+  | {
+      Curve: CurvePoint[];
+    };
+/**
+ * Fade-out curve (Godot's `fadeout_curve`).
+ */
+export type FadeCurve1 =
+  | "Linear"
+  | "Smooth"
+  | {
+      Curve: CurvePoint[];
+    };
 /**
  * Cross-fade curve.
  */
-export type FadeCurve1 = "Linear" | "Smooth";
+export type FadeCurve2 =
+  | "Linear"
+  | "Smooth"
+  | {
+      Curve: CurvePoint[];
+    };
 /**
  * Whether it is used.
  */
@@ -141,7 +166,12 @@ export type AdvanceMode = "Disabled" | "Enabled" | "Auto";
 /**
  * Cross-fade curve.
  */
-export type FadeCurve2 = "Linear" | "Smooth";
+export type FadeCurve3 =
+  | "Linear"
+  | "Smooth"
+  | {
+      Curve: CurvePoint[];
+    };
 /**
  * When it may switch.
  */
@@ -181,11 +211,41 @@ export interface AnimGraph {
    * The node whose output is the pose.
    */
   root?: string;
+  /**
+   * The format version ([`ANIMGRAPH_VERSION`]; text without it is version 1).
+   */
+  version?: number;
+}
+/**
+ * One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).
+ */
+export interface CurvePoint {
+  /**
+   * The slope into the point.
+   */
+  left?: number;
+  /**
+   * The slope out of the point.
+   */
+  right?: number;
+  /**
+   * The fade's progress, in 0..=1.
+   */
+  x: number;
+  /**
+   * The weight there.
+   */
+  y: number;
 }
 /**
  * One input of a transition node.
  */
 export interface TransitionInput {
+  /**
+   * A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);
+   * false is Godot's default.
+   */
+  break_loop_at_end?: boolean;
   /**
    * The input node.
    */
@@ -201,10 +261,15 @@ export interface TransitionInput {
 export interface StateTransition {
   advance?: AdvanceMode;
   /**
+   * `AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is
+   * Godot's default, where a loop never ends.
+   */
+  break_loop_at_end?: boolean;
+  /**
    * A bool or trigger parameter that must hold for `Auto` (none: always).
    */
   condition?: null | string;
-  curve?: FadeCurve2;
+  curve?: FadeCurve3;
   /**
    * The state it leaves.
    */

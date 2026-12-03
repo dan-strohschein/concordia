@@ -14,8 +14,9 @@ impl Importer for AnimGraphImporter {
         "animgraph"
     }
 
+    /// 2: `.animgraph.ron` version 2 (ADR-0281); cached v1 imports re-import.
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn extensions(&self) -> &'static [&'static str] {

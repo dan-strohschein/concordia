@@ -1,4 +1,35 @@
 {
+  "$defs": {
+    "CurvePoint": {
+      "additionalProperties": false,
+      "description": "One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).",
+      "properties": {
+        "left": {
+          "description": "The slope into the point.",
+          "type": "number"
+        },
+        "right": {
+          "description": "The slope out of the point.",
+          "type": "number"
+        },
+        "x": {
+          "description": "The fade's progress, in 0..=1.",
+          "type": "number"
+        },
+        "y": {
+          "description": "The weight there.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "CurvePoint",
+      "type": "object",
+      "x-concordia-type": "CurvePoint"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "How a fade's progress (0..1) becomes a blend weight.",
   "oneOf": [
@@ -9,6 +40,22 @@
     {
       "const": "Smooth",
       "description": "Smoothstep: 3x² − 2x³."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside.",
+      "properties": {
+        "Curve": {
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "Curve"
+      ],
+      "type": "object"
     }
   ],
   "title": "FadeCurve",

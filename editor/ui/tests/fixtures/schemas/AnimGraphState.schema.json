@@ -7,6 +7,7 @@
         "current": 0,
         "ended": false,
         "fade": 0.0,
+        "looping": false,
         "path": [],
         "position": 0.0,
         "previous": null,
@@ -32,6 +33,10 @@
         "fade": {
           "description": "Seconds into the fade.",
           "type": "number"
+        },
+        "looping": {
+          "description": "State machine: the current state's playback loops (so `ended` was a wrap).",
+          "type": "boolean"
         },
         "path": {
           "description": "State machine: travel steps left (transition indices).",

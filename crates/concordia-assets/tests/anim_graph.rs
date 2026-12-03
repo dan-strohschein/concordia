@@ -7,8 +7,9 @@ use std::path::Path;
 
 use common::Project;
 use concordia_assets::{
-    AdvanceMode, AnimGraph, AnimGraphError, AnimNode, AssetKind, AssetRef, FadeCurve, Parameter,
-    StateTransition, SwitchMode, TransitionInput, read_animgraph, write_animgraph,
+    ANIMGRAPH_VERSION, AdvanceMode, AnimGraph, AnimGraphError, AnimGraphImporter, AnimNode,
+    AssetKind, AssetRef, CurvePoint, FadeCurve, Importer, Parameter, StateTransition, SwitchMode,
+    TransitionInput, read_animgraph, write_animgraph,
 };
 
 const FILE: &str = "018bcfe5-6800-7000-a424-6c55076b137f";
@@ -74,14 +75,17 @@ fn character() -> AnimGraph {
                     TransitionInput {
                         node: "gait".into(),
                         reset: false,
+                        break_loop_at_end: false,
                     },
                     TransitionInput {
                         node: "strafe".into(),
                         reset: true,
+                        break_loop_at_end: false,
                     },
                     TransitionInput {
                         node: "crouch".into(),
                         reset: true,
+                        break_loop_at_end: false,
                     },
                 ],
                 select: "stance".into(),
@@ -104,7 +108,9 @@ fn character() -> AnimGraph {
                 request: "attack".into(),
                 fade_in: 0.1,
                 fade_out: 0.25,
-                curve: FadeCurve::Linear,
+                fade_in_curve: FadeCurve::Linear,
+                fade_out_curve: FadeCurve::Linear,
+                break_loop_at_end: false,
                 filter: vec!["Spine".into(), "Arm.R".into()],
             },
         ),
@@ -127,6 +133,7 @@ fn character() -> AnimGraph {
                         curve: FadeCurve::Linear,
                         reset: true,
                         priority: 1,
+                        break_loop_at_end: false,
                     },
                     StateTransition {
                         from: "air".into(),
@@ -138,6 +145,7 @@ fn character() -> AnimGraph {
                         curve: FadeCurve::Smooth,
                         reset: false,
                         priority: 2,
+                        break_loop_at_end: false,
                     },
                 ],
             },
@@ -202,8 +210,9 @@ fn omitted_fields_take_their_defaults() {
             curve: FadeCurve::Linear,
             reset: true,
             priority: 1,
+            break_loop_at_end: true,
         },
-        "Godot's transition defaults"
+        "the transition defaults (a migrated v1 transition breaks loops at their end)"
     );
     let clips: Vec<String> = graph.clips().iter().map(|r| r.to_string()).collect();
     assert_eq!(
@@ -425,4 +434,316 @@ fn animgraph_is_registered_for_schema_get() {
     concordia_scene::builtin::register(&mut registry).unwrap();
     concordia_assets::register_types(&mut registry).unwrap();
     assert!(registry.get_by_name("AnimGraph").is_some());
+}
+
+/// A version 1 file (no `version`): two one-shots (one with a curve), a transition node and a
+/// machine with an `AtEnd` and an `Immediate` transition.
+fn v1_text() -> String {
+    format!(
+        r#"(
+            parameters: {{"go": Bool(false), "pick": Int(0), "fire": Trigger}},
+            nodes: {{
+                "a": Clip(clip: "asset:{FILE}#clip/A"),
+                "b": Clip(clip: "asset:{FILE}#clip/B"),
+                "c": Clip(clip: "asset:{FILE}#clip/C"),
+                "d": Clip(clip: "asset:{FILE}#clip/D", looping: false),
+                "e": Clip(clip: "asset:{FILE}#clip/E"),
+                "pick": Transition(
+                    inputs: [(node: "b"), (node: "c", reset: false)],
+                    select: "pick",
+                    xfade: 0.2,
+                    curve: Smooth,
+                ),
+                "m": StateMachine(
+                    states: {{"one": "a", "two": "pick"}},
+                    start: "one",
+                    transitions: [
+                        (from: "one", to: "two", switch: AtEnd, advance: Auto),
+                        (from: "two", to: "one", condition: Some("go")),
+                    ],
+                ),
+                "shot": OneShot(base: "m", shot: "d", request: "fire", fade_in: 0.1, curve: Smooth),
+                "shot2": OneShot(base: "shot", shot: "e", request: "fire"),
+            }},
+            root: "shot2",
+        )"#
+    )
+}
+
+fn one_shot(g: &AnimGraph, name: &str) -> (FadeCurve, FadeCurve, bool) {
+    match g.node(name) {
+        Some(AnimNode::OneShot {
+            fade_in_curve,
+            fade_out_curve,
+            break_loop_at_end,
+            ..
+        }) => (
+            fade_in_curve.clone(),
+            fade_out_curve.clone(),
+            *break_loop_at_end,
+        ),
+        other => panic!("{name} is a one-shot: {other:?}"),
+    }
+}
+
+fn breaks(g: &AnimGraph) -> (Vec<bool>, Vec<bool>) {
+    let Some(AnimNode::Transition { inputs, .. }) = g.node("pick") else {
+        panic!("a transition node");
+    };
+    let Some(AnimNode::StateMachine { transitions, .. }) = g.node("m") else {
+        panic!("a state machine");
+    };
+    (
+        inputs.iter().map(|i| i.break_loop_at_end).collect(),
+        transitions.iter().map(|t| t.break_loop_at_end).collect(),
+    )
+}
+
+#[test]
+fn v1_files_migrate_with_break_loop_at_end_true() {
+    assert_eq!(ANIMGRAPH_VERSION, 2);
+    assert_eq!(
+        AnimGraphImporter.version(),
+        2,
+        "v2 re-imports cached graphs"
+    );
+
+    let graph = read_animgraph(&v1_text()).unwrap();
+    assert_eq!(graph.version, 2, "migrated in memory");
+    assert_eq!(
+        one_shot(&graph, "shot"),
+        (FadeCurve::Smooth, FadeCurve::Smooth, true),
+        "v1's curve becomes both fade curves; a v1 shot ends at its loop's end"
+    );
+    assert_eq!(
+        one_shot(&graph, "shot2"),
+        (FadeCurve::Linear, FadeCurve::Linear, true)
+    );
+    assert_eq!(
+        breaks(&graph),
+        (vec![true, true], vec![true, true]),
+        "every transition input and state transition"
+    );
+
+    let text = write_animgraph(&graph).unwrap();
+    assert!(text.contains("version: 2,"), "{text}");
+    assert_eq!(read_animgraph(&text).unwrap(), graph, "v2 text reads back");
+
+    // The same graph as version 2 text takes the defaults, Unreal's (author 2026-12-03): a loop
+    // ends at each wrap. `false` (Godot's default) must be written.
+    let v2 = v1_text()
+        .replacen("(\n", "(\n            version: 2,\n", 1)
+        .replace("fade_in: 0.1, curve: Smooth", "fade_in: 0.1");
+    let graph = read_animgraph(&v2).unwrap();
+    assert_eq!(
+        one_shot(&graph, "shot"),
+        (FadeCurve::Linear, FadeCurve::Linear, true)
+    );
+    assert_eq!(breaks(&graph), (vec![true, true], vec![true, true]));
+    let godot = read_animgraph(&v2.replace(
+        r#"(node: "c", reset: false)"#,
+        r#"(node: "c", reset: false, break_loop_at_end: false)"#,
+    ))
+    .unwrap();
+    assert_eq!(
+        breaks(&godot).0,
+        vec![true, false],
+        "false is kept when written"
+    );
+
+    let e = read_animgraph(&v1_text().replace("curve: Smooth),", "fade_in_curve: Smooth),"))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("fade_in_curve") && e.contains("version: 2"),
+        "{e}"
+    );
+    // Version 2 fields on transition inputs and state transitions are refused too, naming the node.
+    for (from, to, node) in [
+        (
+            r#"(node: "c", reset: false)"#,
+            r#"(node: "c", reset: false, break_loop_at_end: true)"#,
+            "pick",
+        ),
+        (
+            "switch: AtEnd, advance: Auto)",
+            "switch: AtEnd, advance: Auto, break_loop_at_end: false)",
+            "m",
+        ),
+    ] {
+        let text = v1_text().replace(from, to);
+        assert_ne!(text, v1_text(), "the edit applies");
+        let e = read_animgraph(&text).unwrap_err();
+        assert_eq!(e.node(), Some(node), "{e}");
+        assert!(
+            e.to_string().contains("break_loop_at_end") && e.to_string().contains("version: 2"),
+            "{e}"
+        );
+    }
+    let e = read_animgraph(&v2.replace("fade_in: 0.1", "fade_in: 0.1, curve: Smooth"))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("curve"), "a v2 one-shot has no `curve`: {e}");
+    for version in [0, 3] {
+        let e = read_animgraph(&v2.replace("version: 2", &format!("version: {version}")))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(&format!("version {version}")), "{e}");
+    }
+}
+
+/// Three points, the middle one with unequal tangents.
+fn points() -> Vec<CurvePoint> {
+    vec![
+        CurvePoint {
+            x: 0.0,
+            y: 0.0,
+            left: 0.0,
+            right: 0.5,
+        },
+        CurvePoint {
+            x: 0.3,
+            y: 0.6,
+            left: 2.0,
+            right: 1.0,
+        },
+        CurvePoint {
+            x: 1.0,
+            y: 1.0,
+            left: 0.0,
+            right: 0.0,
+        },
+    ]
+}
+
+fn one_shot_mut(g: &mut AnimGraph) -> (&mut FadeCurve, &mut FadeCurve) {
+    match node_mut(g, "ground") {
+        AnimNode::OneShot {
+            fade_in_curve,
+            fade_out_curve,
+            ..
+        } => (fade_in_curve, fade_out_curve),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn bad_curves_are_errors_naming_the_node() {
+    let e = invalid(|g| *one_shot_mut(g).0 = FadeCurve::Curve(vec![]));
+    names(&e, "ground", &["fade_in_curve", "at least one point"]);
+
+    let e = invalid(|g| {
+        let mut p = points();
+        p[2].x = 1.5;
+        *one_shot_mut(g).1 = FadeCurve::Curve(p);
+    });
+    names(&e, "ground", &["fade_out_curve", "point 2", "0..=1"]);
+
+    let e = invalid(|g| {
+        let mut p = points();
+        p[0].x = -0.1;
+        *one_shot_mut(g).1 = FadeCurve::Curve(p);
+    });
+    names(&e, "ground", &["fade_out_curve", "point 0", "0..=1"]);
+
+    let e = invalid(|g| {
+        if let AnimNode::Transition { curve, .. } = node_mut(g, "stances") {
+            let mut p = points();
+            p[1].x = 0.0;
+            *curve = FadeCurve::Curve(p);
+        }
+    });
+    names(&e, "stances", &["curve", "point 1", "increasing"]);
+
+    let e = invalid(|g| {
+        let mut p = points();
+        p[1].left = f32::NAN;
+        transitions(g)[1].curve = FadeCurve::Curve(p);
+    });
+    names(&e, "moves", &["transition 1", "curve", "point 1", "finite"]);
+    assert!(
+        matches!(&e, AnimGraphError::Transition { node, index: 1, .. } if node == "moves"),
+        "state transition errors carry their index (G10): {e:?}"
+    );
+
+    let e = invalid(|g| transitions(g)[0].xfade = -1.0);
+    assert!(
+        matches!(&e, AnimGraphError::Transition { index: 0, .. }),
+        "{e:?}"
+    );
+    let e = invalid(|g| transitions(g)[1].from = "nowhere".into());
+    assert!(
+        matches!(&e, AnimGraphError::Transition { index: 1, .. }),
+        "{e:?}"
+    );
+
+    // A good curve, as text: the tangents default to flat.
+    let text = write_animgraph(&character()).unwrap().replace(
+        "fade_in_curve: Linear",
+        "fade_in_curve: Curve([(x: 0.0, y: 0.0, right: 0.5), (x: 1.0, y: 1.0)])",
+    );
+    let mut graph = read_animgraph(&text).unwrap();
+    assert_eq!(
+        one_shot_mut(&mut graph).0,
+        &FadeCurve::Curve(vec![
+            CurvePoint {
+                x: 0.0,
+                y: 0.0,
+                left: 0.0,
+                right: 0.5
+            },
+            CurvePoint {
+                x: 1.0,
+                y: 1.0,
+                left: 0.0,
+                right: 0.0
+            },
+        ])
+    );
+}
+
+#[test]
+fn animgraph_v2_roundtrips_canonical() {
+    let mut graph = character();
+    let (fade_in, fade_out) = one_shot_mut(&mut graph);
+    *fade_in = FadeCurve::Curve(points());
+    *fade_out = FadeCurve::Smooth;
+    if let AnimNode::OneShot {
+        break_loop_at_end, ..
+    } = node_mut(&mut graph, "ground")
+    {
+        *break_loop_at_end = true;
+    }
+    if let AnimNode::Transition { inputs, curve, .. } = node_mut(&mut graph, "stances") {
+        inputs[0].break_loop_at_end = true;
+        *curve = FadeCurve::Curve(points()[1..].to_vec());
+    }
+    transitions(&mut graph)[1].break_loop_at_end = true;
+    transitions(&mut graph)[1].curve = FadeCurve::Curve(points());
+    graph.validate().unwrap();
+    let text = write_animgraph(&graph).unwrap();
+    insta::assert_snapshot!("character_v2_canonical", text);
+    assert_eq!(read_animgraph(&text).unwrap(), graph, "text → graph → text");
+    assert_eq!(
+        write_animgraph(&read_animgraph(&text).unwrap()).unwrap(),
+        text,
+        "canonical text is a fixed point"
+    );
+}
+
+#[test]
+fn graphs_in_memory_must_be_version_2() {
+    for version in [0, 1, 3] {
+        let mut graph = character();
+        graph.version = version;
+        let e = graph.validate().unwrap_err();
+        assert!(
+            matches!(&e, AnimGraphError::Parse(m) if m.contains(&format!("not {version}"))),
+            "{e}"
+        );
+        assert!(
+            write_animgraph(&graph).is_err(),
+            "version {version} is never written"
+        );
+    }
 }

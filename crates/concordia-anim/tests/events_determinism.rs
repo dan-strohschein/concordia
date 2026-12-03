@@ -63,6 +63,7 @@ fn library() -> AnimLibrary {
     let skeleton = skeleton();
     let clip = bound("swing", &skeleton);
     let graph = AnimGraph {
+        version: concordia_assets::ANIMGRAPH_VERSION,
         parameters: [("amount".to_owned(), Parameter::Float(0.4))]
             .into_iter()
             .collect(),

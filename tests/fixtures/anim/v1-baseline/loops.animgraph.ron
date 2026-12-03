@@ -1,0 +1,98 @@
+AnimGraph(
+    nodes: {
+        "attack": Clip(
+            clip: "asset:01a20103-5d67-756e-88d8-b68de978aece#clip/Character|Attack",
+            looping: false,
+        ),
+        "idle": Clip(
+            clip: "asset:01a20103-5d67-756e-88d8-b68de978aece#clip/Character|Idle",
+            looping: true,
+        ),
+        "idle_b": Clip(
+            clip: "asset:01a20103-5d67-756e-88d8-b68de978aece#clip/Character|Idle",
+            looping: true,
+        ),
+        "machine": StateMachine(
+            start: "idle",
+            states: {
+                "idle": "idle",
+                "pick": "pick",
+                "walk": "walk",
+            },
+            transitions: [
+                (
+                    advance: Auto,
+                    condition: Some("go"),
+                    curve: Linear,
+                    from: "idle",
+                    priority: 1,
+                    reset: true,
+                    switch: AtEnd,
+                    to: "walk",
+                    xfade: 0.1,
+                ),
+                (
+                    advance: Auto,
+                    condition: Some("go"),
+                    curve: Smooth,
+                    from: "walk",
+                    priority: 1,
+                    reset: true,
+                    switch: AtEnd,
+                    to: "pick",
+                    xfade: 0.2,
+                ),
+                (
+                    advance: Auto,
+                    condition: Some("back"),
+                    curve: Linear,
+                    from: "pick",
+                    priority: 1,
+                    reset: true,
+                    switch: AtEnd,
+                    to: "idle",
+                    xfade: 0.1,
+                ),
+            ],
+        ),
+        "pick": Transition(
+            curve: Smooth,
+            inputs: [
+                (
+                    node: "idle_b",
+                    reset: true,
+                ),
+                (
+                    node: "attack",
+                    reset: true,
+                ),
+            ],
+            select: "which",
+            xfade: 0.2,
+        ),
+        "wave": OneShot(
+            base: "machine",
+            curve: Smooth,
+            fade_in: 0.1,
+            fade_out: 0.1,
+            filter: [],
+            request: "wave_now",
+            shot: "wave_clip",
+        ),
+        "wave_clip": Clip(
+            clip: "asset:01a20103-5d67-756e-88d8-b68de978aece#clip/Character|Walk",
+            looping: true,
+        ),
+        "walk": Clip(
+            clip: "asset:01a20103-5d67-756e-88d8-b68de978aece#clip/Character|Walk",
+            looping: true,
+        ),
+    },
+    parameters: {
+        "back": Bool(false),
+        "go": Bool(false),
+        "wave_now": Trigger,
+        "which": Int(0),
+    },
+    root: "wave",
+)

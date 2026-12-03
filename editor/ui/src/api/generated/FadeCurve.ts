@@ -3,4 +3,31 @@
 /**
  * How a fade's progress (0..1) becomes a blend weight.
  */
-export type FadeCurve = "Linear" | "Smooth";
+export type FadeCurve =
+  | "Linear"
+  | "Smooth"
+  | {
+      Curve: CurvePoint[];
+    };
+
+/**
+ * One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).
+ */
+export interface CurvePoint {
+  /**
+   * The slope into the point.
+   */
+  left?: number;
+  /**
+   * The slope out of the point.
+   */
+  right?: number;
+  /**
+   * The fade's progress, in 0..=1.
+   */
+  x: number;
+  /**
+   * The weight there.
+   */
+  y: number;
+}

@@ -5,11 +5,11 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-use concordia_assets::{AdvanceMode, FadeCurve, Parameter, SwitchMode};
+use concordia_assets::{AdvanceMode, Parameter, SwitchMode};
 use concordia_core::math::{Quat, Vec3};
 
 use crate::events::{AnimEvent, crossed_events};
-use crate::graph::{BoundGraph, Edge, Machine, Node};
+use crate::graph::{BoundGraph, Edge, Fade, Machine, Node};
 use crate::graph_player::{AnimGraphPlayer, NodeState};
 use crate::player::advance;
 use crate::pose::Pose;
@@ -24,6 +24,25 @@ pub(crate) struct Playback {
     pub(crate) remaining: f32,
     /// The clip reached its end (or wrapped) this tick.
     pub(crate) ended: bool,
+    /// The clip loops, so `ended` is a wrap; it counts as an end only with `break_loop_at_end`.
+    pub(crate) looping: bool,
+}
+
+impl Playback {
+    /// Whether this tick's end counts: always for a clip that doesn't loop, for a wrap only when
+    /// `break_loop_at_end` (Godot).
+    pub(crate) fn ends(&self, break_loop_at_end: bool) -> bool {
+        self.ended && (!self.looping || break_loop_at_end)
+    }
+
+    /// Seconds left before an end that counts (infinite for a loop that never ends).
+    pub(crate) fn remaining_until_end(&self, break_loop_at_end: bool) -> f32 {
+        if self.looping && !break_loop_at_end {
+            f32::INFINITY
+        } else {
+            self.remaining
+        }
+    }
 }
 
 /// One clip event crossed this evaluation, before shares are known.
@@ -158,6 +177,7 @@ impl<'a> Eval<'a> {
                     position: s.time,
                     remaining: duration - s.time,
                     ended,
+                    looping: *looping,
                 }
             }
             Node::Blend2 { a, b, amount, mask } => {
@@ -221,7 +241,9 @@ impl<'a> Eval<'a> {
             request,
             fade_in,
             fade_out,
-            curve,
+            fade_in_curve,
+            fade_out_curve,
+            break_loop_at_end,
             mask,
         } = &self.graph.nodes[n]
         else {
@@ -242,15 +264,23 @@ impl<'a> Eval<'a> {
         let shot_events = self.mark();
         let shot_playback = self.node(*shot, dt, state, &mut overlay);
         let w_in = ramp(state[n].time, *fade_in);
-        let w_out = ramp(shot_playback.remaining, *fade_out);
-        let w = shape(*curve, w_in.min(w_out));
+        let w_out = ramp(
+            shot_playback.remaining_until_end(*break_loop_at_end),
+            *fade_out,
+        );
+        // The lower ramp wins, shaped by its own curve (v1's one curve: shape(min)).
+        let w = if w_in <= w_out {
+            shape(fade_in_curve, w_in)
+        } else {
+            shape(fade_out_curve, w_out)
+        };
         // Shares are the node's blend this tick (also on the tick the shot ends).
         self.scale(
             base_events..shot_events,
             if mask.is_some() { 1.0 } else { 1.0 - w },
         );
         self.scale(shot_events..self.mark(), w);
-        if shot_playback.ended {
+        if shot_playback.ends(*break_loop_at_end) {
             state[n].active = false;
             return playback;
         }
@@ -277,18 +307,18 @@ impl<'a> Eval<'a> {
             s.previous = (*xfade > 0.0).then_some(s.current);
             s.fade = 0.0;
             s.current = to;
-            let (node, reset) = inputs[to as usize];
-            if reset {
-                self.reset(node, state);
+            let input = inputs[to as usize];
+            if input.reset {
+                self.reset(input.node, state);
             }
         }
-        let current = inputs[state[n].current as usize].0;
+        let current = inputs[state[n].current as usize].node;
         let destination = self.mark();
         let playback = self.node(current, dt, state, out);
         if let Some(previous) = state[n].previous {
-            let previous = inputs[previous as usize].0;
+            let previous = inputs[previous as usize].node;
             let source = self.mark();
-            let share = self.fade_from(n, previous, *xfade, *curve, dt, state, out);
+            let share = self.fade_from(n, previous, *xfade, curve, dt, state, out);
             self.scale(destination..source, share);
         }
         playback
@@ -302,7 +332,7 @@ impl<'a> Eval<'a> {
         n: usize,
         from: usize,
         xfade: f32,
-        curve: FadeCurve,
+        curve: &Fade,
         dt: f32,
         state: &mut [NodeState],
         out: &mut Pose,
@@ -346,10 +376,11 @@ impl<'a> Eval<'a> {
             let edge = &m.edges[via as usize];
             let from = m.nodes[previous as usize];
             let source = self.mark();
-            let share = self.fade_from(n, from, edge.xfade, edge.curve, dt, state, out);
+            let share = self.fade_from(n, from, edge.xfade, &edge.curve, dt, state, out);
             self.scale(destination..source, share);
         }
         state[n].ended = playback.ended;
+        state[n].looping = playback.looping;
         state[n].position = playback.position;
         playback
     }
@@ -384,7 +415,12 @@ impl<'a> Eval<'a> {
     /// The transition to take this tick: the next travel step, else the first `Auto` one whose
     /// condition holds; switch modes permitting.
     fn choose(&self, m: &Machine, s: &mut NodeState) -> Option<u32> {
-        let allowed = |e: &Edge| e.switch != SwitchMode::AtEnd || s.ended;
+        let ended = Playback {
+            ended: s.ended,
+            looping: s.looping,
+            ..Playback::default()
+        };
+        let allowed = |e: &Edge| e.switch != SwitchMode::AtEnd || ended.ends(e.break_loop_at_end);
         if let Some(&next) = s.path.first() {
             let edge = &m.edges[next as usize];
             if edge.from != s.current {
@@ -487,7 +523,7 @@ impl Node {
             Self::BlendN { inputs, .. } => inputs.clone(),
             Self::OneShot { base, shot, .. } => vec![*base, *shot],
             Self::TimeScale { input, .. } => vec![*input],
-            Self::Transition { inputs, .. } => inputs.iter().map(|(n, _)| *n).collect(),
+            Self::Transition { inputs, .. } => inputs.iter().map(|i| i.node).collect(),
             Self::Machine(m) => m.nodes.clone(),
         }
     }
@@ -536,10 +572,11 @@ fn ramp(x: f32, length: f32) -> f32 {
 }
 
 /// A fade's progress shaped by its curve.
-fn shape(curve: FadeCurve, w: f32) -> f32 {
+fn shape(curve: &Fade, w: f32) -> f32 {
     match curve {
-        FadeCurve::Linear => w,
-        FadeCurve::Smooth => w * w * (3.0 - 2.0 * w),
+        Fade::Linear => w,
+        Fade::Smooth => w * w * (3.0 - 2.0 * w),
+        Fade::Curve(c) => c.sample(w),
     }
 }
 

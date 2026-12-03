@@ -984,7 +984,14 @@ fn fixture_character_plays_its_states_through_the_graph() {
     let canonical =
         concordia_assets::write_animgraph(&concordia_assets::read_animgraph(&text).unwrap())
             .unwrap();
-    assert_eq!(text, canonical, "the fixture graph is canonical text");
+    // The fixture stays version 1 text (M13 13.1): the M13 gate migrates it. It is canonical v1,
+    // so it is the canonical v2 text without the fields version 2 added.
+    let v1: String = canonical
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("break_loop_at_end:") && l.trim() != "version: 2,")
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_eq!(text, v1, "the fixture graph is canonical version 1 text");
     let model = stage.import("assets/models/character.fbx");
     assert_eq!(model, sidecar.id.to_string(), "the sidecar fixes the id");
     let graph = format!(

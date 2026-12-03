@@ -71,6 +71,7 @@ fn library() -> AnimLibrary {
         })
         .collect();
     let graph = AnimGraph {
+        version: concordia_assets::ANIMGRAPH_VERSION,
         parameters: BTreeMap::new(),
         nodes: [(
             "walk".to_owned(),

@@ -5,6 +5,7 @@
 mod anim_graph;
 pub mod anim_graph_expr;
 mod anim_graph_importer;
+mod anim_graph_migrate;
 mod builtin;
 mod cloth;
 mod data;
@@ -29,8 +30,8 @@ mod source;
 mod weld;
 
 pub use anim_graph::{
-    AdvanceMode, AnimGraph, AnimGraphError, AnimNode, FadeCurve, Parameter, StateTransition,
-    SwitchMode, TransitionInput, read_animgraph, write_animgraph,
+    ANIMGRAPH_VERSION, AdvanceMode, AnimGraph, AnimGraphError, AnimNode, CurvePoint, FadeCurve,
+    Parameter, StateTransition, SwitchMode, TransitionInput, read_animgraph, write_animgraph,
 };
 pub use anim_graph_importer::AnimGraphImporter;
 pub use builtin::{Builtin, BuiltinAsset};
