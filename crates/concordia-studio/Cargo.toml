@@ -42,6 +42,7 @@ concordia-import-model.workspace = true
 concordia-nav.workspace = true
 concordia-render.workspace = true
 concordia-replay.workspace = true
+concordia-rig.workspace = true
 concordia-scene.workspace = true
 concordia-sparx.workspace = true
 concordia-terra.workspace = true

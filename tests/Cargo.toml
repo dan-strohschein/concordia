@@ -64,6 +64,8 @@ concordia-physics.workspace = true
 concordia-input.workspace = true
 concordia-mcp.workspace = true
 concordia-rhi-metal.workspace = true
+# The M12 live gate's checker samples a clip's controls as live playback does (RigClip).
+concordia-rig.workspace = true
 concordia-ui.workspace = true
 # vfx_effects (M11 11.5): a linked gameplay module driving effects by name.
 concordia-script-guest.workspace = true

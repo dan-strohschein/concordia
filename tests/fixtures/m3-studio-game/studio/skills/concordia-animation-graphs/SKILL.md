@@ -10,6 +10,8 @@ A model with a skin gives its mesh entity `Skinned`; its clips are sub-assets `a
 
 Blender is not part of this yet: authoring new clips in Blender waits for the Blender bridge (M3 phase 3.7). Work with the clips the models already have.
 
+Rigs, clips keyed on rig controls, baking and poses have their own skill, `concordia-rig-and-keyframe`; a rig runs after the graph, on top of its pose.
+
 ## 1. Find the clips
 `mcp__concordia__asset_list {}` lists every imported file with its `sub_assets` (`clip/Idle`, `clip/Walk`, ...). After you change a sidecar, `mcp__concordia__asset_import {"path": "assets/models/guard.fbx"}` re-imports it and returns the same id.
 

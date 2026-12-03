@@ -3626,6 +3626,7 @@
   view_mode: ViewMode? — Draw a debug view instead of the lit image, e.g. "wireframe" or "normals" (see ViewMode)
   overlays: bool? — Draw the editor overlays (`viewport.overlays`: selection, gizmo) on top
   skeleton: bool? — Draw every posed skeleton's bones on top (play world), whatever the editor overlays are
+  rig: RigOverlay? — Draw rig controls, chains and targets on top (e.g. {"entities": ["<id>"], "show": ["controls", "chains"]}), in place of the editor overlays' rig overlay
   debug: [str]? — Debug layers to draw on top, e.g. ["navmesh"]; an unknown name's error lists the layers
   ui: bool? — Draw the in-game UI (default true)
   ui_scale: f32? — The UI's pixels per logical pixel (0.25..=8; default 1)
@@ -9183,12 +9184,12 @@
 ---
 
 @fn capture_overlays
-@purpose What a capture draws on top: the editor overlays if asked, plus the skeletons if asked
+@purpose What a capture draws on top: the editor overlays if asked, plus the skeletons and its own rig overlay if asked
 @sig (engine: Engine, p: CaptureScreenshotParams) -> Overlays?
 @calls [concordia-api.Engine.state]
 @source_file crates/concordia-render/src/module.rs
 @source_line 360
-@post Copies the viewport's overlays only when `overlays == Some(true)`; `skeleton == Some(true)` forces an Overlays with skeleton drawing on [src: crates/concordia-render/src/module.rs:360-370]
+@post Copies the viewport's overlays only when `overlays == Some(true)`; `skeleton == Some(true)` forces an Overlays with skeleton drawing on; a given `rig` forces one with that rig overlay, replacing the viewport's [src: crates/concordia-render/src/module.rs:400-415]
 
 ---
 

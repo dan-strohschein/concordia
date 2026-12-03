@@ -3340,6 +3340,7 @@
   view_mode: ViewMode? — Draw a debug view instead of the lit image, e.g. "wireframe" or "normals" (see ViewMode)
   overlays: bool? — Draw the editor overlays (`viewport.overlays`: selection, gizmo) on top
   skeleton: bool? — Draw every posed skeleton's bones on top (play world), whatever the editor overlays are
+  rig: RigOverlay? — Draw rig controls, chains and targets on top (e.g. {"entities": ["<id>"], "show": ["controls", "chains"]}), in place of the editor overlays' rig overlay
   debug: [str]? — Debug layers to draw on top, e.g. ["navmesh"]; an unknown name's error lists the layers
   ui: bool? — Draw the in-game UI (default true)
   ui_scale: f32? — The UI's pixels per logical pixel (0.25..=8; default 1)

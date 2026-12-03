@@ -24,7 +24,7 @@ async fn studio_with(
     edit(&dir.path().join("studio"));
     std::fs::write(
         dir.path().join("concordia.toml"),
-        "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[studio]\n",
+        "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[rig]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[studio]\n",
     )
     .unwrap();
     // QA injects input, so the project has an input map (2.5b.2a).
@@ -945,4 +945,268 @@ async fn vfx_artist_can_author_and_measure_over_mcp() {
         &call(&client, "sim_stop", artist(json!({}))).await,
         "sim_stop",
     );
+}
+
+/// The mannequin's model, as its committed sidecar names it (12.0a).
+const MANNEQUIN: &str = "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb";
+
+/// The left leg's two-bone IK, built from no file: a foot target at the rest foot and a knee pole
+/// in front of the knee.
+fn mannequin_leg_ik() -> Value {
+    json!([
+        {"AddControl": {"name": "foot_ik", "control": {"value": "Vec3", "space": "Root",
+            "initial": {"Vec3": [0.1, 0.08, 0.0]}, "shape": {"kind": "Box", "size": 0.1, "color": [0.1, 0.6, 1.0]}}}},
+        {"AddControl": {"name": "knee_pole", "control": {"value": "Vec3", "space": "Root",
+            "initial": {"Vec3": [0.1, 0.5, 0.6]}}}},
+        {"AddUnit": {"name": "leg_l", "unit": {"TwoBoneIk": {
+            "root": "thigh_l", "mid": "shin_l", "tip": "foot_l",
+            "target": {"Control": "foot_ik"}, "pole": {"Control": "knee_pole"},
+            "max_stretch": {"Lit": {"F32": 1.0}}, "weight": {"Lit": {"F32": 1.0}}}}}},
+        {"SetEvent": {"event": "Forward", "units": ["leg_l"]}},
+    ])
+}
+
+/// A bone's world translation in a `rig_evaluate` result.
+fn evaluated_world(result: &Value, bone: &str) -> [f32; 3] {
+    let bone = result["bones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["name"] == bone)
+        .unwrap_or_else(|| panic!("no {bone} in {result}"));
+    serde_json::from_value(bone["world"]["translation"].clone()).unwrap()
+}
+
+/// M12 12.14, the deterministic agent-gate step: through its own scope, the animator builds the
+/// mannequin's leg IK from no file, validates and imports it, puts it on a character in its preview
+/// scene, keys a step, previews and measures a frame, bakes the step to bones and undoes the bake;
+/// every edit is journaled with its actor, and the server holds it to its paths.
+#[tokio::test]
+async fn animator_can_rig_and_key_over_mcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = studio(&dir, |t| t).await;
+    let animator = |args: Value| with(args, "animator", "s/7");
+    // The modeler brings the mannequin (12.0a's fixture); the animator rigs and animates it.
+    let from =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m12-rig/assets/characters");
+    std::fs::create_dir_all(dir.path().join("assets/models")).unwrap();
+    for file in ["mannequin.glb", "mannequin.glb.import.ron"] {
+        std::fs::copy(from.join(file), dir.path().join("assets/models").join(file)).unwrap();
+    }
+    let model = call(
+        &client,
+        "asset_import",
+        with(
+            json!({"path": "assets/models/mannequin.glb"}),
+            "modeler",
+            "s/3",
+        ),
+    )
+    .await;
+    assert_eq!(ok_json(&model, "asset_import")["id"], &MANNEQUIN[6..]);
+    let skin = format!("{MANNEQUIN}#skin/0");
+
+    // Its preview scene first (rig and clip edits are journaled in the open scene).
+    let made = call(
+        &client,
+        "scene_new",
+        animator(json!({"path": "assets/anim/previews/mannequin.scene.ron", "name": "Mannequin preview"})),
+    )
+    .await;
+    ok_json(&made, "scene_new");
+
+    // Build the leg IK from no file, check it, import it.
+    const RIG: &str = "assets/anim/rigs/mannequin_legs.rig.ron";
+    let built = call(
+        &client,
+        "rig_apply",
+        animator(json!({"path": RIG, "skeleton": skin, "edits": mannequin_leg_ik()})),
+    )
+    .await;
+    let built = ok_json(&built, "rig_apply");
+    assert_eq!(
+        (built["ok"].clone(), built["written"].clone()),
+        (json!(true), json!(true)),
+        "{built:#}"
+    );
+    let checked = ok_json(
+        &call(&client, "rig_validate", animator(json!({"path": RIG}))).await,
+        "rig_validate",
+    );
+    assert_eq!(checked["ok"], true, "{checked:#}");
+    let rig = ok_json(
+        &call(&client, "asset_import", animator(json!({"path": RIG}))).await,
+        "asset_import",
+    )["id"]
+        .as_str()
+        .map(|id| format!("asset:{id}"))
+        .unwrap();
+
+    // The mannequin, running the rig.
+    let placed = call(
+        &client,
+        "prefab_instantiate",
+        animator(json!({"asset": MANNEQUIN})),
+    )
+    .await;
+    ok_json(&placed, "prefab_instantiate");
+    let rows = call(
+        &client,
+        "query_run",
+        animator(json!({"with": ["Skinned"], "select": ["Name"]})),
+    )
+    .await;
+    let character = ok_json(&rows, "query_run")["rows"][0]["id"].clone();
+    let set = call(
+        &client,
+        "component_set",
+        animator(json!({"entity": character, "component": "RigInstance", "value": {"rig": rig}})),
+    )
+    .await;
+    ok_json(&set, "component_set");
+    ok_json(
+        &call(&client, "scene_save", animator(json!({}))).await,
+        "scene_save",
+    );
+
+    // Key a step: the foot lifts and moves forward over 24 frames.
+    const CLIP: &str = "assets/anim/clips/step.clip.ron";
+    let keys = json!([
+        {"channel": "foot_ik.value.y", "frame": 0, "value": 0.08},
+        {"channel": "foot_ik.value.y", "frame": 12, "value": 0.25},
+        {"channel": "foot_ik.value.y", "frame": 24, "value": 0.08},
+        {"channel": "foot_ik.value.z", "frame": 0, "value": 0.0},
+        {"channel": "foot_ik.value.z", "frame": 24, "value": 0.3},
+    ]);
+    let keyed = call(
+        &client,
+        "anim_key_set",
+        animator(json!({"path": CLIP, "rig": rig, "keys": keys, "looping": false})),
+    )
+    .await;
+    let keyed = ok_json(&keyed, "anim_key_set");
+    assert_eq!(
+        (keyed["created"].clone(), keyed["frames"].clone()),
+        (json!(true), json!(24)),
+        "{keyed}"
+    );
+    let preview = call(
+        &client,
+        "anim_preview",
+        animator(json!({"entity": character, "path": CLIP, "frame": 12})),
+    )
+    .await;
+    assert_eq!(ok_json(&preview, "anim_preview")["posed"], true);
+    let shot = json!({"width": 96, "height": 96, "view_mode": "normals",
+        "rig": {"entities": [character], "show": ["controls", "chains"]},
+        "view": {"eye": [2.0, 1.0, 2.0], "target": [0.0, 0.5, 0.0],
+            "projection": {"Perspective": {"fov_y": 0.8, "near": 0.1, "far": 20.0}}}});
+    let shot = call(&client, "capture_screenshot", animator(shot)).await;
+    if shot.is_error == Some(true) {
+        assert!(
+            text(&shot).contains("GpuUnavailable"),
+            "capture failed: {}",
+            text(&shot)
+        );
+    }
+
+    // Numbers, not pixels: the keyed frame's controls put the foot where they say.
+    let sampled = call(
+        &client,
+        "anim_key_get",
+        animator(json!({"path": CLIP, "frames": [12.0]})),
+    )
+    .await;
+    let sampled = ok_json(&sampled, "anim_key_get");
+    let value = |channel: &str| {
+        sampled["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["channel"] == channel)
+            .and_then(|c| c["samples"][0]["value"].as_f64())
+            .unwrap_or_else(|| panic!("{channel}: {sampled}")) as f32
+    };
+    let target = [0.1, value("foot_ik.value.y"), value("foot_ik.value.z")];
+    assert!((target[1] - 0.25).abs() < 1e-6, "{sampled}");
+    let solved = call(
+        &client,
+        "rig_evaluate",
+        animator(json!({"entity": character, "controls": {"foot_ik": {"Vec3": target}}})),
+    )
+    .await;
+    let solved = ok_json(&solved, "rig_evaluate");
+    let foot = evaluated_world(&solved, "foot_l");
+    for k in 0..3 {
+        assert!(
+            (foot[k] - target[k]).abs() < 1e-3,
+            "foot {foot:?} at {target:?}: {solved:#}"
+        );
+    }
+
+    // Bake the step to bones (it plays with no rig), then undo the bake.
+    const BAKED: &str = "assets/anim/clips/step_baked.clip.ron";
+    let baked = call(
+        &client,
+        "rig_bake",
+        animator(json!({"clip": CLIP, "to": "Bones", "path": BAKED})),
+    )
+    .await;
+    let baked = ok_json(&baked, "rig_bake");
+    assert!(baked["bones"].as_u64().is_some_and(|n| n >= 3), "{baked}");
+    assert!(dir.path().join(BAKED).is_file());
+    ok_json(
+        &call(&client, "txn_undo", animator(json!({}))).await,
+        "txn_undo",
+    );
+    assert!(
+        !dir.path().join(BAKED).exists(),
+        "undo removes the baked clip"
+    );
+
+    // Every edit is the animator's, in the journal.
+    let actors: Vec<String> = history(&client)
+        .await
+        .iter()
+        .filter_map(|e| e["actor"].as_str().map(str::to_owned))
+        .collect();
+    assert!(actors.iter().any(|a| a == "agent:animator#1"), "{actors:?}");
+
+    // The server holds the new writes to the animator's paths.
+    let outside = [
+        (
+            "rig_apply",
+            json!({"path": "scenes/legs.rig.ron", "skeleton": skin, "edits": mannequin_leg_ik()}),
+            "scenes/legs.rig.ron",
+        ),
+        (
+            "anim_key_set",
+            json!({"path": "content/step.clip.ron", "rig": rig, "keys": [{"channel": "foot_ik.value.y", "frame": 0, "value": 0.1}]}),
+            "content/step.clip.ron",
+        ),
+        (
+            "rig_bake",
+            json!({"clip": CLIP, "to": "Bones", "path": "content/baked.clip.ron"}),
+            "content/baked.clip.ron",
+        ),
+        (
+            "rig_pose_save",
+            json!({"entity": character, "library": "content/legs.poselib.ron", "pose": "lifted"}),
+            "content/legs.poselib.ron",
+        ),
+        (
+            "rig_pose_apply",
+            json!({"clip": {"path": "content/step.clip.ron", "frame": 0}, "library": "assets/anim/poses/legs.poselib.ron", "pose": "lifted"}),
+            "content/step.clip.ron",
+        ),
+    ];
+    for (tool, args, path) in outside {
+        let refused = call(&client, tool, animator(args)).await;
+        assert!(
+            text(&refused).contains("NotPermitted"),
+            "{tool}: {}",
+            text(&refused)
+        );
+        assert!(!dir.path().join(path).exists(), "{tool} wrote {path}");
+    }
 }

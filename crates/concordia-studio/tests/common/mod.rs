@@ -13,10 +13,14 @@ use concordia_core::id::SessionId;
 use concordia_studio::{StudioModule, ToolCatalog};
 use serde_json::{Value, json};
 
-/// Tools a `concordia new` project offers (core + physics, nav, assets, anim, audio, UI, render,
-/// fracture, destruction, cloth, VFX and Studio).
+/// Tools a `concordia new` project offers (core + physics, nav, assets, anim, rig, audio, UI,
+/// render, fracture, destruction, cloth, VFX and Studio).
 pub const PROJECT_TOOLS: &[&str] = &[
     "anim_inspect",
+    "anim_key_delete",
+    "anim_key_get",
+    "anim_key_set",
+    "anim_preview",
     "assert_eval",
     "asset_import",
     "asset_list",
@@ -79,6 +83,12 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "render_stats",
     "replay_record",
     "replay_run",
+    "rig_apply",
+    "rig_bake",
+    "rig_evaluate",
+    "rig_pose_apply",
+    "rig_pose_save",
+    "rig_validate",
     "scene_info",
     "scene_new",
     "scene_open",

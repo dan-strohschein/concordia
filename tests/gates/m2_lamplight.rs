@@ -358,14 +358,14 @@ async fn m2_gate_every_m2_role_uses_a_tool_in_the_sample() {
     assert_eq!(run["ok"], true, "{run}");
 
     // The sample as a Studio project (the team tools, the generators, M8's fracture,
-    // destruction and cloth, and M11's vfx join its own), served only to list the tools the default roles
-    // resolve against.
+    // destruction and cloth, M11's vfx and M12's rig join its own), served only to list the tools
+    // the default roles resolve against.
     let studio = project();
     let manifest = studio.path().join("concordia.toml");
     let text = std::fs::read_to_string(&manifest).unwrap();
     std::fs::write(
         &manifest,
-        format!("{text}\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[studio]\n"),
+        format!("{text}\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[rig]\n\n[studio]\n"),
     )
     .unwrap();
     concordia_studio::init(studio.path(), std::path::Path::new("studio")).unwrap();

@@ -8,8 +8,9 @@ use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, i
 
 /// The eight built-in skills the plan names (3.6), plus team comms (3.6b), animation (M2 2.4.5)
 /// navigation (M2 2.5a), sound design and music (M2 2.7a.2), the sample tour (M3 3.9a), and
-/// destruction and garments (M8 8.10b), tuning GI (M9 9.9b), and authoring effects (M11 11.12).
-const PLANNED: [&str; 25] = [
+/// destruction and garments (M8 8.10b), tuning GI (M9 9.9b), authoring effects (M11 11.12), and
+/// rigging and keyframing (M12 12.14).
+const PLANNED: [&str; 26] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
@@ -24,6 +25,7 @@ const PLANNED: [&str; 25] = [
     "concordia-nav-agents",
     "concordia-navigation",
     "concordia-record-replay",
+    "concordia-rig-and-keyframe",
     "concordia-sample-lamplight",
     "concordia-scripting",
     "concordia-sound-design",
@@ -1798,5 +1800,131 @@ fn author_vfx_skill_examples_are_real_params_a_valid_effect_and_module() {
         "mcp__concordia__studio_ask",
     ] {
         assert!(text.contains(needle), "the skill explains {needle}");
+    }
+}
+
+/// M12 12.14: the rig skill's calls are real params, its rig, clip and pose library are valid,
+/// and it teaches the format, the unit catalogue, the loop, baking and poses.
+#[test]
+fn rig_and_keyframe_skill_examples_are_real_params_and_a_valid_rig() {
+    use concordia_rig::engine as rig;
+    let text = skill("concordia-rig-and-keyframe");
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(text, "") {
+        match tool.as_str() {
+            "rig_validate" => parses::<rig::RigValidateParams>(&tool, &args),
+            "rig_apply" => parses::<rig::RigApplyParams>(&tool, &args),
+            "rig_evaluate" => parses::<rig::RigEvaluateParams>(&tool, &args),
+            "rig_bake" => parses::<rig::RigBakeParams>(&tool, &args),
+            "rig_pose_save" => parses::<rig::RigPoseSaveParams>(&tool, &args),
+            "rig_pose_apply" => parses::<rig::RigPoseApplyParams>(&tool, &args),
+            "anim_key_set" => parses::<concordia_anim::KeySetParams>(&tool, &args),
+            "anim_key_get" => parses::<concordia_anim::KeyGetParams>(&tool, &args),
+            "anim_key_delete" => parses::<concordia_anim::KeyDeleteParams>(&tool, &args),
+            "anim_preview" => parses::<concordia_anim::PreviewParams>(&tool, &args),
+            "capture_screenshot" => {
+                parses::<concordia_render::CaptureScreenshotParams>(&tool, &args);
+                assert!(args["rig"].is_object(), "a capture shows the rig: {args}");
+            }
+            "asset_import" => parses::<concordia_assets::AssetImportParams>(&tool, &args),
+            "component_set" => match args["component"].as_str() {
+                Some("RigInstance") => parses::<rig::RigInstance>(&tool, &args["value"]),
+                Some("RigClipPlayer") => parses::<rig::RigClipPlayer>(&tool, &args["value"]),
+                other => panic!("no example check for {other:?}"),
+            },
+            "component_patch" => {
+                assert_eq!(args["component"], "RigInstance", "{args}");
+                let rig = "asset:0190a2b4-0000-7000-8000-000000000001"
+                    .parse()
+                    .unwrap();
+                let mut value = serde_json::to_value(rig::RigInstance::new(rig)).unwrap();
+                merge(&mut value, &args["patch"]);
+                parses::<rig::RigInstance>(&tool, &value);
+            }
+            "txn_undo" => {}
+            _ => continue,
+        }
+        seen.insert(tool);
+    }
+    for needed in [
+        "rig_validate",
+        "rig_apply",
+        "rig_evaluate",
+        "rig_bake",
+        "rig_pose_save",
+        "rig_pose_apply",
+        "anim_key_set",
+        "anim_key_get",
+        "anim_key_delete",
+        "anim_preview",
+        "capture_screenshot",
+        "asset_import",
+        "component_set",
+        "txn_undo",
+    ] {
+        assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
+    }
+    let blocks = ron_blocks(text);
+    let rigs: Vec<&&str> = blocks.iter().filter(|b| b.starts_with("Rig(")).collect();
+    assert!(!rigs.is_empty(), "a whole rig example");
+    for block in rigs {
+        concordia_rig::read_rig(block).unwrap_or_else(|e| panic!("{block}\n{e:#?}"));
+    }
+    let clip = blocks
+        .iter()
+        .find(|b| b.starts_with("Clip("))
+        .expect("a whole clip example");
+    concordia_anim::read_clip(clip).unwrap_or_else(|e| panic!("{clip}\n{e:#?}"));
+    let library = blocks
+        .iter()
+        .find(|b| b.starts_with("PoseLibrary("))
+        .expect("a whole pose library example");
+    concordia_rig::pose_library::read_pose_library(library)
+        .unwrap_or_else(|e| panic!("{library}\n{e:#?}"));
+    assert!(
+        text.contains(concordia_rig::engine::UNIT_CATALOGUE_URI),
+        "the skill points at the unit catalogue"
+    );
+    for needle in [
+        ".rig.ron",
+        ".clip.ron",
+        ".poselib.ron",
+        "forward",
+        "backward",
+        "setup",
+        "TwoBoneIk",
+        "FabrikIk",
+        "LookAt",
+        "SetBone",
+        "SetControlFromBone",
+        "\"to\": \"Bones\"",
+        "\"to\": \"Controls\"",
+        "\"mirror\": true",
+        "RigClipPlayer",
+        "Presentation",
+        "Simulation",
+        "reach_error",
+        "## When to bake",
+        "## When to use a pose",
+    ] {
+        assert!(text.contains(needle), "the skill explains {needle}");
+    }
+}
+
+/// M12 R20: rig content stays in its own skill; the graph skill only points to it.
+#[test]
+fn animation_graphs_skill_keeps_rig_content_out() {
+    let text = animation_skill();
+    for rig_only in [
+        "mcp__concordia__rig_",
+        "mcp__concordia__anim_key_",
+        "mcp__concordia__anim_preview",
+        ".rig.ron",
+        "TwoBoneIk",
+    ] {
+        assert!(
+            !text.contains(rig_only),
+            "{rig_only} belongs in concordia-rig-and-keyframe (R20)"
+        );
     }
 }
