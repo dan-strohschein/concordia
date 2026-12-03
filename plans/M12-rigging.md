@@ -602,6 +602,15 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - *The mannequin rig's pole is the knee's position (`SetControlFromBone` of the shin).* Why: a pole only decides the bend plane, and the knee lies in it exactly, so forward of backward is exact for every bent leg with no new unit; a straight leg needs no plane. `backward_of_forward_…` therefore compares poles by their bend planes (≤ 1e-4 rad) and every other control directly.
   - *The forward-of-backward property keeps the feet below the hip.* Why: two-bone IK swings the thigh from its straight rest by the shortest arc, which is singular when the thigh points opposite its rest; there, rounding changes the twist arbitrarily. Legs don't go there in practice, and the walk passes on every frame.
   - *The rig file lives at `assets/anim/rigs/mannequin.rig.ron`, and the gate shells were renamed to match.* Why: it's the folder 12.6b's `concordia new` makes for rigs; the 12.0a shell's own comment allowed the rename.
+- **Mutation follow-up** (the lead's 29 mutants, 20 killed at first; each of the 9 survivors applied by hand, seen killed by the test named, reverted, in one script: `target/12.5-mutants.py`, results in `target/12.5-mutants-summary.txt`):
+  - `controls-set-ignores-limits`: `controls_set_clamps_to_limits_and_refuses_zero_rotations` (an F32 control clamped at both limits; a zero rotation refused, a long one normalized).
+  - `warn-pure-units-count-as-writers`: `a_pure_unit_in_backward_writes_no_control` (a `GetControl` listed in `backward` reads its control; the warning stays).
+  - `warn-spaces-not-followed`: `a_control_whose_space_control_is_unwritten_is_reported` (a written control in an unwritten control's space).
+  - `warn-duplicate-reader-names`: `a_unit_reading_a_control_twice_is_named_once`. Two pins on one unit are already deduplicated per unit, so it needed a unit listed twice in `forward`, an error validation reports separately; the warning must still name it once.
+  - `warn-unsorted-reversed`: `warnings_are_sorted_by_path` (three warnings, in path order).
+  - `two-bone-straight-threshold-huge`, `-absolute` and `-lower-unscaled`: `two_bone_straight_threshold_is_relative_to_the_bones` (the leg at 1 mm, 1 m and 1 km solves to the same rotations: noise of 3e-8 of a bone is no plane, a genuine bend of 1e-4 of a bone is one and turns a quarter turn to the pole's plane).
+  - `two-bone-new-normal-unfiltered`: `two_bone_solved_straight_chain_swings_without_twist` (targets beyond reach solve to straight chains with a rounding residue; a bent input then only swings).
+  - None argued equivalent.
 - **Left open:** `rig.validate` (12.9) should return `warnings` beside the errors. The example rig has no committed import sidecar, so its asset id is assigned when a project first imports it; 12.15 commits one when a scene references the rig. No perf measured (12.0b).
 
 ### Phase 12.6: Runtime integration and determinism

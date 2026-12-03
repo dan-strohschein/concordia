@@ -459,3 +459,120 @@ fn with_extra(control: &str, units: &str, forward_unit: &str) -> Rig {
     );
     rig
 }
+
+#[test]
+fn controls_set_clamps_to_limits_and_refuses_zero_rotations() {
+    let rig = with_extra(
+        r#""lean": (value: F32, initial: F32(0.0), limits: (min: F32(-0.5), max: F32(0.5)), space: Root), "turn": (value: Rotation, space: Root)"#,
+        "",
+        "",
+    );
+    let program = compile(&rig, &skeleton(), &BuiltinUnits).unwrap();
+    let mut controls = program.controls();
+    controls.set("lean", Value::F32(2.0)).unwrap();
+    assert_eq!(
+        controls.get("lean"),
+        Some(Value::F32(0.5)),
+        "clamped to max"
+    );
+    controls.set("lean", Value::F32(-3.0)).unwrap();
+    assert_eq!(
+        controls.get("lean"),
+        Some(Value::F32(-0.5)),
+        "clamped to min"
+    );
+    assert!(
+        controls
+            .set("turn", Value::Rotation(Quat::from_xyzw(0.0, 0.0, 0.0, 0.0)))
+            .is_err(),
+        "a zero-length rotation"
+    );
+    controls
+        .set("turn", Value::Rotation(Quat::from_xyzw(0.0, 0.0, 0.0, 2.0)))
+        .unwrap();
+    assert_eq!(controls.get("turn"), Some(Value::Rotation(Quat::IDENTITY)));
+}
+
+#[test]
+fn a_pure_unit_in_backward_writes_no_control() {
+    // Validation refuses a pure unit in an event, but the warning must still be right for such
+    // a rig: reading a control is not writing it.
+    let mut rig = mannequin_rig();
+    let peek = read_rig_with(
+        r#"Rig(version: 1, skeleton: "asset:0193d1a0-0000-7000-8000-000000000001#skin/0", controls: {"knee_l_pole": (value: Vec3, space: Root)}, units: {"peek": GetControl(control: "knee_l_pole")})"#,
+        None,
+        &BuiltinUnits,
+    )
+    .unwrap();
+    rig.units.extend(peek.units);
+    rig.backward.retain(|u| u != "knee_l_from_bone");
+    rig.backward.push("peek".to_owned());
+    let found = warnings(&rig, &BuiltinUnits);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].path, "/controls/knee_l_pole");
+}
+
+#[test]
+fn a_control_whose_space_control_is_unwritten_is_reported() {
+    let mut rig = with_extra(
+        r#""anchor": (value: Transform, space: Root), "head_fk": (value: Transform, space: Control("anchor"))"#,
+        r#""head": SetBone(bone: "head", space: Component, value: Control("head_fk"), weight: Lit(F32(1.0)), propagate: true), "head_from_bone": SetControlFromBone(control: "head_fk", bone: "head")"#,
+        "head",
+    );
+    rig.backward.push("head_from_bone".to_owned());
+    let found = warnings(&rig, &BuiltinUnits);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(
+        found[0].path, "/controls/anchor",
+        "the space head_fk sits in"
+    );
+    assert!(found[0].message.contains("`head`"), "{}", found[0].message);
+}
+
+#[test]
+fn a_unit_reading_a_control_twice_is_named_once() {
+    let rig = with_extra(
+        r#""reach": (value: Vec3, space: Root)"#,
+        r#""grab": TwoBoneIk(root: "upper_arm_l", mid: "forearm_l", tip: "hand_l", target: Control("reach"), pole: Control("reach"), max_stretch: Lit(F32(1.0)), weight: Lit(F32(1.0)))"#,
+        "grab",
+    );
+    let found = warnings(&rig, &BuiltinUnits);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(
+        found[0].message.matches("`grab`").count(),
+        1,
+        "{}",
+        found[0].message
+    );
+    // A unit listed twice in forward (an error validation reports) is still named once.
+    let mut rig = mannequin_rig();
+    rig.backward.retain(|u| u != "knee_l_from_bone");
+    rig.forward.push("leg_l".to_owned());
+    let found = warnings(&rig, &BuiltinUnits);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(
+        found[0].message.matches("`leg_l`").count(),
+        1,
+        "{}",
+        found[0].message
+    );
+}
+
+#[test]
+fn warnings_are_sorted_by_path() {
+    let mut rig = mannequin_rig();
+    rig.backward
+        .retain(|u| u != "knee_l_from_bone" && u != "knee_r_from_bone" && u != "pelvis_from_bone");
+    let paths: Vec<String> = warnings(&rig, &BuiltinUnits)
+        .into_iter()
+        .map(|w| w.path)
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/controls/knee_l_pole",
+            "/controls/knee_r_pole",
+            "/controls/pelvis_fk"
+        ]
+    );
+}
