@@ -1,0 +1,164 @@
+{
+ "clips": [
+  {
+   "length": 0.53,
+   "name": "still",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.53
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0.5
+      ],
+      [
+       0,
+       1,
+       0.5
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 1.03,
+   "name": "ramp",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       2,
+       1.5,
+       0
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "Switch-tick alignment (M13 13.1b, ADR-0282 point 3): a Transition from a constant hold to a resetting ramp with a 0.2 s linear cross-fade at tick 20. Godot starts the ramp and the fade at 0 on the switch tick, the engine advances both by dt; with nothing else moving, Godot's tick t+1 is the engine's tick t from the switch on.",
+ "fps": 60,
+ "graph": {
+  "nodes": {
+   "a": {
+    "Clip": {
+     "clip": "still",
+     "looping": true
+    }
+   },
+   "b": {
+    "Clip": {
+     "clip": "ramp",
+     "looping": true
+    }
+   },
+   "root": {
+    "Transition": {
+     "curve": "Linear",
+     "inputs": [
+      {
+       "break_loop_at_end": true,
+       "node": "a",
+       "reset": true
+      },
+      {
+       "break_loop_at_end": true,
+       "node": "b",
+       "reset": true
+      }
+     ],
+     "select": "select",
+     "xfade": 0.2
+    }
+   }
+  },
+  "parameters": {
+   "select": {
+    "Int": 0
+   }
+  },
+  "root": "root",
+  "version": 2
+ },
+ "kind": "graph",
+ "sample": {
+  "align": [
+   {
+    "from": 20,
+    "lag": 1,
+    "to": 60
+   }
+  ],
+  "bones": [
+   "hip"
+  ]
+ },
+ "script": [
+  {
+   "set": {
+    "select": 1
+   },
+   "tick": 20
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "arm",
+   "parent": "hip",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    0.5,
+    0
+   ]
+  }
+ ],
+ "ticks": 60
+}

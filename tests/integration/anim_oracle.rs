@@ -85,14 +85,190 @@ fn oracle_harness_matches_godot_on_existing_features() {
             Err(why) => failures.push(format!("{why}\n  worst: {}", check.describe_worst())),
         }
     }
-    // Every recorded difference names a case that still exists.
-    for case in bar.software.keys() {
+    // Every recorded difference names a case that still exists and, re-judged by 13.1b, is by
+    // design under an ADR-0282 point.
+    for (case, gap) in &bar.software {
         assert!(
             names.contains(case),
             "known difference {case} names no case"
         );
+        assert!(
+            gap.plan.starts_with("by design (ADR-0282 point"),
+            "known difference {case}: {}",
+            gap.plan
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn oracle_alignment_removes_the_switch_tick() {
+    // ADR-0282 point 3: Godot starts a switched-in input and its cross-fade at 0 on the switch
+    // tick; the engine advances both by dt. `switch_alignment` moves nothing else, so comparing
+    // Godot's tick t + 1 with the engine's t from the switch on removes the difference.
+    let OracleSpec::Graph(spec) = anim_oracle::load_spec("switch_alignment").unwrap() else {
+        panic!("switch_alignment is a graph case");
+    };
+    let OracleOutput::Graph(godot) = anim_oracle::load_output("switch_alignment").unwrap() else {
+        panic!("switch_alignment has graph output");
+    };
+    assert_eq!(spec.engine_tick(19), 19, "before the switch, tick to tick");
+    assert_eq!(spec.engine_tick(20), 19, "from the switch, one tick behind");
+    let aligned = anim_oracle::check_graph("switch_alignment", &spec, &godot).unwrap();
+    assert!(
+        aligned.max_error <= TOLERANCE,
+        "{}",
+        aligned.describe_worst()
+    );
+
+    let mut unaligned = spec.clone();
+    unaligned.sample.align.clear();
+    let raw = anim_oracle::check_graph("switch_alignment", &unaligned, &godot).unwrap();
+    assert!(
+        raw.max_error > 0.01,
+        "without alignment the switch tick shows: {}",
+        raw.describe_worst()
+    );
+
+    // Windows are checked: lag 0, a lag reaching tick 0, and overlaps are refused.
+    let broken = |align: Vec<anim_oracle::AlignSpec>| {
+        let mut s = spec.clone();
+        s.sample.align = align;
+        OracleSpec::Graph(s).validate().unwrap_err()
+    };
+    let window = |from, to, lag| anim_oracle::AlignSpec { from, to, lag };
+    assert!(broken(vec![window(20, 30, 0)]).contains("lag"));
+    assert!(broken(vec![window(1, 30, 1)]).contains("lag"));
+    assert!(broken(vec![window(30, 20, 1)]).contains("from"));
+    assert!(broken(vec![window(20, 61, 1)]).contains("61"));
+    assert!(broken(vec![window(20, 30, 1), window(25, 40, 2)]).contains("overlap"));
+}
+
+/// `curve_fades`' graph, its Godot output, and the hip's z (transition) or x (one-shot) per tick.
+fn curve_fades() -> (
+    anim_oracle::GraphSpec,
+    anim_oracle::GraphOutput,
+    concordia_assets::AnimGraph,
+) {
+    let OracleSpec::Graph(spec) = anim_oracle::load_spec("curve_fades").unwrap() else {
+        panic!("curve_fades is a graph case");
+    };
+    let OracleOutput::Graph(godot) = anim_oracle::load_output("curve_fades").unwrap() else {
+        panic!("curve_fades has graph output");
+    };
+    let graph = spec
+        .anim_graph("018bcfe5-6800-7000-a424-6c55076b137f")
+        .unwrap();
+    (spec, godot, graph)
+}
+
+/// Godot's hip translation component `axis` after tick `tick`.
+fn godot_hip(godot: &anim_oracle::GraphOutput, tick: u32, axis: usize) -> f32 {
+    let sample = godot.samples.iter().find(|s| s.tick == tick).unwrap();
+    sample.bones["hip"].t[axis]
+}
+
+#[test]
+fn oracle_alignment_windows_validate_and_map_ticks() {
+    let OracleSpec::Graph(spec) = anim_oracle::load_spec("switch_alignment").unwrap() else {
+        panic!("switch_alignment is a graph case");
+    };
+    let window = |from, to, lag| anim_oracle::AlignSpec { from, to, lag };
+    let with = |align: Vec<anim_oracle::AlignSpec>| {
+        let mut s = spec.clone();
+        s.sample.align = align;
+        s
+    };
+    let validate = |s: &anim_oracle::GraphSpec| OracleSpec::Graph(s.clone()).validate();
+
+    // A single-tick window is accepted and moves only its tick.
+    let single = with(vec![window(30, 30, 2)]);
+    validate(&single).unwrap();
+    assert_eq!([29, 30, 31].map(|t| single.engine_tick(t)), [29, 28, 31]);
+
+    // Touching windows share a tick, so they overlap; adjacent ones are accepted.
+    let touching = OracleSpec::Graph(with(vec![window(10, 20, 1), window(20, 30, 2)]));
+    assert!(touching.validate().unwrap_err().contains("overlap"));
+    validate(&with(vec![window(10, 20, 1), window(21, 30, 2)])).unwrap();
+
+    // Two windows: a tick in each, between, before and after them.
+    let in_order = with(vec![window(10, 20, 1), window(40, 50, 3)]);
+    validate(&in_order).unwrap();
+    let ticks = [5, 10, 20, 30, 40, 50, 55];
+    let want = [5, 9, 19, 30, 37, 47, 55];
+    assert_eq!(ticks.map(|t| in_order.engine_tick(t)), want);
+
+    // Out of order: validated and mapped the same as in order.
+    let reversed = with(vec![window(40, 50, 3), window(10, 20, 1)]);
+    validate(&reversed).unwrap();
+    assert_eq!(ticks.map(|t| reversed.engine_tick(t)), want);
+    let reversed_overlap = OracleSpec::Graph(with(vec![window(15, 30, 1), window(10, 20, 1)]));
+    assert!(reversed_overlap.validate().unwrap_err().contains("overlap"));
+}
+
+#[test]
+fn curve_fades_match_godot_oracle() {
+    use concordia_anim::BoundFade;
+    use concordia_assets::AnimNode;
+    let (spec, godot, graph) = curve_fades();
+    let Some(AnimNode::OneShot { fade_in_curve, .. }) = graph.node("attack") else {
+        panic!("attack is a one-shot");
+    };
+    let Some(AnimNode::Transition { curve, .. }) = graph.node("root") else {
+        panic!("root is a transition");
+    };
+    let (fade_in, xfade) = (
+        BoundFade::bind(fade_in_curve).unwrap(),
+        BoundFade::bind(curve).unwrap(),
+    );
+
+    // Through the fade-in and the exact tie (Godot tick 22, both ramps 0.5), the engine matches
+    // Godot within the bar once aligned: a tie goes to the fade-in curve in both (0.8, not the
+    // fade-out curve's 0.2).
+    let mut early = spec.clone();
+    early.sample.ticks = Some((1..=22).collect());
+    let check = anim_oracle::check_graph("curve_fades", &early, &godot_until(&godot, 22)).unwrap();
+    assert!(check.max_error <= TOLERANCE, "{}", check.describe_worst());
+    assert!((godot_hip(&godot, 22, 0) - 0.8).abs() < 1e-5);
+
+    // By design (ADR-0282 point 8): after the tie Godot keeps the fade-in curve until the fade-in
+    // completes, then drops the shot at its end; the engine takes the lower ramp (13.1), so the
+    // weight never jumps. Godot's tick t has w_in = (t − 6) / 32.
+    for tick in 23..=37 {
+        let w_in = (tick - 6) as f32 / 32.0;
+        let want = fade_in.weight(w_in);
+        let got = godot_hip(&godot, tick, 0);
+        assert!(
+            (got - want).abs() < 1e-4,
+            "tick {tick}: Godot {got}, fade-in {want}"
+        );
+    }
+
+    // By design (ADR-0282 point 4): Godot shapes a cross-fade by the outgoing input's weight,
+    // 1 − c(1 − p); Unreal's curve (the engine's) gives the incoming weight, c(p). Godot's tick t
+    // has p = (t − 50) / 64 / 0.3; the incoming clip holds z = −2.
+    for tick in 50..=69 {
+        let p = (tick - 50) as f32 / 64.0 / 0.3;
+        let want = -2.0 * (1.0 - xfade.weight(1.0 - p));
+        let got = godot_hip(&godot, tick, 2);
+        assert!(
+            (got - want).abs() < 1e-4,
+            "tick {tick}: Godot {got}, mirrored {want}"
+        );
+    }
+}
+
+/// Godot's samples up to tick `last`.
+fn godot_until(godot: &anim_oracle::GraphOutput, last: u32) -> anim_oracle::GraphOutput {
+    anim_oracle::GraphOutput {
+        samples: godot
+            .samples
+            .iter()
+            .filter(|s| s.tick <= last)
+            .cloned()
+            .collect(),
+        ..godot.clone()
+    }
 }
 
 #[test]

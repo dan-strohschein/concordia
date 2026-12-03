@@ -2663,9 +2663,18 @@
 @fn check_case
 @purpose Case `name` played by the engine and compared with Godot's measurement
 @sig (name: str) -> CaseCheck ! str
-@calls [load_spec, load_output, play, dump, compare_poses, compare_curve]
+@calls [load_spec, load_output, check_graph, compare_curve]
 @source_file tests/src/anim_oracle.rs
 @source_line 222
+
+---
+
+@fn check_graph
+@purpose Graph case `name` as `spec` describes it (tick alignment included), played and compared with what Godot measured
+@sig (name: str, spec: GraphSpec, godot: GraphOutput) -> CaseCheck ! str
+@calls [play, dump, compare_poses]
+@source_file tests/src/anim_oracle.rs
+@source_line 239
 
 ---
 
@@ -2673,16 +2682,16 @@
 @purpose With `CONCORDIA_ORACLE_DUMP=<dir>`, writes the engine's samples to `<dir>/<case>.engine.json` (the same shape as...
 @sig (name: str, ours: [TickSample]) -> None ! str
 @source_file tests/src/anim_oracle.rs
-@source_line 241
+@source_line 247
 
 ---
 
 @fn play
-@purpose Plays a validated graph case through `concordia-anim`, sampling as the spec asks
+@purpose Plays a validated graph case through `concordia-anim`, sampling as the spec asks: each sample is labelled with Godot's tick and holds the engine's pose at its aligned tick
 @sig (spec: GraphSpec) -> [TickSample] ! str
-@calls [concordia-anim.AnimGraphPlayer.new, apply, concordia-tests/anim_oracle.GraphSpec.sampled, sample]
+@calls [concordia-anim.AnimGraphPlayer.new, apply, concordia-tests/anim_oracle.GraphSpec.sampled, concordia-tests/anim_oracle.GraphSpec.engine_tick, sample]
 @source_file tests/src/anim_oracle.rs
-@source_line 251
+@source_line 259
 
 ---
 

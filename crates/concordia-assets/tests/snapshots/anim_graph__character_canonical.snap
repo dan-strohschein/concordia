@@ -53,6 +53,7 @@ AnimGraph(
                     reset: true,
                     switch: Immediate,
                     to: "air",
+                    trigger_time: None,
                     xfade: 0.15,
                 ),
                 (
@@ -65,6 +66,7 @@ AnimGraph(
                     reset: false,
                     switch: AtEnd,
                     to: "ground",
+                    trigger_time: None,
                     xfade: 0.1,
                 ),
             ],

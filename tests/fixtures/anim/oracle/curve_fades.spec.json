@@ -1,0 +1,284 @@
+{
+ "clips": [
+  {
+   "length": 0.53,
+   "name": "base",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.53
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.5,
+   "name": "shot",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.5
+     ],
+     "values": [
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.53,
+   "name": "other",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.53
+     ],
+     "values": [
+      [
+       0,
+       1,
+       -2
+      ],
+      [
+       0,
+       1,
+       -2
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "Custom fade curves (M13 13.1b): a OneShot whose split fade-in and fade-out curves differ and overlap (fade_in = fade_out = the shot's 0.5 s length), including the exact tie where both ramps are 0.5 (time 0.25 s, 16 ticks of 1/64 s; 13.1: the lower ramp wins and a tie goes to the fade-in curve); then a Transition cross-fade with a custom curve at tick 50. Every clip holds a constant pose, so Godot's switch timing (ADR-0282 point 3) is a pure lag: two ticks for the one-shot from its request (tick 5: Godot starts the shot at 0 and reads its fade-in weight before the advance), one for the transition from its switch (tick 50).",
+ "fps": 64,
+ "graph": {
+  "nodes": {
+   "attack": {
+    "OneShot": {
+     "base": "base",
+     "break_loop_at_end": true,
+     "fade_in": 0.5,
+     "fade_in_curve": {
+      "Curve": [
+       {
+        "left": 0,
+        "right": 0.5,
+        "x": 0,
+        "y": 0
+       },
+       {
+        "left": 0.4,
+        "right": 0.4,
+        "x": 0.5,
+        "y": 0.8
+       },
+       {
+        "left": 0,
+        "right": 0,
+        "x": 1,
+        "y": 1
+       }
+      ]
+     },
+     "fade_out": 0.5,
+     "fade_out_curve": {
+      "Curve": [
+       {
+        "left": 0,
+        "right": 0,
+        "x": 0,
+        "y": 0
+       },
+       {
+        "left": 1.2,
+        "right": 1.2,
+        "x": 0.5,
+        "y": 0.2
+       },
+       {
+        "left": 2.0,
+        "right": 0,
+        "x": 1,
+        "y": 1
+       }
+      ]
+     },
+     "filter": [],
+     "request": "fire",
+     "shot": "shot"
+    }
+   },
+   "base": {
+    "Clip": {
+     "clip": "base",
+     "looping": true
+    }
+   },
+   "other": {
+    "Clip": {
+     "clip": "other",
+     "looping": true
+    }
+   },
+   "root": {
+    "Transition": {
+     "curve": {
+      "Curve": [
+       {
+        "left": 0,
+        "right": 2.0,
+        "x": 0,
+        "y": 0
+       },
+       {
+        "left": 0.5,
+        "right": 0.5,
+        "x": 0.4,
+        "y": 0.7
+       },
+       {
+        "left": 0,
+        "right": 0,
+        "x": 1,
+        "y": 1
+       }
+      ]
+     },
+     "inputs": [
+      {
+       "break_loop_at_end": true,
+       "node": "attack",
+       "reset": true
+      },
+      {
+       "break_loop_at_end": true,
+       "node": "other",
+       "reset": true
+      }
+     ],
+     "select": "select",
+     "xfade": 0.3
+    }
+   },
+   "shot": {
+    "Clip": {
+     "clip": "shot",
+     "looping": false
+    }
+   }
+  },
+  "parameters": {
+   "fire": "Trigger",
+   "select": {
+    "Int": 0
+   }
+  },
+  "root": "root",
+  "version": 2
+ },
+ "kind": "graph",
+ "sample": {
+  "align": [
+   {
+    "from": 5,
+    "lag": 2,
+    "to": 49
+   },
+   {
+    "from": 50,
+    "lag": 1,
+    "to": 90
+   }
+  ],
+  "bones": [
+   "hip"
+  ]
+ },
+ "script": [
+  {
+   "fire": [
+    "fire"
+   ],
+   "tick": 5
+  },
+  {
+   "set": {
+    "select": 1
+   },
+   "tick": 50
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "arm",
+   "parent": "hip",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    0.5,
+    0
+   ]
+  }
+ ],
+ "ticks": 90
+}

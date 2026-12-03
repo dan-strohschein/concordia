@@ -10,6 +10,19 @@ export type AdvanceMode = "Disabled" | "Enabled" | "Auto";
 export type FadeCurve =
   | "Linear"
   | "Smooth"
+  | "HermiteCubic"
+  | "Cubic"
+  | "Sinusoidal"
+  | "QuadraticInOut"
+  | "CubicInOut"
+  | "QuarticInOut"
+  | "QuinticInOut"
+  | "CircularIn"
+  | "CircularOut"
+  | "CircularInOut"
+  | "ExpIn"
+  | "ExpOut"
+  | "ExpInOut"
   | {
       Curve: CurvePoint[];
     };
@@ -50,6 +63,11 @@ export interface StateTransition {
    * The state it enters.
    */
   to: string;
+  /**
+   * `AtEnd` only: fire when this many seconds or fewer are left in the state's cycle; absent or
+   * negative means `xfade`, so the cross-fade completes as the state ends (Unreal's rule).
+   */
+  trigger_time?: null | number;
   /**
    * Cross-fade seconds.
    */

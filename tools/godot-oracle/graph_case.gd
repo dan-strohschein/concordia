@@ -330,13 +330,14 @@ func _state_transition(t: Dictionary, prefix: String) -> AnimationNodeStateMachi
 	return out
 
 
-## Linear is Godot's default (no curve); Smooth is smoothstep: a unit Curve with flat ends;
+## Linear is Godot's default (no curve); Smooth (and HermiteCubic, its Unreal name) is smoothstep:
+## a unit Curve with flat ends;
 ## {"Curve": [{x, y, left, right}]} is a unit Curve with those points (tangents are slopes).
 func _fade_curve(curve) -> Curve:
 	if typeof(curve) == TYPE_STRING and curve == "Linear":
 		return null
 	var out := Curve.new()
-	if typeof(curve) == TYPE_STRING and curve == "Smooth":
+	if typeof(curve) == TYPE_STRING and (curve == "Smooth" or curve == "HermiteCubic"):
 		out.add_point(Vector2(0, 0), 0, 0)
 		out.add_point(Vector2(1, 1), 0, 0)
 		return out

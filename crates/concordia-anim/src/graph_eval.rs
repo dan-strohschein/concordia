@@ -1,18 +1,18 @@
 //! One graph evaluation: each node advances by its dt and writes a full pose, returning its
-//! playback. Blends are local-space (lerp, shortest-path slerp, lerp); state machines follow
-//! Godot's switch and advance modes.
+//! playback. Blends are local-space weighted sums, nlerped (Unreal's, ADR-0282 point 1); state
+//! machines follow Godot's switch and advance modes, with Unreal's `AtEnd` timing (point 6).
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use concordia_assets::{AdvanceMode, Parameter, SwitchMode};
-use concordia_core::math::{Quat, Vec3};
 
 use crate::events::{AnimEvent, crossed_events};
-use crate::graph::{BoundGraph, Edge, Fade, Machine, Node};
+use crate::fade::BoundFade;
+use crate::graph::{BoundGraph, Edge, Machine, Node};
 use crate::graph_player::{AnimGraphPlayer, NodeState};
 use crate::player::advance;
-use crate::pose::Pose;
+use crate::pose::{Pose, PoseBlend};
 use crate::skeleton::Skeleton;
 
 /// Where a node's playback is after this tick.
@@ -33,6 +33,12 @@ impl Playback {
     /// `break_loop_at_end` (Godot).
     pub(crate) fn ends(&self, break_loop_at_end: bool) -> bool {
         self.ended && (!self.looping || break_loop_at_end)
+    }
+
+    /// Whether `AtEnd` edge `e` may fire (Unreal's automatic rule, ADR-0282 point 6): an end that
+    /// counts was reached, or at most its trigger time is left in the current cycle.
+    pub(crate) fn near_end(&self, e: &Edge) -> bool {
+        self.ends(e.break_loop_at_end) || self.remaining_until_end(e.break_loop_at_end) <= e.trigger
     }
 
     /// Seconds left before an end that counts (infinite for a loop that never ends).
@@ -187,7 +193,7 @@ impl<'a> Eval<'a> {
                 let pa = self.shared(*a, share_a, dt, state, out);
                 let mut other = Pose::default();
                 let pb = self.shared(*b, w, dt, state, &mut other);
-                out.blend_toward(&other, w, mask.as_deref());
+                nlerp(out, &other, w, mask.as_deref());
                 if w > 0.5 { pb } else { pa }
             }
             Node::BlendN { inputs, weights } => self.blend_n(inputs, weights, dt, state, out),
@@ -201,7 +207,8 @@ impl<'a> Eval<'a> {
         }
     }
 
-    /// Weighted sums of every input, weights clamped to ≥ 0 and normalized (all zero: the first).
+    /// One N-way weighted sum of every input (ADR-0282 point 1): weights clamped to 0..=1 and not
+    /// renormalized; all zero plays the first input in full.
     fn blend_n(
         &self,
         inputs: &[usize],
@@ -210,27 +217,28 @@ impl<'a> Eval<'a> {
         state: &mut [NodeState],
         out: &mut Pose,
     ) -> Playback {
-        let mut w: Vec<f32> = weights.iter().map(|p| self.float(p).max(0.0)).collect();
-        let sum: f32 = w.iter().sum();
-        if sum > 0.0 {
-            w.iter_mut().for_each(|x| *x /= sum);
-        } else {
-            w.iter_mut()
-                .enumerate()
-                .for_each(|(i, x)| *x = f32::from(u8::from(i == 0)));
+        let mut w: Vec<f32> = weights
+            .iter()
+            .map(|p| self.float(p).clamp(0.0, 1.0))
+            .collect();
+        if w.iter().all(|x| *x == 0.0)
+            && let Some(first) = w.first_mut()
+        {
+            *first = 1.0;
         }
-        let mut poses = Vec::with_capacity(inputs.len());
-        let mut heaviest = (0, f32::MIN, Playback::default());
-        for (i, input) in inputs.iter().enumerate() {
+        let mut blend = PoseBlend::new(self.skeleton.len());
+        let mut heaviest = (f32::MIN, Playback::default());
+        for (input, weight) in inputs.iter().zip(&w) {
             let mut pose = Pose::default();
-            let playback = self.shared(*input, w[i], dt, state, &mut pose);
-            if w[i] > heaviest.1 {
-                heaviest = (i, w[i], playback);
+            let playback = self.shared(*input, *weight, dt, state, &mut pose);
+            if *weight > heaviest.0 {
+                heaviest = (*weight, playback);
             }
-            poses.push(pose);
+            let added = blend.add(&pose, *weight);
+            debug_assert!(added.is_ok(), "every node writes a full pose: {added:?}");
         }
-        weighted_sum(&poses, &w, out);
-        heaviest.2
+        *out = blend.finish();
+        heaviest.1
     }
 
     /// Godot's one-shot: fires on its trigger, fades in from the start and out to the shot's end.
@@ -270,9 +278,9 @@ impl<'a> Eval<'a> {
         );
         // The lower ramp wins, shaped by its own curve (v1's one curve: shape(min)).
         let w = if w_in <= w_out {
-            shape(fade_in_curve, w_in)
+            fade_in_curve.weight(w_in)
         } else {
-            shape(fade_out_curve, w_out)
+            fade_out_curve.weight(w_out)
         };
         // Shares are the node's blend this tick (also on the tick the shot ends).
         self.scale(
@@ -284,7 +292,7 @@ impl<'a> Eval<'a> {
             state[n].active = false;
             return playback;
         }
-        out.blend_toward(&overlay, w, mask.as_deref());
+        nlerp(out, &overlay, w, mask.as_deref());
         playback
     }
 
@@ -332,7 +340,7 @@ impl<'a> Eval<'a> {
         n: usize,
         from: usize,
         xfade: f32,
-        curve: &Fade,
+        curve: &BoundFade,
         dt: f32,
         state: &mut [NodeState],
         out: &mut Pose,
@@ -348,10 +356,10 @@ impl<'a> Eval<'a> {
             state[n].via = None;
             return 1.0;
         }
-        let share = shape(curve, w);
+        let share = curve.weight(w);
         let mut old = Pose::default();
         self.shared(from, 1.0 - share, dt, state, &mut old);
-        old.blend_toward(out, share, None);
+        nlerp(&mut old, out, share, None);
         std::mem::swap(out, &mut old);
         share
     }
@@ -382,6 +390,7 @@ impl<'a> Eval<'a> {
         state[n].ended = playback.ended;
         state[n].looping = playback.looping;
         state[n].position = playback.position;
+        state[n].remaining = Some(playback.remaining);
         playback
     }
 
@@ -407,6 +416,7 @@ impl<'a> Eval<'a> {
                 s.via = None;
                 s.path.clear();
                 s.ended = false;
+                s.remaining = None;
                 self.reset(m.nodes[to as usize], state);
             }
         }
@@ -415,12 +425,13 @@ impl<'a> Eval<'a> {
     /// The transition to take this tick: the next travel step, else the first `Auto` one whose
     /// condition holds; switch modes permitting.
     fn choose(&self, m: &Machine, s: &mut NodeState) -> Option<u32> {
-        let ended = Playback {
+        let last = Playback {
             ended: s.ended,
             looping: s.looping,
+            remaining: s.remaining.unwrap_or(f32::INFINITY),
             ..Playback::default()
         };
-        let allowed = |e: &Edge| e.switch != SwitchMode::AtEnd || ended.ends(e.break_loop_at_end);
+        let allowed = |e: &Edge| e.switch != SwitchMode::AtEnd || last.near_end(e);
         if let Some(&next) = s.path.first() {
             let edge = &m.edges[next as usize];
             if edge.from != s.current {
@@ -571,42 +582,8 @@ fn ramp(x: f32, length: f32) -> f32 {
     }
 }
 
-/// A fade's progress shaped by its curve.
-fn shape(curve: &Fade, w: f32) -> f32 {
-    match curve {
-        Fade::Linear => w,
-        Fade::Smooth => w * w * (3.0 - 2.0 * w),
-        Fade::Curve(c) => c.sample(w),
-    }
-}
-
-/// `out` = the normalized weighted sum of `poses`: translations and scales summed, rotations
-/// summed in the first pose's hemisphere and normalized.
-fn weighted_sum(poses: &[Pose], weights: &[f32], out: &mut Pose) {
-    let Some(first) = poses.first() else {
-        return;
-    };
-    out.bones.clone_from(&first.bones);
-    for (j, bone) in out.bones.iter_mut().enumerate() {
-        let reference = first.bones[j].rotation;
-        let (mut t, mut s, mut r) = (Vec3::ZERO, Vec3::ZERO, Quat::from_xyzw(0.0, 0.0, 0.0, 0.0));
-        for (pose, w) in poses.iter().zip(weights) {
-            let b = &pose.bones[j];
-            t += b.translation * *w;
-            s += b.scale * *w;
-            let q = if b.rotation.dot(reference) < 0.0 {
-                -b.rotation
-            } else {
-                b.rotation
-            };
-            r += q * *w;
-        }
-        bone.translation = t;
-        bone.scale = s;
-        bone.rotation = if r.length_squared() > 0.0 {
-            r.normalize()
-        } else {
-            reference
-        };
-    }
+/// `out` moved `w` of the way to `to` by nlerp (bones outside `mask` keep `out`'s).
+fn nlerp(out: &mut Pose, to: &Pose, w: f32, mask: Option<&[bool]>) {
+    let blended = out.nlerp_toward(to, w, mask);
+    debug_assert!(blended.is_ok(), "poses of one skeleton: {blended:?}");
 }

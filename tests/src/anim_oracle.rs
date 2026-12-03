@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 
 pub use build::{Built, build, glb};
 pub use spec::{
-    BoneSpec, ClipSpec, CurvePointSpec, CurveSpec, GraphSpec, OracleSpec, ParamValue, SampleSpec,
-    ScriptEntry, TrackPath, TrackSpec, clip_ref,
+    AlignSpec, BoneSpec, ClipSpec, CurvePointSpec, CurveSpec, GraphSpec, OracleSpec, ParamValue,
+    SampleSpec, ScriptEntry, TrackPath, TrackSpec, clip_ref,
 };
 
 use crate::known_gap::GateGaps;
@@ -225,15 +225,21 @@ pub fn check_case(name: &str) -> Result<CaseCheck, String> {
     spec.validate().map_err(at)?;
     match (spec, load_output(name).map_err(at)?) {
         (OracleSpec::Graph(spec), OracleOutput::Graph(godot)) => {
-            let ours = play(&spec).map_err(at)?;
-            dump(name, &ours).map_err(at)?;
-            compare_poses(name, &godot.samples, &ours).map_err(at)
+            check_graph(name, &spec, &godot).map_err(at)
         }
         (OracleSpec::Curve(spec), OracleOutput::Curve(godot)) => {
             compare_curve(name, &spec, &godot).map_err(at)
         }
         _ => Err(at("the spec's and the output's kinds differ".into())),
     }
+}
+
+/// Graph case `name` as `spec` describes it (tick alignment included), played and compared with
+/// what Godot measured.
+pub fn check_graph(name: &str, spec: &GraphSpec, godot: &GraphOutput) -> Result<CaseCheck, String> {
+    let ours = play(spec)?;
+    dump(name, &ours)?;
+    compare_poses(name, &godot.samples, &ours)
 }
 
 /// With `CONCORDIA_ORACLE_DUMP=<dir>`, writes the engine's samples to `<dir>/<case>.engine.json`
@@ -247,14 +253,17 @@ fn dump(name: &str, ours: &[TickSample]) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Plays a validated graph case through `concordia-anim`, sampling as the spec asks.
+/// Plays a validated graph case through `concordia-anim`, sampling as the spec asks: each sample
+/// is labelled with Godot's tick and holds the engine's pose at its aligned tick
+/// ([`GraphSpec::engine_tick`]).
 pub fn play(spec: &GraphSpec) -> Result<Vec<TickSample>, String> {
     let built = build(spec)?;
     let mut player = AnimGraphPlayer::new(built.file.clone());
     let mut state = built.bound.initial_state();
     let mut pose = built.skeleton.rest_pose();
     let dt = 1.0 / spec.fps as f32;
-    let mut samples = Vec::new();
+    let wanted: Vec<u32> = (1..=spec.ticks).filter(|t| spec.sampled(*t)).collect();
+    let mut poses = BTreeMap::new();
     for tick in 1..=spec.ticks {
         for entry in spec.script.iter().filter(|e| e.tick == tick) {
             apply(entry, &built.graph, &mut player);
@@ -263,11 +272,20 @@ pub fn play(spec: &GraphSpec) -> Result<Vec<TickSample>, String> {
             .bound
             .evaluate(dt, &mut player, &mut state, &built.skeleton, &mut pose)
             .map_err(|e| format!("tick {tick}: {e}"))?;
-        if spec.sampled(tick) {
-            samples.push(sample(spec, tick, &pose));
+        if wanted.iter().any(|g| spec.engine_tick(*g) == tick) {
+            poses.insert(tick, pose.clone());
         }
     }
-    Ok(samples)
+    wanted
+        .iter()
+        .map(|g| {
+            let at = spec.engine_tick(*g);
+            let pose = poses
+                .get(&at)
+                .ok_or(format!("no engine pose at tick {at}"))?;
+            Ok(sample(spec, *g, pose))
+        })
+        .collect()
 }
 
 /// A script entry's sets, triggers and travel on the player (types from the graph).

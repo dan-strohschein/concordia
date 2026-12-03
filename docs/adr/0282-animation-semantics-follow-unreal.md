@@ -16,6 +16,12 @@ On being asked which engine to follow, the author ruled: **on every decision whe
 2. **Blend amounts:** clamped to 0..1, as now (Unreal's default use of scale 1, bias 0, then clamp).
 3. **Switch timing:** Unreal's public docs don't settle whether a newly relevant player advances by dt on its first update. They strongly imply initialize, then become-relevant, then update, all in one tick. **We keep the current behavior:** the new input starts at its start position and advances by dt on the switch tick. Godot's "start at exactly 0" is a by-design difference that the oracle harness aligns for.
 4. **Blend curves (documented):** fades and cross-fades offer Unreal's `EAlphaBlendOption` shapes (Linear, Cubic, HermiteCubic, Sinusoidal, Quadratic/Cubic/Quartic/Quintic in-out, Circular in/out/in-out, Exp in/out/in-out) plus a custom curve. A custom curve is evaluated on a normalized 0..1 domain with its output clamped to 0..1. `Smooth` stays, as HermiteCubic.
+   The closed forms (13.1b), for progress x in 0..1; every shape gives exactly 0 at 0 and 1 at 1, and progress outside 0..1 is held at the ends. They are the standard easing functions (Robert Penner's easing equations, BSD licence, as listed at easings.net); Unreal's docs name the shapes but give no formulas.
+   - Linear: x. HermiteCubic and `Smooth`: x²(3 − 2x).
+   - Cubic (cubic in): x³. Sinusoidal: (1 − cos πx) / 2.
+   - Quadratic, Cubic, Quartic and Quintic in-out, power p = 2..5: 2^(p−1)·x^p for x < ½, else 1 − (2 − 2x)^p / 2.
+   - CircularIn: 1 − √(1 − x²). CircularOut: √(1 − (x − 1)²). CircularInOut: (1 − √(1 − 4x²)) / 2 for x < ½, else (1 + √(1 − (2 − 2x)²)) / 2.
+   - ExpIn: 2^(10x − 10) (0 at 0). ExpOut: 1 − 2^(−10x) (1 at 1). ExpInOut: 2^(20x − 10) / 2 for x < ½, else 1 − 2^(10 − 20x) / 2. These are the plain forms, without the ±0.001 offsets Godot's tweens add.
 5. **Loop ends:** Unreal measures time remaining within the current cycle and has no loop-count notion. `break_loop_at_end` therefore **defaults to `true`** in version 2, and `false` remains for Godot imports.
 6. **Automatic transitions near a state's end (documented):** an `AtEnd` transition fires when the time remaining in the current cycle is ≤ its trigger time. The trigger time is an optional `trigger_time`; absent or negative, it is the transition's cross-fade duration. So the cross-fade completes as the state ends, as Unreal's "automatic rule based on sequence player" does.
 7. **Additive (documented):**
@@ -31,6 +37,13 @@ On being asked which engine to follow, the author ruled: **on every decision whe
 - The oracle checks each M13 feature's meaning against Godot. Points 1, 3, 5, 6 and 7 are listed as by-design differences, with the harness aligning ticks where it can.
 - M5's Godot importer writes Godot's settings explicitly (`break_loop_at_end: false`, linear or custom curves, `trigger_time`) wherever an imported tree depends on Godot's convention.
 - Unity and Unreal imports (M5) map onto native semantics directly.
+
+### As built (M13 13.1b)
+- **Point 1:** graph blending sums through `PoseBlend` (N-way) and `Pose::nlerp_toward` (two-way, with Blend2's filter): translation and scale are weighted sums, each quaternion is sign-aligned to the running sum and the sum normalized once; with no weight at all the first input's rotation is kept. BlendN clamps each weight to 0..1 and no longer renormalizes. `blend_transform` (rigs) stays slerp.
+- **Point 4:** `FadeCurve` gains the `EAlphaBlendOption` shapes, evaluated by `BoundFade` from the closed forms above; `Smooth` and `HermiteCubic` are the same shape. A custom curve's input and output are clamped to 0..1.
+- **Point 6:** `StateTransition.trigger_time` (version 2 only) sets the trigger; `NodeState.remaining` carries each state's time remaining from the last tick, so an `AtEnd` transition fires on the first tick where it is ≤ the trigger.
+- **Point 9:** the 2.4.3 baseline (`tests/fixtures/anim/v1-baseline`) is re-recorded. Largest per-component changes: `loops` 0.244 (AtEnd timing), `character` 0.022 (AtEnd and nlerp), `lamplighter` 0.012 and `townsfolk` 0.0008 (nlerp).
+- **The oracle:** a spec's `sample.align` compares Godot's tick t with the engine's t − lag inside a window (point 3). It aligns cases whose other inputs hold still (`switch_alignment`, `curve_fades`); where an outgoing input keeps moving through the switch, no tick lag fits, and the case stays listed. Every entry in `known_differences.ron` is now by design under a point: switch timing (3, 6), clamped amounts (2), nlerp against Godot's rest-relative slerp and unnormalized weights (1), and in `curve_fades` the overlapping one-shot fades (8) and Godot's mirrored cross-fade curve, 1 − c(1 − p) against Unreal's c(p) (4).
 
 ## Alternatives considered
 - **Follow Godot (the outline's assumption):** this would move the engine away from Unreal, which the author ruled against.

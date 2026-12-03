@@ -661,10 +661,16 @@
 
 @type FadeCurve
 @kind enum
-@purpose How a fade's progress (0..1) becomes a blend weight; defaults to Linear [src: crates/concordia-assets/src/anim_graph.rs:53-63]. Because Curve holds a Vec it is Clone + PartialEq, no longer Copy or Eq [src: crates/concordia-assets/src/anim_graph.rs:54]. Curve points are checked by check_curve [src: crates/concordia-assets/src/anim_graph.rs:694-720]
+@purpose How a fade's progress (0..1) becomes a blend weight (0..1): Unreal's `EAlphaBlendOption` shapes or a custom curve (ADR-0282 point 4, M13 13.1b); defaults to Linear [src: crates/concordia-assets/src/anim_graph.rs:53-94]. concordia-anim's BoundFade evaluates it (closed forms in ADR-0282; a custom curve is read on 0..1 and its output clamped to 0..1). Because Curve holds a Vec it is Clone + PartialEq, no longer Copy or Eq [src: crates/concordia-assets/src/anim_graph.rs:54]. Curve points are checked by check_curve [src: crates/concordia-assets/src/anim_graph.rs:694-720]
 @variants
   | Linear — The progress itself
-  | Smooth — Smoothstep: 3x² − 2x³
+  | Smooth — Smoothstep: 3x² − 2x³ (the same shape as HermiteCubic)
+  | HermiteCubic — Unreal's HermiteCubic: 3x² − 2x³
+  | Cubic — Cubic in: x³
+  | Sinusoidal — (1 − cos πx) / 2
+  | QuadraticInOut | CubicInOut | QuarticInOut | QuinticInOut — Power in, then out
+  | CircularIn | CircularOut | CircularInOut — Quarter-circle eases
+  | ExpIn | ExpOut | ExpInOut — Exponential eases (exact 0 and 1 at the ends)
   | Curve([CurvePoint]) — Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
@@ -739,9 +745,19 @@
   reset: bool — Play the destination from its beginning
   priority: u32 — Lower is preferred by travel and `Auto`
   break_loop_at_end: bool — `AtEnd` also switches when a looping state wraps (otherwise a looping state never ends)
+  trigger_time: f32? — `AtEnd` only: fire when at most this many seconds are left in the state's cycle; absent or negative means xfade (Unreal's automatic rule, ADR-0282 point 6). check_trigger_time requires it finite and on an AtEnd transition
+@methods trigger_seconds
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 122
+@source_line 151
+
+---
+
+@fn StateTransition.trigger_seconds
+@purpose The seconds left in the state's cycle at which an `AtEnd` transition fires: trigger_time when ≥ 0, else xfade (ADR-0282 point 6)
+@sig () -> f32
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 190
 
 ---
 
@@ -872,6 +888,15 @@
 
 ---
 
+@fn check_trigger_time
+@purpose A state transition's `trigger_time`: absent passes; otherwise finite, and only on an `AtEnd` transition (ADR-0282 point 6) [src: crates/concordia-assets/src/anim_graph.rs:739-755]
+@sig (t: StateTransition) -> None ! str
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 740
+@errors "trigger_time <t> must be finite seconds", "trigger_time <t> applies only to AtEnd transitions, not <switch>"
+
+---
+
 @fn check_curve
 @purpose A fade curve's points: Linear and Smooth always pass; a Curve needs at least one point, every value finite, x in 0..=1 and x strictly increasing [src: crates/concordia-assets/src/anim_graph.rs:694-720]. It checks OneShot's two fade curves, a Transition node's curve and each state transition's curve [src: crates/concordia-assets/src/anim_graph.rs:504-505] [src: crates/concordia-assets/src/anim_graph.rs:515] [src: crates/concordia-assets/src/anim_graph.rs:606]
 @sig (field: str, curve: FadeCurve) -> None ! str
@@ -903,9 +928,9 @@
 ---
 
 @const V2_ONLY
-@purpose The version 2 fields a version 1 file may not use: fade_in_curve, fade_out_curve and break_loop_at_end [src: crates/concordia-assets/src/anim_graph_migrate.rs:11-12]. reject_v2 turns one into an error asking for `version: 2` [src: crates/concordia-assets/src/anim_graph_migrate.rs:89-100]
-@type [str; 3]
-@value ["fade_in_curve", "fade_out_curve", "break_loop_at_end"]
+@purpose The version 2 fields a version 1 file may not use: fade_in_curve, fade_out_curve, break_loop_at_end and trigger_time [src: crates/concordia-assets/src/anim_graph_migrate.rs:12-18]. reject_v2 turns one into an error asking for `version: 2`
+@type [str; 4]
+@value ["fade_in_curve", "fade_out_curve", "break_loop_at_end", "trigger_time"]
 @source_file crates/concordia-assets/src/anim_graph_migrate.rs
 @source_line 12
 

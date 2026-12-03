@@ -178,6 +178,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         reset: true,
                         priority: 1,
                         break_loop_at_end: false,
+                        trigger_time: None,
                     },
                     StateTransition {
                         from: "idle".into(),
@@ -190,6 +191,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         reset: true,
                         priority: 1,
                         break_loop_at_end: false,
+                        trigger_time: None,
                     },
                 ],
             },

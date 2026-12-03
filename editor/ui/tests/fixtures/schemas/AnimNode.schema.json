@@ -49,7 +49,7 @@
       "x-concordia-type": "CurvePoint"
     },
     "FadeCurve": {
-      "description": "How a fade's progress (0..1) becomes a blend weight.",
+      "description": "How a fade's progress (0..1) becomes a blend weight (0..1): Unreal's `EAlphaBlendOption`\nshapes or a custom curve (ADR-0282 point 4 gives each closed form).",
       "oneOf": [
         {
           "const": "Linear",
@@ -57,11 +57,63 @@
         },
         {
           "const": "Smooth",
-          "description": "Smoothstep: 3x² − 2x³."
+          "description": "Smoothstep: 3x² − 2x³ (the same shape as `HermiteCubic`, its Unreal name)."
+        },
+        {
+          "const": "HermiteCubic",
+          "description": "Unreal's HermiteCubic: 3x² − 2x³, the same shape as `Smooth`."
+        },
+        {
+          "const": "Cubic",
+          "description": "Cubic in: x³."
+        },
+        {
+          "const": "Sinusoidal",
+          "description": "Half a cosine wave: (1 − cos πx) / 2."
+        },
+        {
+          "const": "QuadraticInOut",
+          "description": "Quadratic in, then out."
+        },
+        {
+          "const": "CubicInOut",
+          "description": "Cubic in, then out."
+        },
+        {
+          "const": "QuarticInOut",
+          "description": "Quartic in, then out."
+        },
+        {
+          "const": "QuinticInOut",
+          "description": "Quintic in, then out."
+        },
+        {
+          "const": "CircularIn",
+          "description": "A quarter circle, slow start: 1 − √(1 − x²)."
+        },
+        {
+          "const": "CircularOut",
+          "description": "A quarter circle, slow end: √(1 − (x − 1)²)."
+        },
+        {
+          "const": "CircularInOut",
+          "description": "Circular in, then out."
+        },
+        {
+          "const": "ExpIn",
+          "description": "Exponential in: 2^(10x − 10) (0 at 0)."
+        },
+        {
+          "const": "ExpOut",
+          "description": "Exponential out: 1 − 2^(−10x) (1 at 1)."
+        },
+        {
+          "const": "ExpInOut",
+          "description": "Exponential in, then out."
         },
         {
           "additionalProperties": false,
-          "description": "Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside.",
+          "description": "Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside;\nread on 0..1 with its output clamped to 0..1.",
           "properties": {
             "Curve": {
               "items": {
@@ -127,6 +179,17 @@
         "to": {
           "description": "The state it enters.",
           "type": "string"
+        },
+        "trigger_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "`AtEnd` only: fire when this many seconds or fewer are left in the state's cycle; absent or\nnegative means `xfade`, so the cross-fade completes as the state ends (Unreal's rule)."
         },
         "xfade": {
           "description": "Cross-fade seconds.",

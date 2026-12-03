@@ -22,9 +22,19 @@ Reruns write the same bytes (sorted keys, full-precision floats).
 1. Write `tests/fixtures/anim/oracle/<case>.spec.json` (the format below).
 2. Run `just godot-oracle <case>` and commit the spec and `<case>.json`.
 3. Run `test(/anim_oracle/)`. A difference is investigated and explained, never loosened past
-   1e-4. An existing feature that differs is recorded in `known_differences.ron` (a
-   `known_gap::GateGaps` file: the case, the measured max error, and a comment with the reason)
-   and reported to the lead; engine code isn't changed for it in the same step.
+   1e-4. A difference is either a bug to fix or by design under ADR-0282 (animation semantics
+   follow Unreal); a by-design one is recorded in `known_differences.ron` (a
+   `known_gap::GateGaps` file: the case, the measured max error, `plan: "by design (ADR-0282
+   point n)"`, and a comment with the reason).
+
+## Switch timing (ADR-0282 point 3)
+
+Godot starts an input it switches to, and its cross-fade, at exactly 0 on the switch tick; the
+engine advances both by dt there. A one-shot is two ticks behind (its fade-in weight also reads
+the shot's time before the advance). Where nothing else moves through the switch (held poses),
+the difference is a pure lag, and `sample.align` windows remove it: `switch_alignment` and
+`curve_fades` are built that way. Where an outgoing input keeps moving through the cross-fade, no
+tick lag fits, and the case stays in `known_differences.ron`.
 
 If Godot isn't installed, a step may commit a spec with hand-computed values that cite the Godot
 source read; regenerating later swaps in the oracle's values.
@@ -39,13 +49,13 @@ Every case has a `kind`: `graph` or `curve`. Unknown fields are errors on the Ru
 | Field | Meaning |
 |---|---|
 | `description` | What the case checks. |
-| `fps` | Ticks per second; dt = 1 / fps (both sides use 60). |
+| `fps` | Ticks per second; dt = 1 / fps (most cases use 60; `curve_fades` uses 64 so its ramps are exact in binary). |
 | `ticks` | Ticks played, numbered from 1. |
 | `skeleton` | Bones, parents first: `{name, parent (name or null), translation [x,y,z], rotation [x,y,z,w], scale [x,y,z]}`, the rest pose relative to the parent. |
 | `clips` | `{name, length, tracks}`. A track is `{bone, path: translation\|rotation\|scale, times, values}`: linear keys, times strictly increasing in 0..=length, one value (3 or 4 floats) per key. Some track's last key must be at `length` (the engine's clip length is its last key). |
 | `graph` | The `.animgraph.ron` graph in its serde shape as JSON (`{parameters, nodes, root}`; enums externally tagged, e.g. `{"Blend2": {...}}`, `{"Float": 0.5}`, `"Trigger"`), except that a `Clip` node's `clip` is a clip **name**. Fields added to the format later (13.1's `break_loop_at_end`, …) go here too; the GDScript reads the ones it knows. |
 | `script` | Entries `{tick, set: {param: value}, fire: [trigger], travel: {machine: state}}`, applied before that tick's advance. Sets persist; triggers last one tick. |
-| `sample` | `{bones: [names], ticks: [..]}`; without `ticks`, every tick is recorded. |
+| `sample` | `{bones: [names], ticks: [..]}`; without `ticks`, every tick is recorded. `align: [{from, to, lag}]` (optional, 13.1b): inside each window Godot's tick t is compared with the engine's t − lag (see Switch timing below). |
 
 Output `<case>.json`: `{case, kind, godot (version string), samples: [{tick, bones: {name: {t, r, s}}}]}`,
 each bone's local translation, rotation (xyzw) and scale after that tick.

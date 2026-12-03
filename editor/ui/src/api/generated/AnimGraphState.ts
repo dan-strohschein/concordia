@@ -46,6 +46,10 @@ export interface NodeState {
    */
   previous?: null | number;
   /**
+   * State machine: seconds left in the current state's cycle last tick (none before it plays).
+   */
+  remaining?: null | number;
+  /**
    * Clip: playback seconds. One-shot: seconds since it fired.
    */
   time?: number;

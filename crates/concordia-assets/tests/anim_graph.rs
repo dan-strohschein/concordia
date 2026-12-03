@@ -134,6 +134,7 @@ fn character() -> AnimGraph {
                         reset: true,
                         priority: 1,
                         break_loop_at_end: false,
+                        trigger_time: None,
                     },
                     StateTransition {
                         from: "air".into(),
@@ -146,6 +147,7 @@ fn character() -> AnimGraph {
                         reset: false,
                         priority: 2,
                         break_loop_at_end: false,
+                        trigger_time: None,
                     },
                 ],
             },
@@ -211,6 +213,7 @@ fn omitted_fields_take_their_defaults() {
             reset: true,
             priority: 1,
             break_loop_at_end: true,
+            trigger_time: None,
         },
         "the transition defaults (a migrated v1 transition breaks loops at their end)"
     );
@@ -745,5 +748,68 @@ fn graphs_in_memory_must_be_version_2() {
             write_animgraph(&graph).is_err(),
             "version {version} is never written"
         );
+    }
+}
+
+#[test]
+fn trigger_time_errors_name_the_node_and_transition() {
+    // ADR-0282 point 6: `trigger_time` is finite seconds, and only `AtEnd` transitions have one.
+    let e = invalid(|g| transitions(g)[1].trigger_time = Some(f32::NAN));
+    names(&e, "moves", &["transition 1", "trigger_time", "finite"]);
+    assert!(
+        matches!(&e, AnimGraphError::Transition { node, index: 1, .. } if node == "moves"),
+        "{e:?}"
+    );
+    let e = invalid(|g| transitions(g)[0].trigger_time = Some(0.2));
+    names(&e, "moves", &["transition 0", "trigger_time", "AtEnd"]);
+
+    // A negative time is valid and means the cross-fade.
+    let mut graph = character();
+    transitions(&mut graph)[1].trigger_time = Some(-1.0);
+    graph.validate().unwrap();
+    assert_eq!(transitions(&mut graph)[1].trigger_seconds(), 0.1);
+    transitions(&mut graph)[1].trigger_time = Some(0.05);
+    assert_eq!(transitions(&mut graph)[1].trigger_seconds(), 0.05);
+    transitions(&mut graph)[1].trigger_time = None;
+    assert_eq!(transitions(&mut graph)[1].trigger_seconds(), 0.1);
+
+    // Version 1 text can't use it.
+    let v1 = v1_text().replace(
+        "switch: AtEnd, advance: Auto)",
+        "switch: AtEnd, advance: Auto, trigger_time: Some(0.1))",
+    );
+    assert_ne!(v1, v1_text(), "the edit applies");
+    let e = read_animgraph(&v1).unwrap_err();
+    assert_eq!(e.node(), Some("m"), "{e}");
+    assert!(
+        e.to_string().contains("trigger_time") && e.to_string().contains("version: 2"),
+        "{e}"
+    );
+}
+
+#[test]
+fn every_fade_shape_round_trips() {
+    // ADR-0282 point 4: Unreal's `EAlphaBlendOption` shapes; `Smooth` stays beside `HermiteCubic`.
+    for shape in [
+        FadeCurve::Smooth,
+        FadeCurve::HermiteCubic,
+        FadeCurve::Cubic,
+        FadeCurve::Sinusoidal,
+        FadeCurve::QuadraticInOut,
+        FadeCurve::CubicInOut,
+        FadeCurve::QuarticInOut,
+        FadeCurve::QuinticInOut,
+        FadeCurve::CircularIn,
+        FadeCurve::CircularOut,
+        FadeCurve::CircularInOut,
+        FadeCurve::ExpIn,
+        FadeCurve::ExpOut,
+        FadeCurve::ExpInOut,
+    ] {
+        let mut graph = character();
+        transitions(&mut graph)[1].curve = shape.clone();
+        let text = write_animgraph(&graph).unwrap();
+        assert!(text.contains(&format!("curve: {shape:?}")), "{text}");
+        assert_eq!(read_animgraph(&text).unwrap(), graph, "{shape:?}");
     }
 }

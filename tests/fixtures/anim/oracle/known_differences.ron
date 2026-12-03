@@ -3,9 +3,10 @@
 // absolute difference of any sampled translation, rotation or scale component, against the plan's
 // 1e-4. A case listed here may not score worse than `measured` + `margin`, and fails once it meets
 // the limit, until it is removed. CPU work has no tracing path, so cases sit under `software`.
-// Each is an existing feature that differs from Godot; engine code was not changed in 13.0, and
-// the lead decides whether each is a bug for a 13.x step or M7 (`plan` names the owner so far).
-// Measured 2026-12-03 on Linux.
+// Re-judged by 13.1b against ADR-0282 (animation semantics follow Unreal): every entry is a
+// by-design difference and `plan` names the ADR point. Cases built for it align Godot's switch tick
+// (ADR-0282 point 3, the spec's `sample.align`); cases whose other inputs keep moving through a
+// switch can't be aligned by a tick lag and stay listed. Measured 2026-12-03 on Linux.
 GateGaps(
     // f32 noise between platforms; every recorded difference is a behaviour, not noise.
     margin: 1e-5,
@@ -13,36 +14,45 @@ GateGaps(
         "max_error": (
             limit: 1e-4,
             software: {
-                // Entering a new input: Godot plays the input it switches to from its start with
-                // no time on the switch tick, and the cross-fade starts at 0 there; concordia-anim
-                // advances both by dt on that tick. So Godot runs one tick behind after every
-                // switch (and, for a non-reset input, plays it longer), here at ticks 20, 50, 75
-                // and 100.
-                "transition_xfade": (measured: 0.4018759, plan: "M13 lead to decide (13.4 or M7)"),
-                // The same on every state machine transition (Start → idle aside): the entered
-                // state starts at time 0 on its tick and the cross-fade at 0, so the AtEnd switch
-                // and everything after it lands two ticks later in Godot.
-                "state_machine_immediate_at_end": (measured: 0.9365081, plan: "M13 lead to decide (13.5 or M7)"),
-                // The one-shot's shot starts at time 0 on its request tick, and its fade-in weight
-                // is the shot's time before the tick's advance over `fade_in` (0 on the request
-                // tick and the next); concordia-anim's is the time after it. The fade-out and the
-                // end follow one tick later in Godot.
-                "one_shot_linear_fade": (measured: 0.6582813, plan: "M13 lead to decide (13.2 or M7)"),
-                // Godot doesn't clamp `blend_amount`: 1.5 and -0.5 extrapolate past the inputs;
-                // concordia-anim clamps the amount to 0..=1.
-                "blend2_amount_out_of_range": (measured: 0.9716987, plan: "M13 lead to decide (M5 import or M7)"),
+                // Switch timing: Godot starts the input it switches to, and the cross-fade, at 0
+                // on the switch tick; the engine advances both by dt there. The outgoing input
+                // keeps playing through the fade, so no tick lag lines both up (ticks 20, 50, 75
+                // and 100; 75 to 99 do align at a lag of 1).
+                "transition_xfade": (measured: 0.4018759, plan: "by design (ADR-0282 point 3)"),
+                // The same on every state machine transition (Start → idle aside): the AtEnd
+                // switch and everything after it land two ticks later in Godot. The AtEnd rule
+                // (point 6) doesn't move this case's switch: its transitions have no cross-fade.
+                "state_machine_immediate_at_end": (measured: 0.9365081, plan: "by design (ADR-0282 points 3 and 6)"),
+                // The one-shot's shot starts at 0 on its request tick and its fade-in weight reads
+                // the time before the advance, two ticks behind the engine; the looping base
+                // moves meanwhile, so no lag aligns it (`curve_fades` aligns the same timing on
+                // held poses).
+                "one_shot_linear_fade": (measured: 0.6582813, plan: "by design (ADR-0282 point 3)"),
+                // Godot doesn't clamp `blend_amount`: 1.5 and -0.5 extrapolate past the inputs.
+                "blend2_amount_out_of_range": (measured: 0.9716987, plan: "by design (ADR-0282 point 2)"),
                 // Rotation blending: Godot accumulates each input's rotation as a delta from the
-                // bone's rest, rest · Π slerp(identity, rest⁻¹ · qᵢ, wᵢ); concordia-anim slerps
-                // the inputs in parent space. They agree when every rotation shares the rest's
-                // axis, and differ here (hip about Z against X, rest about Z).
-                "blend2_rotation_axes": (measured: 0.01551124, plan: "M13 lead to decide (M7)"),
-                // BlendN's rotations are a normalized weighted sum (nlerp) against Godot's slerp
-                // accumulation (a chain of Blend2: Godot has no N-way blend), so even rotations
-                // about one axis differ slightly between keys.
-                "blend_n_weights": (measured: 0.0001519311, plan: "M13 lead to decide (M7)"),
-                // The pass-through itself matches (the switch lands on the same tick; a tick off
-                // would score far above this record); what's left is the BlendN rotation sum above.
-                "blend_n_playback_pass_through": (measured: 0.0002161563, plan: "M13 lead to decide (M7)"),
+                // bone's rest, rest · Π slerp(identity, rest⁻¹ · qᵢ, wᵢ); the engine sums the
+                // inputs in parent space and normalizes once (nlerp). They agree only when every
+                // rotation shares the rest's axis and the weight is 0, ½ or 1.
+                "blend2_rotation_axes": (measured: 0.01551124, plan: "by design (ADR-0282 point 1)"),
+                // nlerp against Godot's slerp, about one axis: worst at tick 47 (amount 0.27).
+                "blend2_amount_ramp": (measured: 0.0010072151, plan: "by design (ADR-0282 point 1)"),
+                // The same on the filtered bone (the arm); bones outside the filter match.
+                "blend2_filter": (measured: 0.00020059198, plan: "by design (ADR-0282 point 1)"),
+                // Weights aren't renormalized: at 0, 2, 1 (clamped to 0, 1, 1, point 2) the
+                // engine sums two whole poses, so translation and scale double where Godot's
+                // normalized chain doesn't; the rotations differ by nlerp as above.
+                "blend_n_weights": (measured: 1.1183263, plan: "by design (ADR-0282 points 1 and 2)"),
+                // The pass-through itself matches (the switch lands on the same tick); what's
+                // left is nlerp against slerp in the blend.
+                "blend_playback_pass_through": (measured: 0.0015939772, plan: "by design (ADR-0282 point 1)"),
+                "blend_n_playback_pass_through": (measured: 0.0002161563, plan: "by design (ADR-0282 point 1)"),
+                // Aligned (two ticks for the one-shot, one for the transition) the fade-in and
+                // the exact tie match. After the tie Godot keeps the fade-in curve and drops the
+                // shot at its end; the engine takes the lower ramp (13.1) so the weight never
+                // jumps (ADR-0282 point 8). Godot shapes a cross-fade by the outgoing weight,
+                // 1 − c(1 − p); Unreal's curve, the engine's, is the incoming weight c(p) (point 4).
+                "curve_fades": (measured: 1.0458984, plan: "by design (ADR-0282 points 4 and 8)"),
             },
         ),
     },
