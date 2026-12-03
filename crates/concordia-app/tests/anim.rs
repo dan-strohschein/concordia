@@ -501,7 +501,8 @@ fn auto_advance_writes_select_and_inspect_reports_the_pending_input() {
             .unwrap()
     };
     // Walk plays once (a loop's wrap ends it, by default); then the node asks for idle.
-    let mut ticks = 0;
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let mut ticks = 1;
     while transition(&mut stage)["pending"].is_null() {
         assert!(ticks < 600, "walk never advanced");
         stage.ok("sim.step", json!({"ticks": 1}));
