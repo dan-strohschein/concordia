@@ -100,6 +100,7 @@ export type AnimNode =
          * Bones the shot drives (empty: all); the others keep `base`.
          */
         filter?: string[];
+        mix?: MixMode;
         /**
          * A trigger parameter that fires the shot.
          */
@@ -230,6 +231,10 @@ export type FadeCurve1 =
   | {
       Curve: CurvePoint[];
     };
+/**
+ * Blend the shot over the base, or add its offset from the rest pose (version 2).
+ */
+export type MixMode = "Blend" | "Add";
 /**
  * Cross-fade curve.
  */
