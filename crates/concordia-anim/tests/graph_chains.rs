@@ -6,7 +6,8 @@ mod common;
 
 use common::joint;
 use concordia_anim::{
-    AnimError, AnimGraphPlayer, AnimGraphState, BoundClip, BoundGraph, Pose, Skeleton,
+    AnimError, AnimGraphPlayer, AnimGraphState, BoundClip, BoundGraph, ExpressionResult, Pose,
+    Skeleton,
 };
 use concordia_assets::{
     AdvanceMode, AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData, FadeCurve,
@@ -256,4 +257,81 @@ fn v1_machines_take_one_transition_per_tick() {
     };
     assert_eq!(*max_transitions_per_tick, 1, "migrated with 1");
     assert_eq!(states(&mut Run::new(&graph), 4), ["b", "c", "d", "e"]);
+}
+
+fn gated(from: &str, to: &str, advance: AdvanceMode, expression: &str) -> StateTransition {
+    StateTransition {
+        expression: Some(expression.to_owned()),
+        ..edge(from, to, advance, 0.0)
+    }
+}
+
+/// `graph(max, links)` with a float `speed` (2) and `a -> b` also gated by `first`.
+fn speedy(max: u32, first: Option<&str>, links: Vec<StateTransition>) -> AnimGraph {
+    let mut g = graph(max, links);
+    g.parameters.insert("speed".into(), Parameter::Float(2.0));
+    if let Some(AnimNode::StateMachine { transitions, .. }) = g.nodes.get_mut("moves") {
+        transitions[0].expression = first.map(str::to_owned);
+    }
+    g
+}
+
+fn result(transition: u32, value: bool) -> ExpressionResult {
+    ExpressionResult {
+        transition,
+        value,
+        error: None,
+    }
+}
+
+/// The machine's playback (`moves` is node 5 of `a`..`e`, `moves`).
+fn machine(run: &Run) -> &concordia_anim::NodeState {
+    &run.state.nodes[5]
+}
+
+#[test]
+fn a_chain_that_revisits_a_state_judges_its_expressions_again_and_keeps_every_hop() {
+    // Transitions: 0 a -> b, 1 b -> a, 2 a -> c, 3 c -> d, 4 d -> e.
+    let mut run = Run::new(&speedy(
+        3,
+        Some("speed > 1"),
+        vec![
+            gated("b", "a", AdvanceMode::Auto, "speed > 1"),
+            gated("a", "c", AdvanceMode::Auto, "speed > 5"),
+            edge("c", "d", AdvanceMode::Enabled, 0.0),
+            edge("d", "e", AdvanceMode::Enabled, 0.0),
+        ],
+    ));
+    run.fire().tick();
+    assert_eq!(run.state(), "b", "a -> b -> a -> b");
+    assert_eq!(
+        machine(&run).expressions,
+        [
+            result(0, true),
+            result(2, false),
+            result(1, true),
+            result(0, true),
+            result(2, false),
+        ],
+        "each hop's results, in order: a, b, then a again"
+    );
+}
+
+#[test]
+fn an_expression_on_a_later_hop_gates_the_chain() {
+    let links = |gate: &str| {
+        vec![
+            gated("b", "c", AdvanceMode::Auto, gate),
+            edge("c", "d", AdvanceMode::Auto, 0.0),
+            edge("d", "e", AdvanceMode::Enabled, 0.0),
+        ]
+    };
+    let mut run = Run::new(&speedy(3, None, links("speed > 1")));
+    run.fire().tick();
+    assert_eq!(run.state(), "d", "a -> b -> c -> d");
+    assert_eq!(machine(&run).expressions, [result(1, true)]);
+    let mut run = Run::new(&speedy(3, None, links("speed > 3")));
+    run.fire().tick();
+    assert_eq!(run.state(), "b", "b -> c's expression stops the chain");
+    assert_eq!(machine(&run).expressions, [result(1, false)]);
 }

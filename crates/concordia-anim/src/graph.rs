@@ -417,7 +417,8 @@ fn bind_node(
             max_transitions_per_tick,
         } => {
             let mut m = machine(states, start, transitions, index, parameters)?;
-            m.max_transitions = (*max_transitions_per_tick).max(1);
+            debug_assert!(*max_transitions_per_tick >= 1, "validate checked it");
+            m.max_transitions = *max_transitions_per_tick;
             Node::Machine(m)
         }
     })
