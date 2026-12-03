@@ -106,6 +106,7 @@ fn auto(from: &str, to: &str, expression: &str) -> StateTransition {
         curve: FadeCurve::Linear,
         reset: true,
         priority: 1,
+        break_loop_at_end: true,
     }
 }
 
@@ -151,7 +152,10 @@ fn expression_evaluation_allocates_nothing() {
             assert_eq!(fine.eval(&params), Ok(true));
         }
     });
-    assert_eq!(count, 0, "reading parameters and evaluating allocate nothing");
+    assert_eq!(
+        count, 0,
+        "reading parameters and evaluating allocate nothing"
+    );
 }
 
 #[test]

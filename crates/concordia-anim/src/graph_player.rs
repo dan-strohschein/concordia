@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
+use concordia_assets::anim_graph_expr::EvalError;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -119,4 +120,29 @@ pub enum ExpressionError {
         /// The parameter's 1-based column.
         column: u32,
     },
+}
+
+impl std::fmt::Display for ExpressionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DivisionByZero { column } => {
+                write!(f, "column {column}: integer division by zero")
+            }
+            Self::MissingParameter { column } => {
+                write!(f, "column {column}: the parameter has no value")
+            }
+        }
+    }
+}
+
+impl From<EvalError> for ExpressionError {
+    fn from(e: EvalError) -> Self {
+        let column = |c: usize| u32::try_from(c).unwrap_or(u32::MAX);
+        match e {
+            EvalError::DivisionByZero { column: c } => Self::DivisionByZero { column: column(c) },
+            EvalError::MissingParameter { column: c } => {
+                Self::MissingParameter { column: column(c) }
+            }
+        }
+    }
 }

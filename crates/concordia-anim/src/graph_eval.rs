@@ -5,13 +5,15 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 
-use concordia_assets::{AdvanceMode, Parameter, SwitchMode};
+use concordia_assets::anim_graph_expr::ParamValues;
+use concordia_assets::{AdvanceMode, SwitchMode};
 
 use crate::clip::BoundClip;
 use crate::events::{AnimEvent, Crossing, crossed_events};
 use crate::fade::BoundFade;
 use crate::graph::{BoundGraph, Edge, GraphSeed, Input, Machine, Node, Restart};
-use crate::graph_player::{AnimGraphPlayer, NodeState};
+use crate::graph_params::GraphParams;
+use crate::graph_player::{AnimGraphPlayer, ExpressionError, ExpressionResult, NodeState};
 use crate::player::advance;
 use crate::pose::{Pose, PoseBlend};
 use crate::skeleton::Skeleton;
@@ -636,6 +638,7 @@ impl<'a> Eval<'a> {
         out: &mut Pose,
     ) -> Playback {
         self.request_travel(n, m, state);
+        self.advance_expressions(m, &mut state[n]);
         if let Some(e) = self.choose(m, &mut state[n]) {
             self.take(n, m, e, state);
         }
@@ -684,8 +687,30 @@ impl<'a> Eval<'a> {
         }
     }
 
+    /// Evaluates the advance expression of every `Auto` transition out of the current state into
+    /// `s.expressions` (an error is false for this tick). Reuses the list, so allocates nothing
+    /// once warm.
+    fn advance_expressions(&self, m: &Machine, s: &mut NodeState) {
+        s.expressions.clear();
+        let params = self.params();
+        for (e, edge) in m.edges.iter().enumerate() {
+            let Some(expression) = &edge.expression else {
+                continue;
+            };
+            if edge.from != s.current || edge.advance != AdvanceMode::Auto {
+                continue;
+            }
+            let outcome = expression.eval(&params);
+            s.expressions.push(ExpressionResult {
+                transition: u32::try_from(e).unwrap_or(u32::MAX),
+                value: outcome.unwrap_or(false),
+                error: outcome.err().map(ExpressionError::from),
+            });
+        }
+    }
+
     /// The transition to take this tick: the next travel step, else the first `Auto` one whose
-    /// condition holds; switch modes permitting.
+    /// condition and expression hold; switch modes permitting.
     fn choose(&self, m: &Machine, s: &mut NodeState) -> Option<u32> {
         let last = Playback {
             ended: s.ended,
@@ -710,6 +735,7 @@ impl<'a> Eval<'a> {
             edge.from == s.current
                 && edge.advance == AdvanceMode::Auto
                 && edge.condition.as_deref().is_none_or(|c| self.condition(c))
+                && (edge.expression.is_none() || expression_held(&s.expressions, *e))
                 && allowed(edge)
         })
     }
@@ -780,25 +806,17 @@ impl<'a> Eval<'a> {
         }
     }
 
+    /// The player's parameter values over the graph's defaults.
+    fn params(&self) -> GraphParams<'_> {
+        GraphParams::new(&self.graph.parameters, self.player)
+    }
+
     fn float(&self, name: &str) -> f32 {
-        let default = match self.graph.parameters.get(name) {
-            Some(Parameter::Float(v)) => *v,
-            _ => 0.0,
-        };
-        self.player
-            .floats
-            .get(name)
-            .copied()
-            .filter(|v| v.is_finite())
-            .unwrap_or(default)
+        self.params().float(name).unwrap_or(0.0)
     }
 
     fn int(&self, name: &str) -> i32 {
-        let default = match self.graph.parameters.get(name) {
-            Some(Parameter::Int(v)) => *v,
-            _ => 0,
-        };
-        self.player.ints.get(name).copied().unwrap_or(default)
+        self.params().int(name).unwrap_or(0)
     }
 
     /// Writes int parameter `name` back to the player (after this evaluation).
@@ -807,18 +825,13 @@ impl<'a> Eval<'a> {
     }
 
     fn fired(&self, trigger: &str) -> bool {
-        self.player.triggers.iter().any(|t| t == trigger)
+        self.params().fired(trigger)
     }
 
     /// A bool parameter's value, or whether a trigger fired.
     fn condition(&self, name: &str) -> bool {
-        match self.graph.parameters.get(name) {
-            Some(Parameter::Bool(default)) => {
-                self.player.bools.get(name).copied().unwrap_or(*default)
-            }
-            Some(Parameter::Trigger) => self.fired(name),
-            _ => false,
-        }
+        let params = self.params();
+        params.bool(name).unwrap_or_else(|| params.fired(name))
     }
 }
 
@@ -885,6 +898,11 @@ fn fade_left(elapsed: f32, length: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+/// Whether transition `e`'s expression held this tick (`advance_expressions` evaluated it).
+fn expression_held(results: &[ExpressionResult], e: u32) -> bool {
+    results.iter().any(|r| r.transition == e && r.value)
 }
 
 /// `x / length` clamped to 0..=1 (1 for no fade).

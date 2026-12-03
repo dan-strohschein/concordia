@@ -1,0 +1,269 @@
+{
+ "clips": [
+  {
+   "length": 1.03,
+   "name": "idle",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       1,
+       0
+      ],
+      [
+       0.0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 1.03,
+   "name": "run",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       1.0,
+       1,
+       0
+      ],
+      [
+       1.0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 1.03,
+   "name": "fly",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       2.0,
+       1,
+       0
+      ],
+      [
+       2.0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "StateMachine advance expressions (13.5b): Auto transitions gated by a condition and an expression together (armed && speed > 1.5 && 10 / stance == 2), int division by zero is false (stance 0, ticks 5-9), int/float promotion (speed * stance) and truncating int division (10 / 4 == 2, tick 10), a trigger read on its tick only (jump, tick 20), and travel along an Enabled transition whose expression is false (run -> fly, tick 34): the cross-fade shows the transition was taken, where a teleport would cut. Held translation-only clips, so each pose names the state.",
+ "fps": 60,
+ "graph": {
+  "nodes": {
+   "fly": {
+    "Clip": {
+     "clip": "fly",
+     "looping": true
+    }
+   },
+   "idle": {
+    "Clip": {
+     "clip": "idle",
+     "looping": true
+    }
+   },
+   "moves": {
+    "StateMachine": {
+     "start": "idle",
+     "states": {
+      "fly": "fly",
+      "idle": "idle",
+      "run": "run"
+     },
+     "transitions": [
+      {
+       "advance": "Auto",
+       "condition": "armed",
+       "curve": "Linear",
+       "expression": "speed > 1.5 && 10 / stance == 2",
+       "from": "idle",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "run",
+       "xfade": 0.0
+      },
+      {
+       "advance": "Auto",
+       "condition": null,
+       "curve": "Linear",
+       "expression": "speed <= 1.5",
+       "from": "run",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "idle",
+       "xfade": 0.0
+      },
+      {
+       "advance": "Auto",
+       "condition": null,
+       "curve": "Linear",
+       "expression": "jump && stance == 3",
+       "from": "idle",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "fly",
+       "xfade": 0.0
+      },
+      {
+       "advance": "Auto",
+       "condition": null,
+       "curve": "Linear",
+       "expression": "!jump && speed * stance < 1",
+       "from": "fly",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "idle",
+       "xfade": 0.0
+      },
+      {
+       "advance": "Enabled",
+       "condition": null,
+       "curve": "Linear",
+       "expression": "false",
+       "from": "run",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "fly",
+       "xfade": 0.1
+      }
+     ]
+    }
+   },
+   "run": {
+    "Clip": {
+     "clip": "run",
+     "looping": true
+    }
+   }
+  },
+  "parameters": {
+   "armed": {
+    "Bool": false
+   },
+   "jump": "Trigger",
+   "speed": {
+    "Float": 0.0
+   },
+   "stance": {
+    "Int": 0
+   }
+  },
+  "root": "moves"
+ },
+ "kind": "graph",
+ "sample": {
+  "bones": [
+   "hip"
+  ]
+ },
+ "script": [
+  {
+   "set": {
+    "armed": true,
+    "speed": 2.0
+   },
+   "tick": 5
+  },
+  {
+   "set": {
+    "stance": 4
+   },
+   "tick": 10
+  },
+  {
+   "set": {
+    "speed": 1.0
+   },
+   "tick": 15
+  },
+  {
+   "fire": [
+    "jump"
+   ],
+   "set": {
+    "stance": 3
+   },
+   "tick": 20
+  },
+  {
+   "set": {
+    "speed": 0.25
+   },
+   "tick": 25
+  },
+  {
+   "set": {
+    "speed": 2.0,
+    "stance": 5
+   },
+   "tick": 30
+  },
+  {
+   "tick": 34,
+   "travel": {
+    "moves": "fly"
+   }
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  }
+ ],
+ "ticks": 40
+}

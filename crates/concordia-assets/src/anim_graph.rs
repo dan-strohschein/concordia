@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::anim_graph_expr::{CheckedExpr, Expr, ExprError};
 use crate::reference::AssetRef;
 
 /// The `.animgraph.ron` format version this build writes; version 1 text is migrated on read.
@@ -199,6 +200,19 @@ impl StateTransition {
         self.trigger_time
             .filter(|t| *t >= 0.0)
             .unwrap_or(self.xfade)
+    }
+}
+
+impl StateTransition {
+    /// The advance expression parsed and type-checked against `parameters` (none if unset).
+    pub fn checked_expression(
+        &self,
+        parameters: &BTreeMap<String, Parameter>,
+    ) -> Result<Option<CheckedExpr>, ExprError> {
+        self.expression
+            .as_deref()
+            .map(|text| Expr::parse(text)?.check(parameters))
+            .transpose()
     }
 }
 
@@ -731,6 +745,13 @@ impl AnimGraph {
                     node: node.to_owned(),
                     index,
                     reason,
+                })?;
+            t.checked_expression(&self.parameters)
+                .map_err(|e| AnimGraphError::Expression {
+                    node: node.to_owned(),
+                    index,
+                    column: e.column,
+                    reason: e.message,
                 })?;
         }
         let reachable = reachable_states(start, transitions);

@@ -9,6 +9,7 @@ const FILE: &str = "018bcfe5-6800-7000-a424-6c55076b137f";
 fn graph_text(expression: &str) -> String {
     format!(
         r#"(
+            version: 2,
             parameters: {{
                 "speed": Float(0.0),
                 "stance": Int(0),
@@ -63,7 +64,10 @@ fn expression_errors_name_node_transition_and_column() {
         assert_eq!(index, 1, "{expression:?}");
         assert_eq!(at, column, "{expression:?}: {reason}");
         for w in words {
-            assert!(reason.contains(w), "{expression:?}: {reason:?} should mention {w:?}");
+            assert!(
+                reason.contains(w),
+                "{expression:?}: {reason:?} should mention {w:?}"
+            );
         }
     }
     let e = read_animgraph(&graph_text("speed > 1 && jmp")).unwrap_err();
@@ -81,6 +85,13 @@ fn a_parameter_named_with_a_dash_cant_be_used_in_an_expression() {
         panic!("`move-speed` reads as `move - speed`, two unknown names");
     };
     assert_eq!(column, 1);
+}
+
+#[test]
+fn a_version_1_file_cant_use_an_expression() {
+    let text = graph_text("speed > 1").replace("version: 2,", "");
+    let e = read_animgraph(&text).unwrap_err();
+    assert!(e.to_string().contains("version: 2"), "{e}");
 }
 
 #[test]

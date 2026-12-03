@@ -59,6 +59,7 @@ fn edge(from: &str, to: &str, advance: AdvanceMode) -> StateTransition {
         curve: FadeCurve::Linear,
         reset: true,
         priority: 1,
+        break_loop_at_end: true,
     }
 }
 
@@ -119,10 +120,11 @@ struct Run {
 impl Run {
     fn new(graph: &AnimGraph) -> Self {
         let skeleton = skeleton();
-        let clips: BTreeMap<AssetRef, ClipData> = [hold("one", 1.0), hold("three", 3.0), hold("five", 5.0)]
-            .into_iter()
-            .map(|c| (clip_ref(&c.name), c))
-            .collect();
+        let clips: BTreeMap<AssetRef, ClipData> =
+            [hold("one", 1.0), hold("three", 3.0), hold("five", 5.0)]
+                .into_iter()
+                .map(|c| (clip_ref(&c.name), c))
+                .collect();
         let bound = BoundGraph::bind(graph, &skeleton, &mut |r| {
             let data = clips.get(r).ok_or_else(|| AnimError::ClipHeader {
                 clip: r.to_string(),
@@ -215,6 +217,7 @@ fn advance_expression_gates_an_auto_transition() {
     let mut run = Run::new(&graph(vec![
         auto("idle", "run", "stance / 2 == 3 && speed * stance > 6.5"),
         edge("run", "idle", AdvanceMode::Enabled),
+        edge("run", "fly", AdvanceMode::Enabled),
     ]));
     run.stance(7).speed(0.9).tick().expect("idle", 1.0);
     run.speed(1.0).tick().expect("run", 3.0);
@@ -235,6 +238,7 @@ fn condition_and_expression_must_both_hold() {
         let mut run = Run::new(&graph(vec![
             both.clone(),
             edge("run", "idle", AdvanceMode::Enabled),
+            edge("run", "fly", AdvanceMode::Enabled),
         ]));
         run.ready(ready).speed(speed).tick();
         let want = if taken { "run" } else { "idle" };

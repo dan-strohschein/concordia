@@ -24,19 +24,31 @@ impl<'a> GraphParams<'a> {
 }
 
 impl ParamValues for GraphParams<'_> {
-    fn float(&self, _name: &str) -> Option<f32> {
-        None
+    /// A float parameter (a non-finite player value reads as the default).
+    fn float(&self, name: &str) -> Option<f32> {
+        let Some(Parameter::Float(default)) = self.parameters.get(name) else {
+            return None;
+        };
+        let set = self.player.floats.get(name).copied();
+        Some(set.filter(|v| v.is_finite()).unwrap_or(*default))
     }
 
-    fn int(&self, _name: &str) -> Option<i32> {
-        None
+    fn int(&self, name: &str) -> Option<i32> {
+        let Some(Parameter::Int(default)) = self.parameters.get(name) else {
+            return None;
+        };
+        Some(self.player.ints.get(name).copied().unwrap_or(*default))
     }
 
-    fn bool(&self, _name: &str) -> Option<bool> {
-        None
+    fn bool(&self, name: &str) -> Option<bool> {
+        let Some(Parameter::Bool(default)) = self.parameters.get(name) else {
+            return None;
+        };
+        Some(self.player.bools.get(name).copied().unwrap_or(*default))
     }
 
-    fn fired(&self, _name: &str) -> bool {
-        false
+    fn fired(&self, name: &str) -> bool {
+        matches!(self.parameters.get(name), Some(Parameter::Trigger))
+            && self.player.triggers.iter().any(|t| t == name)
     }
 }
