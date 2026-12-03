@@ -121,6 +121,20 @@ fn studio_sync_emits_graph_skills_and_permissions() {
     assert!(!writes.contains("graphs"), "{writes}");
 }
 
+/// M13 13.6a: the animator's graph skill (version 2 graphs) is generated as written.
+#[test]
+fn studio_sync_emits_the_animation_graphs_skill() {
+    let dir = project();
+    write(dir.path());
+    insta::assert_snapshot!(
+        "skill_animation_graphs",
+        read(
+            dir.path(),
+            ".claude/skills/concordia-animation-graphs/SKILL.md"
+        )
+    );
+}
+
 /// M11 11.12: the VFX artist's skill is generated, and the policy gives the VFX artist its Sparx
 /// tools and effect paths.
 #[test]
