@@ -64,13 +64,121 @@ impl Pose {
         Ok(())
     }
 
-    /// Moves each bone `weight` of the way to `to`'s (only bones `mask` marks, if given).
-    pub(crate) fn blend_toward(&mut self, to: &Pose, weight: f32, mask: Option<&[bool]>) {
-        debug_assert_eq!(self.bones.len(), to.bones.len(), "poses of one skeleton");
+    /// Graph blending: each bone becomes `(1 − weight)·self + weight·to`, nlerped (ADR-0282
+    /// point 1); bones `mask` leaves out (or that lie past its end) keep `self`'s.
+    pub fn nlerp_toward(
+        &mut self,
+        to: &Pose,
+        weight: f32,
+        mask: Option<&[bool]>,
+    ) -> Result<(), AnimError> {
+        if !weight.is_finite() {
+            return Err(AnimError::Weight { weight });
+        }
+        if to.bones.len() != self.bones.len() {
+            return Err(AnimError::PoseSize {
+                expected: self.bones.len(),
+                got: to.bones.len(),
+            });
+        }
         for (j, (a, b)) in self.bones.iter_mut().zip(&to.bones).enumerate() {
             if mask.is_none_or(|m| m.get(j).copied().unwrap_or(false)) {
-                *a = blend_transform(a, b, weight);
+                let mut sum = BoneSum::default();
+                sum.add(a, 1.0 - weight);
+                sum.add(b, weight);
+                *a = sum.finish();
             }
+        }
+        Ok(())
+    }
+}
+
+/// An N-way graph blend (Unreal's, ADR-0282 point 1): a weighted sum of local transforms, each
+/// quaternion sign-aligned to the running sum, normalized once; weights are not renormalized.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoseBlend {
+    bones: Vec<BoneSum>,
+}
+
+impl PoseBlend {
+    /// An empty blend of poses with `bones` bones.
+    pub fn new(bones: usize) -> Self {
+        Self {
+            bones: vec![BoneSum::default(); bones],
+        }
+    }
+
+    /// Adds `weight` of `pose` to the sum.
+    pub fn add(&mut self, pose: &Pose, weight: f32) -> Result<(), AnimError> {
+        if !weight.is_finite() {
+            return Err(AnimError::Weight { weight });
+        }
+        if pose.bones.len() != self.bones.len() {
+            return Err(AnimError::PoseSize {
+                expected: self.bones.len(),
+                got: pose.bones.len(),
+            });
+        }
+        for (sum, bone) in self.bones.iter_mut().zip(&pose.bones) {
+            sum.add(bone, weight);
+        }
+        Ok(())
+    }
+
+    /// The blended pose: summed translations and scales, normalized rotations (a bone with no
+    /// rotation weight keeps its first input's).
+    pub fn finish(&self) -> Pose {
+        Pose {
+            bones: self.bones.iter().map(BoneSum::finish).collect(),
+        }
+    }
+}
+
+/// One bone's running weighted sum.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BoneSum {
+    translation: Vec3,
+    scale: Vec3,
+    rotation: Quat,
+    /// The first input's rotation, for a sum with no direction.
+    first: Option<Quat>,
+}
+
+impl Default for BoneSum {
+    fn default() -> Self {
+        Self {
+            translation: Vec3::ZERO,
+            scale: Vec3::ZERO,
+            rotation: Quat::from_xyzw(0.0, 0.0, 0.0, 0.0),
+            first: None,
+        }
+    }
+}
+
+impl BoneSum {
+    /// Adds `w` of `t`, its rotation flipped into the running sum's hemisphere.
+    fn add(&mut self, t: &Transform, w: f32) {
+        self.first.get_or_insert(t.rotation);
+        self.translation += t.translation * w;
+        self.scale += t.scale * w;
+        let q = if t.rotation.dot(self.rotation) < 0.0 {
+            -t.rotation
+        } else {
+            t.rotation
+        };
+        self.rotation = self.rotation + q * w;
+    }
+
+    fn finish(&self) -> Transform {
+        let rotation = if self.rotation.length_squared() > f32::EPSILON * f32::EPSILON {
+            self.rotation.normalize()
+        } else {
+            self.first.unwrap_or(Quat::IDENTITY)
+        };
+        Transform {
+            translation: self.translation,
+            rotation,
+            scale: self.scale,
         }
     }
 }

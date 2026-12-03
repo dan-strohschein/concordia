@@ -152,6 +152,7 @@ fn transition(from: &str, to: &str) -> StateTransition {
         reset: true,
         priority: 1,
         break_loop_at_end: true,
+        trigger_time: None,
     }
 }
 
@@ -322,17 +323,22 @@ fn blend2_at_half_weight_is_normalized_average_pose() {
     assert!((half - 45.0).abs() < 1e-3, "half way: {half}°");
     run.float("amount", 0.25).tick();
     let quarter = z_degrees(run.hip_rotation());
+    // nlerp (ADR-0282 point 1): normalize(0.75·(0,0,0,1) + 0.25·(0,0,sin 45°,cos 45°)) is
+    // 2·atan(0.1767767 / 0.9267767) = 21.598° (slerp would be 22.5°).
     assert!(
-        (quarter - 22.5).abs() < 1e-3,
-        "slerp at a quarter is 22.5° (nlerp would be 21.6°): {quarter}°"
+        (quarter - 21.598).abs() < 1e-3,
+        "nlerp at a quarter is 21.598° (slerp would be 22.5°): {quarter}°"
     );
     assert!((run.hip_rotation().length() - 1.0).abs() < EPS);
 }
 
 #[test]
-fn blend_n_normalizes_weights_and_aligns_hemispheres() {
+fn blend_n_clamps_weights_and_aligns_hemispheres() {
     let g = graph(
-        &[("w1", Parameter::Float(1.0)), ("w2", Parameter::Float(3.0))],
+        &[
+            ("w1", Parameter::Float(0.25)),
+            ("w2", Parameter::Float(0.75)),
+        ],
         vec![
             ("a", clip_node("one", true)),
             ("b", clip_node("three", true)),
@@ -348,12 +354,21 @@ fn blend_n_normalizes_weights_and_aligns_hemispheres() {
     );
     let mut run = Run::new(&g);
     run.tick().expect_x(0.25 * 1.0 + 0.75 * 3.0);
+    // Weights are not renormalized (ADR-0282 point 1): ½ and ¼ sum to ¾ of the poses.
+    run.float("w1", 0.5)
+        .float("w2", 0.25)
+        .tick()
+        .expect_x(0.5 * 1.0 + 0.25 * 3.0);
+    // Each weight is clamped to 0..=1; all zero plays the first input in full.
     run.float("w1", 0.0).float("w2", 0.0).tick().expect_x(1.0);
     run.float("w1", 2.0).float("w2", -5.0).tick().expect_x(1.0);
 
     let rotations = |b: &str| {
         graph(
-            &[("w1", Parameter::Float(1.0)), ("w2", Parameter::Float(3.0))],
+            &[
+                ("w1", Parameter::Float(0.25)),
+                ("w2", Parameter::Float(0.75)),
+            ],
             vec![
                 ("a", clip_node("still", true)),
                 ("b", clip_node(b, true)),
@@ -377,9 +392,43 @@ fn blend_n_normalizes_weights_and_aligns_hemispheres() {
         let same = q.dot(expected).abs();
         assert!(
             (same - 1.0).abs() < 1e-5,
-            "{b}: weighted quaternion sum, flipped into the first input's hemisphere: {q}"
+            "{b}: weighted quaternion sum, flipped into the running sum's hemisphere: {q}"
         );
     }
+}
+
+#[test]
+fn blend_n_is_one_n_way_sum() {
+    let g = graph(
+        &[
+            ("w1", Parameter::Float(0.5)),
+            ("w2", Parameter::Float(0.3)),
+            ("w3", Parameter::Float(0.4)),
+        ],
+        vec![
+            ("a", clip_node("one", true)),
+            ("b", clip_node("three", true)),
+            ("c", clip_node("turn", true)),
+            (
+                "root",
+                AnimNode::BlendN {
+                    inputs: vec!["a".into(), "b".into(), "c".into()],
+                    weights: vec!["w1".into(), "w2".into(), "w3".into()],
+                },
+            ),
+        ],
+        "root",
+    );
+    let mut run = Run::new(&g);
+    run.tick();
+    // One sum, weights as given (1.2 in all): x = 0.5·1 + 0.3·3 + 0.4·0, scale = 1.2.
+    run.expect_x(1.4);
+    let scale = run.pose.bones[0].scale;
+    assert!(close(scale, Vec3::splat(1.2), EPS), "scale {scale}");
+    // R = normalize(0.8·(0,0,0,1) + 0.4·(0,0,sin 45°,cos 45°)) = (0, 0, 0.282843, 1.082843) / 1.119173.
+    let q = run.hip_rotation();
+    let want = Quat::from_xyzw(0.0, 0.0, 0.252_725, 0.967_538);
+    assert!(q.dot(want).abs() > 1.0 - 1e-6, "one nlerp sum: {q}");
 }
 
 /// A one-shot of `shot` (hip and arm at 5, 1 s) over `one` (hip at 1), fading in 0.25 s and out 0.5 s.
@@ -1318,4 +1367,66 @@ fn blend_playback_passes_through_like_godot() {
             "BlendN at {weights:?}"
         );
     }
+}
+
+/// `a` (the 0.5 s `short` ramp) to `b` (hip at 10): `AtEnd`, `Auto`, a 0.25 s cross-fade.
+fn at_end_fading(looping: bool, break_loop_at_end: bool, trigger_time: Option<f32>) -> AnimGraph {
+    graph(
+        &[],
+        vec![
+            ("short", clip_node("short", looping)),
+            ("ten", clip_node("ten", true)),
+            (
+                "moves",
+                machine(
+                    &[("a", "short"), ("b", "ten")],
+                    "a",
+                    vec![StateTransition {
+                        switch: SwitchMode::AtEnd,
+                        xfade: 0.25,
+                        break_loop_at_end,
+                        trigger_time,
+                        ..auto("a", "b", None)
+                    }],
+                ),
+            ),
+        ],
+        "moves",
+    )
+}
+
+#[test]
+fn at_end_fires_a_crossfade_before_the_end() {
+    // Default trigger time (none, or negative): the cross-fade, 0.25 s. After tick 2, 0.25 s is
+    // left, so tick 3 takes the transition; the fade is half done while `a` plays on to 0.375,
+    // and complete on tick 4, as `a` reaches its end (0.5).
+    for (looping, trigger) in [(false, None), (true, None), (false, Some(-1.0))] {
+        let mut run = Run::new(&at_end_fading(looping, true, trigger));
+        run.tick().expect_x(0.125);
+        run.tick().expect_x(0.25);
+        assert_eq!(run.state_of("moves"), Some("a"));
+        run.tick().expect_x(0.5 * 0.375 + 0.5 * 10.0);
+        assert_eq!(run.state_of("moves"), Some("b"), "looping {looping}");
+        run.tick().expect_x(10.0);
+    }
+
+    // An explicit trigger time of 0.125 s fires a tick later; the fade then overruns the end.
+    let mut run = Run::new(&at_end_fading(false, true, Some(0.125)));
+    run.ticks(3).expect_x(0.375);
+    assert_eq!(run.state_of("moves"), Some("a"));
+    run.tick().expect_x(0.5 * 0.5 + 0.5 * 10.0);
+    assert_eq!(run.state_of("moves"), Some("b"));
+    run.tick().expect_x(10.0);
+
+    // A trigger time of 0 waits for the end itself, as before 13.1b.
+    let mut run = Run::new(&at_end_fading(false, true, Some(0.0)));
+    run.ticks(4).expect_x(0.5);
+    assert_eq!(run.state_of("moves"), Some("a"));
+    run.tick();
+    assert_eq!(run.state_of("moves"), Some("b"));
+
+    // A loop whose wrap doesn't count never comes near its end.
+    let mut run = Run::new(&at_end_fading(true, false, None));
+    run.ticks(12);
+    assert_eq!(run.state_of("moves"), Some("a"));
 }

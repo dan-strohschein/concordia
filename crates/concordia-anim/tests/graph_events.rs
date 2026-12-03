@@ -196,9 +196,12 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
     );
 
     // Crossing order across clips: early (0.15) is crossed before late (0.2) in [0.125, 0.25),
-    // though its node sorts second by name. BlendN 1:3 shares.
+    // though its node sorts second by name. BlendN ¼ and ¾ shares (weights as given, ADR-0282).
     let order = graph(
-        &[("w1", Parameter::Float(1.0)), ("w3", Parameter::Float(3.0))],
+        &[
+            ("w1", Parameter::Float(0.25)),
+            ("w3", Parameter::Float(0.75)),
+        ],
         vec![
             ("a_late", clip_node("late")),
             ("b_early", clip_node("early")),
@@ -281,6 +284,7 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                             reset: true,
                             priority: 1,
                             break_loop_at_end: false,
+                            trigger_time: None,
                         },
                         StateTransition {
                             from: "idle".into(),
@@ -293,6 +297,7 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                             reset: true,
                             priority: 1,
                             break_loop_at_end: false,
+                            trigger_time: None,
                         },
                     ],
                 },

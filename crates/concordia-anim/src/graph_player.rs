@@ -79,4 +79,6 @@ pub struct NodeState {
     pub looping: bool,
     /// State machine: the current state's playback position last tick.
     pub position: f32,
+    /// State machine: seconds left in the current state's cycle last tick (none before it plays).
+    pub remaining: Option<f32>,
 }

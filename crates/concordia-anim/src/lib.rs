@@ -11,6 +11,7 @@ mod clip_text;
 pub mod curve;
 mod error;
 mod events;
+mod fade;
 mod graph;
 mod graph_eval;
 mod graph_player;
@@ -38,6 +39,7 @@ pub use clip_text::{
 };
 pub use error::AnimError;
 pub use events::{AnimEvent, Crossing, crossed_events};
+pub use fade::BoundFade;
 pub use graph::BoundGraph;
 pub use graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
 pub use key_methods::{
@@ -52,7 +54,9 @@ pub use methods::{
 };
 pub use module::AnimModule;
 pub use player::{AnimPlayer, advance};
-pub use pose::{Pose, add_transform, blend_transform, matrix_transform, transform_matrix};
+pub use pose::{
+    Pose, PoseBlend, add_transform, blend_transform, matrix_transform, transform_matrix,
+};
 pub use presented::{PresentedPose, register_presentation};
 pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};

@@ -1,7 +1,9 @@
 //! Version 1 graphs keep their poses (M13 13.1, ADR-0281): each v1 `.animgraph.ron` is played on
 //! its own character by a fixed parameter script, and every bone's TRS at fixed ticks must match
 //! the baseline recorded from the v1 evaluator (`tests/fixtures/anim/v1-baseline/*.json`) within
-//! 1e-6. The baseline was recorded once, before version 2 existed; never re-record it to pass.
+//! 1e-6. The baseline was recorded before version 2 existed and re-recorded once on purpose by
+//! M13 13.1b for Unreal's blend semantics (ADR-0282 point 9: nlerp, fade shapes, `AtEnd` timing),
+//! with the differences reviewed; never re-record it to pass.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -246,7 +248,7 @@ fn v1_graphs_keep_their_sampled_poses() {
     }
 }
 
-/// Writes the baseline. Run once on the v1 evaluator only (M13 13.1's first commit):
+/// Writes the baseline. Run on the v1 evaluator (13.1's first commit) and once by 13.1b (ADR-0282 point 9):
 /// `cargo nextest run -p concordia-anim --run-ignored only -E 'test(record_v1_baseline)'`.
 #[test]
 #[ignore = "records the v1 baseline; never re-record it to make a change pass"]

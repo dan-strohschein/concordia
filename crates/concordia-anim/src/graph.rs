@@ -9,9 +9,9 @@ use concordia_assets::{
 };
 
 use crate::clip::BoundClip;
-use crate::curve::{Curve, CurveKey, Interp, Tangent};
 use crate::error::AnimError;
 use crate::events::AnimEvent;
+use crate::fade::BoundFade;
 use crate::graph_eval::Eval;
 use crate::graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
 use crate::pose::Pose;
@@ -51,8 +51,8 @@ pub(crate) enum Node {
         request: String,
         fade_in: f32,
         fade_out: f32,
-        fade_in_curve: Fade,
-        fade_out_curve: Fade,
+        fade_in_curve: BoundFade,
+        fade_out_curve: BoundFade,
         break_loop_at_end: bool,
         mask: Option<Vec<bool>>,
     },
@@ -64,7 +64,7 @@ pub(crate) enum Node {
         inputs: Vec<Input>,
         select: String,
         xfade: f32,
-        curve: Fade,
+        curve: BoundFade,
     },
     Machine(Machine),
 }
@@ -77,15 +77,6 @@ pub(crate) struct Input {
     /// A looping input's wrap is its end (for auto-advance, M13 13.4).
     #[allow(dead_code, reason = "bound for 13.4's auto-advance")]
     pub(crate) break_loop_at_end: bool,
-}
-
-/// A bound fade curve: a fade's progress (0..=1) to a blend weight.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Fade {
-    Linear,
-    Smooth,
-    /// Godot's `Curve`, as M12's keyed curve (cubic, user slopes; R16: one Hermite).
-    Curve(Curve),
 }
 
 /// A bound state machine: states in name order, each with its node.
@@ -108,9 +99,11 @@ pub(crate) struct Edge {
     pub(crate) advance: AdvanceMode,
     pub(crate) condition: Option<String>,
     pub(crate) xfade: f32,
-    pub(crate) curve: Fade,
+    pub(crate) curve: BoundFade,
     pub(crate) reset: bool,
     pub(crate) break_loop_at_end: bool,
+    /// `AtEnd`: fire when this many seconds or fewer are left in the state's cycle.
+    pub(crate) trigger: f32,
 }
 
 impl BoundGraph {
@@ -325,23 +318,8 @@ fn input(i: &TransitionInput, index: &dyn Fn(&str) -> usize) -> Input {
 }
 
 /// A fade curve bound for evaluation; points become M12's keyed curve.
-fn fade(curve: &FadeCurve) -> Result<Fade, String> {
-    Ok(match curve {
-        FadeCurve::Linear => Fade::Linear,
-        FadeCurve::Smooth => Fade::Smooth,
-        FadeCurve::Curve(points) => {
-            let keys = points
-                .iter()
-                .map(|p| CurveKey {
-                    x: p.x,
-                    value: p.y,
-                    interp: Interp::Cubic,
-                    tangent: Tangent::User(p.left, p.right),
-                })
-                .collect();
-            Fade::Curve(Curve::new(keys).map_err(|e| e.to_string())?)
-        }
-    })
+fn fade(curve: &FadeCurve) -> Result<BoundFade, String> {
+    BoundFade::bind(curve).map_err(|e| e.to_string())
 }
 
 /// Joints a filter names, as a mask (`None`: an empty filter, every joint); unknown names are
@@ -391,6 +369,7 @@ fn machine(
                 curve: fade(&t.curve).map_err(|e| format!("transition {i} curve: {e}"))?,
                 reset: t.reset,
                 break_loop_at_end: t.break_loop_at_end,
+                trigger: t.trigger_seconds(),
             })
         })
         .collect::<Result<_, String>>()?;

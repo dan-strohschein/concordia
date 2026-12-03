@@ -10,7 +10,12 @@ use serde_json::{Map, Value};
 use crate::anim_graph::{ANIMGRAPH_VERSION, AnimGraph, AnimGraphError};
 
 /// Fields version 1 doesn't have; a v1 file using one is an error asking for `version: 2`.
-const V2_ONLY: [&str; 3] = ["fade_in_curve", "fade_out_curve", "break_loop_at_end"];
+const V2_ONLY: [&str; 4] = [
+    "fade_in_curve",
+    "fade_out_curve",
+    "break_loop_at_end",
+    "trigger_time",
+];
 
 /// The `version` the text declares (`None`: absent, so version 1).
 pub(crate) fn text_version(text: &str) -> Result<Option<u64>, SceneError> {

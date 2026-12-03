@@ -50,15 +50,43 @@ pub enum Parameter {
     Trigger,
 }
 
-/// How a fade's progress (0..1) becomes a blend weight.
+/// How a fade's progress (0..1) becomes a blend weight (0..1): Unreal's `EAlphaBlendOption`
+/// shapes or a custom curve (ADR-0282 point 4 gives each closed form).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub enum FadeCurve {
     /// The progress itself.
     #[default]
     Linear,
-    /// Smoothstep: 3x² − 2x³.
+    /// Smoothstep: 3x² − 2x³ (the same shape as `HermiteCubic`, its Unreal name).
     Smooth,
-    /// Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside.
+    /// Unreal's HermiteCubic: 3x² − 2x³, the same shape as `Smooth`.
+    HermiteCubic,
+    /// Cubic in: x³.
+    Cubic,
+    /// Half a cosine wave: (1 − cos πx) / 2.
+    Sinusoidal,
+    /// Quadratic in, then out.
+    QuadraticInOut,
+    /// Cubic in, then out.
+    CubicInOut,
+    /// Quartic in, then out.
+    QuarticInOut,
+    /// Quintic in, then out.
+    QuinticInOut,
+    /// A quarter circle, slow start: 1 − √(1 − x²).
+    CircularIn,
+    /// A quarter circle, slow end: √(1 − (x − 1)²).
+    CircularOut,
+    /// Circular in, then out.
+    CircularInOut,
+    /// Exponential in: 2^(10x − 10) (0 at 0).
+    ExpIn,
+    /// Exponential out: 1 − 2^(−10x) (1 at 1).
+    ExpOut,
+    /// Exponential in, then out.
+    ExpInOut,
+    /// Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside;
+    /// read on 0..1 with its output clamped to 0..1.
     Curve(Vec<CurvePoint>),
 }
 
@@ -151,6 +179,19 @@ pub struct StateTransition {
     /// Godot's default, where a loop never ends.
     #[serde(default = "yes")]
     pub break_loop_at_end: bool,
+    /// `AtEnd` only: fire when this many seconds or fewer are left in the state's cycle; absent or
+    /// negative means `xfade`, so the cross-fade completes as the state ends (Unreal's rule).
+    #[serde(default)]
+    pub trigger_time: Option<f32>,
+}
+
+impl StateTransition {
+    /// The seconds left in the state's cycle at which `AtEnd` fires (`trigger_time`, else `xfade`).
+    pub fn trigger_seconds(&self) -> f32 {
+        self.trigger_time
+            .filter(|t| *t >= 0.0)
+            .unwrap_or(self.xfade)
+    }
 }
 
 fn yes() -> bool {
@@ -606,6 +647,7 @@ impl AnimGraph {
             ));
         }
         seconds("xfade", t.xfade)?;
+        check_trigger_time(t)?;
         check_curve("curve", &t.curve)
     }
 
@@ -692,6 +734,23 @@ fn seconds(field: &str, value: f32) -> Result<(), String> {
     } else {
         Err(format!("{field} {value} must be finite seconds ≥ 0"))
     }
+}
+
+/// A transition's `trigger_time`: finite, and only on an `AtEnd` transition.
+fn check_trigger_time(t: &StateTransition) -> Result<(), String> {
+    let Some(time) = t.trigger_time else {
+        return Ok(());
+    };
+    if !time.is_finite() {
+        return Err(format!("trigger_time {time} must be finite seconds"));
+    }
+    if t.switch != SwitchMode::AtEnd {
+        return Err(format!(
+            "trigger_time {time} applies only to AtEnd transitions, not {:?}",
+            t.switch
+        ));
+    }
+    Ok(())
 }
 
 /// A fade curve's points: at least one, finite, x in 0..=1 and strictly increasing.

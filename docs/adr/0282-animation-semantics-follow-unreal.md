@@ -16,6 +16,12 @@ On being asked which engine to follow, the author ruled: **on every decision whe
 2. **Blend amounts:** clamped to 0..1, as now (Unreal's default use of scale 1, bias 0, then clamp).
 3. **Switch timing:** Unreal's public docs don't settle whether a newly relevant player advances by dt on its first update. They strongly imply initialize, then become-relevant, then update, all in one tick. **We keep the current behavior:** the new input starts at its start position and advances by dt on the switch tick. Godot's "start at exactly 0" is a by-design difference that the oracle harness aligns for.
 4. **Blend curves (documented):** fades and cross-fades offer Unreal's `EAlphaBlendOption` shapes (Linear, Cubic, HermiteCubic, Sinusoidal, Quadratic/Cubic/Quartic/Quintic in-out, Circular in/out/in-out, Exp in/out/in-out) plus a custom curve. A custom curve is evaluated on a normalized 0..1 domain with its output clamped to 0..1. `Smooth` stays, as HermiteCubic.
+   The closed forms (13.1b), for progress x in 0..1; every shape gives exactly 0 at 0 and 1 at 1, and progress outside 0..1 is held at the ends. They are the standard easing functions (Robert Penner's easing equations, BSD licence, as listed at easings.net); Unreal's docs name the shapes but give no formulas.
+   - Linear: x. HermiteCubic and `Smooth`: x²(3 − 2x).
+   - Cubic (cubic in): x³. Sinusoidal: (1 − cos πx) / 2.
+   - Quadratic, Cubic, Quartic and Quintic in-out, power p = 2..5: 2^(p−1)·x^p for x < ½, else 1 − (2 − 2x)^p / 2.
+   - CircularIn: 1 − √(1 − x²). CircularOut: √(1 − (x − 1)²). CircularInOut: (1 − √(1 − 4x²)) / 2 for x < ½, else (1 + √(1 − (2 − 2x)²)) / 2.
+   - ExpIn: 2^(10x − 10) (0 at 0). ExpOut: 1 − 2^(−10x) (1 at 1). ExpInOut: 2^(20x − 10) / 2 for x < ½, else 1 − 2^(10 − 20x) / 2. These are the plain forms, without the ±0.001 offsets Godot's tweens add.
 5. **Loop ends:** Unreal measures time remaining within the current cycle and has no loop-count notion. `break_loop_at_end` therefore **defaults to `true`** in version 2, and `false` remains for Godot imports.
 6. **Automatic transitions near a state's end (documented):** an `AtEnd` transition fires when the time remaining in the current cycle is ≤ its trigger time. The trigger time is an optional `trigger_time`; absent or negative, it is the transition's cross-fade duration. So the cross-fade completes as the state ends, as Unreal's "automatic rule based on sequence player" does.
 7. **Additive (documented):**
