@@ -1508,12 +1508,14 @@ dependencies = [
  "concordia-anim",
  "concordia-api",
  "concordia-assets",
+ "concordia-command",
  "concordia-core",
  "concordia-import-gltf",
  "concordia-import-model",
  "concordia-physics",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-terra",
  "criterion",
  "insta",
  "proptest",
@@ -1521,6 +1523,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
