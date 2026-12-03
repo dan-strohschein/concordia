@@ -149,7 +149,7 @@ impl PoseSource for RigPoseSource {
         let bound = library.get(&instance.rig, &skinned.skin)?;
         let at = world.get::<Transform>(entity).copied().unwrap_or_default();
         let pose = bound
-            .solve(&bound.skeleton().rest_pose(), &at, instance)
+            .solve(&bound.skeleton().rest_pose(), &at, instance, None)
             .ok()?;
         Some(SourcedPose {
             skeleton: Arc::clone(bound.skeleton()),

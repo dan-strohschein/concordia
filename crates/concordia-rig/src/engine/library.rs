@@ -13,6 +13,7 @@ use crate::engine::instance::RigInstance;
 use crate::format::{Rig, write_rig};
 use crate::program::{RigError, RigEvent, RigProgram, compile};
 use crate::unit::UnitCatalog;
+use crate::world::RigWorld;
 
 /// One rig bound to one skeleton, with the hash of its canonical text.
 #[derive(Debug)]
@@ -55,11 +56,13 @@ impl BoundRig {
     /// `instance` solved over `input` with the character at `world`: controls and parameters set
     /// by name (unknown names and refused values keep their initial value), the forward event
     /// run, and the result blended over `input` by the instance's weight.
+    /// `rig_world` answers `GroundProbe`s (none: they never hit).
     pub fn solve(
         &self,
         input: &Pose,
         world: &Transform,
         instance: &RigInstance,
+        rig_world: Option<&Arc<dyn RigWorld>>,
     ) -> Result<Pose, RigError> {
         let weight = instance.weight;
         if weight.is_nan() || weight <= 0.0 {
@@ -68,6 +71,7 @@ impl BoundRig {
         let mut frame = self.program.frame();
         frame.set_pose(input)?;
         frame.set_world(*world)?;
+        frame.set_rig_world(rig_world.cloned());
         for (name, value) in &instance.controls {
             if let Some(slot) = self.program.control(name) {
                 let _refused_keeps_initial = frame.set_control(slot, *value);
@@ -98,10 +102,20 @@ pub fn rig_hash(rig: &Rig) -> String {
     blake3::hash(text.as_bytes()).to_hex().to_string()
 }
 
-/// Rigs bound per (rig, skin), sorted.
-#[derive(Debug, Default)]
+/// Rigs bound per (rig, skin), sorted, and the world their probes cast into.
+#[derive(Default)]
 pub struct RigLibrary {
     rigs: BTreeMap<(AssetRef, AssetRef), Arc<BoundRig>>,
+    world: Option<Arc<dyn RigWorld>>,
+}
+
+impl std::fmt::Debug for RigLibrary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RigLibrary")
+            .field("rigs", &self.rigs.keys().collect::<Vec<_>>())
+            .field("world", &self.world.is_some())
+            .finish()
+    }
 }
 
 /// What loading skipped, one line each (the entities keep their input pose).
@@ -131,6 +145,16 @@ impl RigLibrary {
     /// Every (rig, skin) pair, sorted.
     pub fn pairs(&self) -> impl Iterator<Item = &(AssetRef, AssetRef)> {
         self.rigs.keys()
+    }
+
+    /// Lets the rigs' `GroundProbe`s cast into `world` (e.g. the play session's physics).
+    pub fn set_world(&mut self, world: Option<Arc<dyn RigWorld>>) {
+        self.world = world;
+    }
+
+    /// The world probes cast into, if any.
+    pub fn world(&self) -> Option<&Arc<dyn RigWorld>> {
+        self.world.as_ref()
     }
 
     /// Whether nothing is loaded.

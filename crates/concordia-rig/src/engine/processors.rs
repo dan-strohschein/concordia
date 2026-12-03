@@ -163,7 +163,7 @@ fn solve_all(library: &RigLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
                 if !animated.contains(&id) {
                     bound.skeleton().reset(pose);
                 }
-                if let Ok(solved) = bound.solve(pose, world, instance) {
+                if let Ok(solved) = bound.solve(pose, world, instance, library.world()) {
                     *pose = solved;
                 }
             },
@@ -221,7 +221,7 @@ fn present_all(library: &RigLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
                 &rest
             }
         };
-        if let Ok(solved) = bound.solve(input, world, instance) {
+        if let Ok(solved) = bound.solve(input, world, instance, library.world()) {
             out.bones = solved.bones;
         }
     };

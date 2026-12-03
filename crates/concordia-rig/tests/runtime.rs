@@ -407,20 +407,20 @@ fn bound_reach(target: Vec3) -> (Pose, BoundRig, RigInstance) {
 fn weight_blends_the_solved_pose_over_the_input() {
     let (rest, bound, mut instance) = bound_reach(Vec3::new(0.3, 2.5, 0.8));
     let full = bound
-        .solve(&rest, &Transform::default(), &instance)
+        .solve(&rest, &Transform::default(), &instance, None)
         .unwrap();
     assert_ne!(full, rest, "the rig moves the arm at weight 1");
     instance.weight = 0.0;
     assert_eq!(
         bound
-            .solve(&rest, &Transform::default(), &instance)
+            .solve(&rest, &Transform::default(), &instance, None)
             .unwrap(),
         rest,
         "weight 0 leaves the input"
     );
     instance.weight = 0.25;
     let quarter = bound
-        .solve(&rest, &Transform::default(), &instance)
+        .solve(&rest, &Transform::default(), &instance, None)
         .unwrap();
     for (j, got) in quarter.bones.iter().enumerate() {
         let want = concordia_anim::blend_transform(&rest.bones[j], &full.bones[j], 0.25);
@@ -438,7 +438,7 @@ fn controls_drive_the_solve_and_unknown_names_are_skipped() {
     let (rest, bound, instance) = bound_reach(target);
     let skeleton = bound.skeleton().clone();
     let solved = bound
-        .solve(&rest, &Transform::default(), &instance)
+        .solve(&rest, &Transform::default(), &instance, None)
         .unwrap();
     let hand = hand_entity_space(&skeleton, &solved);
     assert!(
@@ -447,7 +447,9 @@ fn controls_drive_the_solve_and_unknown_names_are_skipped() {
     );
     // Without the control, the hand goes to the control's initial value.
     let initial = RigInstance::new(rig_ref(RIG));
-    let solved_initial = bound.solve(&rest, &Transform::default(), &initial).unwrap();
+    let solved_initial = bound
+        .solve(&rest, &Transform::default(), &initial, None)
+        .unwrap();
     let at_initial = hand_entity_space(&skeleton, &solved_initial);
     assert!(
         (at_initial - Vec3::new(1.0, 2.0, 0.0)).length() < 1e-5,
@@ -458,7 +460,9 @@ fn controls_drive_the_solve_and_unknown_names_are_skipped() {
     noisy.controls.insert("nope".into(), Value::F32(1.0));
     noisy.params.insert("gain".into(), Value::Bool(true));
     assert_eq!(
-        bound.solve(&rest, &Transform::default(), &noisy).unwrap(),
+        bound
+            .solve(&rest, &Transform::default(), &noisy, None)
+            .unwrap(),
         solved,
         "skipped values change nothing else"
     );
@@ -472,7 +476,7 @@ fn world_space_controls_use_the_characters_transform() {
         rotation: arm::about_z(90.0),
         ..at(5.0, 0.0, 0.0)
     };
-    let solved = bound.solve(&rest, &world, &instance).unwrap();
+    let solved = bound.solve(&rest, &world, &instance, None).unwrap();
     let want = concordia_anim::transform_matrix(&world)
         .inverse()
         .transform_point3(target);

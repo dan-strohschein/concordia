@@ -507,3 +507,36 @@ fn edit_world_drag_shows_the_solved_pose_without_a_play_world() {
         "still no play world"
     );
 }
+
+/// A rig whose front-left foot drops onto whatever a ray straight down from above it hits.
+fn probe_rig() -> String {
+    format!(
+        r#"Rig(version: 1, skeleton: "{SKIN}", units: {{
+            "probe": GroundProbe(from: Lit(Vec3((0.84, 2.0, 0.52))), direction: Lit(Vec3((0.0, -1.0, 0.0))), max_distance: Lit(F32(10.0))),
+            "plant": PositionConstraint(bone: "leg_fl_foot", target: Out("probe", "position"), weight: Lit(F32(1.0)), maintain_offset: false),
+        }}, forward: ["plant"])
+"#
+    )
+}
+
+#[test]
+fn ground_probe_hits_the_floor_in_a_play_world() {
+    let mut stage = Stage::new(&format!("{PLAY}\n[physics]\n"), Vec::new());
+    stage.rewrite_rig(&probe_rig());
+    // A static floor whose top is at y = 0.3.
+    stage.ok(
+        "entity.spawn",
+        json!({"actor": ACTOR, "components": {
+            "Transform": {"translation": [0.0, -0.2, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "RigidBody": {"kind": "Static"},
+            "Collider": {"shape": {"Box": {"half_extents": [20.0, 0.5, 20.0]}}},
+        }}),
+    );
+    let strider = stage.strider(0.0, "Simulation", false);
+    stage.ok("sim.step", json!({"ticks": 2}));
+    let foot = stage.bone_world(&strider, "leg_fl_foot");
+    assert!(
+        (foot - Vec3::new(0.84, 0.3, 0.52)).length() < 1e-3,
+        "the probe hit the floor through the play world's physics: {foot}"
+    );
+}

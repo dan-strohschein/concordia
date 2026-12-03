@@ -58,9 +58,26 @@ impl RigModule {
         for problem in &problems {
             tracing::warn!(target: "concordia::rig", problem, "rig skipped; its characters keep their pose");
         }
+        let mut library = library;
+        library.set_world(physics_world(world));
         prepare_world(&library, world);
         let mut setup = PlaySetup::default();
         add_processors(&mut setup.schedule, Arc::new(library));
         Ok(setup)
     }
+}
+
+/// The play session's physics as the rigs' world, when `[physics]` runs (R11).
+#[cfg(feature = "physics")]
+fn physics_world(world: &World) -> Option<Arc<dyn crate::world::RigWorld>> {
+    let queries = world
+        .resource::<concordia_physics::PhysicsQueries>()?
+        .clone();
+    Some(Arc::new(crate::world::PhysicsRigWorld::new(queries)))
+}
+
+/// Without the `physics` feature, probes never hit.
+#[cfg(not(feature = "physics"))]
+fn physics_world(_: &World) -> Option<Arc<dyn crate::world::RigWorld>> {
+    None
 }
