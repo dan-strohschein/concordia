@@ -62,14 +62,14 @@ impl Method for RigPoseSave {
         p: RigPoseSaveParams,
     ) -> Result<RigPoseSaveResult, ApiError> {
         check_pose_name(&p.pose)?;
-        let (_, instance) = rigged(engine, &p.entity)?;
+        let (id, instance) = rigged(engine, &p.entity)?;
         let rig = rig_model(engine, &instance.rig)?;
         let existing = read_library(engine, &p.library)?;
         let created = existing.is_none();
         let mut library = existing.unwrap_or_else(|| PoseLibrary::new(instance.rig.clone()));
-        same_rig(&library, &instance)?;
+        same_rig(&library, &instance.rig, "entity")?;
         let current = current_values(
-            &initial_controls(engine, &instance, &rig),
+            &initial_controls(engine, id, &instance, &rig),
             &instance.controls,
         );
         let pose = select(&current, p.controls.as_deref())

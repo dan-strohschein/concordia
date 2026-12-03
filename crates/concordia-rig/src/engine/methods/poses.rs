@@ -2,11 +2,11 @@
 //! pose library file.
 
 use concordia_api::{ApiError, Engine, EntityRef, WorldSel};
-use concordia_assets::AssetRef;
+use concordia_assets::{AssetRef, Skinned};
 use concordia_core::id::EntityId;
 use serde_json::json;
 
-use super::{invalid, rig_path};
+use super::{invalid, rig_path, rig_state};
 use crate::engine::instance::RigInstance;
 use crate::engine::module::RIG_EXTENSION;
 use crate::format::{Rig, read_rig_shape};
@@ -52,19 +52,21 @@ pub(super) fn read_library(engine: &Engine, path: &str) -> Result<Option<PoseLib
         .map_err(|d| refused(&format!("{path} doesn't read"), "/library", &d))
 }
 
-/// The library must be for the instance's rig.
-pub(super) fn same_rig(library: &PoseLibrary, instance: &RigInstance) -> Result<(), ApiError> {
-    if library.rig == instance.rig {
+/// The library must be for `rig` (what the target runs, named by `target`).
+pub(super) fn same_rig(
+    library: &PoseLibrary,
+    rig: &AssetRef,
+    target: &str,
+) -> Result<(), ApiError> {
+    if library.rig == *rig {
         return Ok(());
     }
     Err(invalid(format!(
-        "the library's poses are for rig {}, but the entity runs rig {}",
-        library.rig, instance.rig
+        "the library's poses are for rig {}, but the {target} uses rig {rig}",
+        library.rig
     ))
     .at("/library")
-    .suggest([
-        "use a library made for the entity's rig, or rig.pose_save into a new one".to_owned(),
-    ]))
+    .suggest(["use a library made for that rig, or rig.pose_save into a new one".to_owned()]))
 }
 
 /// An invalid-params error for `problems`: the first in the message, every one in
@@ -86,11 +88,29 @@ pub(super) fn refused(what: &str, at: &str, problems: &[RigDiagnostic]) -> ApiEr
         .with("diagnostics", json!(problems))
 }
 
-/// The values `instance`'s unset controls run with: the rig's file initial values.
+/// The values `instance`'s unset controls run with: its bound program's (after the setup
+/// event) when the edit world has bound it to `id`'s skin, else the rig file's initial values.
 pub(super) fn initial_controls(
-    _engine: &Engine,
-    _instance: &RigInstance,
+    engine: &Engine,
+    id: EntityId,
+    instance: &RigInstance,
     rig: &Rig,
 ) -> ControlPose {
-    initial_values(rig)
+    let skin = engine
+        .world(WorldSel::edit)
+        .ok()
+        .and_then(|w| w.get::<Skinned>(id).map(|s| s.skin.clone()));
+    let bound = skin.and_then(|skin| {
+        let library = rig_state(engine).ok()?.edit().library();
+        library.get(&instance.rig, &skin).cloned()
+    });
+    match bound {
+        Some(bound) => bound
+            .program()
+            .controls()
+            .iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+        None => initial_values(rig),
+    }
 }

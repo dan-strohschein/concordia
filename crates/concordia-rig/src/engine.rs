@@ -27,7 +27,7 @@ mod preview;
 mod processors;
 mod view;
 
-pub use clip_controls::ClipControls;
+pub use clip_controls::{ClipControls, control_keys};
 pub use clip_player::{
     CLIP, RigClip, RigClipPlayer, RigClips, add_clip_processor, add_reloadable_clip_processor,
 };
@@ -35,9 +35,9 @@ pub use edit::{EditRigs, RigPoseSource};
 pub use instance::{RigInstance, RigMode, register_types};
 pub use library::{BoundRig, Evaluated, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
 pub use methods::{
-    ControlSummary, RigApply, RigApplyParams, RigApplyResult, RigEvaluate, RigEvaluateParams,
-    RigEvaluateResult, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult, RigPoseSave,
-    RigPoseSaveParams, RigPoseSaveResult, RigState, RigValidate, RigValidateParams,
+    ControlSummary, PoseClipTarget, RigApply, RigApplyParams, RigApplyResult, RigEvaluate,
+    RigEvaluateParams, RigEvaluateResult, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult,
+    RigPoseSave, RigPoseSaveParams, RigPoseSaveResult, RigState, RigValidate, RigValidateParams,
     RigValidateResult, SolverSummary, StatsSummary, UnitSummary,
 };
 pub use play::PlayRigs;

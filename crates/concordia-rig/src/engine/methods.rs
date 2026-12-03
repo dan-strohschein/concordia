@@ -26,7 +26,7 @@ pub use apply::{RigApply, RigApplyParams, RigApplyResult};
 pub use evaluate::{
     RigEvaluate, RigEvaluateParams, RigEvaluateResult, SolverSummary, StatsSummary,
 };
-pub use pose_apply::{RigPoseApply, RigPoseApplyParams, RigPoseApplyResult};
+pub use pose_apply::{PoseClipTarget, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult};
 pub use pose_save::{RigPoseSave, RigPoseSaveParams, RigPoseSaveResult};
 pub use validate::{RigValidate, RigValidateParams, RigValidateResult};
 

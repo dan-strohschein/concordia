@@ -94,8 +94,8 @@ pub fn blend_pose(current: &ControlPose, pose: &ControlPose, weight: Weight) -> 
         .collect()
 }
 
-/// `from` toward `to` by `w`, exact at both ends.
-fn blend_value(from: Value, to: Value, w: f32) -> Value {
+/// `from` toward `to` by `w` (in 0..=1), exact at both ends; flags switch at half.
+pub(crate) fn blend_value(from: Value, to: Value, w: f32) -> Value {
     match (from, to) {
         _ if w == 0.0 => from,
         _ if w == 1.0 => to,

@@ -9,7 +9,7 @@ use concordia_api::{ApiErrorKind, Engine, EngineConfig};
 use concordia_assets::AssetsModule;
 use concordia_core::id::SessionId;
 use concordia_core::math::{Quat, Vec3};
-use concordia_rig::engine::RigModule;
+use concordia_rig::engine::{RigModule, control_keys};
 use concordia_rig::format::{MirrorAxis, Value};
 use concordia_rig::pose_library::{mirror_value, read_pose_library};
 use concordia_scene::builtin::Transform;
@@ -19,6 +19,7 @@ const ANIMATOR: &str = "agent:animator";
 const TWEAKER: &str = "agent:tweaker";
 const RIG: &str = "assets/anim/rigs/hand.rig.ron";
 const LIBRARY: &str = "assets/anim/poses/hand.poselib.ron";
+const CLIP: &str = "assets/anim/clips/wave.clip.ron";
 
 /// The mannequin's skin, as its committed sidecar names it.
 const SKIN: &str = "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#skin/0";
@@ -72,7 +73,7 @@ impl Stage {
         let mut config = EngineConfig::new(dir.path());
         config.modules = vec![
             Arc::new(assets),
-            Arc::new(concordia_anim::AnimModule::new()),
+            Arc::new(concordia_anim::AnimModule::new().with_clip_rig(rig.clip_rig())),
             rig,
         ];
         config.deterministic_ids = Some(12);
@@ -344,4 +345,118 @@ fn pose_apply_blends_mirrors_and_narrows_through_the_api() {
         )
         .unwrap_err();
     assert!(err.message.contains("for rig"), "{err:?}");
+}
+
+#[test]
+fn pose_apply_to_a_clip_keys_one_frame_in_one_transaction() {
+    let mut stage = Stage::new();
+    stage.set_controls(fist(), ANIMATOR);
+    let hero = stage.hero.clone();
+    stage.ok(
+        "rig.pose_save",
+        json!({"entity": hero, "library": LIBRARY, "pose": "fist", "controls": ["index_l", "thumb_l"], "actor": ANIMATOR}),
+    );
+    let fist = read_pose_library(&stage.file(LIBRARY).unwrap())
+        .unwrap()
+        .poses["fist"]
+        .clone();
+    let rig = stage.rig.clone();
+    stage.ok(
+        "anim.key_set",
+        json!({"path": CLIP, "rig": rig, "frames": 48, "actor": ANIMATOR, "keys": [
+            {"channel": "index_l.translation.y", "frame": 0, "value": -0.05},
+            {"channel": "index_l.translation.y", "frame": 48, "value": -0.05},
+        ]}),
+    );
+    let before = stage.file(CLIP).unwrap();
+    let undo_steps = stage
+        .ok("txn.history", json!({}))
+        .to_string()
+        .matches("rig.pose_apply")
+        .count();
+    assert_eq!(undo_steps, 0);
+
+    let applied = stage.ok(
+        "rig.pose_apply",
+        json!({"clip": {"path": CLIP, "frame": 12}, "library": LIBRARY, "pose": "fist", "actor": TWEAKER}),
+    );
+    assert_eq!(applied["changed"], true, "{applied}");
+    // Every field of both controls is keyed at frame 12, at the pose's values.
+    let expected: Vec<(String, f32)> = fist
+        .iter()
+        .flat_map(|(name, value)| control_keys(name, *value))
+        .collect();
+    assert_eq!(expected.len(), 18, "nine fields per transform control");
+    let got = stage.ok("anim.key_get", json!({"path": CLIP, "from": 12, "to": 12}));
+    let channels = got["channels"].as_array().unwrap();
+    let keyed: Vec<(String, f32)> = channels
+        .iter()
+        .filter_map(|c| {
+            let key = c["keys"].as_array()?.first()?;
+            Some((
+                c["channel"].as_str()?.to_owned(),
+                key["value"].as_f64()? as f32,
+            ))
+        })
+        .collect();
+    let mut expected_sorted = expected.clone();
+    expected_sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(keyed, expected_sorted);
+    let other = stage.ok(
+        "anim.key_get",
+        json!({"path": CLIP, "channel": "index_l.translation.y"}),
+    );
+    let frames: Vec<u64> = other["channels"][0]["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["frame"].as_u64().unwrap())
+        .collect();
+    assert_eq!(frames, [0, 12, 48], "other frames keep their keys");
+
+    // One transaction by the posing actor; undo restores the clip byte for byte.
+    let history = stage.engine.document_history(CLIP);
+    assert_eq!(history.last().unwrap().actor.to_string(), TWEAKER);
+    assert_eq!(history.len(), 2, "key_set, then one pose_apply");
+    stage.ok("txn.undo", json!({"actor": TWEAKER}));
+    assert_eq!(stage.file(CLIP).as_deref(), Some(before.as_str()));
+    stage.ok("txn.redo", json!({"actor": TWEAKER}));
+
+    // Half weight blends from the clip's value sampled at the frame.
+    let sampled = stage.ok(
+        "anim.key_get",
+        json!({"path": CLIP, "channel": "index_l.translation.y", "frames": [36.0]}),
+    )["channels"][0]["samples"][0]["value"]
+        .as_f64()
+        .unwrap() as f32;
+    let half = stage.ok(
+        "rig.pose_apply",
+        json!({"clip": {"path": CLIP, "frame": 36}, "library": LIBRARY, "pose": "fist", "weight": 0.5,
+               "controls": ["index_l"], "actor": TWEAKER}),
+    );
+    let index = transform(value(&half["values"]["index_l"]));
+    let target = transform(fist["index_l"]).translation.y;
+    assert!(
+        (index.translation.y - (sampled + (target - sampled) * 0.5)).abs() < 1e-6,
+        "{} from {sampled}",
+        index.translation
+    );
+
+    // A new clip is created for the library's rig; entity and clip together are refused.
+    let made = stage.ok(
+        "rig.pose_apply",
+        json!({"clip": {"path": "assets/anim/clips/fist.clip.ron", "frame": 0}, "library": LIBRARY,
+               "pose": "fist", "mirror": true, "actor": TWEAKER}),
+    );
+    assert!(made["values"].get("index_r").is_some(), "{made}");
+    let new_clip = stage.file("assets/anim/clips/fist.clip.ron").unwrap();
+    assert!(new_clip.contains(&rig), "{new_clip}");
+    let err = stage
+        .call(
+            "rig.pose_apply",
+            json!({"entity": hero, "clip": {"path": CLIP, "frame": 0}, "library": LIBRARY,
+                   "pose": "fist", "actor": TWEAKER}),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::InvalidParams);
 }

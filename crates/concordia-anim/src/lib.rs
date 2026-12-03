@@ -43,6 +43,7 @@ pub use graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
 pub use key_methods::{
     AnimKeyDelete, AnimKeyGet, AnimKeySet, CLIP_EXTENSION, ChannelReport, KeyDeleteParams,
     KeyDeleteResult, KeyGetParams, KeyGetResult, KeySample, KeySetParams, KeySetResult, KeySpec,
+    read_clip_file, set_keys,
 };
 pub use library::{AnimLibrary, LoadReport, load_skeleton};
 pub use methods::{

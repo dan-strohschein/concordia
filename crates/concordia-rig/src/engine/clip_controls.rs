@@ -1,5 +1,6 @@
 //! A clip's control channels as control values (12.10b): what live playback (`RigClipPlayer`)
-//! and edit-world previews write into `RigInstance.controls`.
+//! and edit-world previews write into `RigInstance.controls`, and back: a control value as keys
+//! (12.12's poses keyed into clips).
 
 use std::collections::BTreeMap;
 
@@ -7,7 +8,8 @@ use concordia_anim::{Axis, ChannelName, ControlField};
 use concordia_core::math::{EulerRot, Quat, Vec3};
 
 use crate::format::{EulerOrder, Value};
-use crate::unit::{euler, lerp};
+use crate::pose_library::blend_value;
+use crate::unit::euler;
 
 /// One control's keyed fields: (field, axis, channel name).
 type Fields = Vec<(ControlField, Option<Axis>, String)>;
@@ -96,9 +98,7 @@ fn rotated(q: Quat, keyed: &[(ControlField, Option<Axis>, f32)]) -> Quat {
     if !keyed.iter().any(|(f, _, _)| *f == ControlField::Rotation) {
         return q;
     }
-    // `EulerOrder::Xyz` is z · y · x, which glam's intrinsic ZYX decomposes.
-    let (z, y, x) = q.to_euler(EulerRot::ZYX);
-    let mut degrees = Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees());
+    let mut degrees = euler_degrees(q);
     set_axes(&mut degrees, keyed, ControlField::Rotation);
     euler(degrees, EulerOrder::Xyz)
 }
@@ -111,16 +111,48 @@ fn scalar(keyed: &[(ControlField, Option<Axis>, f32)]) -> Option<f32> {
         .map(|(_, _, v)| *v)
 }
 
-/// `keyed` over `base` by `weight` (at least 1: `keyed`; NaN or below 0: 0): flags switch at
-/// one half, everything else interpolates.
+/// `keyed` over `base` by `weight` (at least 1: `keyed`; NaN or below 0: `base`), by the pose
+/// library's rule: flags switch at one half, everything else interpolates.
 fn blend(base: Value, keyed: Value, weight: f32) -> Value {
-    let w = if weight > 0.0 { weight } else { 0.0 };
-    match (base, w) {
-        (_, w) if w >= 1.0 => keyed,
-        (Value::Bool(_), w) => match w >= 0.5 {
-            true => keyed,
-            false => base,
-        },
-        _ => lerp(base, keyed, w),
+    let w = if weight > 0.0 { weight.min(1.0) } else { 0.0 };
+    blend_value(base, keyed, w)
+}
+
+/// The keys that set control `control` to `value` (the inverse of a clip's channels): every
+/// translation, rotation (Euler degrees, X then Y then Z about the fixed axes) and scale axis of
+/// a transform, every axis of a vector or rotation, and a number's or flag's (1 or 0) value.
+pub fn control_keys(control: &str, value: Value) -> Vec<(String, f32)> {
+    let channel = |field, axis| {
+        ChannelName {
+            control: control.to_owned(),
+            field,
+            axis,
+        }
+        .to_string()
+    };
+    let axes = |field, v: Vec3| {
+        [Axis::X, Axis::Y, Axis::Z]
+            .into_iter()
+            .map(move |a| (channel(field, Some(a)), v[a as usize]))
+            .collect::<Vec<_>>()
+    };
+    match value {
+        Value::Transform(t) => [
+            axes(ControlField::Translation, t.translation),
+            axes(ControlField::Rotation, euler_degrees(t.rotation)),
+            axes(ControlField::Scale, t.scale),
+        ]
+        .concat(),
+        Value::Vec3(v) => axes(ControlField::Value, v),
+        Value::Rotation(q) => axes(ControlField::Rotation, euler_degrees(q)),
+        Value::F32(x) => vec![(channel(ControlField::Value, None), x)],
+        Value::Bool(b) => vec![(channel(ControlField::Value, None), f32::from(u8::from(b)))],
     }
+}
+
+/// `q` as Euler degrees about x, y and z, applied X, then Y, then Z about the fixed axes.
+fn euler_degrees(q: Quat) -> Vec3 {
+    // `EulerOrder::Xyz` is z · y · x, which glam's intrinsic ZYX decomposes.
+    let (z, y, x) = q.to_euler(EulerRot::ZYX);
+    Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees())
 }
