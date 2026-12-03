@@ -2366,7 +2366,7 @@
   previews: Arc[Previews]
   path: str
   frame: u32
-  start: [(ChannelName, f32)]
+  start: [(str, f32)]
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/gizmo.rs
 @source_line 65
@@ -8861,7 +8861,7 @@
 
 @fn changed_channels
 @purpose The channels of `now` that moved from `start`, by name
-@sig (start: [(ChannelName, f32)], now: [(ChannelName, f32)]) -> [(str, f32)]
+@sig (start: [(str, f32)], now: [(str, f32)]) -> [(str, f32)]
 @source_file crates/concordia-render/src/gizmo.rs
 @source_line 535
 

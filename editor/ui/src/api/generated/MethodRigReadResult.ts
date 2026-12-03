@@ -2132,11 +2132,11 @@ export interface Shape {
 export interface Symmetry {
   axis: MirrorAxis;
   /**
-   * The suffix of left-side names (`_l`).
+   * The side marker of left-side names (`_l`): at the end of a name or before `_` or `-`.
    */
   left: string;
   /**
-   * The suffix of right-side names (`_r`).
+   * The side marker of right-side names (`_r`): at the end of a name or before `_` or `-`.
    */
   right: string;
 }

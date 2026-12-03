@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use concordia_anim::{ChannelName, ControlKind, Previews, RigViewSource};
+use concordia_anim::{ControlKind, Previews, RigViewSource};
 use concordia_api::{ApiError, ApiErrorKind, Audience, CallCtx, Engine, Method};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Quat, Vec3};
@@ -66,7 +66,7 @@ struct AutoKey {
     previews: Arc<Previews>,
     path: String,
     frame: u32,
-    start: Vec<(ChannelName, f32)>,
+    start: Vec<(String, f32)>,
 }
 
 /// How far a channel must move to count as changed (value units, or degrees).
@@ -388,10 +388,7 @@ fn drag(engine: &mut Engine, ctx: &CallCtx, p: &ViewportGizmoParams) -> Result<V
             source,
             ..
         }) => {
-            let shown = source
-                .channels(name, *kind, &moved)
-                .into_iter()
-                .map(|(c, v)| (c.to_string(), v));
+            let shown = source.channels(name, *kind, &moved);
             key.previews.show_channels(drag.entity, shown);
             Value::Null
         }
@@ -532,10 +529,7 @@ fn set_keys(
 }
 
 /// The channels of `now` that moved from `start`, by name.
-fn changed_channels(
-    start: &[(ChannelName, f32)],
-    now: &[(ChannelName, f32)],
-) -> Vec<(String, f32)> {
+fn changed_channels(start: &[(String, f32)], now: &[(String, f32)]) -> Vec<(String, f32)> {
     now.iter()
         .filter(|(channel, value)| {
             start
@@ -543,7 +537,7 @@ fn changed_channels(
                 .find(|(c, _)| c == channel)
                 .is_none_or(|(_, was)| (value - was).abs() > CHANGED)
         })
-        .map(|(c, v)| (c.to_string(), *v))
+        .cloned()
         .collect()
 }
 

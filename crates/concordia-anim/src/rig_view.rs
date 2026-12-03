@@ -9,7 +9,6 @@ use concordia_core::math::{Mat4, Vec3};
 use concordia_scene::builtin::Transform;
 use concordia_terra::World;
 
-use crate::clip_text::ChannelName;
 use crate::pose::transform_matrix;
 
 /// The kind of value a control holds, as a viewport sees it.
@@ -119,14 +118,10 @@ pub trait RigViewSource: Send + Sync + fmt::Debug {
         channels: &BTreeMap<String, f32>,
     ) -> Option<RigView>;
 
-    /// Control `control`'s clip channels and their values, for a `kind` value given as a
-    /// transform in its space (rotations as Euler degrees, as clips key them; none for a scalar).
-    fn channels(
-        &self,
-        control: &str,
-        kind: ControlKind,
-        value: &Transform,
-    ) -> Vec<(ChannelName, f32)>;
+    /// Control `control`'s clip channels (`"<control>.<field>[.<axis>]"`) and their values, for
+    /// a `kind` value given as a transform in its space (rotations as Euler degrees, as clips key
+    /// them; none for a scalar).
+    fn channels(&self, control: &str, kind: ControlKind, value: &Transform) -> Vec<(String, f32)>;
 
     /// A `kind` control's value, given as a transform in its space, as `RigInstance.controls`
     /// stores it (`None` for a scalar).

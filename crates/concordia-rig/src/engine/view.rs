@@ -6,15 +6,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use concordia_anim::{
-    ChannelName, ControlKind, ControlShape, ControlShapeKind, Pose, RigView, RigViewSource,
-    ViewChain, ViewControl,
+    ControlKind, ControlShape, ControlShapeKind, Pose, RigView, RigViewSource, ViewChain,
+    ViewControl,
 };
 use concordia_assets::Skinned;
 use concordia_core::id::EntityId;
 use concordia_scene::builtin::Transform;
 use concordia_terra::World;
 
-use crate::engine::clip_controls::{ClipControls, channel_values};
+use crate::engine::clip_controls::{ClipControls, control_keys};
 use crate::engine::edit::EditRigs;
 use crate::engine::instance::RigInstance;
 use crate::engine::library::BoundRig;
@@ -67,13 +67,8 @@ impl RigViewSource for RigViewer {
         serde_json::to_value(control_value(kind, value)?).ok()
     }
 
-    fn channels(
-        &self,
-        control: &str,
-        kind: ControlKind,
-        value: &Transform,
-    ) -> Vec<(ChannelName, f32)> {
-        control_value(kind, value).map_or_else(Vec::new, |v| channel_values(control, &v))
+    fn channels(&self, control: &str, kind: ControlKind, value: &Transform) -> Vec<(String, f32)> {
+        control_value(kind, value).map_or_else(Vec::new, |v| control_keys(control, v))
     }
 }
 
