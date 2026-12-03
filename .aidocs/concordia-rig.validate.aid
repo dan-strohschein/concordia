@@ -454,14 +454,14 @@
 @purpose The numbers of an `F32` or `Vec3` value
 @sig (value: Value) -> [f32]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 714
+@source_line 719
 
 ---
 
 @fn strings
 @sig (value: Json) -> [str]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 722
+@source_line 727
 
 ---
 
@@ -470,7 +470,7 @@
 @sig (graph: dict[str, [str]]) -> [[str]]
 @calls [visit]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 732
+@source_line 737
 
 ---
 
@@ -478,21 +478,21 @@
 @sig (node: str, graph: dict[str, [str]], stack: [str], done: set[str], found: set[[str]]) -> None
 @calls [rotate_to_smallest]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 742
+@source_line 747
 
 ---
 
 @fn rotate_to_smallest
 @sig (cycle: [str]) -> [str]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 767
+@source_line 772
 
 ---
 
 @fn describe_cycle
 @sig (cycle: [str]) -> str
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 776
+@source_line 781
 
 ---
 
@@ -500,7 +500,7 @@
 @purpose Appends an escaped RFC 6901 token to a pointer
 @sig (at: str, token: str) -> str
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 783
+@source_line 788
 
 ---
 

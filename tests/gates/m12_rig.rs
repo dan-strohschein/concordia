@@ -4,9 +4,9 @@
 //! Written at 12.0a as shells: the scenes load and every character binds (passing), and each item
 //! asserts what it still lacks (methods, rig, clip and pose files, goldens), so it fails naming the
 //! missing piece. 12.15 replaces each shell's body with the item's checks. The file names the
-//! items expect (`clips/wave.clip.ron`, `poses/hand.poselib.ron`) are 12.0a's proposal; the steps
-//! that create them may rename them here. Rigs live in `assets/anim/rigs/` (12.5), the folder
-//! `concordia new` makes for them.
+//! items expect (`clips/wave.clip.ron`) are 12.0a's proposal; the steps that create them may
+//! rename them here. Rigs live in `assets/anim/rigs/` (12.5) and pose libraries in
+//! `assets/anim/poses/` (12.12), the folders `concordia new` makes for them.
 
 use concordia_tests::rig_gate::{
     GateScene, RigGate, SCENES, missing_files, missing_repo_files, require,
@@ -76,7 +76,7 @@ fn m12_gate_scenes_load_headless() {
 fn m12_rig_formats_round_trip_and_validate() {
     let gate = RigGate::open();
     let mut files = RIGS.to_vec();
-    files.extend(["clips/wave.clip.ron", "poses/hand.poselib.ron"]);
+    files.extend(["clips/wave.clip.ron", "assets/anim/poses/hand.poselib.ron"]);
     require(
         "1 (format; 12.1, 12.10a, 12.12)",
         &gate.missing_methods(&["rig.validate"]),
@@ -144,7 +144,7 @@ fn m12_rig_authoring_session_is_journaled_and_undoes_byte_identical() {
         ]),
         &missing_files(&[
             "assets/anim/rigs/mannequin.rig.ron",
-            "poses/hand.poselib.ron",
+            "assets/anim/poses/hand.poselib.ron",
         ]),
     );
 }

@@ -460,3 +460,106 @@ fn pose_apply_to_a_clip_keys_one_frame_in_one_transaction() {
         .unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::InvalidParams);
 }
+
+/// The gate's committed files: the mannequin rig (with its sidecar) and the hand poses.
+fn gate_project() -> tempfile::TempDir {
+    let dir = project();
+    let root = dir.path();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m12-rig");
+    std::fs::create_dir_all(root.join("assets/anim/poses")).unwrap();
+    for file in [
+        "assets/anim/rigs/mannequin.rig.ron",
+        "assets/anim/rigs/mannequin.rig.ron.import.ron",
+        "assets/anim/poses/hand.poselib.ron",
+    ] {
+        std::fs::copy(example.join(file), root.join(file)).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn the_gate_hand_poses_apply_and_mirror_on_the_mannequin() {
+    let dir = gate_project();
+    let rig = Arc::new(RigModule::new());
+    let assets = AssetsModule::new(dir.path())
+        .with_importer(Arc::new(concordia_import_gltf::GltfImporter))
+        .with_importer(rig.importer());
+    let mut config = EngineConfig::new(dir.path());
+    config.modules = vec![
+        Arc::new(assets),
+        Arc::new(concordia_anim::AnimModule::new().with_clip_rig(rig.clip_rig())),
+        rig,
+    ];
+    config.threads = NonZeroUsize::MIN;
+    config.journal.sync = false;
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    let mut ok = |method: &str, params: Json| {
+        engine
+            .call(session, method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
+    };
+    ok(
+        "scene.new",
+        json!({"path": "scenes/gate.scene.ron", "name": "Gate", "actor": ANIMATOR}),
+    );
+    ok(
+        "asset.import",
+        json!({"path": "assets/characters/mannequin.glb", "actor": ANIMATOR}),
+    );
+    let imported = ok(
+        "asset.import",
+        json!({"path": "assets/anim/rigs/mannequin.rig.ron", "actor": ANIMATOR}),
+    );
+    let library_text = std::fs::read_to_string(dir.path().join(LIBRARY)).unwrap();
+    let library = read_pose_library(&library_text).unwrap();
+    let rig_ref = format!("asset:{}", imported["id"].as_str().unwrap());
+    assert_eq!(
+        library.rig.to_string(),
+        rig_ref,
+        "the library names the committed rig's id"
+    );
+    let checked = ok(
+        "rig.validate",
+        json!({"path": "assets/anim/rigs/mannequin.rig.ron"}),
+    );
+    assert_eq!(checked["ok"], true, "{checked:#}");
+    let hero = ok(
+        "entity.spawn",
+        json!({"actor": ANIMATOR, "components": {
+            "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "Skinned": {"skin": SKIN},
+            "RigInstance": {"rig": rig_ref},
+        }}),
+    )["id"]
+        .clone();
+    for name in ["open", "fist", "point"] {
+        for mirror in [false, true] {
+            let applied = ok(
+                "rig.pose_apply",
+                json!({"entity": hero, "library": LIBRARY, "pose": name, "mirror": mirror, "actor": ANIMATOR}),
+            );
+            let pose = &library.poses[name];
+            for (control, saved) in pose {
+                let (target, expected) = if mirror {
+                    (
+                        control.replace("_l", "_r"),
+                        mirror_value(*saved, MirrorAxis::X),
+                    )
+                } else {
+                    (control.clone(), *saved)
+                };
+                assert_eq!(
+                    value(&applied["values"][&target]),
+                    expected,
+                    "{name} {mirror} {target}"
+                );
+            }
+        }
+    }
+    let evaluated = ok("rig.evaluate", json!({"entity": hero}));
+    assert!(
+        evaluated["stats"]["rejected_writes"] == 0,
+        "the posed fingers solve: {evaluated:#}"
+    );
+}

@@ -3183,13 +3183,38 @@ expression: schemas
     }
   },
   {
-    "docs": "Apply a named pose from a `.poselib.ron` library to a rigged entity's controls, e.g.\n{\"entity\": \"Hero\", \"library\": \"assets/anim/poses/hand.poselib.ron\", \"pose\": \"fist\",\n\"weight\": 0.5, \"mirror\": true}. `weight` blends from the current values (lerp; slerp for\nrotations; flags switch at half). `controls` limits it to some of the pose's controls.\n`mirror` swaps left and right by the rig's `symmetry` first. One undo step by your actor.",
+    "docs": "Apply a named pose from a `.poselib.ron` library to a rigged entity's controls, or key it at\none frame of a control clip, e.g. {\"entity\": \"Hero\", \"library\":\n\"assets/anim/poses/hand.poselib.ron\", \"pose\": \"fist\", \"weight\": 0.5, \"mirror\": true} or\n{\"clip\": {\"path\": \"assets/anim/clips/wave.clip.ron\", \"frame\": 12}, ...}. `weight` blends from\nthe current values (the clip's, sampled at that frame); lerp, slerp for rotations, flags\nswitch at half. `controls` limits it to some of the pose's controls. `mirror` swaps left and\nright by the rig's `symmetry` first. One undo step by your actor.",
     "mutates": true,
     "name": "rig.pose_apply",
     "params": {
+      "$defs": {
+        "PoseClipTarget": {
+          "additionalProperties": false,
+          "description": "Where `rig.pose_apply` keys a pose: one frame of a clip.",
+          "properties": {
+            "frame": {
+              "description": "The frame keyed.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "description": "Project-relative `.clip.ron` file (created for the library's rig if absent).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "frame"
+          ],
+          "title": "PoseClipTarget",
+          "type": "object",
+          "x-concordia-type": "PoseClipTarget"
+        }
+      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "`rig.pose_apply` params.",
+      "description": "`rig.pose_apply` params: an `entity` or a `clip`, one of the two.",
       "properties": {
         "actor": {
           "anyOf": [
@@ -3203,6 +3228,17 @@ expression: schemas
             }
           ],
           "description": "Who is posing (default: the session's actor)."
+        },
+        "clip": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PoseClipTarget"
+            }
+          ],
+          "description": "The clip frame to key the pose at, instead of an entity."
         },
         "controls": {
           "anyOf": [
@@ -3219,9 +3255,17 @@ expression: schemas
           "description": "The pose's controls to apply (default: all of them; after mirroring, the mirrored names)."
         },
         "entity": {
-          "description": "The edit-world entity with the `RigInstance` to pose.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
-          "format": "uuid",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Entity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+              "format": "uuid",
+              "type": "string"
+            }
+          ],
+          "description": "The edit-world entity with the `RigInstance` to pose."
         },
         "library": {
           "description": "Project-relative `.poselib.ron` file.",
@@ -3248,7 +3292,6 @@ expression: schemas
         }
       },
       "required": [
-        "entity",
         "library",
         "pose"
       ],
@@ -3411,7 +3454,7 @@ expression: schemas
       "description": "`rig.pose_apply` result.",
       "properties": {
         "changed": {
-          "description": "Whether any control changed (one undo step).",
+          "description": "Whether anything changed (one undo step).",
           "type": "boolean"
         },
         "values": {

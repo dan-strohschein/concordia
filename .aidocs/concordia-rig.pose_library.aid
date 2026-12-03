@@ -1,0 +1,166 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/pose_library
+@lang rust
+@version 0.0.0
+@purpose `.poselib.ron` (12.12): named poses of a rig's controls, checked against the rig, blended in by a weight and...
+@depends [concordia-rig, concordia-rig/program, concordia-rig/unit, concordia-rig/validate]
+@aid_version 0.2
+
+---
+
+@type Weight
+@kind newtype
+@purpose How much of a pose replaces the current values: finite, in 0..=1.
+@fields
+  0: f32
+@methods new, get
+@implements [Debug, Clone, Copy, PartialEq, PartialOrd]
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 11
+
+---
+
+@fn Weight.new
+@purpose `w`, when finite and in 0..=1.
+@sig (w: f32) -> Weight ! PoseError
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 18
+
+---
+
+@fn Weight.get
+@purpose The weight as a number
+@sig (self) -> f32
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 27
+
+---
+
+@fn initial_values
+@purpose Every control of `rig` at its file's initial value (identity or zero when it has none)
+@sig (rig: Rig) -> ControlPose
+@calls [concordia-rig/program.zero]
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 33
+
+---
+
+@fn current_values
+@purpose Every control of `initial`, at its value in `set` when there is one
+@sig (initial: ControlPose, set: ControlPose) -> ControlPose
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 44
+
+---
+
+@fn select
+@purpose The entries of `pose` named in `names` (all of them for `None`); a name the pose lacks is a diagnostic at...
+@sig (pose: ControlPose, names: [str]?) -> ControlPose ! [RigDiagnostic]
+@calls [concordia-rig/validate.unknown, concordia-rig/validate.ptr]
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 53
+
+---
+
+@fn blend_pose
+@purpose `pose` blended over `current` by `weight`: one value per control of `pose`
+@sig (current: ControlPose, pose: ControlPose, weight: Weight) -> ControlPose
+@calls [blend_value, Weight.get]
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 85
+
+---
+
+@fn blend_value
+@purpose `from` toward `to` by `w` (in 0..=1), exact at both ends; flags switch at half
+@sig (from: Value, to: Value, w: f32) -> Value
+@calls [concordia-rig/unit.lerp]
+@source_file crates/concordia-rig/src/pose_library/blend.rs
+@source_line 98
+
+---
+
+@fn validate_pose_library
+@purpose Every problem in `library` against `rig`, sorted by path: pose names, unknown controls (with the nearest name),...
+@sig (library: PoseLibrary, rig: Rig) -> [RigDiagnostic]
+@calls [concordia-rig/validate.ptr, concordia-rig/validate.check_name, validate_pose]
+@source_file crates/concordia-rig/src/pose_library/check.rs
+@source_line 12
+
+---
+
+@fn validate_pose
+@purpose Every problem in `pose` against `rig`'s controls, with paths under `at`
+@sig (pose: ControlPose, rig: Rig, at: str) -> [RigDiagnostic]
+@calls [check_entry, concordia-rig/validate.ptr]
+@source_file crates/concordia-rig/src/pose_library/check.rs
+@source_line 24
+
+---
+
+@fn check_entry
+@purpose One control value: the control exists, and the value fits it
+@sig (rig: Rig, name: str, value: Value, at: str, out: [RigDiagnostic]) -> None
+@calls [concordia-rig/validate.unknown, concordia-rig.Value.kind, concordia-rig/validate.wrong_kind, concordia-rig/program.is_finite, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting, concordia-rig/validate.check_value]
+@source_file crates/concordia-rig/src/pose_library/check.rs
+@source_line 33
+
+---
+
+@fn mirror_pose
+@purpose `pose` mirrored by `symmetry`: each control takes its counterpart's name (names without a side keep theirs) and its...
+@sig (pose: ControlPose, symmetry: Symmetry) -> ControlPose ! PoseError
+@calls [check_symmetry, mirror_name, mirror_value]
+@source_file crates/concordia-rig/src/pose_library/mirror.rs
+@source_line 12
+
+---
+
+@fn mirror_name
+@purpose The counterpart of control `name`: its last side marker swapped, when it ends the name or is followed by `_` or `-`...
+@sig (name: str, symmetry: Symmetry) -> str
+@calls [last_marker]
+@source_file crates/concordia-rig/src/pose_library/mirror.rs
+@source_line 27
+
+---
+
+@fn mirror_value
+@purpose `value` reflected across the plane normal to `axis`: positions flip that component, rotations keep it and negate the...
+@sig (value: Value, axis: MirrorAxis) -> Value
+@calls [reflect, reflect_rotation]
+@source_file crates/concordia-rig/src/pose_library/mirror.rs
+@source_line 42
+
+---
+
+@fn check_symmetry
+@purpose Side markers must be non-empty and differ, or names wouldn't swap back
+@sig (symmetry: Symmetry) -> None ! PoseError
+@source_file crates/concordia-rig/src/pose_library/mirror.rs
+@source_line 56
+
+---
+
+@fn last_marker
+@purpose The byte offset of the last `marker` in `name` that ends it or is followed by `_` or `-`
+@sig (name: str, marker: str) -> usize?
+@source_file crates/concordia-rig/src/pose_library/mirror.rs
+@source_line 67
+
+---
+
+@fn reflect
+@purpose `v` with its `axis` component negated
+@sig (v: Vec3, axis: MirrorAxis) -> Vec3
+@source_file crates/concordia-rig/src/pose_library/mirror.rs
+@source_line 77
+
+---
+
+@fn reflect_rotation
+@purpose The rotation `M q M` for the reflection `M` across `axis`: the vector part's other two components negate
+@sig (q: Quat, axis: MirrorAxis) -> Quat
+@source_file crates/concordia-rig/src/pose_library/mirror.rs
+@source_line 87

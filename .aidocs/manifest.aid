@@ -383,6 +383,12 @@
 
 ---
 
+@package concordia-rig.pose_library
+@aid_file concordia-rig.pose_library.aid
+@layer skeleton
+
+---
+
 @package concordia-rig.program
 @aid_file concordia-rig.program.aid
 @layer skeleton
