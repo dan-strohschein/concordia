@@ -16,7 +16,7 @@
 @type str
 @value "rig"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 30
+@source_line 36
 
 ---
 
@@ -25,7 +25,7 @@
 @type str
 @value "concordia://rig/units"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 33
+@source_line 39
 
 ---
 
@@ -50,7 +50,7 @@
 @const BUILTINS
 @type LazyLock[dict[str, UnitDescriptor]]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 243
+@source_line 244
 
 ---
 
@@ -58,14 +58,14 @@
 @type PinRange
 @value PinRange { min: 0.0, max: 1.0 }
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 275
+@source_line 276
 
 ---
 
 @const HALF_TURN
 @type PinRange
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 276
+@source_line 277
 
 ---
 
@@ -75,10 +75,10 @@
 @fields
   units: Arc[UnitRegistry]
   edit: Arc[EditRigs]
-@methods importer, pose_source, refresh_edit, play_setup, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, fingerprints, poll, documents_changed, start_play_in
+@methods importer, pose_source, clip_rig, refresh_edit, play_setup, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, fingerprints, poll, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 37
+@source_line 43
 
 ---
 
@@ -86,7 +86,7 @@
 @purpose A rig module with the built-in units only
 @sig () -> RigModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 44
+@source_line 50
 
 ---
 
@@ -94,7 +94,7 @@
 @purpose Adds Rust custom units (`<module>/<name>`); a name registered twice is an error
 @sig (self, units: impl IntoIterator[Item=CustomUnit]) -> RigModule ! UnitRegistryError
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 49
+@source_line 55
 
 ---
 
@@ -102,7 +102,7 @@
 @purpose The custom units: the `UnitCatalog` to validate and compile this project's rigs with
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 61
+@source_line 67
 
 ---
 
@@ -111,7 +111,7 @@
 @sig (self) -> ModuleResource
 @calls [concordia-api.ModuleResource.new, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 66
+@source_line 72
 
 ---
 
@@ -120,7 +120,7 @@
 @sig (self) -> impl Iterator[Item=Fingerprint]
 @calls [concordia-rig/unit.UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 81
+@source_line 87
 
 ---
 
@@ -128,7 +128,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 92
+@source_line 98
 
 ---
 
@@ -137,7 +137,7 @@
 @calls [RigModule.catalogue_resource]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 96
+@source_line 102
 
 ---
 
@@ -146,7 +146,7 @@
 @calls [concordia-rig/engine.register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 100
+@source_line 106
 
 ---
 
@@ -155,7 +155,7 @@
 @calls [RigModule.unit_fingerprints, concordia-rig/engine.EditRigs.fingerprints]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 104
+@source_line 110
 
 ---
 
@@ -164,7 +164,7 @@
 @calls [concordia-rig/engine.RigModule.refresh_edit]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 110
+@source_line 116
 
 ---
 
@@ -173,7 +173,7 @@
 @calls [concordia-rig/engine.RigModule.refresh_edit]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 114
+@source_line 120
 
 ---
 
@@ -182,7 +182,7 @@
 @calls [concordia-rig/engine.RigModule.play_setup]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 118
+@source_line 124
 
 ---
 
@@ -709,7 +709,7 @@
   | Mutating — Writes bones or controls: listed in event lists, in order
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 33
+@source_line 34
 
 ---
 
@@ -728,7 +728,7 @@
 @methods kinds, accepts, describe
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 42
+@source_line 43
 
 ---
 
@@ -736,7 +736,7 @@
 @purpose The kinds it accepts, in a fixed order
 @sig (self) -> [ControlValue]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 63
+@source_line 64
 
 ---
 
@@ -745,7 +745,7 @@
 @sig (self, kind: ControlValue) -> bool
 @calls [TypeBound.kinds]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 76
+@source_line 77
 
 ---
 
@@ -754,7 +754,7 @@
 @sig (self) -> str
 @calls [TypeBound.kinds]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 81
+@source_line 82
 
 ---
 
@@ -768,7 +768,7 @@
 @methods accepts, describe
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 89
+@source_line 90
 
 ---
 
@@ -777,7 +777,7 @@
 @sig (self, kind: ControlValue, var: ControlValue?) -> bool
 @calls [TypeBound.accepts]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -785,7 +785,7 @@
 @purpose The type as text, with the variable's binding when known
 @sig (self, var: ControlValue?) -> str
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 109
+@source_line 110
 
 ---
 
@@ -797,7 +797,7 @@
   max: f32 — The highest value
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 119
+@source_line 120
 
 ---
 
@@ -814,7 +814,7 @@
   | Setting — A fixed setting (an axis, a space, a flag or a number), checked by the schema
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 128
+@source_line 129
 
 ---
 
@@ -827,7 +827,7 @@
   doc: str — One line for agents
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 157
+@source_line 158
 
 ---
 
@@ -840,7 +840,7 @@
   doc: str — One line for agents
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 168
+@source_line 169
 
 ---
 
@@ -857,7 +857,7 @@
 @methods is_pure, input, output
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 179
+@source_line 180
 
 ---
 
@@ -865,7 +865,7 @@
 @purpose Whether it has no side effects
 @sig (self) -> bool
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 196
+@source_line 197
 
 ---
 
@@ -873,7 +873,7 @@
 @purpose The field named `name`
 @sig (self, name: str) -> InputDesc?
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 201
+@source_line 202
 
 ---
 
@@ -881,7 +881,7 @@
 @purpose The output named `name`
 @sig (self, name: str) -> OutputDesc?
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 206
+@source_line 207
 
 ---
 
@@ -891,7 +891,7 @@
 @methods custom
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, UnitCatalog]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 225
+@source_line 226
 
 ---
 
@@ -899,7 +899,7 @@
 @sig (self, _name: str) -> UnitDescriptor?
 @trait_impl UnitCatalog
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 228
+@source_line 229
 
 ---
 
@@ -1012,7 +1012,7 @@
   fn custom_unit(self, _name: str) -> Arc[dyn RigUnit]?
 @implementors [UnitRegistry, BuiltinUnits]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 212
+@source_line 213
 
 ---
 
@@ -1020,7 +1020,7 @@
 @purpose The descriptor of custom unit `name` (`<module>/<name>`), if registered
 @sig (self, name: str) -> UnitDescriptor?
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 214
+@source_line 215
 
 ---
 
@@ -1028,7 +1028,7 @@
 @purpose The implementation of custom unit `name`, which the compiler runs (none: it can be validated but not compiled)
 @sig (self, _name: str) -> Arc[dyn RigUnit]?
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 218
+@source_line 219
 
 ---
 
@@ -1122,7 +1122,7 @@
 @purpose The descriptor of built-in unit `name` (a `Unit` variant other than `Custom`)
 @sig (name: str) -> UnitDescriptor?
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 234
+@source_line 235
 
 ---
 
@@ -1130,7 +1130,7 @@
 @purpose Every built-in descriptor, by name
 @sig () -> impl Iterator[Item=UnitDescriptor]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 239
+@source_line 240
 
 ---
 
@@ -1138,14 +1138,14 @@
 @purpose Fills a descriptor's docs from the reflected `Unit` variant of the same name
 @sig (d: UnitDescriptor) -> UnitDescriptor
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 251
+@source_line 252
 
 ---
 
 @fn pin
 @sig (ty: PinType) -> FieldType
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 281
+@source_line 282
 
 ---
 
@@ -1153,14 +1153,14 @@
 @sig (kind: ControlValue) -> FieldType
 @calls [pin]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 289
+@source_line 290
 
 ---
 
 @fn ranged
 @sig (kind: ControlValue, range: PinRange) -> FieldType
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 293
+@source_line 294
 
 ---
 
@@ -1168,7 +1168,7 @@
 @sig (bound: TypeBound) -> FieldType
 @calls [pin]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 301
+@source_line 302
 
 ---
 
@@ -1176,14 +1176,14 @@
 @sig (bound: TypeBound) -> FieldType
 @calls [pin]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 305
+@source_line 306
 
 ---
 
 @fn chain
 @sig (min_len: u32) -> FieldType
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 309
+@source_line 310
 
 ---
 
@@ -1191,14 +1191,14 @@
 @sig () -> FieldType
 @calls [ranged]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 313
+@source_line 314
 
 ---
 
 @fn unit
 @sig (name: str, purity: Purity, invertible: bool, inputs: [(str, FieldType)], outputs: [(str, PinType, str)]) -> UnitDescriptor
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 317
+@source_line 318
 
 ---
 
@@ -1206,7 +1206,7 @@
 @sig (name: str, inputs: [(str, FieldType)], outputs: [(str, PinType, str)]) -> UnitDescriptor
 @calls [unit]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 348
+@source_line 349
 
 ---
 
@@ -1214,14 +1214,14 @@
 @sig (name: str, invertible: bool, inputs: [(str, FieldType)]) -> UnitDescriptor
 @calls [unit]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 356
+@source_line 357
 
 ---
 
 @fn result
 @sig (ty: PinType) -> [(str, PinType, str); 1]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 360
+@source_line 361
 
 ---
 
@@ -1229,7 +1229,7 @@
 @sig () -> [UnitDescriptor]
 @calls [pure, mutating, is, weight, var, result, one_of, ranged, chain]
 @source_file crates/concordia-rig/src/unit.rs
-@source_line 364
+@source_line 365
 
 ---
 

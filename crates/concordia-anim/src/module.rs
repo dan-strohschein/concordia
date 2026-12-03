@@ -1,24 +1,46 @@
-//! `AnimModule`: the `[anim]` engine module (components, and the play processors).
+//! `AnimModule`: the `[anim]` engine module (components, methods, previews, and the play
+//! processors).
 
+use std::any::Any;
 use std::sync::Arc;
 
 use concordia_api::{ApiError, ApiErrorKind, Engine, EngineModule, MethodInfo, PlaySetup};
 use concordia_assets::AssetDb;
+use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::World;
 
 use crate::library::AnimLibrary;
+use crate::preview::{ClipRig, Previews};
 use crate::processors::{add_processors, insert_rest_poses};
+use crate::source::PoseSource;
 
-/// Registers the animation types and `anim.inspect`; at play start loads the library and adds the
-/// tween system and the processors.
+/// Registers the animation types and the `anim.*` methods; keeps the edit-world previews; at play
+/// start loads the library and adds the tween system and the processors.
 #[derive(Debug, Default)]
-pub struct AnimModule;
+pub struct AnimModule {
+    previews: Arc<Previews>,
+}
 
 impl AnimModule {
     /// The module.
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// The module, posing control-clip previews and checking keyed controls through `rig` (the
+    /// rig module's [`ClipRig`]).
+    #[must_use]
+    pub fn with_clip_rig(self, rig: Arc<dyn ClipRig>) -> Self {
+        Self {
+            previews: Arc::new(Previews::new(Some(rig))),
+        }
+    }
+
+    /// The edit-world pose source showing `anim.preview`s (`RenderModule::with_pose_source`,
+    /// before the rig module's, so a preview wins).
+    pub fn pose_source(&self) -> Arc<dyn PoseSource> {
+        self.previews.clone()
     }
 }
 
@@ -32,7 +54,22 @@ impl EngineModule for AnimModule {
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
-        vec![MethodInfo::of::<crate::methods::AnimInspect>()]
+        vec![
+            MethodInfo::of::<crate::methods::AnimInspect>(),
+            MethodInfo::of::<crate::key_methods::AnimKeySet>(),
+            MethodInfo::of::<crate::key_methods::AnimKeyDelete>(),
+            MethodInfo::of::<crate::key_methods::AnimKeyGet>(),
+            MethodInfo::of::<crate::preview::AnimPreview>(),
+        ]
+    }
+
+    fn engine_state(&self) -> Option<Box<dyn Any + Send>> {
+        Some(Box::new(Arc::clone(&self.previews)))
+    }
+
+    fn documents_changed(&self, engine: &mut Engine, changes: &[DocumentChange]) {
+        let paths: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
+        self.previews.refresh(engine, &paths);
     }
 
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {

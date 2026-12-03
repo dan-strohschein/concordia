@@ -17,8 +17,7 @@ mod validate;
 
 pub use channel::{Axis, ChannelName, ChannelNameError, ControlField};
 pub use sample::ClipCurves;
-pub(crate) use validate::describe;
-pub use validate::{ClipDiagnostic, ClipDiagnosticKind};
+pub use validate::{ClipDiagnostic, ClipDiagnosticKind, describe};
 
 /// The `.clip.ron` format version this build reads and writes.
 pub const CLIP_VERSION: u32 = 1;

@@ -310,7 +310,7 @@
 @fn written_by
 @purpose The controls the mutating units of `event` write
 @sig (rig: Rig, types: Types, event: [str]) -> set[str]
-@calls [Types.descriptor, concordia-rig.UnitDescriptor.is_pure, fields]
+@calls [Types.descriptor, concordia-rig.UnitDescriptor.is_pure, fields, control]
 @source_file crates/concordia-rig/src/validate/backward.rs
 @source_line 25
 
@@ -321,7 +321,7 @@
 @sig (rig: Rig, types: Types) -> dict[str, [str]]
 @calls [reads, with_spaces]
 @source_file crates/concordia-rig/src/validate/backward.rs
-@source_line 52
+@source_line 51
 
 ---
 
@@ -330,7 +330,7 @@
 @sig (rig: Rig, types: Types, unit: Unit, pure: bool, read: set[str], seen: set[str]) -> None
 @calls [Types.descriptor, fields, as_input, control]
 @source_file crates/concordia-rig/src/validate/backward.rs
-@source_line 74
+@source_line 73
 
 ---
 
@@ -338,7 +338,7 @@
 @purpose `name` as the rig's own key, if it is a control
 @sig (rig: Rig, name: str) -> str?
 @source_file crates/concordia-rig/src/validate/backward.rs
-@source_line 111
+@source_line 110
 
 ---
 
@@ -347,7 +347,7 @@
 @sig (rig: Rig, read: set[str]) -> set[str]
 @calls [control]
 @source_file crates/concordia-rig/src/validate/backward.rs
-@source_line 116
+@source_line 115
 
 ---
 
@@ -355,7 +355,7 @@
 @sig (rig: Rig, types: Types, control: str, units: [str]) -> RigDiagnostic
 @calls [Types.descriptor, concordia-rig.RigDiagnostic.new, pointer_token, concordia-rig.RigDiagnostic.suggesting]
 @source_file crates/concordia-rig/src/validate/backward.rs
-@source_line 130
+@source_line 129
 
 ---
 
@@ -363,7 +363,7 @@
 @purpose `token` escaped for a JSON Pointer
 @sig (token: str) -> str
 @source_file crates/concordia-rig/src/validate/backward.rs
-@source_line 162
+@source_line 161
 
 ---
 

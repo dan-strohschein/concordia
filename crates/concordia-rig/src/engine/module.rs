@@ -1,17 +1,19 @@
-//! `RigModule`'s runtime side (12.6b): the importer, the play setup, the edit-world refresh and
-//! the pose source.
+//! `RigModule`'s runtime side (12.6b): the importer, the play setup (with 12.10b's clip players),
+//! the edit-world refresh, the pose source and anim's `ClipRig`.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use concordia_anim::{AnimLibrary, PoseSource, load_skeleton};
+use concordia_anim::{AnimLibrary, ClipRig, PoseSource, load_skeleton};
 use concordia_api::{ApiError, Engine, PlaySetup};
 use concordia_assets::{AssetDb, AssetRef, Importer};
 use concordia_terra::World;
 
 use crate::engine::RigModule;
+use crate::engine::clip_player::{RigClips, add_clip_processor};
 use crate::engine::edit::RigPoseSource;
 use crate::engine::library::{RigLibrary, rig_pairs};
+use crate::engine::preview::RigClipRig;
 use crate::engine::processors::{add_processors, prepare_world};
 use crate::import::RigImporter;
 
@@ -26,6 +28,11 @@ impl RigModule {
         Arc::new(RigPoseSource::new(Arc::clone(&self.edit)))
     }
 
+    /// What anim's keyframe methods and previews ask of rigs (`AnimModule::with_clip_rig`).
+    pub fn clip_rig(&self) -> Arc<dyn ClipRig> {
+        Arc::new(RigClipRig::new(Arc::clone(&self.edit)))
+    }
+
     /// Recompiles the edit world's rigs when they or the assets changed.
     pub(crate) fn refresh_edit(&self, engine: &mut Engine) {
         self.edit.refresh(engine, self.units.as_ref());
@@ -38,6 +45,7 @@ impl RigModule {
         engine: &mut Engine,
         world: &mut World,
     ) -> Result<PlaySetup, ApiError> {
+        let clips = Arc::new(RigClips::load(engine, world));
         let pairs: BTreeSet<(AssetRef, AssetRef)> = rig_pairs(world).into_keys().collect();
         let anim = world.resource::<Arc<AnimLibrary>>().cloned();
         let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
@@ -61,8 +69,10 @@ impl RigModule {
         let mut library = library;
         library.set_world(physics_world(world));
         prepare_world(&library, world);
+        let library = Arc::new(library);
         let mut setup = PlaySetup::default();
-        add_processors(&mut setup.schedule, Arc::new(library));
+        add_processors(&mut setup.schedule, library.clone());
+        add_clip_processor(&mut setup.schedule, library, clips);
         Ok(setup)
     }
 }

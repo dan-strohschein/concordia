@@ -4,6 +4,7 @@ mod anim;
 mod audio;
 mod click_to_move;
 mod input_guest;
+mod keyframe;
 mod nav;
 mod nav_guest;
 mod player;

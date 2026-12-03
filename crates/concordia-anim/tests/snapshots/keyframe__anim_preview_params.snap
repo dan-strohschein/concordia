@@ -1,0 +1,44 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: params_schema(&method)
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.preview` params.",
+  "properties": {
+    "entity": {
+      "description": "The skinned edit-world entity.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+      "format": "uuid",
+      "type": "string"
+    },
+    "frame": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "The frame (fractional frames interpolate; looping clips wrap). Default 0."
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The clip (.clip.ron); null clears the entity's preview."
+    }
+  },
+  "required": [
+    "entity"
+  ],
+  "title": "PreviewParams",
+  "type": "object",
+  "x-concordia-type": "PreviewParams"
+}

@@ -692,6 +692,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-api",
  "concordia-assets",
+ "concordia-command",
  "concordia-core",
  "concordia-import-fbx",
  "concordia-import-gltf",

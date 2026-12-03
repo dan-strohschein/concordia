@@ -1,0 +1,202 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: params_schema(&method)
+---
+{
+  "$defs": {
+    "Interp": {
+      "description": "How a key's segment (to the next key) is interpolated.",
+      "oneOf": [
+        {
+          "const": "Constant",
+          "description": "Hold the key's value until the next key."
+        },
+        {
+          "const": "Linear",
+          "description": "A straight line to the next key."
+        },
+        {
+          "const": "Cubic",
+          "description": "A cubic Hermite spline, shaped by both keys' tangents."
+        }
+      ],
+      "title": "Interp",
+      "x-concordia-type": "Interp"
+    },
+    "KeySpec": {
+      "additionalProperties": false,
+      "description": "One key to set.",
+      "properties": {
+        "channel": {
+          "description": "The channel, e.g. \"foot_l_ik.translation.y\".",
+          "type": "string"
+        },
+        "frame": {
+          "description": "The frame (0..=the clip's frames).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interp": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Interp"
+            }
+          ],
+          "description": "How the segment after it is interpolated: Constant, Linear or Cubic (default)."
+        },
+        "tangent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Tangent"
+            }
+          ],
+          "description": "Its tangents: Auto (default; never overshoots), Flat, or {\"User\": [in, out]} slopes per frame."
+        },
+        "value": {
+          "description": "The value (degrees for rotation axes).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "channel",
+        "frame",
+        "value"
+      ],
+      "title": "KeySpec",
+      "type": "object",
+      "x-concordia-type": "KeySpec"
+    },
+    "Tangent": {
+      "description": "A key's slopes into and out of it (value units per domain unit).",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema."
+        },
+        {
+          "const": "Flat",
+          "description": "Zero slope on both sides."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explicit slopes: (in, out).",
+          "properties": {
+            "User": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "User"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Tangent",
+      "x-concordia-type": "Tangent"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.key_set` params.",
+  "properties": {
+    "actor": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+          "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+          "type": "string"
+        }
+      ],
+      "description": "Who is keying (required; journaled)."
+    },
+    "frames": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "Length in frames (default for a new clip: its last key's frame, at least 1)."
+    },
+    "keys": {
+      "description": "The keys, on any of the clip's channels.",
+      "items": {
+        "$ref": "#/$defs/KeySpec"
+      },
+      "type": "array"
+    },
+    "looping": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "description": "Whether it loops (default true for a new clip)."
+    },
+    "path": {
+      "description": "Project-relative clip path ending in .clip.ron.",
+      "type": "string"
+    },
+    "rate": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "Frames per second (default 30 for a new clip)."
+    },
+    "rig": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The rig whose controls the channels key (\"asset:<id>\" of a .rig.ron); needed to create a clip."
+    }
+  },
+  "required": [
+    "path",
+    "keys"
+  ],
+  "title": "KeySetParams",
+  "type": "object",
+  "x-concordia-type": "KeySetParams"
+}

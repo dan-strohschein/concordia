@@ -161,6 +161,10 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `material.get` | | `{path}` → `{material, migrated, id}` (a `.material.ron` as a layered material; M1 files read as one slab, `migrated: true`) |
 | `material.set` | | `{path, material}` → `{id, written}` (validates, writes canonical text, imports; refused with the `node.field`; attributed in `log.tail`, not undoable) |
 | `anim.inspect` | | `{entity}` → `{skin, bones: [{name, parent, local, model, world}], clip?, graph?, pending_events}` (play world, projects with `[anim]`; `NotPlaying` before play) |
+| `anim.key_set` | yes | `{path, keys: [{channel, frame, value, interp?, tangent?}], rig?, rate?, frames?, looping?}` → `{path, created, changed, keys, frames}` (keys on a `.clip.ron`'s control channels `"<control>.<field>[.<axis>]"`, created if absent (then `rig` is needed; default 30 fps, looping, its last key's frame); a key on an existing frame replaces it; one undo step; with `[rig]`, channels naming controls the rig lacks are refused with the nearest) |
+| `anim.key_delete` | yes | `{path, channel?, from, to}` → `{path, removed, channels_removed}` (keys in `from..=to`, on one channel or all; an emptied channel is removed; nothing in range is no edit) |
+| `anim.key_get` | | `{path, channel?, from?, to?, frames?}` → `{rate, frames, looping, rig, channels: [{channel, keys, samples: [{frame, value}]}]}` (samples exactly as `RigClipPlayer` plays them: looping clips wrap) |
+| `anim.preview` | | `{entity, path?, frame?}` → `{entity, path, frame, posed}` (an edit-world character shown at a clip's frame in edit views and captures; control clips through its `RigInstance`; `path: null` clears; view state, never saved, journaled or hashed; re-sampled when the clip is edited) |
 | `audio.play` | | `{cue, volume_db?, at?}` → `{voice}` (projects with `[audio]`; a preview outside the world; an unknown cue is `InvalidParams`) |
 | `audio.stop` | | `{voice?}` → `{stopped}` (one voice, or all) |
 | `audio.buses` | | `{set?: [{name, gain_db?, mute?}]}` → `{buses: [{name, send, gain_db, mute, peak_dbfs}]}` |

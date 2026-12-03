@@ -332,8 +332,15 @@ impl Project {
             };
             modules.push(Arc::new(assets));
         }
-        if self.manifest.anim.is_some() {
-            modules.push(Arc::new(AnimModule::new()));
+        // Keyframe previews of control clips are posed through the rig module.
+        let anim = self.manifest.anim.is_some().then(|| {
+            Arc::new(match &rig {
+                Some(r) => AnimModule::new().with_clip_rig(r.clip_rig()),
+                None => AnimModule::new(),
+            })
+        });
+        if let Some(anim) = &anim {
+            modules.push(anim.clone());
         }
         // After anim: rigs solve the poses anim samples, from the skeletons it loads.
         if let Some(rig) = &rig {
@@ -367,6 +374,11 @@ impl Project {
             let render = match &vfx_telemetry {
                 Some(t) => RenderModule::new(device.clone()).with_vfx_telemetry(Arc::clone(t)),
                 None => RenderModule::new(device.clone()),
+            };
+            // Previews first: an `anim.preview` wins over the rig's authored pose.
+            let render = match &anim {
+                Some(a) => render.with_pose_source(a.pose_source()),
+                None => render,
             };
             let render = match &rig {
                 Some(r) => render.with_pose_source(r.pose_source()),

@@ -1,0 +1,43 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: result_schema(&method)
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.preview` result.",
+  "properties": {
+    "entity": {
+      "description": "The entity.\n\nStable entity id (UUID string).",
+      "format": "uuid",
+      "type": "string"
+    },
+    "frame": {
+      "description": "The frame shown.",
+      "type": "number"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The clip shown, if any."
+    },
+    "posed": {
+      "description": "Whether edit views now pose it (false: cleared, or a control clip on an entity without a rig the rig module can solve).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "entity",
+    "frame",
+    "posed"
+  ],
+  "title": "PreviewResult",
+  "type": "object",
+  "x-concordia-type": "PreviewResult"
+}
