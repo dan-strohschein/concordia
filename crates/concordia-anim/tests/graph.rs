@@ -147,6 +147,7 @@ fn transition(from: &str, to: &str) -> StateTransition {
         switch: SwitchMode::Immediate,
         advance: AdvanceMode::Enabled,
         condition: None,
+        expression: None,
         xfade: 0.0,
         curve: FadeCurve::Linear,
         reset: true,

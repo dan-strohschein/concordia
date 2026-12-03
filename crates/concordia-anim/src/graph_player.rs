@@ -89,4 +89,34 @@ pub struct NodeState {
     pub position: f32,
     /// State machine: seconds left in the current state's cycle last tick (none before it plays).
     pub remaining: Option<f32>,
+    /// State machine: the advance expressions of the `Auto` transitions out of the state the
+    /// last tick started in, in transition order.
+    pub expressions: Vec<ExpressionResult>,
+}
+
+/// One transition's advance expression, as the last tick evaluated it (ADR-0280).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct ExpressionResult {
+    /// The transition's index in its machine's list.
+    pub transition: u32,
+    /// Whether it held (false on an error).
+    pub value: bool,
+    /// Why it had no value, if it failed.
+    pub error: Option<ExpressionError>,
+}
+
+/// Why an advance expression failed on a tick (it counts as false for that tick).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum ExpressionError {
+    /// An int divided by zero.
+    DivisionByZero {
+        /// The `/`'s 1-based column.
+        column: u32,
+    },
+    /// A parameter had no value.
+    MissingParameter {
+        /// The parameter's 1-based column.
+        column: u32,
+    },
 }

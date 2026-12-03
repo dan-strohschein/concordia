@@ -167,6 +167,9 @@ pub struct StateTransition {
     /// A bool or trigger parameter that must hold for `Auto` (none: always).
     #[serde(default)]
     pub condition: Option<String>,
+    /// An advance expression over the parameters (ADR-0280) that must also hold for `Auto`.
+    #[serde(default)]
+    pub expression: Option<String>,
     /// Cross-fade seconds.
     #[serde(default)]
     #[reflect(range(min = 0.0, max = 60.0))]
@@ -390,6 +393,18 @@ pub enum AnimGraphError {
         /// What is wrong.
         reason: String,
     },
+    /// A state machine transition's advance expression doesn't parse or type-check (G10).
+    #[error("node {node:?}: transition {index}: expression column {column}: {reason}")]
+    Expression {
+        /// The state machine.
+        node: String,
+        /// The transition's index in its list.
+        index: usize,
+        /// 1-based column in the expression, in chars.
+        column: usize,
+        /// What is wrong.
+        reason: String,
+    },
     /// Nodes play each other in a cycle.
     #[error("graph nodes form a cycle: {}", path.join(" -> "))]
     Cycle {
@@ -424,6 +439,12 @@ impl AnimGraphError {
             Self::Node { node, .. } | Self::Transition { node, .. } | Self::Input { node, .. } => {
                 Some(node)
             }
+        /// What is wrong.
+        reason: String,
+    },
+            Self::Node { node, .. }
+            | Self::Transition { node, .. }
+            | Self::Expression { node, .. } => Some(node),
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::Parameter { .. } | Self::MissingRoot { .. } | Self::Parse(_) => None,
         }
