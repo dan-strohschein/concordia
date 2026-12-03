@@ -174,7 +174,11 @@ fn time_seek_seeks_once_then_plays_on() {
     close(run.x(), 0.125, "tick 1 plays");
     close(run.x(), 0.25, "tick 2 plays");
     run.request(1.5);
-    close(run.x(), 1.5, "the seek tick lands exactly on the request (no dt)");
+    close(
+        run.x(),
+        1.5,
+        "the seek tick lands exactly on the request (no dt)",
+    );
     close(run.x(), 1.625, "then plays on from there");
     close(run.x(), 1.75, "once: the request isn't repeated");
 
@@ -237,7 +241,11 @@ fn time_seek_seeks_once_then_plays_on() {
     ));
     close(outside.x(), 5.125, "both play");
     outside.request(1.0);
-    close(outside.x(), 5.625, "half of 1.0 (sought) and of 10.25 (played on)");
+    close(
+        outside.x(),
+        5.625,
+        "half of 1.0 (sought) and of 10.25 (played on)",
+    );
 }
 
 #[test]
@@ -268,7 +276,11 @@ fn seek_request_is_reset_after_use() {
     run.x();
     run.request(0.75);
     close(run.x(), 0.75, "seeks");
-    assert_eq!(run.pending(), Some(IDLE), "the player's request is reset to −1");
+    assert_eq!(
+        run.pending(),
+        Some(IDLE),
+        "the player's request is reset to −1"
+    );
     close(run.x(), 0.875, "and stays idle");
     assert_eq!(run.pending(), Some(IDLE));
 
@@ -322,7 +334,11 @@ fn explicit_elapse_controls_events_between_seeks() {
     for explicit in [true, false] {
         let what = |s: &str| format!("explicit_elapse {explicit}: {s}");
         let mut run = Run::new(&seek_over_clip(explicit, true, IDLE));
-        assert!(run.fired().is_empty(), "{}", what("[0, 0.125) has no event"));
+        assert!(
+            run.fired().is_empty(),
+            "{}",
+            what("[0, 0.125) has no event")
+        );
 
         // Forward, 0.125 → 1.25: [0.125, 1.25) holds a, b and c.
         run.request(1.25);
@@ -338,7 +354,11 @@ fn explicit_elapse_controls_events_between_seeks() {
         } else {
             assert!(events.is_empty(), "{}", what("a teleport fires nothing"));
         }
-        assert!(run.fired().is_empty(), "{}", what("[1.25, 1.375) has no event"));
+        assert!(
+            run.fired().is_empty(),
+            "{}",
+            what("[1.25, 1.375) has no event")
+        );
 
         // Backward, 1.375 → 0.375: (0.375, 1.375] holds c then b, crossed in reverse.
         run.request(0.375);
@@ -353,11 +373,21 @@ fn explicit_elapse_controls_events_between_seeks() {
         run.request(1.5);
         let fired = run.fired();
         if explicit {
-            assert_eq!(fired, ["b", "c"], "{}", what("[0.375, 1.5) excludes d at 1.5"));
+            assert_eq!(
+                fired,
+                ["b", "c"],
+                "{}",
+                what("[0.375, 1.5) excludes d at 1.5")
+            );
         } else {
             assert!(fired.is_empty(), "{}", what("a teleport fires nothing"));
         }
-        assert_eq!(run.fired(), ["d"], "{}", what("the next step starts at 1.5"));
+        assert_eq!(
+            run.fired(),
+            ["d"],
+            "{}",
+            what("the next step starts at 1.5")
+        );
     }
 
     // Seek events share the pose like any other: a TimeSeek under a half blend gives half.
@@ -385,5 +415,9 @@ fn explicit_elapse_controls_events_between_seeks() {
     shared.tick();
     shared.request(0.375);
     let (_, events) = shared.tick();
-    assert_eq!(events, vec![("a".to_owned(), 0.5)], "the seek's share is the blend's");
+    assert_eq!(
+        events,
+        vec![("a".to_owned(), 0.5)],
+        "the seek's share is the blend's"
+    );
 }

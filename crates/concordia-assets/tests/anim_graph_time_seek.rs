@@ -84,11 +84,18 @@ fn time_seek_roundtrips_canonical_with_explicit_elapse_defaulting_to_true() {
         "{text}"
     );
     assert_eq!(read_animgraph(&text).unwrap(), graph);
-    assert_eq!(write_animgraph(&read_animgraph(&text).unwrap()).unwrap(), text);
+    assert_eq!(
+        write_animgraph(&read_animgraph(&text).unwrap()).unwrap(),
+        text
+    );
 
     let omitted = text.replace("explicit_elapse: true,", "");
     assert_ne!(omitted, text, "the field was written");
-    assert_eq!(read_animgraph(&omitted).unwrap(), graph, "the default is true");
+    assert_eq!(
+        read_animgraph(&omitted).unwrap(),
+        graph,
+        "the default is true"
+    );
 
     let mut teleport = graph.clone();
     if let Some(AnimNode::TimeSeek {
