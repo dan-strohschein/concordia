@@ -338,6 +338,25 @@ fn additive_one_shot_respects_its_filter() {
 }
 
 #[test]
+fn blend_one_shot_at_partial_weight_respects_its_filter() {
+    // `mix: Blend`, filtered to the arm, at w = 0.5: the hip keeps the base exactly; the arm is
+    // nlerped halfway from the base's (0.2, 1, 0) to the shot's (0, 1, 0.5), so (0.1, 1, 0.25).
+    let mut run = Run::new(&graph("shot", MixMode::Blend, (0.25, 0.0), &["arm"]));
+    run.tick();
+    run.fire().tick();
+    assert_bone(
+        &run.pose.bones[0],
+        &hip_base(),
+        "the hip is filtered out (w = 0.5)",
+    );
+    assert_bone(
+        &run.pose.bones[1],
+        &tr(Vec3::new(0.1, 1.0, 0.25), Quat::IDENTITY, Vec3::ONE),
+        "the arm blended at w = 0.5",
+    );
+}
+
+#[test]
 fn additive_event_shares() {
     // Base "b" and shot "s" are each raised once per tick. Additive, the base drives the whole
     // pose throughout (share 1, as a filtered blend's base); the shot's share is its weight.
