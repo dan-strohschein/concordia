@@ -45,7 +45,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
     write("scenes/main.scene.ron", main_scene()?)?;
     if features.modules {
         write(STARTER_MAP, starter_map()?)?;
-        for folder in VFX_FOLDERS {
+        for folder in VFX_FOLDERS.iter().chain(&RIG_FOLDERS) {
             let dir = args.dir.join(folder);
             std::fs::create_dir_all(&dir)
                 .map_err(|e| Failure::usage(format!("{}: {e}", dir.display())))?;
@@ -102,6 +102,7 @@ fn manifest(name: &str, features: &Features) -> String {
         text.push_str(
             "\n# Animation: skeletons, clips, .animgraph.ron graphs and events (uses the assets module).\n[anim]\n",
         );
+        text.push_str(RIG_TABLE);
         text.push_str(
             "\n# Audio: .cue.ron cues, buses and the mixer (offline headless; the default device in concordia run).\n[audio]\n",
         );
@@ -171,6 +172,18 @@ const VFX_FOLDERS: [&str; 3] = [
     "assets/vfx/shaders",
     "assets/vfx/textures",
 ];
+
+/// The rig folders a new project starts with (M12 12.6b): `.rig.ron` rigs, `.clip.ron` clips
+/// and `.poselib.ron` pose libraries.
+pub(crate) const RIG_FOLDERS: [&str; 3] =
+    ["assets/anim/rigs", "assets/anim/clips", "assets/anim/poses"];
+
+/// The `[rig]` table, with what it does as a comment (it needs `[assets]` and `[anim]`).
+const RIG_TABLE: &str = concat!(
+    "\n# Rigging: .rig.ron rigs in assets/anim/rigs/ run on characters with a RigInstance, after\n",
+    "# their animation (mode Presentation draws only; Simulation poses what gameplay reads).\n",
+    "[rig]\n",
+);
 
 /// Where new projects keep their input map.
 pub(crate) const STARTER_MAP: &str = "input/default.input.ron";

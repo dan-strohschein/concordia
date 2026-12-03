@@ -36,6 +36,9 @@ pub struct Manifest {
     pub generators: Option<concordia_gen::GenConfig>,
     /// `[anim]`; animation components and play processors exist only if this section exists (needs `[assets]`).
     pub anim: Option<AnimSection>,
+    /// `[rig]`; `RigInstance`, the rig processors and the `.rig.ron` importer exist only if this
+    /// section exists (needs `[assets]` and `[anim]`; M12).
+    pub rig: Option<RigSection>,
     /// `[ai]`; brains (`ai.Brain`, behavior trees from `.bt.ron` files), `ai.*` and `ai.think`
     /// exist only if this section exists (M4 4.12).
     pub ai: Option<AiSection>,
@@ -243,6 +246,11 @@ pub enum AudioBackendChoice {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AnimSection {}
+
+/// `[rig]` (no settings yet; M12, ADR-0262).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RigSection {}
 
 /// `[ai]` (M4 4.12).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -101,6 +101,7 @@ fn new_project_enables_modules_and_studio() {
         "[nav]",
         "[assets]",
         "[anim]",
+        "[rig]",
         "[audio]",
         "[ui]",
         "[render]",
@@ -120,6 +121,13 @@ fn new_project_enables_modules_and_studio() {
     for folder in ["modules", "shaders", "textures"] {
         assert!(
             dir.path().join("g/assets/vfx").join(folder).is_dir(),
+            "{folder}"
+        );
+    }
+    // M12 12.6b: rigs, clips and pose libraries have their folders.
+    for folder in ["rigs", "clips", "poses"] {
+        assert!(
+            dir.path().join("g/assets/anim").join(folder).is_dir(),
             "{folder}"
         );
     }
@@ -218,6 +226,7 @@ fn new_minimal_has_no_modules() {
         "[assets]",
         "[nav]",
         "[anim]",
+        "[rig]",
         "[audio]",
         "[ui]",
         "[render]",

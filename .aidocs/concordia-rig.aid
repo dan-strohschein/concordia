@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Procedural rigs without a GPU (M12, ADR-0016): the `.rig.ron` format, rig units, IK solvers, the compiler and...
-@depends [concordia-anim, concordia-api, concordia-assets, concordia-reflect, concordia-rig/program, concordia-rig/unit, concordia-rig/validate, concordia-scene]
+@depends [concordia-anim, concordia-api, concordia-assets, concordia-reflect, concordia-rig/engine, concordia-rig/program, concordia-rig/unit, concordia-rig/validate, concordia-scene]
 @global_state
   BUILTINS: LazyLock[dict[str, UnitDescriptor]] — static
 @aid_version 0.2
@@ -16,7 +16,7 @@
 @type str
 @value "rig"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 11
+@source_line 30
 
 ---
 
@@ -25,7 +25,7 @@
 @type str
 @value "concordia://rig/units"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 14
+@source_line 33
 
 ---
 
@@ -43,7 +43,7 @@
 @type u32
 @value 16
 @source_file crates/concordia-rig/src/format.rs
-@source_line 661
+@source_line 662
 
 ---
 
@@ -74,10 +74,11 @@
 @purpose The rig module: the registered custom units, which every rig of the project may use
 @fields
   units: Arc[UnitRegistry]
-@methods new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, fingerprints
+  edit: Arc[EditRigs]
+@methods importer, pose_source, refresh_edit, play_setup, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, fingerprints, poll, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 18
+@source_line 37
 
 ---
 
@@ -85,7 +86,7 @@
 @purpose A rig module with the built-in units only
 @sig () -> RigModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 24
+@source_line 44
 
 ---
 
@@ -93,7 +94,7 @@
 @purpose Adds Rust custom units (`<module>/<name>`); a name registered twice is an error
 @sig (self, units: impl IntoIterator[Item=CustomUnit]) -> RigModule ! UnitRegistryError
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 29
+@source_line 49
 
 ---
 
@@ -101,7 +102,7 @@
 @purpose The custom units: the `UnitCatalog` to validate and compile this project's rigs with
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 41
+@source_line 61
 
 ---
 
@@ -110,7 +111,7 @@
 @sig (self) -> ModuleResource
 @calls [concordia-api.ModuleResource.new, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 46
+@source_line 66
 
 ---
 
@@ -119,7 +120,7 @@
 @sig (self) -> impl Iterator[Item=Fingerprint]
 @calls [concordia-rig/unit.UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 61
+@source_line 81
 
 ---
 
@@ -127,7 +128,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 72
+@source_line 92
 
 ---
 
@@ -136,16 +137,52 @@
 @calls [RigModule.catalogue_resource]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 76
+@source_line 96
+
+---
+
+@fn RigModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-rig/engine.register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-rig/src/engine.rs
+@source_line 100
 
 ---
 
 @fn RigModule.fingerprints
 @sig (self) -> [Fingerprint]
-@calls [RigModule.unit_fingerprints]
+@calls [RigModule.unit_fingerprints, concordia-rig/engine.EditRigs.fingerprints]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 80
+@source_line 104
+
+---
+
+@fn RigModule.poll
+@sig (self, engine: Engine) -> None
+@calls [concordia-rig/engine.RigModule.refresh_edit]
+@trait_impl EngineModule
+@source_file crates/concordia-rig/src/engine.rs
+@source_line 110
+
+---
+
+@fn RigModule.documents_changed
+@sig (self, engine: Engine, _changes: [DocumentChange]) -> None
+@calls [concordia-rig/engine.RigModule.refresh_edit]
+@trait_impl EngineModule
+@source_file crates/concordia-rig/src/engine.rs
+@source_line 114
+
+---
+
+@fn RigModule.start_play_in
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [concordia-rig/engine.RigModule.play_setup]
+@trait_impl EngineModule
+@source_file crates/concordia-rig/src/engine.rs
+@source_line 118
 
 ---
 
@@ -211,7 +248,7 @@
 @methods kind
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 96
+@source_line 97
 
 ---
 
@@ -219,7 +256,7 @@
 @purpose The kind of this value
 @sig (self) -> ControlValue
 @source_file crates/concordia-rig/src/format.rs
-@source_line 111
+@source_line 112
 
 ---
 
@@ -231,7 +268,7 @@
   max: Value — The highest value (per component for `Vec3`)
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 125
+@source_line 126
 
 ---
 
@@ -245,7 +282,7 @@
   | Control(str) — Relative to another control, by name
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 134
+@source_line 135
 
 ---
 
@@ -258,7 +295,7 @@
   color: [f32; 3] — Its linear RGB colour (each 0..=1).
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 149
+@source_line 150
 
 ---
 
@@ -273,7 +310,7 @@
   | Arrow — An arrow along the control's axis
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 161
+@source_line 162
 
 ---
 
@@ -286,7 +323,7 @@
   axis: MirrorAxis — The axis mirrored across, in the skeleton's root space
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 177
+@source_line 178
 
 ---
 
@@ -299,7 +336,7 @@
   | Z — Flip z
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 188
+@source_line 189
 
 ---
 
@@ -314,7 +351,7 @@
   | Out(str, str) — A unit's output: `(unit, output)`; the only edge between units
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 199
+@source_line 200
 
 ---
 
@@ -330,7 +367,7 @@
   | NegZ — −Z
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 214
+@source_line 215
 
 ---
 
@@ -343,7 +380,7 @@
   | World — World space
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 231
+@source_line 232
 
 ---
 
@@ -359,7 +396,7 @@
   | Zyx — Z, then Y, then X
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 242
+@source_line 243
 
 ---
 
@@ -404,7 +441,7 @@
 @methods maintains_offset, type_name, variant_name
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 261
+@source_line 262
 
 ---
 
@@ -412,7 +449,7 @@
 @purpose Whether it is a constraint that keeps its offset from the driver at bind
 @sig (self) -> bool
 @source_file crates/concordia-rig/src/format.rs
-@source_line 586
+@source_line 587
 
 ---
 
@@ -421,7 +458,7 @@
 @sig (self) -> str
 @calls [Unit.variant_name]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 606
+@source_line 607
 
 ---
 
@@ -429,7 +466,7 @@
 @purpose The variant name (`Custom` for custom units)
 @sig (self) -> str
 @source_file crates/concordia-rig/src/format.rs
-@source_line 614
+@source_line 615
 
 ---
 
@@ -987,7 +1024,7 @@
 @fn default_max_iterations
 @sig () -> u32
 @source_file crates/concordia-rig/src/format.rs
-@source_line 663
+@source_line 664
 
 ---
 
@@ -996,7 +1033,7 @@
 @sig (text: str) -> Rig ! [RigDiagnostic]
 @calls [read_checked]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 669
+@source_line 670
 
 ---
 
@@ -1005,7 +1042,7 @@
 @sig (text: str) -> Rig ! [RigDiagnostic]
 @calls [read_checked]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 675
+@source_line 676
 
 ---
 
@@ -1014,7 +1051,7 @@
 @sig (rig: Rig) -> str ! SceneError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 680
+@source_line 681
 
 ---
 

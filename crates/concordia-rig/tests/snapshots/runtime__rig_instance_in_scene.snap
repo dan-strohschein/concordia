@@ -1,0 +1,46 @@
+---
+source: crates/concordia-rig/tests/runtime.rs
+expression: text
+---
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "0193d1a0-0000-7000-8000-0000000000f0",
+    name: "rigs",
+    entities: [
+        Entity(
+            id: "0193d1a0-0000-7000-8000-000000000001",
+            components: {
+                "RigInstance": (
+                    controls: {},
+                    mode: Presentation,
+                    params: {},
+                    rig: "asset:0193d1a0-0000-7000-8000-0000000000a2",
+                    weight: 1.0,
+                ),
+            },
+        ),
+        Entity(
+            id: "0193d1a0-0000-7000-8000-000000000002",
+            components: {
+                "RigInstance": (
+                    controls: {
+                        "lift": F32(0.75),
+                        "reach": Transform((
+                            rotation: (0.0, 0.0, 0.0, 1.0),
+                            scale: (1.0, 1.0, 1.0),
+                            translation: (0.25, 1.5, -0.5),
+                        )),
+                    },
+                    mode: Simulation,
+                    params: {
+                        "aim": Vec3((0.0, 0.0, 1.0)),
+                        "gain": F32(0.5),
+                    },
+                    rig: "asset:0193d1a0-0000-7000-8000-0000000000a1",
+                    weight: 0.8,
+                ),
+            },
+        ),
+    ],
+)

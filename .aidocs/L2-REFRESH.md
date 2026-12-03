@@ -28,6 +28,8 @@ M12 12.8 merged `EngineModule.documents_changed` (`concordia-api`) and `AssetsMo
 
 `concordia-assets` also gained `AssetSource::artifact` (M11 11.8.1; a default method, `AssetDb` overrides it): its source-trait claims should mention it. `concordia-core`, `concordia-graph`, `concordia-physics`, `concordia-rhi`, `concordia-script` and `concordia-ui` have no stale claims, and their Layer 1 is unchanged apart from `@code_version`.
 
+M12 12.6b merged by hand into `concordia-app` (`Manifest.rig`, `RigSection`) and `concordia-script` (`PROCESSORS` is 11 long; `script_writes_a_map_field_by_name`), without refreshing `.l1/`. Still to re-check in `concordia-app`: `Project::modules_for` (the rig module, its importer and its pose source) and `Project::load` (`rig_needs`).
+
 ## Layer 1-only modules that changed most
 
 These are refreshed already, but the render ones are good candidates for promoting to Layer 2:

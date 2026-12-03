@@ -109,6 +109,7 @@ impl Project {
             closure_budget(render).map_err(|m| manifest_error(&path, m))?;
         }
         debris_burst(&manifest).map_err(|m| manifest_error(&path, m))?;
+        rig_needs(&manifest).map_err(|m| manifest_error(&path, m))?;
         Ok(Self {
             root: root.to_path_buf(),
             manifest,
@@ -291,6 +292,12 @@ impl Project {
             modules.push(Arc::new(NavModule::with_plans_per_tick(nav.plans_per_tick)));
             modules.push(Arc::new(CrowdModule::new()));
         }
+        // Built first: `[assets]` takes its importer and the renderer its edit-world pose source.
+        let rig = self
+            .manifest
+            .rig
+            .is_some()
+            .then(|| Arc::new(concordia_rig::engine::RigModule::new()));
         if self.manifest.assets.is_some() {
             let vfx = self
                 .manifest
@@ -304,10 +311,12 @@ impl Project {
                 .is_some()
                 .then(concordia_anim::importers)
                 .unwrap_or_default();
+            let rig_importer = rig.as_ref().map(|r| r.importer());
             let assets = asset_importers()
                 .into_iter()
                 .chain(vfx)
                 .chain(anim)
+                .chain(rig_importer)
                 .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
             // Imported emission converts at the main camera's exposure unless a sidecar says
             // otherwise (ADR-0102).
@@ -325,6 +334,10 @@ impl Project {
         }
         if self.manifest.anim.is_some() {
             modules.push(Arc::new(AnimModule::new()));
+        }
+        // After anim: rigs solve the poses anim samples, from the skeletons it loads.
+        if let Some(rig) = &rig {
+            modules.push(rig.clone());
         }
         if let Some(ai) = &self.manifest.ai {
             let config = concordia_ai::AiConfig {
@@ -354,6 +367,10 @@ impl Project {
             let render = match &vfx_telemetry {
                 Some(t) => RenderModule::new(device.clone()).with_vfx_telemetry(Arc::clone(t)),
                 None => RenderModule::new(device.clone()),
+            };
+            let render = match &rig {
+                Some(r) => render.with_pose_source(r.pose_source()),
+                None => render,
             };
             modules.push(Arc::new(
                 render
@@ -565,6 +582,15 @@ fn check_scripts(scripts: &ScriptsSection) -> Result<(), String> {
 
 fn parse(text: &str, path: &Path) -> Result<Manifest, AppError> {
     toml::from_str(text).map_err(|e| manifest_error(path, e.to_string()))
+}
+
+/// `[rig]` poses characters: it needs `[assets]` (rig files, skins) and `[anim]` (poses).
+fn rig_needs(manifest: &Manifest) -> Result<(), String> {
+    match (&manifest.rig, &manifest.assets, &manifest.anim) {
+        (Some(_), None, _) => Err("[rig] loads rig files and skins: it needs [assets]".into()),
+        (Some(_), _, None) => Err("[rig] poses animated characters: it needs [anim]".into()),
+        _ => Ok(()),
+    }
 }
 
 /// `[destruction] debris_burst` and `break_burst` play Sparx effects: they need `[vfx]` and a

@@ -93,6 +93,7 @@ pub enum ControlValue {
 
 /// A literal value: a parameter's default, a control's initial value or a unit input.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "RigValue")]
 pub enum Value {
     /// Translation, rotation and scale.
     Transform(Transform),

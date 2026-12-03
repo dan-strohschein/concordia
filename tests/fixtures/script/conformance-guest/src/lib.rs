@@ -6,6 +6,7 @@
 //! changes two component layouts (`Position` gains `z`, `Velocity` loses `y`), for migration
 //! tests. The `dylib` feature exports the native module C ABI from the cdylib.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use concordia_reflect::Reflect;
@@ -122,6 +123,14 @@ pub struct Pong {
     pub amount: u32,
 }
 
+/// Named values `conf.tune` changes by key (a map field written by name, M12 12.6b).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "conf.Dial", default)]
+pub struct Dial {
+    /// Values by name.
+    pub values: BTreeMap<String, f32>,
+}
+
 /// The conformance module.
 pub struct Conformance;
 
@@ -144,6 +153,7 @@ impl Module for Conformance {
                 describe_type::<WasiProbe>(),
                 describe_type::<StaticProbe>(),
                 describe_type::<SpawnRequest>(),
+                describe_type::<Dial>(),
             ],
             signals: vec![describe_type::<Ping>(), describe_type::<Pong>()],
             traits: vec![TraitDesc {
@@ -185,6 +195,9 @@ impl Module for Conformance {
                 processor("conf.statics", Phase::PostPhysics)
                     .writes::<StaticProbe>()
                     .build(),
+                processor("conf.tune", Phase::PostPhysics)
+                    .writes::<Dial>()
+                    .build(),
             ],
         }
     }
@@ -201,6 +214,7 @@ impl Module for Conformance {
             "conf.nan" => nan(ctx),
             "conf.wasi" => wasi(ctx),
             "conf.statics" => statics(ctx),
+            "conf.tune" => tune(ctx),
             other => Err(format!("unknown processor {other}")),
         }
     }
@@ -311,6 +325,15 @@ fn statics(ctx: &mut RunCtx<'_>) -> Result<(), String> {
     let runs = RUNS.fetch_add(1, Ordering::Relaxed) + 1;
     let probes = vec![StaticProbe { runs }; ctx.ids().len()];
     ctx.write(&probes)
+}
+
+/// Adds 1 to each dial's `gain` (0 if absent), keeping its other values.
+fn tune(ctx: &mut RunCtx<'_>) -> Result<(), String> {
+    let mut dials: Vec<Dial> = ctx.read()?;
+    for d in &mut dials {
+        *d.values.entry("gain".to_owned()).or_insert(0.0) += 1.0;
+    }
+    ctx.write(&dials)
 }
 
 export_module!(Conformance);

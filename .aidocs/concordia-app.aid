@@ -292,6 +292,7 @@
   replay: ReplaySection? — `[replay]`; `replay.record` and `replay.run` exist only if this section exists
   generators: GenConfig? — `[gen]`: generated content (`gen.list`, `gen.run`; M3 3.7).
   anim: AnimSection? — `[anim]`; animation components and play processors exist only if this section exists (needs `[assets]`)
+  rig: RigSection? — `[rig]`; `RigInstance`, the rig processors and the `.rig.ron` importer exist only if this section exists (needs `[assets]` and `[anim]`; `Project::load` refuses it without them, `rig_needs`) [src: crates/concordia-app/src/manifest.rs:39-41]
   ai: AiSection? — `[ai]`; brains (`ai.Brain`, behavior trees from `.bt.ron` files), `ai.*` and `ai.think` exist only if this section...
   audio: AudioSection? — `[audio]`; audio components, `audio.*` and the mixer exist only if this section exists (cues load through `[assets]`)
   nav: NavSection? — `[nav]`; navigation components and `nav.*` exist only if this section exists (navmeshes are built from `[physics]`...
@@ -502,7 +503,16 @@
 @purpose `[anim]` (no settings yet; ADR-0074)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 245
+@source_line 248
+
+---
+
+@type RigSection
+@kind struct
+@purpose `[rig]` (no settings yet; M12, ADR-0262). `modules_for` builds `concordia_rig::engine::RigModule` first, registers its `RigImporter` in `[assets]`, adds the module after `[anim]` and its edit-world pose source to `[render]` [src: crates/concordia-app/src/project.rs]
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 253
 
 ---
 

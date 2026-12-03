@@ -1,11 +1,30 @@
 //! The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`,
-//! processors, importers and rig fingerprints (12.6b) and the `rig.*` methods (12.9) build on it.
+//! the processors, the importer, the edit-world pose source and rig fingerprints (12.6b); the
+//! `rig.*` methods (12.9) build on it.
 
 use std::sync::Arc;
 
-use concordia_api::{ApiError, ApiErrorKind, EngineModule, Fingerprint, ModuleResource};
+use concordia_api::{
+    ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, ModuleResource, PlaySetup,
+};
+use concordia_command::DocumentChange;
+use concordia_reflect::{RegistryError, TypeRegistry};
+use concordia_terra::World;
 
 use crate::unit::{CustomUnit, UnitRegistry, UnitRegistryError, catalogue};
+
+mod edit;
+mod instance;
+mod library;
+mod module;
+mod processors;
+
+pub use edit::{EditRigs, RigPoseSource};
+pub use instance::{RigInstance, RigMode, register_types};
+pub use library::{BoundRig, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
+pub use processors::{
+    POSE, PREPARE, PRESENT, SOLVE, add_processors, insert_rest_poses, prepare_world,
+};
 
 /// The module's name (`[rig]`).
 pub const MODULE: &str = "rig";
@@ -17,6 +36,7 @@ pub const UNIT_CATALOGUE_URI: &str = "concordia://rig/units";
 #[derive(Debug, Default)]
 pub struct RigModule {
     units: Arc<UnitRegistry>,
+    edit: Arc<EditRigs>,
 }
 
 impl RigModule {
@@ -77,7 +97,25 @@ impl EngineModule for RigModule {
         vec![self.catalogue_resource()]
     }
 
+    fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
+        register_types(registry)
+    }
+
     fn fingerprints(&self) -> Vec<Fingerprint> {
-        self.unit_fingerprints().collect()
+        self.unit_fingerprints()
+            .chain(self.edit.fingerprints())
+            .collect()
+    }
+
+    fn poll(&self, engine: &mut Engine) {
+        self.refresh_edit(engine);
+    }
+
+    fn documents_changed(&self, engine: &mut Engine, _changes: &[DocumentChange]) {
+        self.refresh_edit(engine);
+    }
+
+    fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
+        self.play_setup(engine, world)
     }
 }
