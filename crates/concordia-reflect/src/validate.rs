@@ -117,14 +117,29 @@ fn check_field(object: &Map<String, Value>, field: &FieldInfo, at: &str, out: &m
     let before = out.len();
     check_ref(value, &field.ty, &here, out);
     if let (true, Some(range), Some(n)) = (out.len() == before, field.range, value.as_f64()) {
-        push(check_range(n, range, &here), out);
+        push(check_range(n, range, is_f32(&field.ty), &here), out);
     }
 }
 
-fn check_range(n: f64, range: Range, at: &str) -> Result<(), ReflectError> {
-    match (range.min..=range.max).contains(&n) {
+/// Checks `n` against `range` in the field's own precision: an `f32` field compares against the
+/// bounds rounded to `f32`, so a bound written in the text (`0.000001`) is itself in range.
+fn check_range(n: f64, range: Range, single: bool, at: &str) -> Result<(), ReflectError> {
+    let inside = match single {
+        true => (range.min as f32..=range.max as f32).contains(&(n as f32)),
+        false => (range.min..=range.max).contains(&n),
+    };
+    match inside {
         true => Ok(()),
         false => Err(out_of_range(n, range.min, range.max, at)),
+    }
+}
+
+/// Whether a field holds an `f32` (directly or optionally).
+fn is_f32(ty: &TypeRef) -> bool {
+    match &ty.info().shape {
+        Shape::Primitive(Primitive::F32) => true,
+        Shape::Option(inner) => is_f32(inner),
+        _ => false,
     }
 }
 
