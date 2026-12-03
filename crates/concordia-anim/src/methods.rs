@@ -127,6 +127,8 @@ pub struct NodeReport {
     pub seek_request: Option<f32>,
     /// TimeSeek nodes: a seek fires the events it passes (false: it teleports).
     pub explicit_elapse: Option<bool>,
+    /// Transitions: the input an auto-advance asked for, taken next tick.
+    pub pending: Option<String>,
 }
 
 /// A parameter and its effective value.
@@ -304,6 +306,7 @@ fn node_report(
         i.and_then(|i| options.get(i as usize))
             .map(|o| graph.names[*o].clone())
     };
+    let mut pending = None;
     let (kind, clip, current, previous) = match node {
         Node::Clip {
             reference, looping, ..
@@ -320,6 +323,7 @@ fn node_report(
         Node::TimeSeek { .. } => ("TimeSeek", None, None, None),
         Node::Transition { inputs, .. } => {
             let inputs: Vec<usize> = inputs.iter().map(|i| i.node).collect();
+            pending = names(&inputs, state.pending);
             (
                 "Transition",
                 None,
@@ -347,6 +351,7 @@ fn node_report(
         fade: state.fade,
         seek_request: None,
         explicit_elapse: None,
+        pending,
     }
 }
 

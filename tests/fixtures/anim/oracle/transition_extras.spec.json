@@ -1,0 +1,326 @@
+{
+ "clips": [
+  {
+   "length": 1.03,
+   "name": "ramp_a",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.5,
+      1.03
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1.25,
+       0
+      ],
+      [
+       2,
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.389418342,
+       0.921060994
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.247403959,
+       0.0,
+       0.0,
+       0.968912422
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.77,
+   "name": "ramp_b",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.77
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       1,
+       -1
+      ]
+     ]
+    },
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      0.77
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       -0.198669331,
+       0.980066578
+      ],
+      [
+       0.0,
+       0.0,
+       0.198669331,
+       0.980066578
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "scale",
+     "times": [
+      0,
+      0.77
+     ],
+     "values": [
+      [
+       1,
+       1,
+       1
+      ],
+      [
+       1.5,
+       1,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.53,
+   "name": "hold",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.53
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0.5
+      ],
+      [
+       0,
+       1,
+       0.5
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "Transition extras (M13 13.4): inputs a (looping, break_loop_at_end) and b (no loop) auto-advance once their end is within the 0.2 s cross-fade, and select is written back; c holds. The again trigger restarts the current input (transition to self), at tick 140 cutting a cross-fade.",
+ "fps": 60,
+ "graph": {
+  "nodes": {
+   "a": {
+    "Clip": {
+     "clip": "ramp_a",
+     "looping": true
+    }
+   },
+   "b": {
+    "Clip": {
+     "clip": "ramp_b",
+     "looping": false
+    }
+   },
+   "c": {
+    "Clip": {
+     "clip": "hold",
+     "looping": true
+    }
+   },
+   "root": {
+    "Transition": {
+     "allow_transition_to_self": true,
+     "curve": "Linear",
+     "inputs": [
+      {
+       "auto_advance": true,
+       "break_loop_at_end": true,
+       "node": "a",
+       "reset": true
+      },
+      {
+       "auto_advance": true,
+       "break_loop_at_end": true,
+       "node": "b",
+       "reset": true
+      },
+      {
+       "auto_advance": false,
+       "break_loop_at_end": true,
+       "node": "c",
+       "reset": true
+      }
+     ],
+     "request": "again",
+     "select": "select",
+     "xfade": 0.2
+    }
+   }
+  },
+  "parameters": {
+   "again": "Trigger",
+   "select": {
+    "Int": 0
+   }
+  },
+  "root": "root",
+  "version": 2
+ },
+ "kind": "graph",
+ "sample": {
+  "bones": [
+   "hip",
+   "arm",
+   "tip"
+  ]
+ },
+ "script": [
+  {
+   "fire": [
+    "again"
+   ],
+   "tick": 70
+  },
+  {
+   "set": {
+    "select": 0
+   },
+   "tick": 130
+  },
+  {
+   "fire": [
+    "again"
+   ],
+   "tick": 140
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.149438132,
+    0.988771078
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "arm",
+   "parent": "hip",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "tip",
+   "parent": "arm",
+   "rotation": [
+    0.0,
+    0.0,
+    0.049979169,
+    0.99875026
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0.2,
+    0,
+    0
+   ]
+  }
+ ],
+ "ticks": 170
+}

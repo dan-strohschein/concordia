@@ -3,14 +3,14 @@
 //! machines follow Godot's switch and advance modes, with Unreal's `AtEnd` timing (point 6).
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use concordia_assets::{AdvanceMode, Parameter, SwitchMode};
 
 use crate::clip::BoundClip;
 use crate::events::{AnimEvent, Crossing, crossed_events};
 use crate::fade::BoundFade;
-use crate::graph::{BoundGraph, Edge, Machine, Node};
+use crate::graph::{BoundGraph, Edge, Input, Machine, Node};
 use crate::graph_player::{AnimGraphPlayer, NodeState};
 use crate::player::advance;
 use crate::pose::{Pose, PoseBlend};
@@ -85,6 +85,8 @@ pub(crate) struct Eval<'a> {
     seek: Cell<Option<Seek>>,
     /// Seek request parameters used this evaluation.
     used_seeks: RefCell<Vec<String>>,
+    /// Int parameters the graph writes back (auto-advance's `select`, G7).
+    ints: RefCell<BTreeMap<String, i32>>,
 }
 
 impl<'a> Eval<'a> {
@@ -100,12 +102,18 @@ impl<'a> Eval<'a> {
             fired: RefCell::new(Vec::new()),
             seek: Cell::new(None),
             used_seeks: RefCell::new(Vec::new()),
+            ints: RefCell::new(BTreeMap::new()),
         }
     }
 
     /// The seek request parameters this evaluation used (to reset to −1).
     pub(crate) fn used_seeks(&self) -> Vec<String> {
         self.used_seeks.take()
+    }
+
+    /// The int parameters this evaluation wrote, to store in the player.
+    pub(crate) fn written_ints(&self) -> BTreeMap<String, i32> {
+        self.ints.take()
     }
 
     /// The events crossed so far with a share above 0, in firing order: when in the step, then
@@ -391,13 +399,16 @@ impl<'a> Eval<'a> {
         playback
     }
 
-    /// Godot's transition node: switches to the input its int parameter names, cross-fading.
+    /// Godot's transition node: switches to the input its int parameter names, cross-fading;
+    /// restarts the current input on a transition to self; auto-advances after one play.
     fn transition(&self, n: usize, dt: f32, state: &mut [NodeState], out: &mut Pose) -> Playback {
         let Node::Transition {
             inputs,
             select,
             xfade,
             curve,
+            allow_transition_to_self,
+            request,
         } = &self.graph.nodes[n]
         else {
             unreachable!("called for transitions");
@@ -405,15 +416,13 @@ impl<'a> Eval<'a> {
         let selected = u32::try_from(self.int(select))
             .ok()
             .filter(|i| (*i as usize) < inputs.len());
-        if let Some(to) = selected.filter(|to| *to != state[n].current) {
-            let s = &mut state[n];
-            s.previous = (*xfade > 0.0).then_some(s.current);
-            s.fade = 0.0;
-            s.current = to;
-            let input = inputs[to as usize];
-            if input.reset {
-                self.reset(input.node, state);
-            }
+        let pending = state[n].pending.take();
+        let again =
+            request.as_deref().is_some_and(|r| self.fired(r)) || pending == Some(state[n].current);
+        match selected.filter(|to| *to != state[n].current) {
+            Some(to) => self.switch_input(n, inputs, to, *xfade, state),
+            None if again && *allow_transition_to_self => self.restart_input(n, inputs, state),
+            None => {}
         }
         let current = inputs[state[n].current as usize].node;
         let destination = self.mark();
@@ -424,7 +433,64 @@ impl<'a> Eval<'a> {
             let share = self.fade_from(n, previous, *xfade, curve, dt, state, out);
             self.scale(destination..source, share);
         }
+        self.auto_advance(n, inputs, select, *xfade, &playback, state);
         playback
+    }
+
+    /// Transition node `n` switches to input `to`, fading the current one out over `xfade`.
+    fn switch_input(
+        &self,
+        n: usize,
+        inputs: &[Input],
+        to: u32,
+        xfade: f32,
+        state: &mut [NodeState],
+    ) {
+        let s = &mut state[n];
+        s.previous = (xfade > 0.0).then_some(s.current);
+        s.fade = 0.0;
+        s.current = to;
+        let input = inputs[to as usize];
+        if input.reset {
+            self.reset(input.node, state);
+        }
+    }
+
+    /// A transition to self (Godot): any cross-fade ends now, and the input restarts if it resets.
+    fn restart_input(&self, n: usize, inputs: &[Input], state: &mut [NodeState]) {
+        let s = &mut state[n];
+        s.previous = None;
+        s.fade = 0.0;
+        let input = inputs[s.current as usize];
+        if input.reset {
+            self.reset(input.node, state);
+        }
+    }
+
+    /// Once the current input's end (as its `break_loop_at_end` counts it) is within the
+    /// cross-fade, asks for the next input (after the last, the first): it is written to `select`
+    /// and taken next tick (Godot; G7). Not while a cross-fade is still running.
+    fn auto_advance(
+        &self,
+        n: usize,
+        inputs: &[Input],
+        select: &str,
+        xfade: f32,
+        playback: &Playback,
+        state: &mut [NodeState],
+    ) {
+        let s = &mut state[n];
+        let input = inputs[s.current as usize];
+        if !input.auto_advance || s.previous.is_some() {
+            return;
+        }
+        let breaks = input.break_loop_at_end;
+        if !(playback.ends(breaks) || playback.remaining_until_end(breaks) <= xfade) {
+            return;
+        }
+        let next = (s.current + 1) % u32::try_from(inputs.len()).unwrap_or(u32::MAX);
+        s.pending = Some(next);
+        self.write_int(select, i32::try_from(next).unwrap_or(i32::MAX));
     }
 
     /// Blends `out` (the destination) over the fading-out node, or ends the fade; returns the
@@ -602,6 +668,11 @@ impl<'a> Eval<'a> {
             _ => 0,
         };
         self.player.ints.get(name).copied().unwrap_or(default)
+    }
+
+    /// Writes int parameter `name` back to the player (after this evaluation).
+    fn write_int(&self, name: &str, value: i32) {
+        self.ints.borrow_mut().insert(name.to_owned(), value);
     }
 
     fn fired(&self, trigger: &str) -> bool {

@@ -144,6 +144,10 @@ pub struct TransitionInput {
     /// false is Godot's default.
     #[serde(default = "yes")]
     pub break_loop_at_end: bool,
+    /// After playing once, move to the next input (after the last, the first), writing its index
+    /// to `select` (Godot's auto-advance).
+    #[serde(default)]
+    pub auto_advance: bool,
 }
 
 /// A state machine transition.
@@ -295,6 +299,12 @@ pub enum AnimNode {
         /// Cross-fade curve.
         #[serde(default)]
         curve: FadeCurve,
+        /// Switching to the input already playing restarts it when it resets (Godot's).
+        #[serde(default)]
+        allow_transition_to_self: bool,
+        /// A trigger parameter that asks for the selected input again (a transition to self).
+        #[serde(default)]
+        request: Option<String>,
     },
     /// States (each a node) joined by transitions; one state plays at a time.
     StateMachine {
@@ -345,6 +355,16 @@ pub enum AnimGraphError {
         /// What is wrong.
         reason: String,
     },
+    /// Something about one transition node input is wrong.
+    #[error("node {node:?}: input {index}: {reason}")]
+    Input {
+        /// The transition node.
+        node: String,
+        /// The input's index in its list.
+        index: usize,
+        /// What is wrong.
+        reason: String,
+    },
     /// Nodes play each other in a cycle.
     #[error("graph nodes form a cycle: {}", path.join(" -> "))]
     Cycle {
@@ -376,7 +396,9 @@ impl AnimGraphError {
     /// The node at fault (node and cycle errors).
     pub fn node(&self) -> Option<&str> {
         match self {
-            Self::Node { node, .. } | Self::Transition { node, .. } => Some(node),
+            Self::Node { node, .. } | Self::Transition { node, .. } | Self::Input { node, .. } => {
+                Some(node)
+            }
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::Parameter { .. } | Self::MissingRoot { .. } | Self::Parse(_) => None,
         }
@@ -398,6 +420,9 @@ impl AnimGraph {
             });
         }
         for (name, node) in &self.nodes {
+            if let AnimNode::Transition { inputs, .. } = node {
+                self.check_inputs(name, inputs)?;
+            }
             for child in node.children() {
                 if !self.nodes.contains_key(child) {
                     return Err(node_error(
@@ -568,9 +593,15 @@ impl AnimGraph {
                 select,
                 xfade,
                 curve,
+                request,
+                ..
             } => {
                 seconds("xfade", *xfade)?;
                 check_curve("curve", curve)?;
+                if let Some(r) = request {
+                    self.typed(r, Kind::Trigger)
+                        .map_err(|e| format!("request: {e}"))?;
+                }
                 let Parameter::Int(v) = self.typed(select, Kind::Int)? else {
                     unreachable!("typed checked the kind")
                 };
@@ -584,6 +615,27 @@ impl AnimGraph {
             }
             AnimNode::StateMachine { .. } => unreachable!("check_node checks state machines"),
         }
+    }
+
+    /// Each input of transition node `node` plays a node that exists, and no other input's.
+    fn check_inputs(&self, node: &str, inputs: &[TransitionInput]) -> Result<(), AnimGraphError> {
+        for (index, input) in inputs.iter().enumerate() {
+            let fail = |reason: String| AnimGraphError::Input {
+                node: node.to_owned(),
+                index,
+                reason,
+            };
+            if !self.nodes.contains_key(&input.node) {
+                return Err(fail(format!("plays {:?}, which doesn't exist", input.node)));
+            }
+            if let Some(first) = inputs[..index].iter().position(|i| i.node == input.node) {
+                return Err(fail(format!(
+                    "plays {:?}, as input {first} does; give each input its own node",
+                    input.node
+                )));
+            }
+        }
+        Ok(())
     }
 
     fn check_blend_n(&self, inputs: &[String], weights: &[String]) -> Result<(), String> {

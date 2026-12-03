@@ -69,6 +69,8 @@ pub struct NodeState {
     pub previous: Option<u32>,
     /// Seconds into the fade.
     pub fade: f32,
+    /// Transition: the input an auto-advance asked for, taken next tick.
+    pub pending: Option<u32>,
     /// State machine: the transition being faded.
     pub via: Option<u32>,
     /// State machine: travel steps left (transition indices).

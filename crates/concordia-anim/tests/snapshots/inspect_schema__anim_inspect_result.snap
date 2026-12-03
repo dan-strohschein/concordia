@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-anim/tests/inspect_schema.rs
-assertion_line: 9
 expression: result_schema(&method)
 ---
 {
@@ -264,6 +263,17 @@ expression: result_schema(&method)
         "name": {
           "description": "Its name.",
           "type": "string"
+        },
+        "pending": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Transitions: the input an auto-advance asked for, taken next tick."
         },
         "previous": {
           "anyOf": [

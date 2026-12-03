@@ -76,21 +76,26 @@ fn character() -> AnimGraph {
                         node: "gait".into(),
                         reset: false,
                         break_loop_at_end: false,
+                        auto_advance: false,
                     },
                     TransitionInput {
                         node: "strafe".into(),
                         reset: true,
                         break_loop_at_end: false,
+                        auto_advance: false,
                     },
                     TransitionInput {
                         node: "crouch".into(),
                         reset: true,
                         break_loop_at_end: false,
+                        auto_advance: false,
                     },
                 ],
                 select: "stance".into(),
                 xfade: 0.2,
                 curve: FadeCurve::Smooth,
+                allow_transition_to_self: false,
+                request: None,
             },
         ),
         (
@@ -717,9 +722,19 @@ fn animgraph_v2_roundtrips_canonical() {
     {
         *break_loop_at_end = true;
     }
-    if let AnimNode::Transition { inputs, curve, .. } = node_mut(&mut graph, "stances") {
+    if let AnimNode::Transition {
+        inputs,
+        curve,
+        allow_transition_to_self,
+        request,
+        ..
+    } = node_mut(&mut graph, "stances")
+    {
         inputs[0].break_loop_at_end = true;
+        inputs[1].auto_advance = true;
         *curve = FadeCurve::Curve(points()[1..].to_vec());
+        *allow_transition_to_self = true;
+        *request = Some("attack".into());
     }
     transitions(&mut graph)[1].break_loop_at_end = true;
     transitions(&mut graph)[1].curve = FadeCurve::Curve(points());
@@ -811,5 +826,69 @@ fn every_fade_shape_round_trips() {
         let text = write_animgraph(&graph).unwrap();
         assert!(text.contains(&format!("curve: {shape:?}")), "{text}");
         assert_eq!(read_animgraph(&text).unwrap(), graph, "{shape:?}");
+    }
+}
+
+fn stances_mut(g: &mut AnimGraph) -> (&mut Vec<TransitionInput>, &mut bool, &mut Option<String>) {
+    match node_mut(g, "stances") {
+        AnimNode::Transition {
+            inputs,
+            allow_transition_to_self,
+            request,
+            ..
+        } => (inputs, allow_transition_to_self, request),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn transition_extras_are_validated_naming_the_node_and_input() {
+    // Auto-advance and transition to self are valid together, with or without the request.
+    let mut g = character();
+    let (inputs, allow, request) = stances_mut(&mut g);
+    inputs[1].auto_advance = true;
+    *allow = true;
+    *request = Some("attack".into());
+    g.validate().unwrap();
+
+    let e = invalid(|g| *stances_mut(g).2 = Some("nope".into()));
+    names(&e, "stances", &["request", "nope", "unknown parameter"]);
+    let e = invalid(|g| *stances_mut(g).2 = Some("stance".into()));
+    names(&e, "stances", &["request", "stance", "Trigger"]);
+
+    // Input errors carry the input's index.
+    let e = invalid(|g| stances_mut(g).0[1].node = "ghost".into());
+    names(&e, "stances", &["input 1", "ghost"]);
+    assert!(
+        matches!(&e, AnimGraphError::Input { node, index: 1, .. } if node == "stances"),
+        "{e:?}"
+    );
+    let e = invalid(|g| stances_mut(g).0[2].node = "gait".into());
+    names(&e, "stances", &["input 2", "gait", "input 0"]);
+    assert!(
+        matches!(&e, AnimGraphError::Input { index: 2, .. }),
+        "{e:?}"
+    );
+
+    // Version 1 has none of them.
+    for (from, to) in [
+        (
+            r#"(node: "c", reset: false)"#,
+            r#"(node: "c", reset: false, auto_advance: true)"#,
+        ),
+        (
+            "curve: Smooth,\n",
+            "curve: Smooth, allow_transition_to_self: true,\n",
+        ),
+        (
+            "curve: Smooth,\n",
+            "curve: Smooth, request: Some(\"fire\"),\n",
+        ),
+    ] {
+        let text = v1_text().replace(from, to);
+        assert_ne!(text, v1_text(), "the edit applies");
+        let e = read_animgraph(&text).unwrap_err();
+        assert_eq!(e.node(), Some("pick"), "{e}");
+        assert!(e.to_string().contains("version: 2"), "{e}");
     }
 }

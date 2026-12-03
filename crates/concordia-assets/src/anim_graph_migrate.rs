@@ -10,12 +10,16 @@ use serde_json::{Map, Value};
 use crate::anim_graph::{ANIMGRAPH_VERSION, AnimGraph, AnimGraphError};
 
 /// Fields version 1 doesn't have; a v1 file using one is an error asking for `version: 2`.
-const V2_ONLY: [&str; 4] = [
+const V2_ONLY: [&str; 5] = [
     "fade_in_curve",
     "fade_out_curve",
     "break_loop_at_end",
     "trigger_time",
+    "auto_advance",
 ];
+
+/// A transition node's own fields version 1 doesn't have (M13 13.4).
+const V2_TRANSITION: [&str; 2] = ["allow_transition_to_self", "request"];
 
 /// The `version` the text declares (`None`: absent, so version 1).
 pub(crate) fn text_version(text: &str) -> Result<Option<u64>, SceneError> {
@@ -67,6 +71,7 @@ fn migrate_node(name: &str, node: &mut Value) -> Result<(), AnimGraphError> {
             fields.insert("break_loop_at_end".to_owned(), Value::Bool(true));
         }
         "Transition" => {
+            reject(name, fields, &V2_TRANSITION)?;
             for input in objects(fields.get_mut("inputs")) {
                 reject_v2(name, input)?;
                 input.insert("break_loop_at_end".to_owned(), Value::Bool(true));
@@ -93,7 +98,12 @@ fn objects(list: Option<&mut Value>) -> impl Iterator<Item = &mut Map<String, Va
 }
 
 fn reject_v2(node: &str, fields: &Map<String, Value>) -> Result<(), AnimGraphError> {
-    match V2_ONLY.iter().find(|f| fields.contains_key(**f)) {
+    reject(node, fields, &V2_ONLY)
+}
+
+/// An error naming `node` if `fields` has one of the version 2 fields `v2`.
+fn reject(node: &str, fields: &Map<String, Value>, v2: &[&str]) -> Result<(), AnimGraphError> {
+    match v2.iter().find(|f| fields.contains_key(**f)) {
         Some(field) => Err(v2_only(
             node,
             &format!("`{field}` is a version {ANIMGRAPH_VERSION} field"),
