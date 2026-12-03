@@ -1581,6 +1581,67 @@ fn random_restart_delay_is_deterministic_across_thread_counts_and_replays() {
     }
 }
 
+/// `body`'s `shots` state every 10 ticks over 300, in a fresh engine over `stage`'s saved project
+/// with sim seed `seed`.
+fn shots_with_seed(stage: &Stage, body: &Value, seed: u64) -> Vec<Value> {
+    let root = stage._dir.path();
+    let project = Project::load(root).unwrap();
+    let mut config = EngineConfig::new(root);
+    config.modules = project.modules().unwrap();
+    config.sim_seed = seed;
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    engine
+        .call(session, "scene.open", json!({"path": "scenes/a.scene.ron"}))
+        .unwrap();
+    (0..30)
+        .map(|_| {
+            engine
+                .call(session, "sim.step", json!({"ticks": 10}))
+                .unwrap();
+            // Nodes in name order: idle, shots, walk.
+            engine
+                .call(
+                    session,
+                    "component.get",
+                    json!({"entity": body, "component": "AnimGraphState", "world": "play"}),
+                )
+                .unwrap()["value"]["nodes"][1]
+                .clone()
+        })
+        .collect()
+}
+
+#[test]
+fn random_restart_delay_depends_on_the_sim_seed() {
+    // Q9: the draw hashes the play world's `SimRng` seed with the entity, node and fire count, so
+    // the same entity and node replay differently in a differently seeded world.
+    let mut stage = Stage::new();
+    let graph = stage.graph("shots", SHOTS);
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer",
+               "value": {"graph": graph, "triggers": ["fire"]}, "actor": ACTOR}),
+    );
+    stage.ok("scene.save", json!({"actor": ACTOR}));
+    let first = shots_with_seed(&stage, &body, 7);
+    assert!(
+        first.last().unwrap()["fires"].as_u64().unwrap() >= 3,
+        "replayed: {first:?}"
+    );
+    assert_eq!(
+        first,
+        shots_with_seed(&stage, &body, 7),
+        "same seed, same delays"
+    );
+    assert_ne!(
+        first,
+        shots_with_seed(&stage, &body, 8),
+        "another seed, other delays"
+    );
+}
+
 /// A one-shot with a fade-out request and a fixed 5 s replay delay (M13 13.2).
 const EASED_SHOT: &str = r#"(
     version: 2,

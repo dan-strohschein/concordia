@@ -2,14 +2,13 @@
  "clips": [
   {
    "length": 1.03,
-   "name": "ramp_a",
+   "name": "hold",
    "tracks": [
     {
      "bone": "hip",
      "path": "translation",
      "times": [
       0,
-      0.5,
       1.03
      ],
      "values": [
@@ -19,36 +18,9 @@
        0
       ],
       [
-       1,
-       1.25,
-       0
-      ],
-      [
-       2,
+       0,
        1,
        0
-      ]
-     ]
-    },
-    {
-     "bone": "hip",
-     "path": "rotation",
-     "times": [
-      0,
-      1.03
-     ],
-     "values": [
-      [
-       0.0,
-       0.0,
-       0.0,
-       1.0
-      ],
-      [
-       0.0,
-       0.0,
-       0.389418342,
-       0.921060994
       ]
      ]
     },
@@ -61,16 +33,16 @@
      ],
      "values": [
       [
-       0.0,
-       0.0,
-       0.0,
-       1.0
+       0,
+       0,
+       0,
+       1
       ],
       [
-       0.247403959,
-       0.0,
-       0.0,
-       0.968912422
+       0,
+       0,
+       0,
+       1
       ]
      ]
     }
@@ -85,23 +57,17 @@
      "path": "translation",
      "times": [
       0,
-      0.2,
       0.47
      ],
      "values": [
       [
-       0,
        1,
-       0
+       1.2,
+       0.3
       ],
       [
-       0,
-       1.4,
-       0
-      ],
-      [
-       0,
        1,
+       1.2,
        0.3
       ]
      ]
@@ -115,29 +81,29 @@
      ],
      "values": [
       [
-       0.0,
-       0.0,
-       0.0,
-       1.0
+       0,
+       0,
+       0,
+       1
       ],
       [
-       0.564642473,
-       0.0,
-       0.0,
-       0.825335615
+       0,
+       0,
+       0,
+       1
       ]
      ]
     }
    ]
   }
  ],
- "description": "OneShot requests and autorestart (M13 13.2; random delay 0, as Godot's isn't reproducible): a fire, a replay after the delay, a fade-out request at full weight whose end re-arms the replay, an abort during the next replay (no replay follows), a fire, then a fade-out request while a replay is pending, which cancels it.",
+ "description": "OneShot requests and autorestart (M13 13.2; random delay 0, as Godot's isn't reproducible): a fire, a replay after the delay, a fade-out request at full weight whose end re-arms the replay, an abort during the next replay (no replay follows), a fire, then a fade-out request while a replay is pending, which cancels it. Every clip holds a constant pose, so Godot's switch timing (ADR-0282 point 3) is a pure lag and `sample.align` removes it; the arm holds one rotation in both clips, as rotation mixing is 13.1b's (`one_shot_linear_fade`). Lags: a fire is two ticks behind in Godot (its shot starts at 0 and its fade-in reads the time before the advance), and so are its natural fade-out, re-arm and replay (ticks 5 to 54, 77 to 81, 100 on); a requested fade-out is one tick behind (Godot fades from the tick after the request; 55 to 76); the abort (82) is exact.",
  "fps": 60,
  "graph": {
   "nodes": {
    "base": {
     "Clip": {
-     "clip": "ramp_a",
+     "clip": "hold",
      "looping": true
     }
    },
@@ -175,6 +141,28 @@
  },
  "kind": "graph",
  "sample": {
+  "align": [
+   {
+    "from": 5,
+    "lag": 2,
+    "to": 54
+   },
+   {
+    "from": 55,
+    "lag": 1,
+    "to": 76
+   },
+   {
+    "from": 77,
+    "lag": 2,
+    "to": 81
+   },
+   {
+    "from": 100,
+    "lag": 2,
+    "to": 160
+   }
+  ],
   "bones": [
    "hip",
    "arm",

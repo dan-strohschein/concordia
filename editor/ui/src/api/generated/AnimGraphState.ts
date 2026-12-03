@@ -26,9 +26,17 @@ export interface NodeState {
    */
   ended?: boolean;
   /**
-   * Seconds into the fade.
+   * Seconds into the fade (one-shots: into a requested fade-out).
    */
   fade?: number;
+  /**
+   * One-shot: a requested fade-out, from this weight (`fade` counts its seconds).
+   */
+  fading_out?: null | number;
+  /**
+   * One-shot: times it has started (fires and replays); seeds its random replay delay.
+   */
+  fires?: number;
   /**
    * State machine: the current state's playback loops (so `ended` was a wrap).
    */
@@ -53,6 +61,10 @@ export interface NodeState {
    * State machine: seconds left in the current state's cycle last tick (none before it plays).
    */
   remaining?: null | number;
+  /**
+   * One-shot: seconds until its autorestart replays it, if one is pending.
+   */
+  restart_in?: null | number;
   /**
    * Clip: playback seconds. One-shot: seconds since it fired.
    */
