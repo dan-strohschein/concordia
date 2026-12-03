@@ -20,8 +20,8 @@ use concordia_core::jobs::JobSystem;
 use concordia_core::math::{Quat, Vec3};
 use concordia_core::time::TickRate;
 use concordia_rig::engine::{
-    BoundRig, RigClipPlayer, RigClips, RigInstance, RigLibrary, RigMode, add_clip_processor,
-    add_processors, prepare_world,
+    BoundRig, ClipControls, RigClipPlayer, RigClips, RigInstance, RigLibrary, RigMode,
+    add_clip_processor, add_processors, prepare_world,
 };
 use concordia_rig::format::Value;
 use concordia_rig::unit::BuiltinUnits;
@@ -477,4 +477,24 @@ fn rotation_axes_number_and_flag_channels_set_their_controls() {
         other => panic!("{other:?}"),
     }
     assert_eq!(instance.controls.get("on"), Some(&Value::Bool(true)));
+}
+
+#[test]
+fn clip_controls_clamp_their_weight_to_0_and_1() {
+    let controls = ClipControls::new(["grip.value"]);
+    let initial: BTreeMap<String, Value> = [("grip".to_owned(), Value::F32(0.25))].into();
+    let at = |w: f32| controls.values(|_| Some(1.0), &initial, w);
+    let grip = |w: f32| at(w)[0].1;
+    assert_eq!(
+        grip(-0.5),
+        Value::F32(0.25),
+        "below 0 keeps the initial value"
+    );
+    assert_eq!(
+        grip(f32::NAN),
+        Value::F32(0.25),
+        "NaN keeps the initial value"
+    );
+    assert_eq!(grip(0.5), Value::F32(0.625));
+    assert_eq!(grip(2.0), Value::F32(1.0), "above 1 is the keyed value");
 }

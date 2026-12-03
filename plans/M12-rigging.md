@@ -988,6 +988,17 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - *Pose methods read the rig's model from its file* (kinds, symmetry, initial values), and the compiled program only for setup values. Why: a rig that doesn't bind yet can still be posed.
   - *A pose keyed into a clip writes every field of each control (nine keys per transform; rotations as X-then-Y-then-Z Euler degrees, 12.10b's convention), at the clip's default interpolation, through `anim.key_set`'s code in one document edit.* Why: a pose is a whole value, partial keys would mix with neighbouring keys; one shared key writer keeps validation (animatable controls, frames) in one place. Weight blends from the clip's own value sampled at that frame.
   - *The mannequin's fingers are driven by Transform controls in the hand's space* (not rotation-only controls). Why: `SetBone` takes a transform, and the hand's space makes the pose independent of the arm; the rest offsets are the initial values, so a half-weight pose from unset controls curls from rest.
+- **Mutation follow-up** (the lead's 38 mutants, 26 killed at first; each of the 12 survivors applied by hand by `target/12.12-mutants.py`, seen killed, reverted; baseline green):
+  - `mirror-first-marker-not-last`, `mirror-later-marker-loses`: `mirroring_swaps_sides_and_reflects_values` (`hand_l_l`, `arm_l_rear_r`, `arm_r_rear_l`).
+  - `weight-one-excluded`: `pose_apply_at_half_weight_blends_by_lerp_and_slerp` (weight exactly 1 is accepted and is the pose).
+  - `pose-check-name-skipped`: `unknown_control_in_a_pose_suggests_the_nearest` (a library pose named `op en`).
+  - `pose-nearest-suggestion-last`: `an_unknown_pose_names_the_nearest_pose` (the error's text and nearest name).
+  - `pose-apply-drops-other-controls`, `pose-save-name-unchecked`: `pose_save_then_apply_restores_the_controls` (a narrower pose keeps the other controls; `bad name` refused at `/pose`, nothing written).
+  - `initial-controls-ignore-bound`: `the_gate_hand_poses_apply_and_mirror_on_the_mannequin` (an unset `foot_l_ik` saves 12.5's setup value, equal to `rig.evaluate`'s, not the file's identity).
+  - `control-keys-bool-inverted`, `control-keys-scale-from-translation`: `control_keys_name_every_field_of_each_kind`.
+  - `clip-blend-negative-weight-passes`: `clip_player`'s `clip_controls_clamp_their_weight_to_0_and_1`.
+  - `anim/set-keys-skips-rig-check`: `concordia-anim`'s `key_set_refuses_a_control_the_rig_lacks` (a fake `ClipRig`).
+  - No equivalent mutants. `chosen_pose`'s own "no symmetry" message is gone: it uses `PoseError::NoSymmetry` (rule 3).
   - *Problems are errors with every diagnostic in `data.diagnostics`*, not results. Why: unlike `rig.apply`, a refused pose writes nothing worth reporting, and `InvalidParams` with a pointer is what agents already handle.
   - *`rig.pose_apply` on an entity edits the edit world only, one `SetComponent`.* Why: poses are authoring; play-world control writes are scripts' and `component.patch`'s job.
 

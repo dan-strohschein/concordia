@@ -15,8 +15,8 @@ use crate::engine::clip_controls::{ClipControls, control_keys};
 use crate::engine::instance::RigInstance;
 use crate::format::{Rig, Value};
 use crate::pose_library::{
-    ControlPose, PoseLibrary, Weight, blend_pose, current_values, initial_values, mirror_pose,
-    select, validate_pose,
+    ControlPose, PoseError, PoseLibrary, Weight, blend_pose, current_values, initial_values,
+    mirror_pose, select, validate_pose,
 };
 use crate::validate::ptr;
 
@@ -226,7 +226,7 @@ fn chosen_pose(
         .clone();
     if p.mirror {
         let symmetry = rig.symmetry.as_ref().ok_or_else(|| {
-            invalid("the rig has no `symmetry`, so its poses can't be mirrored")
+            invalid(PoseError::NoSymmetry.to_string())
                 .at("/mirror")
                 .suggest([
                     "add `symmetry: Some((left: \"_l\", right: \"_r\", axis: X))` to the rig"

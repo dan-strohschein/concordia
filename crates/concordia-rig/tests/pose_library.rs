@@ -130,6 +130,14 @@ fn unknown_control_in_a_pose_suggests_the_nearest() {
         pose(&[("index_l", transform([0.0, -0.07, 0.015], Quat::IDENTITY))]),
     );
     assert_eq!(validate_pose_library(&library, &rig), []);
+
+    // Pose names follow the rig's name rule.
+    let open = library.poses.remove("open").unwrap();
+    library.poses.insert("op en".into(), open);
+    let problems = validate_pose_library(&library, &rig);
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert_eq!(problems[0].kind, RigDiagnosticKind::InvalidName);
+    assert_eq!(problems[0].path, "/poses/op en");
 }
 
 #[test]
@@ -195,6 +203,10 @@ fn pose_apply_at_half_weight_blends_by_lerp_and_slerp() {
     let little = blend_pose(&current, &fist, Weight::new(0.25).unwrap());
     assert_eq!(little["locked"], Value::Bool(false));
 
+    // Both ends are accepted; 1 is the whole pose.
+    assert_eq!(Weight::new(1.0).unwrap(), Weight::FULL);
+    assert_eq!(blend_pose(&current, &fist, Weight::new(1.0).unwrap()), fist);
+    assert_eq!(Weight::new(0.0).unwrap().get(), 0.0);
     for w in [-0.1, 1.5, f32::NAN, f32::INFINITY] {
         assert!(matches!(Weight::new(w), Err(PoseError::Weight(_))), "{w}");
     }
@@ -230,6 +242,10 @@ fn mirroring_swaps_sides_and_reflects_values() {
         ("chest", "chest"),
         ("leg_long", "leg_long"),
         ("_l", "_r"),
+        // The last marker swaps: a repeated one, and either side after the other.
+        ("hand_l_l", "hand_l_r"),
+        ("arm_l_rear_r", "arm_l_rear_l"),
+        ("arm_r_rear_l", "arm_r_rear_r"),
     ] {
         assert_eq!(mirror_name(name, &symmetry), mirrored, "{name}");
     }
@@ -345,4 +361,26 @@ proptest! {
         let twice = mirror_pose(&once, &symmetry).unwrap();
         prop_assert_eq!(twice, entries);
     }
+}
+
+#[test]
+fn an_unknown_pose_names_the_nearest_pose() {
+    let mut library = read_pose_library(HAND).unwrap();
+    let fist = library.poses["fist"].clone();
+    library.poses.insert("fists".into(), fist);
+    let err = library.pose("fis").unwrap_err();
+    assert_eq!(
+        err,
+        PoseError::UnknownPose {
+            name: "fis".into(),
+            nearest: Some("fist".into()),
+        }
+    );
+    assert_eq!(
+        err.to_string(),
+        "the library has no pose `fis`; did you mean `fist`?"
+    );
+    let far = library.pose("zzzzzzzz").unwrap_err();
+    assert_eq!(far.to_string(), "the library has no pose `zzzzzzzz`");
+    assert!(library.pose("point").is_ok());
 }

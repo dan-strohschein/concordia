@@ -253,6 +253,95 @@ fn pose_save_then_apply_restores_the_controls() {
         json!({"entity": hero, "library": LIBRARY, "pose": "fist", "actor": ANIMATOR}),
     );
     assert_eq!(again["changed"], false, "an applied pose changes nothing");
+
+    // A narrower pose leaves the instance's other controls as they are.
+    let before = stage.controls();
+    stage.ok(
+        "rig.pose_apply",
+        json!({"entity": hero, "library": LIBRARY, "pose": "thumb_only", "actor": ANIMATOR}),
+    );
+    let after = stage.controls();
+    let keys = |c: &Json| c.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(&after), keys(&before), "no control dropped");
+    for name in ["index_l", "index_r", "thumb_r"] {
+        assert_eq!(after[name], before[name], "{name} untouched");
+    }
+
+    // A pose name outside the rule is refused before anything is written.
+    let library_before = stage.file(LIBRARY);
+    let err = stage
+        .call(
+            "rig.pose_save",
+            json!({"entity": hero, "library": LIBRARY, "pose": "bad name", "actor": ANIMATOR}),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::InvalidParams);
+    assert_eq!(err.to_jsonrpc()["data"]["pointer"], "/pose", "{err:?}");
+    assert!(
+        err.to_jsonrpc().to_string().contains("bad_name"),
+        "the fix: {err:?}"
+    );
+    assert_eq!(stage.file(LIBRARY), library_before);
+}
+
+#[test]
+fn control_keys_name_every_field_of_each_kind() {
+    let t = Transform {
+        translation: Vec3::new(1.0, 2.0, 3.0),
+        rotation: Quat::from_rotation_z(30f32.to_radians()),
+        scale: Vec3::new(4.0, 5.0, 6.0),
+    };
+    let keys = control_keys("hand", Value::Transform(t));
+    let names: Vec<&str> = keys.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "hand.translation.x",
+            "hand.translation.y",
+            "hand.translation.z",
+            "hand.rotation.x",
+            "hand.rotation.y",
+            "hand.rotation.z",
+            "hand.scale.x",
+            "hand.scale.y",
+            "hand.scale.z",
+        ]
+    );
+    let values: Vec<f32> = keys.iter().map(|(_, v)| *v).collect();
+    assert_eq!(values[..3], [1.0, 2.0, 3.0]);
+    assert!(
+        values[3].abs() < 1e-4 && values[4].abs() < 1e-4,
+        "{values:?}"
+    );
+    assert!((values[5] - 30.0).abs() < 1e-4, "{values:?}");
+    assert_eq!(values[6..], [4.0, 5.0, 6.0]);
+    assert_eq!(
+        control_keys("aim", Value::Vec3(Vec3::new(7.0, 8.0, 9.0))),
+        [
+            ("aim.value.x".to_owned(), 7.0),
+            ("aim.value.y".to_owned(), 8.0),
+            ("aim.value.z".to_owned(), 9.0)
+        ]
+    );
+    assert_eq!(
+        control_keys("grip", Value::F32(0.25)),
+        [("grip.value".to_owned(), 0.25)]
+    );
+    assert_eq!(
+        control_keys("lock", Value::Bool(true)),
+        [("lock.value".to_owned(), 1.0)]
+    );
+    assert_eq!(
+        control_keys("lock", Value::Bool(false)),
+        [("lock.value".to_owned(), 0.0)]
+    );
+    let spin = control_keys(
+        "spin",
+        Value::Rotation(Quat::from_rotation_x(45f32.to_radians())),
+    );
+    assert_eq!(spin.len(), 3);
+    assert_eq!(spin[0].0, "spin.rotation.x");
+    assert!((spin[0].1 - 45.0).abs() < 1e-4, "{spin:?}");
 }
 
 #[test]
@@ -561,5 +650,21 @@ fn the_gate_hand_poses_apply_and_mirror_on_the_mannequin() {
     assert!(
         evaluated["stats"]["rejected_writes"] == 0,
         "the posed fingers solve: {evaluated:#}"
+    );
+
+    // Unset controls save what the bound rig runs with: 12.5's setup puts the foot control at
+    // the foot bone (the file's initial is the identity).
+    let saved = ok(
+        "rig.pose_save",
+        json!({"entity": hero, "library": LIBRARY, "pose": "stance", "controls": ["foot_l_ik"], "actor": ANIMATOR}),
+    );
+    assert_eq!(saved["controls"], json!(["foot_l_ik"]));
+    let text = std::fs::read_to_string(dir.path().join(LIBRARY)).unwrap();
+    let stance = read_pose_library(&text).unwrap().poses["stance"]["foot_l_ik"];
+    assert_eq!(stance, value(&evaluated["controls"]["foot_l_ik"]));
+    assert_ne!(
+        transform(stance).translation,
+        Vec3::ZERO,
+        "the setup value, not the file's identity"
     );
 }
