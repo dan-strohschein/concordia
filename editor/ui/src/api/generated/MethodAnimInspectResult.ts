@@ -290,6 +290,10 @@ export interface NodeReport {
    */
   previous?: null | string;
   /**
+   * State machines: seconds left in the current state's cycle last tick (none when unknown).
+   */
+  remaining?: null | number;
+  /**
    * One-shots: seconds until the autorestart replays the shot, if pending.
    */
   restart_in?: null | number;

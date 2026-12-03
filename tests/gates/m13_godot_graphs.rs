@@ -179,7 +179,7 @@ fn m13_gate_graph_round_trips_canonically_at_v2_and_uses_every_new_feature() {
     assert!(transitions[0]["expression"].is_string(), "{moves}");
     assert!(transitions[0]["curve"]["Curve"].is_array(), "{moves}");
     assert_eq!(transitions[1]["switch"], "AtEnd");
-    assert_eq!(transitions[1]["trigger_time"], 0.1);
+    assert_eq!(transitions[1]["trigger_time"], json!(0.1f32));
     assert!(transitions[1]["expression"].is_string(), "{moves}");
 }
 
@@ -501,7 +501,7 @@ const INVALID: [Invalid; 12] = [
         file: "v1_additive_one_shot",
         node: "body",
         expression: None,
-        says: "unknown field \"mix\"",
+        says: "add `version: 2`",
     },
     Invalid {
         file: "bad_transition_request",

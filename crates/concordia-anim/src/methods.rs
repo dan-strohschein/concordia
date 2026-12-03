@@ -139,6 +139,8 @@ pub struct NodeReport {
     pub expressions: Vec<ExpressionReport>,
     /// State machines: transitions taken on one tick at most.
     pub max_transitions_per_tick: Option<u32>,
+    /// State machines: seconds left in the current state's cycle last tick (none when unknown).
+    pub remaining: Option<f32>,
     /// One-shots: how the shot mixes with the base (`Blend` or `Add`).
     pub mix: Option<MixMode>,
 }
@@ -390,6 +392,10 @@ fn node_report(
         },
         max_transitions_per_tick: match node {
             Node::Machine(m) => Some(m.max_transitions),
+            _ => None,
+        },
+        remaining: match node {
+            Node::Machine(_) => state.remaining,
             _ => None,
         },
         mix: match node {

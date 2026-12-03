@@ -391,6 +391,17 @@ expression: result_schema(&method)
           ],
           "description": "The input or state fading out."
         },
+        "remaining": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "State machines: seconds left in the current state's cycle last tick (none when unknown)."
+        },
         "restart_in": {
           "anyOf": [
             {
