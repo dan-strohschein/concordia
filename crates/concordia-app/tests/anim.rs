@@ -643,9 +643,11 @@ fn inspect_reports_a_machines_remaining_time() {
     assert_eq!(node("idle")["remaining"], Value::Null);
 
     // Only machines report it, even when another node's state holds one (a state edited in the
-    // play world; evaluation never writes it there).
+    // play world; evaluation never writes it there); a machine whose time left is unknown reports
+    // none, not 0.
     let mut nodes = state["nodes"].clone();
     nodes[2]["remaining"] = json!(5.0);
+    nodes[1]["remaining"] = Value::Null;
     stage.ok(
         "component.patch",
         json!({"entity": body, "component": "AnimGraphState", "patch": {"nodes": nodes}, "world": "play", "actor": ACTOR}),
@@ -668,6 +670,9 @@ fn inspect_reports_a_machines_remaining_time() {
         Value::Null,
         "a clip never reports it: {walk}"
     );
+    let moves = seen["graph"]["nodes"][1].clone();
+    assert_eq!(moves["name"], "moves");
+    assert_eq!(moves["remaining"], Value::Null, "unknown, not 0: {moves}");
 }
 
 /// A test-only module: when a body receives an `AnimEvent` named "step", its `Name` gains
