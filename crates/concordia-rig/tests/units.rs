@@ -272,21 +272,23 @@ fn solver_stops_at_tolerance_or_max_iterations() {
             ),
         )
     };
-    // A tolerance no float run reaches: each runs exactly its cap.
-    let program = compiled(&body(1e-5, "max_iterations: 3,"));
+    // The tightest tolerance a rig may set, with a cap too low to reach it: each runs exactly
+    // its cap. (With exact small turns, 12.15, CCD reaches 1e-5 on this arm in 3 iterations.)
+    let program = compiled(&body(1e-6, "max_iterations: 2,"));
     let mut frame = program.frame();
     program.evaluate(RigEvent::Forward, &mut frame).unwrap();
     let fabrik = report(&program, &frame, "fabrik");
     let ccd = report(&program, &frame, "ccd");
     assert_eq!(
         (fabrik.iterations, ccd.iterations),
-        (3, 3),
+        (2, 2),
         "{:?}",
         frame.stats()
     );
-    assert!(!fabrik.converged && !ccd.converged);
-    assert!(fabrik.reach_error > 1e-5 && fabrik.reach_error.is_finite());
-    assert_eq!(frame.stats().ik_iterations, 6, "iterations are summed");
+    assert!(!fabrik.converged && !ccd.converged, "{:?}", frame.stats());
+    assert!(fabrik.reach_error > 1e-6 && fabrik.reach_error.is_finite());
+    assert!(ccd.reach_error > 1e-6 && ccd.reach_error.is_finite());
+    assert_eq!(frame.stats().ik_iterations, 4, "iterations are summed");
 
     // A loose tolerance stops early, converged.
     let program = compiled(&body(0.05, "max_iterations: 1000,"));

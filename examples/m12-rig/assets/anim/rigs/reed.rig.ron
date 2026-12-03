@@ -1,0 +1,47 @@
+Rig(
+    backward: [],
+    controls: {
+        "target": (
+            animatable: true,
+            initial: Some(Vec3((0.6, 2.3, 0.4))),
+            limits: None,
+            shape: Some((
+                color: (0.9, 0.2, 0.9),
+                kind: Diamond,
+                size: 0.1,
+            )),
+            space: World,
+            value: Vec3,
+        ),
+    },
+    forward: [
+        "stalk",
+    ],
+    params: {},
+    setup: [],
+    skeleton: "asset:01a238a6-4bd7-73e1-9172-94f000c44f66#skin/0",
+    symmetry: None,
+    units: {
+        "stalk": FabrikIk(
+            chain: [
+                "seg_00",
+                "seg_01",
+                "seg_02",
+                "seg_03",
+                "seg_04",
+                "seg_05",
+                "seg_06",
+                "seg_07",
+                "seg_08",
+                "seg_09",
+                "seg_10",
+                "seg_11",
+            ],
+            max_iterations: 16,
+            target: Control("target"),
+            tolerance: 0.001,
+            weight: Lit(F32(1.0)),
+        ),
+    },
+    version: 1,
+)

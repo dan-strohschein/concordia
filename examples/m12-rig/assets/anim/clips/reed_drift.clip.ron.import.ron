@@ -1,0 +1,9 @@
+Sidecar(
+    id: "01a239e6-780f-7459-a75a-b6a94c86dfc8",
+    importer: "clip",
+    importer_version: 2492200961,
+    settings: {},
+    sub_assets: {
+        "clip/reed_drift": "a7584ca2-8f95-532a-81c9-80be8164f383",
+    },
+)

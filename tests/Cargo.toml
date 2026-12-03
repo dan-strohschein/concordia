@@ -31,6 +31,9 @@ concordia-gen.workspace = true
 # bytes are the same on every platform.
 glam.workspace = true
 libm.workspace = true
+# src/rig_gate.rs (M12 12.15): the gate's rigs, clips and pose library checked and measured
+# in-process, and the crane's custom unit registered on the project's `[rig]`.
+concordia-rig.workspace = true
 concordia-perf.workspace = true
 concordia-reflect.workspace = true
 concordia-render.workspace = true

@@ -389,9 +389,21 @@ fn backward_and_forward_refuse_foreign_inputs() {
 
 #[test]
 fn backward_runs_only_the_backward_event() {
-    let program = program();
+    let (rig, program) = (mannequin_rig(), program());
     let order: Vec<&str> = program.order(RigEvent::Backward).collect();
-    assert!(order.iter().all(|u| u.ends_with("_from_bone")), "{order:?}");
+    let listed: Vec<&str> = order
+        .iter()
+        .copied()
+        .filter(|u| rig.backward.iter().any(|b| b == u))
+        .collect();
+    assert_eq!(
+        listed, rig.backward,
+        "backward's units, in order: {order:?}"
+    );
+    assert!(
+        order.iter().all(|u| !rig.forward.iter().any(|f| f == u)),
+        "no forward unit runs backward: {order:?}"
+    );
 }
 
 #[test]

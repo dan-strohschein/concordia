@@ -241,9 +241,17 @@
 @fn step
 @purpose Rotates `joint` toward the target; returns false when it could not (the tip or target sits on the joint)
 @sig (chain: [ChainJoint], joint: usize, target: Vec3, limit: JointLimit, reference: Vec3) -> bool
-@calls [ccd::tip, limited_rotation, rotate_from]
+@calls [ccd::tip, turn_between, limited_rotation, rotate_from]
 @source_file crates/concordia-rig/src/solve/ik/ccd.rs
 @source_line 75
+
+---
+
+@fn turn_between
+@purpose The axis and angle that turn unit vector `from` onto `to`
+@sig (from: Vec3, to: Vec3) -> (Vec3, f32)
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 101
 
 ---
 
@@ -252,7 +260,7 @@
 @sig (axis: Vec3, angle: f32, bone: Vec3, reference: Vec3, max_bend: f32?) -> Quat
 @calls [concordia-rig/solve.clamp_to_cone, shortened_step]
 @source_file crates/concordia-rig/src/solve/ik/ccd.rs
-@source_line 103
+@source_line 114
 
 ---
 
@@ -261,7 +269,7 @@
 @sig (axis: Vec3, angle: f32, bone: Vec3, reference: Vec3, max_bend: f32?) -> Quat
 @calls [concordia-rig/solve.within_cone]
 @source_file crates/concordia-rig/src/solve/ik/ccd.rs
-@source_line 120
+@source_line 131
 
 ---
 
@@ -269,7 +277,7 @@
 @purpose Applies a world rotation about joint `joint` to it and every joint after it
 @sig (chain: [ChainJoint], joint: usize, rotation: Quat) -> None
 @source_file crates/concordia-rig/src/solve/ik/ccd.rs
-@source_line 148
+@source_line 159
 
 ---
 

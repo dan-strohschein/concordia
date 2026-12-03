@@ -36,6 +36,20 @@ pub struct Project {
     /// Whether `[assets]` watches the project's files (`concordia run`, headless and MCP engines;
     /// off by default, so tests and one-shot commands open no watcher).
     pub watch_files: bool,
+    /// Rust rig units the project's app registers on `[rig]` (R5).
+    rig_units: RigUnits,
+}
+
+/// Custom rig units for `[rig]`'s module (cloned into each engine's module).
+#[derive(Clone, Default)]
+struct RigUnits(Vec<concordia_rig::unit::CustomUnit>);
+
+impl std::fmt::Debug for RigUnits {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(concordia_rig::unit::CustomUnit::name))
+            .finish()
+    }
 }
 
 /// How long the file watcher waits for a burst of writes (an editor's save) to settle.
@@ -115,6 +129,7 @@ impl Project {
             manifest,
             caps_mask: None,
             watch_files: false,
+            rig_units: RigUnits::default(),
         })
     }
 
@@ -218,6 +233,16 @@ impl Project {
         self
     }
 
+    /// [`Project`] whose `[rig]` module registers `units` (a project's own Rust units, R5); a
+    /// name registered twice fails when the modules are built.
+    pub fn with_rig_units(
+        mut self,
+        units: impl IntoIterator<Item = concordia_rig::unit::CustomUnit>,
+    ) -> Self {
+        self.rig_units.0.extend(units);
+        self
+    }
+
     /// [`Project`] with `mask`'s features hidden from the devices its modules open, whatever
     /// `CONCORDIA_CAPS_MASK` says (tests run each fallback path in one process; M9 9.10a2).
     pub fn with_caps_mask(mut self, mask: concordia_rhi::CapsMask) -> Self {
@@ -232,6 +257,13 @@ impl Project {
             Some(mask) => concordia_rhi_select::new_headless_masked(backend, mask),
             None => concordia_rhi_select::new_headless(backend),
         })
+    }
+
+    /// `[rig]`'s module with the project's own units ([`Project::with_rig_units`]).
+    fn rig_module(&self) -> Result<concordia_rig::engine::RigModule, AppError> {
+        concordia_rig::engine::RigModule::new()
+            .with_units(self.rig_units.0.iter().cloned())
+            .map_err(|e| manifest_error(&self.root.join("concordia.toml"), format!("[rig]: {e}")))
     }
 
     /// The `vfx` module: kernels compile for the project's backend when the Slang toolchain is
@@ -293,11 +325,10 @@ impl Project {
             modules.push(Arc::new(CrowdModule::new()));
         }
         // Built first: `[assets]` takes its importer and the renderer its edit-world pose source.
-        let rig = self
-            .manifest
-            .rig
-            .is_some()
-            .then(|| Arc::new(concordia_rig::engine::RigModule::new()));
+        let rig = match self.manifest.rig {
+            Some(_) => Some(Arc::new(self.rig_module()?)),
+            None => None,
+        };
         if self.manifest.assets.is_some() {
             let vfx = self
                 .manifest

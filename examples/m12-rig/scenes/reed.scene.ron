@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a238a6-70ab-7239-b5b1-47b198cd806c",
+    id: "01a239e6-9640-707e-89db-6159dc952cc9",
     name: "Reed",
     entities: [
         Entity(
-            id: "01a238a6-70ab-7239-b5b1-47b2d9b02055",
+            id: "01a239e6-9640-707e-89db-615ab966509f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-73b5-72f1-aca7-d5295c1203ea",
+            id: "01a239e6-97f3-72f5-9e07-2858631053b6",
             components: {
                 "DirectionalLight": (
                     angular_radius: 0.0,
@@ -39,7 +39,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-7655-74fc-b867-64d692a6044d",
+            id: "01a239e6-9a7c-7285-849d-61b82465ab65",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),
@@ -62,7 +62,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-953459304756",
+            id: "01a239e6-9cc1-7459-b330-cff0e04f8f40",
             components: {
                 "Name": "reed",
                 "Transform": (
@@ -73,10 +73,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-9535991eaf6b",
+            id: "01a239e6-9cc1-7459-b330-cff1351a30cb",
             components: {
                 "Name": "seg_09",
-                "Parent": "01a238a6-78e2-779a-a79b-95360e386060",
+                "Parent": "01a239e6-9cc1-7459-b330-cff24d5ea0f3",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -85,10 +85,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-95360e386060",
+            id: "01a239e6-9cc1-7459-b330-cff24d5ea0f3",
             components: {
                 "Name": "seg_08",
-                "Parent": "01a238a6-78e2-779a-a79b-953e679dbc56",
+                "Parent": "01a239e6-9cc1-7459-b330-cffa70bf9906",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -97,10 +97,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-95373e04abb6",
+            id: "01a239e6-9cc1-7459-b330-cff34ea243d6",
             components: {
                 "Name": "seg_02",
-                "Parent": "01a238a6-78e2-779a-a79b-953cd04ae5e6",
+                "Parent": "01a239e6-9cc1-7459-b330-cff85df3edc5",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -109,7 +109,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-9538c6ba351f",
+            id: "01a239e6-9cc1-7459-b330-cff46c19d097",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -118,7 +118,21 @@ Scene(
                     mobility: Auto,
                 ),
                 "Name": "mesh",
-                "Parent": "01a238a6-78e2-779a-a79b-953459304756",
+                "Parent": "01a239e6-9cc1-7459-b330-cff0e04f8f40",
+                "RigClipPlayer": (
+                    clip: "assets/anim/clips/reed_drift.clip.ron",
+                    looping: true,
+                    speed: 1.0,
+                    time: 0.0,
+                    weight: 1.0,
+                ),
+                "RigInstance": (
+                    controls: {},
+                    mode: Presentation,
+                    params: {},
+                    rig: "asset:01a239e6-7771-7728-8c6d-3570ee8875f6",
+                    weight: 1.0,
+                ),
                 "Skinned": (
                     skin: "asset:01a238a6-4bd7-73e1-9172-94f000c44f66#skin/0",
                 ),
@@ -130,10 +144,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-9539475618b8",
+            id: "01a239e6-9cc1-7459-b330-cff544c51684",
             components: {
                 "Name": "seg_03",
-                "Parent": "01a238a6-78e2-779a-a79b-95373e04abb6",
+                "Parent": "01a239e6-9cc1-7459-b330-cff34ea243d6",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -142,10 +156,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-953a74e062f6",
+            id: "01a239e6-9cc1-7459-b330-cff698a58b3b",
             components: {
                 "Name": "seg_10",
-                "Parent": "01a238a6-78e2-779a-a79b-9535991eaf6b",
+                "Parent": "01a239e6-9cc1-7459-b330-cff1351a30cb",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -154,10 +168,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-953b42e696ef",
+            id: "01a239e6-9cc1-7459-b330-cff733f7267f",
             components: {
                 "Name": "seg_04",
-                "Parent": "01a238a6-78e2-779a-a79b-9539475618b8",
+                "Parent": "01a239e6-9cc1-7459-b330-cff544c51684",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -166,10 +180,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-953cd04ae5e6",
+            id: "01a239e6-9cc1-7459-b330-cff85df3edc5",
             components: {
                 "Name": "seg_01",
-                "Parent": "01a238a6-78e2-779a-a79b-953fdb5b8878",
+                "Parent": "01a239e6-9cc1-7459-b330-cffb464165cc",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -178,10 +192,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-953d0d0ffaa4",
+            id: "01a239e6-9cc1-7459-b330-cff920e83296",
             components: {
                 "Name": "seg_11",
-                "Parent": "01a238a6-78e2-779a-a79b-953a74e062f6",
+                "Parent": "01a239e6-9cc1-7459-b330-cff698a58b3b",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -190,10 +204,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-953e679dbc56",
+            id: "01a239e6-9cc1-7459-b330-cffa70bf9906",
             components: {
                 "Name": "seg_07",
-                "Parent": "01a238a6-78e2-779a-a79b-9540beeb78a9",
+                "Parent": "01a239e6-9cc1-7459-b330-cffc3f17fcf8",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -202,10 +216,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-953fdb5b8878",
+            id: "01a239e6-9cc1-7459-b330-cffb464165cc",
             components: {
                 "Name": "seg_00",
-                "Parent": "01a238a6-78e2-779a-a79b-953459304756",
+                "Parent": "01a239e6-9cc1-7459-b330-cff0e04f8f40",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -214,10 +228,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-9540beeb78a9",
+            id: "01a239e6-9cc1-7459-b330-cffc3f17fcf8",
             components: {
                 "Name": "seg_06",
-                "Parent": "01a238a6-78e2-779a-a79b-9541dce285dd",
+                "Parent": "01a239e6-9cc1-7459-b330-cffd9895e0cb",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -226,10 +240,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-78e2-779a-a79b-9541dce285dd",
+            id: "01a239e6-9cc1-7459-b330-cffd9895e0cb",
             components: {
                 "Name": "seg_05",
-                "Parent": "01a238a6-78e2-779a-a79b-953b42e696ef",
+                "Parent": "01a239e6-9cc1-7459-b330-cff733f7267f",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),

@@ -676,3 +676,66 @@ fn rig_methods_exist_only_with_the_rig_module() {
         "[rig] adds tools and takes none away"
     );
 }
+
+/// The crane's joint coupling (`crane/couple`), shared with `concordia-rig`'s 12.7 tests.
+#[path = "../../concordia-rig/tests/support/crane.rs"]
+#[allow(dead_code)]
+mod crane;
+
+/// A rig on the strider whose only unit is the crane's coupling.
+fn coupled_rig() -> String {
+    format!(
+        r#"Rig(version: 1, skeleton: "{SKIN}", units: {{
+            "turn": Custom(unit: "crane/couple", args: {{"angle": Lit(F32(30.0)), "ratio": Lit(F32(0.5)), "axis": Lit(Vec3((0.0, 1.0, 0.0)))}}),
+            "set": RotationConstraint(bone: "leg_fl_upper", target: Out("turn", "rotation"), weight: Lit(F32(1.0)), maintain_offset: false),
+        }}, forward: ["set"])
+"#
+    )
+}
+
+#[test]
+fn project_rig_units_reach_the_rig_module_its_importer_and_fingerprints() {
+    for registered in [false, true] {
+        let dir = project(PLAY);
+        std::fs::write(dir.path().join(RIG), coupled_rig()).unwrap();
+        let units = match registered {
+            true => vec![crane::couple(1)],
+            false => Vec::new(),
+        };
+        let project = Project::load(dir.path()).unwrap().with_rig_units(units);
+        let mut config = project.engine_config().unwrap();
+        config.deterministic_ids = Some(12);
+        let mut engine = Engine::new(config).unwrap();
+        let session = engine.open_session();
+        let mut call = |m: &str, p: Value| engine.call(session, m, p);
+        let checked = call("rig.validate", json!({"path": RIG})).unwrap();
+        assert_eq!(checked["ok"], registered, "{checked}");
+        let imported = call("asset.import", json!({"path": RIG, "actor": ACTOR}));
+        assert_eq!(imported.is_ok(), registered, "{imported:?}");
+        let catalogue = call(
+            "resource.read",
+            json!({"uri": concordia_rig::engine::UNIT_CATALOGUE_URI}),
+        )
+        .unwrap();
+        assert_eq!(
+            catalogue.to_string().contains("crane/couple"),
+            registered,
+            "{catalogue}"
+        );
+        let fingerprinted = engine
+            .fingerprints()
+            .iter()
+            .any(|f| f.module == "rig" && f.name == "crane/couple");
+        assert_eq!(fingerprinted, registered);
+    }
+}
+
+#[test]
+fn project_refuses_a_rig_unit_registered_twice() {
+    let dir = project(PLAY);
+    let project = Project::load(dir.path())
+        .unwrap()
+        .with_rig_units(vec![crane::couple(1), crane::couple(2)]);
+    let err = project.engine_config().unwrap_err();
+    assert!(err.to_string().contains("crane/couple"), "{err}");
+}

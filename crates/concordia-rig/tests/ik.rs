@@ -892,3 +892,102 @@ fn invalid_inputs_are_descriptive_errors() {
         Err(IkError::NotNormalized { what: "mid", .. })
     ));
 }
+
+/// CCD's per-joint angle is exact for small turns: `to_axis_angle`'s `2·acos(w)` in `f32` can't
+/// express a turn below about 7e-4 rad, so a 2 m arm stalled 2 mm short of a 1 mm tolerance (the
+/// M12 gate's crane, 12.15). The angle now comes from `atan2(|a × b|, a · b)`.
+#[test]
+fn ccd_converges_to_tight_tolerances_where_each_turn_is_tiny() {
+    let start = chain_from(
+        Vec3::new(0.0, 0.3, 0.0),
+        &[Vec3::Y * 0.7, Vec3::Z * 0.8, Vec3::Z * 0.6],
+    );
+    let limits = [JointLimit {
+        max_bend: None,
+        damping: Some(30f32.to_radians()),
+    }; 4];
+    for target in [Vec3::new(0.0, 1.6, 1.0), Vec3::new(0.4, 1.2, 1.3)] {
+        let mut chain = start.clone();
+        let result = ccd(&mut chain, target, 1e-4, iterations(500), &limits).unwrap();
+        assert!(
+            result.converged && result.reach_error <= 1e-4,
+            "{target}: {result:?}"
+        );
+    }
+}
+
+/// A CCD step turns by the exact angle between tip and target, also for large turns (where
+/// `|a × b|` alone would be the sine, not the angle): one free bone reaches a target 120° away in
+/// one step.
+#[test]
+fn ccd_step_turns_by_the_exact_angle_for_large_turns() {
+    let start = vec![joint(Vec3::ZERO), joint(Vec3::X)];
+    let target = Vec3::new(
+        (120f32).to_radians().cos(),
+        (120f32).to_radians().sin(),
+        0.0,
+    );
+    let mut chain = start.clone();
+    let result = ccd(&mut chain, target, 1e-5, iterations(1), &[]).unwrap();
+    assert!(
+        chain[1].position.distance(target) <= 1e-5 && result.converged,
+        "{:?} {result:?}",
+        chain[1].position
+    );
+}
+
+/// A CCD step whose tip points exactly away from the target (antiparallel, so no cross product
+/// picks an axis) still turns the whole half turn: the first step swings the last bone onto the
+/// target's side.
+#[test]
+fn ccd_step_turns_a_half_turn_when_the_tip_points_exactly_away() {
+    let start = vec![
+        joint(Vec3::ZERO),
+        joint(Vec3::X),
+        joint(Vec3::new(1.0, 1.0, 0.0)),
+    ];
+    let target = Vec3::new(1.0, -0.5, 0.0);
+    let mut chain = start.clone();
+    let mut first = None;
+    ccd_observed(
+        &mut chain,
+        target,
+        1e-4,
+        iterations(1),
+        &[],
+        |joint, now| {
+            if first.is_none() {
+                first = Some((joint, now[2].position));
+            }
+        },
+    )
+    .unwrap();
+    let (joint, tip) = first.expect("a step ran");
+    assert_eq!(joint, 1, "the sweep starts at the joint nearest the tip");
+    assert!(
+        tip.distance(Vec3::new(1.0, -1.0, 0.0)) <= 1e-5,
+        "the last bone turned the half turn onto the target's side: {tip}"
+    );
+}
+
+/// A straight chain aimed exactly backward folds its tip onto the root on the first step, and
+/// CCD has no way out: the root can't move a tip on its own pivot, and the mid joint already
+/// points the tip at the target. Every later step is the identity, a fixed point of CCD itself
+/// (an independent float64 CCD, `reference/ccd_folded.py`, stops at the same tip, 1 m short). What
+/// is guaranteed: it is reported, degenerate and not converged, with finite numbers, never NaN.
+#[test]
+fn ccd_folded_onto_its_root_is_a_fixed_point_reported_degenerate() {
+    let mut chain = vec![joint(Vec3::ZERO), joint(Vec3::Y), joint(Vec3::Y * 2.0)];
+    let target = Vec3::new(0.0, -1.0, 0.0);
+    let result = ccd(&mut chain, target, 1e-4, iterations(64), &[]).unwrap();
+    assert!(result.degenerate && !result.converged, "{result:?}");
+    assert_eq!(result.iterations, 64, "{result:?}");
+    assert!((result.reach_error - 1.0).abs() < 1e-5, "{result:?}");
+    assert!(chain[2].position.distance(Vec3::ZERO) < 1e-5, "{chain:?}");
+    assert!(
+        chain
+            .iter()
+            .all(|j| j.position.is_finite() && j.rotation.is_finite()),
+        "{chain:?}"
+    );
+}

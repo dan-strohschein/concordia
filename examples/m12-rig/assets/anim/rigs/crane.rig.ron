@@ -1,0 +1,78 @@
+Rig(
+    backward: [],
+    controls: {
+        "hook_swing": (
+            animatable: true,
+            initial: Some(F32(20.0)),
+            limits: Some((
+                max: F32(90.0),
+                min: F32(-90.0),
+            )),
+            shape: None,
+            space: Root,
+            value: F32,
+        ),
+        "target": (
+            animatable: true,
+            initial: Some(Vec3((0.7, 0.9, 1.1))),
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.8, 0.1),
+                kind: Box,
+                size: 0.1,
+            )),
+            space: World,
+            value: Vec3,
+        ),
+    },
+    forward: [
+        "arm",
+        "limit_2",
+        "limit_3",
+        "hook",
+    ],
+    params: {},
+    setup: [],
+    skeleton: "asset:01a238a6-4bde-70e0-a84c-f7f8d43492dc#skin/0",
+    symmetry: None,
+    units: {
+        "arm": CcdIk(
+            chain: [
+                "joint_1",
+                "joint_2",
+                "joint_3",
+                "joint_4",
+            ],
+            damping_deg: 30.0,
+            max_iterations: 64,
+            target: Control("target"),
+            tolerance: 0.001,
+            weight: Lit(F32(1.0)),
+        ),
+        "hook": RotationConstraint(
+            bone: "joint_4",
+            maintain_offset: false,
+            target: Out("hook_turn", "rotation"),
+            weight: Lit(F32(1.0)),
+        ),
+        "hook_turn": Custom(
+            args: {
+                "angle": Control("hook_swing"),
+                "axis": Lit(Vec3((1.0, 0.0, 0.0))),
+                "ratio": Lit(F32(-1.0)),
+            },
+            unit: "crane/couple",
+        ),
+        "limit_2": LimitRotation(
+            bone: "joint_2",
+            swing_deg: Lit(F32(150.0)),
+            twist_deg: Lit(F32(60.0)),
+        ),
+        "limit_3": LimitRotation(
+            bone: "joint_3",
+            swing_deg: Lit(F32(150.0)),
+            twist_deg: Lit(F32(60.0)),
+        ),
+    },
+    version: 1,
+)

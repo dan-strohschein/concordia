@@ -1,0 +1,243 @@
+Clip(
+    bones: {},
+    curves: {
+        "step_bl.value.y": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 16,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 20,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.08,
+            ),
+            (
+                frame: 24,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+        ],
+        "step_bl.value.z": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.45,
+            ),
+            (
+                frame: 16,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.65,
+            ),
+            (
+                frame: 20,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.5,
+            ),
+            (
+                frame: 24,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.35,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.45,
+            ),
+        ],
+        "step_br.value.y": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 4,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.08,
+            ),
+            (
+                frame: 8,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+        ],
+        "step_br.value.z": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.65,
+            ),
+            (
+                frame: 4,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.5,
+            ),
+            (
+                frame: 8,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.35,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: -0.65,
+            ),
+        ],
+        "step_fl.value.y": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 24,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 28,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.08,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+        ],
+        "step_fl.value.z": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.65,
+            ),
+            (
+                frame: 24,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.35,
+            ),
+            (
+                frame: 28,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.5,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.65,
+            ),
+        ],
+        "step_fr.value.y": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 8,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 12,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.08,
+            ),
+            (
+                frame: 16,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.0,
+            ),
+        ],
+        "step_fr.value.z": [
+            (
+                frame: 0,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.45,
+            ),
+            (
+                frame: 8,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.35,
+            ),
+            (
+                frame: 12,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.5,
+            ),
+            (
+                frame: 16,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.65,
+            ),
+            (
+                frame: 32,
+                interp: Linear,
+                tangent: Auto,
+                value: 0.45,
+            ),
+        ],
+    },
+    events: {},
+    frames: 32,
+    looping: true,
+    rate: 30,
+    rig: Some("asset:01a239e6-776d-752f-8012-5bc3ac114557"),
+    version: 1,
+)

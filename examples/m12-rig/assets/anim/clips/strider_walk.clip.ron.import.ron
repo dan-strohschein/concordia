@@ -1,0 +1,9 @@
+Sidecar(
+    id: "01a239e6-77fa-727e-8d9f-dc0d91565f03",
+    importer: "clip",
+    importer_version: 2492200961,
+    settings: {},
+    sub_assets: {
+        "clip/strider_walk": "d2f76175-a8fb-5e67-8893-89b232897520",
+    },
+)
