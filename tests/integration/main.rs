@@ -2,6 +2,7 @@
 //! once (2026-11-27). Test names start with their file's module: `just gate-tests M<n>` selects
 //! `test(/^m<n>_/)`. `bless_reference` stays its own (release-only) binary.
 
+mod anim_oracle;
 mod canyon;
 mod cloth;
 mod cloth_golden;

@@ -1,0 +1,37 @@
+{
+ "description": "Godot's Curve alone: are the stored left/right tangents slopes (dy/dx) or degrees?",
+ "kind": "curve",
+ "points": [
+  {
+   "left": 0.0,
+   "right": 2.0,
+   "x": 0.0,
+   "y": 0.0
+  },
+  {
+   "left": 0.5,
+   "right": 0.5,
+   "x": 0.4,
+   "y": 0.7
+  },
+  {
+   "left": -1.0,
+   "right": 0.0,
+   "x": 1.0,
+   "y": 1.0
+  }
+ ],
+ "xs": [
+  0.0,
+  0.05,
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.65,
+  0.8,
+  0.9,
+  1.0
+ ]
+}

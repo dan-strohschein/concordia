@@ -1232,3 +1232,81 @@ fn overlapping_fades_tie_goes_to_the_fade_in_curve() {
     run.tick()
         .expect_x(1.0 + (0.25 - 1.0) * fade_in.sample(0.5));
 }
+
+/// A machine whose `mix` state is `blend` over `inputs` (of the non-looping `long` (`ramp`, 2 s),
+/// `short` (0.5 s) and `medium` (`one`, 1 s)), with an `AtEnd` transition to `after` (the `ten`
+/// hold).
+fn pass_through_graph(
+    blend: AnimNode,
+    inputs: &[&str],
+    parameters: &[(&str, Parameter)],
+) -> AnimGraph {
+    let clips = [("long", "ramp"), ("short", "short"), ("medium", "one")];
+    let mut nodes: Vec<(&str, AnimNode)> = clips
+        .into_iter()
+        .filter(|(node, _)| inputs.contains(node))
+        .map(|(node, clip)| (node, clip_node(clip, false)))
+        .collect();
+    nodes.push(("blend", blend));
+    nodes.push(("after", clip_node("ten", true)));
+    nodes.push((
+        "moves",
+        machine(
+            &[("mix", "blend"), ("after", "after")],
+            "mix",
+            vec![StateTransition {
+                switch: SwitchMode::AtEnd,
+                ..auto("mix", "after", None)
+            }],
+        ),
+    ));
+    graph(parameters, nodes, "moves")
+}
+
+/// The tick on which the machine leaves `mix` (1-based), within `limit` ticks.
+fn switch_tick(run: &mut Run, limit: usize) -> Option<usize> {
+    (1..=limit).find(|_| run.tick().state_of("moves") == Some("after"))
+}
+
+#[test]
+fn blend_playback_passes_through_like_godot() {
+    // Blend2 reports `b`'s playback above an amount of 0.5, else `a`'s (Godot's pass-through): at
+    // 0.8 the 0.5 s `short` ends on tick 4 and the machine switches on tick 5; at 0.2 the 2 s
+    // `long` ends on tick 16 and it switches on tick 17. The oracle case
+    // `blend_playback_pass_through` checks the same against Godot.
+    let blend2 = AnimNode::Blend2 {
+        a: "long".into(),
+        b: "short".into(),
+        amount: "amount".into(),
+        filter: vec![],
+    };
+    for (amount, tick) in [(0.8, 5), (0.2, 17)] {
+        let mut run = Run::new(&pass_through_graph(
+            blend2.clone(),
+            &["long", "short"],
+            &[("amount", Parameter::Float(amount))],
+        ));
+        assert_eq!(switch_tick(&mut run, 40), Some(tick), "Blend2 at {amount}");
+    }
+
+    // BlendN reports its heaviest input's playback: `short` (0.5 s) at weights 0.2/0.5/0.3, then
+    // `medium` (1 s, ends on tick 8) at 0.2/0.3/0.5.
+    let blend_n = AnimNode::BlendN {
+        inputs: vec!["long".into(), "short".into(), "medium".into()],
+        weights: vec!["w0".into(), "w1".into(), "w2".into()],
+    };
+    for (weights, tick) in [([0.2, 0.5, 0.3], 5), ([0.2, 0.3, 0.5], 9)] {
+        let parameters = [
+            ("w0", Parameter::Float(weights[0])),
+            ("w1", Parameter::Float(weights[1])),
+            ("w2", Parameter::Float(weights[2])),
+        ];
+        let inputs = ["long", "short", "medium"];
+        let mut run = Run::new(&pass_through_graph(blend_n.clone(), &inputs, &parameters));
+        assert_eq!(
+            switch_tick(&mut run, 40),
+            Some(tick),
+            "BlendN at {weights:?}"
+        );
+    }
+}

@@ -1,0 +1,9 @@
+; Concordia's Godot oracle (M13 13.0): a headless project that plays animation-graph specs and
+; writes the sampled poses. Run it with `just godot-oracle`; CI never needs Godot.
+
+config_version=5
+
+[application]
+
+config/name="concordia-godot-oracle"
+config/features=PackedStringArray("4.7")

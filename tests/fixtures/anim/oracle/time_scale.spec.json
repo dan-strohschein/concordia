@@ -1,0 +1,195 @@
+{
+ "clips": [
+  {
+   "length": 1.03,
+   "name": "ramp_a",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.5,
+      1.03
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1.25,
+       0
+      ],
+      [
+       2,
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.389418342,
+       0.921060994
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.247403959,
+       0.0,
+       0.0,
+       0.968912422
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "TimeScale over a looping clip: 1, 0.5, 2, then -0.5 (backwards).",
+ "fps": 60,
+ "graph": {
+  "nodes": {
+   "clip": {
+    "Clip": {
+     "clip": "ramp_a",
+     "looping": true
+    }
+   },
+   "root": {
+    "TimeScale": {
+     "input": "clip",
+     "scale": "speed"
+    }
+   }
+  },
+  "parameters": {
+   "speed": {
+    "Float": 1.0
+   }
+  },
+  "root": "root"
+ },
+ "kind": "graph",
+ "sample": {
+  "bones": [
+   "hip",
+   "arm",
+   "tip"
+  ]
+ },
+ "script": [
+  {
+   "set": {
+    "speed": 0.5
+   },
+   "tick": 20
+  },
+  {
+   "set": {
+    "speed": 2.0
+   },
+   "tick": 50
+  },
+  {
+   "set": {
+    "speed": -0.5
+   },
+   "tick": 80
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.149438132,
+    0.988771078
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "arm",
+   "parent": "hip",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "tip",
+   "parent": "arm",
+   "rotation": [
+    0.0,
+    0.0,
+    0.049979169,
+    0.99875026
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0.2,
+    0,
+    0
+   ]
+  }
+ ],
+ "ticks": 110
+}

@@ -617,6 +617,12 @@
 
 ---
 
+@package concordia-tests.anim_oracle
+@aid_file concordia-tests.anim_oracle.aid
+@layer skeleton
+
+---
+
 @package concordia-ui
 @aid_file concordia-ui.aid
 @layer l2

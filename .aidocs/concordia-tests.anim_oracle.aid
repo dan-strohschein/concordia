@@ -1,0 +1,396 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-tests/anim_oracle
+@lang rust
+@version 0.0.0
+@purpose The Godot oracle's Rust side (M13 13.0): each committed case in `tests/fixtures/anim/oracle/` is rebuilt as engine...
+@depends [concordia-anim, concordia-assets, concordia-core, concordia-gen/glb, concordia-import-model, concordia-tests]
+@aid_version 0.2
+
+---
+
+@const FILE
+@purpose The `.glb`'s file name in its temporary project
+@type str
+@value "oracle.glb"
+@source_file tests/src/anim_oracle/build.rs
+@source_line 22
+
+---
+
+@const BOX
+@purpose Each bone's box (metres); the mesh only has to exist and be skinned
+@type [f32; 3]
+@value [0.05; 3]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 24
+
+---
+
+@const PLACEHOLDER
+@purpose A placeholder file id for checking a graph before it is imported
+@type str
+@value "018bcfe5-6800-7000-a424-6c55076b137f"
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 186
+
+---
+
+@type Built
+@kind struct
+@purpose A graph case imported and bound, ready to play
+@fields
+  skeleton: Skeleton — The skeleton, from the imported skin
+  graph: AnimGraph — The graph, read back from its `.animgraph.ron` text
+  bound: BoundGraph — The graph bound to the skeleton and the imported clips
+  file: AssetRef — The `.glb`'s asset reference (the player's graph reference stands in for it)
+@source_file tests/src/anim_oracle/build.rs
+@source_line 27
+
+---
+
+@type OracleSpec
+@kind enum
+@purpose A case: a graph played on a skeleton, or a Godot `Curve` sampled alone
+@variants
+  | Graph(GraphSpec) — An animation graph case
+  | Curve(CurveSpec) — A unit curve case (refinement Q12)
+@methods validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 12
+
+---
+
+@fn OracleSpec.validate
+@purpose Checks the case can be built and played the same way in Godot and in Concordia
+@sig (self) -> None ! str
+@calls [GraphSpec.validate, CurveSpec.validate]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 177
+
+---
+
+@type GraphSpec
+@kind struct
+@purpose A graph case: skeleton, clips, graph, the per-tick script and what to sample
+@fields
+  description: str — What the case checks
+  fps: u32 — Ticks per second (dt = 1 / fps)
+  ticks: u32 — Ticks played, numbered from 1
+  skeleton: [BoneSpec] — Bones, parents first
+  clips: [ClipSpec] — Clips over the bones
+  graph: Value — The `.animgraph.ron` graph as JSON (its serde shape); a clip node's `clip` is a clip name
+  script: [ScriptEntry] — Parameter sets, triggers and travel requests, applied before their tick's advance
+  sample: SampleSpec — The bones and ticks recorded
+@methods validate, anim_graph, bone, sampled, check_skeleton, check_clip, check_clip_nodes, check_entry, check_sample
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 22
+
+---
+
+@fn GraphSpec.validate
+@purpose Every rule [`OracleSpec::validate`] promises for a graph case
+@sig (self) -> None ! str
+@calls [GraphSpec.check_skeleton, GraphSpec.check_clip, GraphSpec.anim_graph, GraphSpec.check_clip_nodes, GraphSpec.check_entry, GraphSpec.check_sample]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 190
+
+---
+
+@fn GraphSpec.anim_graph
+@purpose The graph with clip names turned into references into file `file`, validated
+@sig (self, file: str) -> AnimGraph ! str
+@calls [clip_ref, concordia-assets.AnimGraph.validate]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 208
+
+---
+
+@fn GraphSpec.bone
+@purpose The bone named `name`'s index
+@sig (self, name: str) -> usize?
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 228
+
+---
+
+@fn GraphSpec.sampled
+@purpose Whether tick `tick` is recorded
+@sig (self, tick: u32) -> bool
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 233
+
+---
+
+@fn GraphSpec.check_skeleton
+@sig (self) -> None ! str
+@calls [GraphSpec.bone, unit]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 237
+
+---
+
+@fn GraphSpec.check_clip
+@sig (self, clip: ClipSpec) -> None ! str
+@calls [check_track, GraphSpec.bone]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 268
+
+---
+
+@fn GraphSpec.check_clip_nodes
+@sig (self, graph: AnimGraph) -> None ! str
+@calls [clip_ref]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 290
+
+---
+
+@fn GraphSpec.check_entry
+@sig (self, entry: ScriptEntry, graph: AnimGraph) -> None ! str
+@calls [check_value]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 306
+
+---
+
+@fn GraphSpec.check_sample
+@sig (self) -> None ! str
+@calls [GraphSpec.bone]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 333
+
+---
+
+@type BoneSpec
+@kind struct
+@purpose One bone's rest transform relative to its parent
+@fields
+  name: str — Unique name
+  parent: str? — The parent bone (listed earlier), or none for a root
+  translation: [f32; 3] — Rest translation
+  rotation: [f32; 4] — Rest rotation (unit quaternion, xyzw)
+  scale: [f32; 3] — Rest scale
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 45
+
+---
+
+@type ClipSpec
+@kind struct
+@purpose A clip: linear keyed tracks; its length is its last key's time
+@fields
+  name: str — Unique name
+  length: f32 — Seconds; some track's last key is here
+  tracks: [TrackSpec] — Its tracks
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 61
+
+---
+
+@type TrackPath
+@kind enum
+@purpose Which part of a bone's local transform a track keys
+@variants
+  | Translation — Translation (xyz)
+  | Rotation — Rotation (unit quaternion, xyzw)
+  | Scale — Scale (xyz)
+@methods width
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 73
+
+---
+
+@fn TrackPath.width
+@purpose Floats per key
+@sig (self) -> usize
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 84
+
+---
+
+@type TrackSpec
+@kind struct
+@purpose One linearly interpolated track of one bone
+@fields
+  bone: str — The bone
+  path: TrackPath — What it keys
+  times: [f32] — Key times: at least zero, strictly increasing
+  values: [[f32]] — One value per key
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 95
+
+---
+
+@type ParamValue
+@kind enum
+@purpose A parameter value in the script (typed by the graph's declaration)
+@variants
+  | Bool(bool) — For a bool parameter
+  | Number(f64) — For a float or int parameter
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 109
+
+---
+
+@type ScriptEntry
+@kind struct
+@purpose What happens before one tick's advance
+@fields
+  tick: u32 — The tick (1-based)
+  set: dict[str, ParamValue] — Parameters set (they persist)
+  fire: [str] — Triggers fired for this tick only
+  travel: dict[str, str] — Travel requests: state machine node → target state
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 119
+
+---
+
+@type SampleSpec
+@kind struct
+@purpose The bones recorded, after the listed ticks (every tick when none are listed)
+@fields
+  bones: [str] — Bone names
+  ticks: [u32]? — Ticks (1-based); `None` records every tick
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 136
+
+---
+
+@type CurveSpec
+@kind struct
+@purpose A unit curve case: points with free tangents, sampled at `xs`
+@fields
+  description: str — What the case checks
+  points: [CurvePointSpec] — The points, at increasing x
+  xs: [f32] — Where to sample
+@methods validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 147
+
+---
+
+@fn CurveSpec.validate
+@purpose Every rule [`OracleSpec::validate`] promises for a curve case
+@sig (self) -> None ! str
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 398
+
+---
+
+@type CurvePointSpec
+@kind struct
+@purpose One curve point with its left and right tangents as Godot stores them
+@fields
+  x: f32 — Position
+  y: f32 — Value
+  left: f32 — Left tangent
+  right: f32 — Right tangent
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 159
+
+---
+
+@fn build
+@purpose Builds, imports and binds `spec` (already validated)
+@sig (spec: GraphSpec) -> Built ! str
+@calls [glb, concordia-assets.AssetDb.new, concordia-core.DeterministicIdGen.new, concordia-import-model.load_prefab_doc, concordia-anim.Skeleton.from_skin, graph_through_text, concordia-anim.BoundGraph.bind, concordia-anim.BoundClip.bind]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 39
+
+---
+
+@fn graph_through_text
+@purpose The graph written as `.animgraph.ron` and read back, as the importer reads it
+@sig (spec: GraphSpec, file: str) -> AnimGraph ! str
+@calls [GraphSpec.anim_graph, concordia-assets.write_animgraph, concordia-assets.read_animgraph]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 88
+
+---
+
+@fn glb
+@purpose The case's skeleton and clips as `.glb` bytes
+@sig (spec: GraphSpec) -> bytes ! str
+@calls [skin, boxes, concordia-tests.Character.mesh, concordia-tests.Character.texture, channel, concordia-gen/glb.write_glb_model]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 95
+
+---
+
+@fn skin
+@purpose The skin: every bone's rest transform, inverse binds at rest
+@sig (spec: GraphSpec) -> GlbSkin ! str
+@calls [concordia-gen/glb.GlbJoint.new, GraphSpec.bone, concordia-gen/glb.GlbSkin.with_rest_inverse_binds]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 118
+
+---
+
+@fn boxes
+@purpose A small box at each bone's rest head, so the mesh is skinned to every bone
+@sig (spec: GraphSpec, skin: GlbSkin) -> Character
+@calls [concordia-tests.Character.new, concordia-gen/glb.GlbSkin.rest_models, GraphSpec.bone]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 136
+
+---
+
+@fn channel
+@purpose A track as a linear glTF channel
+@sig (spec: GraphSpec, track: TrackSpec) -> GlbChannel
+@calls [GraphSpec.bone]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 154
+
+---
+
+@fn clip_ref
+@purpose The clip reference a spec's clip names become, in a file with id `file`
+@sig (file: str, clip: str) -> str
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 171
+
+---
+
+@fn check_track
+@purpose A track's bone, times and values
+@sig (track: TrackSpec, length: f32, known: fn(str) -> bool) -> None ! str
+@calls [TrackPath.width, unit]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 346
+
+---
+
+@fn check_value
+@purpose A set value against its parameter's declaration
+@sig (declared: Parameter?, value: ParamValue) -> None ! str
+@calls [fits_i32]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 374
+
+---
+
+@fn fits_i32
+@sig (v: f64) -> bool
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 386
+
+---
+
+@fn unit
+@purpose A quaternion within 1e-4 of unit length
+@sig (q: [f32]) -> bool
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 391

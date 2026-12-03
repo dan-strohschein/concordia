@@ -1,0 +1,310 @@
+{
+ "clips": [
+  {
+   "length": 1.03,
+   "name": "ramp_a",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.5,
+      1.03
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1.25,
+       0
+      ],
+      [
+       2,
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.389418342,
+       0.921060994
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.247403959,
+       0.0,
+       0.0,
+       0.968912422
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.47,
+   "name": "shot",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.2,
+      0.47
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       1.4,
+       0
+      ],
+      [
+       0,
+       1,
+       0.3
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "rotation",
+     "times": [
+      0,
+      0.47
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.564642473,
+       0.0,
+       0.0,
+       0.825335615
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.53,
+   "name": "hold",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.53
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0.5
+      ],
+      [
+       0,
+       1,
+       0.5
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "An AtEnd transition over a BlendN state fires when its heaviest input (the middle one) ends. The next state holds one pose, so only the switch tick is compared.",
+ "fps": 60,
+ "graph": {
+  "nodes": {
+   "after": {
+    "Clip": {
+     "clip": "hold",
+     "looping": true
+    }
+   },
+   "held": {
+    "Clip": {
+     "clip": "hold",
+     "looping": false
+    }
+   },
+   "long": {
+    "Clip": {
+     "clip": "ramp_a",
+     "looping": false
+    }
+   },
+   "mix": {
+    "BlendN": {
+     "inputs": [
+      "long",
+      "short",
+      "held"
+     ],
+     "weights": [
+      "w0",
+      "w1",
+      "w2"
+     ]
+    }
+   },
+   "root": {
+    "StateMachine": {
+     "start": "mix",
+     "states": {
+      "after": "after",
+      "mix": "mix"
+     },
+     "transitions": [
+      {
+       "advance": "Auto",
+       "condition": null,
+       "curve": "Linear",
+       "from": "mix",
+       "priority": 1,
+       "reset": true,
+       "switch": "AtEnd",
+       "to": "after",
+       "xfade": 0.0
+      }
+     ]
+    }
+   },
+   "short": {
+    "Clip": {
+     "clip": "shot",
+     "looping": false
+    }
+   }
+  },
+  "parameters": {
+   "w0": {
+    "Float": 0.2
+   },
+   "w1": {
+    "Float": 0.5
+   },
+   "w2": {
+    "Float": 0.3
+   }
+  },
+  "root": "root"
+ },
+ "kind": "graph",
+ "sample": {
+  "bones": [
+   "hip",
+   "arm",
+   "tip"
+  ]
+ },
+ "script": [],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.149438132,
+    0.988771078
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "arm",
+   "parent": "hip",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "tip",
+   "parent": "arm",
+   "rotation": [
+    0.0,
+    0.0,
+    0.049979169,
+    0.99875026
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0.2,
+    0,
+    0
+   ]
+  }
+ ],
+ "ticks": 100
+}

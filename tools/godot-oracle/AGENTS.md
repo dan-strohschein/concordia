@@ -1,0 +1,42 @@
+# tools/godot-oracle: agent notes
+
+## Purpose
+A headless Godot 4.7 project (our own GDScript, MIT-safe) that plays the animation-graph cases in
+`tests/fixtures/anim/oracle/` and writes what Godot measured, so `concordia-anim` can be checked
+against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each node maps are in
+`README.md`.
+
+## Invariants
+- Only the official prebuilt Godot binary runs it (`GODOT_BIN`, default
+  `target/toolchain/godot/4.7/godot`). Never build Godot from source; never clone, download or
+  vendor its source onto the machine (author's rule, 2026-12-03).
+- CI never runs Godot. The committed `<case>.json` is the truth; `just godot-oracle` regenerates it.
+- Deterministic output: fixed dt, sorted keys, full-precision floats, no randomness. Reruns give the
+  same bytes.
+- The GDScript is written from the class reference and measured behaviour, never translated from
+  Godot's source. No Unreal or other source-available engine code.
+- A difference from the engine is explained and recorded (`known_differences.ron`), never loosened.
+
+## How to test
+- `just godot-oracle` (needs the binary), then `cargo nextest run -p concordia-tests --test
+  integration -E 'test(/anim_oracle/)'`.
+- `git diff tests/fixtures/anim/oracle` after a rerun shows any change in Godot's answers.
+
+## References (Godot 4.7 class reference, docs.godotengine.org/en/stable)
+- `AnimationMixer` (`callback_mode_process`, `advance`, `root_node`, `deterministic`,
+  `add_animation_library`), `AnimationTree` (`tree_root`, parameters).
+- `Animation` (`add_track`, `TYPE_POSITION_3D`/`ROTATION_3D`/`SCALE_3D`, `*_track_insert_key`,
+  `track_set_interpolation_type`, `track_set_interpolation_loop_wrap`, `loop_mode`),
+  `AnimationLibrary`.
+- `Skeleton3D` (`add_bone`, `set_bone_parent`, `set_bone_rest`, `reset_bone_poses`,
+  `get_bone_pose_position/rotation/scale`).
+- `AnimationNodeBlendTree`, `AnimationNodeAnimation`, `AnimationNodeBlend2` (`sync`),
+  `AnimationNodeOneShot` (`request`, fades and curves, `break_loop_at_end`),
+  `AnimationNodeTimeScale`, `AnimationNodeTransition` (`transition_request`, `xfade_time`,
+  `xfade_curve`, input reset), `AnimationNodeStateMachine`,
+  `AnimationNodeStateMachineTransition` (switch and advance modes, `advance_condition`,
+  `priority`, `reset`), `AnimationNodeStateMachinePlayback` (`travel`), `AnimationNode`
+  (filters).
+- `Curve` (`add_point`, tangents, `sample`), `JSON` (`stringify` with `full_precision`),
+  `Engine.get_version_info`, `SceneTree` scripts (`-s`).
+- No Godot source file was read for 13.0.

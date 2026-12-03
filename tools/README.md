@@ -1,5 +1,8 @@
 Developer scripts (`doctor.sh`), crate templates, and exporter plugins (M5).
 
+- `godot-oracle/` (M13 13.0): a headless Godot 4.7 project that records `AnimationTree` and `Curve`
+  behaviour for `concordia-anim`'s oracle tests; `just godot-oracle [case]`. CI never runs Godot.
+
 ## Disk (2026-11-27)
 
 - `just disk`: free space and the size of the build folders. `just prune-builds`: removes old
