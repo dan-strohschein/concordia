@@ -73,6 +73,8 @@ pub(crate) enum Node {
         select: String,
         xfade: f32,
         curve: BoundFade,
+        allow_transition_to_self: bool,
+        request: Option<String>,
     },
     Machine(Machine),
 }
@@ -82,9 +84,10 @@ pub(crate) enum Node {
 pub(crate) struct Input {
     pub(crate) node: usize,
     pub(crate) reset: bool,
-    /// A looping input's wrap is its end (for auto-advance, M13 13.4).
-    #[allow(dead_code, reason = "bound for 13.4's auto-advance")]
+    /// A looping input's wrap is its end (for auto-advance).
     pub(crate) break_loop_at_end: bool,
+    /// After one play, move to the next input (M13 13.4).
+    pub(crate) auto_advance: bool,
 }
 
 /// A bound state machine: states in name order, each with its node.
@@ -167,8 +170,9 @@ impl BoundGraph {
         m.states.get(current as usize).map(String::as_str)
     }
 
-    /// Advances the graph by `dt` and writes `pose`; then clears the player's triggers and travel,
-    /// and resets the seek requests it used to −1. Returns the clip events crossed, in firing order.
+    /// Advances the graph by `dt` and writes `pose`; stores the ints it writes back (auto-advance
+    /// writes `select`), then clears the player's triggers and travel, and resets the seek
+    /// requests it used to −1. Returns the clip events crossed, in firing order.
     pub fn evaluate(
         &self,
         dt: f32,
@@ -185,10 +189,12 @@ impl BoundGraph {
         let eval = Eval::new(self, player, skeleton);
         eval.node(self.root, dt, &mut state.nodes, pose);
         let used = eval.used_seeks();
+        let written = eval.written_ints();
         let events = eval.events();
         for request in used {
             player.floats.insert(request, IDLE_SEEK);
         }
+        player.ints.extend(written);
         player.triggers.clear();
         player.travel.clear();
         Ok(events)
@@ -243,7 +249,10 @@ impl BoundGraph {
             _ => 1,
         };
         let index_ok = |i: u32| (i as usize) < count;
-        finite && index_ok(s.current) && s.previous.is_none_or(index_ok)
+        finite
+            && index_ok(s.current)
+            && s.previous.is_none_or(index_ok)
+            && s.pending.is_none_or(index_ok)
     }
 }
 
@@ -316,11 +325,15 @@ fn bind_node(
             select,
             xfade,
             curve,
+            allow_transition_to_self,
+            request,
         } => Node::Transition {
             inputs: inputs.iter().map(|i| input(i, index)).collect(),
             select: select.clone(),
             xfade: *xfade,
             curve: fade(curve).map_err(|e| format!("curve: {e}"))?,
+            allow_transition_to_self: *allow_transition_to_self,
+            request: request.clone(),
         },
         AnimNode::StateMachine {
             states,
@@ -335,6 +348,7 @@ fn input(i: &TransitionInput, index: &dyn Fn(&str) -> usize) -> Input {
         node: index(&i.node),
         reset: i.reset,
         break_loop_at_end: i.break_loop_at_end,
+        auto_advance: i.auto_advance,
     }
 }
 

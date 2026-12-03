@@ -636,7 +636,7 @@
 @sig (graph: AnimGraph, skeleton: Skeleton, clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> BoundGraph ! AnimError
 @calls [concordia-assets.AnimGraph.validate, bind_node]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 119
+@source_line 122
 
 ---
 
@@ -644,7 +644,7 @@
 @purpose Filter bone names the skeleton lacks (sorted, once each)
 @sig (self) -> [str]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 149
+@source_line 152
 
 ---
 
@@ -653,7 +653,7 @@
 @sig (self) -> AnimGraphState
 @calls [BoundGraph.initial]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 154
+@source_line 157
 
 ---
 
@@ -662,16 +662,16 @@
 @sig (self, state: AnimGraphState, machine: str) -> str?
 @calls [BoundGraph.index_of]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 161
+@source_line 164
 
 ---
 
 @fn BoundGraph.evaluate
-@purpose Advances the graph by `dt` and writes `pose`; then clears the player's triggers and travel, and resets the seek...
+@purpose Advances the graph by `dt` and writes `pose`; stores the ints it writes back (auto-advance writes `select`), then...
 @sig (self, dt: f32, player: AnimGraphPlayer, state: AnimGraphState, skeleton: Skeleton, pose: Pose) -> [AnimEvent] ! AnimError
-@calls [BoundGraph.initial_state, BoundGraph.sanitize, Eval.new, Eval.node, Eval.used_seeks, Eval.events]
+@calls [BoundGraph.initial_state, BoundGraph.sanitize, Eval.new, Eval.node, Eval.used_seeks, Eval.written_ints, Eval.events]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 172
+@source_line 176
 
 ---
 
@@ -679,7 +679,7 @@
 @purpose The node named `name`
 @sig (self, name: str) -> usize?
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 198
+@source_line 204
 
 ---
 
@@ -687,7 +687,7 @@
 @purpose Node `n`'s starting playback
 @sig (self, n: usize) -> NodeState
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 203
+@source_line 209
 
 ---
 
@@ -696,14 +696,14 @@
 @sig (self, state: AnimGraphState) -> None
 @calls [BoundGraph.fits, BoundGraph.initial]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 220
+@source_line 226
 
 ---
 
 @fn BoundGraph.fits
 @sig (self, n: usize, s: NodeState) -> bool
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 228
+@source_line 234
 
 ---
 
@@ -717,7 +717,7 @@
   | OneShot(base: usize, shot: usize, request: str, fade_in: f32, fade_out: f32, fade_in_curve: BoundFade, fade_out_curve: BoundFade, break_loop_at_end: bool, mask: [bool]?)
   | TimeScale(input: usize, scale: str)
   | TimeSeek(input: usize, request: str, explicit_elapse: bool)
-  | Transition(inputs: [Input], select: str, xfade: f32, curve: BoundFade)
+  | Transition(inputs: [Input], select: str, xfade: f32, curve: BoundFade, allow_transition_to_self: bool, request: str?)
   | Machine(Machine)
 @methods children
 @implements [Debug, Clone, PartialEq]
@@ -730,7 +730,7 @@
 @purpose The nodes this one plays
 @sig (self) -> [usize]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 625
+@source_line 696
 
 ---
 
@@ -740,10 +740,11 @@
 @fields
   node: usize
   reset: bool
-  break_loop_at_end: bool — A looping input's wrap is its end (for auto-advance, M13 13.4).
+  break_loop_at_end: bool — A looping input's wrap is its end (for auto-advance)
+  auto_advance: bool — After one play, move to the next input (M13 13.4).
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 82
+@source_line 84
 
 ---
 
@@ -758,7 +759,7 @@
   by_priority: [u32] — Edge indices by (priority, file order): the order travel and `Auto` try them in
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 92
+@source_line 95
 
 ---
 
@@ -778,7 +779,7 @@
   trigger: f32 — `AtEnd`: fire when this many seconds or fewer are left in the state's cycle
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 103
+@source_line 106
 
 ---
 
@@ -858,7 +859,8 @@
   fired: RefCell[[Fired]]
   seek: Cell[Seek?] — The innermost TimeSeek seeking now, if any
   used_seeks: RefCell[[str]] — Seek request parameters used this evaluation
-@methods new, used_seeks, events, record, mark, scale, shared, node, pose_at, time_seek, seek_clip, blend_n, one_shot, transition, fade_from, machine, request_travel, choose, take, reset, seek, float, int, fired, condition
+  ints: RefCell[dict[str, i32]] — Int parameters the graph writes back (auto-advance's `select`, G7)
+@methods new, used_seeks, written_ints, events, record, mark, scale, shared, node, pose_at, time_seek, seek_clip, blend_n, one_shot, transition, switch_input, restart_input, auto_advance, fade_from, machine, request_travel, choose, take, reset, seek, float, int, write_int, fired, condition
 @source_file crates/concordia-anim/src/graph_eval.rs
 @source_line 79
 
@@ -867,7 +869,7 @@
 @fn Eval.new
 @sig (graph: BoundGraph, player: AnimGraphPlayer, skeleton: Skeleton) -> Eval
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 91
+@source_line 93
 
 ---
 
@@ -875,7 +877,15 @@
 @purpose The seek request parameters this evaluation used (to reset to −1)
 @sig (self) -> [str]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 107
+@source_line 110
+
+---
+
+@fn Eval.written_ints
+@purpose The int parameters this evaluation wrote, to store in the player
+@sig (self) -> dict[str, i32]
+@source_file crates/concordia-anim/src/graph_eval.rs
+@source_line 115
 
 ---
 
@@ -884,7 +894,7 @@
 @sig (self) -> [AnimEvent]
 @calls [BoundClip.events]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 113
+@source_line 121
 
 ---
 
@@ -892,7 +902,7 @@
 @purpose Records clip node `n`'s crossings at full share (parents scale them)
 @sig (self, n: usize, crossed: [Crossing]) -> None
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 144
+@source_line 152
 
 ---
 
@@ -900,7 +910,7 @@
 @purpose Events recorded so far (where a child's begin)
 @sig (self) -> usize
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 156
+@source_line 164
 
 ---
 
@@ -908,7 +918,7 @@
 @purpose Multiplies the shares of the events recorded in `range` by `share`
 @sig (self, range: Range[usize], share: f32) -> None
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 161
+@source_line 169
 
 ---
 
@@ -917,7 +927,7 @@
 @sig (self, n: usize, share: f32, dt: f32, state: [NodeState], out: Pose) -> Playback
 @calls [Eval.mark, Eval.node, Eval.scale]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 168
+@source_line 176
 
 ---
 
@@ -926,7 +936,7 @@
 @sig (self, n: usize, dt: f32, state: [NodeState], out: Pose) -> Playback
 @calls [Eval.seek_clip, BoundClip.duration, Eval.record, crossed_events, BoundClip.events, advance, Eval.pose_at, Eval.float, Eval.shared, nlerp, Eval.blend_n, Eval.one_shot, Eval.time_seek, Eval.transition, Eval.machine]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 183
+@source_line 191
 
 ---
 
@@ -935,7 +945,7 @@
 @sig (self, clip: BoundClip, time: f32, out: Pose) -> None
 @calls [Skeleton.reset, BoundClip.sample]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 247
+@source_line 255
 
 ---
 
@@ -944,7 +954,7 @@
 @sig (self, input: usize, request: str, explicit_elapse: bool, dt: f32, state: [NodeState], out: Pose) -> Playback
 @calls [Eval.float, Eval.node]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 255
+@source_line 263
 
 ---
 
@@ -953,7 +963,7 @@
 @sig (self, n: usize, clip: BoundClip, looping: bool, seek: Seek, s: NodeState, out: Pose) -> Playback
 @calls [BoundClip.duration, advance, crossed_events, BoundClip.events, Eval.record, Eval.pose_at]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 280
+@source_line 288
 
 ---
 
@@ -962,7 +972,7 @@
 @sig (self, inputs: [usize], weights: [str], dt: f32, state: [NodeState], out: Pose) -> Playback
 @calls [Eval.float, PoseBlend.new, Skeleton.len, Eval.shared, PoseBlend.add, PoseBlend.finish]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 307
+@source_line 315
 
 ---
 
@@ -971,16 +981,43 @@
 @sig (self, n: usize, dt: f32, state: [NodeState], out: Pose) -> Playback
 @calls [Eval.fired, Eval.reset, Eval.mark, Eval.node, ramp, Playback.remaining_until_end, BoundFade.weight, Eval.scale, Playback.ends, nlerp]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 340
+@source_line 348
 
 ---
 
 @fn Eval.transition
-@purpose Godot's transition node: switches to the input its int parameter names, cross-fading
+@purpose Godot's transition node: switches to the input its int parameter names, cross-fading; restarts the current input on...
 @sig (self, n: usize, dt: f32, state: [NodeState], out: Pose) -> Playback
-@calls [Eval.int, Eval.reset, Eval.mark, Eval.node, Eval.fade_from, Eval.scale]
+@calls [Eval.int, Eval.fired, Eval.switch_input, Eval.restart_input, Eval.mark, Eval.node, Eval.fade_from, Eval.scale, Eval.auto_advance]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 395
+@source_line 404
+
+---
+
+@fn Eval.switch_input
+@purpose Transition node `n` switches to input `to`, fading the current one out over `xfade`
+@sig (self, n: usize, inputs: [Input], to: u32, xfade: f32, state: [NodeState]) -> None
+@calls [Eval.reset]
+@source_file crates/concordia-anim/src/graph_eval.rs
+@source_line 441
+
+---
+
+@fn Eval.restart_input
+@purpose A transition to self (Godot): any cross-fade ends now, and the input restarts if it resets
+@sig (self, n: usize, inputs: [Input], state: [NodeState]) -> None
+@calls [Eval.reset]
+@source_file crates/concordia-anim/src/graph_eval.rs
+@source_line 460
+
+---
+
+@fn Eval.auto_advance
+@purpose Once the current input's end (as its `break_loop_at_end` counts it) is within the cross-fade, asks for the next...
+@sig (self, n: usize, inputs: [Input], select: str, xfade: f32, playback: Playback, state: [NodeState]) -> None
+@calls [Playback.ends, Playback.remaining_until_end, Eval.write_int]
+@source_file crates/concordia-anim/src/graph_eval.rs
+@source_line 473
 
 ---
 
@@ -989,7 +1026,7 @@
 @sig (self, n: usize, from: usize, xfade: f32, curve: BoundFade, dt: f32, state: [NodeState], out: Pose) -> f32
 @calls [BoundFade.weight, Eval.shared, nlerp]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 433
+@source_line 499
 
 ---
 
@@ -998,7 +1035,7 @@
 @sig (self, n: usize, m: Machine, dt: f32, state: [NodeState], out: Pose) -> Playback
 @calls [Eval.request_travel, Eval.choose, Eval.take, Eval.mark, Eval.node, Eval.fade_from, Eval.scale]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 463
+@source_line 529
 
 ---
 
@@ -1007,7 +1044,7 @@
 @sig (self, n: usize, m: Machine, state: [NodeState]) -> None
 @calls [travel_path, Eval.reset]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 493
+@source_line 559
 
 ---
 
@@ -1016,7 +1053,7 @@
 @sig (self, m: Machine, s: NodeState) -> u32?
 @calls [Playback.near_end, Eval.condition]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 522
+@source_line 588
 
 ---
 
@@ -1025,7 +1062,7 @@
 @sig (self, n: usize, m: Machine, e: u32, state: [NodeState]) -> None
 @calls [Eval.seek, Eval.reset]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 551
+@source_line 617
 
 ---
 
@@ -1034,7 +1071,7 @@
 @sig (self, n: usize, state: [NodeState]) -> None
 @calls [BoundGraph.initial, Node.children]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 569
+@source_line 635
 
 ---
 
@@ -1043,28 +1080,36 @@
 @sig (self, n: usize, position: f32, state: [NodeState]) -> None
 @calls [advance, BoundClip.duration, Node.children]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 577
+@source_line 643
 
 ---
 
 @fn Eval.float
 @sig (self, name: str) -> f32
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 586
+@source_line 652
 
 ---
 
 @fn Eval.int
 @sig (self, name: str) -> i32
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 599
+@source_line 665
+
+---
+
+@fn Eval.write_int
+@purpose Writes int parameter `name` back to the player (after this evaluation)
+@sig (self, name: str, value: i32) -> None
+@source_file crates/concordia-anim/src/graph_eval.rs
+@source_line 674
 
 ---
 
 @fn Eval.fired
 @sig (self, trigger: str) -> bool
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 607
+@source_line 678
 
 ---
 
@@ -1073,7 +1118,7 @@
 @sig (self, name: str) -> bool
 @calls [Eval.fired]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 612
+@source_line 683
 
 ---
 
@@ -1122,6 +1167,7 @@
   current: u32 — Transition: the input played
   previous: u32? — The input or state fading out, if any
   fade: f32 — Seconds into the fade
+  pending: u32? — Transition: the input an auto-advance asked for, taken next tick
   via: u32? — State machine: the transition being faded
   path: [u32] — State machine: travel steps left (transition indices)
   ended: bool — State machine: the current state's playback ended last tick
@@ -1465,7 +1511,7 @@
 @calls [concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, inspect]
 @trait_impl Method
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 149
+@source_line 151
 
 ---
 
@@ -1566,6 +1612,7 @@
   fade: f32 — Seconds into the fade
   seek_request: f32? — TimeSeek nodes: the pending request (seconds; −1, or any negative, is none)
   explicit_elapse: bool? — TimeSeek nodes: a seek fires the events it passes (false: it teleports)
+  pending: str? — Transitions: the input an auto-advance asked for, taken next tick
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/methods.rs
 @source_line 111
@@ -1581,7 +1628,7 @@
   requested: bool — Triggers: fired for the next evaluation
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 134
+@source_line 136
 
 ---
 
@@ -2957,14 +3004,14 @@
 @sig (node: AnimNode, index: dyn fn(str) -> usize, skeleton: Skeleton, unmatched: set[str], clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> Node ! str
 @calls [mask, fade, input, machine]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 252
+@source_line 261
 
 ---
 
 @fn input
 @sig (i: TransitionInput, index: dyn fn(str) -> usize) -> Input
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 333
+@source_line 346
 
 ---
 
@@ -2973,7 +3020,7 @@
 @sig (curve: FadeCurve) -> BoundFade ! str
 @calls [BoundFade.bind]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 342
+@source_line 356
 
 ---
 
@@ -2982,7 +3029,7 @@
 @sig (filter: [str], skeleton: Skeleton, unmatched: set[str]) -> [bool]?
 @calls [Skeleton.index_of]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 348
+@source_line 362
 
 ---
 
@@ -2990,7 +3037,7 @@
 @sig (states: dict[str, str], start: str, transitions: [StateTransition], index: dyn fn(str) -> usize) -> Machine ! str
 @calls [fade, concordia-assets.StateTransition.trigger_seconds]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 368
+@source_line 382
 
 ---
 
@@ -2998,7 +3045,7 @@
 @purpose The fewest transitions from `from` to `to` that aren't disabled; ties go to the path whose steps come first in...
 @sig (m: Machine, from: u32, to: u32) -> [u32]?
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 640
+@source_line 711
 
 ---
 
@@ -3006,7 +3053,7 @@
 @purpose `x / length` clamped to 0..=1 (1 for no fade)
 @sig (x: f32, length: f32) -> f32
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 672
+@source_line 743
 
 ---
 
@@ -3015,7 +3062,7 @@
 @sig (out: Pose, to: Pose, w: f32, mask: [bool]?) -> None
 @calls [Pose.nlerp_toward]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 681
+@source_line 752
 
 ---
 
@@ -3185,7 +3232,7 @@
 @sig (world: World, id: EntityId) -> InspectResult ! ApiError
 @calls [concordia-terra.World.get, methods::invalid, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-scene.world_transform, graph_report, clip_report, bone_reports, concordia-terra.World.pending_signals]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 157
+@source_line 159
 
 ---
 
@@ -3194,7 +3241,7 @@
 @sig (skeleton: Skeleton, pose: Pose, at: Mat4) -> [BoneReport] ! ApiError
 @calls [Skeleton.model_space, concordia-api.ApiError.new, Skeleton.mesh, Skeleton.joints, matrix_transform]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 211
+@source_line 213
 
 ---
 
@@ -3202,7 +3249,7 @@
 @sig (clip: BoundClip, reference: AssetRef, time: f32, speed: f32, looping: bool) -> ClipReport?
 @calls [BoundClip.frame_rate, BoundClip.duration, BoundClip.events]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 234
+@source_line 236
 
 ---
 
@@ -3211,7 +3258,7 @@
 @sig (graph: BoundGraph, player: AnimGraphPlayer, state: AnimGraphState, library: AnimLibrary, skin: AssetRef) -> GraphReport
 @calls [node_report, with_seek, effective]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 262
+@source_line 264
 
 ---
 
@@ -3219,7 +3266,7 @@
 @sig (graph: BoundGraph, n: usize, node: Node, state: NodeState?, library: AnimLibrary, skin: AssetRef) -> NodeReport
 @calls [AnimLibrary.clip, clip_report]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 294
+@source_line 296
 
 ---
 
@@ -3228,7 +3275,7 @@
 @sig (report: NodeReport, node: Node, graph: BoundGraph, player: AnimGraphPlayer) -> NodeReport
 @calls [effective]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 354
+@source_line 359
 
 ---
 
@@ -3236,7 +3283,7 @@
 @purpose A parameter's value as the graph sees it: the player's, else the default
 @sig (name: str, default: Parameter, player: AnimGraphPlayer) -> Parameter
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 375
+@source_line 380
 
 ---
 
@@ -3244,7 +3291,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 384
+@source_line 389
 
 ---
 

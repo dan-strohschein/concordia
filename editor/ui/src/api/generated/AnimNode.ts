@@ -115,11 +115,19 @@ export type AnimNode =
     }
   | {
       Transition: {
+        /**
+         * Switching to the input already playing restarts it when it resets (Godot's).
+         */
+        allow_transition_to_self?: boolean;
         curve?: FadeCurve2;
         /**
          * The inputs.
          */
         inputs: TransitionInput[];
+        /**
+         * A trigger parameter that asks for the selected input again (a transition to self).
+         */
+        request?: null | string;
         /**
          * An int parameter: the input's index.
          */
@@ -270,6 +278,11 @@ export interface CurvePoint {
  * One input of a transition node.
  */
 export interface TransitionInput {
+  /**
+   * After playing once, move to the next input (after the last, the first), writing its index
+   * to `select` (Godot's auto-advance).
+   */
+  auto_advance?: boolean;
   /**
    * A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);
    * false is Godot's default.

@@ -255,6 +255,10 @@
             "Transition": {
               "additionalProperties": false,
               "properties": {
+                "allow_transition_to_self": {
+                  "description": "Switching to the input already playing restarts it when it resets (Godot's).",
+                  "type": "boolean"
+                },
                 "curve": {
                   "$ref": "#/$defs/FadeCurve",
                   "description": "Cross-fade curve."
@@ -265,6 +269,17 @@
                     "$ref": "#/$defs/TransitionInput"
                   },
                   "type": "array"
+                },
+                "request": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "A trigger parameter that asks for the selected input again (a transition to self)."
                 },
                 "select": {
                   "description": "An int parameter: the input's index.",
@@ -593,6 +608,10 @@
       "additionalProperties": false,
       "description": "One input of a transition node.",
       "properties": {
+        "auto_advance": {
+          "description": "After playing once, move to the next input (after the last, the first), writing its index\nto `select` (Godot's auto-advance).",
+          "type": "boolean"
+        },
         "break_loop_at_end": {
           "description": "A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);\nfalse is Godot's default.",
           "type": "boolean"

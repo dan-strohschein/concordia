@@ -447,3 +447,45 @@ fn anim_oracle_build_keeps_bone_parents() {
         joints.iter().map(|j| (j.name.as_str(), j.parent)).collect();
     assert_eq!(parents, [("hip", None), ("arm", Some(0))]);
 }
+
+#[test]
+fn transition_extras_match_godot_oracle() {
+    // M13 13.4: auto-advance (with break_loop_at_end and the select write-back) and a transition
+    // to self, against Godot 4.7.2.
+    const CASE: &str = "transition_extras";
+    let OracleSpec::Graph(spec) = anim_oracle::load_spec(CASE).unwrap() else {
+        panic!("{CASE} is a graph case");
+    };
+    let OracleOutput::Graph(godot) = anim_oracle::load_output(CASE).unwrap() else {
+        panic!("{CASE} has graph output");
+    };
+    let ours = anim_oracle::play(&spec).unwrap();
+    // Up to the first switch (tick 51) nothing differs by design, so the auto-advance asks on
+    // the same tick as Godot's (tick 50: a's remaining 0.197 s is within the 0.2 s fade).
+    let before = |s: &[TickSample]| {
+        s.iter()
+            .filter(|t| t.tick <= 50)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let check = compare_poses(CASE, &before(&godot.samples), &before(&ours)).unwrap();
+    assert!(check.max_error < TOLERANCE, "{}", check.describe_worst());
+
+    // The whole case, its switch ticks aligned by `sample.align` (ADR-0282 point 3), within 1e-4:
+    // it has no known difference.
+    let gaps = anim_oracle::known_differences().unwrap();
+    let bar = gaps.bar(anim_oracle::BAR).unwrap();
+    let check = anim_oracle::check_case(CASE).unwrap();
+    let verdict = judge(
+        CASE,
+        check.max_error,
+        TOLERANCE,
+        bar.software.get(CASE),
+        gaps.margin,
+    );
+    assert!(
+        verdict.is_ok(),
+        "{verdict:?}\n  worst: {}",
+        check.describe_worst()
+    );
+}

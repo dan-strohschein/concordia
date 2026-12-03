@@ -467,6 +467,76 @@ fn graph_parameters_set_by_component_patch_take_effect_next_tick() {
     );
 }
 
+/// A transition node auto-advancing from `walk` to `idle` (M13 13.4).
+const ADVANCING: &str = r#"(
+    version: 2,
+    parameters: {"pick": Int(0)},
+    nodes: {
+        "idle": Clip(clip: "{idle}"),
+        "walk": Clip(clip: "{walk}"),
+        "pick": Transition(
+            inputs: [(node: "walk", auto_advance: true), (node: "idle")],
+            select: "pick",
+        ),
+    },
+    root: "pick",
+)"#;
+
+#[test]
+fn auto_advance_writes_select_and_inspect_reports_the_pending_input() {
+    let mut stage = Stage::new();
+    let graph = stage.graph("advancing", ADVANCING);
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer", "value": {"graph": graph}, "actor": ACTOR}),
+    );
+    let transition = |stage: &mut Stage| {
+        stage.ok("anim.inspect", json!({"entity": body}))["graph"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["name"] == "pick")
+            .cloned()
+            .unwrap()
+    };
+    // Walk plays once (a loop's wrap ends it, by default); then the node asks for idle.
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let mut ticks = 1;
+    while transition(&mut stage)["pending"].is_null() {
+        assert!(ticks < 600, "walk never advanced");
+        stage.ok("sim.step", json!({"ticks": 1}));
+        ticks += 1;
+    }
+    assert!(ticks > 1, "after one play, not at once");
+    let node = transition(&mut stage);
+    assert_eq!(
+        (&node["current"], &node["pending"]),
+        (&json!("walk"), &json!("idle")),
+        "{node}"
+    );
+    let player = stage.play_get(&body, "AnimGraphPlayer");
+    assert_eq!(
+        player["ints"],
+        json!({"pick": 1}),
+        "written back to select: {player}"
+    );
+
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let node = transition(&mut stage);
+    assert_eq!(
+        (&node["current"], &node["pending"]),
+        (&json!("idle"), &Value::Null),
+        "{node}"
+    );
+    stage.ok("sim.step", json!({"ticks": 60}));
+    assert_eq!(
+        transition(&mut stage)["current"],
+        "idle",
+        "idle doesn't advance"
+    );
+}
+
 /// A test-only module: when a body receives an `AnimEvent` named "step", its `Name` gains
 /// " stepped" (gameplay receiving an animation event, as a real game's processor would).
 #[derive(Debug)]

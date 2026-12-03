@@ -85,6 +85,10 @@ How Godot builds it (`graph_case.gd`):
   left, right}]}` is a unit `Curve` with those points (tangents are slopes, free mode).
 - `break_loop_at_end` (OneShot, transition inputs, state transitions) takes the spec's value, else
   the format's default `true` (ADR-0281), not Godot's own default `false`.
+- Transition extras (13.4): `auto_advance` and `allow_transition_to_self` map to Godot's. A
+  transition's `request` trigger sends its `current_state` as the `transition_request` (a request
+  to self). When Godot switches on its own (auto-advance), its `current_index` becomes the `select`
+  value, mirroring the engine's write-back.
 - **Start of time:** Godot's first process after activation plays at time 0 and ignores its delta,
   while the engine's first tick plays dt. The oracle primes the tree with `advance(0)`, so tick n
   is time n·dt on both sides.
