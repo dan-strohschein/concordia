@@ -147,6 +147,7 @@ fn transition(from: &str, to: &str) -> StateTransition {
         switch: SwitchMode::Immediate,
         advance: AdvanceMode::Enabled,
         condition: None,
+        expression: None,
         xfade: 0.0,
         curve: FadeCurve::Linear,
         reset: true,
@@ -172,6 +173,7 @@ fn machine(states: &[(&str, &str)], start: &str, transitions: Vec<StateTransitio
             .collect(),
         start: start.to_owned(),
         transitions,
+        max_transitions_per_tick: 1,
     }
 }
 

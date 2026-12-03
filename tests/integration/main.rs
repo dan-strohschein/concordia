@@ -3,6 +3,7 @@
 //! `test(/^m<n>_/)`. `bless_reference` stays its own (release-only) binary.
 
 mod anim_oracle;
+mod anim_oracle_machines;
 mod canyon;
 mod cloth;
 mod cloth_golden;

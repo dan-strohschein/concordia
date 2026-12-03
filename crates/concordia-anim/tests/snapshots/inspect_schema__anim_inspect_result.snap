@@ -178,6 +178,55 @@ expression: result_schema(&method)
       "type": "object",
       "x-concordia-type": "EventReport"
     },
+    "ExpressionReport": {
+      "additionalProperties": false,
+      "description": "One state machine transition's advance expression, as the last tick evaluated it.",
+      "properties": {
+        "expression": {
+          "description": "The expression's text.",
+          "type": "string"
+        },
+        "expression_error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Why it failed this tick (an int division by zero), if it did."
+        },
+        "from": {
+          "description": "The state it leaves.",
+          "type": "string"
+        },
+        "result": {
+          "description": "Whether it held (false on an error).",
+          "type": "boolean"
+        },
+        "to": {
+          "description": "The state it enters.",
+          "type": "string"
+        },
+        "transition": {
+          "description": "The transition's index in its machine's list.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "transition",
+        "from",
+        "to",
+        "expression",
+        "result"
+      ],
+      "title": "ExpressionReport",
+      "type": "object",
+      "x-concordia-type": "ExpressionReport"
+    },
     "GraphReport": {
       "additionalProperties": false,
       "description": "A graph being played.",
@@ -252,6 +301,13 @@ expression: result_schema(&method)
           ],
           "description": "TimeSeek nodes: a seek fires the events it passes (false: it teleports)."
         },
+        "expressions": {
+          "description": "State machines: the `Auto` advance expressions the last tick evaluated, in order.",
+          "items": {
+            "$ref": "#/$defs/ExpressionReport"
+          },
+          "type": "array"
+        },
         "fade": {
           "description": "Seconds into the fade (one-shots: into a requested fade-out).",
           "type": "number"
@@ -269,6 +325,19 @@ expression: result_schema(&method)
         "kind": {
           "description": "Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.",
           "type": "string"
+        },
+        "max_transitions_per_tick": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "State machines: transitions taken on one tick at most."
         },
         "name": {
           "description": "Its name.",
@@ -325,7 +394,8 @@ expression: result_schema(&method)
         "active",
         "fade",
         "fires",
-        "fading_out"
+        "fading_out",
+        "expressions"
       ],
       "title": "NodeReport",
       "type": "object",

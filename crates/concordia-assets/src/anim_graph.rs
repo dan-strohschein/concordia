@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::anim_graph_expr::{CheckedExpr, Expr, ExprError};
 use crate::reference::AssetRef;
 
 /// The `.animgraph.ron` format version this build writes; version 1 text is migrated on read.
@@ -167,6 +168,9 @@ pub struct StateTransition {
     /// A bool or trigger parameter that must hold for `Auto` (none: always).
     #[serde(default)]
     pub condition: Option<String>,
+    /// An advance expression over the parameters (ADR-0280) that must also hold for `Auto`.
+    #[serde(default)]
+    pub expression: Option<String>,
     /// Cross-fade seconds.
     #[serde(default)]
     #[reflect(range(min = 0.0, max = 60.0))]
@@ -199,6 +203,19 @@ impl StateTransition {
     }
 }
 
+impl StateTransition {
+    /// The advance expression parsed and type-checked against `parameters` (none if unset).
+    pub fn checked_expression(
+        &self,
+        parameters: &BTreeMap<String, Parameter>,
+    ) -> Result<Option<CheckedExpr>, ExprError> {
+        self.expression
+            .as_deref()
+            .map(|text| Expr::parse(text)?.check(parameters))
+            .transpose()
+    }
+}
+
 fn yes() -> bool {
     true
 }
@@ -209,6 +226,11 @@ fn one() -> u32 {
 
 fn one_second() -> f32 {
     1.0
+}
+
+/// Unreal's default for "Max Transitions Per Frame".
+fn three() -> u32 {
+    3
 }
 
 /// One node of a graph; other nodes and parameters are named.
@@ -340,6 +362,10 @@ pub enum AnimNode {
         /// The transitions, in priority order within equal priorities.
         #[serde(default)]
         transitions: Vec<StateTransition>,
+        /// Transitions taken on one tick at most, a chain ending at one that starts a cross-fade
+        /// (Unreal's "Max Transitions Per Frame"; ≥ 1; version 1 machines take 1).
+        #[serde(default = "three")]
+        max_transitions_per_tick: u32,
     },
 }
 
@@ -390,6 +416,18 @@ pub enum AnimGraphError {
         /// What is wrong.
         reason: String,
     },
+    /// A state machine transition's advance expression doesn't parse or type-check (G10).
+    #[error("node {node:?}: transition {index}: expression column {column}: {reason}")]
+    Expression {
+        /// The state machine.
+        node: String,
+        /// The transition's index in its list.
+        index: usize,
+        /// 1-based column in the expression, in chars.
+        column: usize,
+        /// What is wrong.
+        reason: String,
+    },
     /// Nodes play each other in a cycle.
     #[error("graph nodes form a cycle: {}", path.join(" -> "))]
     Cycle {
@@ -418,12 +456,13 @@ pub enum AnimGraphError {
 }
 
 impl AnimGraphError {
-    /// The node at fault (node and cycle errors).
+    /// The node at fault (node, transition, expression and cycle errors).
     pub fn node(&self) -> Option<&str> {
         match self {
-            Self::Node { node, .. } | Self::Transition { node, .. } | Self::Input { node, .. } => {
-                Some(node)
-            }
+            Self::Node { node, .. }
+            | Self::Transition { node, .. }
+            | Self::Input { node, .. }
+            | Self::Expression { node, .. } => Some(node),
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::Parameter { .. } | Self::MissingRoot { .. } | Self::Parse(_) => None,
         }
@@ -580,7 +619,16 @@ impl AnimGraph {
                 states,
                 start,
                 transitions,
-            } => self.check_machine(name, states, start, transitions),
+                max_transitions_per_tick,
+            } => {
+                if *max_transitions_per_tick == 0 {
+                    return Err(node_error(
+                        name,
+                        "max_transitions_per_tick 0 must be at least 1",
+                    ));
+                }
+                self.check_machine(name, states, start, transitions)
+            }
             _ => self.check_simple(node).map_err(|r| node_error(name, r)),
         }
     }
@@ -710,6 +758,13 @@ impl AnimGraph {
                     node: node.to_owned(),
                     index,
                     reason,
+                })?;
+            t.checked_expression(&self.parameters)
+                .map_err(|e| AnimGraphError::Expression {
+                    node: node.to_owned(),
+                    index,
+                    column: e.column,
+                    reason: e.message,
                 })?;
         }
         let reachable = reachable_states(start, transitions);

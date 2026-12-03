@@ -514,6 +514,7 @@ fn seek_then_at_end(walk: AnimNode) -> AnimGraph {
                     .into(),
                     start: "play".into(),
                     transitions: vec![at_end],
+                    max_transitions_per_tick: 1,
                 },
             ),
             ("sought", time_seek("walk", true)),

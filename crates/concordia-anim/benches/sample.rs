@@ -179,6 +179,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         switch: SwitchMode::Immediate,
                         advance: AdvanceMode::Enabled,
                         condition: None,
+                        expression: None,
                         xfade: 0.2,
                         curve: FadeCurve::Linear,
                         reset: true,
@@ -192,6 +193,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         switch: SwitchMode::Immediate,
                         advance: AdvanceMode::Enabled,
                         condition: None,
+                        expression: None,
                         xfade: 0.2,
                         curve: FadeCurve::Linear,
                         reset: true,
@@ -200,6 +202,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         trigger_time: None,
                     },
                 ],
+                max_transitions_per_tick: 1,
             },
         ),
     ];

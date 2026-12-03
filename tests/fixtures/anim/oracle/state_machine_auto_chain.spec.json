@@ -1,0 +1,235 @@
+{
+ "clips": [
+  {
+   "length": 1.03,
+   "name": "a",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       1,
+       0
+      ],
+      [
+       0.0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 1.03,
+   "name": "b",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       1.0,
+       1,
+       0
+      ],
+      [
+       1.0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 1.03,
+   "name": "c",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       2.0,
+       1,
+       0
+      ],
+      [
+       2.0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 1.03,
+   "name": "d",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       3.0,
+       1,
+       0
+      ],
+      [
+       3.0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "StateMachine chains (13.5b): on `go` (tick 5) the Auto transitions a -> b -> c run with no cross-fade and c -> d starts a 0.1 s cross-fade, all on one tick; the chain stops there (Godot 4.7.2 and max_transitions_per_tick 3 agree). Godot shows the switch one tick after deciding it (ADR-0282 point 3), so ticks 5-20 are aligned with lag 1.",
+ "fps": 60,
+ "graph": {
+  "nodes": {
+   "a": {
+    "Clip": {
+     "clip": "a",
+     "looping": true
+    }
+   },
+   "b": {
+    "Clip": {
+     "clip": "b",
+     "looping": true
+    }
+   },
+   "c": {
+    "Clip": {
+     "clip": "c",
+     "looping": true
+    }
+   },
+   "d": {
+    "Clip": {
+     "clip": "d",
+     "looping": true
+    }
+   },
+   "moves": {
+    "StateMachine": {
+     "start": "a",
+     "states": {
+      "a": "a",
+      "b": "b",
+      "c": "c",
+      "d": "d"
+     },
+     "transitions": [
+      {
+       "advance": "Auto",
+       "condition": "go",
+       "curve": "Linear",
+       "expression": null,
+       "from": "a",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "b",
+       "xfade": 0.0
+      },
+      {
+       "advance": "Auto",
+       "condition": null,
+       "curve": "Linear",
+       "expression": null,
+       "from": "b",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "c",
+       "xfade": 0.0
+      },
+      {
+       "advance": "Auto",
+       "condition": null,
+       "curve": "Linear",
+       "expression": null,
+       "from": "c",
+       "priority": 1,
+       "reset": true,
+       "switch": "Immediate",
+       "to": "d",
+       "xfade": 0.1
+      }
+     ]
+    }
+   }
+  },
+  "parameters": {
+   "go": "Trigger"
+  },
+  "root": "moves"
+ },
+ "kind": "graph",
+ "sample": {
+  "align": [
+   {
+    "from": 5,
+    "lag": 1,
+    "to": 20
+   }
+  ],
+  "bones": [
+   "hip"
+  ]
+ },
+ "script": [
+  {
+   "fire": [
+    "go"
+   ],
+   "tick": 5
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  }
+ ],
+ "ticks": 20
+}

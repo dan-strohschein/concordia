@@ -750,16 +750,26 @@
   switch: SwitchMode — When it may switch
   advance: AdvanceMode — Whether it is used
   condition: str? — A bool or trigger parameter that must hold for `Auto` (none: always)
+  expression: str? — An advance expression over the parameters (ADR-0280) that must also hold for `Auto`; version 2 only (a v1 file using it is asked for `version: 2`) [src: crates/concordia-assets/src/anim_graph_migrate.rs:13-18]
   xfade: f32 — Cross-fade seconds
   curve: FadeCurve — Cross-fade curve
   reset: bool — Play the destination from its beginning
   priority: u32 — Lower is preferred by travel and `Auto`
   break_loop_at_end: bool — `AtEnd` also switches when a looping state wraps (otherwise a looping state never ends)
   trigger_time: f32? — `AtEnd` only: fire when at most this many seconds are left in the state's cycle; absent or negative means xfade (Unreal's automatic rule, ADR-0282 point 6). check_trigger_time requires it finite and on an AtEnd transition
-@methods trigger_seconds
+@methods checked_expression, trigger_seconds
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
 @source_line 151
+
+---
+
+@fn StateTransition.checked_expression
+@purpose The advance expression parsed and type-checked against `parameters` (none if unset); the one parse-and-check used by validation (`check_machine` maps its error to `AnimGraphError::Expression`) and by `concordia-anim`'s binding [src: crates/concordia-assets/src/anim_graph.rs:162-171] [src: crates/concordia-assets/src/anim_graph.rs:605-611]
+@sig (self, parameters: BTreeMap<str, Parameter>) -> CheckedExpr? ! ExprError
+@calls [Expr.parse, Expr.check]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 162
 
 ---
 
@@ -782,7 +792,7 @@
   | TimeScale(input: str, scale: str) — Plays `input` at `scale` times the rate
   | TimeSeek(input: str, seek_request: str, explicit_elapse: bool) — Seeks `input` once to the Float `seek_request` when it is ≥ 0; the evaluator writes −1 back (M13 13.7). explicit_elapse defaults to true. A version 1 text using it is an error asking for `version: 2`
   | Transition(inputs: [TransitionInput], select: str, xfade: f32, curve: FadeCurve, allow_transition_to_self: bool, request: str?) — Plays the input named by `select`, cross-fading when it changes; with allow_transition_to_self, firing the `request` trigger restarts the current input if it resets (M13 13.4) [src: crates/concordia-assets/src/anim_graph.rs:302-307]
-  | StateMachine(states: dict[str, str], start: str, transitions: [StateTransition]) — States (each a node) joined by transitions; one state plays at a time
+  | StateMachine(states: dict[str, str], start: str, transitions: [StateTransition], max_transitions_per_tick: u32) — States (each a node) joined by transitions; one state plays at a time. `max_transitions_per_tick` (Unreal's "Max Transitions Per Frame", default 3, must be ≥ 1, version 2 only; v1 machines migrate with 1) bounds a tick's chain of transitions [src: crates/concordia-assets/src/anim_graph_migrate.rs:93] [src: crates/concordia-assets/src/anim_graph_migrate.rs:27]
 @methods children
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
@@ -806,6 +816,7 @@
   | Node(node: str, reason: str) — Something about one node is wrong
   | Transition(node: str, index: usize, reason: str) — Something about one state machine transition is wrong
   | Input(node: str, index: usize, reason: str) — Something about one transition node input is wrong (a missing node, or one an earlier input plays) [src: crates/concordia-assets/src/anim_graph.rs:359-367]
+  | Expression(node: str, index: usize, column: usize, reason: str) — A transition's advance expression doesn't parse or type-check; `column` is 1-based in chars [src: crates/concordia-assets/src/anim_graph.rs:419-431]
   | Cycle(path: [str]) — Nodes play each other in a cycle
   | Parameter(parameter: str, reason: str) — A parameter is malformed
   | MissingRoot(root: str, known: str) — The root names no node
@@ -818,7 +829,7 @@
 ---
 
 @fn AnimGraphError.node
-@purpose The node at fault (node, transition and cycle errors)
+@purpose The node at fault (node, transition, expression and cycle errors)
 @sig (self) -> str?
 @source_file crates/concordia-assets/src/anim_graph.rs
 @source_line 320

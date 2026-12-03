@@ -158,6 +158,17 @@
           "$ref": "#/$defs/FadeCurve",
           "description": "Cross-fade curve."
         },
+        "expression": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "An advance expression over the parameters (ADR-0280) that must also hold for `Auto`."
+        },
         "from": {
           "description": "The state it leaves.",
           "type": "string"
@@ -588,6 +599,12 @@
         "StateMachine": {
           "additionalProperties": false,
           "properties": {
+            "max_transitions_per_tick": {
+              "description": "Transitions taken on one tick at most, a chain ending at one that starts a cross-fade\n(Unreal's \"Max Transitions Per Frame\"; ≥ 1; version 1 machines take 1).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
             "start": {
               "description": "The state played first.",
               "type": "string"

@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use concordia_assets::anim_graph_expr::CheckedExpr;
 use concordia_assets::{
     AdvanceMode, AnimGraph, AnimNode, AssetRef, FadeCurve, Parameter, StateTransition, SwitchMode,
     TransitionInput,
@@ -143,6 +144,8 @@ pub(crate) struct Machine {
     pub(crate) edges: Vec<Edge>,
     /// Edge indices by (priority, file order): the order travel and `Auto` try them in.
     pub(crate) by_priority: Vec<u32>,
+    /// Transitions taken on one tick at most (≥ 1).
+    pub(crate) max_transitions: u32,
 }
 
 /// A bound transition between state indices.
@@ -153,6 +156,10 @@ pub(crate) struct Edge {
     pub(crate) switch: SwitchMode,
     pub(crate) advance: AdvanceMode,
     pub(crate) condition: Option<String>,
+    /// The advance expression, checked at bind time (ADR-0280).
+    pub(crate) expression: Option<CheckedExpr>,
+    /// The expression's text, for `anim.inspect`.
+    pub(crate) expression_text: Option<String>,
     pub(crate) xfade: f32,
     pub(crate) curve: BoundFade,
     pub(crate) reset: bool,
@@ -174,13 +181,18 @@ impl BoundGraph {
         let mut unmatched = BTreeSet::new();
         let mut nodes = Vec::with_capacity(names.len());
         for (name, node) in &graph.nodes {
-            let bound =
-                bind_node(node, &index, skeleton, &mut unmatched, clips).map_err(|reason| {
-                    AnimError::Graph {
-                        node: name.clone(),
-                        reason,
-                    }
-                })?;
+            let bound = bind_node(
+                node,
+                &graph.parameters,
+                &index,
+                skeleton,
+                &mut unmatched,
+                clips,
+            )
+            .map_err(|reason| AnimError::Graph {
+                node: name.clone(),
+                reason,
+            })?;
             nodes.push(bound);
         }
         Ok(Self {
@@ -309,6 +321,7 @@ impl BoundGraph {
 /// that can't be bound is the reason returned.
 fn bind_node(
     node: &AnimNode,
+    parameters: &BTreeMap<String, Parameter>,
     index: &dyn Fn(&str) -> usize,
     skeleton: &Skeleton,
     unmatched: &mut BTreeSet<String>,
@@ -401,7 +414,13 @@ fn bind_node(
             states,
             start,
             transitions,
-        } => Node::Machine(machine(states, start, transitions, index)?),
+            max_transitions_per_tick,
+        } => {
+            let mut m = machine(states, start, transitions, index, parameters)?;
+            debug_assert!(*max_transitions_per_tick >= 1, "validate checked it");
+            m.max_transitions = *max_transitions_per_tick;
+            Node::Machine(m)
+        }
     })
 }
 
@@ -446,6 +465,7 @@ fn machine(
     start: &str,
     transitions: &[StateTransition],
     index: &dyn Fn(&str) -> usize,
+    parameters: &BTreeMap<String, Parameter>,
 ) -> Result<Machine, String> {
     let names: Vec<String> = states.keys().cloned().collect();
     let state = |s: &str| {
@@ -462,6 +482,10 @@ fn machine(
                 switch: t.switch,
                 advance: t.advance,
                 condition: t.condition.clone(),
+                expression: t
+                    .checked_expression(parameters)
+                    .map_err(|e| format!("transition {i} expression: {e}"))?,
+                expression_text: t.expression.clone(),
                 xfade: t.xfade,
                 curve: fade(&t.curve).map_err(|e| format!("transition {i} curve: {e}"))?,
                 reset: t.reset,
@@ -480,5 +504,6 @@ fn machine(
         states: names,
         edges,
         by_priority,
+        max_transitions: 1,
     })
 }

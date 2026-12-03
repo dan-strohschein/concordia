@@ -1082,10 +1082,13 @@ fn fixture_character_plays_its_states_through_the_graph() {
     let v1: String = canonical
         .lines()
         .filter(|l| {
-            let field = l.trim_start();
-            !field.starts_with("break_loop_at_end:")
-                && field != "trigger_time: None,"
-                && l.trim() != "version: 2,"
+            let l = l.trim_start();
+            let v2 = [
+                "break_loop_at_end:",
+                "expression:",
+                "max_transitions_per_tick:",
+            ];
+            !v2.iter().any(|f| l.starts_with(f)) && l != "trigger_time: None," && l != "version: 2,"
         })
         .map(|l| format!("{l}\n"))
         .collect();
@@ -1732,4 +1735,70 @@ fn inspect_reports_a_fade_out_request_and_the_replay_countdown() {
         "counted down 6 ticks: {shot}"
     );
     assert_eq!(shot["fires"], 1, "{shot}");
+}
+
+/// Idle until `10 / stance > 1`; the default stance 0 divides by zero (M13 13.5b).
+const DIVIDING: &str = r#"(
+    version: 2,
+    parameters: {"stance": Int(0)},
+    nodes: {
+        "idle": Clip(clip: "{idle}"),
+        "walk": Clip(clip: "{walk}"),
+        "moves": StateMachine(
+            states: {"idle": "idle", "walk": "walk"},
+            start: "idle",
+            transitions: [
+                (from: "idle", to: "walk", advance: Auto, expression: Some("10 / stance > 1")),
+                (from: "walk", to: "idle"),
+            ],
+        ),
+    },
+    root: "moves",
+)"#;
+
+#[test]
+fn division_by_zero_is_false_and_reported_by_inspect() {
+    let mut stage = Stage::new();
+    let graph = stage.graph("dividing", DIVIDING);
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer", "value": {"graph": graph}, "actor": ACTOR}),
+    );
+    // Node order is by name: idle, moves, walk.
+    let machine = |stage: &mut Stage| {
+        stage.ok("anim.inspect", json!({"entity": body}))["graph"]["nodes"][1].clone()
+    };
+    stage.ok("sim.step", json!({"ticks": 2}));
+    let seen = machine(&mut stage);
+    assert_eq!(seen["current"], "idle", "{seen}");
+    assert_eq!(
+        seen["max_transitions_per_tick"], 3,
+        "Unreal's default: {seen}"
+    );
+    assert_eq!(
+        seen["expressions"],
+        json!([{
+            "transition": 0,
+            "from": "idle",
+            "to": "walk",
+            "expression": "10 / stance > 1",
+            "result": false,
+            "expression_error": "column 4: integer division by zero",
+        }]),
+        "{seen}"
+    );
+    stage.ok(
+        "component.patch",
+        json!({"entity": body, "component": "AnimGraphPlayer", "patch": {"ints": {"stance": 4}}, "world": "play", "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let seen = machine(&mut stage);
+    assert_eq!(seen["current"], "walk", "{seen}");
+    assert_eq!(seen["expressions"][0]["result"], true, "{seen}");
+    assert_eq!(
+        seen["expressions"][0]["expression_error"],
+        Value::Null,
+        "{seen}"
+    );
 }

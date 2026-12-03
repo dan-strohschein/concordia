@@ -14,6 +14,7 @@ mod events;
 mod fade;
 mod graph;
 mod graph_eval;
+mod graph_params;
 mod graph_player;
 mod key_methods;
 mod library;
@@ -41,7 +42,10 @@ pub use error::AnimError;
 pub use events::{AnimEvent, Crossing, crossed_events};
 pub use fade::BoundFade;
 pub use graph::{BoundGraph, GraphSeed};
-pub use graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
+pub use graph_params::GraphParams;
+pub use graph_player::{
+    AnimGraphPlayer, AnimGraphState, ExpressionError, ExpressionResult, NodeState,
+};
 pub use key_methods::{
     AnimKeyDelete, AnimKeyGet, AnimKeySet, CLIP_EXTENSION, ChannelReport, KeyDeleteParams,
     KeyDeleteResult, KeyGetParams, KeyGetResult, KeySample, KeySetParams, KeySetResult, KeySpec,
@@ -49,8 +53,8 @@ pub use key_methods::{
 };
 pub use library::{AnimLibrary, LoadReport, load_skeleton};
 pub use methods::{
-    AnimInspect, BoneReport, ClipReport, EventReport, GraphReport, InspectParams, InspectResult,
-    NodeReport, ParameterReport, bone_reports, graph_report,
+    AnimInspect, BoneReport, ClipReport, EventReport, ExpressionReport, GraphReport, InspectParams,
+    InspectResult, NodeReport, ParameterReport, bone_reports, graph_report,
 };
 pub use module::AnimModule;
 pub use player::{AnimPlayer, advance};

@@ -1,7 +1,8 @@
 //! `.animgraph.ron` version 1 → 2 in memory (ADR-0281): v1's behavior is kept by data, so there is
 //! one evaluator. One-shots, transition inputs and state transitions end at a loop's wrap
 //! (`break_loop_at_end: true`, also v2's default), a one-shot's `curve` becomes both of its
-//! fade curves, and its reset stops a playing shot (`abort_on_reset: true`).
+//! fade curves, and its reset stops a playing shot (`abort_on_reset: true`). State machines take
+//! one transition a tick (`max_transitions_per_tick: 1`).
 
 use concordia_reflect::{Reflect, validate_json};
 use concordia_scene::SceneError;
@@ -10,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::anim_graph::{ANIMGRAPH_VERSION, AnimGraph, AnimGraphError};
 
 /// Fields version 1 doesn't have; a v1 file using one is an error asking for `version: 2`.
-const V2_ONLY: [&str; 11] = [
+const V2_ONLY: [&str; 13] = [
     "fade_in_curve",
     "fade_out_curve",
     "break_loop_at_end",
@@ -22,6 +23,8 @@ const V2_ONLY: [&str; 11] = [
     "autorestart",
     "autorestart_delay",
     "autorestart_random_delay",
+    "expression",
+    "max_transitions_per_tick",
 ];
 
 /// A transition node's own fields version 1 doesn't have (M13 13.4).
@@ -86,6 +89,8 @@ fn migrate_node(name: &str, node: &mut Value) -> Result<(), AnimGraphError> {
             }
         }
         "StateMachine" => {
+            reject_v2(name, fields)?;
+            fields.insert("max_transitions_per_tick".to_owned(), Value::from(1));
             for t in objects(fields.get_mut("transitions")) {
                 reject_v2(name, t)?;
                 t.insert("break_loop_at_end".to_owned(), Value::Bool(true));

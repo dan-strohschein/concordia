@@ -166,6 +166,11 @@ export type AnimNode =
   | {
       StateMachine: {
         /**
+         * Transitions taken on one tick at most, a chain ending at one that starts a cross-fade
+         * (Unreal's "Max Transitions Per Frame"; ≥ 1; version 1 machines take 1).
+         */
+        max_transitions_per_tick?: number;
+        /**
          * The state played first.
          */
         start: string;
@@ -376,6 +381,10 @@ export interface StateTransition {
    */
   condition?: null | string;
   curve?: FadeCurve3;
+  /**
+   * An advance expression over the parameters (ADR-0280) that must also hold for `Auto`.
+   */
+  expression?: null | string;
   /**
    * The state it leaves.
    */

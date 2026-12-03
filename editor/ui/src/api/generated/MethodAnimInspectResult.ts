@@ -246,6 +246,10 @@ export interface NodeReport {
    */
   explicit_elapse?: null | boolean;
   /**
+   * State machines: the `Auto` advance expressions the last tick evaluated, in order.
+   */
+  expressions: ExpressionReport[];
+  /**
    * Seconds into the fade (one-shots: into a requested fade-out).
    */
   fade: number;
@@ -261,6 +265,10 @@ export interface NodeReport {
    * Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.
    */
   kind: string;
+  /**
+   * State machines: transitions taken on one tick at most.
+   */
+  max_transitions_per_tick?: null | number;
   /**
    * Its name.
    */
@@ -281,6 +289,35 @@ export interface NodeReport {
    * TimeSeek nodes: the pending request (seconds; −1, or any negative, is none).
    */
   seek_request?: null | number;
+}
+/**
+ * One state machine transition's advance expression, as the last tick evaluated it.
+ */
+export interface ExpressionReport {
+  /**
+   * The expression's text.
+   */
+  expression: string;
+  /**
+   * Why it failed this tick (an int division by zero), if it did.
+   */
+  expression_error?: null | string;
+  /**
+   * The state it leaves.
+   */
+  from: string;
+  /**
+   * Whether it held (false on an error).
+   */
+  result: boolean;
+  /**
+   * The state it enters.
+   */
+  to: string;
+  /**
+   * The transition's index in its machine's list.
+   */
+  transition: number;
 }
 /**
  * A parameter and its effective value.

@@ -43,6 +43,7 @@ AnimGraph(
             looping: true,
         ),
         "moves": StateMachine(
+            max_transitions_per_tick: 3,
             start: "ground",
             states: {
                 "air": "fall",
@@ -54,6 +55,7 @@ AnimGraph(
                     break_loop_at_end: false,
                     condition: None,
                     curve: Linear,
+                    expression: None,
                     from: "ground",
                     priority: 1,
                     reset: true,
@@ -67,6 +69,7 @@ AnimGraph(
                     break_loop_at_end: false,
                     condition: Some("grounded"),
                     curve: Smooth,
+                    expression: None,
                     from: "air",
                     priority: 2,
                     reset: false,

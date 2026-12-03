@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
+use concordia_assets::anim_graph_expr::EvalError;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -89,4 +90,59 @@ pub struct NodeState {
     pub position: f32,
     /// State machine: seconds left in the current state's cycle last tick (none before it plays).
     pub remaining: Option<f32>,
+    /// State machine: the advance expressions of the `Auto` transitions out of each state the last
+    /// tick considered, in the order evaluated.
+    pub expressions: Vec<ExpressionResult>,
+}
+
+/// One transition's advance expression, as the last tick evaluated it (ADR-0280).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct ExpressionResult {
+    /// The transition's index in its machine's list.
+    pub transition: u32,
+    /// Whether it held (false on an error).
+    pub value: bool,
+    /// Why it had no value, if it failed.
+    pub error: Option<ExpressionError>,
+}
+
+/// Why an advance expression failed on a tick (it counts as false for that tick).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum ExpressionError {
+    /// An int divided by zero.
+    DivisionByZero {
+        /// The `/`'s 1-based column.
+        column: u32,
+    },
+    /// A parameter had no value.
+    MissingParameter {
+        /// The parameter's 1-based column.
+        column: u32,
+    },
+}
+
+impl std::fmt::Display for ExpressionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DivisionByZero { column } => {
+                write!(f, "column {column}: integer division by zero")
+            }
+            Self::MissingParameter { column } => {
+                write!(f, "column {column}: the parameter has no value")
+            }
+        }
+    }
+}
+
+impl From<EvalError> for ExpressionError {
+    fn from(e: EvalError) -> Self {
+        let column = |c: usize| u32::try_from(c).unwrap_or(u32::MAX);
+        match e {
+            EvalError::DivisionByZero { column: c } => Self::DivisionByZero { column: column(c) },
+            EvalError::MissingParameter { column: c } => {
+                Self::MissingParameter { column: column(c) }
+            }
+        }
+    }
 }

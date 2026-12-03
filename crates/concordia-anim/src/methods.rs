@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clip::BoundClip;
 use crate::events::AnimEvent;
-use crate::graph::{BoundGraph, Node};
+use crate::graph::{BoundGraph, Machine, Node};
 use crate::graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
 use crate::library::AnimLibrary;
 use crate::player::AnimPlayer;
@@ -135,6 +135,27 @@ pub struct NodeReport {
     pub restart_in: Option<f32>,
     /// One-shots: fading out on request.
     pub fading_out: bool,
+    /// State machines: the `Auto` advance expressions the last tick evaluated, in order.
+    pub expressions: Vec<ExpressionReport>,
+    /// State machines: transitions taken on one tick at most.
+    pub max_transitions_per_tick: Option<u32>,
+}
+
+/// One state machine transition's advance expression, as the last tick evaluated it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ExpressionReport {
+    /// The transition's index in its machine's list.
+    pub transition: u32,
+    /// The state it leaves.
+    pub from: String,
+    /// The state it enters.
+    pub to: String,
+    /// The expression's text.
+    pub expression: String,
+    /// Whether it held (false on an error).
+    pub result: bool,
+    /// Why it failed this tick (an int division by zero), if it did.
+    pub expression_error: Option<String>,
 }
 
 /// A parameter and its effective value.
@@ -361,7 +382,35 @@ fn node_report(
         fires: state.fires,
         restart_in: state.restart_in,
         fading_out: state.fading_out.is_some(),
+        expressions: match node {
+            Node::Machine(m) => expression_reports(m, &state),
+            _ => Vec::new(),
+        },
+        max_transitions_per_tick: match node {
+            Node::Machine(m) => Some(m.max_transitions),
+            _ => None,
+        },
     }
+}
+
+/// A machine's last evaluated expressions, with their transitions' ends and text.
+fn expression_reports(m: &Machine, state: &NodeState) -> Vec<ExpressionReport> {
+    let name = |s: u32| m.states.get(s as usize).cloned().unwrap_or_default();
+    state
+        .expressions
+        .iter()
+        .filter_map(|r| {
+            let edge = m.edges.get(r.transition as usize)?;
+            Some(ExpressionReport {
+                transition: r.transition,
+                from: name(edge.from),
+                to: name(edge.to),
+                expression: edge.expression_text.clone().unwrap_or_default(),
+                result: r.value,
+                expression_error: r.error.map(|e| e.to_string()),
+            })
+        })
+        .collect()
 }
 
 /// A TimeSeek node's request (as the graph sees it) and mode on its report.

@@ -28,6 +28,9 @@ var _seeks := {}
 var _self_requests := {}
 ## State machine node → its playback property path.
 var _playbacks := {}
+## Advance expressions read the parameters as properties of this node (the tree's
+## `advance_expression_base_node`); a trigger reads true on the tick it fired.
+var _expression_base: Node
 ## The last select value sent to each transition request path.
 var _selected := {}
 var _error := ""
@@ -69,8 +72,11 @@ func _play(holder: Node3D, graph: Dictionary) -> Dictionary:
 	if _error != "":
 		return {}
 	tree.tree_root = root
+	_expression_base = _expression_node()
+	holder.add_child(_expression_base)
 	holder.add_child(tree)
 	tree.root_node = NodePath("..")
+	tree.advance_expression_base_node = tree.get_path_to(_expression_base)
 	_init_values()
 	tree.active = true
 	# Godot's first process after activation plays from time 0 and ignores its delta; Concordia's
@@ -347,6 +353,9 @@ func _state_transition(t: Dictionary, prefix: String) -> AnimationNodeStateMachi
 	if condition != null:
 		out.advance_condition = condition
 		_bind(_conditions, condition, prefix + "conditions/" + condition)
+	var expression = t.get("expression")
+	if expression != null:
+		out.advance_expression = expression
 	out.xfade_time = float(t.get("xfade", 0.0))
 	out.xfade_curve = _fade_curve(t.get("curve", "Linear"))
 	out.reset = t.get("reset", true)
@@ -460,6 +469,8 @@ func _apply_values(tree: AnimationTree, fired: Array) -> void:
 			for target in _requests.get(name, []):
 				if target["request"] == request:
 					tree.set(target["path"], request)
+	for name in _parameters:
+		_expression_base.set(name, _typed(name, fired))
 
 
 ## A seek request's value after the advance (Godot sets a used one back to -1).
@@ -470,8 +481,40 @@ func _read_seeks(tree: AnimationTree) -> void:
 
 func _clear_triggers(tree: AnimationTree, fired: Array) -> void:
 	for name in fired:
+		if name in _expression_base:
+			_expression_base.set(name, false)
 		for path in _conditions.get(name, []):
 			tree.set(path, false)
+
+
+## A node with one property per parameter (typed as declared), for advance expressions.
+func _expression_node() -> Node:
+	var source := "extends Node\n"
+	for name in _parameters:
+		source += "var %s\n" % name
+	var script := GDScript.new()
+	script.source_code = source
+	if script.reload() != OK:
+		_error = "parameter names clash with Node's members: %s" % [_parameters.keys()]
+	var node := Node.new()
+	node.name = "ExpressionBase"
+	node.set_script(script)
+	return node
+
+
+## Parameter `name`'s current value as its declared type: Int as int (JSON reads every number
+## as a float), a trigger as whether it fired this tick.
+func _typed(name: String, fired: Array):
+	var declared = _parameters[name]
+	if typeof(declared) != TYPE_DICTIONARY:
+		return fired.has(name)
+	match declared.keys()[0]:
+		"Int":
+			return int(_values[name])
+		"Float":
+			return float(_values[name])
+		_:
+			return bool(_values[name])
 
 
 func _kind(name: String) -> String:
