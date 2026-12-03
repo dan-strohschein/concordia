@@ -213,6 +213,13 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   and constraints. The `examples/m8-quarry` scene shows both.
 - **Animation:** GPU skinning, clips, blend trees and state machines, retargeting, animation events,
   bone attachments and property tweens.
+- **Animation graphs, version 2 (M13):** the Godot AnimationTree features M2 left out, with Unreal's
+  semantics where the engines differ (ADR-0282): curved and split one-shot fades, abort and fade-out
+  requests, deterministic autorestart with a seeded random delay, additive one-shots
+  (`mix: Add`), transition auto-advance and self-transitions, loop-end breaks, state-machine
+  advance expressions (ADR-0280), several transitions per tick, and a TimeSeek node. Version 1
+  files migrate on read with their poses unchanged, and each feature is checked against the
+  output of a headless Godot 4.7 oracle.
 - **Rigging (`concordia-rig`):** `.rig.ron` rigs of named units with setup, forward and backward
   events; core and math units, two-bone/FABRIK/CCD IK, aim, look-at, parent/position/rotation/scale
   constraints, swing-twist limits, distributed rotation and physics ground probes; custom units in
@@ -561,7 +568,7 @@ Every milestone ends in an executable gate test.
 | **M10** Advanced shadows | Translucent and coloured shadows, SMRT for sized lights, the TAA trail behind moving shadows, per-view VSM caching | ✅ Done (2026-12-02). SMRT stays opt-in; quality gaps moved to M7 |
 | **M11** Sparx | GPU particles written in Slang, from declarative effect files | ✅ Done (2026-12-01). Perf budgets and the live gate deferred to the perf-tuning stage |
 | **M12** Rigging | Procedural rigs (IK, constraints), in-engine keyframing, baking, pose library, rig gizmos | ✅ Done (2026-12-03). Rig perf budgets moved to M7 (7.0i) |
-| **M13** Advanced Godot features | The AnimationTree features M2 left out (one-shot fades, transition options, advance expressions, curves) | Planned; runs after M12 and reuses its curve module |
+| **M13** Advanced Godot features | The AnimationTree features M2 left out (one-shot fades, transition options, advance expressions, curves) | ✅ Done (2026-12-03). Gate 8 of 8 on Linux/Vulkan, no known gaps; Mac checks on the pre-release list |
 | **M16** Post-processing | Bloom first, then auto-exposure, grading, depth of field, motion blur and lens effects | Planned; bloom (16.1) ready to execute |
 | **M15** Automatic UVs | UV generation for meshes that have none (runs before M14) | Planned |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
