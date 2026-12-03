@@ -332,7 +332,7 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
     - *Only the clips played this tick seek.* What: clips in states or transition inputs that aren't playing are not seeked, and a TimeSeek that isn't played keeps its request until it is. Why: Godot's seek travels with processing. This also differs from `Sync`'s whole-subtree `seek`, which sets clips that aren't playing.
     - *The request is consumed through the evaluation, not through `&mut` parameters.* What: `Eval` records the requests it used, and `evaluate` writes −1 after the walk. Why: the walk borrows the player immutably, and each node's code stays as it is.
     - *A TimeSeek is version 2 only.* What: v1 text that uses one is an error, not a migration. Why: version 1 never had the node, and ADR-0281 rejects every version 2 field in v1 text.
-    - *A seek never ends a loop.* What: a seek sets `ended` only for a clip that doesn't loop and lands on its end. Even a zero-length loop, where every time is its end, isn't ended. Why: a seek is a jump, not a wrap, so `AtEnd` and `break_loop_at_end` (which count wraps) don't see one.
+    - *A seek never ends a loop.* What: a seek sets `ended` only for a clip that doesn't loop and lands on its end. Even a zero-length loop, where every time is its end, isn't ended: a one-shot playing one keeps playing. Why: a seek is a jump, not a wrap, so `break_loop_at_end` (which counts wraps) doesn't see one. After 13.1b, a state machine's `AtEnd` also fires when no time is left in the cycle (ADR-0282 point 6), so its tests use a one-shot for the end cases.
     - *−0 seeks* (Godot's `>= 0`). *Non-finite requests are idle*, as every non-finite float parameter falls back to its default.
 
 ## Milestone gate

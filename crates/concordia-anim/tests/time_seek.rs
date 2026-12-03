@@ -519,6 +519,24 @@ fn seek_then_at_end(walk: AnimNode) -> AnimGraph {
     )
 }
 
+/// A one-shot (no fades, ending at a loop's wrap) over `base`, whose shot is a TimeSeek over `walk`.
+fn seek_in_one_shot(walk: AnimNode) -> AnimGraph {
+    let one_shot: AnimNode = serde_json::from_value(serde_json::json!({"OneShot": {
+        "base": "base", "shot": "sought", "request": "go", "break_loop_at_end": true,
+    }}))
+    .unwrap();
+    graph(
+        &[("seek", Parameter::Float(IDLE)), ("go", Parameter::Trigger)],
+        vec![
+            ("root", one_shot),
+            ("base", clip_node("ramp10", true)),
+            ("sought", time_seek("walk", true)),
+            ("walk", walk),
+        ],
+        "root",
+    )
+}
+
 #[test]
 fn a_seek_to_a_clips_end_ends_it_only_when_it_does_not_loop() {
     // A clip that doesn't loop, sought exactly to its end, has ended: AtEnd switches next tick.
@@ -535,12 +553,26 @@ fn a_seek_to_a_clips_end_ends_it_only_when_it_does_not_loop() {
     close(looped.x(), 0.0, "wrapped to its start");
     close(looped.x(), 0.125, "still playing");
 
-    // Even a zero-length loop, whose every time is its end, isn't ended by a seek.
-    let mut still = Run::new(&seek_then_at_end(clip_node("still", true)));
-    close(still.x(), 7.0, "holds");
+    // A one-shot ends with its shot on the tick the shot ends (wraps included): a seek to the end
+    // of a clip that doesn't loop ends the shot at once; even a zero-length loop, whose every time
+    // is its end, isn't ended by a seek. (A state machine's `AtEnd` would switch on either anyway:
+    // none of the cycle is left, ADR-0282 point 6.)
+    let mut ending = Run::new(&seek_in_one_shot(clip_node("ramp", false)));
+    close(ending.x(), 10.125, "the base plays");
+    ending.player.triggers.push("go".into());
+    ending.request(2.0);
+    close(
+        ending.x(),
+        10.25,
+        "the shot, sought to its end, ended at once",
+    );
+
+    let mut still = Run::new(&seek_in_one_shot(clip_node("still", true)));
+    close(still.x(), 10.125, "the base plays");
+    still.player.triggers.push("go".into());
     still.request(0.0);
-    close(still.x(), 7.0, "sought");
-    close(still.x(), 7.0, "not ended: no switch");
+    close(still.x(), 7.0, "the shot, sought, plays in full");
+    close(still.x(), 7.0, "not ended: the shot plays on");
 }
 
 #[test]
