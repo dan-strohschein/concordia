@@ -486,11 +486,11 @@ expression: "schema_for(Rig::type_info())"
           "description": "The axis mirrored across, in the skeleton's root space."
         },
         "left": {
-          "description": "The suffix of left-side names (`_l`).",
+          "description": "The side marker of left-side names (`_l`): at the end of a name or before `_` or `-`.",
           "type": "string"
         },
         "right": {
-          "description": "The suffix of right-side names (`_r`).",
+          "description": "The side marker of right-side names (`_r`): at the end of a name or before `_` or `-`.",
           "type": "string"
         }
       },

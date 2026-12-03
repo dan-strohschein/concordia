@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::format::Rig;
@@ -14,7 +15,9 @@ mod checks;
 pub(crate) mod types;
 
 use checks::Checker;
-pub(crate) use checks::{is_custom_name, is_valid_name, ptr, unknown};
+pub(crate) use checks::{
+    check_name, check_value, is_custom_name, is_valid_name, ptr, unknown, wrong_kind,
+};
 use types::Types;
 
 /// What kind of problem a diagnostic reports.
@@ -148,28 +151,28 @@ pub fn read_rig_with(
     read_checked(text, |rig| validate_with(rig, bones, units))
 }
 
-/// Reads text into the rig model (shape problems all at once), then runs `check` over it.
-pub(crate) fn read_checked(
+/// Reads text into a rig-crate model (shape problems all at once), then runs `check` over it.
+pub(crate) fn read_checked<T: Reflect + DeserializeOwned>(
     text: &str,
-    check: impl FnOnce(&Rig) -> Vec<RigDiagnostic>,
-) -> Result<Rig, Vec<RigDiagnostic>> {
-    let json = concordia_scene::document_json::<Rig>(text).map_err(|e| vec![from_scene(&e)])?;
-    let shape: Vec<_> = validate_json_all(&json, Rig::type_info())
+    check: impl FnOnce(&T) -> Vec<RigDiagnostic>,
+) -> Result<T, Vec<RigDiagnostic>> {
+    let json = concordia_scene::document_json::<T>(text).map_err(|e| vec![from_scene(&e)])?;
+    let shape: Vec<_> = validate_json_all(&json, T::type_info())
         .iter()
         .map(from_reflect)
         .collect();
     if !shape.is_empty() {
         return Err(shape);
     }
-    let rig: Rig = serde_json::from_value(json).map_err(|e| {
+    let model: T = serde_json::from_value(json).map_err(|e| {
         vec![RigDiagnostic::new(
             RigDiagnosticKind::Schema,
             "",
-            format!("Rig: {e}"),
+            format!("{}: {e}", T::type_info().name),
         )]
     })?;
-    match check(&rig) {
-        problems if problems.is_empty() => Ok(rig),
+    match check(&model) {
+        problems if problems.is_empty() => Ok(model),
         problems => Err(problems),
     }
 }
