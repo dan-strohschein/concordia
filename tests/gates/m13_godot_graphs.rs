@@ -47,19 +47,19 @@ const NODES: [&str; 8] = [
 const BUSY: u64 = 0;
 const CALM: u64 = 1;
 
-/// Version 1 files the engine ships or tests (2.4.3's format, never rewritten), and the baseline's
-/// name for each (`tests/fixtures/anim/v1-baseline/<name>.json`).
+/// Version 1 inputs (2.4.3's format, frozen: the Lamplight graphs' copies from before 13.6c rewrote
+/// the game's files at version 2), and the baseline's name for each (`tests/fixtures/anim/v1-baseline/<name>.json`).
 const V1_FILES: [(&str, &str); 4] = [
     (
         "tests/fixtures/character/character.animgraph.ron",
         "character",
     ),
     (
-        "examples/m2-lamplight/anim/lamplighter.animgraph.ron",
+        "tests/fixtures/anim/v1/lamplighter.animgraph.ron",
         "lamplighter",
     ),
     (
-        "examples/m2-lamplight/anim/townsfolk.animgraph.ron",
+        "tests/fixtures/anim/v1/townsfolk.animgraph.ron",
         "townsfolk",
     ),
     (
@@ -188,7 +188,7 @@ fn m13_gate_graph_round_trips_canonically_at_v2_and_uses_every_new_feature() {
 /// version 2 text reads back equal. Its poses are 13.1's baseline (see the module doc).
 #[test]
 fn m13_v1_files_migrate_to_version_2() {
-    let found: BTreeSet<String> = ["tests/fixtures/character", "examples/m2-lamplight/anim"]
+    let found: BTreeSet<String> = ["tests/fixtures/character", "tests/fixtures/anim/v1"]
         .iter()
         .flat_map(|dir| std::fs::read_dir(repo_root().join(dir)).unwrap())
         .map(|e| e.unwrap().path())
@@ -203,7 +203,7 @@ fn m13_v1_files_migrate_to_version_2() {
     let listed: BTreeSet<String> = V1_FILES.iter().map(|(f, _)| (*f).to_owned()).collect();
     assert!(
         found.is_subset(&listed),
-        "every shipped graph has a baseline: {found:?}"
+        "every version 1 fixture has a baseline: {found:?}"
     );
     for (file, baseline) in V1_FILES {
         let text = read(&repo_root().join(file));

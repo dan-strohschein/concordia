@@ -34,6 +34,7 @@ enum Act {
 }
 
 /// A v1 graph, the character it plays on, and its script.
+#[derive(Clone, Copy)]
 struct Case {
     name: &'static str,
     graph: &'static str,
@@ -94,13 +95,13 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "lamplighter",
-        graph: "examples/m2-lamplight/anim/lamplighter.animgraph.ron",
+        graph: "tests/fixtures/anim/v1/lamplighter.animgraph.ron",
         model: "examples/m2-lamplight/assets/characters/lamplighter.glb",
         script: LAMPLIGHTER,
     },
     Case {
         name: "townsfolk",
-        graph: "examples/m2-lamplight/anim/townsfolk.animgraph.ron",
+        graph: "tests/fixtures/anim/v1/townsfolk.animgraph.ron",
         model: "examples/m2-lamplight/assets/characters/townsfolk.glb",
         script: TOWNSFOLK,
     },
@@ -228,33 +229,65 @@ fn bones(skeleton: &Skeleton, pose: &Pose) -> BTreeMap<String, [f32; 10]> {
         .collect()
 }
 
+/// Asserts `case` plays the poses its baseline recorded, within 1e-6.
+fn assert_matches_baseline(case: &Case) {
+    let text = std::fs::read_to_string(baseline_path(case))
+        .unwrap_or_else(|e| panic!("{}: no baseline ({e})", case.name));
+    let expected: Baseline = serde_json::from_str(&text).unwrap();
+    let actual = play(case);
+    assert_eq!(
+        expected.ticks.keys().collect::<Vec<_>>(),
+        actual.ticks.keys().collect::<Vec<_>>(),
+        "{}: recorded ticks",
+        case.name
+    );
+    for (tick, bones) in &expected.ticks {
+        for (bone, want) in bones {
+            let got = actual.ticks[tick]
+                .get(bone)
+                .unwrap_or_else(|| panic!("{}: tick {tick}: no bone {bone}", case.name));
+            for (k, (w, g)) in want.iter().zip(got).enumerate() {
+                assert!(
+                    (w - g).abs() <= TOLERANCE,
+                    "{}: tick {tick}, bone {bone}, component {k}: baseline {w}, now {g}",
+                    case.name
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn v1_graphs_keep_their_sampled_poses() {
     for case in CASES {
-        let text = std::fs::read_to_string(baseline_path(case))
-            .unwrap_or_else(|e| panic!("{}: no baseline ({e})", case.name));
-        let expected: Baseline = serde_json::from_str(&text).unwrap();
-        let actual = play(case);
-        assert_eq!(
-            expected.ticks.keys().collect::<Vec<_>>(),
-            actual.ticks.keys().collect::<Vec<_>>(),
-            "{}: recorded ticks",
-            case.name
+        let text = std::fs::read_to_string(repo(case.graph)).unwrap();
+        assert!(
+            !text.contains("version:"),
+            "{} is a version 1 input",
+            case.graph
         );
-        for (tick, bones) in &expected.ticks {
-            for (bone, want) in bones {
-                let got = actual.ticks[tick]
-                    .get(bone)
-                    .unwrap_or_else(|| panic!("{}: tick {tick}: no bone {bone}", case.name));
-                for (k, (w, g)) in want.iter().zip(got).enumerate() {
-                    assert!(
-                        (w - g).abs() <= TOLERANCE,
-                        "{}: tick {tick}, bone {bone}, component {k}: baseline {w}, now {g}",
-                        case.name
-                    );
-                }
-            }
-        }
+        assert_matches_baseline(case);
+    }
+}
+
+/// The Lamplight game's own graphs, rewritten at version 2 (M13 13.6c), play the poses their
+/// frozen version 1 inputs recorded: the migration is exact.
+#[test]
+fn v2_game_graphs_sample_the_v1_baseline() {
+    for (name, graph) in [
+        (
+            "lamplighter",
+            "examples/m2-lamplight/anim/lamplighter.animgraph.ron",
+        ),
+        (
+            "townsfolk",
+            "examples/m2-lamplight/anim/townsfolk.animgraph.ron",
+        ),
+    ] {
+        let frozen = CASES.iter().find(|c| c.name == name).unwrap();
+        let text = std::fs::read_to_string(repo(graph)).unwrap();
+        assert!(text.contains("version: 2"), "{graph} is version 2");
+        assert_matches_baseline(&Case { graph, ..*frozen });
     }
 }
 
