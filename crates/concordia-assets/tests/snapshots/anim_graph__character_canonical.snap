@@ -19,12 +19,18 @@ AnimGraph(
             filter: [],
         ),
         "ground": OneShot(
+            abort: None,
+            abort_on_reset: false,
+            autorestart: false,
+            autorestart_delay: 1.0,
+            autorestart_random_delay: 0.0,
             base: "paced",
             break_loop_at_end: false,
             fade_in: 0.1,
             fade_in_curve: Linear,
             fade_out: 0.25,
             fade_out_curve: Linear,
+            fade_out_request: None,
             filter: [
                 "Spine",
                 "Arm.R",

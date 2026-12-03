@@ -126,6 +126,7 @@ impl Run {
         self.graph
             .evaluate(
                 DT,
+                &concordia_anim::GraphSeed::new([0; 32], FILE.parse().unwrap()),
                 &mut self.player,
                 &mut self.state,
                 &self.skeleton,
@@ -242,6 +243,12 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                     fade_out_curve: FadeCurve::Linear,
                     break_loop_at_end: false,
                     filter: vec![],
+                    abort: None,
+                    fade_out_request: None,
+                    abort_on_reset: false,
+                    autorestart: false,
+                    autorestart_delay: 1.0,
+                    autorestart_random_delay: 0.0,
                 },
             ),
         ],

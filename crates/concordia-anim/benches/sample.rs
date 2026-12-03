@@ -156,6 +156,12 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                 fade_out_curve: FadeCurve::Linear,
                 break_loop_at_end: false,
                 filter: (0..BONES / 2).map(|j| format!("bone{j}")).collect(),
+                abort: None,
+                fade_out_request: None,
+                abort_on_reset: false,
+                autorestart: false,
+                autorestart_delay: 1.0,
+                autorestart_random_delay: 0.0,
             },
         ),
         (

@@ -173,7 +173,17 @@ fn play(case: &Case) -> Baseline {
             apply(&mut player, *act);
         }
         bound
-            .evaluate(1.0 / 60.0, &mut player, &mut state, &skeleton, &mut pose)
+            .evaluate(
+                1.0 / 60.0,
+                &concordia_anim::GraphSeed::new(
+                    [0; 32],
+                    "018bcfe5-6800-7000-a424-6c55076b137f".parse().unwrap(),
+                ),
+                &mut player,
+                &mut state,
+                &skeleton,
+                &mut pose,
+            )
             .unwrap();
         if tick % EVERY == 0 {
             ticks.insert(tick, bones(&skeleton, &pose));

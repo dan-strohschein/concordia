@@ -11,9 +11,11 @@ use std::sync::Arc;
 
 use concordia_assets::Skinned;
 use concordia_core::id::EntityId;
+use concordia_core::rng::SimRng;
 use concordia_terra::{Phase, Schedule, SystemCtx, View, World, processor};
 
 use crate::events::{AnimEvent, crossed_events};
+use crate::graph::GraphSeed;
 use crate::graph_player::{AnimGraphPlayer, AnimGraphState};
 use crate::library::AnimLibrary;
 use crate::player::{AnimPlayer, advance};
@@ -82,6 +84,7 @@ pub fn add_processors(schedule: &mut Schedule, library: Arc<AnimLibrary>) {
             .writes::<AnimGraphState>()
             .writes::<Pose>()
             .reads::<Skinned>()
+            .reads_resource::<SimRng>()
             .lod()
             .after(POSE)
             .run({
@@ -141,6 +144,11 @@ fn ids_with<T: concordia_terra::Component>(view: &mut View<'_>) -> BTreeSet<Enti
 /// Advances every due posed player by its elapsed scaled time, in parallel: graph players
 /// evaluate their graph, then clip players without a graph sample their clip.
 fn sample_all(library: &AnimLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
+    // Graphs draw from the world's seed, never its stream, so order and threads don't matter.
+    let sim = view
+        .resource::<SimRng>()
+        .map(SimRng::seed)
+        .unwrap_or_default();
     if let Ok(query) = view.query::<(
         &mut AnimGraphPlayer,
         &mut AnimGraphState,
@@ -151,7 +159,8 @@ fn sample_all(library: &AnimLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
             ctx.jobs,
             CHUNK,
             |commands, id, due, (player, state, skinned, pose)| {
-                for event in evaluate_one(library, due.dt, player, state, skinned, pose) {
+                let seed = GraphSeed::new(sim, id);
+                for event in evaluate_one(library, due.dt, &seed, player, state, skinned, pose) {
                     commands.signal(id, event);
                 }
             },
@@ -178,6 +187,7 @@ fn sample_all(library: &AnimLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
 fn evaluate_one(
     library: &AnimLibrary,
     dt: f32,
+    seed: &GraphSeed,
     player: &mut AnimGraphPlayer,
     state: &mut AnimGraphState,
     skinned: &Skinned,
@@ -189,7 +199,7 @@ fn evaluate_one(
     ) else {
         return Vec::new();
     };
-    let evaluated = graph.evaluate(dt, player, state, skeleton, pose);
+    let evaluated = graph.evaluate(dt, seed, player, state, skeleton, pose);
     debug_assert!(evaluated.is_ok(), "graphs bound to this skeleton");
     evaluated.unwrap_or_default()
 }

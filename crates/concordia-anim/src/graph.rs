@@ -8,6 +8,8 @@ use concordia_assets::{
     TransitionInput,
 };
 
+use concordia_core::id::EntityId;
+
 use crate::clip::BoundClip;
 use crate::error::AnimError;
 use crate::events::AnimEvent;
@@ -58,6 +60,10 @@ pub(crate) enum Node {
         fade_out_curve: BoundFade,
         break_loop_at_end: bool,
         mask: Option<Vec<bool>>,
+        abort: Option<String>,
+        fade_out_request: Option<String>,
+        abort_on_reset: bool,
+        autorestart: Option<Restart>,
     },
     TimeScale {
         input: usize,
@@ -88,6 +94,44 @@ pub(crate) struct Input {
     pub(crate) break_loop_at_end: bool,
     /// After one play, move to the next input (M13 13.4).
     pub(crate) auto_advance: bool,
+}
+
+/// A one-shot's autorestart: seconds from its end to its replay, plus up to `random` more.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Restart {
+    pub(crate) delay: f32,
+    pub(crate) random: f32,
+}
+
+/// What a graph's random draws depend on (M13 Q9): the play world's `SimRng` seed and the entity,
+/// so a draw never depends on evaluation order or thread count and replays exactly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GraphSeed {
+    /// The simulation seed (`SimRng::seed`).
+    pub sim: [u8; 32],
+    /// The entity playing the graph.
+    pub entity: EntityId,
+}
+
+impl GraphSeed {
+    /// The seed for `entity` in a world seeded with `sim`.
+    pub fn new(sim: [u8; 32], entity: EntityId) -> Self {
+        Self { sim, entity }
+    }
+
+    /// A uniform draw in [0, 1): blake3(sim ‖ entity ‖ node index ‖ fires), its first 24 bits.
+    pub(crate) fn draw(&self, node: usize, fires: u32) -> f32 {
+        let node = u32::try_from(node).unwrap_or(u32::MAX);
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(&self.sim);
+        hasher.update(self.entity.as_uuid().as_bytes());
+        hasher.update(&node.to_le_bytes());
+        hasher.update(&fires.to_le_bytes());
+        let hash = hasher.finalize();
+        let mut word = [0; 4];
+        word.copy_from_slice(&hash.as_bytes()[..4]);
+        (u32::from_le_bytes(word) >> 8) as f32 / (1u32 << 24) as f32
+    }
 }
 
 /// A bound state machine: states in name order, each with its node.
@@ -172,10 +216,11 @@ impl BoundGraph {
 
     /// Advances the graph by `dt` and writes `pose`; stores the ints it writes back (auto-advance
     /// writes `select`), then clears the player's triggers and travel, and resets the seek
-    /// requests it used to −1. Returns the clip events crossed, in firing order.
+    /// requests it used to −1. `seed` seeds its random draws. Returns the clip events crossed, in firing order.
     pub fn evaluate(
         &self,
         dt: f32,
+        seed: &GraphSeed,
         player: &mut AnimGraphPlayer,
         state: &mut AnimGraphState,
         skeleton: &Skeleton,
@@ -186,7 +231,7 @@ impl BoundGraph {
         }
         self.sanitize(state);
         let dt = if dt.is_finite() { dt } else { 0.0 };
-        let eval = Eval::new(self, player, skeleton);
+        let eval = Eval::new(self, player, skeleton, seed);
         eval.node(self.root, dt, &mut state.nodes, pose);
         let used = eval.used_seeks();
         let written = eval.written_ints();
@@ -232,7 +277,11 @@ impl BoundGraph {
     }
 
     fn fits(&self, n: usize, s: &NodeState) -> bool {
-        let finite = s.time.is_finite() && s.fade.is_finite() && s.position.is_finite();
+        let finite = s.time.is_finite()
+            && s.fade.is_finite()
+            && s.position.is_finite()
+            && s.restart_in.is_none_or(f32::is_finite)
+            && s.fading_out.is_none_or(|w| (0.0..=1.0).contains(&w));
         let count = match &self.nodes[n] {
             Node::Transition { inputs, .. } => inputs.len(),
             Node::Machine(m) => {
@@ -296,6 +345,12 @@ fn bind_node(
             fade_out_curve,
             break_loop_at_end,
             filter,
+            abort,
+            fade_out_request,
+            abort_on_reset,
+            autorestart,
+            autorestart_delay,
+            autorestart_random_delay,
         } => Node::OneShot {
             base: index(base),
             shot: index(shot),
@@ -306,6 +361,13 @@ fn bind_node(
             fade_out_curve: fade(fade_out_curve).map_err(|e| format!("fade_out_curve: {e}"))?,
             break_loop_at_end: *break_loop_at_end,
             mask: mask(filter, skeleton, unmatched),
+            abort: abort.clone(),
+            fade_out_request: fade_out_request.clone(),
+            abort_on_reset: *abort_on_reset,
+            autorestart: autorestart.then_some(Restart {
+                delay: *autorestart_delay,
+                random: *autorestart_random_delay,
+            }),
         },
         AnimNode::TimeScale { input, scale } => Node::TimeScale {
             input: index(input),

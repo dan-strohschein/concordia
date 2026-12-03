@@ -63,11 +63,17 @@ pub struct NodeState {
     pub time: f32,
     /// One-shot: playing.
     pub active: bool,
+    /// One-shot: times it has started (fires and replays); seeds its random replay delay.
+    pub fires: u32,
+    /// One-shot: seconds until its autorestart replays it, if one is pending.
+    pub restart_in: Option<f32>,
+    /// One-shot: a requested fade-out, from this weight (`fade` counts its seconds).
+    pub fading_out: Option<f32>,
     /// Transition: the input played. State machine: the state played (name order).
     pub current: u32,
     /// The input or state fading out, if any.
     pub previous: Option<u32>,
-    /// Seconds into the fade.
+    /// Seconds into the fade (one-shots: into a requested fade-out).
     pub fade: f32,
     /// Transition: the input an auto-advance asked for, taken next tick.
     pub pending: Option<u32>,

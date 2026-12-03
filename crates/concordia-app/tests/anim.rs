@@ -242,14 +242,24 @@ impl Stage {
 
     /// A stage with `manifest` and `extra` modules after the project's.
     fn with(manifest: &str, extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>) -> Self {
+        Self::configured(manifest, extra, |_| {})
+    }
+
+    /// [`Stage::with`], its engine config changed by `configure` first.
+    fn configured(
+        manifest: &str,
+        extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>,
+        configure: impl FnOnce(&mut EngineConfig),
+    ) -> Self {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/fbx");
-        let mut stage = Self::empty(
+        let mut stage = Self::empty_configured(
             manifest,
             extra,
             &[
                 (fixtures.join("skinned.fbx"), "hero.fbx"),
                 (fixtures.join("anim_stacks.fbx"), "moves.fbx"),
             ],
+            configure,
         );
         stage.ok(
             "scene.new",
@@ -269,6 +279,16 @@ impl Stage {
         extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>,
         files: &[(std::path::PathBuf, &str)],
     ) -> Self {
+        Self::empty_configured(manifest, extra, files, |_| {})
+    }
+
+    /// [`Stage::empty`], its engine config changed by `configure` first.
+    fn empty_configured(
+        manifest: &str,
+        extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>,
+        files: &[(std::path::PathBuf, &str)],
+        configure: impl FnOnce(&mut EngineConfig),
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::write(root.join("concordia.toml"), manifest).unwrap();
@@ -281,6 +301,7 @@ impl Stage {
         let mut config = EngineConfig::new(root);
         config.modules = project.modules().unwrap();
         config.modules.extend(extra);
+        configure(&mut config);
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         Self {
@@ -1436,4 +1457,99 @@ fn anim_module_makes_presented_pose_presentation_only_at_play_start() {
         err.message.contains("test.peek_presented") && err.message.contains("PresentedPose"),
         "{err:?}"
     );
+}
+
+/// One-shots replaying with a random extra delay (M13 13.2, Q9).
+const SHOTS: &str = r#"(
+    version: 2,
+    parameters: {"fire": Trigger},
+    nodes: {
+        "idle": Clip(clip: "{idle}"),
+        "walk": Clip(clip: "{walk}", looping: false),
+        "shots": OneShot(
+            base: "idle",
+            shot: "walk",
+            request: "fire",
+            autorestart: true,
+            autorestart_delay: 0.1,
+            autorestart_random_delay: 0.6,
+        ),
+    },
+    root: "shots",
+)"#;
+
+const SHOTS_REPLAY: &str = "tests/replays/shots.replay.ron";
+
+/// What a run of the shots crowd at `threads` threads leaves: its checkpoint hashes, each
+/// character's one-shot state, and the stage (to replay it).
+fn shots_crowd(threads: usize) -> (Vec<String>, Vec<Value>, Stage) {
+    let mut stage = Stage::configured("[assets]\n\n[anim]\n\n[replay]\n", Vec::new(), |c| {
+        c.threads = std::num::NonZeroUsize::new(threads).unwrap();
+        c.deterministic_ids = Some(13);
+    });
+    let graph = stage.graph("shots", SHOTS);
+    let hero = stage.hero.clone();
+    let mut bodies = vec![stage.body.clone()];
+    bodies.extend((0..5).map(|_| stage.instance(&hero)));
+    // Steered by scene data only (G11): each fires once at play start.
+    for body in &bodies {
+        stage.ok(
+            "component.set",
+            json!({"entity": body, "component": "AnimGraphPlayer",
+                   "value": {"graph": graph, "triggers": ["fire"]}, "actor": ACTOR}),
+        );
+    }
+    stage.ok(
+        "replay.record",
+        json!({"action": "start", "path": SHOTS_REPLAY, "checkpoint_every": 60}),
+    );
+    stage.ok("sim.step", json!({"ticks": 600}));
+    stage.ok("replay.record", json!({"action": "stop"}));
+    let text = std::fs::read_to_string(stage._dir.path().join(SHOTS_REPLAY)).unwrap();
+    let hashes = concordia_replay::read_replay(&text)
+        .unwrap()
+        .checkpoints
+        .into_iter()
+        .map(|c| c.world)
+        .collect();
+    // Nodes in name order: idle, shots, walk.
+    let shots = bodies
+        .iter()
+        .map(|b| stage.play_get(b, "AnimGraphState")["nodes"][1].clone())
+        .collect();
+    (hashes, shots, stage)
+}
+
+#[test]
+fn random_restart_delay_is_deterministic_across_thread_counts_and_replays() {
+    let (hashes, shots, mut stage) = shots_crowd(1);
+    assert_eq!(hashes.len(), 11, "ticks 0, 60, …, 600");
+    for shot in &shots {
+        assert!(shot["fires"].as_u64().unwrap() >= 3, "replayed: {shot}");
+    }
+    let distinct: std::collections::BTreeSet<String> = shots.iter().map(Value::to_string).collect();
+    assert!(
+        distinct.len() > 1,
+        "each character draws its own delays: {shots:?}"
+    );
+    let report = stage.ok("anim.inspect", json!({"entity": stage.body.clone()}));
+    let node = report["graph"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "shots")
+        .cloned()
+        .unwrap();
+    assert_eq!(node["fires"], shots[0]["fires"], "{node}");
+    assert_eq!(node["restart_in"], shots[0]["restart_in"], "{node}");
+    assert_eq!(node["fading_out"], false, "{node}");
+
+    for threads in [3, 8] {
+        let (other, other_shots, _) = shots_crowd(threads);
+        assert_eq!(hashes, other, "{threads} threads");
+        assert_eq!(shots, other_shots, "{threads} threads");
+    }
+    let run = stage.ok("replay.run", json!({"path": SHOTS_REPLAY}));
+    assert_eq!(run["ok"], true, "{run}");
+    assert_eq!(run["matched"], 11, "{run}");
 }

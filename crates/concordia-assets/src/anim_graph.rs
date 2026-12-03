@@ -207,6 +207,10 @@ fn one() -> u32 {
     1
 }
 
+fn one_second() -> f32 {
+    1.0
+}
+
 /// One node of a graph; other nodes and parameters are named.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -267,6 +271,27 @@ pub enum AnimNode {
         /// Bones the shot drives (empty: all); the others keep `base`.
         #[serde(default)]
         filter: Vec<String>,
+        /// A trigger parameter that stops the shot at once (Godot's `ABORT` request).
+        #[serde(default)]
+        abort: Option<String>,
+        /// A trigger parameter that fades the shot out over `fade_out` from its current weight
+        /// (Godot's `FADE_OUT` request; the weight as Unreal's montage stop, ADR-0282).
+        #[serde(default)]
+        fade_out_request: Option<String>,
+        /// A reset by the parent stops a playing shot; false lets it carry on (Godot's default).
+        #[serde(default)]
+        abort_on_reset: bool,
+        /// Plays the shot again after it ends, `autorestart_delay` plus a random extra later.
+        #[serde(default)]
+        autorestart: bool,
+        /// Seconds from the shot's end to its replay.
+        #[serde(default = "one_second")]
+        #[reflect(range(min = 0.0, max = 60.0))]
+        autorestart_delay: f32,
+        /// The most extra seconds added to each replay's delay (drawn from the simulation seed).
+        #[serde(default)]
+        #[reflect(range(min = 0.0, max = 60.0))]
+        autorestart_random_delay: f32,
     },
     /// Plays `input` at `scale` times the rate.
     TimeScale {
@@ -578,11 +603,19 @@ impl AnimGraph {
                 fade_out,
                 fade_in_curve,
                 fade_out_curve,
+                abort,
+                fade_out_request,
+                autorestart_delay,
+                autorestart_random_delay,
                 ..
             } => {
                 self.typed(request, Kind::Trigger)?;
+                self.optional_trigger("abort", abort.as_deref())?;
+                self.optional_trigger("fade_out_request", fade_out_request.as_deref())?;
                 seconds("fade_in", *fade_in)?;
                 seconds("fade_out", *fade_out)?;
+                seconds("autorestart_delay", *autorestart_delay)?;
+                seconds("autorestart_random_delay", *autorestart_random_delay)?;
                 check_curve("fade_in_curve", fade_in_curve)?;
                 check_curve("fade_out_curve", fade_out_curve)
             }
@@ -722,6 +755,17 @@ impl AnimGraph {
         match self.typed(name, Kind::Float)? {
             Parameter::Float(v) => Ok(v),
             _ => unreachable!("typed checked the kind"),
+        }
+    }
+
+    /// An optional request: when set, a trigger parameter (errors name the field).
+    fn optional_trigger(&self, field: &str, name: Option<&str>) -> Result<(), String> {
+        match name {
+            Some(name) => self
+                .typed(name, Kind::Trigger)
+                .map(|_| ())
+                .map_err(|e| format!("{field}: {e}")),
+            None => Ok(()),
         }
     }
 

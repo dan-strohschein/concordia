@@ -121,7 +121,7 @@ pub struct NodeReport {
     pub current: Option<String>,
     /// The input or state fading out.
     pub previous: Option<String>,
-    /// Seconds into the fade.
+    /// Seconds into the fade (one-shots: into a requested fade-out).
     pub fade: f32,
     /// TimeSeek nodes: the pending request (seconds; −1, or any negative, is none).
     pub seek_request: Option<f32>,
@@ -129,6 +129,12 @@ pub struct NodeReport {
     pub explicit_elapse: Option<bool>,
     /// Transitions: the input an auto-advance asked for, taken next tick.
     pub pending: Option<String>,
+    /// One-shots: times the shot has started (fires and replays).
+    pub fires: u32,
+    /// One-shots: seconds until the autorestart replays the shot, if pending.
+    pub restart_in: Option<f32>,
+    /// One-shots: fading out on request.
+    pub fading_out: bool,
 }
 
 /// A parameter and its effective value.
@@ -352,6 +358,9 @@ fn node_report(
         seek_request: None,
         explicit_elapse: None,
         pending,
+        fires: state.fires,
+        restart_in: state.restart_in,
+        fading_out: state.fading_out.is_some(),
     }
 }
 
