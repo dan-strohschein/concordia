@@ -915,3 +915,57 @@ fn ccd_converges_to_tight_tolerances_where_each_turn_is_tiny() {
         );
     }
 }
+
+/// A CCD step turns by the exact angle between tip and target, also for large turns (where
+/// `|a × b|` alone would be the sine, not the angle): one free bone reaches a target 120° away in
+/// one step.
+#[test]
+fn ccd_step_turns_by_the_exact_angle_for_large_turns() {
+    let start = vec![joint(Vec3::ZERO), joint(Vec3::X)];
+    let target = Vec3::new(
+        (120f32).to_radians().cos(),
+        (120f32).to_radians().sin(),
+        0.0,
+    );
+    let mut chain = start.clone();
+    let result = ccd(&mut chain, target, 1e-5, iterations(1), &[]).unwrap();
+    assert!(
+        chain[1].position.distance(target) <= 1e-5 && result.converged,
+        "{:?} {result:?}",
+        chain[1].position
+    );
+}
+
+/// A CCD step whose tip points exactly away from the target (antiparallel, so no cross product
+/// picks an axis) still turns the whole half turn: the first step swings the last bone onto the
+/// target's side.
+#[test]
+fn ccd_step_turns_a_half_turn_when_the_tip_points_exactly_away() {
+    let start = vec![
+        joint(Vec3::ZERO),
+        joint(Vec3::X),
+        joint(Vec3::new(1.0, 1.0, 0.0)),
+    ];
+    let target = Vec3::new(1.0, -0.5, 0.0);
+    let mut chain = start.clone();
+    let mut first = None;
+    ccd_observed(
+        &mut chain,
+        target,
+        1e-4,
+        iterations(1),
+        &[],
+        |joint, now| {
+            if first.is_none() {
+                first = Some((joint, now[2].position));
+            }
+        },
+    )
+    .unwrap();
+    let (joint, tip) = first.expect("a step ran");
+    assert_eq!(joint, 1, "the sweep starts at the joint nearest the tip");
+    assert!(
+        tip.distance(Vec3::new(1.0, -1.0, 0.0)) <= 1e-5,
+        "the last bone turned the half turn onto the target's side: {tip}"
+    );
+}
