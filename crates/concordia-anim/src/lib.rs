@@ -1,7 +1,8 @@
 //! Concordia animation (M2 phase 2.4, ADR-0074): skeletons from imported skins, a hashed `Pose` per
 //! character, clips bound by bone name and sampled per the glTF 2.0 specification, and players
 //! advanced at Terra's fixed step in `FrameEnd`, blend graphs and state machines (2.4.3), and
-//! `.clip.ron` text clips over shared keyed curves (M12 12.10a).
+//! `.clip.ron` text clips over shared keyed curves (M12 12.10a), and the keyframe methods and
+//! edit-world previews (M12 12.10b).
 
 mod attach;
 mod clip;
@@ -13,12 +14,14 @@ mod events;
 mod graph;
 mod graph_eval;
 mod graph_player;
+mod key_methods;
 mod library;
 mod methods;
 mod module;
 mod player;
 mod pose;
 mod presented;
+mod preview;
 mod processors;
 mod skeleton;
 mod skin;
@@ -30,12 +33,16 @@ pub use clip::{BoundClip, validate_clip};
 pub use clip_import::{ClipBaker, ClipImporter, importers};
 pub use clip_text::{
     Axis, BoneTrack, CLIP_VERSION, ChannelName, ChannelNameError, Clip, ClipCurves, ClipDiagnostic,
-    ClipDiagnosticKind, ControlField, Key, read_clip, write_clip,
+    ClipDiagnosticKind, ControlField, Key, describe as describe_clip, read_clip, write_clip,
 };
 pub use error::AnimError;
 pub use events::{AnimEvent, Crossing, crossed_events};
 pub use graph::BoundGraph;
 pub use graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
+pub use key_methods::{
+    AnimKeyDelete, AnimKeyGet, AnimKeySet, CLIP_EXTENSION, ChannelReport, KeyDeleteParams,
+    KeyDeleteResult, KeyGetParams, KeyGetResult, KeySample, KeySetParams, KeySetResult, KeySpec,
+};
 pub use library::{AnimLibrary, LoadReport, load_skeleton};
 pub use methods::{
     AnimInspect, BoneReport, ClipReport, EventReport, GraphReport, InspectParams, InspectResult,
@@ -45,6 +52,7 @@ pub use module::AnimModule;
 pub use player::{AnimPlayer, advance};
 pub use pose::{Pose, blend_transform, matrix_transform, transform_matrix};
 pub use presented::{PresentedPose, register_presentation};
+pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
 pub use skeleton::{Joint, Skeleton, bind_mesh, model_matrix};
 pub use skin::{JointBounds, SkinnedVertices, joint_bounds, skin_vertices, skinned_bounds};
@@ -52,7 +60,8 @@ pub use source::{PoseSource, PoseSources, SourcedPose};
 pub use tween::{Ease, PropertyTween, TWEEN, Transition, Tweens, add_tweens, ease};
 
 /// Registers the animation components (`Pose`, `PresentedPose`, `AnimPlayer`, `AnimGraphPlayer`,
-/// `AnimGraphState`, `BoneAttachment`, `Tweens`) and the `AnimEvent` signal.
+/// `AnimGraphState`, `BoneAttachment`, `Tweens`), the `AnimEvent` signal and the `Clip` text
+/// model.
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
@@ -63,5 +72,6 @@ pub fn register_types(
     concordia_terra::register_component::<AnimGraphState>(registry)?;
     concordia_terra::register_component::<BoneAttachment>(registry)?;
     concordia_terra::register_component::<Tweens>(registry)?;
-    concordia_terra::register_component::<AnimEvent>(registry)
+    concordia_terra::register_component::<AnimEvent>(registry)?;
+    registry.register::<Clip>().map(|_| ())
 }

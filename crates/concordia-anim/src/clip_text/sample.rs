@@ -44,7 +44,12 @@ impl ClipCurves {
     /// The frame at `seconds`: wrapped into `0..frames` when looping (the end is frame 0),
     /// else clamped to `0..=frames`; 0 for a non-finite time.
     pub fn frame_at(&self, seconds: f32) -> f32 {
-        let frame = seconds * self.rate;
+        self.wrap_frame(seconds * self.rate)
+    }
+
+    /// `frame` wrapped into `0..frames` when looping (the end is frame 0), else clamped to
+    /// `0..=frames`; 0 when not finite. Playback and `anim.key_get` both sample through it.
+    pub fn wrap_frame(&self, frame: f32) -> f32 {
         if !frame.is_finite() {
             return 0.0;
         }
@@ -53,6 +58,11 @@ impl ClipCurves {
         } else {
             frame.clamp(0.0, self.frames)
         }
+    }
+
+    /// Length in seconds.
+    pub fn duration(&self) -> f32 {
+        self.frames / self.rate
     }
 
     /// `channel`'s value at `seconds`, or `None` for a channel the clip doesn't key.

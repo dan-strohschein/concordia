@@ -13,7 +13,8 @@ use concordia_terra::World;
 
 use crate::engine::MODULE;
 use crate::engine::instance::RigInstance;
-use crate::engine::library::{RigLibrary, rig_pairs};
+use crate::engine::library::{BoundRig, RigLibrary, rig_pairs};
+use crate::format::Value;
 use crate::unit::UnitCatalog;
 
 /// What the cache was built from: the edit world's rig pairs (with their Simulation flag) and
@@ -87,6 +88,34 @@ impl EditRigs {
     pub fn library(&self) -> Arc<RigLibrary> {
         Arc::clone(&self.lock().library)
     }
+
+    /// Edit-world `entity` solved from its rest pose with its `RigInstance`'s controls, after
+    /// `overrides` (given the bound rig) replaced some of them; `None` without a loaded rig.
+    pub(crate) fn pose(
+        &self,
+        world: &World,
+        entity: EntityId,
+        overrides: impl FnOnce(&BoundRig) -> Vec<(String, Value)>,
+    ) -> Option<SourcedPose> {
+        let instance = world.get::<RigInstance>(entity)?;
+        let skinned = world.get::<Skinned>(entity)?;
+        let library = self.library();
+        let bound = library.get(&instance.rig, &skinned.skin)?;
+        let at = world.get::<Transform>(entity).copied().unwrap_or_default();
+        let overrides = overrides(bound);
+        let solved = match overrides.is_empty() {
+            true => bound.solve(&bound.skeleton().rest_pose(), &at, instance, None),
+            false => {
+                let mut instance = instance.clone();
+                instance.controls.extend(overrides);
+                bound.solve(&bound.skeleton().rest_pose(), &at, &instance, None)
+            }
+        };
+        Some(SourcedPose {
+            skeleton: Arc::clone(bound.skeleton()),
+            pose: solved.ok()?,
+        })
+    }
 }
 
 /// One fingerprint per rig some Simulation instance runs: kind `rig`, named by its source path.
@@ -143,18 +172,7 @@ impl RigPoseSource {
 
 impl PoseSource for RigPoseSource {
     fn pose(&self, world: &World, entity: EntityId) -> Option<SourcedPose> {
-        let instance = world.get::<RigInstance>(entity)?;
-        let skinned = world.get::<Skinned>(entity)?;
-        let library = self.rigs.library();
-        let bound = library.get(&instance.rig, &skinned.skin)?;
-        let at = world.get::<Transform>(entity).copied().unwrap_or_default();
-        let pose = bound
-            .solve(&bound.skeleton().rest_pose(), &at, instance, None)
-            .ok()?;
-        Some(SourcedPose {
-            skeleton: Arc::clone(bound.skeleton()),
-            pose,
-        })
+        self.rigs.pose(world, entity, |_| Vec::new())
     }
 
     fn generation(&self) -> u64 {

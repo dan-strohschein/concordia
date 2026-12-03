@@ -10,7 +10,7 @@ use concordia_scene::builtin::Transform;
 use concordia_terra::World;
 
 use crate::engine::instance::RigInstance;
-use crate::format::{Rig, write_rig};
+use crate::format::{Rig, Value, write_rig};
 use crate::program::{RigError, RigEvent, RigProgram, compile};
 use crate::unit::UnitCatalog;
 use crate::world::RigWorld;
@@ -21,6 +21,7 @@ pub struct BoundRig {
     program: RigProgram,
     skeleton: Arc<Skeleton>,
     hash: String,
+    animatable: BTreeMap<String, Value>,
 }
 
 impl BoundRig {
@@ -31,11 +32,18 @@ impl BoundRig {
         units: &dyn UnitCatalog,
     ) -> Result<Self, RigError> {
         let program = compile(rig, &skeleton, units)?;
+        let animatable = animatable(rig, &program);
         Ok(Self {
             program,
             skeleton,
             hash: rig_hash(rig),
+            animatable,
         })
+    }
+
+    /// The controls clips may key, with the values they hold before anything sets them.
+    pub fn animatable_controls(&self) -> &BTreeMap<String, Value> {
+        &self.animatable
     }
 
     /// The compiled program.
@@ -94,6 +102,16 @@ impl BoundRig {
             .collect();
         Ok(Pose { bones })
     }
+}
+
+/// Each animatable control of `rig` and its initial value in `program`.
+fn animatable(rig: &Rig, program: &RigProgram) -> BTreeMap<String, Value> {
+    let frame = program.frame();
+    rig.controls
+        .iter()
+        .filter(|(_, control)| control.animatable)
+        .filter_map(|(name, _)| Some((name.clone(), frame.control(program.control(name)?)?)))
+        .collect()
 }
 
 /// BLAKE3 hex of `rig`'s canonical text.

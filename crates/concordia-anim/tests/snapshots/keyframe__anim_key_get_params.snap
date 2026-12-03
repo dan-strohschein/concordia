@@ -1,0 +1,72 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: params_schema(&method)
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.key_get` params.",
+  "properties": {
+    "channel": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The channel (default: every channel)."
+    },
+    "frames": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Frames to sample each channel at."
+    },
+    "from": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "The first frame of keys to list (default 0)."
+    },
+    "path": {
+      "description": "Project-relative clip path ending in .clip.ron.",
+      "type": "string"
+    },
+    "to": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "The last frame of keys to list, inclusive (default: the clip's end)."
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "KeyGetParams",
+  "type": "object",
+  "x-concordia-type": "KeyGetParams"
+}

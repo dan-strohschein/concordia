@@ -1,0 +1,59 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: params_schema(&method)
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.key_delete` params.",
+  "properties": {
+    "actor": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+          "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+          "type": "string"
+        }
+      ],
+      "description": "Who is deleting (required; journaled)."
+    },
+    "channel": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The channel (default: every channel)."
+    },
+    "from": {
+      "description": "The first frame of the range.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "path": {
+      "description": "Project-relative clip path ending in .clip.ron.",
+      "type": "string"
+    },
+    "to": {
+      "description": "The last frame of the range (inclusive).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "path",
+    "from",
+    "to"
+  ],
+  "title": "KeyDeleteParams",
+  "type": "object",
+  "x-concordia-type": "KeyDeleteParams"
+}

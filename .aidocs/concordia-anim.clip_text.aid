@@ -105,7 +105,7 @@
   frames: f32
   looping: bool
   curves: dict[str, Curve]
-@methods new, channels, frame_at, sample, sample_frame
+@methods new, channels, frame_at, wrap_frame, duration, sample, sample_frame
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/clip_text/sample.rs
 @source_line 11
@@ -132,8 +132,25 @@
 @fn ClipCurves.frame_at
 @purpose The frame at `seconds`: wrapped into `0..frames` when looping (the end is frame 0), else clamped to `0..=frames`; 0...
 @sig (self, seconds: f32) -> f32
+@calls [ClipCurves.wrap_frame]
 @source_file crates/concordia-anim/src/clip_text/sample.rs
 @source_line 46
+
+---
+
+@fn ClipCurves.wrap_frame
+@purpose `frame` wrapped into `0..frames` when looping (the end is frame 0), else clamped to `0..=frames`; 0 when not finite
+@sig (self, frame: f32) -> f32
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 52
+
+---
+
+@fn ClipCurves.duration
+@purpose Length in seconds
+@sig (self) -> f32
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 64
 
 ---
 
@@ -142,7 +159,7 @@
 @sig (self, channel: str, seconds: f32) -> f32?
 @calls [ClipCurves.sample_frame, ClipCurves.frame_at]
 @source_file crates/concordia-anim/src/clip_text/sample.rs
-@source_line 59
+@source_line 69
 
 ---
 
@@ -151,7 +168,7 @@
 @sig (self, channel: str, frame: f32) -> f32?
 @calls [concordia-anim.Curve.sample]
 @source_file crates/concordia-anim/src/clip_text/sample.rs
-@source_line 64
+@source_line 74
 
 ---
 
@@ -309,12 +326,12 @@
 @sig (name: str, keys: [Key]) -> Curve ! ClipDiagnostic
 @calls [concordia-anim.Curve.new, ClipDiagnostic.new, pointer]
 @source_file crates/concordia-anim/src/clip_text/sample.rs
-@source_line 70
+@source_line 80
 
 ---
 
 @fn describe
-@purpose One line per diagnostic
+@purpose Every diagnostic on one line, separated by `; `
 @sig (problems: [ClipDiagnostic]) -> str
 @source_file crates/concordia-anim/src/clip_text/validate.rs
 @source_line 79

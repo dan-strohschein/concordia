@@ -83,7 +83,8 @@ impl RigInstance {
     }
 }
 
-/// Registers `RigInstance` (with `RigMode` and the rig's `Value`).
+/// Registers `RigInstance` (with `RigMode` and the rig's `Value`) and `RigClipPlayer`.
 pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
-    concordia_terra::register_component::<RigInstance>(registry)
+    concordia_terra::register_component::<RigInstance>(registry)?;
+    concordia_terra::register_component::<crate::engine::RigClipPlayer>(registry)
 }

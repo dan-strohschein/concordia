@@ -18,18 +18,18 @@ use concordia_scripting::{ScriptsConfig, ScriptsModule};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-const ACTOR: &str = "agent:test";
-const HUMAN: &str = "human:animator";
-const RIG: &str = "assets/anim/rigs/strider.rig.ron";
+pub(crate) const ACTOR: &str = "agent:test";
+pub(crate) const HUMAN: &str = "human:animator";
+pub(crate) const RIG: &str = "assets/anim/rigs/strider.rig.ron";
 const REPLAY: &str = "tests/replays/strider.replay.ron";
 const LEGS: [&str; 4] = ["fl", "fr", "bl", "br"];
 
 /// The strider's skin, as its committed sidecar names it.
-const SKIN: &str = "asset:01a238a6-4bd0-7681-a3cf-f66d8d0f1805#skin/0";
+pub(crate) const SKIN: &str = "asset:01a238a6-4bd0-7681-a3cf-f66d8d0f1805#skin/0";
 
 /// The foot rig: each foot planted at a world-space control by parameter `gain` (default
 /// `gain`).
-fn foot_rig(gain: f32) -> String {
+pub(crate) fn foot_rig(gain: f32) -> String {
     let controls: Vec<String> = LEGS
         .iter()
         .map(|leg| format!(r#""foot_{leg}": (value: Transform, space: World, initial: Some(Transform((translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)))))"#))
@@ -53,16 +53,16 @@ fn idle_rig() -> String {
 }
 
 /// A project with the strider's character and its foot rig, open on an empty scene.
-struct Stage {
-    dir: tempfile::TempDir,
-    engine: Engine,
-    session: SessionId,
-    rig: String,
+pub(crate) struct Stage {
+    pub(crate) dir: tempfile::TempDir,
+    pub(crate) engine: Engine,
+    pub(crate) session: SessionId,
+    pub(crate) rig: String,
 }
 
 impl Stage {
     /// `manifest` plus the project's modules and then `extra`.
-    fn new(manifest: &str, extra: Vec<Arc<dyn EngineModule>>) -> Self {
+    pub(crate) fn new(manifest: &str, extra: Vec<Arc<dyn EngineModule>>) -> Self {
         let dir = project(manifest);
         let project = Project::load(dir.path()).unwrap();
         let mut config: EngineConfig = project.engine_config().unwrap();
@@ -71,7 +71,7 @@ impl Stage {
         Self::open(dir, config)
     }
 
-    fn open(dir: tempfile::TempDir, config: EngineConfig) -> Self {
+    pub(crate) fn open(dir: tempfile::TempDir, config: EngineConfig) -> Self {
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut stage = Self {
@@ -96,13 +96,13 @@ impl Stage {
         stage
     }
 
-    fn ok(&mut self, method: &str, params: Value) -> Value {
+    pub(crate) fn ok(&mut self, method: &str, params: Value) -> Value {
         self.engine
             .call(self.session, method, params.clone())
             .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
     }
 
-    fn err(&mut self, method: &str, params: Value) -> concordia_api::ApiError {
+    pub(crate) fn err(&mut self, method: &str, params: Value) -> concordia_api::ApiError {
         self.engine
             .call(self.session, method, params.clone())
             .expect_err(method)
@@ -110,7 +110,7 @@ impl Stage {
 
     /// A strider at `x` with the foot rig in `mode`, its feet at targets near it, walking along
     /// +z if `walking`.
-    fn strider(&mut self, x: f32, mode: &str, walking: bool) -> Value {
+    pub(crate) fn strider(&mut self, x: f32, mode: &str, walking: bool) -> Value {
         let mut controls = serde_json::Map::new();
         for (k, leg) in LEGS.iter().enumerate() {
             controls.insert(
@@ -170,7 +170,7 @@ impl Stage {
 }
 
 /// A temporary project: `manifest`, the strider's model and the foot rig.
-fn project(manifest: &str) -> tempfile::TempDir {
+pub(crate) fn project(manifest: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(root.join("concordia.toml"), manifest).unwrap();
@@ -185,7 +185,7 @@ fn project(manifest: &str) -> tempfile::TempDir {
     dir
 }
 
-const PLAY: &str = "[assets]\n\n[anim]\n\n[rig]\n\n[replay]\n";
+pub(crate) const PLAY: &str = "[assets]\n\n[anim]\n\n[rig]\n\n[replay]\n";
 
 /// `rigdrv.Goal`: where a script wants the front-left foot.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect)]
@@ -363,7 +363,7 @@ fn presentation_rig_does_not_change_replay_checkpoints() {
 }
 
 /// The front-left foot's position in the character's space, as the pose source shows it.
-fn sourced_foot(
+pub(crate) fn sourced_foot(
     source: &dyn concordia_anim::PoseSource,
     world: &concordia_terra::World,
     entity: EntityId,

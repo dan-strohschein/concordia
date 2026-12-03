@@ -151,7 +151,7 @@ fn mul(a: Value, b: Value) -> Value {
     }
 }
 
-fn lerp(a: Value, b: Value, t: f32) -> Value {
+pub(crate) fn lerp(a: Value, b: Value, t: f32) -> Value {
     match (a, b) {
         (Value::F32(x), Value::F32(y)) => Value::F32(x + (y - x) * t),
         (Value::Vec3(x), Value::Vec3(y)) => Value::Vec3(x.lerp(y, t)),
@@ -175,7 +175,7 @@ fn axis_angle(axis: Vec3, degrees: f32) -> Quat {
 }
 
 /// `degrees` (about x, y and z) applied about the fixed axes, the order's first letter first.
-fn euler(degrees: Vec3, order: EulerOrder) -> Quat {
+pub(crate) fn euler(degrees: Vec3, order: EulerOrder) -> Quat {
     let (x, y, z) = (
         Quat::from_rotation_x(degrees.x.to_radians()),
         Quat::from_rotation_y(degrees.y.to_radians()),

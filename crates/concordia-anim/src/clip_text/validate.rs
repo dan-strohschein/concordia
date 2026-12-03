@@ -75,8 +75,8 @@ impl fmt::Display for ClipDiagnostic {
     }
 }
 
-/// One line per diagnostic.
-pub(crate) fn describe(problems: &[ClipDiagnostic]) -> String {
+/// Every diagnostic on one line, separated by `; `.
+pub fn describe(problems: &[ClipDiagnostic]) -> String {
     let lines: Vec<String> = problems.iter().map(ToString::to_string).collect();
     lines.join("; ")
 }

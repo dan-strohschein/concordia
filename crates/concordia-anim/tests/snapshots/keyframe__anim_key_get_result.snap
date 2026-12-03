@@ -1,0 +1,200 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: result_schema(&method)
+---
+{
+  "$defs": {
+    "ChannelReport": {
+      "additionalProperties": false,
+      "description": "One channel's keys and samples.",
+      "properties": {
+        "channel": {
+          "description": "The channel.",
+          "type": "string"
+        },
+        "keys": {
+          "description": "Its keys in the range.",
+          "items": {
+            "$ref": "#/$defs/Key"
+          },
+          "type": "array"
+        },
+        "samples": {
+          "description": "Its value at each requested frame, in request order.",
+          "items": {
+            "$ref": "#/$defs/KeySample"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "channel",
+        "keys",
+        "samples"
+      ],
+      "title": "ChannelReport",
+      "type": "object",
+      "x-concordia-type": "ChannelReport"
+    },
+    "Interp": {
+      "description": "How a key's segment (to the next key) is interpolated.",
+      "oneOf": [
+        {
+          "const": "Constant",
+          "description": "Hold the key's value until the next key."
+        },
+        {
+          "const": "Linear",
+          "description": "A straight line to the next key."
+        },
+        {
+          "const": "Cubic",
+          "description": "A cubic Hermite spline, shaped by both keys' tangents."
+        }
+      ],
+      "title": "Interp",
+      "x-concordia-type": "Interp"
+    },
+    "Key": {
+      "additionalProperties": false,
+      "description": "One key of a control channel.",
+      "properties": {
+        "frame": {
+          "description": "The frame (0..=frames).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interp": {
+          "$ref": "#/$defs/Interp",
+          "description": "How the segment after this key is interpolated."
+        },
+        "tangent": {
+          "$ref": "#/$defs/Tangent",
+          "description": "Its tangents, as slopes in value units per frame."
+        },
+        "value": {
+          "description": "The value (degrees for rotation axes).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "title": "Key",
+      "type": "object",
+      "x-concordia-type": "Key"
+    },
+    "KeySample": {
+      "additionalProperties": false,
+      "description": "A channel's value at a frame.",
+      "properties": {
+        "frame": {
+          "description": "The frame asked for.",
+          "type": "number"
+        },
+        "value": {
+          "description": "The value there.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "title": "KeySample",
+      "type": "object",
+      "x-concordia-type": "KeySample"
+    },
+    "Tangent": {
+      "description": "A key's slopes into and out of it (value units per domain unit).",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema."
+        },
+        {
+          "const": "Flat",
+          "description": "Zero slope on both sides."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explicit slopes: (in, out).",
+          "properties": {
+            "User": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "User"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Tangent",
+      "x-concordia-type": "Tangent"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.key_get` result.",
+  "properties": {
+    "channels": {
+      "description": "The channels asked for, sorted.",
+      "items": {
+        "$ref": "#/$defs/ChannelReport"
+      },
+      "type": "array"
+    },
+    "frames": {
+      "description": "Length in frames.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "looping": {
+      "description": "Whether it loops.",
+      "type": "boolean"
+    },
+    "rate": {
+      "description": "Frames per second.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "rig": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The rig its channels key."
+    }
+  },
+  "required": [
+    "rate",
+    "frames",
+    "looping",
+    "channels"
+  ],
+  "title": "KeyGetResult",
+  "type": "object",
+  "x-concordia-type": "KeyGetResult"
+}

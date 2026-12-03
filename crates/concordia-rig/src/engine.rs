@@ -1,6 +1,6 @@
 //! The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`,
 //! the processors, the importer, the edit-world pose source and rig fingerprints (12.6b); the
-//! `rig.*` methods (12.9) build on it.
+//! `rig.*` methods (12.9) build on it; live control playback and anim's preview side (12.10b).
 
 use std::sync::Arc;
 
@@ -13,15 +13,21 @@ use concordia_terra::World;
 
 use crate::unit::{CustomUnit, UnitRegistry, UnitRegistryError, catalogue};
 
+mod clip_controls;
+mod clip_player;
 mod edit;
 mod instance;
 mod library;
 mod module;
+mod preview;
 mod processors;
 
+pub use clip_controls::ClipControls;
+pub use clip_player::{CLIP, RigClip, RigClipPlayer, RigClips, add_clip_processor};
 pub use edit::{EditRigs, RigPoseSource};
 pub use instance::{RigInstance, RigMode, register_types};
 pub use library::{BoundRig, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
+pub use preview::RigClipRig;
 pub use processors::{
     POSE, PREPARE, PRESENT, SOLVE, add_processors, insert_rest_poses, prepare_world,
 };

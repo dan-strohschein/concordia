@@ -32,7 +32,7 @@
 @type u32
 @value 1
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 24
+@source_line 23
 
 ---
 
@@ -42,6 +42,24 @@
 @value 10_000.0
 @source_file crates/concordia-anim/src/events.rs
 @source_line 62
+
+---
+
+@const CLIP_EXTENSION
+@purpose The clip file extension
+@type str
+@value ".clip.ron"
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 17
+
+---
+
+@const DEFAULT_RATE
+@purpose Frames per second of a clip `anim.key_set` creates without a `rate`
+@type u32
+@value 30
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 20
 
 ---
 
@@ -313,7 +331,7 @@
 @methods bone_clip, frame_times, clip_events, duration, validate, validate_against
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 29
+@source_line 28
 
 ---
 
@@ -321,7 +339,7 @@
 @purpose Length in seconds (0 when the rate is 0)
 @sig (self) -> f32
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 82
+@source_line 81
 
 ---
 
@@ -330,7 +348,7 @@
 @sig (self) -> [ClipDiagnostic]
 @calls [concordia-anim/clip_text.clip]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 90
+@source_line 89
 
 ---
 
@@ -339,7 +357,7 @@
 @sig (self, controls: impl IntoIterator[Item=str]) -> [ClipDiagnostic]
 @calls [concordia-anim/clip_text.clip, concordia-anim/clip_text.controls, concordia-anim/clip_text.sorted]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 95
+@source_line 94
 
 ---
 
@@ -353,7 +371,7 @@
   tangent: Tangent — Its tangents, as slopes in value units per frame
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 55
+@source_line 54
 
 ---
 
@@ -366,7 +384,7 @@
   scale: [f32] — Scales, one per frame
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 71
+@source_line 70
 
 ---
 
@@ -965,6 +983,193 @@
 
 ---
 
+@type AnimKeySet
+@kind struct
+@purpose Set keys on one clip's control channels (e.g. {"path": "assets/anim/clips/wave.clip.ron", "rig": "asset:<rig id>",...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 24
+
+---
+
+@fn AnimKeySet.call
+@sig (engine: Engine, ctx: CallCtx, p: KeySetParams) -> KeySetResult ! ApiError
+@calls [read, new_clip, apply_header, set_key, check_controls, write, count]
+@trait_impl Method
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 169
+
+---
+
+@type KeySpec
+@kind struct
+@purpose One key to set
+@fields
+  channel: str — The channel, e.g. "foot_l_ik.translation.y".
+  frame: u32 — The frame (0..=the clip's frames)
+  value: f32 — The value (degrees for rotation axes)
+  interp: Interp? — How the segment after it is interpolated: Constant, Linear or Cubic (default)
+  tangent: Tangent? — Its tangents: Auto (default; never overshoots), Flat, or {"User": [in, out]} slopes per frame
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 29
+
+---
+
+@type KeySetParams
+@kind struct
+@purpose `anim.key_set` params
+@fields
+  path: str — Project-relative clip path ending in .clip.ron.
+  keys: [KeySpec] — The keys, on any of the clip's channels
+  rig: AssetRef? — The rig whose controls the channels key ("asset:<id>" of a .rig.ron); needed to create a clip
+  rate: u32? — Frames per second (default 30 for a new clip)
+  frames: u32? — Length in frames (default for a new clip: its last key's frame, at least 1)
+  looping: bool? — Whether it loops (default true for a new clip)
+  actor: Actor? — Who is keying (required; journaled)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 45
+
+---
+
+@type KeySetResult
+@kind struct
+@purpose `anim.key_set` result
+@fields
+  path: str — The clip written
+  created: bool — The file didn't exist before
+  changed: bool — The file's text changed (false: every key was already there)
+  keys: u32 — Keys set
+  frames: u32 — The clip's length in frames
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 64
+
+---
+
+@type AnimKeyDelete
+@kind struct
+@purpose Delete keys by frame range (inclusive), on one channel or every channel of a clip
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 79
+
+---
+
+@fn AnimKeyDelete.call
+@sig (engine: Engine, ctx: CallCtx, p: KeyDeleteParams) -> KeyDeleteResult ! ApiError
+@calls [check_range, existing, chosen, delete_keys, write]
+@trait_impl Method
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 195
+
+---
+
+@type KeyDeleteParams
+@kind struct
+@purpose `anim.key_delete` params
+@fields
+  path: str — Project-relative clip path ending in .clip.ron.
+  channel: str? — The channel (default: every channel)
+  from: u32 — The first frame of the range
+  to: u32 — The last frame of the range (inclusive)
+  actor: Actor? — Who is deleting (required; journaled)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 84
+
+---
+
+@type KeyDeleteResult
+@kind struct
+@purpose `anim.key_delete` result
+@fields
+  path: str — The clip
+  removed: u32 — Keys removed
+  channels_removed: [str] — Channels removed because their last key went
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 99
+
+---
+
+@type AnimKeyGet
+@kind struct
+@purpose Read a clip's keys in a frame range, and its channels' values sampled at given (fractional) frames exactly as live...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 110
+
+---
+
+@fn AnimKeyGet.call
+@sig (engine: Engine, _: CallCtx, p: KeyGetParams) -> KeyGetResult ! ApiError
+@calls [existing, check_range, chosen, concordia-anim/clip_text.ClipCurves.new, clip_error, report]
+@trait_impl Method
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 221
+
+---
+
+@type KeyGetParams
+@kind struct
+@purpose `anim.key_get` params
+@fields
+  path: str — Project-relative clip path ending in .clip.ron.
+  channel: str? — The channel (default: every channel)
+  from: u32? — The first frame of keys to list (default 0)
+  to: u32? — The last frame of keys to list, inclusive (default: the clip's end)
+  frames: [f32]? — Frames to sample each channel at
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 115
+
+---
+
+@type KeyGetResult
+@kind struct
+@purpose `anim.key_get` result
+@fields
+  rate: u32 — Frames per second
+  frames: u32 — Length in frames
+  looping: bool — Whether it loops
+  rig: AssetRef? — The rig its channels key
+  channels: [ChannelReport] — The channels asked for, sorted
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 130
+
+---
+
+@type ChannelReport
+@kind struct
+@purpose One channel's keys and samples
+@fields
+  channel: str — The channel
+  keys: [Key] — Its keys in the range
+  samples: [KeySample] — Its value at each requested frame, in request order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 145
+
+---
+
+@type KeySample
+@kind struct
+@purpose A channel's value at a frame
+@fields
+  frame: f32 — The frame asked for
+  value: f32 — The value there
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 156
+
+---
+
 @type AnimLibrary
 @kind struct
 @purpose Skeletons by skin, and clips bound to them by (clip, skin)
@@ -1229,11 +1434,13 @@
 
 @type AnimModule
 @kind struct
-@purpose Registers the animation types and `anim.inspect`; at play start loads the library and adds the tween system and the...
-@methods new, name, register_types, methods, start_play_in
+@purpose Registers the animation types and the `anim.*` methods; keeps the edit-world previews; at play start loads the...
+@fields
+  previews: Arc[Previews]
+@methods new, with_clip_rig, pose_source, name, register_types, methods, engine_state, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-anim/src/module.rs
-@source_line 16
+@source_line 21
 
 ---
 
@@ -1241,7 +1448,24 @@
 @purpose The module
 @sig () -> AnimModule
 @source_file crates/concordia-anim/src/module.rs
-@source_line 20
+@source_line 27
+
+---
+
+@fn AnimModule.with_clip_rig
+@purpose The module, posing control-clip previews and checking keyed controls through `rig` (the rig module's [`ClipRig`])
+@sig (self, rig: Arc[dyn ClipRig]) -> AnimModule
+@calls [Previews.new]
+@source_file crates/concordia-anim/src/module.rs
+@source_line 34
+
+---
+
+@fn AnimModule.pose_source
+@purpose The edit-world pose source showing `anim.preview`s (`RenderModule::with_pose_source`, before the rig module's, so a...
+@sig (self) -> Arc[dyn PoseSource]
+@source_file crates/concordia-anim/src/module.rs
+@source_line 42
 
 ---
 
@@ -1249,7 +1473,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-anim/src/module.rs
-@source_line 26
+@source_line 48
 
 ---
 
@@ -1258,7 +1482,7 @@
 @calls [register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-anim/src/module.rs
-@source_line 30
+@source_line 52
 
 ---
 
@@ -1267,7 +1491,24 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-anim/src/module.rs
-@source_line 34
+@source_line 56
+
+---
+
+@fn AnimModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-anim/src/module.rs
+@source_line 66
+
+---
+
+@fn AnimModule.documents_changed
+@sig (self, engine: Engine, changes: [DocumentChange]) -> None
+@calls [Previews.refresh]
+@trait_impl EngineModule
+@source_file crates/concordia-anim/src/module.rs
+@source_line 70
 
 ---
 
@@ -1276,7 +1517,7 @@
 @calls [register_presentation, concordia-api.Engine.registry_and_state_mut, AnimLibrary.load, concordia-api.ApiError.new, insert_rest_poses, concordia-terra.World.insert_resource, add_tweens, add_processors]
 @trait_impl EngineModule
 @source_file crates/concordia-anim/src/module.rs
-@source_line 38
+@source_line 75
 
 ---
 
@@ -1359,6 +1600,167 @@
 @trait_impl From[Pose]
 @source_file crates/concordia-anim/src/presented.rs
 @source_line 22
+
+---
+
+@type Shown
+@kind enum
+@purpose What a preview shows: sampled control channels (posed by the rig) or a bone pose
+@variants
+  | Channels(dict[str, f32])
+  | Bones(SourcedPose)
+@implements [Debug, Clone]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 41
+
+---
+
+@type Preview
+@kind struct
+@fields
+  path: str
+  frame: f32
+  shown: Shown
+@implements [Debug, Clone]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 47
+
+---
+
+@type State
+@kind struct
+@fields
+  previews: dict[EntityId, Preview]
+  generation: u64
+@implements [Debug, Default]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 54
+
+---
+
+@type Previews
+@kind struct
+@purpose The previewed entities (shared by `anim.preview` and the renderer's pose source)
+@fields
+  state: Mutex[State]
+  rig: Arc[dyn ClipRig]?
+@methods new, rig, list, lock, set, refresh, pose, generation
+@implements [Debug, Default, PoseSource]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 61
+
+---
+
+@fn Previews.new
+@purpose No previews; control clips are posed through `rig`, when given
+@sig (rig: Arc[dyn ClipRig]?) -> Previews
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 68
+
+---
+
+@fn Previews.rig
+@purpose The rig module's side, if it was injected
+@sig (self) -> Arc[dyn ClipRig]?
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 76
+
+---
+
+@fn Previews.list
+@purpose The entities previewed, with their clip and frame, sorted
+@sig (self) -> [(EntityId, str, f32)]
+@calls [Previews.lock]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 81
+
+---
+
+@fn Previews.lock
+@sig (self) -> MutexGuard[State]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 89
+
+---
+
+@fn Previews.set
+@sig (self, entity: EntityId, preview: Preview?) -> None
+@calls [Previews.lock]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 93
+
+---
+
+@fn Previews.refresh
+@purpose Samples again the previews of clips in `changed` (an edit, undo or redo); one that no longer evaluates is dropped...
+@sig (self, engine: Engine, changed: [str]) -> None
+@calls [Previews.list, evaluate, Previews.set]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 104
+
+---
+
+@fn Previews.pose
+@sig (self, world: World, entity: EntityId) -> SourcedPose?
+@calls [Previews.lock, ClipRig.pose]
+@trait_impl PoseSource
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 123
+
+---
+
+@fn Previews.generation
+@sig (self) -> u64
+@calls [Previews.lock]
+@trait_impl PoseSource
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 131
+
+---
+
+@type AnimPreview
+@kind struct
+@purpose Show an edit-world character at one frame of a clip, for edit views and captures (e.g. {"entity": "<id>", "path":...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 138
+
+---
+
+@fn AnimPreview.call
+@sig (engine: Engine, _: CallCtx, p: PreviewParams) -> PreviewResult ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.ApiError.new, concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, key_methods::invalid, concordia-api.ApiError.at, evaluate]
+@trait_impl Method
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 171
+
+---
+
+@type PreviewParams
+@kind struct
+@purpose `anim.preview` params
+@fields
+  entity: EntityRef — The skinned edit-world entity
+  path: str? — The clip (.clip.ron); null clears the entity's preview
+  frame: f32? — The frame (fractional frames interpolate; looping clips wrap)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 143
+
+---
+
+@type PreviewResult
+@kind struct
+@purpose `anim.preview` result
+@fields
+  entity: EntityId — The entity
+  path: str? — The clip shown, if any
+  frame: f32 — The frame shown
+  posed: bool — Whether edit views now pose it (false: cleared, or a control clip on an entity without a rig the rig module can solve)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 154
 
 ---
 
@@ -1791,6 +2193,34 @@
 
 ---
 
+@trait ClipRig
+@purpose What anim asks of the rig module for control clips (the rig module implements it)
+@extends Send, Sync, Debug
+@requires
+  fn controls(self, engine: Engine, rig: AssetRef) -> [str]?
+  fn pose(self, world: World, entity: EntityId, channels: dict[str, f32]) -> SourcedPose?
+@implementors [RigClipRig]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 24
+
+---
+
+@fn ClipRig.controls
+@purpose The controls of `rig` that clips may key, or `None` when it can't be loaded
+@sig (self, engine: Engine, rig: AssetRef) -> [str]?
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 26
+
+---
+
+@fn ClipRig.pose
+@purpose Edit-world `entity` posed by its rig, with the controls `channels` key (`"<control>.<field>[.<axis>]"` → value) set...
+@sig (self, world: World, entity: EntityId, channels: dict[str, f32]) -> SourcedPose?
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 31
+
+---
+
 @trait PoseSource
 @purpose Supplies the poses edit views draw (e.g. solved rigs); `None` leaves an entity at its bind pose
 @extends Send, Sync, Debug
@@ -1798,7 +2228,7 @@
   fn pose(self, world: World, entity: EntityId) -> SourcedPose?
 @provided
   fn generation(self) -> u64
-@implementors [PoseSources]
+@implementors [Previews, PoseSources, RigPoseSource]
 @source_file crates/concordia-anim/src/source.rs
 @source_line 25
 
@@ -1990,7 +2420,7 @@
 @sig (text: str) -> Clip ! [ClipDiagnostic]
 @calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, concordia-anim/clip_text.ClipDiagnostic.new, Clip.validate]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 107
+@source_line 106
 
 ---
 
@@ -1999,7 +2429,7 @@
 @sig (clip: Clip) -> str ! [ClipDiagnostic]
 @calls [Clip.validate, concordia-scene.write_document, from_scene]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 130
+@source_line 129
 
 ---
 
@@ -2007,7 +2437,7 @@
 @sig (e: SceneError) -> ClipDiagnostic
 @calls [concordia-anim/clip_text.ClipDiagnostic.new]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 138
+@source_line 137
 
 ---
 
@@ -2015,7 +2445,7 @@
 @sig (e: ReflectError) -> ClipDiagnostic
 @calls [concordia-core.did_you_mean, concordia-anim/clip_text.ClipDiagnostic.new, concordia-anim/clip_text.ClipDiagnostic.suggesting]
 @source_file crates/concordia-anim/src/clip_text.rs
-@source_line 146
+@source_line 145
 
 ---
 
@@ -2125,12 +2555,129 @@
 
 ---
 
+@fn read
+@purpose The clip at `path`, or `None` when the file doesn't exist; an unreadable one is an error
+@sig (engine: Engine, path: str) -> Clip? ! ApiError
+@calls [concordia-api.Engine.read_text, read_clip, clip_error]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 243
+
+---
+
+@fn existing
+@purpose The clip at `path`, which must exist
+@sig (engine: Engine, path: str) -> Clip ! ApiError
+@calls [read, key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 253
+
+---
+
+@fn write
+@purpose Writes `clip` as canonical text, one undoable edit labelled `label`; whether the text changed
+@sig (engine: Engine, ctx: CallCtx, label: str, path: str, clip: Clip) -> bool ! ApiError
+@calls [write_clip, clip_error, concordia-api.Engine.write_text]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 260
+
+---
+
+@fn new_clip
+@purpose A new clip from the call's header fields: frames default to the last key's
+@sig (p: KeySetParams) -> Clip
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 272
+
+---
+
+@fn apply_header
+@sig (clip: Clip, p: KeySetParams) -> None
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 286
+
+---
+
+@fn set_key
+@purpose Inserts `spec` in frame order, replacing a key on the same frame
+@sig (clip: Clip, spec: KeySpec) -> None
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 302
+
+---
+
+@fn check_controls
+@purpose Refuses channels naming controls the clip's rig lacks, when the rig module can say
+@sig (engine: Engine, clip: Clip) -> None ! ApiError
+@calls [concordia-api.Engine.state, Clip.validate_against, Clip.validate, key_methods::invalid, concordia-anim/clip_text.describe, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 317
+
+---
+
+@fn delete_keys
+@purpose Removes keys in `from..=to` from `channels`; the count, and the channels emptied (removed)
+@sig (clip: Clip, channels: [str], from: u32, to: u32) -> (u32, [str])
+@calls [count]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 336
+
+---
+
+@fn chosen
+@purpose `channel` if the clip keys it (else an error suggesting the nearest), or every channel
+@sig (clip: Clip, channel: str?) -> [str] ! ApiError
+@calls [concordia-core.did_you_mean, key_methods::invalid, concordia-api.ApiError.suggest, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 355
+
+---
+
+@fn report
+@sig (clip: Clip, curves: ClipCurves, name: str, from: u32, to: u32, frames: [f32]) -> ChannelReport
+@calls [concordia-anim/clip_text.ClipCurves.sample_frame, concordia-anim/clip_text.ClipCurves.wrap_frame]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 369
+
+---
+
+@fn check_range
+@sig (from: u32, to: u32) -> None ! ApiError
+@calls [key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 396
+
+---
+
+@fn clip_error
+@purpose A clip's problems as `InvalidParams` naming the file, at `pointer`
+@sig (path: str, problems: [ClipDiagnostic], pointer: str) -> ApiError
+@calls [key_methods::invalid, concordia-anim/clip_text.describe, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 404
+
+---
+
+@fn key_methods::invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 408
+
+---
+
+@fn count
+@sig (n: usize) -> u32
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 412
+
+---
+
 @fn register_types
 @purpose Registers the animation components (`Pose`, `PresentedPose`, `AnimPlayer`, `AnimGraphPlayer`, `AnimGraphState`,...
 @sig (registry: TypeRegistry) -> None ! RegistryError
-@calls [concordia-terra.register_component]
+@calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-anim/src/lib.rs
-@source_line 56
+@source_line 65
 
 ---
 
@@ -2163,7 +2710,7 @@
 @fn inspect
 @purpose The report for posed entity `id` of a play world
 @sig (world: World, id: EntityId) -> InspectResult ! ApiError
-@calls [concordia-terra.World.get, invalid, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-scene.world_transform, graph_report, clip_report, bones, concordia-terra.World.pending_signals]
+@calls [concordia-terra.World.get, methods::invalid, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-scene.world_transform, graph_report, clip_report, bones, concordia-terra.World.pending_signals]
 @source_file crates/concordia-anim/src/methods.rs
 @source_line 153
 
@@ -2211,7 +2758,7 @@
 
 ---
 
-@fn invalid
+@fn methods::invalid
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/methods.rs
@@ -2271,6 +2818,24 @@
 @calls [concordia-terra.World.register_presentation]
 @source_file crates/concordia-anim/src/presented.rs
 @source_line 37
+
+---
+
+@fn evaluate
+@purpose What `entity` shows at `frame` of the clip at `path`
+@sig (engine: Engine, entity: EntityId, path: str, frame: f32) -> Shown ! ApiError
+@calls [existing, concordia-anim/clip_text.ClipCurves.new, clip_error, bone_pose]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 210
+
+---
+
+@fn bone_pose
+@purpose `entity`'s skeleton posed by `clip`'s bone tracks at `seconds`
+@sig (engine: Engine, entity: EntityId, clip: Clip, seconds: f32) -> SourcedPose ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.get, key_methods::invalid, concordia-api.ApiError.at, concordia-api.Engine.registry_and_state_mut, concordia-api.ApiError.new, load_skeleton, concordia-anim/clip_text.Clip.bone_clip, concordia-anim/clip_text.describe, BoundClip.bind]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 225
 
 ---
 

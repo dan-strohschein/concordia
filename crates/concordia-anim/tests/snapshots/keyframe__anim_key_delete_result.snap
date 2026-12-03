@@ -1,0 +1,36 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: result_schema(&method)
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.key_delete` result.",
+  "properties": {
+    "channels_removed": {
+      "description": "Channels removed because their last key went.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "path": {
+      "description": "The clip.",
+      "type": "string"
+    },
+    "removed": {
+      "description": "Keys removed.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "path",
+    "removed",
+    "channels_removed"
+  ],
+  "title": "KeyDeleteResult",
+  "type": "object",
+  "x-concordia-type": "KeyDeleteResult"
+}

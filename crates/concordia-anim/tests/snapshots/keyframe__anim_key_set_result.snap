@@ -1,0 +1,45 @@
+---
+source: crates/concordia-anim/tests/keyframe.rs
+expression: result_schema(&method)
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`anim.key_set` result.",
+  "properties": {
+    "changed": {
+      "description": "The file's text changed (false: every key was already there).",
+      "type": "boolean"
+    },
+    "created": {
+      "description": "The file didn't exist before.",
+      "type": "boolean"
+    },
+    "frames": {
+      "description": "The clip's length in frames.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "keys": {
+      "description": "Keys set.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "path": {
+      "description": "The clip written.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "created",
+    "changed",
+    "keys",
+    "frames"
+  ],
+  "title": "KeySetResult",
+  "type": "object",
+  "x-concordia-type": "KeySetResult"
+}
