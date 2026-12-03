@@ -231,6 +231,7 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
     - *The least int literal is written `-2147483647 - 1`:* `-` is always the unary operator, so a literal is at most `i32::MAX`.
     - *A parameter with no value is `EvalError::MissingParameter`, not a default:* the caller (the player, in 13.5b) owns the defaults.
     - *Float ÷ 0 follows IEEE (±inf or NaN), as Godot does;* only int ÷ 0 is an error.
+    - *Mutant `promoted-operands-swapped` (check.rs) is equivalent:* it promotes the same two operands to the same two floats and changes only the order they are pushed into the float arena, which no result depends on.
 
 ### Phase 13.6: Docs, Studio and the gate
 - **Objective:** agents can use every new feature, and the gate proves it.

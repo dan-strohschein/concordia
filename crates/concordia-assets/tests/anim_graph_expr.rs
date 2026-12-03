@@ -132,8 +132,20 @@ fn expressions_parse_the_adr_0280_grammar() {
     assert_eq!(parsed("a || b || c"), "(|| (|| a b) c)");
     assert_eq!(parsed("--a"), "(- (- a))");
     assert_eq!(parsed("!!a"), "(! (! a))");
-    assert_eq!(parse_err("a < b < c").kind, ExprErrorKind::Syntax);
-    assert_eq!(parse_err("a == b != c").kind, ExprErrorKind::Syntax);
+    for (src, column) in [
+        ("a < b < c", 7),
+        ("a == b != c", 8),
+        ("(a < b < c)", 8),
+        ("(a == b == c)", 9),
+    ] {
+        let e = parse_err(src);
+        assert_eq!(
+            (e.kind, e.column),
+            (ExprErrorKind::Syntax, column),
+            "{src:?}: {e}"
+        );
+        assert!(e.message.contains("don't chain"), "{src:?}: {e}");
+    }
     // Parentheses group and add no node.
     assert_eq!(parsed("(1 + 2) * 3"), "(* (+ 1 2) 3)");
     assert_eq!(parsed("a - (b - c)"), "(- a (- b c))");
