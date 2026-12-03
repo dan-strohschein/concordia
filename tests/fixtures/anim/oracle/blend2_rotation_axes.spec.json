@@ -1,0 +1,242 @@
+{
+ "clips": [
+  {
+   "length": 1.03,
+   "name": "ramp_a",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.5,
+      1.03
+     ],
+     "values": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1.25,
+       0
+      ],
+      [
+       2,
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.389418342,
+       0.921060994
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "rotation",
+     "times": [
+      0,
+      1.03
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.247403959,
+       0.0,
+       0.0,
+       0.968912422
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.83,
+   "name": "tilt",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      0.83
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.434965534,
+       0.0,
+       0.0,
+       0.900447102
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "rotation",
+     "times": [
+      0,
+      0.83
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.149438132,
+       0.988771078
+      ],
+      [
+       0.0,
+       0.0,
+       -0.149438132,
+       0.988771078
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "Blend2 of rotations about different axes (Z against X).",
+ "fps": 60,
+ "graph": {
+  "nodes": {
+   "a": {
+    "Clip": {
+     "clip": "ramp_a",
+     "looping": true
+    }
+   },
+   "b": {
+    "Clip": {
+     "clip": "tilt",
+     "looping": true
+    }
+   },
+   "root": {
+    "Blend2": {
+     "a": "a",
+     "amount": "amount",
+     "b": "b",
+     "filter": []
+    }
+   }
+  },
+  "parameters": {
+   "amount": {
+    "Float": 0.5
+   }
+  },
+  "root": "root",
+  "version": 2
+ },
+ "kind": "graph",
+ "sample": {
+  "bones": [
+   "hip",
+   "arm",
+   "tip"
+  ]
+ },
+ "script": [
+  {
+   "set": {
+    "amount": 0.3
+   },
+   "tick": 30
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.149438132,
+    0.988771078
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "arm",
+   "parent": "hip",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "tip",
+   "parent": "arm",
+   "rotation": [
+    0.0,
+    0.0,
+    0.049979169,
+    0.99875026
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0.2,
+    0,
+    0
+   ]
+  }
+ ],
+ "ticks": 60
+}

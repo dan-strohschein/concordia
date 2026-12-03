@@ -1,5 +1,6 @@
 //! Shared helpers for Concordia's cross-crate and gate tests.
 
+pub mod anim_oracle;
 pub mod arena;
 pub mod bins;
 pub mod canyon;

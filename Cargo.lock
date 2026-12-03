@@ -1852,6 +1852,8 @@ dependencies = [
  "concordia-fracture",
  "concordia-gen",
  "concordia-graph",
+ "concordia-import-gltf",
+ "concordia-import-model",
  "concordia-input",
  "concordia-mcp",
  "concordia-nav",

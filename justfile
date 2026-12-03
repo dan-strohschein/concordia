@@ -106,6 +106,12 @@ sparx-build: wasm
 rig-build:
     cargo run -p concordia-tests --bin rig_build
 
+# Regenerates the Godot oracle's measured poses (M13 13.0) in tests/fixtures/anim/oracle: every
+# case, or one (`just godot-oracle blend2_amount_ramp`). Needs Godot 4.7 (GODOT_BIN, default
+# target/toolchain/godot/4.7/godot); CI never runs it and only reads the committed JSON.
+godot-oracle case="":
+    tools/godot-oracle/run.sh {{case}}
+
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
 

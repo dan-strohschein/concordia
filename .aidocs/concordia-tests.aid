@@ -4,14 +4,59 @@
 @lang rust
 @version 0.0.0
 @purpose Shared helpers for Concordia's cross-crate and gate tests
-@depends [concordia-anim, concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-rig, concordia-rig/engine, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit]
+@depends [concordia-anim, concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-rig, concordia-rig/engine, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit, concordia-tests/anim_oracle]
 @env
   CARGO: str — read by ensure_built, build, test
   CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project, sparx::project
   CARGO_TARGET_DIR: str — read by workspace_bin
   CONCORDIA_GOLDEN_KEEP: str — read by keep
+  CONCORDIA_ORACLE_DUMP: str — read by dump
   CONCORDIA_REVIEW_DIR: str — read by keep_for_review
 @aid_version 0.2
+
+---
+
+@const TOLERANCE
+@purpose The plan's bar: every sampled component within this of Godot's
+@type f32
+@value 1e-4
+@source_file tests/src/anim_oracle.rs
+@source_line 27
+
+---
+
+@const BAR
+@purpose The bar's name in the known differences file
+@type str
+@value "max_error"
+@source_file tests/src/anim_oracle.rs
+@source_line 29
+
+---
+
+@const CASES
+@purpose Case files' folder, relative to the repository root
+@type str
+@value "tests/fixtures/anim/oracle"
+@source_file tests/src/anim_oracle.rs
+@source_line 31
+
+---
+
+@const KNOWN_DIFFERENCES
+@purpose Recorded oracle/engine differences (a `GateGaps` file)
+@type str
+@value "known_differences.ron"
+@source_file tests/src/anim_oracle.rs
+@source_line 33
+
+---
+
+@const SPEC_SUFFIX
+@type str
+@value ".spec.json"
+@source_file tests/src/anim_oracle.rs
+@source_line 34
 
 ---
 
@@ -828,6 +873,141 @@
 @value "gate-session"
 @source_file tests/src/studio_gate.rs
 @source_line 16
+
+---
+
+@type OracleOutput
+@kind enum
+@purpose What Godot measured for a case (`<case>.json`).
+@variants
+  | Graph(GraphOutput) — Sampled bone poses
+  | Curve(CurveOutput) — Sampled curve values
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle.rs
+@source_line 39
+
+---
+
+@type GraphOutput
+@kind struct
+@purpose A graph case's measured poses
+@fields
+  case: str — The case name
+  godot: str — Godot's version string
+  samples: [TickSample] — The recorded ticks, in order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle.rs
+@source_line 49
+
+---
+
+@type TickSample
+@kind struct
+@purpose The sampled bones after one tick
+@fields
+  tick: u32 — The tick (1-based)
+  bones: dict[str, BonePose] — Local poses by bone name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle.rs
+@source_line 61
+
+---
+
+@type BonePose
+@kind struct
+@purpose A bone's local pose
+@fields
+  t: [f32; 3] — Translation
+  r: [f32; 4] — Rotation (xyzw)
+  s: [f32; 3] — Scale
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle.rs
+@source_line 71
+
+---
+
+@type TangentUnit
+@kind enum
+@purpose How Godot's `Curve` stores tangents
+@variants
+  | Slope — dy/dx
+  | Degrees — Degrees from the x axis
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle.rs
+@source_line 83
+
+---
+
+@type CurveOutput
+@kind struct
+@purpose A curve case's measured values
+@fields
+  case: str — The case name
+  godot: str — Godot's version string
+  points: [CurvePointSpec] — The points as Godot stored them
+  samples: [CurveSample] — `Curve.sample` at each x
+  tangent_unit: TangentUnit — Which tangent reading reproduces the samples
+  max_error_if_slopes: f64 — The worst difference from a Hermite reading tangents as slopes
+  max_error_if_degrees: f64 — The worst difference from a Hermite reading tangents as degrees
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle.rs
+@source_line 93
+
+---
+
+@type CurveSample
+@kind struct
+@purpose One curve sample
+@fields
+  x: f32 — Where
+  y: f32 — Godot's value
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle.rs
+@source_line 113
+
+---
+
+@type Mismatch
+@kind struct
+@purpose The largest difference between one engine value and Godot's
+@fields
+  tick: u32 — The tick (curve cases: the sample's index)
+  bone: str — The bone (curve cases: `curve`)
+  component: str — The component, e.g. `rotation.z`.
+  expected: f32 — Godot's value
+  actual: f32 — The engine's value
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/anim_oracle.rs
+@source_line 122
+
+---
+
+@type CaseCheck
+@kind struct
+@purpose One case checked: its largest difference and where it was
+@fields
+  case: str — The case
+  max_error: f32 — The largest absolute difference of any compared value (0 when all match exactly)
+  worst: Mismatch? — Where it was
+@methods describe_worst, record
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/anim_oracle.rs
+@source_line 137
+
+---
+
+@fn CaseCheck.describe_worst
+@purpose The worst difference as one line: case, tick, bone, component, expected and actual
+@sig (self) -> str
+@source_file tests/src/anim_oracle.rs
+@source_line 148
+
+---
+
+@fn CaseCheck.record
+@sig (mut self, at: (u32, str, str), expected: f32, actual: f32) -> None
+@source_file tests/src/anim_oracle.rs
+@source_line 158
 
 ---
 
@@ -1840,7 +2020,7 @@
 @sig (mut self, skin: str) -> Skeleton
 @calls [concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton]
 @source_file tests/src/rig_gate.rs
-@source_line 252
+@source_line 250
 
 ---
 
@@ -1849,7 +2029,7 @@
 @sig (mut self, clip: str) -> ClipData
 @calls [RigGate.assets, concordia-assets.AssetDb.load]
 @source_file tests/src/rig_gate.rs
-@source_line 260
+@source_line 258
 
 ---
 
@@ -1858,7 +2038,7 @@
 @sig (mut self, path: str, skin: str) -> BoundRig
 @calls [rig_gate::units, concordia-rig.read_rig_with, RigGate.skeleton, concordia-rig/engine.BoundRig.compile]
 @source_file tests/src/rig_gate.rs
-@source_line 268
+@source_line 266
 
 ---
 
@@ -2427,6 +2607,127 @@
 
 ---
 
+@fn cases_dir
+@purpose The cases folder
+@sig () -> PathBuf
+@calls [repo_root]
+@source_file tests/src/anim_oracle.rs
+@source_line 179
+
+---
+
+@fn case_names
+@purpose Every committed case's name, sorted
+@sig () -> [str] ! str
+@calls [cases_dir]
+@source_file tests/src/anim_oracle.rs
+@source_line 184
+
+---
+
+@fn load_spec
+@purpose Case `name`'s spec
+@sig (name: str) -> OracleSpec ! str
+@calls [read_json]
+@source_file tests/src/anim_oracle.rs
+@source_line 196
+
+---
+
+@fn load_output
+@purpose What Godot measured for case `name`
+@sig (name: str) -> OracleOutput ! str
+@calls [read_json]
+@source_file tests/src/anim_oracle.rs
+@source_line 201
+
+---
+
+@fn known_differences
+@purpose The recorded oracle/engine differences
+@sig () -> GateGaps ! str
+@calls [cases_dir, GateGaps.from_text]
+@source_file tests/src/anim_oracle.rs
+@source_line 206
+
+---
+
+@fn read_json
+@sig [T: DeserializeOwned](file: str) -> T ! str
+@calls [cases_dir]
+@source_file tests/src/anim_oracle.rs
+@source_line 212
+
+---
+
+@fn check_case
+@purpose Case `name` played by the engine and compared with Godot's measurement
+@sig (name: str) -> CaseCheck ! str
+@calls [load_spec, load_output, play, dump, compare_poses, compare_curve]
+@source_file tests/src/anim_oracle.rs
+@source_line 222
+
+---
+
+@fn dump
+@purpose With `CONCORDIA_ORACLE_DUMP=<dir>`, writes the engine's samples to `<dir>/<case>.engine.json` (the same shape as...
+@sig (name: str, ours: [TickSample]) -> None ! str
+@source_file tests/src/anim_oracle.rs
+@source_line 241
+
+---
+
+@fn play
+@purpose Plays a validated graph case through `concordia-anim`, sampling as the spec asks
+@sig (spec: GraphSpec) -> [TickSample] ! str
+@calls [concordia-anim.AnimGraphPlayer.new, apply, concordia-tests/anim_oracle.GraphSpec.sampled, sample]
+@source_file tests/src/anim_oracle.rs
+@source_line 251
+
+---
+
+@fn apply
+@purpose A script entry's sets, triggers and travel on the player (types from the graph)
+@sig (entry: ScriptEntry, graph: AnimGraph, player: AnimGraphPlayer) -> None
+@source_file tests/src/anim_oracle.rs
+@source_line 274
+
+---
+
+@fn sample
+@sig (spec: GraphSpec, tick: u32, pose: Pose) -> TickSample
+@calls [concordia-tests/anim_oracle.GraphSpec.bone]
+@source_file tests/src/anim_oracle.rs
+@source_line 296
+
+---
+
+@fn compare_poses
+@purpose Every engine value against Godot's; rotations q and −q are equal
+@sig (case: str, godot: [TickSample], ours: [TickSample]) -> CaseCheck ! str
+@calls [compare_bone]
+@source_file tests/src/anim_oracle.rs
+@source_line 315
+
+---
+
+@fn compare_bone
+@sig (check: CaseCheck, tick: u32, bone: str, godot: BonePose, ours: BonePose) -> None
+@calls [CaseCheck.record]
+@source_file tests/src/anim_oracle.rs
+@source_line 346
+
+---
+
+@fn compare_curve
+@purpose `concordia-anim`'s cubic curve, with the stored tangents as `Tangent::User` slopes, against Godot's `Curve.sample`.
+@sig (case: str, spec: CurveSpec, godot: CurveOutput) -> CaseCheck ! str
+@calls [concordia-anim.Curve.new, CaseCheck.record]
+@source_file tests/src/anim_oracle.rs
+@source_line 369
+
+---
+
 @fn arena
 @purpose The arena's geometry: a floor, a ring of eight pillars, an arch, rubble and two rocks
 @sig (b: SceneBuilder, (rock,column): (str, str)) -> None ! dyn Error
@@ -2647,7 +2948,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -2656,7 +2957,7 @@
 @sig () -> bool
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/lib.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -2665,7 +2966,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -2674,7 +2975,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 61
+@source_line 62
 
 ---
 
@@ -2683,7 +2984,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -2692,7 +2993,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -2700,7 +3001,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 92
+@source_line 93
 
 ---
 
@@ -2708,7 +3009,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 111
+@source_line 112
 
 ---
 
@@ -2717,7 +3018,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 126
+@source_line 127
 
 ---
 
@@ -2726,7 +3027,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 138
+@source_line 139
 
 ---
 
@@ -2735,7 +3036,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 149
+@source_line 150
 
 ---
 
@@ -3522,7 +3823,7 @@
 @sig () -> UnitRegistry
 @calls [rig_content::units]
 @source_file tests/src/rig_gate.rs
-@source_line 279
+@source_line 277
 
 ---
 
@@ -3531,7 +3832,7 @@
 @sig (skeleton: Skeleton, pose: Pose) -> [(Vec3, Quat)]
 @calls [concordia-anim.Skeleton.model_space]
 @source_file tests/src/rig_gate.rs
-@source_line 288
+@source_line 286
 
 ---
 
@@ -3539,7 +3840,7 @@
 @purpose Whether every number in `value` (a JSON tree) is finite (JSON has no NaN: a non-finite float would serialize as...
 @sig (value: Value) -> bool
 @source_file tests/src/rig_gate.rs
-@source_line 305
+@source_line 303
 
 ---
 
