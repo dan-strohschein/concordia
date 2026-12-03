@@ -248,7 +248,7 @@ To avoid collisions, each milestone draws ADR numbers from its own block. Use th
 | 0220–0239 | M10 | 0220–0222 as named in M10's plan |
 | 0240–0259 | M11 | 0240–0243 as named in M11's plan |
 | 0260–0279 | M12 | 0260 rig format, units and execution model · 0261 solver contracts · 0262 runtime integration and determinism (R1–R4; absorbs 0263, since M4's `EditOp::Document` is reused) · 0264 clip format, keyframing and baking (all written as Proposed, 2026-12-02) |
-| 0280–0299 | M13 | 0280 advance-expression grammar, types and evaluation (stub, Proposed; written in 13.5a) · 0281 `.animgraph.ron` version 2 and the v1 migration (stub, Proposed; written in 13.1) |
+| 0280–0299 | M13 | 0280 advance-expression grammar, types and evaluation (stub, Proposed; written in 13.5a) · 0281 `.animgraph.ron` version 2 and the v1 migration (stub, Proposed; written in 13.1) · 0282 animation semantics follow Unreal (the author's ruling, 2026-12-03; Proposed) |
 | 0340–0359 | M16 | 0340 bloom's method and composite (to write in 16.1); 0300–0339 left for M14 and M15 |
 
 ## Consistency pass log (2026-11-17)

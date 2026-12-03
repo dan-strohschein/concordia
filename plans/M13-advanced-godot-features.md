@@ -18,6 +18,20 @@ This section supersedes the outline below wherever they differ. It is the result
 
 **The reference port.** Its sources aren't on the Linux box. M2's plan records generic usage only (state machines, blend trees, `OneShot`, `TimeScale`, `Transition`, `TimeSeek`; some trees built in code). OQ2 is settled against class counts the author runs on the Mac.
 
+### Amendment A1: match Unreal (the author's ruling, 2026-12-03; ADR-0282)
+13.0's oracle found three differences between Godot 4.7 and M2's evaluator. The author ruled: **on every decision where engines differ, match Unreal** (public docs only, never its source). ADR-0282 records each point. It overrides the refinement below where they differ:
+- **13.1:** `break_loop_at_end` defaults to `true` (Unreal measures remaining time within the current cycle).
+- **New step 13.1b, `unreal-blend`** (after 13.1 merges, alone, before wave 2):
+  - nlerp N-way graph blending (`blend_transform` stays slerp for rigs);
+  - Unreal's `EAlphaBlendOption` fade shapes, with custom curves normalized and clamped to 0..1;
+  - `AtEnd` fires when the time remaining in the cycle is ≤ `trigger_time` (default: the cross-fade);
+  - oracle tick alignment for the switch-timing difference;
+  - the v1 baseline re-recorded on purpose, with the diff reviewed;
+  - ADR-0282's Consequences as built.
+- **13.2:** a fade-out request blends out from the current weight, a second request during a blend-out is ignored, and abort stops at once (Unreal montages).
+- **13.3b:** additive scale is multiplicative, base·(1 + w·(shot/ref − 1)), replacing 13.3a's Godot difference. The rotation order is unchanged (undocumented).
+- **Kept as they are:** switch timing (advance by dt on the switch tick) and clamped blend amounts. Both are Godot by-design differences that the oracle lists.
+
 ### Gaps between the outline and the code (with evidence)
 | # | Gap | Evidence | Resolution |
 |---|---|---|---|
