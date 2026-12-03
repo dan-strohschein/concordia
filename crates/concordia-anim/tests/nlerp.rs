@@ -213,3 +213,38 @@ proptest::proptest! {
         proptest::prop_assert!(out.bones[0].scale.abs_diff_eq(a.scale, 1e-5));
     }
 }
+
+#[test]
+fn nlerp_toward_weights_the_target_by_w() {
+    // w = 0.2: 0.8·a + 0.2·b. T = 0.8·(1,0,0) + 0.2·(0,1,0); S = 0.8 + 0.2·3 = 1.4;
+    // R = normalize(0.8·(0,0,0,1) + 0.2·(0,0,s,s)), s = √½: (0, 0, 0.1414214, 0.9414214) / 0.9519843.
+    let a = tr(Vec3::X, Quat::IDENTITY, Vec3::ONE);
+    let b = tr(
+        Vec3::Y,
+        Quat::from_rotation_z(90f32.to_radians()),
+        Vec3::splat(3.0),
+    );
+    let mut out = pose(a);
+    out.nlerp_toward(&pose(b), 0.2, None).unwrap();
+    let want = tr(
+        Vec3::new(0.8, 0.2, 0.0),
+        Quat::from_xyzw(0.0, 0.0, 0.148_554_3, 0.988_904_3),
+        Vec3::splat(1.4),
+    );
+    assert_bone(&out.bones[0], &want);
+}
+
+#[test]
+fn a_rotation_sum_with_no_weight_keeps_the_first_inputs_rotation() {
+    let first = tr(Vec3::ZERO, Quat::from_rotation_y(0.3), Vec3::ONE);
+    let second = tr(Vec3::ZERO, Quat::from_rotation_x(1.2), Vec3::ONE);
+    let mut blend = PoseBlend::new(1);
+    blend.add(&pose(first), 0.0).unwrap();
+    blend.add(&pose(second), 0.0).unwrap();
+    let out = blend.finish();
+    assert!(
+        out.bones[0].rotation.dot(Quat::from_rotation_y(0.3)).abs() > 1.0 - EPS,
+        "{}",
+        out.bones[0].rotation
+    );
+}

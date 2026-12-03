@@ -41,14 +41,13 @@ impl BoundFade {
         let x = if x.is_nan() { 0.0 } else { x.clamp(0.0, 1.0) };
         let w = match self {
             Self::Curve(c) => c.sample(x),
-            Self::Shape(_) if x == 0.0 || x == 1.0 => x,
             Self::Shape(shape) => closed_form(shape, x),
         };
         w.clamp(0.0, 1.0)
     }
 }
 
-/// The shape's closed form at `x` in (0, 1) (formulas in ADR-0282 point 4).
+/// The shape's closed form at `x` in 0..=1 (formulas in ADR-0282 point 4); exactly 0 at 0 and 1 at 1.
 fn closed_form(shape: &FadeCurve, x: f32) -> f32 {
     match shape {
         FadeCurve::Linear | FadeCurve::Curve(_) => x,

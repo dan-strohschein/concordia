@@ -257,6 +257,7 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
     - *`AtEnd` also fires on an end that counts* (as in 13.1), so a trigger time of 0 behaves exactly as before. *Why:* a loop's wrap leaves almost a whole cycle remaining, so "remaining ≤ 0" alone would never fire for it.
     - *`trigger_time` is refused on non-`AtEnd` transitions.* *Why:* it would silently do nothing.
     - *Fade shapes reuse `tween::ease`* for the sine, power and circular families; the exponential ones are written out. *Why:* no duplicate easing code; Godot's tween exponentials carry ±0.001 offsets that don't reach exactly 0 and 1.
+    - *Mutation follow-up (50 of 56 killed at e461864c):* `nlerp_toward_weights_the_target_by_w`, `a_rotation_sum_with_no_weight_keeps_the_first_inputs_rotation`, `a_filtered_blend2_leaves_bones_outside_the_filter_at_its_first_input`, `blend_n_passes_up_its_heaviest_inputs_playback`, and exact endpoint asserts in `fade_shapes_match_their_closed_forms` cover four survivors. Two were equivalent and their code was removed: `take`'s `remaining = None` (the entered state always plays on the same tick and overwrites it before any `AtEnd` check; the teleport's reset stays, since `choose` runs after it), and `BoundFade::weight`'s endpoint pins (every closed form is exactly 0 at 0 and 1 at 1, which the test now asserts with `assert_eq!`).
 
 ### Phase 13.2: One-shot requests and autorestart
 - **Objective:** Godot's full one-shot request set and its autorestart.

@@ -462,7 +462,6 @@ impl<'a> Eval<'a> {
         s.fade = 0.0;
         s.current = edge.to;
         s.ended = false;
-        s.remaining = None;
         let to = m.nodes[edge.to as usize];
         if edge.switch == SwitchMode::Sync {
             self.seek(to, position, state);

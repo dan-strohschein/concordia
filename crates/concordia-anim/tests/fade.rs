@@ -60,6 +60,9 @@ fn fade_shapes_match_their_closed_forms() {
             let got = fade.weight(*x);
             assert!((got - w).abs() < EPS, "{curve:?} at {x}: {got} != {w}");
         }
+        // The ends are exact (ExpIn's 2^(10x − 10) alone would be 0.000977 at 0).
+        assert_eq!(fade.weight(0.0), 0.0, "{curve:?} at 0");
+        assert_eq!(fade.weight(1.0), 1.0, "{curve:?} at 1");
         // Progress outside 0..1 is held at the ends.
         assert_eq!(fade.weight(-0.5), 0.0, "{curve:?} before 0");
         assert_eq!(fade.weight(1.5), 1.0, "{curve:?} after 1");

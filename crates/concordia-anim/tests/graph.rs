@@ -1430,3 +1430,73 @@ fn at_end_fires_a_crossfade_before_the_end() {
     run.ticks(12);
     assert_eq!(run.state_of("moves"), Some("a"));
 }
+
+#[test]
+fn a_filtered_blend2_leaves_bones_outside_the_filter_at_its_first_input() {
+    // `one` holds hip at x = 1 (arm at rest, (0, 1, 0)); `shot` holds hip and arm at x = 5.
+    let g = graph(
+        &[("amount", Parameter::Float(0.5))],
+        vec![
+            ("a", clip_node("one", true)),
+            ("b", clip_node("shot", true)),
+            (
+                "root",
+                AnimNode::Blend2 {
+                    a: "a".into(),
+                    b: "b".into(),
+                    amount: "amount".into(),
+                    filter: vec!["arm".into()],
+                },
+            ),
+        ],
+        "root",
+    );
+    let mut run = Run::new(&g);
+    run.tick().expect_x(1.0);
+    let arm = run.arm();
+    assert!(
+        close(arm, Vec3::new(2.5, 0.5, 0.0), EPS),
+        "the arm is half way: {arm}"
+    );
+}
+
+#[test]
+fn blend_n_passes_up_its_heaviest_inputs_playback() {
+    // BlendN of `ramp` (2 s, weight ¼) and `short` (0.5 s, weight ¾) in state `a`; `AtEnd` to `b`
+    // with no cross-fade fires once the heavier `short` has ended (after tick 4), not at `ramp`'s end.
+    let g = graph(
+        &[
+            ("w1", Parameter::Float(0.25)),
+            ("w2", Parameter::Float(0.75)),
+        ],
+        vec![
+            ("long", clip_node("ramp", false)),
+            ("brief", clip_node("short", false)),
+            (
+                "mix",
+                AnimNode::BlendN {
+                    inputs: vec!["long".into(), "brief".into()],
+                    weights: vec!["w1".into(), "w2".into()],
+                },
+            ),
+            ("ten", clip_node("ten", true)),
+            (
+                "moves",
+                machine(
+                    &[("a", "mix"), ("b", "ten")],
+                    "a",
+                    vec![StateTransition {
+                        switch: SwitchMode::AtEnd,
+                        ..auto("a", "b", None)
+                    }],
+                ),
+            ),
+        ],
+        "moves",
+    );
+    let mut run = Run::new(&g);
+    run.ticks(4);
+    assert_eq!(run.state_of("moves"), Some("a"));
+    run.tick().expect_x(10.0);
+    assert_eq!(run.state_of("moves"), Some("b"));
+}
