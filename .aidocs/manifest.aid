@@ -71,6 +71,12 @@
 
 ---
 
+@package concordia-assets.anim_graph_expr
+@aid_file concordia-assets.anim_graph_expr.aid
+@layer skeleton
+
+---
+
 @package concordia-audio
 @aid_file concordia-audio.aid
 @layer skeleton

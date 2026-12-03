@@ -1,0 +1,96 @@
+---
+source: crates/concordia-assets/tests/anim_graph_expr.rs
+expression: shapes
+---
+[
+    (
+        "speed > 0.5 && !grounded",
+        Node {
+            column: 13,
+            kind: Binary {
+                op: And,
+                lhs: Node {
+                    column: 7,
+                    kind: Binary {
+                        op: Gt,
+                        lhs: Node {
+                            column: 1,
+                            kind: Param(
+                                "speed",
+                            ),
+                        },
+                        rhs: Node {
+                            column: 9,
+                            kind: Float(
+                                0.5,
+                            ),
+                        },
+                    },
+                },
+                rhs: Node {
+                    column: 16,
+                    kind: Unary {
+                        op: Not,
+                        operand: Node {
+                            column: 17,
+                            kind: Param(
+                                "grounded",
+                            ),
+                        },
+                    },
+                },
+            },
+        },
+    ),
+    (
+        "-(count + 1) * 2 == 3.5",
+        Node {
+            column: 18,
+            kind: Binary {
+                op: Eq,
+                lhs: Node {
+                    column: 14,
+                    kind: Binary {
+                        op: Mul,
+                        lhs: Node {
+                            column: 1,
+                            kind: Unary {
+                                op: Neg,
+                                operand: Node {
+                                    column: 9,
+                                    kind: Binary {
+                                        op: Add,
+                                        lhs: Node {
+                                            column: 3,
+                                            kind: Param(
+                                                "count",
+                                            ),
+                                        },
+                                        rhs: Node {
+                                            column: 11,
+                                            kind: Int(
+                                                1,
+                                            ),
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                        rhs: Node {
+                            column: 16,
+                            kind: Int(
+                                2,
+                            ),
+                        },
+                    },
+                },
+                rhs: Node {
+                    column: 21,
+                    kind: Float(
+                        3.5,
+                    ),
+                },
+            },
+        },
+    ),
+]

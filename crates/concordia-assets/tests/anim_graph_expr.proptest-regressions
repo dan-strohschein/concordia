@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 159125c9cf2f844ed48a38201a4e2f70a7e1f7f285eb437d38ef17ee5875cc03 # shrinks to src = "((0 < (0.0 + 52398187)) == !((big + zero) < big))", v = Values { floats: {"blend": 2.8819255e20, "speed": 5.240968e16}, ints: {"big": 1648743179, "count": 1322010304, "zero": 0}, bools: {"grounded": true}, fired: ["jump"] }
