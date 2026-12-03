@@ -20,9 +20,11 @@ AnimGraph(
         ),
         "ground": OneShot(
             base: "paced",
-            curve: Linear,
+            break_loop_at_end: false,
             fade_in: 0.1,
+            fade_in_curve: Linear,
             fade_out: 0.25,
+            fade_out_curve: Linear,
             filter: [
                 "Spine",
                 "Arm.R",
@@ -43,6 +45,7 @@ AnimGraph(
             transitions: [
                 (
                     advance: Auto,
+                    break_loop_at_end: false,
                     condition: None,
                     curve: Linear,
                     from: "ground",
@@ -54,6 +57,7 @@ AnimGraph(
                 ),
                 (
                     advance: Auto,
+                    break_loop_at_end: false,
                     condition: Some("grounded"),
                     curve: Smooth,
                     from: "air",
@@ -73,14 +77,17 @@ AnimGraph(
             curve: Smooth,
             inputs: [
                 (
+                    break_loop_at_end: false,
                     node: "gait",
                     reset: false,
                 ),
                 (
+                    break_loop_at_end: false,
                     node: "strafe",
                     reset: true,
                 ),
                 (
+                    break_loop_at_end: false,
                     node: "crouch",
                     reset: true,
                 ),
@@ -125,4 +132,5 @@ AnimGraph(
         "w_right": Float(0.0),
     },
     root: "moves",
+    version: 2,
 )

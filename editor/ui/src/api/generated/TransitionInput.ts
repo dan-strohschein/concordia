@@ -5,6 +5,10 @@
  */
 export interface TransitionInput {
   /**
+   * A looping input's wrap counts as its end (for auto-advance; Godot's default false).
+   */
+  break_loop_at_end?: boolean;
+  /**
    * The input node.
    */
   node: string;

@@ -1,0 +1,100 @@
+//! `.animgraph.ron` version 1 → 2 in memory (ADR-0281): v1's behavior is kept by data, so there is
+//! one evaluator. One-shots, transition inputs and `AtEnd` state transitions end at a loop's wrap
+//! (`break_loop_at_end: true`), and a one-shot's `curve` becomes both of its fade curves.
+
+use concordia_reflect::{Reflect, validate_json};
+use concordia_scene::SceneError;
+use serde_json::{Map, Value};
+
+use crate::anim_graph::{ANIMGRAPH_VERSION, AnimGraph, AnimGraphError};
+
+/// Fields version 1 doesn't have; a v1 file using one is an error asking for `version: 2`.
+const V2_ONLY: [&str; 3] = ["fade_in_curve", "fade_out_curve", "break_loop_at_end"];
+
+/// The `version` the text declares (`None`: absent, so version 1).
+pub(crate) fn text_version(text: &str) -> Result<Option<u64>, SceneError> {
+    let json = concordia_scene::document_json::<AnimGraph>(text)?;
+    Ok(json.get("version").and_then(Value::as_u64))
+}
+
+/// Reads version 1 text as a version 2 graph (not yet validated as a graph).
+pub(crate) fn read_v1(text: &str) -> Result<AnimGraph, AnimGraphError> {
+    let parse = |e: String| AnimGraphError::Parse(e);
+    let mut json =
+        concordia_scene::document_json::<AnimGraph>(text).map_err(|e| parse(e.to_string()))?;
+    migrate(&mut json)?;
+    validate_json(&json, AnimGraph::type_info()).map_err(|e| parse(format!("AnimGraph: {e}")))?;
+    serde_json::from_value(json).map_err(|e| parse(format!("AnimGraph: {e}")))
+}
+
+/// Rewrites a version 1 graph's JSON as version 2.
+fn migrate(json: &mut Value) -> Result<(), AnimGraphError> {
+    let Some(graph) = json.as_object_mut() else {
+        return Ok(());
+    };
+    if let Some(nodes) = graph.get_mut("nodes").and_then(Value::as_object_mut) {
+        for (name, node) in nodes.iter_mut() {
+            migrate_node(name, node)?;
+        }
+    }
+    graph.insert("version".to_owned(), Value::from(ANIMGRAPH_VERSION));
+    Ok(())
+}
+
+/// One node (`{"Kind": {fields}}`).
+fn migrate_node(name: &str, node: &mut Value) -> Result<(), AnimGraphError> {
+    let Some((kind, fields)) = node
+        .as_object_mut()
+        .and_then(|n| n.iter_mut().next())
+        .and_then(|(k, v)| Some((k.clone(), v.as_object_mut()?)))
+    else {
+        return Ok(());
+    };
+    match kind.as_str() {
+        "OneShot" => {
+            reject_v2(name, fields)?;
+            let curve = fields
+                .remove("curve")
+                .unwrap_or_else(|| Value::from("Linear"));
+            fields.insert("fade_in_curve".to_owned(), curve.clone());
+            fields.insert("fade_out_curve".to_owned(), curve);
+            fields.insert("break_loop_at_end".to_owned(), Value::Bool(true));
+        }
+        "Transition" => {
+            for input in objects(fields.get_mut("inputs")) {
+                reject_v2(name, input)?;
+                input.insert("break_loop_at_end".to_owned(), Value::Bool(true));
+            }
+        }
+        "StateMachine" => {
+            for t in objects(fields.get_mut("transitions")) {
+                reject_v2(name, t)?;
+                let at_end = t.get("switch").and_then(Value::as_str) == Some("AtEnd");
+                t.insert("break_loop_at_end".to_owned(), Value::Bool(at_end));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The objects in a JSON array (none if it isn't one).
+fn objects(list: Option<&mut Value>) -> impl Iterator<Item = &mut Map<String, Value>> {
+    list.and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+}
+
+fn reject_v2(node: &str, fields: &Map<String, Value>) -> Result<(), AnimGraphError> {
+    match V2_ONLY.iter().find(|f| fields.contains_key(**f)) {
+        Some(field) => Err(AnimGraphError::Node {
+            node: node.to_owned(),
+            reason: format!(
+                "`{field}` is a version {ANIMGRAPH_VERSION} field; add `version: \
+                 {ANIMGRAPH_VERSION}` to the graph"
+            ),
+        }),
+        None => Ok(()),
+    }
+}

@@ -152,7 +152,9 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                 request: "attack".into(),
                 fade_in: 0.1,
                 fade_out: 0.2,
-                curve: FadeCurve::Linear,
+                fade_in_curve: FadeCurve::Linear,
+                fade_out_curve: FadeCurve::Linear,
+                break_loop_at_end: false,
                 filter: (0..BONES / 2).map(|j| format!("bone{j}")).collect(),
             },
         ),
@@ -175,6 +177,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         curve: FadeCurve::Linear,
                         reset: true,
                         priority: 1,
+                        break_loop_at_end: false,
                     },
                     StateTransition {
                         from: "idle".into(),
@@ -186,12 +189,14 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         curve: FadeCurve::Linear,
                         reset: true,
                         priority: 1,
+                        break_loop_at_end: false,
                     },
                 ],
             },
         ),
     ];
     AnimGraph {
+        version: concordia_assets::ANIMGRAPH_VERSION,
         parameters: [
             ("speed".to_owned(), Parameter::Float(0.5)),
             ("attack".to_owned(), Parameter::Trigger),

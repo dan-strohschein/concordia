@@ -468,28 +468,47 @@
 
 ---
 
+@const ANIMGRAPH_VERSION
+@purpose The `.animgraph.ron` format version this build writes: 2 (ADR-0281). Version 1 text is migrated on read [src: crates/concordia-assets/src/anim_graph.rs:12-13] [src: crates/concordia-assets/src/anim_graph.rs:725-729]. validate rejects any other version in memory [src: crates/concordia-assets/src/anim_graph.rs:362-368]
+@type u32
+@value 2
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 13
+
+---
+
 @type AnimGraph
 @kind struct
-@purpose An animation graph with Godot AnimationTree semantics, evaluated in concordia-anim: typed parameters with defaults, a flat map of named nodes, and the root [src: crates/concordia-assets/src/anim_graph.rs:1-3] [src: crates/concordia-assets/src/anim_graph.rs:13-22]. It is serde(default, deny_unknown_fields) [src: crates/concordia-assets/src/anim_graph.rs:14]. Validity holds only after validate, which read_animgraph and write_animgraph both run [src: crates/concordia-assets/src/anim_graph.rs:599-610]
+@purpose An animation graph with Godot AnimationTree semantics, evaluated in concordia-anim: a format version, typed parameters with defaults, a flat map of named nodes, and the root [src: crates/concordia-assets/src/anim_graph.rs:1-3] [src: crates/concordia-assets/src/anim_graph.rs:15-27]. It is serde(default, deny_unknown_fields) [src: crates/concordia-assets/src/anim_graph.rs:17]. Default is version 2 (ANIMGRAPH_VERSION), so an omitted `version` field deserializes as 2; read_animgraph decides the text's version before that [src: crates/concordia-assets/src/anim_graph.rs:29-38] [src: crates/concordia-assets/src/anim_graph.rs:725-729]. Validity holds only after validate, which read_animgraph and write_animgraph both run [src: crates/concordia-assets/src/anim_graph.rs:737] [src: crates/concordia-assets/src/anim_graph.rs:743]
 @fields
+  version: u32 — The format version; must equal ANIMGRAPH_VERSION after reading [src: crates/concordia-assets/src/anim_graph.rs:19-20] [src: crates/concordia-assets/src/anim_graph.rs:362-368]
   parameters: dict[str, Parameter] — Parameters by name, with their types and defaults
   nodes: dict[str, AnimNode] — Nodes by name
   root: str — The node whose output is the pose
-@methods validate, node, clips, reachable, check_parameters, check_acyclic, visit, check_parents, check_node, check_blend_n, check_machine, float, typed
-@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@methods default, validate, node, clips, reachable, check_parameters, check_acyclic, visit, check_parents, check_node, check_simple, check_blend_n, check_machine, check_transition, float, typed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 15
+@source_line 18
+
+---
+
+@fn AnimGraph.default
+@purpose An empty graph at version ANIMGRAPH_VERSION (2): no parameters, no nodes, empty root. It does not validate, because the root names no node [src: crates/concordia-assets/src/anim_graph.rs:29-38] [src: crates/concordia-assets/src/anim_graph.rs:336-342]
+@sig () -> AnimGraph
+@trait_impl Default
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 30
 
 ---
 
 @fn AnimGraph.validate
-@purpose Checks a graph in a fixed order and stops at the first error: parameter names and finite float defaults; node names; root exists; every child exists; no cycles; at most one parent per node; every node reachable from the root; then the per-node rules [src: crates/concordia-assets/src/anim_graph.rs:274-308]
+@purpose Checks a graph in a fixed order and stops at the first error: parameter names and finite float defaults; node names; root exists; every child exists; no cycles; at most one parent per node; every node reachable from the root; version is ANIMGRAPH_VERSION; then the per-node rules [src: crates/concordia-assets/src/anim_graph.rs:331-372]
 @sig (self) -> None ! AnimGraphError
 @calls [AnimGraph.check_parameters, anim_graph::check_name, node_error, AnimNode.children, AnimGraph.check_acyclic, AnimGraph.check_parents, AnimGraph.reachable, AnimGraph.check_node]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 274
-@errors AnimGraphError::Parameter [from: AnimGraph.check_parameters] [src: crates/concordia-assets/src/anim_graph.rs:275]; AnimGraphError::Node for a bad name, a missing child, a node with two parents, an unreachable node or a per-node rule [src: crates/concordia-assets/src/anim_graph.rs:276-278] [src: crates/concordia-assets/src/anim_graph.rs:286-295] [src: crates/concordia-assets/src/anim_graph.rs:297] [src: crates/concordia-assets/src/anim_graph.rs:299-307]; AnimGraphError::MissingRoot [src: crates/concordia-assets/src/anim_graph.rs:279-285]; AnimGraphError::Cycle [from: AnimGraph.check_acyclic] [src: crates/concordia-assets/src/anim_graph.rs:296]
-@post Ok means the nodes form a tree rooted at `root`: acyclic, one parent each, all reachable [src: crates/concordia-assets/src/anim_graph.rs:296-304]
+@source_line 331
+@errors AnimGraphError::Parameter [from: AnimGraph.check_parameters] [src: crates/concordia-assets/src/anim_graph.rs:332]; AnimGraphError::Node for a bad name, a missing child, a node with two parents, an unreachable node or a per-node rule [src: crates/concordia-assets/src/anim_graph.rs:333-335] [src: crates/concordia-assets/src/anim_graph.rs:343-352] [src: crates/concordia-assets/src/anim_graph.rs:354] [src: crates/concordia-assets/src/anim_graph.rs:355-361] [src: crates/concordia-assets/src/anim_graph.rs:369-371]; AnimGraphError::Transition for a bad state machine transition [from: AnimGraph.check_node] [src: crates/concordia-assets/src/anim_graph.rs:369-371]; AnimGraphError::MissingRoot [src: crates/concordia-assets/src/anim_graph.rs:336-342]; AnimGraphError::Cycle [from: AnimGraph.check_acyclic] [src: crates/concordia-assets/src/anim_graph.rs:353]; AnimGraphError::Parse when `version` isn't ANIMGRAPH_VERSION [src: crates/concordia-assets/src/anim_graph.rs:362-368]
+@post Ok means the nodes form a tree rooted at `root`: acyclic, one parent each, all reachable; and the graph is version 2 [src: crates/concordia-assets/src/anim_graph.rs:353-368]
 
 ---
 
@@ -497,7 +516,7 @@
 @purpose The node named `name`
 @sig (self, name: str) -> AnimNode?
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 311
+@source_line 375
 
 ---
 
@@ -505,8 +524,8 @@
 @purpose Every clip the graph can play, sorted, once each
 @sig (self) -> set[AssetRef]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 316
-@post Collects clips from every node, reachable or not. validate rejects unreachable nodes, so on a valid graph this is the playable set [src: crates/concordia-assets/src/anim_graph.rs:316-324] [src: crates/concordia-assets/src/anim_graph.rs:299-304]
+@source_line 380
+@post Collects clips from every node, reachable or not. validate rejects unreachable nodes, so on a valid graph this is the playable set [src: crates/concordia-assets/src/anim_graph.rs:380-388] [src: crates/concordia-assets/src/anim_graph.rs:355-361]
 
 ---
 
@@ -514,27 +533,27 @@
 @purpose Nodes reachable from the root (missing names are skipped)
 @sig (self) -> set[str]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 327
+@source_line 391
 
 ---
 
 @fn AnimGraph.check_parameters
-@purpose Parameter names follow the node-name rule, and Float defaults must be finite. Int, Bool and Trigger values are not checked [src: crates/concordia-assets/src/anim_graph.rs:341-355]
+@purpose Parameter names follow the node-name rule, and Float defaults must be finite. Int, Bool and Trigger values are not checked [src: crates/concordia-assets/src/anim_graph.rs:405-419]
 @sig (self) -> None ! AnimGraphError
 @calls [anim_graph::check_name]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 341
-@errors AnimGraphError::Parameter [src: crates/concordia-assets/src/anim_graph.rs:343-352]
+@source_line 405
+@errors AnimGraphError::Parameter [src: crates/concordia-assets/src/anim_graph.rs:407-416]
 
 ---
 
 @fn AnimGraph.check_acyclic
-@purpose Runs visit from every node, sharing one `done` set [src: crates/concordia-assets/src/anim_graph.rs:357-363]
+@purpose Runs visit from every node, sharing one `done` set [src: crates/concordia-assets/src/anim_graph.rs:421-427]
 @sig (self) -> None ! AnimGraphError
 @calls [AnimGraph.visit]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 357
-@errors AnimGraphError::Cycle; the path starts and ends at the repeated node [src: crates/concordia-assets/src/anim_graph.rs:375-379]
+@source_line 421
+@errors AnimGraphError::Cycle; the path starts and ends at the repeated node [src: crates/concordia-assets/src/anim_graph.rs:439-443]
 
 ---
 
@@ -542,46 +561,67 @@
 @purpose Depth-first search; `path` holds the nodes being visited, `done` the finished ones
 @sig (self, name: str, path: [str], done: set[str]) -> None ! AnimGraphError
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 366
+@source_line 430
 
 ---
 
 @fn AnimGraph.check_parents
-@purpose Each node may be played by at most one other, because playback state is kept per node [src: crates/concordia-assets/src/anim_graph.rs:390-404]. This also rejects a node that names the same child twice: Blend2 with a == b, OneShot with base == shot, or two states of one StateMachine sharing a node [src: crates/concordia-assets/src/anim_graph.rs:210-219] [src: crates/concordia-assets/src/anim_graph.rs:393-401]
+@purpose Each node may be played by at most one other, because playback state is kept per node [src: crates/concordia-assets/src/anim_graph.rs:454-468]. This also rejects a node that names the same child twice: Blend2 with a == b, OneShot with base == shot, or two states of one StateMachine sharing a node [src: crates/concordia-assets/src/anim_graph.rs:257-267] [src: crates/concordia-assets/src/anim_graph.rs:457-465]
 @sig (self) -> None ! AnimGraphError
 @calls [AnimNode.children, node_error]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 391
-@errors AnimGraphError::Node naming the child and both parents [src: crates/concordia-assets/src/anim_graph.rs:395-400]
+@source_line 455
+@errors AnimGraphError::Node naming the child and both parents [src: crates/concordia-assets/src/anim_graph.rs:459-463]
 
 ---
 
 @fn AnimGraph.check_node
-@purpose The per-variant rules on parameter references and values [src: crates/concordia-assets/src/anim_graph.rs:406-452]. Blend2.amount must be a Float with a default in 0..=1. BlendN goes to check_blend_n. OneShot.request must be a Trigger, and the fades must be finite and ≥ 0. TimeScale.scale must be a Float; any finite value passes, negative included. Transition needs xfade ≥ 0 and `select` an Int whose default indexes an input. StateMachine goes to check_machine. Clip is not checked: its AssetRef is never resolved here
-@sig (self, node: AnimNode) -> None ! str
-@calls [AnimGraph.float, AnimGraph.check_blend_n, AnimGraph.typed, seconds, AnimGraph.check_machine]
+@purpose Dispatches one node's value rules: a StateMachine goes to check_machine, whose errors may name a transition; every other kind goes to check_simple, whose reason is wrapped in AnimGraphError::Node [src: crates/concordia-assets/src/anim_graph.rs:470-479]
+@sig (self, name: str, node: AnimNode) -> None ! AnimGraphError
+@calls [AnimGraph.check_machine, AnimGraph.check_simple, node_error]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 406
-@errors Err(String) with the reason; validate wraps it in AnimGraphError::Node [src: crates/concordia-assets/src/anim_graph.rs:305-307]
-@post The `unreachable!` calls cannot fire, because typed has already checked the kind [src: crates/concordia-assets/src/anim_graph.rs:435-437] [src: crates/concordia-assets/src/anim_graph.rs:515-518] [src: crates/concordia-assets/src/anim_graph.rs:527-529]
+@source_line 470
+@errors AnimGraphError::Node or AnimGraphError::Transition [from: AnimGraph.check_machine] [src: crates/concordia-assets/src/anim_graph.rs:472-476]; AnimGraphError::Node [from: AnimGraph.check_simple] [src: crates/concordia-assets/src/anim_graph.rs:477]
+
+---
+
+@fn AnimGraph.check_simple
+@purpose The per-variant rules for every kind but StateMachine [src: crates/concordia-assets/src/anim_graph.rs:481-529]. Blend2.amount must be a Float with a default in 0..=1. BlendN goes to check_blend_n. OneShot.request must be a Trigger, the fades must be finite and ≥ 0, and both fade curves must pass check_curve. TimeScale.scale must be a Float; any finite value passes, negative included. Transition needs xfade ≥ 0, a valid curve and `select` an Int whose default indexes an input. Clip is not checked: its AssetRef is never resolved here [src: crates/concordia-assets/src/anim_graph.rs:484-526]
+@sig (self, node: AnimNode) -> None ! str
+@calls [AnimGraph.float, AnimGraph.check_blend_n, AnimGraph.typed, seconds, check_curve]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 482
+@errors Err(String) with the reason; check_node wraps it in AnimGraphError::Node [src: crates/concordia-assets/src/anim_graph.rs:477]
+@post The `unreachable!` calls cannot fire: typed has already checked the kind, and check_node sends state machines elsewhere [src: crates/concordia-assets/src/anim_graph.rs:516-518] [src: crates/concordia-assets/src/anim_graph.rs:527] [src: crates/concordia-assets/src/anim_graph.rs:472-476] [src: crates/concordia-assets/src/anim_graph.rs:611-614]
 
 ---
 
 @fn AnimGraph.check_blend_n
-@purpose Requires at least one input, exactly one Float weight parameter per input, and weight defaults that aren't negative. A set of all-zero defaults passes [src: crates/concordia-assets/src/anim_graph.rs:454-469]
+@purpose Requires at least one input, exactly one Float weight parameter per input, and weight defaults that aren't negative. A set of all-zero defaults passes [src: crates/concordia-assets/src/anim_graph.rs:531-546]
 @sig (self, inputs: [str], weights: [str]) -> None ! str
 @calls [AnimGraph.float]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 454
+@source_line 531
 
 ---
 
 @fn AnimGraph.check_machine
-@purpose State names follow the name rule, and `start` must be a state. Each transition must name two known, different states; its condition, if any, must be a Bool or Trigger parameter; its xfade must be finite and ≥ 0. Every state must be reachable from `start` through transitions that aren't Disabled [src: crates/concordia-assets/src/anim_graph.rs:471-511]. Priorities are not checked, and duplicate transitions are allowed [src: crates/concordia-assets/src/anim_graph.rs:483-503]
-@sig (self, states: dict[str, str], start: str, transitions: [StateTransition]) -> None ! str
-@calls [anim_graph::check_name, seconds, reachable_states]
+@purpose State names follow the name rule, and `start` must be a state. Each transition must pass check_transition. Every state must be reachable from `start` through transitions that aren't Disabled [src: crates/concordia-assets/src/anim_graph.rs:548-580]. Priorities are not checked, and duplicate transitions are allowed [src: crates/concordia-assets/src/anim_graph.rs:582-607]
+@sig (self, node: str, states: dict[str, str], start: str, transitions: [StateTransition]) -> None ! AnimGraphError
+@calls [anim_graph::check_name, node_error, AnimGraph.check_transition, reachable_states]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 471
+@source_line 548
+@errors AnimGraphError::Node for a bad state name, a missing start state or an unreachable state [src: crates/concordia-assets/src/anim_graph.rs:555-563] [src: crates/concordia-assets/src/anim_graph.rs:572-579]; AnimGraphError::Transition { node, index, reason } for the first bad transition, index being its position in the list [src: crates/concordia-assets/src/anim_graph.rs:564-571]
+
+---
+
+@fn AnimGraph.check_transition
+@purpose One state machine transition: `from` and `to` must be known states and differ; its condition, if any, must be a Bool or Trigger parameter; its xfade must be finite and ≥ 0; its curve must pass check_curve [src: crates/concordia-assets/src/anim_graph.rs:582-607]
+@sig (self, states: dict[str, str], t: StateTransition) -> None ! str
+@calls [seconds, check_curve]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 582
+@errors Err(String) with the reason; check_machine wraps it in AnimGraphError::Transition [src: crates/concordia-assets/src/anim_graph.rs:587-606] [src: crates/concordia-assets/src/anim_graph.rs:565-570]
 
 ---
 
@@ -590,8 +630,8 @@
 @sig (self, name: str) -> f32 ! str
 @calls [AnimGraph.typed]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 514
-@errors The message from typed [src: crates/concordia-assets/src/anim_graph.rs:514-519]
+@source_line 610
+@errors The message from typed [src: crates/concordia-assets/src/anim_graph.rs:610-615]
 
 ---
 
@@ -600,14 +640,14 @@
 @sig (self, name: str, kind: Kind) -> Parameter ! str
 @calls [Kind.of]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 522
-@errors "unknown parameter", or "must be a <Kind> parameter" [src: crates/concordia-assets/src/anim_graph.rs:522-531]
+@source_line 618
+@errors "unknown parameter", or "must be a <Kind> parameter" [src: crates/concordia-assets/src/anim_graph.rs:618-627]
 
 ---
 
 @type Parameter
 @kind enum
-@purpose A graph parameter: its type and default value. Only Float defaults are validated (they must be finite) [src: crates/concordia-assets/src/anim_graph.rs:24-35] [src: crates/concordia-assets/src/anim_graph.rs:348-352]
+@purpose A graph parameter: its type and default value. Only Float defaults are validated (they must be finite) [src: crates/concordia-assets/src/anim_graph.rs:40-51] [src: crates/concordia-assets/src/anim_graph.rs:412-416]
 @variants
   | Float(f32) — A number (blend amounts, weights, time scales)
   | Int(i32) — An integer (a transition node's input)
@@ -615,63 +655,79 @@
   | Trigger — A one-tick request (one-shots, conditions), cleared after every evaluation
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 26
+@source_line 42
 
 ---
 
 @type FadeCurve
 @kind enum
-@purpose How a fade's progress (0..1) becomes a blend weight; defaults to Linear [src: crates/concordia-assets/src/anim_graph.rs:37-45]
+@purpose How a fade's progress (0..1) becomes a blend weight; defaults to Linear [src: crates/concordia-assets/src/anim_graph.rs:53-63]. Because Curve holds a Vec it is Clone + PartialEq, no longer Copy or Eq [src: crates/concordia-assets/src/anim_graph.rs:54]. Curve points are checked by check_curve [src: crates/concordia-assets/src/anim_graph.rs:694-720]
 @variants
   | Linear — The progress itself
   | Smooth — Smoothstep: 3x² − 2x³
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+  | Curve([CurvePoint]) — Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 39
+@source_line 55
+
+---
+
+@type CurvePoint
+@kind struct
+@purpose One point of a FadeCurve::Curve (Godot's `Curve` point); tangents are slopes (dy/dx) [src: crates/concordia-assets/src/anim_graph.rs:65-79]. It is serde(deny_unknown_fields); `left` and `right` default to 0 [src: crates/concordia-assets/src/anim_graph.rs:67] [src: crates/concordia-assets/src/anim_graph.rs:74-78]. check_curve requires finite values, x in 0..=1, and x strictly increasing along the list [src: crates/concordia-assets/src/anim_graph.rs:702-718]
+@fields
+  x: f32 — The fade's progress, in 0..=1
+  y: f32 — The weight there
+  left: f32 — The slope into the point
+  right: f32 — The slope out of the point
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 68
 
 ---
 
 @type SwitchMode
 @kind enum
-@purpose When a state machine transition may switch (Godot's switch modes); defaults to Immediate [src: crates/concordia-assets/src/anim_graph.rs:47-57]
+@purpose When a state machine transition may switch (Godot's switch modes); defaults to Immediate [src: crates/concordia-assets/src/anim_graph.rs:81-91]
 @variants
   | Immediate — Switch now; the destination starts from its beginning (or where it was, without reset)
   | Sync — Switch now, seeking the destination to the current state's playback position
   | AtEnd — Wait until the current state's playback ends
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 49
+@source_line 83
 
 ---
 
 @type AdvanceMode
 @kind enum
-@purpose Whether a transition is used (Godot's advance modes); defaults to Enabled (travel only). Disabled transitions don't count towards state reachability [src: crates/concordia-assets/src/anim_graph.rs:59-69] [src: crates/concordia-assets/src/anim_graph.rs:560]
+@purpose Whether a transition is used (Godot's advance modes); defaults to Enabled (travel only). Disabled transitions don't count towards state reachability [src: crates/concordia-assets/src/anim_graph.rs:93-103] [src: crates/concordia-assets/src/anim_graph.rs:656]
 @variants
   | Disabled — Never used, not even by travel
   | Enabled — Used only by travel
   | Auto — Taken automatically when its condition holds
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 61
+@source_line 95
 
 ---
 
 @type TransitionInput
 @kind struct
-@purpose One input of a transition node; `reset` defaults to true [src: crates/concordia-assets/src/anim_graph.rs:71-80]
+@purpose One input of a transition node; `reset` defaults to true and `break_loop_at_end` to false (Godot's default) [src: crates/concordia-assets/src/anim_graph.rs:105-117]. It is serde(deny_unknown_fields) [src: crates/concordia-assets/src/anim_graph.rs:107]. Migrated version 1 inputs get `break_loop_at_end: true` [src: crates/concordia-assets/src/anim_graph_migrate.rs:63-68]
 @fields
   node: str — The input node
   reset: bool — Restart the input when switching to it
+  break_loop_at_end: bool — A looping input's wrap counts as its end (for auto-advance)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 74
+@source_line 108
 
 ---
 
 @type StateTransition
 @kind struct
-@purpose A state machine transition. Omitted fields default to: switch Immediate, advance Enabled, no condition, xfade 0, curve Linear, reset true, priority 1 [src: crates/concordia-assets/src/anim_graph.rs:83-112] [src: crates/concordia-assets/src/anim_graph.rs:114-120]
+@purpose A state machine transition. Omitted fields default to: switch Immediate, advance Enabled, no condition, xfade 0, curve Linear, reset true, priority 1, break_loop_at_end false [src: crates/concordia-assets/src/anim_graph.rs:119-152] [src: crates/concordia-assets/src/anim_graph.rs:154-160]. Migrated version 1 transitions get `break_loop_at_end: true` exactly when their switch is AtEnd [src: crates/concordia-assets/src/anim_graph_migrate.rs:69-75]
 @fields
   from: str — The state it leaves
   to: str — The state it enters
@@ -682,27 +738,28 @@
   curve: FadeCurve — Cross-fade curve
   reset: bool — Play the destination from its beginning
   priority: u32 — Lower is preferred by travel and `Auto`
+  break_loop_at_end: bool — `AtEnd` also switches when a looping state wraps (otherwise a looping state never ends)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 85
+@source_line 122
 
 ---
 
 @type AnimNode
 @kind enum
-@purpose One node of a graph; other nodes and parameters are referred to by name [src: crates/concordia-assets/src/anim_graph.rs:122-206]. Clip.looping defaults to true. Blend2 and OneShot filters default to empty, which means all bones [src: crates/concordia-assets/src/anim_graph.rs:129-131] [src: crates/concordia-assets/src/anim_graph.rs:141-143] [src: crates/concordia-assets/src/anim_graph.rs:171-173]
+@purpose One node of a graph; other nodes and parameters are referred to by name [src: crates/concordia-assets/src/anim_graph.rs:162-253]. It is serde(deny_unknown_fields), so a version 1 OneShot `curve` field is rejected unless the text is migrated [src: crates/concordia-assets/src/anim_graph.rs:164] [src: crates/concordia-assets/src/anim_graph_migrate.rs:54-62]. Clip.looping defaults to true. Blend2 and OneShot filters default to empty, which means all bones. OneShot's fade_in_curve and fade_out_curve default to Linear and break_loop_at_end to false [src: crates/concordia-assets/src/anim_graph.rs:171-172] [src: crates/concordia-assets/src/anim_graph.rs:182-184] [src: crates/concordia-assets/src/anim_graph.rs:209-220]
 @variants
   | Clip(clip: AssetRef, looping: bool) — Plays a clip, bound to the player's skeleton by bone name
   | Blend2(a: str, b: str, amount: str, filter: [str]) — `a` blended toward `b` by `amount` (0..1).
   | BlendN(inputs: [str], weights: [str]) — Inputs blended by their weights, normalized by the sum
-  | OneShot(base: str, shot: str, request: str, fade_in: f32, fade_out: f32, curve: FadeCurve, filter: [str]) — Plays `shot` once over `base` when `request` fires, fading in and out
+  | OneShot(base: str, shot: str, request: str, fade_in: f32, fade_out: f32, fade_in_curve: FadeCurve, fade_out_curve: FadeCurve, break_loop_at_end: bool, filter: [str]) — Plays `shot` once over `base` when `request` fires, fading in and out; with break_loop_at_end a looping shot ends at its loop's end
   | TimeScale(input: str, scale: str) — Plays `input` at `scale` times the rate
   | Transition(inputs: [TransitionInput], select: str, xfade: f32, curve: FadeCurve) — Plays the input named by `select`, cross-fading when it changes
   | StateMachine(states: dict[str, str], start: str, transitions: [StateTransition]) — States (each a node) joined by transitions; one state plays at a time
 @methods children
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 124
+@source_line 165
 
 ---
 
@@ -710,39 +767,40 @@
 @purpose The nodes this one plays (states in name order)
 @sig (self) -> [str]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 210
-@post StateMachine lists the states' node names (map values) in state-name order; Transition lists its inputs in index order [src: crates/concordia-assets/src/anim_graph.rs:217-218]
+@source_line 257
+@post StateMachine lists the states' node names (map values) in state-name order; Transition lists its inputs in index order [src: crates/concordia-assets/src/anim_graph.rs:264-265]
 
 ---
 
 @type AnimGraphError
 @kind enum
-@purpose A graph is malformed (each error names the node, or the parameter)
+@purpose A graph is malformed (each error names the node, or the parameter). Transition names the state machine node and the transition's index in its list [src: crates/concordia-assets/src/anim_graph.rs:270-316] [src: crates/concordia-assets/src/anim_graph.rs:281-290]
 @variants
   | Node(node: str, reason: str) — Something about one node is wrong
+  | Transition(node: str, index: usize, reason: str) — Something about one state machine transition is wrong
   | Cycle(path: [str]) — Nodes play each other in a cycle
   | Parameter(parameter: str, reason: str) — A parameter is malformed
   | MissingRoot(root: str, known: str) — The root names no node
-  | Parse(str) — The text is not a graph
+  | Parse(str) — The text is not a graph, or has an unsupported version
 @methods node
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 225
+@source_line 272
 
 ---
 
 @fn AnimGraphError.node
-@purpose The node at fault (node and cycle errors)
+@purpose The node at fault (node, transition and cycle errors)
 @sig (self) -> str?
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 263
-@post Node → the node; Cycle → the path's first node; Parameter, MissingRoot and Parse → None [src: crates/concordia-assets/src/anim_graph.rs:263-269]
+@source_line 320
+@post Node → the node; Transition → the state machine; Cycle → the path's first node; Parameter, MissingRoot and Parse → None [src: crates/concordia-assets/src/anim_graph.rs:320-326]
 
 ---
 
 @type Kind
 @kind enum
-@purpose A private type tag for Parameter, used by typed [src: crates/concordia-assets/src/anim_graph.rs:534-541] [src: crates/concordia-assets/src/anim_graph.rs:522-531]
+@purpose A private type tag for Parameter, used by typed [src: crates/concordia-assets/src/anim_graph.rs:630-637] [src: crates/concordia-assets/src/anim_graph.rs:618-627]
 @variants
   | Float
   | Int
@@ -751,31 +809,31 @@
 @methods of
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 536
+@source_line 632
 
 ---
 
 @fn Kind.of
-@purpose The Kind of a parameter value [src: crates/concordia-assets/src/anim_graph.rs:544-551]
+@purpose The Kind of a parameter value [src: crates/concordia-assets/src/anim_graph.rs:640-647]
 @sig (p: Parameter) -> Kind
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 544
+@source_line 640
 
 ---
 
 @fn anim_graph::yes
-@purpose The serde default `true` for Clip.looping, TransitionInput.reset and StateTransition.reset [src: crates/concordia-assets/src/anim_graph.rs:78] [src: crates/concordia-assets/src/anim_graph.rs:107] [src: crates/concordia-assets/src/anim_graph.rs:130] [src: crates/concordia-assets/src/anim_graph.rs:114-116]
+@purpose The serde default `true` for Clip.looping, TransitionInput.reset and StateTransition.reset [src: crates/concordia-assets/src/anim_graph.rs:112] [src: crates/concordia-assets/src/anim_graph.rs:144] [src: crates/concordia-assets/src/anim_graph.rs:171] [src: crates/concordia-assets/src/anim_graph.rs:154-156]
 @sig () -> bool
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 114
+@source_line 154
 
 ---
 
 @fn one
-@purpose The serde default 1 for StateTransition.priority [src: crates/concordia-assets/src/anim_graph.rs:110] [src: crates/concordia-assets/src/anim_graph.rs:118-120]
+@purpose The serde default 1 for StateTransition.priority [src: crates/concordia-assets/src/anim_graph.rs:147] [src: crates/concordia-assets/src/anim_graph.rs:158-160]
 @sig () -> u32
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 118
+@source_line 158
 
 ---
 
@@ -783,25 +841,25 @@
 @purpose States reachable from `start` through transitions that aren't disabled
 @sig (start: str, transitions: [StateTransition]) -> set[str]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 555
-@post `start` is always in the set. A Disabled transition never makes a state reachable [src: crates/concordia-assets/src/anim_graph.rs:555-566]
-@complexity O(states × transitions) [src: crates/concordia-assets/src/anim_graph.rs:558-563]
+@source_line 651
+@post `start` is always in the set. A Disabled transition never makes a state reachable [src: crates/concordia-assets/src/anim_graph.rs:651-662]
+@complexity O(states × transitions) [src: crates/concordia-assets/src/anim_graph.rs:654-659]
 
 ---
 
 @fn node_error
-@purpose Builds an AnimGraphError::Node [src: crates/concordia-assets/src/anim_graph.rs:568-573]
+@purpose Builds an AnimGraphError::Node [src: crates/concordia-assets/src/anim_graph.rs:664-669]
 @sig (node: str, reason: impl Into[str]) -> AnimGraphError
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 568
+@source_line 664
 
 ---
 
 @fn anim_graph::check_name
-@purpose The same rule as material node names: non-empty, using only ASCII letters, digits, `_` and `-`. It applies to node, parameter and state names [src: crates/concordia-assets/src/anim_graph.rs:575-587] [src: crates/concordia-assets/src/anim_graph.rs:347] [src: crates/concordia-assets/src/anim_graph.rs:478]
+@purpose The same rule as material node names: non-empty, using only ASCII letters, digits, `_` and `-`. It applies to node, parameter and state names [src: crates/concordia-assets/src/anim_graph.rs:671-683] [src: crates/concordia-assets/src/anim_graph.rs:334] [src: crates/concordia-assets/src/anim_graph.rs:411] [src: crates/concordia-assets/src/anim_graph.rs:556]
 @sig (name: str) -> None ! str
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 575
+@source_line 671
 
 ---
 
@@ -809,34 +867,110 @@
 @purpose A duration field: finite and not negative
 @sig (field: str, value: f32) -> None ! str
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 590
-@errors "<field> <value> must be finite seconds ≥ 0" [src: crates/concordia-assets/src/anim_graph.rs:590-596]
+@source_line 686
+@errors "<field> <value> must be finite seconds ≥ 0" [src: crates/concordia-assets/src/anim_graph.rs:686-692]
+
+---
+
+@fn check_curve
+@purpose A fade curve's points: Linear and Smooth always pass; a Curve needs at least one point, every value finite, x in 0..=1 and x strictly increasing [src: crates/concordia-assets/src/anim_graph.rs:694-720]. It checks OneShot's two fade curves, a Transition node's curve and each state transition's curve [src: crates/concordia-assets/src/anim_graph.rs:504-505] [src: crates/concordia-assets/src/anim_graph.rs:515] [src: crates/concordia-assets/src/anim_graph.rs:606]
+@sig (field: str, curve: FadeCurve) -> None ! str
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 695
+@errors "<field> needs at least one point", "<field> point <i> is not finite", "x … is outside 0..=1", or "x … is not after the point before it" [src: crates/concordia-assets/src/anim_graph.rs:699-717]
 
 ---
 
 @fn read_animgraph
-@purpose Reads and validates `.animgraph.ron` text
+@purpose Reads and validates `.animgraph.ron` text, dispatching on the text's `version`: absent or 1 is migrated through anim_graph_migrate::read_v1, 2 (ANIMGRAPH_VERSION) goes through read_document, and anything else is an error [src: crates/concordia-assets/src/anim_graph.rs:722-739]
 @sig (text: str) -> AnimGraph ! AnimGraphError
-@calls [concordia-scene.read_document]
+@calls [text_version, read_v1, concordia-scene.read_document, AnimGraph.validate]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 599
-@errors AnimGraphError::Parse when the document doesn't parse [src: crates/concordia-assets/src/anim_graph.rs:600-601]; any error from AnimGraph.validate [src: crates/concordia-assets/src/anim_graph.rs:602]
+@source_line 723
+@errors AnimGraphError::Parse when the document doesn't parse [src: crates/concordia-assets/src/anim_graph.rs:724-725] [src: crates/concordia-assets/src/anim_graph.rs:728]; any error from read_v1 [src: crates/concordia-assets/src/anim_graph.rs:726]; AnimGraphError::Parse "version N is not supported" for any other version [src: crates/concordia-assets/src/anim_graph.rs:730-735]; any error from AnimGraph.validate [src: crates/concordia-assets/src/anim_graph.rs:737]
+@post The returned graph is version 2, whatever version the text was [src: crates/concordia-assets/src/anim_graph.rs:737] [src: crates/concordia-assets/src/anim_graph.rs:362-368]
 
 ---
 
 @fn write_animgraph
-@purpose Writes a graph as canonical `.animgraph.ron` text
+@purpose Writes a graph as canonical `.animgraph.ron` text, always version 2: validate rejects any other version, so a version 1 file is upgraded the first time it is written [src: crates/concordia-assets/src/anim_graph.rs:741-745] [src: crates/concordia-assets/src/anim_graph.rs:362-368]
 @sig (graph: AnimGraph) -> str ! AnimGraphError
 @calls [AnimGraph.validate, concordia-scene.write_document]
 @source_file crates/concordia-assets/src/anim_graph.rs
-@source_line 607
-@errors Any error from AnimGraph.validate [src: crates/concordia-assets/src/anim_graph.rs:608]; AnimGraphError::Parse when serialization fails [src: crates/concordia-assets/src/anim_graph.rs:609]
+@source_line 742
+@errors Any error from AnimGraph.validate [src: crates/concordia-assets/src/anim_graph.rs:743]; AnimGraphError::Parse when serialization fails [src: crates/concordia-assets/src/anim_graph.rs:744]
+
+---
+
+@const V2_ONLY
+@purpose The version 2 fields a version 1 file may not use: fade_in_curve, fade_out_curve and break_loop_at_end [src: crates/concordia-assets/src/anim_graph_migrate.rs:11-12]. reject_v2 turns one into an error asking for `version: 2` [src: crates/concordia-assets/src/anim_graph_migrate.rs:89-100]
+@type [str; 3]
+@value ["fade_in_curve", "fade_out_curve", "break_loop_at_end"]
+@source_file crates/concordia-assets/src/anim_graph_migrate.rs
+@source_line 12
+
+---
+
+@fn text_version
+@purpose The `version` the text declares; None when it is absent, which means version 1 [src: crates/concordia-assets/src/anim_graph_migrate.rs:14-18]. A value that isn't an unsigned integer also reads as None [src: crates/concordia-assets/src/anim_graph_migrate.rs:17]
+@sig (text: str) -> u64? ! SceneError
+@calls [concordia-scene.document_json]
+@source_file crates/concordia-assets/src/anim_graph_migrate.rs
+@source_line 15
+@errors SceneError when the RON doesn't convert to AnimGraph's JSON form [src: crates/concordia-assets/src/anim_graph_migrate.rs:16]; read_animgraph wraps it in AnimGraphError::Parse [src: crates/concordia-assets/src/anim_graph.rs:724-725]
+
+---
+
+@fn read_v1
+@purpose Reads version 1 text as a version 2 graph: RON → JSON, migrate, then schema-check and deserialize. It does not run AnimGraph.validate; read_animgraph does that next [src: crates/concordia-assets/src/anim_graph_migrate.rs:20-28] [src: crates/concordia-assets/src/anim_graph.rs:726] [src: crates/concordia-assets/src/anim_graph.rs:737]
+@sig (text: str) -> AnimGraph ! AnimGraphError
+@calls [concordia-scene.document_json, migrate, concordia-reflect.validate_json]
+@source_file crates/concordia-assets/src/anim_graph_migrate.rs
+@source_line 21
+@errors AnimGraphError::Parse when the text doesn't convert, or the migrated JSON fails the schema or deserialization [src: crates/concordia-assets/src/anim_graph_migrate.rs:22-27]; AnimGraphError::Node [from: migrate] [src: crates/concordia-assets/src/anim_graph_migrate.rs:25]
+
+---
+
+@fn migrate
+@purpose Rewrites a version 1 graph's JSON as version 2 in place: migrates each node, then sets `version` to ANIMGRAPH_VERSION. Non-object JSON is left alone for the schema check to reject [src: crates/concordia-assets/src/anim_graph_migrate.rs:30-42]
+@sig (json: Value) -> None ! AnimGraphError
+@calls [migrate_node]
+@source_file crates/concordia-assets/src/anim_graph_migrate.rs
+@source_line 31
+@errors AnimGraphError::Node [from: migrate_node] [src: crates/concordia-assets/src/anim_graph_migrate.rs:37]
+
+---
+
+@fn migrate_node
+@purpose One node (`{"Kind": {fields}}`), keeping v1 behavior by data [src: crates/concordia-assets/src/anim_graph_migrate.rs:1-3]. OneShot: `curve` (default Linear) becomes both fade_in_curve and fade_out_curve, and break_loop_at_end is true [src: crates/concordia-assets/src/anim_graph_migrate.rs:54-62]. Transition: every input gets break_loop_at_end true [src: crates/concordia-assets/src/anim_graph_migrate.rs:63-68]. StateMachine: each transition gets break_loop_at_end = (switch == AtEnd) [src: crates/concordia-assets/src/anim_graph_migrate.rs:69-75]. Other kinds and malformed nodes are left unchanged [src: crates/concordia-assets/src/anim_graph_migrate.rs:46-52] [src: crates/concordia-assets/src/anim_graph_migrate.rs:76]
+@sig (name: str, node: Value) -> None ! AnimGraphError
+@calls [reject_v2, objects]
+@source_file crates/concordia-assets/src/anim_graph_migrate.rs
+@source_line 45
+@errors AnimGraphError::Node [from: reject_v2] when a v1 OneShot, transition input or state transition already uses a V2_ONLY field [src: crates/concordia-assets/src/anim_graph_migrate.rs:55] [src: crates/concordia-assets/src/anim_graph_migrate.rs:65] [src: crates/concordia-assets/src/anim_graph_migrate.rs:71]
+
+---
+
+@fn objects
+@purpose The objects in a JSON array (none if it isn't one); non-object items are skipped [src: crates/concordia-assets/src/anim_graph_migrate.rs:81-87]
+@sig (list: Value?) -> impl Iterator[Item=Map[str, Value]]
+@source_file crates/concordia-assets/src/anim_graph_migrate.rs
+@source_line 82
+
+---
+
+@fn reject_v2
+@purpose Fails if `fields` has any V2_ONLY key, so a version 1 file can't silently mix in version 2 fields [src: crates/concordia-assets/src/anim_graph_migrate.rs:89-100]
+@sig (node: str, fields: Map[str, Value]) -> None ! AnimGraphError
+@source_file crates/concordia-assets/src/anim_graph_migrate.rs
+@source_line 89
+@errors AnimGraphError::Node naming the field and asking to add `version: 2` to the graph [src: crates/concordia-assets/src/anim_graph_migrate.rs:91-97]
 
 ---
 
 @type AnimGraphImporter
 @kind struct
-@purpose Importer `animgraph`, version 1, for `*.animgraph.ron`. It has no settings and makes one main artifact of kind AnimGraph [src: crates/concordia-assets/src/anim_graph_importer.rs:12-45]. Every AssetDb has it built in [src: crates/concordia-assets/src/db.rs:147-151]
+@purpose Importer `animgraph`, version 2, for `*.animgraph.ron`. It has no settings and makes one main artifact of kind AnimGraph [src: crates/concordia-assets/src/anim_graph_importer.rs:12-47]. Every AssetDb has it built in [src: crates/concordia-assets/src/db.rs:147-151]
 @methods name, version, extensions, default_settings, import
 @implements [Debug, Clone, Copy, Default, Importer]
 @source_file crates/concordia-assets/src/anim_graph_importer.rs
@@ -854,40 +988,40 @@
 ---
 
 @fn AnimGraphImporter.version
-@purpose 1, part of the import key [src: crates/concordia-assets/src/anim_graph_importer.rs:17-19]
+@purpose 2, part of the import key: `.animgraph.ron` version 2 (ADR-0281), so cached version 1 imports re-import [src: crates/concordia-assets/src/anim_graph_importer.rs:17-20]
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-assets/src/anim_graph_importer.rs
-@source_line 17
+@source_line 18
 
 ---
 
 @fn AnimGraphImporter.extensions
-@purpose ["animgraph.ron"], matched as a file-name suffix [src: crates/concordia-assets/src/anim_graph_importer.rs:21-23] [src: crates/concordia-assets/src/db.rs:349-353]
+@purpose ["animgraph.ron"], matched as a file-name suffix [src: crates/concordia-assets/src/anim_graph_importer.rs:22-24] [src: crates/concordia-assets/src/db.rs:349-353]
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-assets/src/anim_graph_importer.rs
-@source_line 21
+@source_line 22
 
 ---
 
 @fn AnimGraphImporter.default_settings
-@purpose An empty JSON object: no settings [src: crates/concordia-assets/src/anim_graph_importer.rs:25-27]
+@purpose An empty JSON object: no settings [src: crates/concordia-assets/src/anim_graph_importer.rs:26-28]
 @sig (self) -> Value
 @trait_impl Importer
 @source_file crates/concordia-assets/src/anim_graph_importer.rs
-@source_line 25
+@source_line 26
 
 ---
 
 @fn AnimGraphImporter.import
-@purpose UTF-8 text → read_animgraph (parse and validate) → one postcard AnimGraph artifact at sub-path "" [src: crates/concordia-assets/src/anim_graph_importer.rs:29-45]
+@purpose UTF-8 text → read_animgraph (version dispatch, migration and validation) → one postcard AnimGraph artifact at sub-path "" [src: crates/concordia-assets/src/anim_graph_importer.rs:30-46]
 @sig (self, input: ImportInput) -> ImportOutput ! AssetError
 @calls [read_animgraph, encode]
 @trait_impl Importer
 @source_file crates/concordia-assets/src/anim_graph_importer.rs
-@source_line 29
-@errors AssetError::Import when the text isn't UTF-8 or read_animgraph fails (the reason is the AnimGraphError text) [src: crates/concordia-assets/src/anim_graph_importer.rs:30-35]; AssetError::Decode [from: encode] [src: crates/concordia-assets/src/anim_graph_importer.rs:41]
+@source_line 30
+@errors AssetError::Import when the text isn't UTF-8 or read_animgraph fails (the reason is the AnimGraphError text) [src: crates/concordia-assets/src/anim_graph_importer.rs:31-36]; AssetError::Decode [from: encode] [src: crates/concordia-assets/src/anim_graph_importer.rs:42]
 
 ---
 
@@ -3728,11 +3862,11 @@
 @workflow text_asset_validation
 @purpose The rules shared by `.material.ron` and `.animgraph.ron` (read → validate → import → write)
 @steps
-  1. read_material / read_animgraph parse with concordia_scene::read_document (materials fall back to M1), then validate [src: crates/concordia-assets/src/material.rs:504-514] [src: crates/concordia-assets/src/anim_graph.rs:599-604]
-  2. validate checks names ([A-Za-z0-9_-]+), the root, references, acyclicity (DFS with path and done sets) and reachability from the root; AnimGraph also requires one parent per node [src: crates/concordia-assets/src/material.rs:279-311] [src: crates/concordia-assets/src/anim_graph.rs:274-308]
-  3. Value checks: material ranges (in_range, NaN-safe); graph parameter types and defaults, durations, select indices, state machine reachability [src: crates/concordia-assets/src/material.rs:404-487] [src: crates/concordia-assets/src/anim_graph.rs:406-511]
-  4. The importers (material v2, animgraph v1) wrap any failure as AssetError::Import and store the validated value postcard-encoded as the "" artifact [src: crates/concordia-assets/src/material_importer.rs:29-45] [src: crates/concordia-assets/src/anim_graph_importer.rs:29-45]
-  5. write_material / write_animgraph validate before they serialize, so invalid text is never written [src: crates/concordia-assets/src/material.rs:517-520] [src: crates/concordia-assets/src/anim_graph.rs:607-610]
+  1. read_material / read_animgraph parse with concordia_scene::read_document (materials fall back to M1; animgraph version 1 text is migrated through anim_graph_migrate::read_v1), then validate [src: crates/concordia-assets/src/material.rs:504-514] [src: crates/concordia-assets/src/anim_graph.rs:722-739]
+  2. validate checks names ([A-Za-z0-9_-]+), the root, references, acyclicity (DFS with path and done sets) and reachability from the root; AnimGraph also requires one parent per node [src: crates/concordia-assets/src/material.rs:279-311] [src: crates/concordia-assets/src/anim_graph.rs:331-372]
+  3. Value checks: material ranges (in_range, NaN-safe); graph parameter types and defaults, durations, select indices, state machine reachability [src: crates/concordia-assets/src/material.rs:404-487] [src: crates/concordia-assets/src/anim_graph.rs:470-607]
+  4. The importers (material v2, animgraph v2) wrap any failure as AssetError::Import and store the validated value postcard-encoded as the "" artifact [src: crates/concordia-assets/src/material_importer.rs:29-45] [src: crates/concordia-assets/src/anim_graph_importer.rs:30-46]
+  5. write_material / write_animgraph validate before they serialize, so invalid text is never written [src: crates/concordia-assets/src/material.rs:517-520] [src: crates/concordia-assets/src/anim_graph.rs:742-745]
 
 ---
 
@@ -3768,10 +3902,10 @@
   - ArtifactMemory never holds an artifact over 4 MiB, and it is cleared whenever an insert would push the counted total past 256 MiB [src: crates/concordia-assets/src/db.rs:93-109]
   - Every artifact is postcard-encoded except Prefab, which is UTF-8 RON text [src: crates/concordia-assets/src/importer.rs:49] [src: crates/concordia-assets/src/db.rs:606-613]
   - AssetRef serializes as its Display string in every serde format and only parses from the `asset:` / `builtin:` forms [src: crates/concordia-assets/src/reference.rs:52-107]
-  - A Material or AnimGraph returned by read_* or accepted by write_* has passed validate: names match [A-Za-z0-9_-]+, the root exists, references resolve, there are no cycles, and every node is reachable [src: crates/concordia-assets/src/material.rs:504-520] [src: crates/concordia-assets/src/anim_graph.rs:599-610]
-  - A validated AnimGraph's nodes form a tree: each node has at most one parent [src: crates/concordia-assets/src/anim_graph.rs:391-404]
+  - A Material or AnimGraph returned by read_* or accepted by write_* has passed validate: names match [A-Za-z0-9_-]+, the root exists, references resolve, there are no cycles, and every node is reachable [src: crates/concordia-assets/src/material.rs:504-520] [src: crates/concordia-assets/src/anim_graph.rs:723-745]
+  - A validated AnimGraph's nodes form a tree: each node has at most one parent [src: crates/concordia-assets/src/anim_graph.rs:455-468]
   - A validated material's numeric fields are finite and within their ranges, except emissive, whose upper bound is f32::MAX [src: crates/concordia-assets/src/material.rs:405-452] [src: crates/concordia-assets/src/material.rs:470-480]
-  - The built-in importers are always present: image (png/jpg/jpeg/hdr), material (material.ron) and animgraph (animgraph.ron) [src: crates/concordia-assets/src/db.rs:147-151] [src: crates/concordia-assets/src/image_importer.rs:55-57] [src: crates/concordia-assets/src/material_importer.rs:21-23] [src: crates/concordia-assets/src/anim_graph_importer.rs:21-23]
+  - The built-in importers are always present: image (png/jpg/jpeg/hdr), material (material.ron) and animgraph (animgraph.ron) [src: crates/concordia-assets/src/db.rs:147-151] [src: crates/concordia-assets/src/image_importer.rs:55-57] [src: crates/concordia-assets/src/material_importer.rs:21-23] [src: crates/concordia-assets/src/anim_graph_importer.rs:22-24]
   - Built-in assets are never in the DDC or the record index; load_artifact rejects them [src: crates/concordia-assets/src/builtin.rs:25-40] [src: crates/concordia-assets/src/db.rs:374-378]
   - A ClothBinding built by new() has every triangle index < vertices and every embedded triangle < the triangle count [src: crates/concordia-assets/src/cloth.rs:35-49]
   - HDR (float) images are stored as Rgba16Float with mip 0 only [src: crates/concordia-assets/src/image_importer.rs:89-97] [src: crates/concordia-assets/src/image_importer.rs:111]
@@ -3789,7 +3923,7 @@
   - Referencing glTF/image files with `../` paths: read_relative rejects them with AssetError::Path [src: crates/concordia-assets/src/db.rs:298-300] [src: crates/concordia-assets/src/db.rs:585-597]
   - Writing an M1 flat material that relies on M1 defaults but contains only alpha_mode, double_sided or unlit: it parses as a layered material with Slab defaults instead [src: crates/concordia-assets/src/material.rs:505-506] [src: crates/concordia-assets/src/material_m1.rs:32-52]
   - Relying on material.set as atomic or undoable: it writes with std::fs::write before importing, is not journaled, and reports MUTATES false [src: crates/concordia-assets/src/material_method.rs:1-2] [src: crates/concordia-assets/src/material_method.rs:96-114] [src: crates/concordia-assets/src/material_method.rs:136-143]
-  - Having two operators play the same AnimGraph node, or two states share a node: rejected; give each its own node [src: crates/concordia-assets/src/anim_graph.rs:391-404]
+  - Having two operators play the same AnimGraph node, or two states share a node: rejected; give each its own node [src: crates/concordia-assets/src/anim_graph.rs:455-468]
   - Inserting a derived mesh for every transient content key: derived_meshes is never pruned [src: crates/concordia-assets/src/db.rs:470-483] [src: crates/concordia-assets/src/db.rs:78]
   - Passing `./x.png` or `\`-separated paths to id_at: records are compared exactly [src: crates/concordia-assets/src/db.rs:514-519]
   - Calling shapes::sphere with 0 segments or rings: NaN vertices [src: crates/concordia-assets/src/shapes.rs:69-71]
@@ -3834,12 +3968,14 @@
 @error_map AnimGraphError
 @purpose `.animgraph.ron` parse and validation failures
 @entries
-  AnimGraphError::Parameter — a parameter name is bad or a Float default is not finite | recoverable | ? from check_parameters | fix the parameter [src: crates/concordia-assets/src/anim_graph.rs:341-355]
-  AnimGraphError::Node — bad node name, missing child, two parents, unreachable, or a per-node rule (parameter kind/default, durations, select index, state machine rules) | recoverable | node_error wraps the String reasons | fix the named node [src: crates/concordia-assets/src/anim_graph.rs:276-307] [src: crates/concordia-assets/src/anim_graph.rs:568-573]
-  AnimGraphError::Cycle — nodes play each other | recoverable | ? from check_acyclic | break the cycle [src: crates/concordia-assets/src/anim_graph.rs:375-379]
-  AnimGraphError::MissingRoot — the root names no node | recoverable | returned | fix root [src: crates/concordia-assets/src/anim_graph.rs:279-285]
-  AnimGraphError::Parse — read_document or write_document failed | recoverable | map_err | fix the text; the importer maps it to AssetError::Import [src: crates/concordia-assets/src/anim_graph.rs:600-601] [src: crates/concordia-assets/src/anim_graph.rs:609] [src: crates/concordia-assets/src/anim_graph_importer.rs:35]
-  panic: unreachable! in check_node / float | panic | not reachable, because typed() checks the kind first | none [src: crates/concordia-assets/src/anim_graph.rs:435-437] [src: crates/concordia-assets/src/anim_graph.rs:515-518]
+  AnimGraphError::Parameter — a parameter name is bad or a Float default is not finite | recoverable | ? from check_parameters | fix the parameter [src: crates/concordia-assets/src/anim_graph.rs:405-419]
+  AnimGraphError::Node — bad node name, missing child, two parents, unreachable, or a per-node rule (parameter kind/default, durations, curves, select index, state names, start state, state reachability) | recoverable | node_error wraps the String reasons | fix the named node [src: crates/concordia-assets/src/anim_graph.rs:333-361] [src: crates/concordia-assets/src/anim_graph.rs:477] [src: crates/concordia-assets/src/anim_graph.rs:555-579] [src: crates/concordia-assets/src/anim_graph.rs:664-669]
+  AnimGraphError::Node (migration) — a version 1 file uses a V2_ONLY field | recoverable | ? from reject_v2 | add `version: 2` to the graph [src: crates/concordia-assets/src/anim_graph_migrate.rs:89-100]
+  AnimGraphError::Transition — one state machine transition is bad (unknown or same states, condition kind, xfade, curve) | recoverable | check_machine wraps check_transition's reason with the transition's index | fix that transition; node() gives the state machine [src: crates/concordia-assets/src/anim_graph.rs:564-571] [src: crates/concordia-assets/src/anim_graph.rs:582-607] [src: crates/concordia-assets/src/anim_graph.rs:322]
+  AnimGraphError::Cycle — nodes play each other | recoverable | ? from check_acyclic | break the cycle [src: crates/concordia-assets/src/anim_graph.rs:439-443]
+  AnimGraphError::MissingRoot — the root names no node | recoverable | returned | fix root [src: crates/concordia-assets/src/anim_graph.rs:336-342]
+  AnimGraphError::Parse — the text doesn't parse (or migrate), its version isn't 1 or 2, an in-memory graph isn't version 2, or write_document failed | recoverable | map_err / returned | fix the text; the importer maps it to AssetError::Import [src: crates/concordia-assets/src/anim_graph.rs:724-735] [src: crates/concordia-assets/src/anim_graph.rs:362-368] [src: crates/concordia-assets/src/anim_graph.rs:744] [src: crates/concordia-assets/src/anim_graph_migrate.rs:22-27] [src: crates/concordia-assets/src/anim_graph_importer.rs:36]
+  panic: unreachable! in check_simple / float | panic | not reachable, because typed() checks the kind first and check_node routes state machines to check_machine | none [src: crates/concordia-assets/src/anim_graph.rs:516-518] [src: crates/concordia-assets/src/anim_graph.rs:527] [src: crates/concordia-assets/src/anim_graph.rs:611-614]
 
 ---
 

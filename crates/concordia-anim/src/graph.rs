@@ -5,9 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{
     AdvanceMode, AnimGraph, AnimNode, AssetRef, FadeCurve, Parameter, StateTransition, SwitchMode,
+    TransitionInput,
 };
 
 use crate::clip::BoundClip;
+use crate::curve::{Curve, CurveKey, Interp, Tangent};
 use crate::error::AnimError;
 use crate::events::AnimEvent;
 use crate::graph_eval::Eval;
@@ -49,7 +51,9 @@ pub(crate) enum Node {
         request: String,
         fade_in: f32,
         fade_out: f32,
-        curve: FadeCurve,
+        fade_in_curve: Fade,
+        fade_out_curve: Fade,
+        break_loop_at_end: bool,
         mask: Option<Vec<bool>>,
     },
     TimeScale {
@@ -57,12 +61,31 @@ pub(crate) enum Node {
         scale: String,
     },
     Transition {
-        inputs: Vec<(usize, bool)>,
+        inputs: Vec<Input>,
         select: String,
         xfade: f32,
-        curve: FadeCurve,
+        curve: Fade,
     },
     Machine(Machine),
+}
+
+/// A bound transition node input.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Input {
+    pub(crate) node: usize,
+    pub(crate) reset: bool,
+    /// A looping input's wrap is its end (for auto-advance, M13 13.4).
+    #[allow(dead_code, reason = "bound for 13.4's auto-advance")]
+    pub(crate) break_loop_at_end: bool,
+}
+
+/// A bound fade curve: a fade's progress (0..=1) to a blend weight.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Fade {
+    Linear,
+    Smooth,
+    /// Godot's `Curve`, as M12's keyed curve (cubic, user slopes; R16: one Hermite).
+    Curve(Curve),
 }
 
 /// A bound state machine: states in name order, each with its node.
@@ -85,8 +108,9 @@ pub(crate) struct Edge {
     pub(crate) advance: AdvanceMode,
     pub(crate) condition: Option<String>,
     pub(crate) xfade: f32,
-    pub(crate) curve: FadeCurve,
+    pub(crate) curve: Fade,
     pub(crate) reset: bool,
+    pub(crate) break_loop_at_end: bool,
 }
 
 impl BoundGraph {
@@ -254,7 +278,9 @@ fn bind_node(
             request,
             fade_in,
             fade_out,
-            curve,
+            fade_in_curve,
+            fade_out_curve,
+            break_loop_at_end,
             filter,
         } => Node::OneShot {
             base: index(base),
@@ -262,7 +288,9 @@ fn bind_node(
             request: request.clone(),
             fade_in: *fade_in,
             fade_out: *fade_out,
-            curve: *curve,
+            fade_in_curve: fade(fade_in_curve).map_err(|e| format!("fade_in_curve: {e}"))?,
+            fade_out_curve: fade(fade_out_curve).map_err(|e| format!("fade_out_curve: {e}"))?,
+            break_loop_at_end: *break_loop_at_end,
             mask: mask(filter, skeleton, unmatched),
         },
         AnimNode::TimeScale { input, scale } => Node::TimeScale {
@@ -275,16 +303,44 @@ fn bind_node(
             xfade,
             curve,
         } => Node::Transition {
-            inputs: inputs.iter().map(|i| (index(&i.node), i.reset)).collect(),
+            inputs: inputs.iter().map(|i| input(i, index)).collect(),
             select: select.clone(),
             xfade: *xfade,
-            curve: *curve,
+            curve: fade(curve).map_err(|e| format!("curve: {e}"))?,
         },
         AnimNode::StateMachine {
             states,
             start,
             transitions,
-        } => Node::Machine(machine(states, start, transitions, index)),
+        } => Node::Machine(machine(states, start, transitions, index)?),
+    })
+}
+
+fn input(i: &TransitionInput, index: &dyn Fn(&str) -> usize) -> Input {
+    Input {
+        node: index(&i.node),
+        reset: i.reset,
+        break_loop_at_end: i.break_loop_at_end,
+    }
+}
+
+/// A fade curve bound for evaluation; points become M12's keyed curve.
+fn fade(curve: &FadeCurve) -> Result<Fade, String> {
+    Ok(match curve {
+        FadeCurve::Linear => Fade::Linear,
+        FadeCurve::Smooth => Fade::Smooth,
+        FadeCurve::Curve(points) => {
+            let keys = points
+                .iter()
+                .map(|p| CurveKey {
+                    x: p.x,
+                    value: p.y,
+                    interp: Interp::Cubic,
+                    tangent: Tangent::User(p.left, p.right),
+                })
+                .collect();
+            Fade::Curve(Curve::new(keys).map_err(|e| e.to_string())?)
+        }
     })
 }
 
@@ -315,7 +371,7 @@ fn machine(
     start: &str,
     transitions: &[StateTransition],
     index: &dyn Fn(&str) -> usize,
-) -> Machine {
+) -> Result<Machine, String> {
     let names: Vec<String> = states.keys().cloned().collect();
     let state = |s: &str| {
         let i = names.binary_search_by(|k| k.as_str().cmp(s)).unwrap_or(0);
@@ -323,26 +379,30 @@ fn machine(
     };
     let edges: Vec<Edge> = transitions
         .iter()
-        .map(|t| Edge {
-            from: state(&t.from),
-            to: state(&t.to),
-            switch: t.switch,
-            advance: t.advance,
-            condition: t.condition.clone(),
-            xfade: t.xfade,
-            curve: t.curve,
-            reset: t.reset,
+        .enumerate()
+        .map(|(i, t)| {
+            Ok(Edge {
+                from: state(&t.from),
+                to: state(&t.to),
+                switch: t.switch,
+                advance: t.advance,
+                condition: t.condition.clone(),
+                xfade: t.xfade,
+                curve: fade(&t.curve).map_err(|e| format!("transition {i} curve: {e}"))?,
+                reset: t.reset,
+                break_loop_at_end: t.break_loop_at_end,
+            })
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
     let mut by_priority: Vec<u32> = (0..edges.len())
         .map(|e| u32::try_from(e).unwrap_or(u32::MAX))
         .collect();
     by_priority.sort_by_key(|e| (transitions[*e as usize].priority, *e));
-    Machine {
+    Ok(Machine {
         nodes: states.values().map(|n| index(n)).collect(),
         start: state(start),
         states: names,
         edges,
         by_priority,
-    }
+    })
 }

@@ -3,6 +3,10 @@
   "additionalProperties": false,
   "description": "One input of a transition node.",
   "properties": {
+    "break_loop_at_end": {
+      "description": "A looping input's wrap counts as its end (for auto-advance; Godot's default false).",
+      "type": "boolean"
+    },
     "node": {
       "description": "The input node.",
       "type": "string"

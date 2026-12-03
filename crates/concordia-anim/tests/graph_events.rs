@@ -78,6 +78,7 @@ fn clip_node(clip: &str) -> AnimNode {
 
 fn graph(parameters: &[(&str, Parameter)], nodes: Vec<(&str, AnimNode)>, root: &str) -> AnimGraph {
     AnimGraph {
+        version: concordia_assets::ANIMGRAPH_VERSION,
         parameters: parameters
             .iter()
             .map(|(n, p)| ((*n).to_owned(), *p))
@@ -234,7 +235,9 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                     request: "go".into(),
                     fade_in: 0.25,
                     fade_out: 0.0,
-                    curve: FadeCurve::Linear,
+                    fade_in_curve: FadeCurve::Linear,
+                    fade_out_curve: FadeCurve::Linear,
+                    break_loop_at_end: false,
                     filter: vec![],
                 },
             ),
@@ -277,6 +280,7 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                             curve: FadeCurve::Linear,
                             reset: true,
                             priority: 1,
+                            break_loop_at_end: false,
                         },
                         StateTransition {
                             from: "idle".into(),
@@ -288,6 +292,7 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                             curve: FadeCurve::Linear,
                             reset: true,
                             priority: 1,
+                            break_loop_at_end: false,
                         },
                     ],
                 },

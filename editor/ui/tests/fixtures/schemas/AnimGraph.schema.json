@@ -135,9 +135,9 @@
                   "description": "The underlying input.",
                   "type": "string"
                 },
-                "curve": {
-                  "$ref": "#/$defs/FadeCurve",
-                  "description": "Fade curve."
+                "break_loop_at_end": {
+                  "description": "A looping shot ends (fading out) at its loop's end; otherwise it plays until stopped.",
+                  "type": "boolean"
                 },
                 "fade_in": {
                   "description": "Fade-in seconds.",
@@ -145,11 +145,19 @@
                   "minimum": 0.0,
                   "type": "number"
                 },
+                "fade_in_curve": {
+                  "$ref": "#/$defs/FadeCurve",
+                  "description": "Fade-in curve (Godot's `fadein_curve`)."
+                },
                 "fade_out": {
                   "description": "Fade-out seconds, ending at the shot's end.",
                   "maximum": 60.0,
                   "minimum": 0.0,
                   "type": "number"
+                },
+                "fade_out_curve": {
+                  "$ref": "#/$defs/FadeCurve",
+                  "description": "Fade-out curve (Godot's `fadeout_curve`)."
                 },
                 "filter": {
                   "description": "Bones the shot drives (empty: all); the others keep `base`.",
@@ -291,6 +299,35 @@
       "title": "AnimNode",
       "x-concordia-type": "AnimNode"
     },
+    "CurvePoint": {
+      "additionalProperties": false,
+      "description": "One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).",
+      "properties": {
+        "left": {
+          "description": "The slope into the point.",
+          "type": "number"
+        },
+        "right": {
+          "description": "The slope out of the point.",
+          "type": "number"
+        },
+        "x": {
+          "description": "The fade's progress, in 0..=1.",
+          "type": "number"
+        },
+        "y": {
+          "description": "The weight there.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "CurvePoint",
+      "type": "object",
+      "x-concordia-type": "CurvePoint"
+    },
     "FadeCurve": {
       "description": "How a fade's progress (0..1) becomes a blend weight.",
       "oneOf": [
@@ -301,6 +338,22 @@
         {
           "const": "Smooth",
           "description": "Smoothstep: 3x² − 2x³."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside.",
+          "properties": {
+            "Curve": {
+              "items": {
+                "$ref": "#/$defs/CurvePoint"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Curve"
+          ],
+          "type": "object"
         }
       ],
       "title": "FadeCurve",
@@ -365,6 +418,10 @@
         "advance": {
           "$ref": "#/$defs/AdvanceMode",
           "description": "Whether it is used."
+        },
+        "break_loop_at_end": {
+          "description": "`AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).",
+          "type": "boolean"
         },
         "condition": {
           "anyOf": [
@@ -441,6 +498,10 @@
       "additionalProperties": false,
       "description": "One input of a transition node.",
       "properties": {
+        "break_loop_at_end": {
+          "description": "A looping input's wrap counts as its end (for auto-advance; Godot's default false).",
+          "type": "boolean"
+        },
         "node": {
           "description": "The input node.",
           "type": "string"
@@ -479,6 +540,12 @@
     "root": {
       "description": "The node whose output is the pose.",
       "type": "string"
+    },
+    "version": {
+      "description": "The format version ([`ANIMGRAPH_VERSION`]; text without it is version 1).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "title": "AnimGraph",

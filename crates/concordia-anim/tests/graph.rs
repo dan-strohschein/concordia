@@ -6,12 +6,13 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{close, joint};
+use concordia_anim::curve::{Curve, CurveKey, Interp, Tangent};
 use concordia_anim::{
     AnimError, AnimGraphPlayer, AnimGraphState, BoundClip, BoundGraph, Pose, Skeleton,
 };
 use concordia_assets::{
-    AdvanceMode, AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData, FadeCurve,
-    Interpolation, Parameter, StateTransition, SwitchMode, TransitionInput,
+    ANIMGRAPH_VERSION, AdvanceMode, AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData,
+    CurvePoint, FadeCurve, Interpolation, Parameter, StateTransition, SwitchMode, TransitionInput,
 };
 use concordia_core::math::{Quat, Vec3};
 
@@ -129,6 +130,7 @@ fn clip_node(clip: &str, looping: bool) -> AnimNode {
 
 fn graph(parameters: &[(&str, Parameter)], nodes: Vec<(&str, AnimNode)>, root: &str) -> AnimGraph {
     AnimGraph {
+        version: ANIMGRAPH_VERSION,
         parameters: parameters
             .iter()
             .map(|(n, p)| ((*n).to_owned(), *p))
@@ -149,6 +151,7 @@ fn transition(from: &str, to: &str) -> StateTransition {
         curve: FadeCurve::Linear,
         reset: true,
         priority: 1,
+        break_loop_at_end: false,
     }
 }
 
@@ -394,7 +397,9 @@ fn one_shot(curve: FadeCurve, filter: &[&str]) -> AnimGraph {
                     request: "attack".into(),
                     fade_in: 0.25,
                     fade_out: 0.5,
-                    curve,
+                    fade_in_curve: curve.clone(),
+                    fade_out_curve: curve,
+                    break_loop_at_end: false,
                     filter: filter.iter().map(|b| (*b).to_owned()).collect(),
                 },
             ),
@@ -485,10 +490,12 @@ fn transition_node_switches_input_with_xfade_and_reset() {
                         TransitionInput {
                             node: "ra".into(),
                             reset: true,
+                            break_loop_at_end: false,
                         },
                         TransitionInput {
                             node: "rb".into(),
                             reset: false,
+                            break_loop_at_end: false,
                         },
                     ],
                     select: "pick".into(),
@@ -656,6 +663,11 @@ fn transition_xfade_blends_over_configured_time() {
 }
 
 fn at_end_graph(looping: bool, switch: SwitchMode) -> AnimGraph {
+    at_end_graph_breaking(looping, switch, false)
+}
+
+/// `a` (the 0.5 s `short` ramp) to `b` (hip at 10), `Auto`, with `switch` and `break_loop_at_end`.
+fn at_end_graph_breaking(looping: bool, switch: SwitchMode, break_loop_at_end: bool) -> AnimGraph {
     graph(
         &[],
         vec![
@@ -668,6 +680,7 @@ fn at_end_graph(looping: bool, switch: SwitchMode) -> AnimGraph {
                     "a",
                     vec![StateTransition {
                         switch,
+                        break_loop_at_end,
                         ..auto("a", "b", None)
                     }],
                 ),
@@ -688,8 +701,8 @@ fn at_end_switch_mode_waits_for_clip_end() {
     run.tick().expect_x(10.0);
     assert_eq!(run.state_of("moves"), Some("b"));
 
-    // A looping state ends when it wraps.
-    let mut run = Run::new(&at_end_graph(true, SwitchMode::AtEnd));
+    // A looping state ends when it wraps, with `break_loop_at_end` (v1 files migrate to it).
+    let mut run = Run::new(&at_end_graph_breaking(true, SwitchMode::AtEnd, true));
     for x in [0.125, 0.25, 0.375, 0.0] {
         run.tick().expect_x(x);
     }
@@ -940,6 +953,7 @@ fn a_corrupt_state_is_reset_not_trusted() {
                     inputs: vec![TransitionInput {
                         node: "ra".into(),
                         reset: true,
+                        break_loop_at_end: false,
                     }],
                     select: "pick".into(),
                     xfade: 0.25,
@@ -965,4 +979,225 @@ fn a_corrupt_state_is_reset_not_trusted() {
     run.state.nodes[moves].via = Some(400);
     run.tick();
     assert_eq!(run.state_of("moves"), Some("a"));
+}
+
+/// Godot `Curve` points (unequal spacing and tangents, starting after 0 so it holds there).
+fn fade_points() -> Vec<CurvePoint> {
+    vec![
+        CurvePoint {
+            x: 0.1,
+            y: 0.0,
+            left: 0.0,
+            right: 0.5,
+        },
+        CurvePoint {
+            x: 0.3,
+            y: 0.6,
+            left: 2.0,
+            right: 1.0,
+        },
+        CurvePoint {
+            x: 1.0,
+            y: 1.0,
+            left: 0.0,
+            right: 0.0,
+        },
+    ]
+}
+
+fn fade_out_points() -> Vec<CurvePoint> {
+    vec![
+        CurvePoint {
+            x: 0.0,
+            y: 0.0,
+            left: 0.0,
+            right: 3.0,
+        },
+        CurvePoint {
+            x: 0.6,
+            y: 0.9,
+            left: 0.2,
+            right: 0.2,
+        },
+        CurvePoint {
+            x: 1.0,
+            y: 1.0,
+            left: 0.0,
+            right: 0.0,
+        },
+    ]
+}
+
+/// The same points as M12's keyed curve (cubic, user slopes), which owns the Hermite.
+fn anim_curve(points: &[CurvePoint]) -> Curve {
+    Curve::new(
+        points
+            .iter()
+            .map(|p| CurveKey {
+                x: p.x,
+                value: p.y,
+                interp: Interp::Cubic,
+                tangent: Tangent::User(p.left, p.right),
+            })
+            .collect(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn unit_curve_fade_wraps_the_anim_curve() {
+    let (fade_in, fade_out) = (anim_curve(&fade_points()), anim_curve(&fade_out_points()));
+
+    // One-shot (base x 1, shot x 5, 1 s; fade in 0.25, out 0.5): x = 1 + 4 · weight, the fade-in
+    // curve while fading in, the fade-out curve while fading out.
+    let mut g = one_shot(FadeCurve::Linear, &[]);
+    if let Some(AnimNode::OneShot {
+        fade_in_curve,
+        fade_out_curve,
+        ..
+    }) = g.nodes.get_mut("root")
+    {
+        *fade_in_curve = FadeCurve::Curve(fade_points());
+        *fade_out_curve = FadeCurve::Curve(fade_out_points());
+    }
+    let mut run = Run::new(&g);
+    run.fire("attack")
+        .tick()
+        .expect_x(1.0 + 4.0 * fade_in.sample(0.5));
+    run.tick().expect_x(5.0);
+    run.ticks(3).expect_x(1.0 + 4.0 * fade_out.sample(0.75));
+    run.tick().expect_x(1.0 + 4.0 * fade_out.sample(0.5));
+    run.tick().expect_x(1.0 + 4.0 * fade_out.sample(0.25));
+    run.tick().expect_x(1.0);
+
+    // A transition node's cross-fade (one → five over 0.5 s).
+    let g = graph(
+        &[("pick", Parameter::Int(0))],
+        vec![
+            ("a", clip_node("one", true)),
+            ("b", clip_node("five", true)),
+            (
+                "root",
+                AnimNode::Transition {
+                    inputs: ["a", "b"]
+                        .map(|n| TransitionInput {
+                            node: n.into(),
+                            reset: true,
+                            break_loop_at_end: false,
+                        })
+                        .to_vec(),
+                    select: "pick".into(),
+                    xfade: 0.5,
+                    curve: FadeCurve::Curve(fade_points()),
+                },
+            ),
+        ],
+        "root",
+    );
+    let mut run = Run::new(&g);
+    run.tick().expect_x(1.0);
+    run.int("pick", 1);
+    for progress in [0.25, 0.5, 0.75] {
+        run.tick().expect_x(1.0 + 4.0 * fade_in.sample(progress));
+    }
+    run.tick().expect_x(5.0);
+
+    // A state machine transition's cross-fade (one → three over 0.5 s).
+    let mut g = fading_graph();
+    if let Some(AnimNode::StateMachine { transitions, .. }) = g.nodes.get_mut("moves") {
+        transitions[0].curve = FadeCurve::Curve(fade_out_points());
+    }
+    let mut run = Run::new(&g);
+    run.tick().flag("go", true);
+    for progress in [0.25, 0.5, 0.75] {
+        run.tick().expect_x(1.0 + 2.0 * fade_out.sample(progress));
+    }
+    run.tick().expect_x(3.0);
+}
+
+/// A one-shot of the looping `shot` clip (1 s, x 5) over `one` (x 1), fading in 0.25 s and out
+/// 0.5 s, with `break_loop_at_end`.
+fn looping_shot(break_loop_at_end: bool) -> AnimGraph {
+    let mut g = one_shot(FadeCurve::Linear, &[]);
+    g.nodes.insert("swing".into(), clip_node("shot", true));
+    if let Some(AnimNode::OneShot {
+        break_loop_at_end: b,
+        ..
+    }) = g.nodes.get_mut("root")
+    {
+        *b = break_loop_at_end;
+    }
+    g
+}
+
+#[test]
+fn break_loop_at_end_waits_for_the_loop_end_only_when_set() {
+    // State machine `AtEnd` from a looping state (the 0.5 s `short` ramp): without the flag the
+    // wraps never end it (Godot's default); with it the first wrap does.
+    let mut run = Run::new(&at_end_graph_breaking(true, SwitchMode::AtEnd, false));
+    run.ticks(4).expect_x(0.0);
+    run.ticks(12);
+    assert_eq!(run.state_of("moves"), Some("a"), "a loop never ends");
+    let mut run = Run::new(&at_end_graph_breaking(true, SwitchMode::AtEnd, true));
+    run.ticks(5).expect_x(10.0);
+    assert_eq!(run.state_of("moves"), Some("b"));
+    // A clip that doesn't loop ends at its end either way.
+    let mut run = Run::new(&at_end_graph_breaking(false, SwitchMode::AtEnd, false));
+    run.ticks(5).expect_x(10.0);
+
+    // One-shot of a looping clip: without the flag it never fades out or ends.
+    let mut run = Run::new(&looping_shot(false));
+    run.fire("attack").tick().expect_x(3.0);
+    for _ in 0..24 {
+        run.tick().expect_x(5.0);
+    }
+    // With it, it fades out before the wrap and ends on it, like a clip that doesn't loop.
+    let mut run = Run::new(&looping_shot(true));
+    run.fire("attack").tick().expect_x(3.0);
+    for x in [5.0, 5.0, 5.0, 4.0, 3.0, 2.0, 1.0, 1.0] {
+        run.tick().expect_x(x);
+    }
+
+    // A transition input's flag is for auto-advance (13.4): it doesn't end the node's looping
+    // playback for the machine above it, whose own flag decides.
+    let pick = |input_breaks: bool, machine_breaks: bool| {
+        graph(
+            &[("pick", Parameter::Int(0))],
+            vec![
+                ("short", clip_node("short", true)),
+                ("ten", clip_node("ten", true)),
+                (
+                    "inputs",
+                    AnimNode::Transition {
+                        inputs: vec![TransitionInput {
+                            node: "short".into(),
+                            reset: true,
+                            break_loop_at_end: input_breaks,
+                        }],
+                        select: "pick".into(),
+                        xfade: 0.0,
+                        curve: FadeCurve::Linear,
+                    },
+                ),
+                (
+                    "moves",
+                    machine(
+                        &[("a", "inputs"), ("b", "ten")],
+                        "a",
+                        vec![StateTransition {
+                            switch: SwitchMode::AtEnd,
+                            break_loop_at_end: machine_breaks,
+                            ..auto("a", "b", None)
+                        }],
+                    ),
+                ),
+            ],
+            "moves",
+        )
+    };
+    let mut run = Run::new(&pick(true, false));
+    run.ticks(16);
+    assert_eq!(run.state_of("moves"), Some("a"));
+    let mut run = Run::new(&pick(false, true));
+    run.ticks(5).expect_x(10.0);
 }

@@ -311,7 +311,7 @@ fn node_report(
         Node::OneShot { .. } => ("OneShot", None, None, None),
         Node::TimeScale { .. } => ("TimeScale", None, None, None),
         Node::Transition { inputs, .. } => {
-            let inputs: Vec<usize> = inputs.iter().map(|(i, _)| *i).collect();
+            let inputs: Vec<usize> = inputs.iter().map(|i| i.node).collect();
             (
                 "Transition",
                 None,

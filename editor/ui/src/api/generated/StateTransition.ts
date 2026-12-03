@@ -7,7 +7,12 @@ export type AdvanceMode = "Disabled" | "Enabled" | "Auto";
 /**
  * Cross-fade curve.
  */
-export type FadeCurve = "Linear" | "Smooth";
+export type FadeCurve =
+  | "Linear"
+  | "Smooth"
+  | {
+      Curve: CurvePoint[];
+    };
 /**
  * When it may switch.
  */
@@ -18,6 +23,10 @@ export type SwitchMode = "Immediate" | "Sync" | "AtEnd";
  */
 export interface StateTransition {
   advance?: AdvanceMode;
+  /**
+   * `AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).
+   */
+  break_loop_at_end?: boolean;
   /**
    * A bool or trigger parameter that must hold for `Auto` (none: always).
    */
@@ -44,4 +53,25 @@ export interface StateTransition {
    * Cross-fade seconds.
    */
   xfade?: number;
+}
+/**
+ * One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).
+ */
+export interface CurvePoint {
+  /**
+   * The slope into the point.
+   */
+  left?: number;
+  /**
+   * The slope out of the point.
+   */
+  right?: number;
+  /**
+   * The fade's progress, in 0..=1.
+   */
+  x: number;
+  /**
+   * The weight there.
+   */
+  y: number;
 }

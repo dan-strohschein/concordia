@@ -30,6 +30,10 @@ export interface NodeState {
    */
   fade?: number;
   /**
+   * State machine: the current state's playback loops (so `ended` was a wrap).
+   */
+  looping?: boolean;
+  /**
    * State machine: travel steps left (transition indices).
    */
   path?: number[];

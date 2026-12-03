@@ -1,6 +1,6 @@
-//! Animation graphs (`.animgraph.ron`, M2 phase 2.4.3): named parameters and a flat map of named
-//! blend, one-shot, time-scale, transition and state-machine nodes over clips (Godot
-//! `AnimationTree` semantics). Evaluation is in `concordia-anim`.
+//! Animation graphs (`.animgraph.ron`, M2 phase 2.4.3; version 2, M13 ADR-0281): named
+//! parameters and a flat map of named blend, one-shot, time-scale, transition and state-machine
+//! nodes over clips (Godot `AnimationTree` semantics). Evaluation is in `concordia-anim`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,16 +9,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::reference::AssetRef;
 
+/// The `.animgraph.ron` format version this build writes; version 1 text is migrated on read.
+pub const ANIMGRAPH_VERSION: u32 = 2;
+
 /// An animation graph: parameters, named nodes and the node whose output is the pose.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
 pub struct AnimGraph {
+    /// The format version ([`ANIMGRAPH_VERSION`]; text without it is version 1).
+    pub version: u32,
     /// Parameters by name, with their types and defaults.
     pub parameters: BTreeMap<String, Parameter>,
     /// Nodes by name.
     pub nodes: BTreeMap<String, AnimNode>,
     /// The node whose output is the pose.
     pub root: String,
+}
+
+impl Default for AnimGraph {
+    fn default() -> Self {
+        Self {
+            version: ANIMGRAPH_VERSION,
+            parameters: BTreeMap::new(),
+            nodes: BTreeMap::new(),
+            root: String::new(),
+        }
+    }
 }
 
 /// A graph parameter: its type and default value.
@@ -35,13 +51,31 @@ pub enum Parameter {
 }
 
 /// How a fade's progress (0..1) becomes a blend weight.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub enum FadeCurve {
     /// The progress itself.
     #[default]
     Linear,
     /// Smoothstep: 3x² − 2x³.
     Smooth,
+    /// Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside.
+    Curve(Vec<CurvePoint>),
+}
+
+/// One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct CurvePoint {
+    /// The fade's progress, in 0..=1.
+    pub x: f32,
+    /// The weight there.
+    pub y: f32,
+    /// The slope into the point.
+    #[serde(default)]
+    pub left: f32,
+    /// The slope out of the point.
+    #[serde(default)]
+    pub right: f32,
 }
 
 /// When a state machine transition may switch (Godot's switch modes).
@@ -77,6 +111,9 @@ pub struct TransitionInput {
     /// Restart the input when switching to it.
     #[serde(default = "yes")]
     pub reset: bool,
+    /// A looping input's wrap counts as its end (for auto-advance; Godot's default false).
+    #[serde(default)]
+    pub break_loop_at_end: bool,
 }
 
 /// A state machine transition.
@@ -109,6 +146,9 @@ pub struct StateTransition {
     /// Lower is preferred by travel and `Auto`.
     #[serde(default = "one")]
     pub priority: u32,
+    /// `AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).
+    #[serde(default)]
+    pub break_loop_at_end: bool,
 }
 
 fn yes() -> bool {
@@ -121,6 +161,7 @@ fn one() -> u32 {
 
 /// One node of a graph; other nodes and parameters are named.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
 pub enum AnimNode {
     /// Plays a clip, bound to the player's skeleton by bone name.
     Clip {
@@ -165,9 +206,15 @@ pub enum AnimNode {
         #[serde(default)]
         #[reflect(range(min = 0.0, max = 60.0))]
         fade_out: f32,
-        /// Fade curve.
+        /// Fade-in curve (Godot's `fadein_curve`).
         #[serde(default)]
-        curve: FadeCurve,
+        fade_in_curve: FadeCurve,
+        /// Fade-out curve (Godot's `fadeout_curve`).
+        #[serde(default)]
+        fade_out_curve: FadeCurve,
+        /// A looping shot ends (fading out) at its loop's end; otherwise it plays until stopped.
+        #[serde(default)]
+        break_loop_at_end: bool,
         /// Bones the shot drives (empty: all); the others keep `base`.
         #[serde(default)]
         filter: Vec<String>,
@@ -231,6 +278,16 @@ pub enum AnimGraphError {
         /// What is wrong.
         reason: String,
     },
+    /// Something about one state machine transition is wrong (G10).
+    #[error("node {node:?}: transition {index}: {reason}")]
+    Transition {
+        /// The state machine.
+        node: String,
+        /// The transition's index in its list.
+        index: usize,
+        /// What is wrong.
+        reason: String,
+    },
     /// Nodes play each other in a cycle.
     #[error("graph nodes form a cycle: {}", path.join(" -> "))]
     Cycle {
@@ -262,7 +319,7 @@ impl AnimGraphError {
     /// The node at fault (node and cycle errors).
     pub fn node(&self) -> Option<&str> {
         match self {
-            Self::Node { node, .. } => Some(node),
+            Self::Node { node, .. } | Self::Transition { node, .. } => Some(node),
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::Parameter { .. } | Self::MissingRoot { .. } | Self::Parse(_) => None,
         }
@@ -302,9 +359,16 @@ impl AnimGraph {
                 format!("is not reachable from the root {:?}", self.root),
             ));
         }
+        if self.version != ANIMGRAPH_VERSION {
+            return Err(AnimGraphError::Parse(format!(
+                "graphs in memory are version {ANIMGRAPH_VERSION}, not {}; read_animgraph \
+                 migrates older text",
+                self.version
+            )));
+        }
         self.nodes
             .iter()
-            .try_for_each(|(name, node)| self.check_node(node).map_err(|r| node_error(name, r)))
+            .try_for_each(|(name, node)| self.check_node(name, node))
     }
 
     /// The node named `name`.
@@ -403,7 +467,19 @@ impl AnimGraph {
         Ok(())
     }
 
-    fn check_node(&self, node: &AnimNode) -> Result<(), String> {
+    fn check_node(&self, name: &str, node: &AnimNode) -> Result<(), AnimGraphError> {
+        match node {
+            AnimNode::StateMachine {
+                states,
+                start,
+                transitions,
+            } => self.check_machine(name, states, start, transitions),
+            _ => self.check_simple(node).map_err(|r| node_error(name, r)),
+        }
+    }
+
+    /// Every node kind but the state machine, whose errors may name a transition.
+    fn check_simple(&self, node: &AnimNode) -> Result<(), String> {
         match node {
             AnimNode::Clip { .. } => Ok(()),
             AnimNode::Blend2 { amount, .. } => {
@@ -418,20 +494,25 @@ impl AnimGraph {
                 request,
                 fade_in,
                 fade_out,
+                fade_in_curve,
+                fade_out_curve,
                 ..
             } => {
                 self.typed(request, Kind::Trigger)?;
                 seconds("fade_in", *fade_in)?;
-                seconds("fade_out", *fade_out)
+                seconds("fade_out", *fade_out)?;
+                check_curve("fade_in_curve", fade_in_curve)?;
+                check_curve("fade_out_curve", fade_out_curve)
             }
             AnimNode::TimeScale { scale, .. } => self.float(scale).map(|_| ()),
             AnimNode::Transition {
                 inputs,
                 select,
                 xfade,
-                ..
+                curve,
             } => {
                 seconds("xfade", *xfade)?;
+                check_curve("curve", curve)?;
                 let Parameter::Int(v) = self.typed(select, Kind::Int)? else {
                     unreachable!("typed checked the kind")
                 };
@@ -443,11 +524,7 @@ impl AnimGraph {
                 }
                 Ok(())
             }
-            AnimNode::StateMachine {
-                states,
-                start,
-                transitions,
-            } => self.check_machine(states, start, transitions),
+            AnimNode::StateMachine { .. } => unreachable!("check_node checks state machines"),
         }
     }
 
@@ -470,44 +547,63 @@ impl AnimGraph {
 
     fn check_machine(
         &self,
+        node: &str,
         states: &BTreeMap<String, String>,
         start: &str,
         transitions: &[StateTransition],
-    ) -> Result<(), String> {
+    ) -> Result<(), AnimGraphError> {
         for name in states.keys() {
-            check_name(name).map_err(|r| format!("state {r}"))?;
+            check_name(name).map_err(|r| node_error(node, format!("state {r}")))?;
         }
         if !states.contains_key(start) {
-            return Err(format!("start state {start:?} is not one of its states"));
+            return Err(node_error(
+                node,
+                format!("start state {start:?} is not one of its states"),
+            ));
         }
-        for (i, t) in transitions.iter().enumerate() {
-            for end in [&t.from, &t.to] {
-                if !states.contains_key(end) {
-                    return Err(format!("transition {i} names unknown state {end:?}"));
-                }
-            }
-            if t.from == t.to {
-                return Err(format!("transition {i} goes from {:?} to itself", t.from));
-            }
-            if let Some(c) = &t.condition
-                && !matches!(
-                    self.parameters.get(c),
-                    Some(Parameter::Bool(_) | Parameter::Trigger)
-                )
-            {
-                return Err(format!(
-                    "transition {i}'s condition {c:?} must be a Bool or Trigger parameter"
-                ));
-            }
-            seconds(&format!("transition {i} xfade"), t.xfade)?;
+        for (index, t) in transitions.iter().enumerate() {
+            self.check_transition(states, t)
+                .map_err(|reason| AnimGraphError::Transition {
+                    node: node.to_owned(),
+                    index,
+                    reason,
+                })?;
         }
         let reachable = reachable_states(start, transitions);
         match states.keys().find(|s| !reachable.contains(s.as_str())) {
-            Some(lonely) => Err(format!(
-                "state {lonely:?} is not reachable from the start {start:?}"
+            Some(lonely) => Err(node_error(
+                node,
+                format!("state {lonely:?} is not reachable from the start {start:?}"),
             )),
             None => Ok(()),
         }
+    }
+
+    fn check_transition(
+        &self,
+        states: &BTreeMap<String, String>,
+        t: &StateTransition,
+    ) -> Result<(), String> {
+        for end in [&t.from, &t.to] {
+            if !states.contains_key(end) {
+                return Err(format!("names unknown state {end:?}"));
+            }
+        }
+        if t.from == t.to {
+            return Err(format!("goes from {:?} to itself", t.from));
+        }
+        if let Some(c) = &t.condition
+            && !matches!(
+                self.parameters.get(c),
+                Some(Parameter::Bool(_) | Parameter::Trigger)
+            )
+        {
+            return Err(format!(
+                "its condition {c:?} must be a Bool or Trigger parameter"
+            ));
+        }
+        seconds("xfade", t.xfade)?;
+        check_curve("curve", &t.curve)
     }
 
     /// The default of float parameter `name`.
@@ -595,15 +691,54 @@ fn seconds(field: &str, value: f32) -> Result<(), String> {
     }
 }
 
-/// Reads and validates `.animgraph.ron` text.
+/// A fade curve's points: at least one, finite, x in 0..=1 and strictly increasing.
+fn check_curve(field: &str, curve: &FadeCurve) -> Result<(), String> {
+    let FadeCurve::Curve(points) = curve else {
+        return Ok(());
+    };
+    if points.is_empty() {
+        return Err(format!("{field} needs at least one point"));
+    }
+    for (i, p) in points.iter().enumerate() {
+        if ![p.x, p.y, p.left, p.right].iter().all(|v| v.is_finite()) {
+            return Err(format!("{field} point {i} is not finite"));
+        }
+        if !(0.0..=1.0).contains(&p.x) {
+            return Err(format!("{field} point {i}: x {} is outside 0..=1", p.x));
+        }
+        if let Some(before) = i.checked_sub(1).map(|b| points[b].x)
+            && p.x <= before
+        {
+            return Err(format!(
+                "{field} point {i}: x {} is not after the point before it at {before}; \
+                 x must be strictly increasing",
+                p.x
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Reads and validates `.animgraph.ron` text; version 1 text is migrated to version 2.
 pub fn read_animgraph(text: &str) -> Result<AnimGraph, AnimGraphError> {
-    let graph = concordia_scene::read_document::<AnimGraph>(text)
-        .map_err(|e| AnimGraphError::Parse(e.to_string()))?;
+    let parse = |e: concordia_scene::SceneError| AnimGraphError::Parse(e.to_string());
+    let graph = match crate::anim_graph_migrate::text_version(text).map_err(parse)? {
+        None | Some(1) => crate::anim_graph_migrate::read_v1(text)?,
+        Some(v) if v == u64::from(ANIMGRAPH_VERSION) => {
+            concordia_scene::read_document::<AnimGraph>(text).map_err(parse)?
+        }
+        Some(other) => {
+            return Err(AnimGraphError::Parse(format!(
+                "version {other} is not supported; this build reads versions 1 and \
+                 {ANIMGRAPH_VERSION}"
+            )));
+        }
+    };
     graph.validate()?;
     Ok(graph)
 }
 
-/// Writes a graph as canonical `.animgraph.ron` text.
+/// Writes a graph as canonical `.animgraph.ron` text (always version 2).
 pub fn write_animgraph(graph: &AnimGraph) -> Result<String, AnimGraphError> {
     graph.validate()?;
     concordia_scene::write_document(graph).map_err(|e| AnimGraphError::Parse(e.to_string()))
