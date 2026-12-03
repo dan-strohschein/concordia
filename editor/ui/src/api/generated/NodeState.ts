@@ -29,6 +29,10 @@ export interface NodeState {
    */
   path?: number[];
   /**
+   * Transition: the input an auto-advance asked for, taken next tick.
+   */
+  pending?: null | number;
+  /**
    * State machine: the current state's playback position last tick.
    */
   position?: number;

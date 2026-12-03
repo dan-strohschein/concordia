@@ -8,6 +8,7 @@
     "fade": 0.0,
     "looping": false,
     "path": [],
+    "pending": null,
     "position": 0.0,
     "previous": null,
     "remaining": null,
@@ -46,6 +47,19 @@
         "type": "integer"
       },
       "type": "array"
+    },
+    "pending": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "Transition: the input an auto-advance asked for, taken next tick."
     },
     "position": {
       "description": "State machine: the current state's playback position last tick.",

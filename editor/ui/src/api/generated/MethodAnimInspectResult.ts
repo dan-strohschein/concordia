@@ -258,6 +258,10 @@ export interface NodeReport {
    */
   name: string;
   /**
+   * Transitions: the input an auto-advance asked for, taken next tick.
+   */
+  pending?: null | string;
+  /**
    * The input or state fading out.
    */
   previous?: null | string;

@@ -5,6 +5,11 @@
  */
 export interface TransitionInput {
   /**
+   * After playing once, move to the next input (after the last, the first), writing its index
+   * to `select` (Godot's auto-advance).
+   */
+  auto_advance?: boolean;
+  /**
    * A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);
    * false is Godot's default.
    */
