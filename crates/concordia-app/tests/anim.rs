@@ -598,6 +598,83 @@ fn inspect_reports_each_one_shots_mix() {
     assert_eq!(mix("idle"), Value::Null, "clips have no mix");
 }
 
+#[test]
+fn inspect_reports_a_machines_remaining_time() {
+    // M13 13.6b: `anim.inspect` reports a state machine's `remaining`, the seconds left in its
+    // current state's cycle (Unreal's "time remaining"), and none for other nodes.
+    let mut stage = Stage::new();
+    let graph = stage.graph("moves", MOVES);
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer", "value": {"graph": graph}, "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 10}));
+    let seen = stage.ok("anim.inspect", json!({"entity": body}));
+    let node = |name: &str| {
+        seen["graph"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["name"] == name)
+            .cloned()
+            .unwrap_or_else(|| panic!("no node {name}: {seen}"))
+    };
+    let walk = node("walk");
+    let (time, duration) = (
+        walk["clip"]["time"].as_f64().unwrap(),
+        walk["clip"]["duration"].as_f64().unwrap(),
+    );
+    assert!(
+        (time - 10.0 / 60.0).abs() < 1e-5,
+        "ten ticks into walk: {walk}"
+    );
+    let remaining = node("moves")["remaining"]
+        .as_f64()
+        .unwrap_or_else(|| panic!("a machine reports remaining: {seen}"));
+    assert!(
+        (remaining - (duration - time)).abs() < 1e-5,
+        "{remaining} s left of walk's {duration} s at {time} s"
+    );
+    // Node order is by name (idle, moves, walk).
+    let state = stage.play_get(&body, "AnimGraphState");
+    assert_eq!(node("moves")["remaining"], state["nodes"][1]["remaining"]);
+    assert_eq!(walk["remaining"], Value::Null, "clips have no remaining");
+    assert_eq!(node("idle")["remaining"], Value::Null);
+
+    // Only machines report it, even when another node's state holds one (a state edited in the
+    // play world; evaluation never writes it there); a machine whose time left is unknown reports
+    // none, not 0.
+    let mut nodes = state["nodes"].clone();
+    nodes[2]["remaining"] = json!(5.0);
+    nodes[1]["remaining"] = Value::Null;
+    stage.ok(
+        "component.patch",
+        json!({"entity": body, "component": "AnimGraphState", "patch": {"nodes": nodes}, "world": "play", "actor": ACTOR}),
+    );
+    assert_eq!(
+        stage.play_get(&body, "AnimGraphState")["nodes"][2]["remaining"],
+        json!(5.0),
+        "the walk clip's state holds a stale remaining"
+    );
+    let seen = stage.ok("anim.inspect", json!({"entity": body}));
+    let walk = seen["graph"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "walk")
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        walk["remaining"],
+        Value::Null,
+        "a clip never reports it: {walk}"
+    );
+    let moves = seen["graph"]["nodes"][1].clone();
+    assert_eq!(moves["name"], "moves");
+    assert_eq!(moves["remaining"], Value::Null, "unknown, not 0: {moves}");
+}
+
 /// A test-only module: when a body receives an `AnimEvent` named "step", its `Name` gains
 /// " stepped" (gameplay receiving an animation event, as a real game's processor would).
 #[derive(Debug)]

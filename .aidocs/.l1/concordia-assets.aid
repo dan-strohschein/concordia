@@ -272,7 +272,7 @@
 @variants
   | Clip(clip: AssetRef, looping: bool) — Plays a clip, bound to the player's skeleton by bone name
   | Blend2(a: str, b: str, amount: str, filter: [str]) — `a` blended toward `b` by `amount` (0..1).
-  | BlendN(inputs: [str], weights: [str]) — Inputs blended by their weights, normalized by the sum
+  | BlendN(inputs: [str], weights: [str]) — Inputs summed by their weights, each clamped to 0..1 and not renormalized; rotations are normalized once (nlerp; ADR-0282 points 1 and 2)
   | OneShot(base: str, shot: str, request: str, fade_in: f32, fade_out: f32, curve: FadeCurve, filter: [str]) — Plays `shot` once over `base` when `request` fires, fading in and out
   | TimeScale(input: str, scale: str) — Plays `input` at `scale` times the rate
   | Transition(inputs: [TransitionInput], select: str, xfade: f32, curve: FadeCurve) — Plays the input named by `select`, cross-fading when it changes

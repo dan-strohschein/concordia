@@ -1908,6 +1908,7 @@
   fading_out: bool — One-shots: fading out on request
   expressions: [ExpressionReport] — State machines: the `Auto` advance expressions the last tick evaluated, in order
   max_transitions_per_tick: u32? — State machines: transitions taken on one tick at most
+  remaining: f32? — State machines: seconds left in the current state's cycle last tick (none when unknown)
   mix: MixMode? — One-shots: how the shot mixes with the base (`Blend` or `Add`)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/methods.rs

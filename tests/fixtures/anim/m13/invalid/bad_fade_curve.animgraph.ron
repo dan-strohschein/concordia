@@ -1,0 +1,10 @@
+(
+    version: 2,
+    parameters: {"wave": Trigger, "energy": Float(0.0)},
+    nodes: {
+        "idle": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/idle"),
+        "walk": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk", looping: false),
+        "body": OneShot(base: "idle", shot: "walk", request: "wave", fade_in: 0.1, fade_in_curve: Curve([(x: 0.5, y: 0.0), (x: 0.2, y: 1.0)])),
+    },
+    root: "body",
+)

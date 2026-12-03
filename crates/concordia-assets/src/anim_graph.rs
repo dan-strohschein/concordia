@@ -267,11 +267,12 @@ pub enum AnimNode {
         #[serde(default)]
         filter: Vec<String>,
     },
-    /// Inputs blended by their weights, normalized by the sum.
+    /// Inputs summed by their weights, each clamped to 0..1 and not renormalized; rotations are
+    /// normalized once (nlerp; ADR-0282 points 1 and 2).
     BlendN {
         /// The inputs.
         inputs: Vec<String>,
-        /// One float parameter per input.
+        /// One float parameter per input (clamped to 0..1).
         weights: Vec<String>,
     },
     /// Plays `shot` once over `base` when `request` fires, fading in and out.
