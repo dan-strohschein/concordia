@@ -16,8 +16,8 @@ use concordia_core::id::DeterministicIdGen;
 use concordia_core::math::Quat;
 use concordia_import_gltf::GltfImporter;
 use concordia_reflect::TypeRegistry;
-use concordia_rig::bake::{BakeError, bake_controls, frame_time, reduce_keys};
-use concordia_rig::engine::{BoundRig, RigClip, RigInstance, RigModule};
+use concordia_rig::bake::{BakeError, bake_bones, bake_controls, frame_time, reduce_keys};
+use concordia_rig::engine::{BoundRig, RigClip, RigClipBaker, RigInstance, RigModule};
 use concordia_rig::unit::BuiltinUnits;
 use concordia_rig::{read_rig_with, rig_skeleton};
 use concordia_scene::builtin::Transform;
@@ -363,6 +363,14 @@ fn bake_key_includes_the_custom_units() {
         plain, custom,
         "a custom unit's fingerprint reaches the clip's import key"
     );
+    let bumped = RigModule::new()
+        .with_units([support::crane::couple(2)])
+        .unwrap();
+    assert_ne!(
+        Project::with(bumped).import_key(),
+        custom,
+        "the same unit at a new version changes the key"
+    );
 }
 
 impl Project {
@@ -545,4 +553,238 @@ fn key_reduction_drops_the_keys_a_cubic_reproduces() {
         reduce_keys(&[1.0], 0.0),
         Err(BakeError::Tolerance(_))
     ));
+}
+
+// Mutation follow-up (the lead's 12.11 run).
+
+#[test]
+fn bake_bones_keeps_events_and_tracks_only_moving_bones() {
+    let mut project = Project::new();
+    let bound = project.bound();
+    let mut wave = project.wave();
+    wave.events = [("hello".to_owned(), vec![6, 30])].into();
+    let baked = bake_bones(&bound, &wave).unwrap();
+    assert_eq!(baked.events, wave.events, "events survive the bake");
+    assert!(
+        !baked.bones.contains_key("thigh_l"),
+        "a still bone gets no track"
+    );
+    assert!(baked.bones.contains_key("upper_arm_r"));
+    for (bone, track) in &baked.bones {
+        assert_ne!(
+            *track,
+            concordia_anim::BoneTrack::default(),
+            "{bone}'s track is empty"
+        );
+    }
+}
+
+/// The walk's poses at 30 fps, frames 0..=48.
+fn walk_poses() -> Vec<Pose> {
+    let source = walk();
+    (0..=48)
+        .map(|f| played(&source, &skeleton(), frame_time(f, 30)))
+        .collect()
+}
+
+/// `curves` played through `bound` at `frame`, as `rig.clip` then `rig.solve` would.
+fn played_curves(
+    bound: &BoundRig,
+    curves: &std::collections::BTreeMap<String, Vec<Key>>,
+    frame: u32,
+) -> Pose {
+    let clip = Clip {
+        version: concordia_anim::CLIP_VERSION,
+        rate: 30,
+        frames: 48,
+        looping: false,
+        rig: Some(reference(RIG_REF)),
+        curves: curves.clone(),
+        bones: Default::default(),
+        events: Default::default(),
+    };
+    live(bound, &RigClip::new(&clip).unwrap(), frame_time(frame, 30))
+}
+
+#[test]
+fn control_bakes_keep_the_pose_whatever_the_value_tolerance() {
+    let mut project = Project::new();
+    let bound = project.bound();
+    let poses = walk_poses();
+    // A loose value tolerance (5 cm, 0.05°) alone would let the feet and pelvis drift.
+    let curves = bake_controls(&bound, &poses, 0.05).unwrap();
+    for f in 0..=48 {
+        let got = played_curves(&bound, &curves, f);
+        assert_same_pose(
+            bound.skeleton(),
+            &poses[f as usize],
+            &got,
+            &format!("walk frame {f}"),
+        );
+    }
+}
+
+/// A root and one bone `b` resting at `degrees` about z, rigged with an FK control `turn` (root
+/// space) that setup and backward read from `b` and forward writes.
+fn spinner(degrees: f32) -> BoundRig {
+    let joint = |name: &str, parent: Option<usize>, rest: Transform| concordia_anim::Joint {
+        name: name.into(),
+        parent,
+        offset: concordia_core::math::Mat4::IDENTITY,
+        rest,
+        inverse_bind: concordia_core::math::Mat4::IDENTITY,
+    };
+    let rest = Transform {
+        rotation: Quat::from_rotation_z(degrees.to_radians()),
+        ..Transform::default()
+    };
+    let skeleton = Skeleton::new(vec![
+        joint("root", None, Transform::default()),
+        joint("b", Some(0), rest),
+    ])
+    .unwrap();
+    let rig = concordia_rig::read_rig(&format!(
+        "Rig(version: 1, skeleton: \"{SKIN}\", \
+         controls: {{\"turn\": (value: Transform, space: Bone(\"root\"))}}, \
+         units: {{\"read\": SetControlFromBone(control: \"turn\", bone: \"b\"), \
+                 \"write\": SetBone(bone: \"b\", space: Component, value: Control(\"turn\"), weight: Lit(F32(1.0)), propagate: true)}}, \
+         setup: [\"read\"], forward: [\"write\"], backward: [\"read\"])"
+    ))
+    .unwrap();
+    BoundRig::compile(&rig, Arc::new(skeleton), &BuiltinUnits).unwrap()
+}
+
+/// The spinner's pose with `b` at `degrees` about z.
+fn spun(bound: &BoundRig, degrees: f32) -> Pose {
+    let mut pose = bound.skeleton().rest_pose();
+    pose.bones[1].rotation = Quat::from_rotation_z(degrees.to_radians());
+    pose
+}
+
+#[test]
+fn rotation_channels_unwrap_across_the_half_turn() {
+    let bound = spinner(170.0);
+    let poses: Vec<Pose> = (0..=20).map(|f| spun(&bound, 170.0 + f as f32)).collect();
+    let curves = bake_controls(&bound, &poses, 1e-3).unwrap();
+    let keys = &curves["turn.rotation.z"];
+    assert!(
+        keys.windows(2).all(|k| k[1].value > k[0].value),
+        "keys climb through 180°: {keys:?}"
+    );
+    assert!(
+        (keys.last().unwrap().value - 190.0).abs() < 1e-2,
+        "ends at 190°, not -170°: {keys:?}"
+    );
+    assert!(keys.len() <= 4, "a steady turn needs few keys: {keys:?}");
+}
+
+#[test]
+fn a_channel_a_whole_turn_from_its_initial_value_is_left_out() {
+    // At rest just under +180°; posed just past it, which decomposes to just over -180°.
+    let bound = spinner(179.9999);
+    let poses: Vec<Pose> = (0..=4).map(|_| spun(&bound, 180.0001)).collect();
+    let curves = bake_controls(&bound, &poses, 1e-3).unwrap();
+    assert!(
+        curves.is_empty(),
+        "the rotation equals the initial one: {curves:?}"
+    );
+}
+
+#[test]
+fn key_reduction_slopes_follow_the_samples_at_the_ends() {
+    let ramp: Vec<f32> = (0..=10).map(|f| 2.0 * f as f32).collect();
+    let keys = reduce_keys(&ramp, 1e-3).unwrap();
+    assert_eq!(keys.len(), 2, "a line is its two ends: {keys:?}");
+    assert_eq!(
+        keys[0].tangent,
+        concordia_anim::curve::Tangent::User(2.0, 2.0)
+    );
+    assert_eq!(
+        keys[1].tangent,
+        concordia_anim::curve::Tangent::User(2.0, 2.0)
+    );
+}
+
+#[test]
+fn key_reduction_handles_samples_whose_slopes_overflow() {
+    let wild = [f32::MAX, -f32::MAX, f32::MAX];
+    let keys = reduce_keys(&wild, 1.0).unwrap();
+    assert_eq!(keys.len(), 3, "every frame keyed");
+    assert!(
+        keys.iter()
+            .all(|k| k.tangent == concordia_anim::curve::Tangent::Flat)
+    );
+}
+
+#[test]
+fn the_baker_refuses_an_artifact_of_the_wrong_kind() {
+    use concordia_anim::ClipBaker;
+    let mut project = Project::new();
+    let wave = project.wave();
+    let rig_bytes = project.db.load_artifact(&reference(RIG_REF)).unwrap().1;
+    let deps = [(
+        reference(RIG_REF),
+        concordia_assets::Artifact {
+            kind: AssetKind::Clip,
+            bytes: rig_bytes,
+        },
+    )]
+    .into();
+    let baker = RigClipBaker::new(Arc::new(Default::default()));
+    let err = baker.bake("wave", &wave, &deps).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|d| d.message.contains("is a Clip, not a Rig")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn a_rig_without_a_recorded_skeleton_id_gets_one() {
+    let mut project = Project::new();
+    let sidecar = project.path(&format!("{RIG}.import.ron"));
+    let text = std::fs::read_to_string(&sidecar).unwrap();
+    let start = text.find("sub_assets: {").unwrap();
+    let bare = format!("{}sub_assets: {{}},\n)\n", &text[..start]);
+    std::fs::write(&sidecar, bare).unwrap();
+    project.db.scan().unwrap();
+    project.import(RIG);
+    assert_eq!(
+        std::fs::read_to_string(&sidecar).unwrap(),
+        text,
+        "the import records the skeleton's id in the sidecar"
+    );
+}
+
+#[test]
+fn a_control_within_the_value_tolerance_still_keys_when_the_pose_misses() {
+    let bound = spinner(30.0);
+    // `b` 2 cm along x (and turned no further): inside a 5 cm value tolerance, beyond 12.5's 0.1 mm.
+    let poses: Vec<Pose> = (0..=4)
+        .map(|_| {
+            let mut pose = spun(&bound, 30.0);
+            pose.bones[1].translation.x = 0.02;
+            pose
+        })
+        .collect();
+    let curves = bake_controls(&bound, &poses, 0.05).unwrap();
+    assert!(curves.contains_key("turn.translation.x"), "{curves:?}");
+    let clip = Clip {
+        version: concordia_anim::CLIP_VERSION,
+        rate: 30,
+        frames: 4,
+        looping: false,
+        rig: Some(reference(RIG_REF)),
+        curves,
+        bones: Default::default(),
+        events: Default::default(),
+    };
+    let clip = RigClip::new(&clip).unwrap();
+    for f in 0..=4 {
+        let got = live(&bound, &clip, frame_time(f, 30));
+        let moved = got.bones[1]
+            .translation
+            .distance(poses[f as usize].bones[1].translation);
+        assert!(moved <= POSITION, "frame {f}: b is {moved} m off");
+    }
 }

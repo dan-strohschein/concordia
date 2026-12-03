@@ -191,6 +191,11 @@ fn rig_bake_to_controls_keys_the_walk_on_the_rig() {
     assert_eq!((clip.rate, clip.frames), (30, 48));
     let keys: usize = clip.curves.values().map(Vec::len).sum();
     assert_eq!(result["keys"], keys);
+    assert_eq!(result["channels"], clip.curves.len());
+    assert_eq!(
+        (result["rate"].clone(), result["bones"].clone()),
+        (json!(30), json!(0))
+    );
     assert!(
         keys < clip.curves.len() * 49,
         "reduced: {keys} keys over {} channels",
@@ -214,4 +219,48 @@ fn rig_bake_to_controls_keys_the_walk_on_the_rig() {
     );
     assert!(err.message.contains("names no rig"), "{err:?}");
     assert!(stage.read(out).is_none(), "refusals write nothing");
+}
+
+#[test]
+fn rig_bake_keeps_a_sources_looping_and_events_and_points_at_a_bad_tolerance() {
+    let mut stage = Stage::new();
+    let bones = "assets/anim/clips/wave_bones.clip.ron";
+    stage.ok(
+        "rig.bake",
+        json!({"clip": WAVE, "to": "Bones", "path": bones, "actor": ACTOR}),
+    );
+    // A one-shot source with events: both bakes keep them.
+    let mut source = read_clip(&stage.read(bones).unwrap()).unwrap();
+    source.looping = false;
+    source.events = [("hello".to_owned(), vec![6, 30])].into();
+    let once = "assets/anim/clips/wave_once.clip.ron";
+    std::fs::write(
+        stage.dir.path().join(once),
+        concordia_anim::write_clip(&source).unwrap(),
+    )
+    .unwrap();
+    let out = "assets/anim/clips/wave_controls.clip.ron";
+    stage.ok(
+        "rig.bake",
+        json!({"clip": once, "to": "Controls", "rig": RIG, "path": out, "actor": ACTOR}),
+    );
+    let controls = read_clip(&stage.read(out).unwrap()).unwrap();
+    assert!(
+        !controls.looping,
+        "a one-shot source bakes to a one-shot clip"
+    );
+    assert_eq!(controls.events, source.events);
+    let frozen = "assets/anim/clips/wave_frozen.clip.ron";
+    stage.ok(
+        "rig.bake",
+        json!({"clip": once, "to": "Bones", "rig": RIG, "path": frozen, "actor": ACTOR}),
+    );
+    let frozen = read_clip(&stage.read(frozen).unwrap()).unwrap();
+    assert!(!frozen.looping);
+    assert_eq!(frozen.events, source.events);
+    let err = stage.err(
+        "rig.bake",
+        json!({"clip": once, "to": "Controls", "rig": RIG, "path": out, "tolerance": 0.0, "actor": ACTOR}),
+    );
+    assert_eq!(err.data.pointer.as_deref(), Some("/tolerance"), "{err:?}");
 }

@@ -167,61 +167,104 @@ const POSE_ROTATION: f32 = 1e-4;
 /// The control curves `bound`'s backward event recovers from `poses` (one per frame from 0),
 /// each channel reduced to the keys a cubic curve needs to stay within `tolerance` (value units;
 /// degrees for rotations). Channels that stay within `tolerance` of the control's initial value
-/// throughout are left out (playback gives them that value). Frames where the reduced curves
-/// would pose a bone more than 12.5's round-trip tolerances (1e-4 m, 1e-4 rad) from the source
-/// are keyed on every channel (a nearly straight leg makes its pole sensitive).
+/// throughout are left out (playback gives them that value). Where the reduced curves would pose
+/// a bone more than 12.5's round-trip tolerances (1e-4 m, 1e-4 rad) from the source, that frame
+/// is keyed on every channel and left-out channels that differ there are added (a nearly straight
+/// leg makes its pole sensitive; a loose tolerance can leave a moving control out).
 pub fn bake_controls(
     bound: &BoundRig,
     poses: &[Pose],
     tolerance: f32,
 ) -> Result<BTreeMap<String, Vec<Key>>, BakeError> {
     check_tolerance(tolerance)?;
-    let samples = control_samples(bound, poses, tolerance)?;
+    let samples = control_samples(bound, poses)?;
+    let mut keyed: BTreeSet<&str> = samples
+        .iter()
+        .filter(|(_, s)| s.strays(tolerance))
+        .map(|(c, _)| c.as_str())
+        .collect();
     let mut keep = BTreeSet::new();
     loop {
         let curves = samples
             .iter()
-            .map(|(c, v)| Ok((c.clone(), reduce_keys_keeping(v, tolerance, &keep)?)))
+            .filter(|(c, _)| keyed.contains(c.as_str()))
+            .map(|(c, s)| Ok((c.clone(), reduce_keys_keeping(&s.values, tolerance, &keep)?)))
             .collect::<Result<BTreeMap<_, _>, BakeError>>()?;
         let missed = missed_frames(bound, poses, &curves)?;
-        let before = keep.len();
-        keep.extend(missed);
-        if keep.len() == before {
+        let before = (keep.len(), keyed.len());
+        keep.extend(missed.iter().copied());
+        // A channel left at its initial value within the tolerance can still move the pose too far.
+        keyed.extend(
+            samples
+                .iter()
+                .filter(|(_, s)| missed.iter().any(|&f| s.moved_at(f)))
+                .map(|(c, _)| c.as_str()),
+        );
+        if (keep.len(), keyed.len()) == before {
             return Ok(curves);
         }
     }
 }
 
-/// Each animated channel's value at every pose, from the backward event (rotation channels
-/// unwrapped); channels that never leave their initial value are left out.
+/// One channel's value at every pose, with its initial value.
+struct Samples {
+    values: Vec<f32>,
+    initial: f32,
+    angle: bool,
+}
+
+impl Samples {
+    /// Whether some sample is more than `tolerance` from the initial value.
+    fn strays(&self, tolerance: f32) -> bool {
+        self.values
+            .iter()
+            .any(|v| difference(*v, self.initial, self.angle) > tolerance)
+    }
+
+    /// Whether the sample at `frame` differs from the initial value at all.
+    fn moved_at(&self, frame: usize) -> bool {
+        self.values
+            .get(frame)
+            .is_some_and(|v| difference(*v, self.initial, self.angle) > 0.0)
+    }
+}
+
+/// Each animatable channel's value at every pose, from the backward event (rotation channels
+/// unwrapped).
 fn control_samples(
     bound: &BoundRig,
     poses: &[Pose],
-    tolerance: f32,
-) -> Result<BTreeMap<String, Vec<f32>>, BakeError> {
+) -> Result<BTreeMap<String, Samples>, BakeError> {
     let initial = channel_values(bound.animatable_controls().iter().map(|(n, v)| (n, *v)));
-    let mut samples: BTreeMap<String, Vec<f32>> = BTreeMap::new();
+    let mut values: BTreeMap<String, Vec<f32>> = BTreeMap::new();
     for pose in poses {
         let controls = bound.program().backward(pose)?;
-        let values = bound
+        let current = bound
             .animatable_controls()
             .iter()
             .map(|(name, init)| (name, controls.get(name).unwrap_or(*init)));
-        for (channel, value) in channel_values(values) {
-            samples.entry(channel).or_default().push(value);
+        for (channel, value) in channel_values(current) {
+            values.entry(channel).or_default().push(value);
         }
     }
-    samples.retain(|channel, values| {
-        let base = initial.get(channel).copied().unwrap_or_default();
-        let rotation = channel.contains(".rotation.");
-        if rotation {
-            unwrap_degrees(values);
-        }
-        values
-            .iter()
-            .any(|v| difference(*v, base, rotation) > tolerance)
-    });
-    Ok(samples)
+    Ok(values
+        .into_iter()
+        .map(|(channel, mut values)| {
+            let angle = channel.contains(".rotation.");
+            if angle {
+                unwrap_degrees(&mut values);
+            }
+            let initial = initial.get(&channel).copied().unwrap_or_default();
+            (
+                channel,
+                Samples {
+                    values,
+                    initial,
+                    angle,
+                },
+            )
+        })
+        .collect())
 }
 
 /// The frames where `curves` played through `bound` (as `rig.clip` and `rig.solve` would) pose
