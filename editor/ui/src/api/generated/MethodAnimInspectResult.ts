@@ -246,9 +246,17 @@ export interface NodeReport {
    */
   explicit_elapse?: null | boolean;
   /**
-   * Seconds into the fade.
+   * Seconds into the fade (one-shots: into a requested fade-out).
    */
   fade: number;
+  /**
+   * One-shots: fading out on request.
+   */
+  fading_out: boolean;
+  /**
+   * One-shots: times the shot has started (fires and replays).
+   */
+  fires: number;
   /**
    * Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.
    */
@@ -265,6 +273,10 @@ export interface NodeReport {
    * The input or state fading out.
    */
   previous?: null | string;
+  /**
+   * One-shots: seconds until the autorestart replays the shot, if pending.
+   */
+  restart_in?: null | number;
   /**
    * TimeSeek nodes: the pending request (seconds; −1, or any negative, is none).
    */
