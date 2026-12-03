@@ -394,3 +394,149 @@ fn rig_instance_roundtrips_in_scene_text() {
     assert_eq!(short, RigInstance::new(rig_ref(IDLE)));
     assert_eq!(short.mode, RigMode::Presentation);
 }
+
+/// The arm's rest pose, the reach rig bound to it, and an instance reaching for `target`.
+fn bound_reach(target: Vec3) -> (Pose, BoundRig, RigInstance) {
+    let skeleton = Arc::new(arm::skeleton());
+    let rest = skeleton.rest_pose();
+    let bound = BoundRig::compile(&reach_rig(), skeleton, &BuiltinUnits).unwrap();
+    (rest, bound, reach(RigMode::Simulation, target))
+}
+
+#[test]
+fn weight_blends_the_solved_pose_over_the_input() {
+    let (rest, bound, mut instance) = bound_reach(Vec3::new(0.3, 2.5, 0.8));
+    let full = bound
+        .solve(&rest, &Transform::default(), &instance)
+        .unwrap();
+    assert_ne!(full, rest, "the rig moves the arm at weight 1");
+    instance.weight = 0.0;
+    assert_eq!(
+        bound
+            .solve(&rest, &Transform::default(), &instance)
+            .unwrap(),
+        rest,
+        "weight 0 leaves the input"
+    );
+    instance.weight = 0.25;
+    let quarter = bound
+        .solve(&rest, &Transform::default(), &instance)
+        .unwrap();
+    for (j, got) in quarter.bones.iter().enumerate() {
+        let want = concordia_anim::blend_transform(&rest.bones[j], &full.bones[j], 0.25);
+        assert_eq!(
+            arm::bits(got),
+            arm::bits(&want),
+            "bone {j}: a quarter of the way from the input to the solved pose"
+        );
+    }
+}
+
+#[test]
+fn controls_drive_the_solve_and_unknown_names_are_skipped() {
+    let target = Vec3::new(0.3, 2.5, 0.8);
+    let (rest, bound, instance) = bound_reach(target);
+    let skeleton = bound.skeleton().clone();
+    let solved = bound
+        .solve(&rest, &Transform::default(), &instance)
+        .unwrap();
+    let hand = hand_entity_space(&skeleton, &solved);
+    assert!(
+        (hand - target).length() < 1e-5,
+        "the hand is at the control: {hand}"
+    );
+    // Without the control, the hand goes to the control's initial value.
+    let initial = RigInstance::new(rig_ref(RIG));
+    let solved_initial = bound.solve(&rest, &Transform::default(), &initial).unwrap();
+    let at_initial = hand_entity_space(&skeleton, &solved_initial);
+    assert!(
+        (at_initial - Vec3::new(1.0, 2.0, 0.0)).length() < 1e-5,
+        "{at_initial}"
+    );
+    // An unknown control and a parameter of the wrong kind are skipped; the rest still solves.
+    let mut noisy = instance.clone();
+    noisy.controls.insert("nope".into(), Value::F32(1.0));
+    noisy.params.insert("gain".into(), Value::Bool(true));
+    assert_eq!(
+        bound.solve(&rest, &Transform::default(), &noisy).unwrap(),
+        solved,
+        "skipped values change nothing else"
+    );
+}
+
+#[test]
+fn world_space_controls_use_the_characters_transform() {
+    let target = Vec3::new(5.5, 2.0, 1.0);
+    let (rest, bound, instance) = bound_reach(target);
+    let world = Transform {
+        rotation: arm::about_z(90.0),
+        ..at(5.0, 0.0, 0.0)
+    };
+    let solved = bound.solve(&rest, &world, &instance).unwrap();
+    let want = concordia_anim::transform_matrix(&world)
+        .inverse()
+        .transform_point3(target);
+    let hand = hand_entity_space(bound.skeleton(), &solved);
+    assert!(
+        (hand - want).length() < 1e-4,
+        "the world-space control lands in the character's space: {hand} vs {want}"
+    );
+}
+
+#[test]
+fn simulation_rig_without_a_player_starts_from_rest_every_tick() {
+    // At gain 0.5 the reach rig moves the hand half way from wherever it is, so a rig that
+    // solved over its own last output would keep moving.
+    let mut world = World::new();
+    let mut instance = reach(RigMode::Simulation, Vec3::new(0.3, 2.5, 0.8));
+    instance.params.insert("gain".into(), Value::F32(0.5));
+    let e = character(&mut world, 1, instance);
+    world.remove::<Velocity>(e).unwrap();
+    let mut play = Play::new(world, 1);
+    play.step(1);
+    let first = play.world.get::<Pose>(e).unwrap().clone();
+    assert_ne!(first, arm::skeleton().rest_pose(), "the rig moved the hand");
+    for _ in 0..3 {
+        play.step(1);
+        assert_eq!(
+            arm::pose_bits(play.world.get::<Pose>(e).unwrap()),
+            arm::pose_bits(&first),
+            "each tick solves over the rest pose again"
+        );
+    }
+}
+
+#[test]
+fn presentation_rig_solves_over_the_characters_pose() {
+    let mut world = World::new();
+    let e = character(
+        &mut world,
+        1,
+        reach(RigMode::Presentation, Vec3::new(0.3, 2.5, 0.8)),
+    );
+    // A pose some other system wrote (an animation graph, say): the leg is bent.
+    let mut posed = arm::skeleton().rest_pose();
+    posed.bones[arm::LEG].rotation = arm::about_z(40.0);
+    world.insert(e, posed.clone()).unwrap();
+    let mut play = Play::new(world, 1);
+    play.step(1);
+    let presented = Pose::from(play.world.get::<PresentedPose>(e).unwrap());
+    assert_eq!(
+        arm::bits(&presented.bones[arm::LEG]),
+        arm::bits(&posed.bones[arm::LEG]),
+        "bones the rig doesn't write keep the character's pose, not the rest pose"
+    );
+    assert_ne!(presented.bones[HAND], posed.bones[HAND], "and the rig ran");
+    assert_eq!(play.world.get::<Pose>(e), Some(&posed), "Pose is untouched");
+}
+
+#[test]
+fn prepare_world_makes_presented_pose_presentation_only_before_any_exists() {
+    let mut world = World::new();
+    assert!(!world.is_presentation("PresentedPose"));
+    prepare_world(&RigLibrary::new(), &mut world);
+    assert!(
+        world.is_presentation("PresentedPose"),
+        "declared at play start, before rig.present writes one"
+    );
+}

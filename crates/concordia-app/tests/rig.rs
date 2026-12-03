@@ -438,6 +438,24 @@ fn edit_world_drag_shows_the_solved_pose_without_a_play_world() {
         history.to_string().contains(HUMAN),
         "the drag is the human's edit: {history}"
     );
+    // A drag needs no new generation (the change log names the entity), but a rig file that
+    // changes does: the renderer must re-extract characters whose components didn't change.
+    stage.rewrite_rig(&foot_rig(0.5));
+    stage.ok("scene.info", json!({}));
+    assert_ne!(
+        source.generation(),
+        generation,
+        "a reloaded rig is a new generation"
+    );
+    let reloaded = sourced_foot(
+        source.as_ref(),
+        stage.engine.world(WorldSel::edit).unwrap(),
+        id,
+    );
+    assert!(
+        (reloaded - after).length() > 0.1,
+        "the edit view shows the changed rig: {reloaded}"
+    );
 
     // Through the project's renderer: the edit view draws the solved pose.
     let Some(_) = crate::anim::device_factory() else {
