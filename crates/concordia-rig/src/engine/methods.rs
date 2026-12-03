@@ -1,5 +1,6 @@
-//! The `rig.*` methods (12.9, 12.11, 12.12): `rig.validate`, `rig.apply`, `rig.evaluate`,
-//! `rig.bake`, `rig.pose_save` and `rig.pose_apply`, one per file, and
+//! The `rig.*` methods (12.9, 12.11, 12.12, 12.13b): `rig.validate`, `rig.apply`,
+//! `rig.evaluate`, `rig.bake`, `rig.pose_save`, `rig.pose_apply` and the editor-only `rig.read`,
+//! one per file, and
 //! what they share: the module's state, finding a rig's file and checking its text.
 
 use std::sync::Arc;
@@ -21,6 +22,7 @@ mod evaluate;
 mod pose_apply;
 mod pose_save;
 mod poses;
+mod read;
 mod validate;
 
 pub use apply::{RigApply, RigApplyParams, RigApplyResult};
@@ -30,6 +32,7 @@ pub use evaluate::{
 };
 pub use pose_apply::{PoseClipTarget, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult};
 pub use pose_save::{RigPoseSave, RigPoseSaveParams, RigPoseSaveResult};
+pub use read::{RigRead, RigReadParams, RigReadResult};
 pub use validate::{RigValidate, RigValidateParams, RigValidateResult};
 
 /// Every `rig.*` method.
@@ -41,6 +44,7 @@ pub(crate) fn methods() -> Vec<MethodInfo> {
         MethodInfo::of::<RigPoseSave>(),
         MethodInfo::of::<RigPoseApply>(),
         MethodInfo::of::<RigBake>(),
+        MethodInfo::of::<RigRead>(),
     ]
 }
 
