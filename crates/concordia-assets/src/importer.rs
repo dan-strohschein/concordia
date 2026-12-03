@@ -46,6 +46,8 @@ pub enum AssetKind {
     VfxModule,
     /// `concordia_rig::format::Rig`, validated (M12 12.1).
     Rig,
+    /// `concordia_anim::Skeleton`: a rig's skeleton, bound for baking (M12 12.11).
+    Skeleton,
 }
 
 /// One derived artifact.

@@ -1,6 +1,6 @@
 //! A clip's control channels as control values (12.10b): what live playback (`RigClipPlayer`)
-//! and edit-world previews write into `RigInstance.controls`, and back: a control value as keys
-//! (12.12's poses keyed into clips).
+//! and edit-world previews write into `RigInstance.controls`; and back, a control value as keys
+//! (12.12's poses keyed into clips) or as the channel values that key it (baking, 12.11).
 
 use std::collections::BTreeMap;
 

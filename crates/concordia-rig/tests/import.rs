@@ -179,5 +179,9 @@ fn rig_importer_claims_rig_ron_files_only() {
     let importer = RigImporter::default();
     assert_eq!(importer.name(), "rig");
     assert_eq!(importer.extensions(), &["rig.ron"]);
-    assert_eq!(importer.version(), 1);
+    assert_eq!(
+        importer.version(),
+        2,
+        "2 since 12.11: the bound skeleton sub-artifact"
+    );
 }

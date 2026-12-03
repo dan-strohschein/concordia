@@ -1,7 +1,7 @@
 //! The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`,
 //! the processors, the importer, the edit-world pose source and rig fingerprints (12.6b); the
 //! `rig.*` methods and play-world hot reload (12.9); live control playback and anim's preview side
-//! (12.10b); the viewport's rig views (12.13a).
+//! (12.10b); the viewport's rig views (12.13a); the clip baker and `rig.bake` (12.11).
 
 use std::sync::Arc;
 
@@ -15,6 +15,7 @@ use concordia_terra::World;
 
 use crate::unit::{CustomUnit, UnitRegistry, UnitRegistryError, catalogue};
 
+mod baker;
 mod clip_controls;
 mod clip_player;
 mod edit;
@@ -27,6 +28,7 @@ mod preview;
 mod processors;
 mod view;
 
+pub use baker::RigClipBaker;
 pub use clip_controls::{ClipControls, control_keys};
 pub use clip_player::{
     CLIP, RigClip, RigClipPlayer, RigClips, add_clip_processor, add_reloadable_clip_processor,
@@ -35,10 +37,11 @@ pub use edit::{EditRigs, RigPoseSource};
 pub use instance::{RigInstance, RigMode, register_types};
 pub use library::{BoundRig, Evaluated, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
 pub use methods::{
-    ControlSummary, PoseClipTarget, RigApply, RigApplyParams, RigApplyResult, RigEvaluate,
-    RigEvaluateParams, RigEvaluateResult, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult,
-    RigPoseSave, RigPoseSaveParams, RigPoseSaveResult, RigState, RigValidate, RigValidateParams,
-    RigValidateResult, SolverSummary, StatsSummary, UnitSummary,
+    BakeTo, ControlSummary, PoseClipTarget, RigApply, RigApplyParams, RigApplyResult, RigBake,
+    RigBakeParams, RigBakeResult, RigEvaluate, RigEvaluateParams, RigEvaluateResult, RigPoseApply,
+    RigPoseApplyParams, RigPoseApplyResult, RigPoseSave, RigPoseSaveParams, RigPoseSaveResult,
+    RigState, RigValidate, RigValidateParams, RigValidateResult, SolverSummary, StatsSummary,
+    UnitSummary,
 };
 pub use play::PlayRigs;
 pub use preview::RigClipRig;

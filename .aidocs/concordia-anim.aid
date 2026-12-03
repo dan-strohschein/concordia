@@ -1878,9 +1878,9 @@
   offset: Mat4 — Non-joint nodes between the parent joint (or the prefab root) and this joint's own parent
   rest: Transform — Local rest transform, relative to its own parent node
   inverse_bind: Mat4 — Mesh space → joint space at bind time
-@implements [Debug, Clone, PartialEq]
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -1891,10 +1891,19 @@
   joints: [Joint]
   order: [usize]
   mesh: Mat4
-@methods new, with_mesh, mesh, palette, skin_matrices, entity_space, from_skin, len, is_empty, joints, order, index_of, rest_pose, reset, model_space, entity_matrix, joint_local, joint_matrix, joint_palette, check
-@implements [Debug, Clone, PartialEq]
+@methods try_from, new, with_mesh, mesh, palette, skin_matrices, entity_space, from_skin, len, is_empty, joints, order, index_of, rest_pose, reset, model_space, entity_matrix, joint_local, joint_matrix, joint_palette, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, TryFrom[SkeletonParts]]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 34
+@source_line 37
+
+---
+
+@fn Skeleton.try_from
+@sig (parts: SkeletonParts) -> Skeleton ! AnimError
+@calls [Skeleton.new, Skeleton.with_mesh]
+@trait_impl TryFrom[SkeletonParts]
+@source_file crates/concordia-anim/src/skeleton.rs
+@source_line 62
 
 ---
 
@@ -1903,7 +1912,7 @@
 @sig (joints: [Joint]) -> Skeleton ! AnimError
 @calls [check_names, parents_first]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 42
+@source_line 69
 
 ---
 
@@ -1911,7 +1920,7 @@
 @purpose The same skeleton bound to a mesh whose model matrix (relative to the prefab root) is `mesh`
 @sig (self, mesh: Mat4) -> Skeleton ! AnimError
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 53
+@source_line 80
 
 ---
 
@@ -1919,7 +1928,7 @@
 @purpose The bind mesh's model matrix (identity unless set by [`Skeleton::with_mesh`])
 @sig (self) -> Mat4
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 65
+@source_line 92
 
 ---
 
@@ -1928,7 +1937,7 @@
 @sig (self, pose: Pose) -> [Mat4] ! AnimError
 @calls [Skeleton.skin_matrices, Skeleton.entity_space]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 70
+@source_line 97
 
 ---
 
@@ -1937,7 +1946,7 @@
 @sig (self, entity_space: [Mat4]) -> [Mat4]
 @calls [Skeleton.len]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 76
+@source_line 103
 
 ---
 
@@ -1946,7 +1955,7 @@
 @sig (self, pose: Pose) -> [Mat4] ! AnimError
 @calls [Skeleton.model_space]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 87
+@source_line 114
 
 ---
 
@@ -1955,7 +1964,7 @@
 @sig (skin: SkinData, prefab: PrefabDoc) -> Skeleton ! AnimError
 @calls [Nodes.of, joint_of, Skeleton.new]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 97
+@source_line 124
 
 ---
 
@@ -1963,7 +1972,7 @@
 @purpose Joint count
 @sig (self) -> usize
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 114
+@source_line 141
 
 ---
 
@@ -1971,7 +1980,7 @@
 @purpose True when there are no joints
 @sig (self) -> bool
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 119
+@source_line 146
 
 ---
 
@@ -1979,7 +1988,7 @@
 @purpose The joints, in skin order
 @sig (self) -> [Joint]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 124
+@source_line 151
 
 ---
 
@@ -1987,7 +1996,7 @@
 @purpose Joint indices with every parent before its children
 @sig (self) -> [usize]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 129
+@source_line 156
 
 ---
 
@@ -1995,7 +2004,7 @@
 @purpose The joint named `name`
 @sig (self, name: str) -> usize?
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 134
+@source_line 161
 
 ---
 
@@ -2004,7 +2013,7 @@
 @sig (self) -> Pose
 @calls [Skeleton.reset]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 139
+@source_line 166
 
 ---
 
@@ -2012,7 +2021,7 @@
 @purpose Sets `pose` to the rest pose, reusing its storage
 @sig (self, pose: Pose) -> None
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 146
+@source_line 173
 
 ---
 
@@ -2021,7 +2030,7 @@
 @sig (self, pose: Pose) -> [Mat4] ! AnimError
 @calls [Skeleton.check, Skeleton.joint_local]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 152
+@source_line 179
 
 ---
 
@@ -2030,7 +2039,7 @@
 @sig (self, pose: Pose, j: usize) -> Mat4?
 @calls [Skeleton.check, Skeleton.joint_local]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 164
+@source_line 191
 
 ---
 
@@ -2039,7 +2048,7 @@
 @sig (self, j: usize, pose: Pose) -> Mat4
 @calls [transform_matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 178
+@source_line 205
 
 ---
 
@@ -2048,7 +2057,7 @@
 @sig (self, j: usize, local: Transform) -> Mat4?
 @calls [transform_matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 184
+@source_line 211
 
 ---
 
@@ -2057,7 +2066,7 @@
 @sig (self, model: [Mat4], mesh: Mat4) -> [Mat4]
 @calls [Skeleton.len]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 189
+@source_line 216
 
 ---
 
@@ -2066,7 +2075,28 @@
 @sig (self, pose: Pose) -> None ! AnimError
 @calls [Skeleton.len]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 200
+@source_line 227
+
+---
+
+@type SkeletonParts
+@kind struct
+@purpose What a skeleton serializes as
+@fields
+  joints: [Joint]
+  mesh: Mat4
+@methods from
+@implements [Serialize, Deserialize, From[Skeleton]]
+@source_file crates/concordia-anim/src/skeleton.rs
+@source_line 45
+
+---
+
+@fn SkeletonParts.from
+@sig (s: Skeleton) -> SkeletonParts
+@trait_impl From[Skeleton]
+@source_file crates/concordia-anim/src/skeleton.rs
+@source_line 51
 
 ---
 
@@ -2079,7 +2109,7 @@
   local: dict[EntityId, Transform]
 @methods of, ancestors, matrix
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 262
+@source_line 289
 
 ---
 
@@ -2087,7 +2117,7 @@
 @sig (prefab: PrefabDoc) -> Nodes ! AnimError
 @calls [concordia-reflect.DynReflect.as_any]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 269
+@source_line 296
 
 ---
 
@@ -2095,14 +2125,14 @@
 @purpose `id`'s ancestors from its parent up, stopping before the root; an error on a cycle
 @sig (self, id: EntityId) -> [EntityId] ! AnimError
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 291
+@source_line 318
 
 ---
 
 @fn Nodes.matrix
 @sig (self, id: EntityId) -> Mat4
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 306
+@source_line 333
 
 ---
 
@@ -2269,6 +2299,7 @@
   fn bake(self, name: str, clip: Clip, dependencies: dict[AssetRef, Artifact]) -> ClipData ! [ClipDiagnostic]
 @provided
   fn dependencies(self, _clip: Clip) -> [AssetRef]
+@implementors [RigClipBaker]
 @source_file crates/concordia-anim/src/clip_import.rs
 @source_line 23
 
@@ -2832,11 +2863,11 @@
 ---
 
 @fn load_skeleton
-@purpose The skeleton of `skin`, from the skin and its model's prefab
+@purpose The skeleton of `skin` (an imported skin sub-asset), from its skin data and model
 @sig (db: AssetDb, registry: TypeRegistry, skin: AssetRef) -> Skeleton ! AnimError
-@calls [concordia-assets.AssetDb.load, concordia-assets.AssetDb.load_prefab_doc, Skeleton.from_skin, Skeleton.with_mesh, bind_mesh]
+@calls [concordia-assets.AssetDb.load, concordia-assets.AssetDb.load_prefab_doc, skeleton_of]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 232
+@source_line 231
 
 ---
 
@@ -2845,7 +2876,7 @@
 @sig (db: AssetDb, clip: AssetRef) -> [AssetRef]
 @calls [concordia-assets.AssetDb.list]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 247
+@source_line 246
 
 ---
 
@@ -3047,7 +3078,7 @@
 @fn check_names
 @sig (joints: [Joint]) -> None ! AnimError
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 212
+@source_line 239
 
 ---
 
@@ -3056,14 +3087,14 @@
 @sig (joints: [Joint]) -> [usize] ! AnimError
 @calls [depth]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 229
+@source_line 256
 
 ---
 
 @fn depth
 @sig (joints: [Joint], j: usize) -> usize ! AnimError
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 240
+@source_line 267
 
 ---
 
@@ -3072,7 +3103,16 @@
 @sig (skin: SkinData, j: usize, nodes: Nodes) -> Joint ! AnimError
 @calls [Nodes.ancestors, Nodes.matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 312
+@source_line 339
+
+---
+
+@fn skeleton_of
+@purpose The skeleton of `skin` (whose data is `data`), bound to its mesh in `prefab` (the same import)
+@sig (data: SkinData, prefab: PrefabDoc, skin: AssetRef) -> Skeleton ! AnimError
+@calls [Skeleton.from_skin, Skeleton.with_mesh, bind_mesh]
+@source_file crates/concordia-anim/src/skeleton.rs
+@source_line 369
 
 ---
 
@@ -3081,7 +3121,7 @@
 @sig (prefab: PrefabDoc, id: EntityId) -> Mat4 ! AnimError
 @calls [Nodes.of, Nodes.ancestors, Nodes.matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 342
+@source_line 378
 
 ---
 
@@ -3090,7 +3130,7 @@
 @sig (prefab: PrefabDoc, skin: AssetRef) -> Mat4 ! AnimError
 @calls [Nodes.of, concordia-reflect.DynReflect.as_any, Nodes.ancestors, model_matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 361
+@source_line 397
 
 ---
 

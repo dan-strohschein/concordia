@@ -1,0 +1,86 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/bake
+@lang rust
+@version 0.0.0
+@purpose Baking (12.11, R7): a control clip evaluated through its rig at every frame into bone tracks ([`bake_bones`], shared...
+@depends [concordia-anim, concordia-rig]
+@aid_version 0.2
+
+---
+
+@const DEFAULT_TOLERANCE
+@purpose The default reduction tolerance, in value units (metres, degrees, plain numbers)
+@type f32
+@value 1e-4
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 14
+
+---
+
+@fn reduce_keys
+@purpose Cubic keys at a subset of the frames of `samples` (one per frame from 0) whose curve is within `tolerance` of every...
+@sig (samples: [f32], tolerance: f32) -> [Key] ! BakeError
+@calls [reduce_keys_keeping]
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 18
+
+---
+
+@fn reduce_keys_keeping
+@purpose [`reduce_keys`], keying every frame of `keep` (frames past the samples are ignored)
+@sig (samples: [f32], tolerance: f32, keep: set[usize]) -> [Key] ! BakeError
+@calls [concordia-rig.check_tolerance, check_samples, keys_at, worst_frame]
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 23
+
+---
+
+@fn check_samples
+@purpose Refuses no samples, non-finite samples and more frames than a clip can key
+@sig (samples: [f32]) -> None ! BakeError
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 46
+
+---
+
+@fn keys_at
+@purpose Cubic keys at the frames `kept`, each with the samples' slope there
+@sig (samples: [f32], kept: set[usize]) -> [Key]
+@calls [tangent, slope]
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 65
+
+---
+
+@fn slope
+@purpose The samples' slope at frame `f` per frame: central inside, one-sided at the ends (finite samples whose differences...
+@sig (samples: [f32], f: usize) -> f32
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 78
+
+---
+
+@fn tangent
+@purpose `User` slopes, or `Flat` where the curve is level
+@sig (slope: f32) -> Tangent
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 90
+
+---
+
+@fn worst_frame
+@purpose The frame where the curve through `keys` is furthest from its sample, and how far
+@sig (samples: [f32], keys: [Key]) -> (usize, f32)? ! BakeError
+@calls [curve_of, concordia-anim.Curve.sample]
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 98
+
+---
+
+@fn curve_of
+@purpose `keys` as a curve over frames, as clip playback builds it
+@sig (keys: [Key]) -> Curve ! BakeError
+@calls [concordia-anim.Curve.new]
+@source_file crates/concordia-rig/src/bake/reduce.rs
+@source_line 111

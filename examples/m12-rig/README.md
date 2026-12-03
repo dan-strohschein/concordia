@@ -14,6 +14,10 @@ work under CC0-1.0. Nothing here resembles any existing game's characters.
 - `scenes/`: `mannequin`, `strider` (a stepped floor of static colliders), `reed`, `crane` and
   `crowd` (1,000 walking mannequins, each one skinned entity). Each has a camera and a sun; the
   rigs come with M12's later steps.
+- `assets/anim/rigs/mannequin.rig.ron` (12.5): the mannequin's FK arms and pelvis and two-bone IK
+  legs. `assets/anim/clips/wave.clip.ron` (12.11): a looping 48-frame wave at 30 fps keyed on the
+  rig's right-arm controls, which import bakes into a skeleton clip (`clip/wave`) that plays with
+  no rig. Both have committed sidecars, so their asset ids are fixed.
 
 Rebuild everything with `just rig-build`. `rig_fixtures_are_deterministic` fails if the committed
 characters differ from what the builder makes.

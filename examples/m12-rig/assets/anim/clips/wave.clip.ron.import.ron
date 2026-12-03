@@ -1,0 +1,9 @@
+Sidecar(
+    id: "01a238a6-4c21-7c42-9f1b-2e4d6a8c0f31",
+    importer: "clip",
+    importer_version: 1,
+    settings: {},
+    sub_assets: {
+        "clip/wave": "be62bc63-99d2-5d32-acf1-6a2457b83914",
+    },
+)

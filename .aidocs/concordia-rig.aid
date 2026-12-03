@@ -4,10 +4,28 @@
 @lang rust
 @version 0.0.0
 @purpose Procedural rigs without a GPU (M12, ADR-0016): the `.rig.ron` format, rig units, IK solvers, the compiler and...
-@depends [concordia-anim, concordia-api, concordia-assets, concordia-core, concordia-reflect, concordia-rig/engine, concordia-rig/program, concordia-rig/unit, concordia-rig/validate, concordia-scene]
+@depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-assets, concordia-core, concordia-reflect, concordia-rig/bake, concordia-rig/engine, concordia-rig/program, concordia-rig/unit, concordia-rig/validate, concordia-scene]
 @global_state
+  PREFAB_TYPES: LazyLock[TypeRegistry] — static
   BUILTINS: LazyLock[dict[str, UnitDescriptor]] — static
 @aid_version 0.2
+
+---
+
+@const POSE_POSITION
+@purpose Per-bone tolerances a control bake keeps forward evaluation within (12.5's round trip)
+@type f32
+@value 1e-4
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 164
+
+---
+
+@const POSE_ROTATION
+@type f32
+@value 1e-4
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 165
 
 ---
 
@@ -16,7 +34,7 @@
 @type str
 @value "rig"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 52
+@source_line 55
 
 ---
 
@@ -25,7 +43,7 @@
 @type str
 @value "concordia://rig/units"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 55
+@source_line 58
 
 ---
 
@@ -44,6 +62,23 @@
 @value 16
 @source_file crates/concordia-rig/src/format.rs
 @source_line 662
+
+---
+
+@const SKELETON_SUB
+@purpose The sub-asset holding a rig's bound skeleton (`AssetKind::Skeleton`), when its skin is imported
+@type str
+@value "skeleton"
+@source_file crates/concordia-rig/src/import.rs
+@source_line 25
+
+---
+
+@const PREFAB_TYPES
+@purpose The types a model's prefab holds (scene built-ins and asset components)
+@type LazyLock[TypeRegistry]
+@source_file crates/concordia-rig/src/import.rs
+@source_line 39
 
 ---
 
@@ -87,16 +122,70 @@
 
 ---
 
+@type BakeError
+@kind enum
+@purpose Why a bake failed
+@variants
+  | Clip(str) — The clip is invalid (every problem, one per line)
+  | UnknownBone(bone: str) — The clip animates a bone the rig's skeleton lacks
+  | Rig(RigError) — The rig refused an input or a pose
+  | Tolerance(f32) — The key reduction tolerance isn't finite and above zero
+  | Samples(str) — A channel's samples are missing or not finite
+@methods from
+@implements [Debug, Clone, PartialEq, Error, From[[ClipDiagnostic]]]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 30
+
+---
+
+@fn BakeError.from
+@sig (problems: [ClipDiagnostic]) -> BakeError
+@calls [concordia-anim/clip_text.describe]
+@trait_impl From[[ClipDiagnostic]]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 52
+
+---
+
+@type InputTracks
+@kind struct
+@purpose A clip's bone tracks by joint index
+@fields
+  tracks: [(usize, BoneTrack)]
+@methods of, pose
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 309
+
+---
+
+@fn InputTracks.of
+@purpose The tracks of `clip`, each bound to its joint of `skeleton`
+@sig (skeleton: Skeleton, clip: Clip) -> InputTracks ! BakeError
+@calls [concordia-anim.Skeleton.index_of]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 315
+
+---
+
+@fn InputTracks.pose
+@purpose The rest pose with each track's sample at `frame` (rotations normalized, as clips play)
+@sig (self, skeleton: Skeleton, frame: usize) -> Pose
+@calls [concordia-anim.Skeleton.rest_pose]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 330
+
+---
+
 @type RigModule
 @kind struct
 @purpose The rig module: the registered custom units, which every rig of the project may use
 @fields
   units: Arc[UnitRegistry]
   edit: Arc[EditRigs]
-@methods importer, pose_source, clip_rig, view_source, refresh_edit, play_setup, refresh_play, report_broken, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, methods, engine_state, fingerprints, poll, documents_changed, start_play_in
+@methods importer, clip_baker, pose_source, clip_rig, view_source, refresh_edit, play_setup, refresh_play, report_broken, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, methods, engine_state, fingerprints, poll, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 59
+@source_line 62
 
 ---
 
@@ -104,7 +193,7 @@
 @purpose A rig module with the built-in units only
 @sig () -> RigModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 66
+@source_line 69
 
 ---
 
@@ -112,7 +201,7 @@
 @purpose Adds Rust custom units (`<module>/<name>`); a name registered twice is an error
 @sig (self, units: impl IntoIterator[Item=CustomUnit]) -> RigModule ! UnitRegistryError
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 71
+@source_line 74
 
 ---
 
@@ -120,7 +209,7 @@
 @purpose The custom units: the `UnitCatalog` to validate and compile this project's rigs with
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 83
+@source_line 86
 
 ---
 
@@ -129,7 +218,7 @@
 @sig (self) -> ModuleResource
 @calls [concordia-api.ModuleResource.new, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 88
+@source_line 91
 
 ---
 
@@ -138,7 +227,7 @@
 @sig (self) -> impl Iterator[Item=Fingerprint]
 @calls [concordia-rig/unit.UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 103
+@source_line 106
 
 ---
 
@@ -146,7 +235,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 114
+@source_line 117
 
 ---
 
@@ -155,7 +244,7 @@
 @calls [RigModule.catalogue_resource]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 118
+@source_line 121
 
 ---
 
@@ -164,7 +253,7 @@
 @calls [concordia-rig/engine.register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 122
+@source_line 125
 
 ---
 
@@ -173,7 +262,7 @@
 @calls [concordia-rig/engine.methods]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 126
+@source_line 129
 
 ---
 
@@ -182,7 +271,7 @@
 @calls [concordia-rig/engine.RigState.new]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 130
+@source_line 133
 
 ---
 
@@ -191,7 +280,7 @@
 @calls [RigModule.unit_fingerprints, concordia-rig/engine.EditRigs.fingerprints]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 137
+@source_line 140
 
 ---
 
@@ -200,7 +289,7 @@
 @calls [concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 143
+@source_line 146
 
 ---
 
@@ -209,7 +298,7 @@
 @calls [concordia-rig/engine.RigModule.report_broken, concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 148
+@source_line 151
 
 ---
 
@@ -218,7 +307,7 @@
 @calls [concordia-rig/engine.RigModule.play_setup]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 159
+@source_line 162
 
 ---
 
@@ -508,13 +597,13 @@
 
 @type RigImporter
 @kind struct
-@purpose The rig importer: `*.rig.ron`, no settings, one main `Rig` artifact
+@purpose The rig importer: `*.rig.ron`, no settings, a main `Rig` artifact and, once its skin is imported, a `skeleton`...
 @fields
   units: Arc[dyn UnitCatalog + Send + Sync]
 @methods new, default, fmt, name, version, extensions, default_settings, dependencies, import
 @implements [Clone, Default, Debug, Importer]
 @source_file crates/concordia-rig/src/import.rs
-@source_line 22
+@source_line 50
 
 ---
 
@@ -522,7 +611,7 @@
 @purpose An importer resolving custom units through `units`
 @sig (units: Arc[dyn UnitCatalog + Send + Sync]) -> RigImporter
 @source_file crates/concordia-rig/src/import.rs
-@source_line 28
+@source_line 56
 
 ---
 
@@ -531,7 +620,7 @@
 @calls [RigImporter.new]
 @trait_impl Default
 @source_file crates/concordia-rig/src/import.rs
-@source_line 34
+@source_line 62
 
 ---
 
@@ -539,7 +628,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-rig/src/import.rs
-@source_line 40
+@source_line 68
 
 ---
 
@@ -547,7 +636,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-rig/src/import.rs
-@source_line 46
+@source_line 74
 
 ---
 
@@ -555,7 +644,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-rig/src/import.rs
-@source_line 50
+@source_line 78
 
 ---
 
@@ -563,7 +652,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-rig/src/import.rs
-@source_line 54
+@source_line 82
 
 ---
 
@@ -571,25 +660,25 @@
 @sig (self) -> Value
 @trait_impl Importer
 @source_file crates/concordia-rig/src/import.rs
-@source_line 58
+@source_line 86
 
 ---
 
 @fn RigImporter.dependencies
 @sig (self, _path: Path, bytes: bytes) -> [AssetRef]
-@calls [read_rig_shape]
+@calls [read_rig_shape, skeleton_assets]
 @trait_impl Importer
 @source_file crates/concordia-rig/src/import.rs
-@source_line 62
+@source_line 90
 
 ---
 
 @fn RigImporter.import
 @sig (self, input: ImportInput) -> ImportOutput ! AssetError
-@calls [read_rig_shape, describe, skeleton_bones, validate_with, concordia-assets.encode]
+@calls [read_rig_shape, describe, skin_data, bound_skeleton, BoneSet.new, validate_with, concordia-assets.encode, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-rig/src/import.rs
-@source_line 70
+@source_line 98
 
 ---
 
@@ -1209,6 +1298,144 @@
 
 ---
 
+@fn frame_time
+@purpose The time of `frame` in a clip at `rate` frames per second, as clips and players compute it
+@sig (frame: u32, rate: u32) -> f32
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 58
+
+---
+
+@fn live_pose
+@purpose The pose a live rig gives `seconds` into `clip`: `input` solved with the clip's keyed controls at full weight...
+@sig (bound: BoundRig, clip: RigClip, input: Pose, seconds: f32) -> Pose ! RigError
+@calls [baking_instance, concordia-rig/engine.RigClip.controls_at, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.solve, concordia-scene.Transform.default]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 64
+
+---
+
+@fn baking_instance
+@purpose An instance at full weight with no values set (bakes set the controls)
+@sig () -> RigInstance
+@calls [concordia-rig/engine.RigInstance.new]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 79
+
+---
+
+@fn bake_bones
+@purpose `clip` baked through `bound` at every frame 0..=frames: a clip with no rig and no curves whose bone tracks hold the...
+@sig (bound: BoundRig, clip: Clip) -> Clip ! BakeError
+@calls [concordia-rig/engine.RigClip.new, concordia-rig/engine.BoundRig.skeleton, clip_poses, live_pose, frame_time, bone_tracks]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 90
+
+---
+
+@fn clip_poses
+@purpose The input pose at every frame 0..=frames of `clip`: the rest pose under its bone tracks
+@sig (skeleton: Skeleton, clip: Clip) -> [Pose] ! BakeError
+@calls [concordia-anim.Clip.validate, InputTracks.of, InputTracks.pose]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 112
+
+---
+
+@fn sampled_clip
+@purpose `data` (an imported skeleton clip) sampled at every frame at `rate` as a looping clip of bone tracks, with its...
+@sig (skeleton: Skeleton, data: ClipData, rate: NonZeroU32) -> Clip ! BakeError
+@calls [concordia-anim.BoundClip.bind, concordia-anim.Skeleton.rest_pose, frame_time, bone_tracks]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 125
+
+---
+
+@fn bake_controls
+@purpose The control curves `bound`'s backward event recovers from `poses` (one per frame from 0), each channel reduced to...
+@sig (bound: BoundRig, poses: [Pose], tolerance: f32) -> dict[str, [Key]] ! BakeError
+@calls [check_tolerance, control_samples, concordia-rig/bake.reduce_keys_keeping, missed_frames]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 173
+
+---
+
+@fn control_samples
+@purpose Each animated channel's value at every pose, from the backward event (rotation channels unwrapped); channels that...
+@sig (bound: BoundRig, poses: [Pose], tolerance: f32) -> dict[str, [f32]] ! BakeError
+@calls [channel_values, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.program, RigProgram.backward, concordia-rig/program.Controls.get, unwrap_degrees, difference]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 197
+
+---
+
+@fn missed_frames
+@purpose The frames where `curves` played through `bound` (as `rig.clip` and `rig.solve` would) pose some bone beyond the...
+@sig (bound: BoundRig, poses: [Pose], curves: dict[str, [Key]]) -> [usize] ! BakeError
+@calls [concordia-rig/engine.ClipControls.new, concordia-rig/bake.curve_of, concordia-rig/engine.BoundRig.skeleton, concordia-anim.Skeleton.rest_pose, baking_instance, concordia-rig/engine.ClipControls.values, concordia-anim.Curve.sample, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.solve, concordia-scene.Transform.default, within_pose_tolerance]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 229
+
+---
+
+@fn within_pose_tolerance
+@purpose Whether every bone of `got` is within the pose tolerances of `want`, in component space
+@sig (skeleton: Skeleton, want: Pose, got: Pose) -> bool
+@calls [concordia-anim.Skeleton.model_space, concordia-anim.matrix_transform]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 261
+
+---
+
+@fn channel_values
+@purpose Every channel of `controls`, by name
+@sig (controls: impl Iterator[Item=(str, Value)]) -> dict[str, f32]
+@calls [concordia-rig/engine.control_keys]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 274
+
+---
+
+@fn difference
+@purpose How far `v` is from `base`; angles in degrees compare across whole turns
+@sig (v: f32, base: f32, angle: bool) -> f32
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 283
+
+---
+
+@fn unwrap_degrees
+@purpose Shifts each angle (degrees) by whole turns to the one nearest the angle before it
+@sig (values: [f32]) -> None
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 293
+
+---
+
+@fn check_tolerance
+@sig (tolerance: f32) -> None ! BakeError
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 301
+
+---
+
+@fn bone_tracks
+@purpose One track per bone that some pose moves from rest, holding only the parts that move
+@sig (skeleton: Skeleton, poses: [Pose]) -> dict[str, BoneTrack]
+@calls [concordia-anim.Skeleton.rest_pose, concordia-anim.Skeleton.joints, moved]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 349
+
+---
+
+@fn moved
+@purpose Bone `j`'s part `get` in every pose, or nothing when every pose keeps its `rest` bits
+@sig [const N: usize](poses: [Pose], rest: Transform, j: usize, get: fn(Transform) -> [f32; N]) -> [f32]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 366
+
+---
+
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-rig/src/format.rs
@@ -1250,12 +1477,37 @@
 
 ---
 
-@fn skeleton_bones
-@purpose The bones of the rig's skeleton, when its skin is imported
-@sig (rig: Rig, dependencies: dict[AssetRef, Artifact]) -> BoneSet? ! str
-@calls [concordia-assets.importer::decode, BoneSet.new]
+@fn rig_skeleton
+@purpose The reference to the bound skeleton of the rig `rig` refers to
+@sig (rig: AssetRef) -> AssetRef?
 @source_file crates/concordia-rig/src/import.rs
-@source_line 95
+@source_line 28
+
+---
+
+@fn skeleton_assets
+@purpose What a rig's skeleton is made of: its skin and, for a skin sub-asset, the skin's model
+@sig (skin: AssetRef) -> [AssetRef]
+@source_file crates/concordia-rig/src/import.rs
+@source_line 138
+
+---
+
+@fn skin_data
+@purpose The rig's skin, when it is imported
+@sig (rig: Rig, dependencies: dict[AssetRef, Artifact]) -> SkinData? ! str
+@calls [concordia-assets.importer::decode]
+@source_file crates/concordia-rig/src/import.rs
+@source_line 148
+
+---
+
+@fn bound_skeleton
+@purpose The skeleton of `skin` bound to its model, when the model is imported
+@sig (skin: AssetRef, data: SkinData, dependencies: dict[AssetRef, Artifact]) -> Skeleton? ! str
+@calls [skeleton_assets, concordia-assets.prefab_doc, concordia-anim.skeleton_of]
+@source_file crates/concordia-rig/src/import.rs
+@source_line 165
 
 ---
 
@@ -1263,7 +1515,7 @@
 @purpose One line per diagnostic: `path: message (suggestion)`
 @sig (problems: [RigDiagnostic]) -> str
 @source_file crates/concordia-rig/src/import.rs
-@source_line 113
+@source_line 184
 
 ---
 

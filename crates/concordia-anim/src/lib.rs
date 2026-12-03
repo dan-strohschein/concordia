@@ -59,7 +59,7 @@ pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
 pub use rig_view::{
     ControlKind, ControlShape, ControlShapeKind, RigView, RigViewSource, ViewChain, ViewControl,
 };
-pub use skeleton::{Joint, Skeleton, bind_mesh, model_matrix};
+pub use skeleton::{Joint, Skeleton, bind_mesh, model_matrix, skeleton_of};
 pub use skin::{JointBounds, SkinnedVertices, joint_bounds, skin_vertices, skinned_bounds};
 pub use source::{PoseSource, PoseSources, SourcedPose};
 pub use tween::{Ease, PropertyTween, TWEEN, Transition, Tweens, add_tweens, ease};

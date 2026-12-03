@@ -9,6 +9,15 @@
 
 ---
 
+@const BAKE_VERSION
+@purpose Bumped when baked output changes for the same inputs
+@type u32
+@value 1
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 21
+
+---
+
 @const CLIP
 @purpose `rig.clip`: advances clip players and writes their controls (`FrameEnd`)
 @type str
@@ -23,7 +32,7 @@
 @type str
 @value ".rig.ron"
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 122
+@source_line 128
 
 ---
 
@@ -60,6 +69,53 @@
 @value "rig.present"
 @source_file crates/concordia-rig/src/engine/processors.rs
 @source_line 28
+
+---
+
+@type RigClipBaker
+@kind struct
+@purpose Bakes control clips through their rigs, with the project's custom units
+@fields
+  units: Arc[UnitRegistry]
+  version: u32
+@methods new, version, dependencies, bake
+@implements [Debug, Clone, ClipBaker]
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 25
+
+---
+
+@fn RigClipBaker.new
+@purpose A baker compiling rigs with `units`
+@sig (units: Arc[UnitRegistry]) -> RigClipBaker
+@calls [version_of]
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 32
+
+---
+
+@fn RigClipBaker.version
+@sig (self) -> u32
+@trait_impl ClipBaker
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 54
+
+---
+
+@fn RigClipBaker.dependencies
+@sig (self, clip: Clip) -> [AssetRef]
+@trait_impl ClipBaker
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 58
+
+---
+
+@fn RigClipBaker.bake
+@sig (self, name: str, clip: Clip, dependencies: dict[AssetRef, Artifact]) -> ClipData ! [ClipDiagnostic]
+@calls [problem, artifact, concordia-rig.rig_skeleton, BoundRig.compile, concordia-rig.bake_bones, target]
+@trait_impl ClipBaker
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 62
 
 ---
 
@@ -593,7 +649,7 @@
 @methods new, units, edit
 @implements [Debug, Clone]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 46
+@source_line 49
 
 ---
 
@@ -601,7 +657,7 @@
 @purpose The state over `units` and `edit`
 @sig (units: Arc[UnitRegistry], edit: Arc[EditRigs]) -> RigState
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 53
+@source_line 56
 
 ---
 
@@ -609,7 +665,7 @@
 @purpose The units this project's rigs may use
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 58
+@source_line 61
 
 ---
 
@@ -617,7 +673,7 @@
 @purpose The edit world's compiled rigs
 @sig (self) -> Arc[EditRigs]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 63
+@source_line 66
 
 ---
 
@@ -630,7 +686,7 @@
   warnings: [RigDiagnostic]
   note: str?
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 99
+@source_line 102
 
 ---
 
@@ -642,7 +698,7 @@
   unit: str — Its type: a built-in unit, or a custom unit's `<module>/<name>`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 143
+@source_line 146
 
 ---
 
@@ -655,7 +711,7 @@
   space: Space — The space its value is in
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 152
+@source_line 155
 
 ---
 
@@ -795,7 +851,16 @@
 @sig (self) -> Arc[dyn Importer]
 @calls [concordia-rig.RigImporter.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 25
+@source_line 26
+
+---
+
+@fn RigModule.clip_baker
+@purpose The clip baker `[anim]`'s clip importer bakes rig clips with (`ClipImporter::with_baker`)
+@sig (self) -> Arc[dyn ClipBaker]
+@calls [RigClipBaker.new]
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 31
 
 ---
 
@@ -804,7 +869,7 @@
 @sig (self) -> Arc[dyn PoseSource]
 @calls [RigPoseSource.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 30
+@source_line 36
 
 ---
 
@@ -813,7 +878,7 @@
 @sig (self) -> Arc[dyn ClipRig]
 @calls [RigClipRig.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 35
+@source_line 41
 
 ---
 
@@ -822,7 +887,7 @@
 @sig (self) -> Arc[dyn RigViewSource]
 @calls [RigViewer.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 40
+@source_line 46
 
 ---
 
@@ -831,7 +896,7 @@
 @sig (self, engine: Engine) -> None
 @calls [EditRigs.refresh]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 45
+@source_line 51
 
 ---
 
@@ -840,7 +905,7 @@
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
 @calls [RigClips.load, rig_pairs, concordia-terra.World.resource, concordia-api.Engine.registry_and_state_mut, RigLibrary.load, concordia-anim.load_skeleton, RigLibrary.set_world, physics_world, prepare_world, PlayRigs.new, add_reloadable_processors, add_reloadable_clip_processor]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 51
+@source_line 57
 
 ---
 
@@ -849,7 +914,7 @@
 @sig (self, engine: Engine) -> None
 @calls [concordia-api.Engine.play_state, concordia-api.Engine.state_mut]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 90
+@source_line 96
 
 ---
 
@@ -858,7 +923,42 @@
 @sig (self, engine: Engine, paths: [str]) -> None
 @calls [concordia-api.Engine.read_text, concordia-rig.read_rig_with]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 100
+@source_line 106
+
+---
+
+@fn version_of
+@purpose The bake's version: its own, with every custom unit's fingerprint (24 bits survive the importer's version)
+@sig (units: UnitRegistry) -> u32
+@calls [concordia-rig/unit.UnitRegistry.custom_units]
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 40
+
+---
+
+@fn artifact
+@purpose Dependency `reference` decoded as a `kind`, or a diagnostic naming `what` is missing
+@sig [T: DeserializeOwned](dependencies: dict[AssetRef, Artifact], reference: AssetRef, kind: AssetKind, what: str) -> T ! [ClipDiagnostic]
+@calls [problem, concordia-anim/clip_text.ClipDiagnostic.suggesting, concordia-assets.importer::decode]
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 85
+
+---
+
+@fn target
+@purpose The entity standing in for the channels' prefab (they bind by bone name): the rig's id
+@sig (rig: AssetRef) -> EntityId ! [ClipDiagnostic]
+@calls [problem]
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 106
+
+---
+
+@fn problem
+@sig (message: impl Into[str]) -> ClipDiagnostic
+@calls [concordia-anim/clip_text.ClipDiagnostic.new]
+@source_file crates/concordia-rig/src/engine/baker.rs
+@source_line 113
 
 ---
 
@@ -1063,7 +1163,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 34
+@source_line 36
 
 ---
 
@@ -1072,7 +1172,7 @@
 @sig (engine: Engine) -> RigState ! ApiError
 @calls [concordia-api.Engine.state, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 69
+@source_line 72
 
 ---
 
@@ -1080,7 +1180,7 @@
 @sig (message: impl Into[str]) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 76
+@source_line 79
 
 ---
 
@@ -1089,7 +1189,7 @@
 @sig (engine: Engine, rig: AssetRef) -> str ! ApiError
 @calls [invalid, concordia-api.ApiError.at, concordia-api.Engine.state, concordia-api.ApiError.suggest]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 81
+@source_line 84
 
 ---
 
@@ -1098,7 +1198,7 @@
 @sig (engine: Engine, units: UnitRegistry, text: str) -> Checked
 @calls [concordia-rig.read_rig_shape, skeleton_bones, concordia-rig.validate_with, concordia-rig.warnings]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 107
+@source_line 110
 
 ---
 
@@ -1107,7 +1207,7 @@
 @sig (engine: Engine, skin: AssetRef) -> BoneSet ! str
 @calls [concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton, concordia-rig.BoneSet.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 132
+@source_line 135
 
 ---
 
@@ -1116,7 +1216,7 @@
 @sig (rig: Rig?) -> ([UnitSummary], [ControlSummary])
 @calls [concordia-rig.Unit.type_name]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 162
+@source_line 165
 
 ---
 
@@ -1126,7 +1226,7 @@
 @sig (_: World) -> Arc[dyn RigWorld]?
 @calls [concordia-terra.World.resource, concordia-rig/world.PhysicsRigWorld.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 126
+@source_line 132
 
 ---
 

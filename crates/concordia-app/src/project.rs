@@ -305,12 +305,14 @@ impl Project {
                 .is_some()
                 .then(concordia_sparx::engine::importers)
                 .unwrap_or_default();
-            let anim = self
-                .manifest
-                .anim
-                .is_some()
-                .then(concordia_anim::importers)
-                .unwrap_or_default();
+            // With `[rig]`, clips naming a rig bake through it at import (12.11, R7).
+            let anim: Vec<Arc<dyn Importer>> = match (&self.manifest.anim, &rig) {
+                (None, _) => Vec::new(),
+                (Some(_), None) => concordia_anim::importers(),
+                (Some(_), Some(r)) => vec![Arc::new(concordia_anim::ClipImporter::with_baker(
+                    r.clip_baker(),
+                ))],
+            };
             let rig_importer = rig.as_ref().map(|r| r.importer());
             let assets = asset_importers()
                 .into_iter()

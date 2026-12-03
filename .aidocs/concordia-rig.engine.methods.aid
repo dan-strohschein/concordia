@@ -3,9 +3,18 @@
 @module concordia-rig/engine/methods
 @lang rust
 @version 0.0.0
-@purpose The `rig.*` methods (12.9, 12.12): `rig.validate`, `rig.apply`, `rig.evaluate`, `rig.pose_save` and...
+@purpose The `rig.*` methods (12.9, 12.11, 12.12): `rig.validate`, `rig.apply`, `rig.evaluate`, `rig.bake`, `rig.pose_save`...
 @depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-api/methods, concordia-core, concordia-rig, concordia-rig/engine, concordia-rig/pose_library, concordia-rig/program, concordia-rig/validate, concordia-scene, concordia-terra]
 @aid_version 0.2
+
+---
+
+@const IMPORTED_RATE
+@purpose The frame rate an imported clip without one is sampled at
+@type u32
+@value 30
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 25
 
 ---
 
@@ -63,6 +72,107 @@
 @sig (diagnostics: [RigDiagnostic]) -> RigApplyResult
 @source_file crates/concordia-rig/src/engine/methods/apply.rs
 @source_line 58
+
+---
+
+@type BakeTo
+@kind enum
+@purpose What `rig.bake` produces
+@variants
+  | Bones — Bone tracks sampled at every frame through the rig (no rig needed to play them)
+  | Controls — Control curves the rig's backward event recovers at every frame, reduced to keys
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 29
+
+---
+
+@type RigBake
+@kind struct
+@purpose Bake a clip through a rig into a new `.clip.ron`, as one undoable transaction by your actor
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 43
+
+---
+
+@fn RigBake.call
+@sig (engine: Engine, ctx: CallCtx, p: RigBakeParams) -> RigBakeResult ! ApiError
+@calls [concordia-rig/engine.rig_state, Source.read, Source.rig, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, bind, concordia-rig/engine.RigState.units, Source.into_clip, concordia-rig.bake_bones, to_controls, concordia-anim.write_clip, concordia-anim/clip_text.describe, concordia-api.Engine.write_text, count]
+@trait_impl Method
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 90
+
+---
+
+@type RigBakeParams
+@kind struct
+@purpose `rig.bake` params
+@fields
+  clip: str — The source: a project-relative `.clip.ron`, or an imported clip ("asset:<id>#clip/<name>")
+  to: BakeTo — Bones or Controls
+  path: str — The project-relative `.clip.ron` to write (created or replaced)
+  rig: AssetRef? — The rig ("asset:<id>" of a `.rig.ron`); default: the source clip's rig
+  tolerance: f32? — `to: Controls`: how far a curve may stray from the solved values (metres, degrees or plain units; default 0.0001).
+  actor: Actor? — Who is editing (default: the session's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 48
+
+---
+
+@type RigBakeResult
+@kind struct
+@purpose `rig.bake` result
+@fields
+  written: bool — The file's text changed (one undo step)
+  rate: u32 — Frames per second
+  frames: u32 — Length in frames
+  bones: u32 — Bone tracks written (`to: Bones`)
+  channels: u32 — Control channels written (`to: Controls`)
+  keys: u32 — Keys written over every channel (`to: Controls`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 69
+
+---
+
+@type Source
+@kind enum
+@purpose The clip to bake from
+@variants
+  | Text(Clip) — A `.clip.ron`.
+  | Imported(ClipData) — An imported skeleton clip
+@methods read, rig, into_clip
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 122
+
+---
+
+@fn Source.read
+@purpose The `.clip.ron` at `clip`, or the imported clip an `asset:` reference names
+@sig (engine: Engine, clip: str) -> Source ! ApiError
+@calls [concordia-api.Engine.state_mut, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.Engine.read_text, concordia-api.ApiError.suggest, concordia-anim.read_clip, concordia-anim/clip_text.describe]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 131
+
+---
+
+@fn Source.rig
+@purpose The rig a text clip names
+@sig (self) -> AssetRef?
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 154
+
+---
+
+@fn Source.into_clip
+@purpose As a text clip; an imported one sampled at its own rate on `bound`'s skeleton
+@sig (self, bound: BoundRig) -> Clip ! ApiError
+@calls [concordia-rig.sampled_clip, concordia-rig/engine.BoundRig.skeleton]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 162
 
 ---
 
@@ -315,6 +425,39 @@
 @sig (skeleton: AssetRef) -> Rig
 @source_file crates/concordia-rig/src/engine/methods/apply.rs
 @source_line 127
+
+---
+
+@fn bind
+@purpose The imported rig `rig`, compiled against its skeleton with `units`
+@sig (engine: Engine, units: UnitRegistry, rig: AssetRef) -> BoundRig ! ApiError
+@calls [concordia-api.Engine.registry_and_state_mut, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-anim.load_skeleton, concordia-rig/engine.BoundRig.compile]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 179
+
+---
+
+@fn to_controls
+@purpose `clip`'s bone tracks solved backward through `bound` into a control clip of `rig`
+@sig (bound: BoundRig, clip: Clip, rig: AssetRef, tolerance: f32?) -> Clip ! ApiError
+@calls [concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-rig.clip_poses, concordia-rig/engine.BoundRig.skeleton, concordia-rig.bake_controls, bake_error]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 192
+
+---
+
+@fn bake_error
+@sig (e: BakeError) -> ApiError
+@calls [concordia-rig/engine.invalid]
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 223
+
+---
+
+@fn count
+@sig (n: usize) -> u32
+@source_file crates/concordia-rig/src/engine/methods/bake.rs
+@source_line 227
 
 ---
 
