@@ -10,7 +10,7 @@ use concordia_assets::{AdvanceMode, Parameter, SwitchMode};
 use crate::clip::BoundClip;
 use crate::events::{AnimEvent, Crossing, crossed_events};
 use crate::fade::BoundFade;
-use crate::graph::{BoundGraph, Edge, Input, Machine, Node};
+use crate::graph::{BoundGraph, Edge, GraphSeed, Input, Machine, Node, Restart};
 use crate::graph_player::{AnimGraphPlayer, NodeState};
 use crate::player::advance;
 use crate::pose::{Pose, PoseBlend};
@@ -80,6 +80,7 @@ pub(crate) struct Eval<'a> {
     graph: &'a BoundGraph,
     player: &'a AnimGraphPlayer,
     skeleton: &'a Skeleton,
+    seed: &'a GraphSeed,
     fired: RefCell<Vec<Fired>>,
     /// The innermost TimeSeek seeking now, if any.
     seek: Cell<Option<Seek>>,
@@ -89,16 +90,31 @@ pub(crate) struct Eval<'a> {
     ints: RefCell<BTreeMap<String, i32>>,
 }
 
+/// A one-shot's request this tick: one at most, abort over fade-out over fire (Godot's one
+/// `request` enum).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShotRequest {
+    None,
+    Fire,
+    Abort,
+    FadeOut,
+}
+
+/// Seconds under which a pending autorestart counts as due (f32 countdowns drift by ~1e-6).
+const DUE: f32 = 1e-4;
+
 impl<'a> Eval<'a> {
     pub(crate) fn new(
         graph: &'a BoundGraph,
         player: &'a AnimGraphPlayer,
         skeleton: &'a Skeleton,
+        seed: &'a GraphSeed,
     ) -> Self {
         Self {
             graph,
             player,
             skeleton,
+            seed,
             fired: RefCell::new(Vec::new()),
             seek: Cell::new(None),
             used_seeks: RefCell::new(Vec::new()),
@@ -344,26 +360,28 @@ impl<'a> Eval<'a> {
         heaviest.1
     }
 
-    /// Godot's one-shot: fires on its trigger, fades in from the start and out to the shot's end.
+    /// Godot's one-shot: fires on its trigger, fades in from the start and out to the shot's end;
+    /// aborts, fades out on request from the current weight (ADR-0282), and replays itself.
     fn one_shot(&self, n: usize, dt: f32, state: &mut [NodeState], out: &mut Pose) -> Playback {
         let Node::OneShot {
             base,
             shot,
-            request,
             fade_in,
             fade_out,
             fade_in_curve,
             fade_out_curve,
             break_loop_at_end,
             mask,
+            autorestart,
+            ..
         } = &self.graph.nodes[n]
         else {
             unreachable!("called for one-shots");
         };
-        if self.fired(request) {
-            self.reset(*shot, state);
-            state[n].active = true;
-            state[n].time = 0.0;
+        let request = self.shot_request(n);
+        self.apply_shot_request(n, request, *shot, state);
+        if request == ShotRequest::None {
+            self.count_down_restart(n, *shot, dt, state);
         }
         let base_events = self.mark();
         let playback = self.node(*base, dt, state, out);
@@ -380,10 +398,22 @@ impl<'a> Eval<'a> {
             *fade_out,
         );
         // The lower ramp wins, shaped by its own curve (v1's one curve: shape(min)).
-        let w = if w_in <= w_out {
+        let natural = if w_in <= w_out {
             fade_in_curve.weight(w_in)
         } else {
             fade_out_curve.weight(w_out)
+        };
+        if request == ShotRequest::FadeOut && state[n].fading_out.is_none() {
+            state[n].fading_out = Some(natural.clamp(0.0, 1.0));
+            state[n].fade = 0.0;
+        }
+        let (w, faded) = match state[n].fading_out {
+            Some(from) => {
+                state[n].fade += dt.abs();
+                let left = fade_left(state[n].fade, *fade_out);
+                (natural.min(from * fade_out_curve.weight(left)), left <= 0.0)
+            }
+            None => (natural, false),
         };
         // Shares are the node's blend this tick (also on the tick the shot ends).
         self.scale(
@@ -391,12 +421,83 @@ impl<'a> Eval<'a> {
             if mask.is_some() { 1.0 } else { 1.0 - w },
         );
         self.scale(shot_events..self.mark(), w);
-        if shot_playback.ends(*break_loop_at_end) {
-            state[n].active = false;
+        if faded || shot_playback.ends(*break_loop_at_end) {
+            self.end_shot(n, *autorestart, state);
             return playback;
         }
         nlerp(out, &overlay, w, mask.as_deref());
         playback
+    }
+
+    /// One-shot `n`'s request this tick.
+    fn shot_request(&self, n: usize) -> ShotRequest {
+        let Node::OneShot {
+            request,
+            abort,
+            fade_out_request,
+            ..
+        } = &self.graph.nodes[n]
+        else {
+            return ShotRequest::None;
+        };
+        let fired = |t: &Option<String>| t.as_deref().is_some_and(|t| self.fired(t));
+        if fired(abort) {
+            ShotRequest::Abort
+        } else if fired(fade_out_request) {
+            ShotRequest::FadeOut
+        } else if self.fired(request) {
+            ShotRequest::Fire
+        } else {
+            ShotRequest::None
+        }
+    }
+
+    /// An abort stops the shot and its pending replay; a fire starts it; a fade-out request with
+    /// nothing playing cancels a pending replay (Godot; with a shot playing, it fades later).
+    fn apply_shot_request(
+        &self,
+        n: usize,
+        request: ShotRequest,
+        shot: usize,
+        state: &mut [NodeState],
+    ) {
+        match request {
+            ShotRequest::Abort => {
+                stop_shot(&mut state[n]);
+                state[n].restart_in = None;
+            }
+            ShotRequest::FadeOut if !state[n].active => state[n].restart_in = None,
+            ShotRequest::Fire => self.start_shot(n, shot, state),
+            ShotRequest::FadeOut | ShotRequest::None => {}
+        }
+    }
+
+    /// A pending replay starts once due, else counts down by `dt`.
+    fn count_down_restart(&self, n: usize, shot: usize, dt: f32, state: &mut [NodeState]) {
+        match state[n].restart_in {
+            Some(left) if left <= DUE => self.start_shot(n, shot, state),
+            Some(left) => state[n].restart_in = Some(left - dt.abs()),
+            None => {}
+        }
+    }
+
+    /// Plays one-shot `n`'s shot from its start.
+    fn start_shot(&self, n: usize, shot: usize, state: &mut [NodeState]) {
+        self.reset(shot, state);
+        let s = &mut state[n];
+        s.active = true;
+        s.time = 0.0;
+        s.fading_out = None;
+        s.fade = 0.0;
+        s.restart_in = None;
+        s.fires = s.fires.saturating_add(1);
+    }
+
+    /// The shot ended (or faded out): it stops, and an autorestart arms its replay.
+    fn end_shot(&self, n: usize, autorestart: Option<Restart>, state: &mut [NodeState]) {
+        let s = &mut state[n];
+        stop_shot(s);
+        s.restart_in = autorestart.map(|r| r.delay + r.random * self.seed.draw(n, s.fires));
     }
 
     /// Godot's transition node: switches to the input its int parameter names, cross-fading;
@@ -631,11 +732,41 @@ impl<'a> Eval<'a> {
         }
     }
 
-    /// Node `n` and everything it plays back to their starting playback.
+    /// Node `n` and everything it plays back to their starting playback; one-shots keep their
+    /// own playback (see `reset_one_shot`).
     fn reset(&self, n: usize, state: &mut [NodeState]) {
+        if let Node::OneShot {
+            base,
+            shot,
+            abort_on_reset,
+            ..
+        } = &self.graph.nodes[n]
+        {
+            return self.reset_one_shot(n, *base, *shot, *abort_on_reset, state);
+        }
         state[n] = self.graph.initial(n);
         for child in self.graph.nodes[n].children() {
             self.reset(child, state);
+        }
+    }
+
+    /// A reset one-shot (Godot 4.7): a shot fading out on request stops, as does a playing one
+    /// with `abort_on_reset`; otherwise it carries on where it was. Its base restarts, and its fire
+    /// count and any pending replay are kept.
+    fn reset_one_shot(
+        &self,
+        n: usize,
+        base: usize,
+        shot: usize,
+        abort_on_reset: bool,
+        state: &mut [NodeState],
+    ) {
+        if state[n].fading_out.is_some() || abort_on_reset {
+            stop_shot(&mut state[n]);
+        }
+        self.reset(base, state);
+        if !state[n].active {
+            self.reset(shot, state);
         }
     }
 
@@ -737,6 +868,23 @@ fn travel_path(m: &Machine, from: u32, to: u32) -> Option<Vec<u32>> {
     }
     path.reverse();
     Some(path)
+}
+
+/// A one-shot stops playing (any pending replay is the caller's to keep or clear).
+fn stop_shot(s: &mut NodeState) {
+    s.active = false;
+    s.fading_out = None;
+    s.fade = 0.0;
+}
+
+/// The fraction of a requested fade-out still to run after `elapsed` seconds (0: done; a zero
+/// fade-out is done at once).
+fn fade_left(elapsed: f32, length: f32) -> f32 {
+    if length > 0.0 {
+        (1.0 - elapsed / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// `x / length` clamped to 0..=1 (1 for no fade).

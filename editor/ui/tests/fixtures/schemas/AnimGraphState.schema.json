@@ -7,12 +7,15 @@
         "current": 0,
         "ended": false,
         "fade": 0.0,
+        "fading_out": null,
+        "fires": 0,
         "looping": false,
         "path": [],
         "pending": null,
         "position": 0.0,
         "previous": null,
         "remaining": null,
+        "restart_in": null,
         "time": 0.0,
         "via": null
       },
@@ -33,8 +36,25 @@
           "type": "boolean"
         },
         "fade": {
-          "description": "Seconds into the fade.",
+          "description": "Seconds into the fade (one-shots: into a requested fade-out).",
           "type": "number"
+        },
+        "fading_out": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "One-shot: a requested fade-out, from this weight (`fade` counts its seconds)."
+        },
+        "fires": {
+          "description": "One-shot: times it has started (fires and replays); seeds its random replay delay.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
         },
         "looping": {
           "description": "State machine: the current state's playback loops (so `ended` was a wrap).",
@@ -89,6 +109,17 @@
             }
           ],
           "description": "State machine: seconds left in the current state's cycle last tick (none before it plays)."
+        },
+        "restart_in": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "One-shot: seconds until its autorestart replays it, if one is pending."
         },
         "time": {
           "description": "Clip: playback seconds. One-shot: seconds since it fired.",

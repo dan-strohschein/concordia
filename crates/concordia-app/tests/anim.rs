@@ -242,14 +242,24 @@ impl Stage {
 
     /// A stage with `manifest` and `extra` modules after the project's.
     fn with(manifest: &str, extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>) -> Self {
+        Self::configured(manifest, extra, |_| {})
+    }
+
+    /// [`Stage::with`], its engine config changed by `configure` first.
+    fn configured(
+        manifest: &str,
+        extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>,
+        configure: impl FnOnce(&mut EngineConfig),
+    ) -> Self {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/fbx");
-        let mut stage = Self::empty(
+        let mut stage = Self::empty_configured(
             manifest,
             extra,
             &[
                 (fixtures.join("skinned.fbx"), "hero.fbx"),
                 (fixtures.join("anim_stacks.fbx"), "moves.fbx"),
             ],
+            configure,
         );
         stage.ok(
             "scene.new",
@@ -269,6 +279,16 @@ impl Stage {
         extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>,
         files: &[(std::path::PathBuf, &str)],
     ) -> Self {
+        Self::empty_configured(manifest, extra, files, |_| {})
+    }
+
+    /// [`Stage::empty`], its engine config changed by `configure` first.
+    fn empty_configured(
+        manifest: &str,
+        extra: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>,
+        files: &[(std::path::PathBuf, &str)],
+        configure: impl FnOnce(&mut EngineConfig),
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::write(root.join("concordia.toml"), manifest).unwrap();
@@ -281,6 +301,7 @@ impl Stage {
         let mut config = EngineConfig::new(root);
         config.modules = project.modules().unwrap();
         config.modules.extend(extra);
+        configure(&mut config);
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         Self {
@@ -1436,4 +1457,279 @@ fn anim_module_makes_presented_pose_presentation_only_at_play_start() {
         err.message.contains("test.peek_presented") && err.message.contains("PresentedPose"),
         "{err:?}"
     );
+}
+
+/// One-shots replaying with a random extra delay (M13 13.2, Q9).
+const SHOTS: &str = r#"(
+    version: 2,
+    parameters: {"fire": Trigger},
+    nodes: {
+        "idle": Clip(clip: "{idle}"),
+        "walk": Clip(clip: "{walk}", looping: false),
+        "shots": OneShot(
+            base: "idle",
+            shot: "walk",
+            request: "fire",
+            autorestart: true,
+            autorestart_delay: 0.1,
+            autorestart_random_delay: 0.6,
+        ),
+    },
+    root: "shots",
+)"#;
+
+const SHOTS_REPLAY: &str = "tests/replays/shots.replay.ron";
+
+/// Six characters playing `SHOTS`, each fired once by scene data (G11), saved; then 600 ticks
+/// recorded at one thread. Returns the stage, the checkpoint hashes and each one-shot's state.
+fn shots_crowd() -> (Stage, Vec<String>, Vec<Value>) {
+    let mut stage = Stage::configured("[assets]\n\n[anim]\n\n[replay]\n", Vec::new(), |c| {
+        c.threads = std::num::NonZeroUsize::MIN;
+    });
+    let graph = stage.graph("shots", SHOTS);
+    let hero = stage.hero.clone();
+    let mut bodies = vec![stage.body.clone()];
+    bodies.extend((0..5).map(|_| stage.instance(&hero)));
+    for body in &bodies {
+        stage.ok(
+            "component.set",
+            json!({"entity": body, "component": "AnimGraphPlayer",
+                   "value": {"graph": graph, "triggers": ["fire"]}, "actor": ACTOR}),
+        );
+    }
+    stage.ok("scene.save", json!({"actor": ACTOR}));
+    stage.ok(
+        "replay.record",
+        json!({"action": "start", "path": SHOTS_REPLAY, "checkpoint_every": 60}),
+    );
+    stage.ok("sim.step", json!({"ticks": 600}));
+    stage.ok("replay.record", json!({"action": "stop"}));
+    let text = std::fs::read_to_string(stage._dir.path().join(SHOTS_REPLAY)).unwrap();
+    let hashes = concordia_replay::read_replay(&text)
+        .unwrap()
+        .checkpoints
+        .into_iter()
+        .map(|c| c.world)
+        .collect();
+    // Nodes in name order: idle, shots, walk.
+    let shots = bodies
+        .iter()
+        .map(|b| stage.play_get(b, "AnimGraphState")["nodes"][1].clone())
+        .collect();
+    (stage, hashes, shots)
+}
+
+/// Replays the recording in a fresh engine over the same project at `threads` threads.
+fn replay_at(stage: &Stage, threads: usize) -> Value {
+    let root = stage._dir.path();
+    let project = Project::load(root).unwrap();
+    let mut config = EngineConfig::new(root);
+    config.modules = project.modules().unwrap();
+    config.threads = std::num::NonZeroUsize::new(threads).unwrap();
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    engine
+        .call(session, "scene.open", json!({"path": "scenes/a.scene.ron"}))
+        .unwrap();
+    engine
+        .call(session, "replay.run", json!({"path": SHOTS_REPLAY}))
+        .unwrap_or_else(|e| panic!("replay.run at {threads} threads: {e:?}"))
+}
+
+#[test]
+fn random_restart_delay_is_deterministic_across_thread_counts_and_replays() {
+    let (mut stage, hashes, shots) = shots_crowd();
+    assert_eq!(hashes.len(), 11, "ticks 0, 60, …, 600");
+    for shot in &shots {
+        assert!(shot["fires"].as_u64().unwrap() >= 3, "replayed: {shot}");
+    }
+    let distinct: std::collections::BTreeSet<String> = shots.iter().map(Value::to_string).collect();
+    assert!(
+        distinct.len() > 1,
+        "each character draws its own delays: {shots:?}"
+    );
+    let report = stage.ok("anim.inspect", json!({"entity": stage.body.clone()}));
+    let node = report["graph"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "shots")
+        .cloned()
+        .unwrap();
+    assert_eq!(node["fires"], shots[0]["fires"], "{node}");
+    assert_eq!(node["restart_in"], shots[0]["restart_in"], "{node}");
+    // A pending replay waits at most delay + random delay (0.1 + 0.6).
+    if let Some(left) = node["restart_in"].as_f64() {
+        assert!((0.0..0.7).contains(&left), "{node}");
+    }
+    assert_eq!(node["fading_out"], false, "{node}");
+
+    // Every checkpoint (graph states included) matches at 1, 3 and 8 threads.
+    let run = stage.ok("replay.run", json!({"path": SHOTS_REPLAY}));
+    assert_eq!(
+        (run["ok"].clone(), run["matched"].clone()),
+        (json!(true), json!(11)),
+        "{run}"
+    );
+    for threads in [3, 8] {
+        let run = replay_at(&stage, threads);
+        assert_eq!(
+            (run["ok"].clone(), run["matched"].clone()),
+            (json!(true), json!(11)),
+            "{threads} threads: {run}"
+        );
+    }
+}
+
+/// `body`'s `shots` state every 10 ticks over 300, in a fresh engine over `stage`'s saved project
+/// with sim seed `seed`.
+fn shots_with_seed(stage: &Stage, body: &Value, seed: u64) -> Vec<Value> {
+    let root = stage._dir.path();
+    let project = Project::load(root).unwrap();
+    let mut config = EngineConfig::new(root);
+    config.modules = project.modules().unwrap();
+    config.sim_seed = seed;
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    engine
+        .call(session, "scene.open", json!({"path": "scenes/a.scene.ron"}))
+        .unwrap();
+    (0..30)
+        .map(|_| {
+            engine
+                .call(session, "sim.step", json!({"ticks": 10}))
+                .unwrap();
+            // Nodes in name order: idle, shots, walk.
+            engine
+                .call(
+                    session,
+                    "component.get",
+                    json!({"entity": body, "component": "AnimGraphState", "world": "play"}),
+                )
+                .unwrap()["value"]["nodes"][1]
+                .clone()
+        })
+        .collect()
+}
+
+#[test]
+fn random_restart_delay_depends_on_the_sim_seed() {
+    // Q9: the draw hashes the play world's `SimRng` seed with the entity, node and fire count, so
+    // the same entity and node replay differently in a differently seeded world.
+    let mut stage = Stage::new();
+    let graph = stage.graph("shots", SHOTS);
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer",
+               "value": {"graph": graph, "triggers": ["fire"]}, "actor": ACTOR}),
+    );
+    stage.ok("scene.save", json!({"actor": ACTOR}));
+    let first = shots_with_seed(&stage, &body, 7);
+    assert!(
+        first.last().unwrap()["fires"].as_u64().unwrap() >= 3,
+        "replayed: {first:?}"
+    );
+    assert_eq!(
+        first,
+        shots_with_seed(&stage, &body, 7),
+        "same seed, same delays"
+    );
+    assert_ne!(
+        first,
+        shots_with_seed(&stage, &body, 8),
+        "another seed, other delays"
+    );
+}
+
+/// A one-shot with a fade-out request and a fixed 5 s replay delay (M13 13.2).
+const EASED_SHOT: &str = r#"(
+    version: 2,
+    parameters: {"fire": Trigger, "ease": Trigger},
+    nodes: {
+        "idle": Clip(clip: "{idle}"),
+        "walk": Clip(clip: "{walk}", looping: false),
+        "shots": OneShot(
+            base: "idle",
+            shot: "walk",
+            request: "fire",
+            fade_out: 0.25,
+            fade_out_request: Some("ease"),
+            autorestart: true,
+            autorestart_delay: 5.0,
+        ),
+    },
+    root: "shots",
+)"#;
+
+/// The `shots` node of `anim.inspect`'s report on `body`.
+fn inspected_shot(stage: &mut Stage, body: &Value) -> Value {
+    let report = stage.ok("anim.inspect", json!({"entity": body}));
+    report["graph"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "shots")
+        .cloned()
+        .unwrap_or_else(|| panic!("no shots node in {report}"))
+}
+
+#[test]
+fn inspect_reports_a_fade_out_request_and_the_replay_countdown() {
+    let mut stage = Stage::new();
+    let graph = stage.graph("eased", EASED_SHOT);
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer",
+               "value": {"graph": graph, "triggers": ["fire"]}, "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 3}));
+    let shot = inspected_shot(&mut stage, &body);
+    assert_eq!(
+        (
+            shot["active"].clone(),
+            shot["fading_out"].clone(),
+            shot["fires"].clone()
+        ),
+        (json!(true), json!(false), json!(1)),
+        "{shot}"
+    );
+    stage.ok(
+        "component.patch",
+        json!({"entity": body, "component": "AnimGraphPlayer", "patch": {"triggers": ["ease"]},
+               "world": "play", "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let shot = inspected_shot(&mut stage, &body);
+    assert_eq!(shot["fading_out"], true, "fading on request: {shot}");
+    assert_eq!(shot["restart_in"], Value::Null, "{shot}");
+    let fade = shot["fade"].as_f64().unwrap();
+    assert!(
+        (fade - 1.0 / 60.0).abs() < 1e-6,
+        "one tick into the fade: {shot}"
+    );
+
+    // The fade-out ends within 0.25 s (15 or 16 ticks, by f32 rounding), arming the 5 s replay.
+    let mut ticks = 0;
+    while inspected_shot(&mut stage, &body)["active"] == true {
+        stage.ok("sim.step", json!({"ticks": 1}));
+        ticks += 1;
+        assert!(ticks <= 16, "the fade-out ends within 0.25 s");
+    }
+    let shot = inspected_shot(&mut stage, &body);
+    assert_eq!(shot["fading_out"], false, "{shot}");
+    assert_eq!(
+        shot["restart_in"],
+        json!(5.0),
+        "armed at the fade's end: {shot}"
+    );
+    stage.ok("sim.step", json!({"ticks": 6}));
+    let shot = inspected_shot(&mut stage, &body);
+    let left = shot["restart_in"].as_f64().unwrap();
+    assert!(
+        (left - (5.0 - 6.0 / 60.0)).abs() < 1e-5,
+        "counted down 6 ticks: {shot}"
+    );
+    assert_eq!(shot["fires"], 1, "{shot}");
 }

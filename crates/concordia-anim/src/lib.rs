@@ -40,7 +40,7 @@ pub use clip_text::{
 pub use error::AnimError;
 pub use events::{AnimEvent, Crossing, crossed_events};
 pub use fade::BoundFade;
-pub use graph::BoundGraph;
+pub use graph::{BoundGraph, GraphSeed};
 pub use graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
 pub use key_methods::{
     AnimKeyDelete, AnimKeyGet, AnimKeySet, CLIP_EXTENSION, ChannelReport, KeyDeleteParams,

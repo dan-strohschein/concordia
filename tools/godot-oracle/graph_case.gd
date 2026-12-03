@@ -19,7 +19,7 @@ var _chains := []
 var _transitions := {}
 ## Bool or trigger parameter → condition property paths.
 var _conditions := {}
-## Trigger parameter → one-shot request property paths.
+## Trigger parameter → one-shot requests: [{"path": request property path, "request": enum value}].
 var _requests := {}
 ## Float parameter → TimeSeek seek_request property paths (written when set, read back after
 ## each advance: Godot resets a used request to -1).
@@ -278,7 +278,16 @@ func _one_shot(body: Dictionary, path: String) -> AnimationNodeOneShot:
 	# The format's default is true (ADR-0281, Unreal's); Godot's own default is false.
 	node.break_loop_at_end = body.get("break_loop_at_end", true)
 	_filter(node, body.get("filter", []))
-	_bind(_requests, body["request"], path + "request")
+	# M13 13.2: the requests besides fire, abort-on-reset and autorestart (random delays aren't
+	# reproducible in Godot, so cases use none).
+	node.abort_on_reset = body.get("abort_on_reset", false)
+	node.autorestart = body.get("autorestart", false)
+	node.autorestart_delay = float(body.get("autorestart_delay", 1.0))
+	node.autorestart_random_delay = float(body.get("autorestart_random_delay", 0.0))
+	_bind(_requests, body["request"], {"path": path + "request", "request": AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE})
+	for key in [["fade_out_request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT], ["abort", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT]]:
+		if body.get(key[0]) != null:
+			_bind(_requests, body[key[0]], {"path": path + "request", "request": key[1]})
 	return node
 
 
@@ -443,8 +452,14 @@ func _apply_values(tree: AnimationTree, fired: Array) -> void:
 	for name in fired:
 		for target in _self_requests.get(name, []):
 			tree.set(target["path"], tree.get(target["state"]))
-		for path in _requests.get(name, []):
-			tree.set(path, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	# One request per node and tick, abort over fade-out over fire (Concordia's order): writes
+	# go in that order's reverse, so the strongest is written last.
+	var order := [AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT]
+	for request in order:
+		for name in fired:
+			for target in _requests.get(name, []):
+				if target["request"] == request:
+					tree.set(target["path"], request)
 
 
 ## A seek request's value after the advance (Godot sets a used one back to -1).

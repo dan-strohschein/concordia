@@ -262,6 +262,11 @@ pub fn play(spec: &GraphSpec) -> Result<Vec<TickSample>, String> {
     let mut state = built.bound.initial_state();
     let mut pose = built.skeleton.rest_pose();
     let dt = 1.0 / spec.fps as f32;
+    // Godot's random restart delay isn't reproducible, so cases use none and any seed will do.
+    let entity = "018bcfe5-6800-7000-a424-6c55076b1380"
+        .parse()
+        .map_err(|e| format!("oracle entity id: {e}"))?;
+    let seed = concordia_anim::GraphSeed::new([0; 32], entity);
     let wanted: Vec<u32> = (1..=spec.ticks).filter(|t| spec.sampled(*t)).collect();
     let mut poses = BTreeMap::new();
     for tick in 1..=spec.ticks {
@@ -270,7 +275,14 @@ pub fn play(spec: &GraphSpec) -> Result<Vec<TickSample>, String> {
         }
         built
             .bound
-            .evaluate(dt, &mut player, &mut state, &built.skeleton, &mut pose)
+            .evaluate(
+                dt,
+                &seed,
+                &mut player,
+                &mut state,
+                &built.skeleton,
+                &mut pose,
+            )
             .map_err(|e| format!("tick {tick}: {e}"))?;
         if wanted.iter().any(|g| spec.engine_tick(*g) == tick) {
             poses.insert(tick, pose.clone());

@@ -253,8 +253,18 @@ expression: result_schema(&method)
           "description": "TimeSeek nodes: a seek fires the events it passes (false: it teleports)."
         },
         "fade": {
-          "description": "Seconds into the fade.",
+          "description": "Seconds into the fade (one-shots: into a requested fade-out).",
           "type": "number"
+        },
+        "fading_out": {
+          "description": "One-shots: fading out on request.",
+          "type": "boolean"
+        },
+        "fires": {
+          "description": "One-shots: times the shot has started (fires and replays).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
         },
         "kind": {
           "description": "Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.",
@@ -286,6 +296,17 @@ expression: result_schema(&method)
           ],
           "description": "The input or state fading out."
         },
+        "restart_in": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "One-shots: seconds until the autorestart replays the shot, if pending."
+        },
         "seek_request": {
           "anyOf": [
             {
@@ -302,7 +323,9 @@ expression: result_schema(&method)
         "name",
         "kind",
         "active",
-        "fade"
+        "fade",
+        "fires",
+        "fading_out"
       ],
       "title": "NodeReport",
       "type": "object",

@@ -117,6 +117,12 @@ fn character() -> AnimGraph {
                 fade_out_curve: FadeCurve::Linear,
                 break_loop_at_end: false,
                 filter: vec!["Spine".into(), "Arm.R".into()],
+                abort: None,
+                fade_out_request: None,
+                abort_on_reset: false,
+                autorestart: false,
+                autorestart_delay: 1.0,
+                autorestart_random_delay: 0.0,
             },
         ),
         (

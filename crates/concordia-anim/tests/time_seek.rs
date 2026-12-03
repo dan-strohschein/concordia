@@ -156,6 +156,7 @@ impl Run {
             .graph
             .evaluate(
                 DT,
+                &concordia_anim::GraphSeed::new([0; 32], FILE.parse().unwrap()),
                 &mut self.player,
                 &mut self.state,
                 &self.skeleton,
