@@ -1,5 +1,5 @@
 # M13: Advanced Godot features
-Status: Planned (ADR-0017) · Depends on: M2 (animation graphs 2.4.3, `anim.*` tools 2.4.4, the animator role 2.4.5, `SimRng` and replay 2.8); M5's AnimationTree import is the main consumer · Detail level: **Outline; needs refinement after M2 2.4** · Estimated effort: ~5 weeks (range 4–7), author plus agents
+Status: Planned (ADR-0017); **Refined (2026-12-03, approved by the author)**; waves 1–4 below · Depends on: M2 (animation graphs 2.4.3, `anim.*` tools 2.4.4, the animator role 2.4.5, `SimRng` and replay 2.8); M5's AnimationTree import is the main consumer · Detail level: **Refined (Phase 13.0, 2026-12-03)** · Estimated effort: ~5 weeks (range 4–7), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine in phase 13.0, once 2.4.4 and 2.4.5 have landed: reconcile with `concordia-anim` and the `.animgraph.ron` format as built, settle the open questions, and set the gate's fixtures.
 
@@ -10,6 +10,140 @@ Status: Planned (ADR-0017) · Depends on: M2 (animation graphs 2.4.3, `anim.*` t
 > - **Fixtures:** use M12's Rust skinned-`.glb` builder (`concordia-gen::write_glb` with skins and clips, `tests/src/rig_fixtures.rs`) instead of the Blender script, so CI needs no Blender.
 > - **Order:** M13 runs after M12 (both edit the animator's roster entry, editor schemas and Studio snapshots), and before M5's AnimationTree phase.
 > - **Stale dependency:** `anim.set_param` / `anim.travel` were dropped in 2.4.3 for `component.patch` with `world: "play"` (ADR-0075); 13.0 should use that.
+
+## Refinement (Phase 13.0, approved by the author 2026-12-03)
+This section supersedes the outline below wherever they differ. It is the result of reading the code as built (M2 2.4.3–2.4.5, M12), the sibling plans, and the Godot 4.7 class reference.
+
+**Godot for the oracle.** The official prebuilt Godot **4.7.2** stable Linux binary (SHA-512 checked) lives at `target/toolchain/godot/4.7/godot`: git-ignored, user-level, never system-wide. **Never build Godot from source, and never put its source on the machine** (author, 2026-12-03: a local copy could be used for a task by accident). Semantics come from the class reference and the oracle's measured output. Where both are silent, a named file of Godot's MIT source may be read online; it is recorded in the crate's `AGENTS.md`, and never checked out or vendored.
+
+**The reference port.** Its sources aren't on the Linux box. M2's plan records generic usage only (state machines, blend trees, `OneShot`, `TimeScale`, `Transition`, `TimeSeek`; some trees built in code). OQ2 is settled against class counts the author runs on the Mac.
+
+### Gaps between the outline and the code (with evidence)
+| # | Gap | Evidence | Resolution |
+|---|---|---|---|
+| G1 | `.animgraph.ron` has **no version field**; only the importer's `version()` returns 1. | `concordia-assets/src/anim_graph.rs:13-22`, `anim_graph_importer.rs:17` | ADR-0281 adds a top-level `version: u32`. A missing field means 1, read through a v1→v2 migration. |
+| G2 | `FadeCurve::Curve` can't wrap `concordia-anim::curve::Curve`, because the dependency runs anim → assets. `FadeCurve` is `Copy + Eq`. | `anim_graph.rs:38-45`, `concordia-anim/Cargo.toml:16`, `curve.rs:103` | Assets holds plain `CurvePoint { x, y, left, right }`. `bind_node` builds a `curve::Curve` (Cubic, `Tangent::User(left,right)`), and `shape()` takes the bound curve. `FadeCurve` becomes `Clone + PartialEq`. No second Hermite (R16). |
+| G3 | The outline's 13.1 tests `unit_curve_matches_hermite_between_points` and `curve_holds_outside_its_points` duplicate M12's curve tests. | `concordia-anim/tests/curve.rs:61` | 13.1 tests only the 0..=1 fade wrapper, its validation (x in 0..=1, increasing, finite) and the oracle. |
+| G4 | Godot has **split** `fadein_curve` and `fadeout_curve` on OneShot; ours has one `curve`. | Godot 4.7 docs; `graph.rs:265` | v2 uses `fade_in_curve` and `fade_out_curve`. Migration copies v1's `curve` into both. |
+| G5 | Every wrap of a looping clip sets `ended`. `Playback` has no `looping` flag, so `break_loop_at_end` can't be told apart. The v1 rule also covers **OneShot** (M2:1302) and Transition inputs, not just state transitions. | `graph_eval.rs:147-148, 20-27` | Add `Playback.looping`, plus `break_loop_at_end` on OneShot, `TransitionInput` and `StateTransition`. Migration writes `true` (OQ4). |
+| G6 | Blend2/BlendN playback pass-through **already exists** but has no test. | `graph_eval.rs:171, 203-213` | 13.0 adds only `blend_playback_passes_through_like_godot`. |
+| G7 | Auto-advance clashes with the persistent `select` int: the next tick would switch back. | `graph_eval.rs:275` | On an auto-advance, the evaluator writes the new index back to `AnimGraphPlayer.ints[select]`. `evaluate` already takes `&mut player` (`graph.rs:150`). |
+| G8 | No anim code reads `SimRng`, and there is no fire counter. | `processors.rs:78-86`; `NodeState` `graph_player.rs:35-54` | `SAMPLE` declares `reads_resource::<SimRng>()`. `evaluate` receives `(seed, entity)`, and `NodeState` gains `fires` and `restart_in`. This follows the pattern in `concordia-ai/src/engine.rs:168,234`. |
+| G9 | No additive op exists. M12's constraint offsets already compute `driver⁻¹·driven` and scale ratios. | `pose.rs:49`; M12 plan :552 | 13.3 adds the op in `pose.rs` on top of `blend_transform` (R17), reusing or sharing M12's offset math. |
+| G10 | Validation names the transition only in message text; there is no column for expressions. | `anim_graph.rs:478-528` | Add `AnimGraphError::Transition { node, index, reason }` and `Expression { node, index, column, reason }`. |
+| G11 | **Replay doesn't record play writes** (ADR-0075:18), so the gate crowd can't be steered by `component.patch`. | ADR-0075 | The gate crowd is steered by scene data: initial `triggers` and per-entity parameters in the scene file. Item 5 (the MCP session) uses patches but no replay. |
+| G12 | Stale text: the dependency line still names `anim.set_param`/`anim.travel`, and the gate still says "Blender fixture script". | M13 plan :40, :93 | Fix: `component.patch` with `world: "play"` (ADR-0075), and M12's `concordia_gen::glb::write_glb_model` + `tests/src/rig_fixtures.rs` (R19). |
+| G13 | New defaulted fields change canonical text: the writer writes defaults. This changes the insta snapshot, the `anim.inspect` schema snapshots and the generated editor types. | `anim_graph__character_canonical.snap`; `inspect_schema__*.snap`; `editor/ui/src/api/generated/AnimGraph*.ts` | Re-accept each with review in the step that causes it. 13.6 runs `just editor-schemas`. |
+| G14 | Godot 4.7 OneShot also has `abort_on_reset`, which M2 left out without listing it. | Godot docs | Taken into 13.2. It is small, and its absence would be an "unmapped" report. |
+| G15 | `tests/fixtures/anim/`, `tools/godot-oracle`, `just godot-oracle` and ADR-0280/0281 don't exist. | surveys | Created in 13.0, 13.1 and 13.5a. |
+
+### Sibling milestones: overlaps resolved
+- **M12 (done):**
+  - R16: G2 and G3.
+  - R17: 13.3 owns the additive op in `pose.rs`.
+  - R18: v2 is M13's alone.
+  - R19: fixtures come from `write_glb_model`/`rig_fixtures`, not Blender. The gate text is amended.
+  - R20: M13 adds **no MCP tools**, so the animator stays at 35. `role_tool_budget` is re-run whenever the `anim_inspect` or `component_patch` schemas grow.
+  - Expected snapshot re-accepts: `sync_snapshots__agent_animator`, `m3_fixture_agents_and_skills` / `m3s_agents_and_skills` (only if the skill text or description changes), and the M3 fixture's `studio/` copy of the graph skill.
+- **M5:**
+  - Its ADR-0048 banner lists only part of M13's features. The plans PR rewrites it to point at M13's feature table.
+  - Requirements added to M5's AnimationTree phase:
+    - Write `version: 2` and `break_loop_at_end` explicitly.
+    - Map Godot's single `request` enum (`FIRE`/`ABORT`/`FADE_OUT`) onto our three triggers.
+    - Resolve `TANGENT_LINEAR` curve points to slopes.
+    - Map a clip's `RESET` track onto the additive reference (see Q7).
+    - Report as unmapped any node OQ2 leaves out.
+  - Its Unity `blend_trees_1d_2d` mapping would gain a target only if OQ2 takes blend spaces.
+- **M2:**
+  - The 2.4.3 open test → G6.
+  - Event shares on the tick a shot ends (M2:1446/1458): 13.2 and 13.3b add event-share tests for abort, fade-out requests and additive.
+  - The skill-examples test `animation_skill_examples_are_real_params_and_a_valid_graph` checks 13.6's v2 example.
+- **Backlog:**
+  - :96 "control clips blended inside graphs" is re-assessed after v2 lands (in 13.6). v2 reserves no clip-node variant, so the backlog row says what v2 changed.
+  - :123 "curve assets": OQ3 stays inline, and the row records that one future curve asset format serves both VFX and graphs.
+- **M7:** no M13 perf bars. A gap goes to 7.0i only if the gate crowd shows one.
+- **M16:** no overlap. **M4:74** is a consumer note only.
+
+### Open questions: decisions
+- **OQ1 Ordering:** run M13 now, after M12 and before M5's AnimationTree phase. *Why:* M5 needs the target shapes.
+- **OQ2 Wider scope:**
+  - Recommended: take **`TimeSeek`** into M13 as step 13.7. M2 records that the port uses it; it is small (a `seek_request` float, −1 = none, cleared after use; `explicit_elapse`); and without it the port imports unmapped.
+  - Backlog: blend spaces (1D/2D), `Add2`/`Add3`/`Sub2`, `Sync`, end states, nested and grouped machines, and `start`/`stop`/`next`.
+  - The author's class counts from the port (run on the Mac, counts only) confirm this before wave 2. If they show a blend space or `Add2`, I'll add a step for it then and tell you.
+- **OQ3 Shared curves:** inline only. The backlog row :123 notes one future curve asset format for VFX and graphs.
+- **OQ4 Loop ends in v1 files:**
+  - v1 files are migrated on read: OneShots, Transition inputs and `AtEnd` state transitions get `break_loop_at_end: true`, and `curve` becomes both fade curves.
+  - v2 defaults to Godot's `false`. The writer always writes v2.
+  - *Why:* one evaluator path, and v1 behavior is kept by data, not by branches. The gate proves it against baseline poses recorded **before** the change.
+- **Q5 Version field form:** a top-level `version: 2`, where absent means 1. `deny_unknown_fields` stays. Importer version 2 re-imports caches. *Why:* the explicit-version precedent (`CLIP_VERSION`, `clip_text.rs:23`).
+- **Q6 OneShot requests:** keep `request` (fire), and add optional `abort` and `fade_out_request` trigger parameters, as the outline has it. *Why:* triggers already have exact one-tick semantics. M5 maps Godot's enum request onto them.
+- **Q7 Additive reference pose:** the skeleton's **rest pose**. Bones a clip doesn't animate stay at rest, so they add zero. The oracle confirms this against Godot with no `RESET` animation. A clip's `RESET` track is M5's to map.
+- **Q8 Expression grammar (ADR-0280):**
+  - Grammar: literals (bool, int, float), parameter names, `+ - * /`, unary `-`, `== != < <= > >=`, `&& || !`, and parentheses. No calls, members or assignment. At most 256 characters, depth 32.
+  - Types:
+    - Bool parameters and triggers are bool; a trigger is "fired this tick".
+    - Int is i32 with wrapping arithmetic; float is f32.
+    - int op float promotes to float; int/int truncates toward zero.
+    - Bools only in `&& || !` and `== !=`.
+  - Type-checked at import, with errors giving node, transition index and 1-based column.
+  - At run time, int ÷ 0 makes the expression false for that tick, and `anim.inspect` reports `expression_error`. This matches Godot, where a failed `execute` doesn't advance.
+  - An `Auto` transition needs both its `condition` and its `expression` (Godot).
+- **Q9 Random restart delay:**
+  - extra = `blake3(sim_seed ‖ entity id ‖ node index ‖ fires)` mapped to [0, 1) × `autorestart_random_delay`.
+  - *Why:* it doesn't depend on thread order and replays exactly (ADR-0063). Godot's `randf` isn't reproducible, so the oracle covers only `random_delay = 0`.
+- **Q10 Transition auto-advance and self:**
+  - Auto-advance writes back the select int (G7) and wraps after the last input.
+  - `allow_transition_to_self` + an optional `request` trigger restarts the current input (when the input has `reset`).
+- **Q11 `anim.inspect`:** new read-only fields appear on `NodeReport`:
+  - OneShot: `restart_in`, `fires`, `fading_out`;
+  - transitions: the expression result or error;
+  - Playback: `looping`.
+  Each step re-accepts the inspect schema snapshot and re-runs `role_tool_budget`.
+- **Q12 Curve tangents:** slopes (dy/dx), as Godot stores them in `.tres`. The docs say "degrees", so the oracle settles it in 13.0 and the step records it in ADR-0281.
+
+### The Godot oracle (13.0)
+- `tools/godot-oracle/`: a headless Godot 4.7 project (GDScript; MIT-safe, our own code).
+  - It reads `tests/fixtures/anim/oracle/<case>.spec.json`: a small skeleton, keyed clips, a graph, and a per-tick parameter script.
+  - It builds `Skeleton3D`, `Animation` and `AnimationTree` in code, steps with manual `advance(1/60)`, and writes `<case>.json`: bone translation, rotation and scale at fixed ticks.
+- `just godot-oracle` regenerates the files using `GODOT_BIN` (default `target/toolchain/godot/4.7/godot`). The committed JSON is the truth, so **CI never needs Godot**.
+- On the Rust side, `tests/src/anim_oracle.rs` loads the same spec, builds the clips with `write_glb_model` and a `.animgraph.ron`, evaluates it, and compares within 1e-4.
+- 13.0 checks the harness against features that **already exist**: Blend2, a linear OneShot fade, AtEnd and xfade. A harness bug can't then hide behind a new feature.
+- Each later step adds its own specs. If Godot isn't installed yet, a step commits a spec with **hand-computed** values that cite the Godot source lines read. Regenerating then swaps in the oracle values, and any difference is investigated, never loosened.
+
+### Steps and waves (≤4 implementers per wave; tests listed first)
+Branches are `m13/13.<n>-<slug>`, one PR each, based on `main`.
+
+**Wave 1 (parallel; disjoint files):**
+- **13.0 `godot-oracle`:** the tool, the recipe, the spec format, the Rust harness, the existing-feature oracle cases, and `blend_playback_passes_through_like_godot`. Tests: `oracle_harness_matches_godot_on_existing_features`, `oracle_spec_roundtrips`, `blend_playback_passes_through_like_godot`. It records the Godot files read in `concordia-anim/AGENTS.md`.
+- **13.1 `animgraph-v2`:** ADR-0281 written; `version`; the v1→v2 migration; `FadeCurve::Curve` with `CurvePoint` and binding to `curve::Curve`; split OneShot curves; `Playback.looping`; `break_loop_at_end` on OneShot, TransitionInput and StateTransition; importer v2; `AnimGraphError::Transition`.
+  - Tests, written first: `v1_graphs_keep_their_sampled_poses` (baseline JSON recorded from `main` **before** any code change, for `tests/fixtures/character/` and both Lamplight graphs), `v1_files_migrate_with_break_loop_at_end_true`, `unit_curve_fade_wraps_the_anim_curve`, `curve_fades_match_godot_oracle`, `bad_curves_are_errors_naming_the_node`, `break_loop_at_end_waits_for_the_loop_end_only_when_set` (state machine, OneShot and transition input), `animgraph_v2_roundtrips_canonical` (insta, reviewed).
+- **13.3a `additive-pose`:** the additive op in `pose.rs`, with a mask, on `blend_transform`. Tests: `additive_adds_the_offset_from_rest` (hand-computed T/R/S), `additive_at_zero_weight_is_the_base`, `additive_respects_the_mask`.
+- **13.5a `expressions`:** `concordia-assets::anim_graph::expr` (lexer, parser, AST, type check, evaluator) and ADR-0280 written. Tests: `expressions_parse_the_adr_0280_grammar`, `expressions_are_type_checked` (unknown parameter, bool/number mismatch, a syntax error with its column), `expression_evaluation_is_exact_and_deterministic` (int, float and promotion rules; ÷0), `expressions_reject_over_long_or_deep_input`.
+
+**Wave 2 (after 13.1 merges; each rebases before labelling):**
+- **13.2 `one-shot`:** `abort`, `fade_out_request`, `abort_on_reset`, `autorestart` with its delay and random delay, the `SimRng` plumbing, and the `NodeState` fields. Tests: `abort_stops_the_shot_at_once`, `fade_out_request_fades_from_now_over_fade_out`, `autorestart_replays_after_its_delay`, `abort_cancels_a_pending_restart_but_fire_resumes_it`, `random_restart_delay_is_deterministic_across_thread_counts_and_replays`, `one_shot_requests_match_godot_oracle`, `abort_and_fade_out_event_shares`.
+- **13.4 `transition-extras`:** auto-advance (with write-back), transition to self, and its request trigger. Tests: `auto_advance_moves_to_the_next_input_after_one_play_and_wraps`, `auto_advance_with_break_loop_at_end_ends_a_looping_input`, `transition_to_self_restarts_only_when_allowed`, `transition_extras_match_godot_oracle`.
+- **13.5b `machine-expressions`:** `StateTransition::expression` wired to 13.5a; import errors carry the column. Tests: `advance_expression_gates_an_auto_transition`, `expression_errors_name_node_transition_and_column`, `expression_transitions_match_godot_oracle`.
+- **13.7 `time-seek`** (if OQ2 confirms): a `TimeSeek { input, seek_request }` node. Tests: `time_seek_seeks_once_then_plays_on`, `time_seek_matches_godot_oracle`, `negative_seek_request_is_idle`.
+
+**Wave 3:**
+- **13.3b `additive-mix`:** `OneShot.mix: Blend | Add` wired to 13.3a. Tests: `additive_one_shot_adds_the_shots_offset_to_the_base`, `additive_matches_godot_oracle`, `additive_event_shares`.
+- **13.6a `docs-studio`:** after 13.3b merges, it rebases and gives its examples `mix: Add`.
+  - Content: the agent guide's graph section, the `concordia-animation-graphs` skill (widened; M12's rig skill untouched), a new reviewed skill snapshot, crate `AGENTS.md` (Godot files read), `just editor-schemas`, and review of the Studio snapshots in `tests/gates/snapshots/` and the m3s snapshots.
+  - The backlog row :96 is re-assessed.
+
+**Wave 4:**
+- **13.6b `gate`:** `tests/gates/m13_godot_graphs.rs` plus fixtures in `tests/fixtures/anim/m13/`.
+
+### Milestone gate (amended)
+`just gate-tests M13` runs every `m13_*` test, on our own rigs from `tests/src/rig_fixtures.rs` (the mannequin) and `write_glb_model`. No Blender and no game content.
+1. **Format:** every fixture round-trips canonically at v2. Every v1 file (`tests/fixtures/character/`, `examples/m2-lamplight/anim/*`) migrates and samples the baseline poses 13.1 recorded, within 1e-6.
+2. **Semantics:** each feature's fixture matches its oracle JSON within 1e-4.
+3. **Determinism:** a 100-character crowd uses autorestart with random delays, expressions and auto-advance. It is steered only by scene data (G11). Its hashes are identical at 1, 3 and 8 threads, and `replay.run` of its recording passes.
+4. **Errors:** each invalid fixture's import error names its node, and for expressions the transition and the column.
+5. **Agents:** an MCP session (modelled on `m12_rig_authoring_session_…`) imports a graph that uses every new feature, steers it with `component_patch` (`world: "play"`), steps it with `sim_step`, and reads the expected states and the new fields through `anim_inspect`.
+
+Gaps use `known_gap::judge` with a GateGaps RON, and their fixes go to M7. No bar here is perf. **Goldens:** the gate is pose-numeric, so I expect no images and the "M13 animation graph goldens" artifact stays empty. The lead says so at the end, and creates it only if a step produces an image. The live gate is never run by an agent.
 
 ## Goal & context
 M2 2.4.3 built native blend graphs and state machines (`.animgraph.ron`) with Godot 4's `AnimationTree` semantics as the compatibility target, and deliberately left out the Godot features that nothing in M2 needed (M2 plan, 2.4.3 As built):
@@ -37,7 +171,7 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
 
 ## Dependencies (what must already exist, from which milestone)
 - M2 2.4.3: `AnimGraph`, `read_animgraph` / `write_animgraph`, `AnimGraphImporter` v1, `BoundGraph`, `AnimGraphPlayer`, `AnimGraphState`, `anim.sample` in `FrameEnd`, play-world writes (ADR-0075).
-- M2 2.4.4: `anim.inspect` (to report read-only one-shot outputs such as `active`), `anim.set_param` / `anim.travel`.
+- M2 2.4.4: `anim.inspect` (to report read-only one-shot outputs such as `active`). Parameters and travel requests are set with `component.patch` and `world: "play"` (ADR-0075; `anim.set_param` / `anim.travel` were dropped in 2.4.3).
 - M2 2.4.5: the animator role and its graph skill, which this milestone extends.
 - M2 2.0 / 2.8: `SimRng` and replay checkpoints (the autorestart delay's randomness must replay).
 
@@ -89,8 +223,14 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
 - **Deliverables:** the agent guide's graph section, the animator skill's examples, crate `AGENTS.md` (references: the Godot classes and files read), editor schemas, the gate tests and fixtures.
 - **Tests first:** the gate (below); the animator skill snapshot (reviewed).
 
+### Phase 13.7: TimeSeek (added by the refinement, OQ2)
+- **Objective:** Godot's `AnimationNodeTimeSeek`, which the reference port uses (M2's port survey), so imported trees don't report it unmapped.
+- **Deliverables:** a `TimeSeek { input, seek_request }` node. `seek_request` is a float parameter: −1 means idle, and a value ≥ 0 seeks the input once, then the evaluator resets it to −1, as Godot does. Plus `explicit_elapse`, validation, and an `anim.inspect` report.
+- **Tests first:** `time_seek_seeks_once_then_plays_on`, `negative_seek_request_is_idle`, `time_seek_matches_godot_oracle`.
+- **Condition:** taken if the author's class counts from the port confirm `TimeSeek` (expected). Otherwise it goes to the backlog.
+
 ## Milestone gate
-`just gate M13` runs `tests/gates/m13_godot_graphs.rs` on original fixtures in `tests/fixtures/anim/m13/` (our own rig from the Blender fixture script, CC0; no existing game's characters or graphs). It asserts:
+`just gate M13` runs `tests/gates/m13_godot_graphs.rs` on original fixtures in `tests/fixtures/anim/m13/` (our own rigs from M12's Rust builder, `concordia_gen::glb::write_glb_model` and `tests/src/rig_fixtures.rs` (R19), CC0; no Blender and no existing game's characters or graphs; the items are as amended in the Refinement's "Milestone gate (amended)"). It asserts:
 1. **Format:** every fixture graph round-trips canonically at version 2, and every 2.4.3 (version 1) file reads with unchanged behavior.
 2. **Semantics:** for each feature's fixture, sampled poses at fixed ticks match the Godot oracle JSON (or hand-computed values) within 1e-4.
 3. **Determinism:** a 100-character crowd using autorestart with random delays, expressions and auto-advance has identical hashes at 1, 3 and 8 threads, and `replay.run` of its recording passes.
