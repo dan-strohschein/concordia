@@ -12,16 +12,26 @@ use concordia_api::{
 use concordia_assets::AssetsModule;
 use concordia_core::id::SessionId;
 use concordia_core::log::LogRing;
-use concordia_core::math::Vec3;
-use concordia_rig::engine::RigModule;
+use concordia_core::math::{Quat, Vec3};
+use concordia_rig::engine::{PlayRigs, RigModule, rig_hash};
+use concordia_rig::format::{Input, Space, Unit, Value as RigValue};
+use concordia_rig::patch::{EventName, RigEdit, apply_edits};
+use concordia_rig::program::RigEvent;
+use concordia_rig::unit::UnitRegistry;
+use concordia_rig::{RigDiagnosticKind, read_rig, read_rig_shape};
 use serde_json::{Value, json};
 use tracing_subscriber::layer::SubscriberExt;
+
+mod support;
 
 const RIGGER: &str = "agent:rigger";
 const TUNER: &str = "agent:tuner";
 const RIG: &str = "assets/anim/rigs/strider.rig.ron";
 const NEW: &str = "assets/anim/rigs/leg.rig.ron";
 const LEGS: [&str; 4] = ["fl", "fr", "bl", "br"];
+
+/// A skin no test project imports.
+const OTHER_SKIN: &str = "asset:0193d1a0-0000-7000-8000-000000000001#skin/0";
 
 /// The strider's skin, as its committed sidecar names it.
 const SKIN: &str = "asset:01a238a6-4bd0-7681-a3cf-f66d8d0f1805#skin/0";
@@ -117,15 +127,29 @@ impl Stage {
 
     /// A strider at the origin with the foot rig in `mode`, its feet at targets near it.
     fn strider(&mut self, mode: &str) -> Value {
+        let rig = self.rig.clone();
+        self.strider_at(
+            &rig,
+            mode,
+            json!([0.0, 0.0, 0.0]),
+            json!([0.0, 0.0, 0.0, 1.0]),
+        )
+    }
+
+    /// A strider running `rig` in `mode` at `translation`, turned by `rotation`, its foot
+    /// controls (if the rig has them) near the origin.
+    fn strider_at(&mut self, rig: &str, mode: &str, translation: Value, rotation: Value) -> Value {
         let mut controls = serde_json::Map::new();
         for (k, leg) in LEGS.iter().enumerate() {
             controls.insert(format!("foot_{leg}"), transform([0.4 * k as f32, 0.1, 0.6]));
         }
-        let rig = self.rig.clone();
+        if rig != self.rig {
+            controls.clear();
+        }
         self.ok(
             "entity.spawn",
             json!({"actor": RIGGER, "components": {
-                "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+                "Transform": {"translation": translation, "rotation": rotation, "scale": [1.0, 1.0, 1.0]},
                 "Skinned": {"skin": SKIN},
                 "RigInstance": {"rig": rig, "mode": mode, "controls": controls},
             }}),
@@ -394,6 +418,24 @@ fn rig_validate_works_without_a_gpu() {
     let mut stage = Stage::new(None);
     let ok = stage.ok("rig.validate", json!({"path": RIG}));
     assert_eq!(ok["ok"], true, "{ok:#}");
+    // 12.5's warnings: no backward unit writes the foot controls (the rig is still valid).
+    let warned: Vec<String> = ok["warnings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("warnings: {ok:#}"))
+        .iter()
+        .map(|w| {
+            format!(
+                "{} {}",
+                w["kind"].as_str().unwrap(),
+                w["path"].as_str().unwrap()
+            )
+        })
+        .collect();
+    let expected: Vec<String> = ["bl", "br", "fl", "fr"]
+        .iter()
+        .map(|l| format!("NotWrittenBackward /controls/foot_{l}"))
+        .collect();
+    assert_eq!(warned, expected);
     assert_eq!(
         ok["note"],
         Value::Null,
@@ -467,6 +509,28 @@ fn rig_validate_works_without_a_gpu() {
     assert!(missing.message.contains("none.rig.ron"), "{missing:?}");
     let neither = stage.call("rig.validate", json!({})).unwrap_err();
     assert_eq!(neither.kind, ApiErrorKind::InvalidParams);
+    let rig = stage.rig.clone();
+    let both = stage
+        .call("rig.validate", json!({"path": RIG, "rig": rig}))
+        .unwrap_err();
+    assert_eq!(both.kind, ApiErrorKind::InvalidParams, "{both:?}");
+    assert!(both.message.contains("exactly one"), "{both:?}");
+
+    // A rig whose skin isn't imported: everything but its bones is checked, and it says so.
+    std::fs::write(
+        stage.dir.path().join(NEW),
+        foot_rig(1.0).replace(SKIN, OTHER_SKIN),
+    )
+    .unwrap();
+    let unbound = stage.ok("rig.validate", json!({"path": NEW}));
+    assert_eq!(unbound["ok"], true, "{unbound:#}");
+    assert!(
+        unbound["note"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("bones not checked"),
+        "{unbound:#}"
+    );
 }
 
 #[test]
@@ -661,4 +725,382 @@ fn rig_methods_are_agent_tools_and_only_apply_mutates() {
             ("rig.evaluate", false, true),
         ]
     );
+}
+
+/// Unit names of `rig`'s three events.
+fn events(rig: &concordia_rig::Rig) -> [Vec<String>; 3] {
+    [rig.setup.clone(), rig.forward.clone(), rig.backward.clone()]
+}
+
+#[test]
+fn every_rig_edit_applies_or_refuses_as_documented() {
+    let mut units = UnitRegistry::default();
+    units.register(support::crane::couple(1)).unwrap();
+    let original = read_rig_shape(&foot_rig(1.0)).unwrap();
+    let edits: Vec<RigEdit> = serde_json::from_value(json!([
+        {"SetEvent": {"event": "Setup", "units": ["plant_fl", "plant_fr"]}},
+        {"SetEvent": {"event": "Backward", "units": ["plant_fl", "plant_br"]}},
+        {"SetEvent": {"event": "Forward", "units": ["plant_fr", "plant_fl", "plant_bl"]}},
+        {"RemoveUnit": {"name": "plant_fl"}},
+        {"ReplaceUnit": {"name": "plant_br", "unit": {"SetBone": {"bone": "body", "space": "Component",
+            "value": {"Control": "foot_br"}, "weight": {"Lit": {"F32": 0.5}}, "propagate": false}}}},
+        {"ReplaceControl": {"name": "foot_br", "control": {"value": "Transform", "space": {"Bone": "body"}}}},
+        {"RemoveControl": {"name": "foot_bl"}},
+        {"SetParam": {"name": "lift", "value": {"F32": 0.2}}},
+        {"RemoveParam": {"name": "gain"}},
+        {"AddUnit": {"name": "couple", "unit": {"Custom": {"unit": "crane/couple", "args": {
+            "angle": {"Lit": {"F32": 10.0}}, "ratio": {"Lit": {"F32": 1.0}},
+            "axis": {"Lit": {"Vec3": [0.0, 1.0, 0.0]}}}}}}},
+        {"SetInput": {"unit": "couple", "input": "ratio", "value": {"Param": "lift"}}},
+    ]))
+    .unwrap();
+    let mut rig = original.clone();
+    apply_edits(&mut rig, &edits, &units).unwrap();
+    assert!(!rig.units.contains_key("plant_fl"), "removed");
+    assert_eq!(
+        events(&rig),
+        [
+            vec!["plant_fr".to_owned()],
+            vec!["plant_fr".to_owned(), "plant_bl".to_owned()],
+            vec!["plant_br".to_owned()],
+        ],
+        "each event set, then the removed unit dropped from all three"
+    );
+    let Unit::SetBone { bone, weight, .. } = &rig.units["plant_br"] else {
+        panic!("{:?}", rig.units["plant_br"]);
+    };
+    assert_eq!(
+        (bone.as_str(), weight),
+        ("body", &Input::Lit(RigValue::F32(0.5)))
+    );
+    assert_eq!(rig.controls["foot_br"].space, Space::Bone("body".into()));
+    assert!(!rig.controls.contains_key("foot_bl"));
+    assert_eq!(rig.params.keys().collect::<Vec<_>>(), ["lift"]);
+    let Unit::Custom { args, .. } = &rig.units["couple"] else {
+        panic!("{:?}", rig.units["couple"]);
+    };
+    assert_eq!(
+        args["ratio"],
+        Input::Param("lift".into()),
+        "custom inputs are set"
+    );
+    assert_eq!(args["angle"], Input::Lit(RigValue::F32(10.0)));
+
+    // Each refusal names its edit and leaves the rig exactly as it was, even after edits that
+    // applied before it in the same patch.
+    let refusals = [
+        (
+            json!({"AddUnit": {"name": "plant_fl", "unit": {"GetParam": {"param": "gain"}}}}),
+            RigDiagnosticKind::Edit,
+            "/units/plant_fl",
+        ),
+        (
+            json!({"ReplaceUnit": {"name": "plant_xx", "unit": {"GetParam": {"param": "gain"}}}}),
+            RigDiagnosticKind::UnknownName,
+            "/units/plant_xx",
+        ),
+        (
+            json!({"ReplaceControl": {"name": "foot_xx", "control": {"value": "Vec3"}}}),
+            RigDiagnosticKind::UnknownName,
+            "/controls/foot_xx",
+        ),
+        (
+            json!({"RemoveControl": {"name": "foot_xx"}}),
+            RigDiagnosticKind::UnknownName,
+            "/controls/foot_xx",
+        ),
+        (
+            json!({"RemoveParam": {"name": "gian"}}),
+            RigDiagnosticKind::UnknownName,
+            "/params/gian",
+        ),
+        (
+            json!({"AddControl": {"name": "foot_fl", "control": {"value": "Vec3"}}}),
+            RigDiagnosticKind::Edit,
+            "/controls/foot_fl",
+        ),
+    ];
+    for (edit, kind, path) in refusals {
+        let patch: Vec<RigEdit> = serde_json::from_value(json!([
+            {"SetParam": {"name": "gain", "value": {"F32": 0.3}}},
+            {"RemoveUnit": {"name": "plant_bl"}},
+            edit.clone(),
+        ]))
+        .unwrap();
+        let mut rig = original.clone();
+        let refused = apply_edits(&mut rig, &patch, &units).unwrap_err();
+        assert_eq!(rig, original, "{edit}: nothing applied");
+        assert_eq!(refused.len(), 1, "{edit}: {refused:?}");
+        assert_eq!(
+            (refused[0].kind, refused[0].path.as_str()),
+            (kind, path),
+            "{edit}"
+        );
+        assert!(refused[0].message.starts_with("edit 2 ("), "{refused:?}");
+    }
+    assert_eq!(
+        [EventName::Setup, EventName::Forward, EventName::Backward].map(EventName::event),
+        [RigEvent::Setup, RigEvent::Forward, RigEvent::Backward]
+    );
+}
+
+#[test]
+fn rig_apply_replaces_the_skeleton_and_notes_unchecked_bones() {
+    let mut stage = Stage::new(None);
+    let moved = stage.ok(
+        "rig.apply",
+        json!({"path": RIG, "skeleton": OTHER_SKIN, "edits": [], "actor": TUNER}),
+    );
+    assert_eq!(moved["written"], true, "{moved:#}");
+    let text = stage.file(RIG).unwrap();
+    assert_eq!(read_rig(&text).unwrap().skeleton.to_string(), OTHER_SKIN);
+    assert!(
+        moved["note"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("bones not checked"),
+        "{moved:#}"
+    );
+    // Back on the imported skin, bones are checked again.
+    let back = stage.ok(
+        "rig.apply",
+        json!({"path": RIG, "skeleton": SKIN, "edits": [], "actor": TUNER}),
+    );
+    assert_eq!(back["note"], Value::Null, "{back:#}");
+}
+
+/// A rig on the strider with a two-bone IK it can reach, a one-iteration FABRIK that can't
+/// converge, a write that overflows, and a backward unit that reads a foot into its control.
+fn solver_edits() -> Value {
+    json!([
+        {"AddControl": {"name": "foot_ik", "control": {"value": "Vec3", "space": "Root",
+            "initial": {"Vec3": [0.8, 0.1, 0.5]}}}},
+        {"AddControl": {"name": "knee_pole", "control": {"value": "Vec3", "space": "Root",
+            "initial": {"Vec3": [0.9, 0.9, 1.4]}}}},
+        {"AddUnit": {"name": "leg_fl", "unit": {"TwoBoneIk": {
+            "root": "leg_fl_upper", "mid": "leg_fl_lower", "tip": "leg_fl_foot",
+            "target": {"Control": "foot_ik"}, "pole": {"Control": "knee_pole"},
+            "max_stretch": {"Lit": {"F32": 1.0}}, "weight": {"Lit": {"F32": 1.0}}}}}},
+        {"AddUnit": {"name": "leg_fr", "unit": {"FabrikIk": {
+            "chain": ["leg_fr_upper", "leg_fr_lower", "leg_fr_foot"],
+            "target": {"Lit": {"Vec3": [-0.6, 0.35, 0.3]}}, "tolerance": 0.00001,
+            "max_iterations": 1, "weight": {"Lit": {"F32": 1.0}}}}}},
+        {"AddUnit": {"name": "huge", "unit": {"Mul": {
+            "a": {"Lit": {"Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1e30, 1e30, 1e30]}}},
+            "b": {"Lit": {"Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1e30, 1e30, 1e30]}}}}}}},
+        {"AddUnit": {"name": "crush", "unit": {"SetBone": {"bone": "body", "space": "Component",
+            "value": {"Out": ["huge", "result"]}, "weight": {"Lit": {"F32": 1.0}}, "propagate": true}}}},
+        {"AddUnit": {"name": "read_foot", "unit": {"SetControlFromBone": {"control": "foot_ik", "bone": "leg_fl_foot"}}}},
+        {"SetEvent": {"event": "Forward", "units": ["leg_fl", "leg_fr", "crush"]}},
+        {"SetEvent": {"event": "Backward", "units": ["read_foot"]}},
+    ])
+}
+
+#[test]
+fn rig_evaluate_reports_solver_stats_events_and_placement() {
+    let mut stage = Stage::new(None);
+    let built = stage.ok(
+        "rig.apply",
+        json!({"path": NEW, "skeleton": SKIN, "edits": solver_edits(), "actor": RIGGER}),
+    );
+    assert_eq!(built["ok"], true, "{built:#}");
+    let id = stage.ok("asset.import", json!({"path": NEW, "actor": RIGGER}))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let solver = format!("asset:{id}");
+    let e = stage.strider_at(
+        &solver,
+        "Presentation",
+        json!([0.0, 0.0, 0.0]),
+        json!([0.0, 0.0, 0.0, 1.0]),
+    );
+
+    let forward = stage.ok("rig.evaluate", json!({"entity": e}));
+    let stats = &forward["stats"];
+    let solvers: Vec<&Value> = stats["solvers"].as_array().unwrap().iter().collect();
+    let two = solvers.iter().find(|s| s["unit"] == "leg_fl").unwrap();
+    let fab = solvers.iter().find(|s| s["unit"] == "leg_fr").unwrap();
+    assert_eq!(two["converged"], true, "{stats:#}");
+    assert!(two["reach_error"].as_f64().unwrap() < 1e-3, "{stats:#}");
+    assert_eq!(
+        (fab["converged"].clone(), fab["iterations"].clone()),
+        (json!(false), json!(1)),
+        "{stats:#}"
+    );
+    assert!(fab["reach_error"].as_f64().unwrap() > 1e-4, "{stats:#}");
+    assert!(stats["ik_iterations"].as_u64().unwrap() >= 1, "{stats:#}");
+    assert_eq!(
+        stats["rejected_writes"], 1,
+        "the overflowing write: {stats:#}"
+    );
+
+    // The backward event reads the foot back into its control, whatever the override was.
+    let backward = stage.ok(
+        "rig.evaluate",
+        json!({"entity": e, "event": "Backward", "controls": {"foot_ik": {"Vec3": [5.0, 5.0, 5.0]}}}),
+    );
+    assert_eq!(backward["event"], "Backward");
+    let read: Vec3 =
+        serde_json::from_value(backward["controls"]["foot_ik"]["Vec3"].clone()).unwrap();
+    assert!(
+        (read - Vec3::new(0.82, 0.1, 0.5)).length() < 1e-3,
+        "the rest foot: {read}"
+    );
+
+    // A moved, turned character: world-space controls stay put in the world, and every bone
+    // is placed by the entity's transform.
+    let turn = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    let rig = stage.rig.clone();
+    let placed = stage.strider_at(
+        &rig,
+        "Presentation",
+        json!([2.0, 0.0, 1.0]),
+        json!([turn.x, turn.y, turn.z, turn.w]),
+    );
+    let report = stage.ok("rig.evaluate", json!({"entity": placed}));
+    assert!(
+        (world_of(&report, "leg_fl_foot") - Vec3::new(0.0, 0.1, 0.6)).length() < 1e-4,
+        "{report:#}"
+    );
+    let body = world_of(&report, "body");
+    assert!((body - Vec3::new(2.0, 0.7, 1.0)).length() < 1e-4, "{body}");
+}
+
+#[test]
+fn rig_evaluate_reads_the_play_world_input() {
+    let mut stage = Stage::new(None);
+    let walker = stage.strider("Simulation");
+    let reed = stage.strider("Presentation");
+    stage.ok("sim.step", json!({"ticks": 1}));
+
+    // A control changed only in the play world.
+    stage.ok(
+        "component.patch",
+        json!({"entity": walker, "component": "RigInstance", "world": "play", "actor": RIGGER,
+               "patch": {"controls": {"foot_fl": transform([0.3, 0.2, 0.9])}}}),
+    );
+    let play = stage.ok("rig.evaluate", json!({"entity": walker, "world": "play"}));
+    assert!(
+        (world_of(&play, "leg_fl_foot") - Vec3::new(0.3, 0.2, 0.9)).length() < 1e-4,
+        "{play:#}"
+    );
+    let edit = stage.ok("rig.evaluate", json!({"entity": walker}));
+    assert!(
+        (world_of(&edit, "leg_fl_foot") - Vec3::new(0.0, 0.1, 0.6)).length() < 1e-4,
+        "{edit:#}"
+    );
+
+    // A Presentation rig solves over the entity's own Pose: a bent body survives.
+    let mut bones = stage.ok("anim.inspect", json!({"entity": reed}))["bones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["local"].clone())
+        .collect::<Vec<_>>();
+    let bend = Quat::from_rotation_z(0.4);
+    bones[0]["rotation"] = json!([bend.x, bend.y, bend.z, bend.w]);
+    stage.ok(
+        "component.set",
+        json!({"entity": reed, "component": "Pose", "world": "play", "actor": RIGGER, "value": {"bones": bones}}),
+    );
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let presented = stage.ok(
+        "component.get",
+        json!({"entity": reed, "component": "PresentedPose", "world": "play"}),
+    );
+    let shown = stage.ok("rig.evaluate", json!({"entity": reed, "world": "play"}));
+    assert_eq!(
+        shown["bones"][0]["local"], presented["value"]["bones"][0],
+        "{shown:#}"
+    );
+    assert_eq!(
+        shown["bones"][0]["local"]["rotation"],
+        json!([bend.x, bend.y, bend.z, bend.w])
+    );
+
+    // An animated Simulation rig has no pre-rig pose to evaluate over, and says so.
+    stage.ok(
+        "component.set",
+        json!({"entity": walker, "component": "AnimPlayer", "world": "play", "actor": RIGGER,
+               "value": {"clip": "asset:01a238a6-4bd0-7681-a3cf-f66d8d0f1805#clip/none"}}),
+    );
+    let animated = stage.ok("rig.evaluate", json!({"entity": walker, "world": "play"}));
+    assert!(
+        animated["note"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("animated"),
+        "{animated:#}"
+    );
+}
+
+/// The play world's rigs as running now: the hash of `rig` on the strider's skin.
+fn running_hash(stage: &Stage) -> String {
+    let rigs = stage.engine.play_state::<Arc<PlayRigs>>().expect("playing");
+    rigs.current()
+        .get(&stage.rig.parse().unwrap(), &SKIN.parse().unwrap())
+        .expect("loaded")
+        .hash()
+        .to_owned()
+}
+
+#[test]
+fn play_rigs_follow_edits_at_once_and_external_changes_on_poll() {
+    let ring = Arc::new(LogRing::new(NonZeroUsize::new(512).unwrap()));
+    let subscriber = tracing_subscriber::registry().with(ring.layer());
+    tracing::subscriber::with_default(subscriber, || {
+        let mut stage = Stage::new(Some(Arc::clone(&ring)));
+        let strider = stage.strider("Simulation");
+        stage.ok("sim.step", json!({"ticks": 1}));
+
+        // A rig.apply swaps the running rig before the call returns (no poll in between).
+        stage.apply(
+            RIG,
+            json!([{"SetParam": {"name": "gain", "value": {"F32": 0.5}}}]),
+            TUNER,
+        );
+        let applied = rig_hash(&read_rig(&stage.file(RIG).unwrap()).unwrap());
+        assert_eq!(running_hash(&stage), applied, "documents_changed reloads");
+
+        // A change on disk, as the watcher reports it: the next poll picks it up.
+        let path = stage.dir.path().join(RIG);
+        std::fs::write(&path, foot_rig(0.25)).unwrap();
+        stage
+            .engine
+            .state_mut::<concordia_assets::AssetDb>()
+            .unwrap()
+            .on_files_changed(&[path]);
+        assert_eq!(running_hash(&stage), applied, "not yet");
+        stage.engine.poll(std::time::Instant::now());
+        let external = rig_hash(&read_rig(&foot_rig(0.25)).unwrap());
+        assert_eq!(running_hash(&stage), external, "poll reloads");
+
+        // A rig that imports but doesn't bind (a chain listed tip first) keeps the last good
+        // program, and is reported once, not on every poll.
+        let unbindable = stage.apply(
+            RIG,
+            json!([
+                {"AddUnit": {"name": "bad", "unit": {"FabrikIk": {
+                    "chain": ["leg_fr_foot", "leg_fr_upper"], "target": {"Lit": {"Vec3": [0.0, 0.0, 0.0]}},
+                    "tolerance": 0.001, "weight": {"Lit": {"F32": 1.0}}}}}},
+                {"SetEvent": {"event": "Forward", "units": ["plant_fl", "plant_fr", "plant_bl", "plant_br", "bad"]}},
+            ]),
+            TUNER,
+        );
+        assert_eq!(unbindable["ok"], true, "it validates: {unbindable:#}");
+        for _ in 0..3 {
+            stage.ok("sim.step", json!({"ticks": 1}));
+        }
+        assert_eq!(running_hash(&stage), external, "the last good program");
+        let records = stage.ok("log.tail", json!({"level": "warn"}))["records"].clone();
+        let failures = records
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["message"] == "rig reload failed; the last good program keeps running")
+            .count();
+        assert_eq!(failures, 1, "{records:#}");
+        let _ = strider;
+    });
 }

@@ -627,6 +627,7 @@
 @fields
   rig: Rig?
   diagnostics: [RigDiagnostic]
+  warnings: [RigDiagnostic]
   note: str?
 @source_file crates/concordia-rig/src/engine/methods.rs
 @source_line 91
@@ -641,7 +642,7 @@
   unit: str — Its type: a built-in unit, or a custom unit's `<module>/<name>`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 132
+@source_line 135
 
 ---
 
@@ -654,7 +655,7 @@
   space: Space — The space its value is in
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 141
+@source_line 144
 
 ---
 
@@ -1032,9 +1033,9 @@
 @fn check_text
 @purpose Checks `text`: its shape, then every rule, with bones when `rig.skeleton` loads
 @sig (engine: Engine, units: UnitRegistry, text: str) -> Checked
-@calls [concordia-rig.read_rig_shape, skeleton_bones, concordia-rig.validate_with]
+@calls [concordia-rig.read_rig_shape, skeleton_bones, concordia-rig.validate_with, concordia-rig.warnings]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 98
+@source_line 99
 
 ---
 
@@ -1043,7 +1044,7 @@
 @sig (engine: Engine, skin: AssetRef) -> BoneSet ! str
 @calls [concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton, concordia-rig.BoneSet.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 121
+@source_line 124
 
 ---
 
@@ -1052,7 +1053,7 @@
 @sig (rig: Rig?) -> ([UnitSummary], [ControlSummary])
 @calls [concordia-rig.Unit.type_name]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 151
+@source_line 154
 
 ---
 

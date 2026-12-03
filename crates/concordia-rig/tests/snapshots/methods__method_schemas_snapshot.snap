@@ -4,7 +4,7 @@ expression: schemas
 ---
 [
   {
-    "docs": "Check a `.rig.ron` rig without a GPU: its schema, names, references, input types, events,\ncycles and ranges, and its bones against its skeleton when that skin is imported. Reads the\nfile as it is now; an invalid rig is a result (`ok: false`), not an error.",
+    "docs": "Check a `.rig.ron` rig without a GPU: its schema, names, references, input types, events,\ncycles and ranges, and its bones against its skeleton when that skin is imported; warnings\n(e.g. a forward control no backward unit writes) don't make it invalid. Reads the\nfile as it is now; an invalid rig is a result (`ok: false`), not an error.",
     "mutates": false,
     "name": "rig.validate",
     "params": {
@@ -177,6 +177,10 @@ expression: schemas
               "description": "A literal outside the range the unit allows, or a malformed list."
             },
             {
+              "const": "NotWrittenBackward",
+              "description": "A warning (12.5): a control the forward event uses that no backward unit writes."
+            },
+            {
               "const": "Edit",
               "description": "A `rig.apply` edit that can't apply (a name already taken, or a field that isn't an input)."
             }
@@ -286,11 +290,19 @@ expression: schemas
             "$ref": "#/$defs/UnitSummary"
           },
           "type": "array"
+        },
+        "warnings": {
+          "description": "What doesn't make the rig invalid but is likely a mistake (e.g. a control the forward\nevent uses that no backward unit writes), sorted by path.",
+          "items": {
+            "$ref": "#/$defs/RigDiagnostic"
+          },
+          "type": "array"
         }
       },
       "required": [
         "ok",
         "diagnostics",
+        "warnings",
         "units",
         "controls"
       ],
@@ -2431,6 +2443,10 @@ expression: schemas
             {
               "const": "Range",
               "description": "A literal outside the range the unit allows, or a malformed list."
+            },
+            {
+              "const": "NotWrittenBackward",
+              "description": "A warning (12.5): a control the forward event uses that no backward unit writes."
             },
             {
               "const": "Edit",

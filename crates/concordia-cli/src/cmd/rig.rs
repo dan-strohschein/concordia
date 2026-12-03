@@ -17,7 +17,8 @@ pub(crate) struct RigArgs {
 #[derive(Debug, clap::Subcommand)]
 enum RigCommand {
     /// Check a .rig.ron rig without a GPU: prints `file:path: message` per problem, the path a
-    /// JSON Pointer into the rig (exit 0 valid, 1 problems, 2 when it can't be checked).
+    /// JSON Pointer into the rig, and warnings on stderr (exit 0 valid, 1 problems, 2 when it
+    /// can't be checked).
     Validate(ValidateArgs),
 }
 
@@ -68,6 +69,9 @@ fn print_report(file: &str, result: &Value) {
     for d in diagnostics {
         println!("{}", diagnostic_line(file, d));
     }
+    for w in result["warnings"].as_array().unwrap_or(&empty) {
+        eprintln!("{}", warning_line(file, w));
+    }
     if let Some(note) = result["note"].as_str() {
         eprintln!("note: {note}");
     }
@@ -79,6 +83,13 @@ fn print_report(file: &str, result: &Value) {
         ),
         n => eprintln!("{n} problem(s)"),
     }
+}
+
+/// `file:path: warning: message (suggestion)`.
+fn warning_line(file: &str, w: &Value) -> String {
+    let line = diagnostic_line(file, w);
+    let at = format!("{file}:{}: ", w["path"].as_str().unwrap_or_default());
+    line.replacen(&at, &format!("{at}warning: "), 1)
 }
 
 /// `file:path: message (suggestion)`.

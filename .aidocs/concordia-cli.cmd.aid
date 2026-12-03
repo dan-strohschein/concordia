@@ -505,7 +505,7 @@
 @type RigCommand
 @kind enum
 @variants
-  | Validate(ValidateArgs) — Check a .rig.ron rig without a GPU: prints `file:path: message` per problem, the path a JSON Pointer into the rig...
+  | Validate(ValidateArgs) — Check a .rig.ron rig without a GPU: prints `file:path: message` per problem, the path a JSON Pointer into the rig,...
 @implements [Debug, Subcommand]
 @source_file crates/concordia-cli/src/cmd/rig.rs
 @source_line 18
@@ -520,7 +520,7 @@
   project: PathBuf — Project root
 @implements [Debug, Args]
 @source_file crates/concordia-cli/src/cmd/rig.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -1163,16 +1163,25 @@
 @sig (args: RigArgs) -> None ! Failure
 @calls [project_engine, rig::cannot_check, api_failure, rig::print_report]
 @source_file crates/concordia-cli/src/cmd/rig.rs
-@source_line 36
+@source_line 37
 
 ---
 
 @fn rig::print_report
 @purpose One line per diagnostic, then a summary
 @sig (file: str, result: Value) -> None
+@calls [rig::diagnostic_line, warning_line]
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 66
+
+---
+
+@fn warning_line
+@purpose `file:path: warning: message (suggestion)`
+@sig (file: str, w: Value) -> str
 @calls [rig::diagnostic_line]
 @source_file crates/concordia-cli/src/cmd/rig.rs
-@source_line 65
+@source_line 89
 
 ---
 
@@ -1180,14 +1189,14 @@
 @purpose `file:path: message (suggestion)`
 @sig (file: str, d: Value) -> str
 @source_file crates/concordia-cli/src/cmd/rig.rs
-@source_line 85
+@source_line 96
 
 ---
 
 @fn rig::cannot_check
 @sig (f: Failure) -> Failure
 @source_file crates/concordia-cli/src/cmd/rig.rs
-@source_line 97
+@source_line 108
 
 ---
 

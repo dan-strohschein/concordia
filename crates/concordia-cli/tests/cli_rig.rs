@@ -23,7 +23,24 @@ fn cli_validate_exit_code_and_format() {
         dir.path(),
     );
     assert_eq!(ok.status.code(), Some(0), "{}{}", stdout(&ok), stderr(&ok));
-    assert!(stdout(&ok).starts_with("ok  "), "{}", stdout(&ok));
+    assert_eq!(
+        stdout(&ok).lines().last(),
+        Some("ok  assets/anim/rigs/leg.rig.ron: 11 unit(s), 5 control(s)"),
+        "{}",
+        stdout(&ok)
+    );
+    // Bones weren't checked (the fixture's skin isn't imported), and the one control no backward
+    // unit writes is a warning: both on stderr.
+    assert!(
+        stderr(&ok).contains("note: bones not checked"),
+        "{}",
+        stderr(&ok)
+    );
+    assert!(
+        stderr(&ok).contains("assets/anim/rigs/leg.rig.ron:/controls/pelvis_offset: warning: "),
+        "{}",
+        stderr(&ok)
+    );
 
     // A misspelt control in an input: `file:pointer: message (fix)`, exit 1.
     let bad = LEG.replace(
@@ -50,6 +67,8 @@ fn cli_validate_exit_code_and_format() {
     );
     assert!(first.contains(": no control named `foot_l_ikk`"), "{first}");
     assert!(first.contains("(did you mean"), "the suggestion: {first}");
+    assert!(stderr(&out).contains("1 problem(s)"), "{}", stderr(&out));
+    assert!(!stdout(&out).contains("problem(s)"), "{}", stdout(&out));
 
     // `--json` prints the method's result.
     let json = run(

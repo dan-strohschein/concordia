@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::edit::EditRigs;
 use crate::format::{ControlValue, Rig, Space, read_rig_shape};
 use crate::unit::UnitRegistry;
-use crate::validate::{BoneSet, RigDiagnostic, validate_with};
+use crate::validate::{BoneSet, RigDiagnostic, validate_with, warnings};
 
 mod apply;
 mod evaluate;
@@ -91,6 +91,7 @@ fn rig_path(engine: &Engine, rig: &AssetRef) -> Result<String, ApiError> {
 struct Checked {
     rig: Option<Rig>,
     diagnostics: Vec<RigDiagnostic>,
+    warnings: Vec<RigDiagnostic>,
     note: Option<String>,
 }
 
@@ -102,6 +103,7 @@ fn check_text(engine: &mut Engine, units: &UnitRegistry, text: &str) -> Checked 
             return Checked {
                 rig: None,
                 diagnostics,
+                warnings: Vec::new(),
                 note: None,
             };
         }
@@ -112,6 +114,7 @@ fn check_text(engine: &mut Engine, units: &UnitRegistry, text: &str) -> Checked 
     };
     Checked {
         diagnostics: validate_with(&rig, bones.as_ref(), units),
+        warnings: warnings(&rig, units),
         rig: Some(rig),
         note,
     }

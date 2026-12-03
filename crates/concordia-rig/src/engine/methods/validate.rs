@@ -10,7 +10,8 @@ use crate::engine::module::RIG_EXTENSION;
 use crate::validate::RigDiagnostic;
 
 /// Check a `.rig.ron` rig without a GPU: its schema, names, references, input types, events,
-/// cycles and ranges, and its bones against its skeleton when that skin is imported. Reads the
+/// cycles and ranges, and its bones against its skeleton when that skin is imported; warnings
+/// (e.g. a forward control no backward unit writes) don't make it invalid. Reads the
 /// file as it is now; an invalid rig is a result (`ok: false`), not an error.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct RigValidate;
@@ -34,6 +35,9 @@ pub struct RigValidateResult {
     pub ok: bool,
     /// Every problem, sorted by path: a JSON Pointer into the rig, what is wrong and a fix.
     pub diagnostics: Vec<RigDiagnostic>,
+    /// What doesn't make the rig invalid but is likely a mistake (e.g. a control the forward
+    /// event uses that no backward unit writes), sorted by path.
+    pub warnings: Vec<RigDiagnostic>,
     /// The rig's units, in name order (empty when the file doesn't parse).
     pub units: Vec<UnitSummary>,
     /// The rig's controls, in name order (empty when the file doesn't parse).
@@ -69,6 +73,7 @@ impl Method for RigValidate {
         Ok(RigValidateResult {
             ok: checked.diagnostics.is_empty(),
             diagnostics: checked.diagnostics,
+            warnings: checked.warnings,
             units,
             controls,
             note: checked.note,

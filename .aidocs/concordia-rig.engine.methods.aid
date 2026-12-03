@@ -152,7 +152,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-rig/src/engine/methods/validate.rs
-@source_line 16
+@source_line 17
 
 ---
 
@@ -161,7 +161,7 @@
 @calls [concordia-rig/engine.rig_path, concordia-rig/engine.invalid, concordia-api.Engine.read_text, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-rig/engine.rig_state, concordia-rig/engine.check_text, concordia-rig/engine.RigState.units, concordia-rig/engine.summaries]
 @trait_impl Method
 @source_file crates/concordia-rig/src/engine/methods/validate.rs
-@source_line 51
+@source_line 55
 
 ---
 
@@ -173,7 +173,7 @@
   rig: AssetRef? — An imported rig ("asset:<id>"); its source file is checked
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods/validate.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -183,12 +183,13 @@
 @fields
   ok: bool — True when there are no diagnostics
   diagnostics: [RigDiagnostic] — Every problem, sorted by path: a JSON Pointer into the rig, what is wrong and a fix
+  warnings: [RigDiagnostic] — What doesn't make the rig invalid but is likely a mistake (e.g. a control the forward event uses that no backward...
   units: [UnitSummary] — The rig's units, in name order (empty when the file doesn't parse)
   controls: [ControlSummary] — The rig's controls, in name order (empty when the file doesn't parse)
   note: str? — What wasn't checked, if anything (e.g. bones, when the skeleton isn't imported)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods/validate.rs
-@source_line 32
+@source_line 33
 
 ---
 
