@@ -457,11 +457,17 @@ fn edit_world_drag_shows_the_solved_pose_without_a_play_world() {
         "the edit view shows the changed rig: {reloaded}"
     );
 
-    // Through the project's renderer: the edit view draws the solved pose.
+    // Through the project's renderer: the edit view draws the solved pose. Photon (the default
+    // `gi`) keeps warming its caches from capture to capture, so two captures of an unchanged
+    // scene differ by about a hundred pixels; with `gi = "off"` the project's wiring is the
+    // same and every capture of one pose is identical, so the comparisons below are exact.
     let Some(_) = crate::anim::device_factory() else {
         return;
     };
-    let mut shown = Stage::new("[assets]\n\n[anim]\n\n[rig]\n\n[render]\n", Vec::new());
+    let mut shown = Stage::new(
+        "[assets]\n\n[anim]\n\n[rig]\n\n[render]\ngi = \"off\"\n",
+        Vec::new(),
+    );
     let strider = shown.strider(0.0, "Presentation", false);
     let id = shown.ok(
         "asset.import",
@@ -491,6 +497,10 @@ fn edit_world_drag_shows_the_solved_pose_without_a_play_world() {
         ))
     };
     let planted = shot(&mut shown);
+    assert!(
+        shot(&mut shown) == planted,
+        "captures of an unchanged scene are identical, so any difference below is the pose"
+    );
     shown.ok(
         "component.patch",
         json!({"entity": strider, "component": "RigInstance", "actor": HUMAN,
@@ -498,9 +508,21 @@ fn edit_world_drag_shows_the_solved_pose_without_a_play_world() {
     );
     let lifted = shot(&mut shown);
     let moved = crate::anim::pixels_differing(&planted, &lifted);
+    // Any difference is the pose (captures of one pose are identical); the foot is small at
+    // this size, about 40 pixels.
     assert!(
-        moved > 50,
+        moved > 0,
         "the edit view draws the dragged foot ({moved} pixels)"
+    );
+    shown.ok("txn.undo", json!({"actor": HUMAN}));
+    assert!(
+        shot(&mut shown) == planted,
+        "undoing the drag draws the planted foot again, exactly"
+    );
+    shown.ok("txn.redo", json!({"actor": HUMAN}));
+    assert!(
+        shot(&mut shown) == lifted,
+        "redoing it draws the lifted foot again, exactly"
     );
     assert!(
         shown.engine.world(WorldSel::play).is_err(),
