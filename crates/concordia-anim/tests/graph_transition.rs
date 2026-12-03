@@ -397,3 +397,46 @@ fn transition_to_self_restarts_only_when_allowed() {
     run.ticks(4).expect_x(0.5);
     run.ticks(4).expect_x(0.5);
 }
+
+#[test]
+fn auto_advance_waits_for_the_cross_fade_to_finish() {
+    // `b` (0.5 s) is shorter than the 0.75 s fade into it: its remaining time is within the fade
+    // from the first tick, but it doesn't advance while the fade from `a` runs.
+    let inputs = [input("long"), input("r0").auto()];
+    let node = Node {
+        xfade: 0.75,
+        ..Node::default()
+    };
+    let mut run = Run::new(&transition_graph(&inputs, node));
+    run.int("pick", 1);
+    for tick in 1..=5 {
+        run.tick();
+        assert!(run.root().previous.is_some(), "tick {tick}: still fading");
+        assert_eq!(run.pick(), Some(1), "tick {tick}: no write while fading");
+        assert_eq!(run.root().pending, None, "tick {tick}");
+    }
+    // The fade completes on tick 6 (6 × 0.125 = 0.75); `b` has ended, so it advances then.
+    run.tick();
+    assert!(run.root().previous.is_none());
+    assert_eq!(run.pick(), Some(0), "wraps to `a` once the fade is done");
+    assert_eq!(run.root().pending, Some(0));
+}
+
+#[test]
+fn switches_without_a_cross_fade_leave_no_fade_behind() {
+    // With no cross-fade a switch starts no fade: nothing fades out and no fade time runs, and
+    // the next auto-advance isn't held back. Two plays, two advances on consecutive plays.
+    let inputs = [input("r0").auto(), input("r10").auto()];
+    let mut run = Run::new(&transition_graph(&inputs, Node::default()));
+    run.ticks(4);
+    assert_eq!(run.pick(), Some(1));
+    run.tick().expect_x(10.125);
+    assert_eq!(run.current(), 1);
+    assert_eq!(run.root().previous, None, "no input fades out");
+    assert_eq!(run.root().fade, 0.0, "no fade time runs");
+    run.ticks(3).expect_x(10.5);
+    assert_eq!(run.pick(), Some(0), "the next play advances too");
+    run.tick().expect_x(0.125);
+    assert_eq!((run.current(), run.root().previous), (0, None));
+    assert_eq!(run.root().fade, 0.0);
+}
