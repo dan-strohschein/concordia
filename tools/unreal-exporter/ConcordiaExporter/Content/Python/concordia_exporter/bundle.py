@@ -74,10 +74,10 @@ class BundleWriter:
         """Whether `rel` has been written."""
         return rel in self._files
 
-    def finish(self, project, engine_version, mode, levels, engine_refs, skipped):
+    def finish(self, project, engine_version, mode, levels, engine_refs, skipped, asset_tags=()):
         """Writes `bundle.json` and returns the manifest."""
         m = manifest.build_manifest(project, engine_version, mode, levels,
-                                    list(self._files.values()), engine_refs, skipped)
+                                    list(self._files.values()), engine_refs, skipped, asset_tags)
         with open(os.path.join(self.root, MANIFEST), "wb") as f:
             f.write(canonical.dumps(m).encode("utf-8"))
         return m

@@ -6,6 +6,7 @@ pub mod apply;
 pub mod error;
 pub mod format;
 pub mod id;
+pub mod license;
 pub mod load;
 pub mod lower;
 pub mod model;
@@ -22,13 +23,17 @@ pub use apply::{AppliedImport, apply, plan_ops};
 pub use error::IxError;
 pub use format::{InterchangeFormat, IxFormat};
 pub use id::{ImportNamespace, IxId};
+pub use license::{
+    Confidence, Evidence, EvidenceKind, LicenseEntry, LicenseFinding, LicenseOrigin, LicenseReport,
+    LicenseScan, LicenseSummary,
+};
 pub use load::{Loaded, from_json, from_ron, to_json, to_ron};
 pub use lower::{
     Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile, UNITLESS_LUMENS,
     UNITLESS_LUX, lower, ui_root,
 };
 pub use model::*;
-pub use module::{ImportModule, ImportReportMethod, ImportRun, ImportScan};
+pub use module::{ImportLicenses, ImportModule, ImportReportMethod, ImportRun, ImportScan};
 pub use normalize::{Basis, default_terrain_axes, normalize};
 pub use provenance::{ImportProvenance, ProvenanceRecord};
 pub use report::{

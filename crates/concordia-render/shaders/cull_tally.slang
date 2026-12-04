@@ -4,6 +4,7 @@
 // and the meshlet's triangles in bits 8-15; a meshlet reached a stage if its code is past it.
 // Integer atomics add in any order to the same sums, so the counts are deterministic.
 import bindless;
+import dispatch;
 
 // codes, spans (or 0), how many spans (or codes), out: bindless buffer indices.
 struct TallyPush { uint codes; uint spans; uint count; uint out; };
@@ -30,12 +31,13 @@ void add(uint* out, uint word, uint value) {
 // after_occlusion, drawn, drawn_late, triangles, instances, instances_culled, shadow_drawn.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void cull_tally(uint3 id : SV_DispatchThreadID, uniform TallyPush push) {
-    if (id.x >= push.count) return;
+void cull_tally(uint3 dtid : SV_DispatchThreadID, uniform TallyPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    if (idx >= push.count) return;
     uint* spans = g_buffers.ptr[push.spans];
     uint* codes = g_buffers.ptr[push.codes];
     uint* out = g_buffers.ptr[push.out];
-    uint first = spans[id.x * 4], meshlets = spans[id.x * 4 + 1], view = spans[id.x * 4 + 2];
+    uint first = spans[idx * 4], meshlets = spans[idx * 4 + 1], view = spans[idx * 4 + 2];
     if (view > 0) {
         uint shadow = 0;
         for (uint m = 0; m < meshlets; m++) {
@@ -71,10 +73,11 @@ void cull_tally(uint3 id : SV_DispatchThreadID, uniform TallyPush push) {
 // One thread per code: how many say Drawn, added to out word 0 (the VSM's `shadow_meshlets`).
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void count_drawn(uint3 id : SV_DispatchThreadID, uniform TallyPush push) {
-    if (id.x >= push.count) return;
+void count_drawn(uint3 dtid : SV_DispatchThreadID, uniform TallyPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    if (idx >= push.count) return;
     uint* codes = g_buffers.ptr[push.codes];
-    if ((codes[id.x] & 0xff) == DRAWN) {
+    if ((codes[idx] & 0xff) == DRAWN) {
         add(g_buffers.ptr[push.out], 0, 1);
     }
 }

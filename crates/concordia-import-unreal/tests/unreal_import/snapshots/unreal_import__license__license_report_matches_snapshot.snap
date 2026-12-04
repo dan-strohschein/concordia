@@ -1,0 +1,232 @@
+---
+source: crates/concordia-import-unreal/tests/unreal_import/license.rs
+expression: report.to_ron().unwrap()
+---
+LicenseReport(
+    entries: [
+        (
+            asset: "unreal:/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial",
+            evidence: [
+                (
+                    confidence: High,
+                    detail: "the content references /Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial, Unreal Engine's own content; the exporter never copies it and the import uses Concordia's defaults",
+                    kind: EngineReference,
+                    suggests: UnrealEngineContent,
+                ),
+            ],
+            implications: [
+                "unreal_engine_content",
+            ],
+            key: "249485720b697666",
+            origin: UnrealEngineContent,
+        ),
+        (
+            asset: "unreal:/Engine/BasicShapes/Cube.Cube",
+            evidence: [
+                (
+                    confidence: High,
+                    detail: "the content references /Engine/BasicShapes/Cube.Cube, Unreal Engine's own content; the exporter never copies it and the import uses Concordia's defaults",
+                    kind: EngineReference,
+                    suggests: UnrealEngineContent,
+                ),
+            ],
+            implications: [
+                "unreal_engine_content",
+            ],
+            key: "bb0d9027b67bedd0",
+            origin: UnrealEngineContent,
+        ),
+        (
+            asset: "unreal:/Engine/EngineMaterials/DefaultNormal.DefaultNormal",
+            evidence: [
+                (
+                    confidence: High,
+                    detail: "the content references /Engine/EngineMaterials/DefaultNormal.DefaultNormal, Unreal Engine's own content; the exporter never copies it and the import uses Concordia's defaults",
+                    kind: EngineReference,
+                    suggests: UnrealEngineContent,
+                ),
+            ],
+            implications: [
+                "unreal_engine_content",
+            ],
+            key: "f79bae5efc352fc8",
+            origin: UnrealEngineContent,
+        ),
+        (
+            asset: "unreal:/Engine/EngineResources/DefaultTexture.DefaultTexture",
+            evidence: [
+                (
+                    confidence: High,
+                    detail: "the content references /Engine/EngineResources/DefaultTexture.DefaultTexture, Unreal Engine's own content; the exporter never copies it and the import uses Concordia's defaults",
+                    kind: EngineReference,
+                    suggests: UnrealEngineContent,
+                ),
+            ],
+            implications: [
+                "unreal_engine_content",
+            ],
+            key: "d419e5eafc754030",
+            origin: UnrealEngineContent,
+        ),
+        (
+            asset: "unreal:/Game/Audio/S_Chime.S_Chime",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "4dce49d0fc5b5eca",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1:heightmap",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "361ac76926b191e9",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1:weightmap:Dirt",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "f681879abd8eb02c",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1:weightmap:Grass",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "e9cf4cc59f104ee6",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Meshes/SM_Crate.SM_Crate",
+            evidence: [
+                (
+                    confidence: Medium,
+                    detail: "the package /Game/Meshes/SM_Crate is in the local Fab cache, pack \"SyntheticPack\" (matched by path, not by content)",
+                    kind: CacheMatch,
+                    suggests: FabOrMarketplace(
+                        hint: "local Fab cache pack SyntheticPack",
+                    ),
+                ),
+            ],
+            implications: [
+                "fab_or_marketplace",
+            ],
+            key: "860147440f989753",
+            origin: FabOrMarketplace(
+                hint: "local Fab cache pack SyntheticPack",
+            ),
+        ),
+        (
+            asset: "unreal:/Game/Meshes/SM_Door.SM_Door",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "19baf8e11e9a3bbb",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Meshes/SM_Ground.SM_Ground",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "126f7ba27d0c98d8",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Meshes/SM_Orb.SM_Orb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "a679b391963d1f26",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Meshes/SM_Pillar.SM_Pillar",
+            evidence: [
+                (
+                    confidence: Medium,
+                    detail: "metadata tag SourceListing = \"Fab synthetic-listing-0001\"",
+                    kind: AssetTag,
+                    suggests: FabOrMarketplace(
+                        hint: "metadata tag SourceListing",
+                    ),
+                ),
+            ],
+            implications: [
+                "fab_or_marketplace",
+            ],
+            key: "94d8a67432e1f34a",
+            origin: FabOrMarketplace(
+                hint: "metadata tag SourceListing",
+            ),
+        ),
+        (
+            asset: "unreal:/Game/Textures/T_Crate_D.T_Crate_D",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "01efde917e33a9a8",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Textures/T_Crate_N.T_Crate_N",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "fa861409693dba5b",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Textures/T_Dirt_D.T_Dirt_D",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "936cd7e3d4507842",
+            origin: Unknown,
+        ),
+        (
+            asset: "unreal:/Game/Textures/T_Ground_D.T_Ground_D",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "6355468fc3da0ff8",
+            origin: Unknown,
+        ),
+    ],
+    importer: "unreal",
+    notice: "This report lists where imported content probably came from and the evidence found. It is not legal advice and decides nothing: check each source's licence yourself.",
+    schema_version: "1.0",
+    source: "Unreal 5.4",
+    summary: (
+        entries: 17,
+        origins: [
+            (
+                entries: 2,
+                origin: "fab_or_marketplace",
+            ),
+            (
+                entries: 4,
+                origin: "unreal_engine_content",
+            ),
+            (
+                entries: 11,
+                origin: "unknown",
+            ),
+        ],
+    ),
+)

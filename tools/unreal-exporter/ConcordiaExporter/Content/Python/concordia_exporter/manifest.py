@@ -1,5 +1,5 @@
 """`bundle.json`: what a bundle holds (levels, files with hashes, engine references, skipped
-content) and which format versions it uses."""
+content, asset metadata tags) and which format versions it uses."""
 
 import re
 
@@ -7,7 +7,7 @@ from . import paths
 
 FORMAT = "concordia-ixbundle"
 # The bundle layout and its JSON shapes (tools/unreal-exporter/schema/ixbundle-v1.schema.json).
-BUNDLE_VERSION = "1.1"  # 1.1: ISM `instances`, timeline key tangents, `oracle/*.trace.json`
+BUNDLE_VERSION = "1.2"  # 1.1 (M5 5.13): asset_tags; 1.2 (M5 5.12): ISM `instances`, timeline key tangents, `oracle/*.trace.json`
 # The interchange version the level documents use (ADR-0120).
 INTERCHANGE_VERSION = "1.0"
 EXPORTER_VERSION = "0.1.0"
@@ -21,8 +21,11 @@ GLB_FROM_UNREAL = [[0, -1, 0], [0, 0, 1], [1, 0, 0]]
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
-def build_manifest(project, engine_version, mode, levels, files, engine_refs, skipped):
-    """The manifest, with every list sorted; refuses duplicates, unsafe paths and dangling levels."""
+def build_manifest(project, engine_version, mode, levels, files, engine_refs, skipped, asset_tags=()):
+    """The manifest, with every list sorted; refuses duplicates, unsafe paths and dangling levels.
+
+    `asset_tags` are `{"object_path", "tags"}` records: an exported asset's metadata tags, kept as
+    licence evidence (the importer reports them; nothing here interprets them)."""
     _text(project, "project")
     _text(engine_version, "engine_version")
     if mode not in MODES:
@@ -42,6 +45,7 @@ def build_manifest(project, engine_version, mode, levels, files, engine_refs, sk
         "files": files,
         "engine_refs": _engine_refs(engine_refs),
         "skipped": sorted((_skip(s) for s in skipped), key=lambda s: s["object_path"]),
+        "asset_tags": _asset_tags(asset_tags),
     }
 
 
@@ -94,3 +98,22 @@ def _engine_refs(refs):
 def _skip(entry):
     _text(entry.get("reason"), "skipped reason")
     return {"object_path": paths.object_path(entry["object_path"]), "reason": entry["reason"]}
+
+
+def _asset_tags(records):
+    out, seen = [], set()
+    for record in records:
+        path = paths.object_path(record.get("object_path"))
+        if paths.origin(path) == "engine":
+            raise ValueError("asset_tags: %s is engine content, which is never exported" % path)
+        if path in seen:
+            raise ValueError("asset_tags: %s is listed twice" % path)
+        tags = record.get("tags")
+        if not isinstance(tags, dict) or not tags:
+            raise ValueError("asset_tags: %s has no tags" % path)
+        for key, value in tags.items():
+            if not isinstance(key, str) or not key or not isinstance(value, str):
+                raise ValueError("asset_tags: %s: tag %r = %r must be text with a name" % (path, key, value))
+        seen.add(path)
+        out.append({"object_path": path, "tags": dict(sorted(tags.items()))})
+    return sorted(out, key=lambda r: r["object_path"])

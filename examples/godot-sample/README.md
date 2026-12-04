@@ -23,6 +23,8 @@ the gem (score 1) and opens the door.
 - `scripts/`: typed GDScript: `game_state.gd` (the `GameState` autoload), `pickup.gd`,
   `mover.gd`, `door.gd`, `loot_table.gd`.
 - `project.godot`: an input map, the autoload, layer names, Jolt physics at a fixed 60 Hz.
+- `addons/grove_tools/`: an editor plugin of our own (not enabled) with its own MIT `LICENSE` and
+  a `plugin.cfg`, the licence report's addon evidence (M5 5.13).
 
 ## Godot defaults that differ from Unreal's (by design; the importer writes them explicitly)
 - Axes and units: Godot is +Y up, right-handed, forward is −Z, 1 unit = 1 m. Unreal is +Z up,

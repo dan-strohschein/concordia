@@ -30,6 +30,18 @@ pub struct Manifest {
     /// Content referenced but not written, with why.
     #[serde(default)]
     pub skipped: Vec<Skipped>,
+    /// Exported assets' metadata tags (since 1.1; licence evidence).
+    #[serde(default)]
+    pub asset_tags: Vec<AssetTags>,
+}
+
+/// One asset's metadata tags, as the editor holds them.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct AssetTags {
+    /// The asset.
+    pub object_path: String,
+    /// Tag names and values.
+    pub tags: BTreeMap<String, String>,
 }
 
 /// One file of the bundle.

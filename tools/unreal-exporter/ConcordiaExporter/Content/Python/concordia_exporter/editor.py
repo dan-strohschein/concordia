@@ -232,3 +232,10 @@ def _has(obj, prop):
         return True
     except Exception:  # noqa: BLE001 - absent property
         return False
+
+
+def metadata_tags(obj):
+    """The asset's metadata tags (`EditorAssetLibrary.get_metadata_tag_values`) as text, for the
+    licence report's evidence; the exporter records them and never interprets them."""
+    values = unreal.EditorAssetLibrary.get_metadata_tag_values(obj) or {}
+    return {str(k): str(v) for k, v in values.items() if str(k)}

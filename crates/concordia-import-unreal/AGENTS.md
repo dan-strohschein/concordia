@@ -16,6 +16,7 @@ The `unreal` import format (M5 5.11, ADR-0124): `Bundle::open` validates an `.ix
 - Collision profiles map to the object channel layers `WorldStatic, WorldDynamic, Pawn, PhysicsBody, Vehicle, Destructible` (document `layer_names`); custom profiles are layer 0, `Approximated`. `QUERY_ONLY` and trigger/overlap profiles are sensors.
 - Lights: directional lux; point and spot candela (lumens / solid angle, unitless / 625); rect lights are hemisphere spots (`Approximated`); colours are sRGB → linear. Sky lights and height fog are kept as `Unknown` with `NeedsAgent` until interchange carries the environment (5.6).
 - Materials, in order: instance parameters over parents'; traced constants, parameters, texture samples, component masks, multiplies by constants, `TextureCoordinate` tiling and `OneMinus`; the material baked into the mesh's GLB (`IxMaterial.from_model`, `Approximated`); a fallback naming every untraced expression class (`NeedsAgent`). Roughness reads G and metallic B of one texture; DirectX normal maps (`TC_NORMALMAP`, normal samplers) invert green.
+- Licence evidence (5.13, `license.rs`, `UnrealFormat::license_evidence`) reads the manifest only: `engine_refs` (High, `UnrealEngineContent`), sources under `EPIC_SAMPLE_FOLDERS` (Medium), `asset_tags` whose name or value has the word Fab, Marketplace, Megascans or Quixel (Medium), and, only when `LicenseScan.fab_cache` is set (user opt-in), packages under a `Content/` folder of that cache (Medium, by path). The cache walk lists names and file types only, follows no symlinks, opens no file, and its location never enters the report.
 - `/Engine/...` references map to engine built-ins (`builtin:mesh/cube`, `sphere`, `plane`, the default material and textures) with an `Approximated` `engine_ref` entry.
 
 ## How to test
@@ -34,11 +35,12 @@ The `unreal` import format (M5 5.11, ADR-0124): `Bundle::open` validates an `.ix
 
 ## References (clean room: public documentation only, never Unreal source)
 - Unreal Engine documentation: "Coordinate System and Spaces", "Using Physical Lighting Units" (1 cd = 625 unitless; lumens over the light's solid angle), "Cine Camera Actor" (filmback, focal length), "Simple versus Complex Collision", "Collision Overview" and collision profiles, "Physical Materials", "Instanced Static Mesh Component", "Landscape Technical Guide" (heightmap 16-bit, 128 units per height step at scale 100, raw r16/r8 export), "Material Expressions Reference" (Constant, Vector/Scalar parameters, TextureSample, ComponentMask, Multiply, OneMinus, TextureCoordinate, LandscapeLayerBlend), "Material Instances", "glTF Exporter".
+- Licence evidence: Unreal Engine docs on project templates and Starter Content (their folder names), "Asset Metadata" (`EditorAssetLibrary.get_metadata_tag_values`), and the Fab Standard License summary (fab.com/eula). No cache format was reverse-engineered: matching is by path only.
 - Khronos glTF 2.0 specification (axes, metres).
 - ADR-0124 and `tools/unreal-exporter/AGENTS.md` (bundle layout and conventions).
 
 ## Status
-M5 5.11: bundle validation, levels, actors and components (meshes, instanced meshes, lights, cameras, audio, sky light, height fog, collision and bodies), materials and instances, landscapes (raw grids lowered by interchange 1.5), `/Engine` references, the Blueprint graph model. Blueprint translation is 5.12's.
+M5 5.11: bundle validation, levels, actors and components (meshes, instanced meshes, lights, cameras, audio, sky light, height fog, collision and bodies), materials and instances, landscapes (raw grids lowered by interchange 1.5), `/Engine` references, the Blueprint graph model. Blueprint translation is 5.12's. 5.13: licence evidence (bundle 1.1 `asset_tags`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -3,6 +3,7 @@
 // distance moments into the atlases with adaptive hysteresis, fill the tiles' borders, and
 // relocate probes out of geometry. The CPU model is `src/gi` (`probe.rs`).
 import bindless;
+import dispatch;
 import bvh;
 import gi;
 import light;
@@ -84,14 +85,15 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
 // One thread per ray: radiance toward the probe and the hit distance (negative: a backface).
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gi_trace(uint3 id : SV_DispatchThreadID, uniform Push push) {
+void gi_trace(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
+    uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
     uint total = gi_probe_count(v) * v.rays;
-    if (id.x >= total) return;
+    if (idx >= total) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    uint probe = id.x / v.rays;
-    uint r = id.x % v.rays;
+    uint probe = idx / v.rays;
+    uint r = idx % v.rays;
     if (skipped(v, u, probe)) return;
     Bvh b = bvh_from_rows(u[6], u[7]);
     BvhRay ray;
@@ -101,7 +103,7 @@ void gi_trace(uint3 id : SV_DispatchThreadID, uniform Push push) {
     ray.tmax = GI_MISS;
     BvhHit h = cast(u, b, ray, false);
     if (!h.found) {
-        gi_rays(v)[id.x] = float4(sky(p, u, ray.d), GI_MISS);
+        gi_rays(v)[idx] = float4(sky(p, u, ray.d), GI_MISS);
         return;
     }
     // The geometric normal, object → world through the inverse's transpose.
@@ -112,7 +114,7 @@ void gi_trace(uint3 id : SV_DispatchThreadID, uniform Push push) {
     float4 r0 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS], r1 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 1], r2 = bvh_insts(b)[h.inst * BVH_INSTANCE_ROWS + 2];
     float3 n = normalize(r0.xyz * no.x + r1.xyz * no.y + r2.xyz * no.z);
     if (dot(n, ray.d) > 0.0) {
-        gi_rays(v)[id.x] = float4(0.0, 0.0, 0.0, -GI_BACKFACE * h.t);
+        gi_rays(v)[idx] = float4(0.0, 0.0, 0.0, -GI_BACKFACE * h.t);
         return;
     }
     float3 x = ray.o + ray.d * h.t;
@@ -122,7 +124,7 @@ void gi_trace(uint3 id : SV_DispatchThreadID, uniform Push push) {
     float3 albedo = looks[look * 2].rgb;
     float3 emission = looks[look * 2 + 1].rgb;
     float3 e = direct(p, u, b, x, n) + gi_irradiance(v, x, n, -ray.d);
-    gi_rays(v)[id.x] = float4(albedo / 3.14159265 * e + emission, h.t);
+    gi_rays(v)[idx] = float4(albedo / 3.14159265 * e + emission, h.t);
 }
 
 // Whether a light appeared within reach of `probe` this frame.
@@ -187,7 +189,7 @@ void load_rays(GiVolume v, float4* p, uint probe, uint lane, uint lanes) {
 [numthreads(8, 8, 1)]
 void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
-    uint probe = group.x;
+    uint probe = dispatch_group(group);
     if (probe >= gi_probe_count(v)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
@@ -223,7 +225,7 @@ void gi_blend_irradiance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID,
 [numthreads(16, 16, 1)]
 void gi_blend_distance(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
-    uint probe = group.x;
+    uint probe = dispatch_group(group);
     if (probe >= gi_probe_count(v)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4* u = (uint4*)g_buffers.ptr[push.params];
@@ -267,14 +269,15 @@ uint2 border_source(uint2 t, uint n) {
 // One thread per tile texel of every probe (push.pass 0: irradiance, 1: distance); borders only.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gi_border(uint3 id : SV_DispatchThreadID, uniform Push push) {
+void gi_border(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
+    uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
     uint tile = push.pass == 0 ? GI_IRR_TILE : GI_DIST_TILE;
     uint n = tile - 2;
     uint per = tile * tile;
-    if (id.x >= gi_probe_count(v) * per) return;
-    uint probe = id.x / per;
-    uint2 t = uint2((id.x % per) % tile, (id.x % per) / tile);
+    if (idx >= gi_probe_count(v) * per) return;
+    uint probe = idx / per;
+    uint2 t = uint2((idx % per) % tile, (idx % per) / tile);
     if (t.x != 0 && t.y != 0 && t.x != tile - 1 && t.y != tile - 1) return;
     uint2 s = border_source(t, n);
     uint base = probe * per;
@@ -289,17 +292,18 @@ void gi_border(uint3 id : SV_DispatchThreadID, uniform Push push) {
 // probes; probes near moved geometry, M9 9.0b5).
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gi_relocate(uint3 id : SV_DispatchThreadID, uniform Push push) {
+void gi_relocate(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
+    uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
-    if (id.x >= gi_probe_count(v)) return;
+    if (idx >= gi_probe_count(v)) return;
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    if (u[7].w == 0 && !gi_probe_fresh(v, id.x) && !gi_near_moved(v, u, id.x)) return;
+    if (u[7].w == 0 && !gi_probe_fresh(v, idx) && !gi_near_moved(v, u, idx)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint backs = 0, hits = 0;
     float near_back = GI_MISS, near_front = GI_MISS;
     float3 back_dir = float3(0.0), front_dir = float3(0.0);
     for (uint r = 0; r < v.rays; r++) {
-        float w = gi_rays(v)[id.x * v.rays + r].w;
+        float w = gi_rays(v)[idx * v.rays + r].w;
         if (w >= GI_MISS * 0.5) continue;
         hits++;
         float3 d = ray_dir(p, r, v.rays);
@@ -312,7 +316,7 @@ void gi_relocate(uint3 id : SV_DispatchThreadID, uniform Push push) {
             front_dir = d;
         }
     }
-    float3 offset = gi_probes(v)[id.x].xyz;
+    float3 offset = gi_probes(v)[idx].xyz;
     if (backs * 4 > v.rays) {
         offset += back_dir * (near_back + 0.05 * v.spacing);
     } else if (near_front < 0.2 * v.spacing) {
@@ -322,7 +326,7 @@ void gi_relocate(uint3 id : SV_DispatchThreadID, uniform Push push) {
     float len = length(offset);
     if (len > most) offset *= most / len;
     bool active = hits > 0 && backs < v.rays;
-    gi_probes(v)[id.x] = float4(offset, active ? 1.0 : 0.0);
+    gi_probes(v)[idx] = float4(offset, active ? 1.0 : 0.0);
 }
 
 // One thread per probe, after the lattice scrolled (M4 4.8d): a probe whose world cell wasn't in
@@ -330,17 +334,18 @@ void gi_relocate(uint3 id : SV_DispatchThreadID, uniform Push push) {
 // marked fresh.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gi_scroll(uint3 id : SV_DispatchThreadID, uniform Push push) {
+void gi_scroll(uint3 dtid : SV_DispatchThreadID, uniform Push push) {
+    uint idx = dispatch_index(dtid, 64);
     GiVolume v = gi_volume(push.params);
-    if (id.x >= gi_probe_count(v)) return;
+    if (idx >= gi_probe_count(v)) return;
     uint4* u = (uint4*)g_buffers.ptr[push.params];
     int3 old = int3(asint(u[23].x), asint(u[23].y), asint(u[23].z));
-    int3 w = gi_world_cell(v, id.x);
+    int3 w = gi_world_cell(v, idx);
     int3 rel = w - old;
     if (all(rel >= 0) && all(rel < int3(v.counts))) return;
-    gi_probes(v)[id.x] = float4(0.0, 0.0, 0.0, 2.0);
-    uint irr = id.x * GI_IRR_TILE * GI_IRR_TILE;
+    gi_probes(v)[idx] = float4(0.0, 0.0, 0.0, 2.0);
+    uint irr = idx * GI_IRR_TILE * GI_IRR_TILE;
     for (uint k = 0; k < GI_IRR_TILE * GI_IRR_TILE; k++) { gi_irr(v)[irr + k] = float4(0.0); }
-    uint dist = id.x * GI_DIST_TILE * GI_DIST_TILE;
+    uint dist = idx * GI_DIST_TILE * GI_DIST_TILE;
     for (uint k = 0; k < GI_DIST_TILE * GI_DIST_TILE; k++) { gi_dist(v)[dist + k] = float2(0.0); }
 }

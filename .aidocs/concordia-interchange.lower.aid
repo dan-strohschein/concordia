@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Lowering (pure): a document to an [`ImportPlan`], the project files an import writes
-@depends [concordia-anim, concordia-anim/clip_text, concordia-assets, concordia-command, concordia-gen, concordia-gen/glb, concordia-import-model, concordia-interchange, concordia-interchange/lower/world, concordia-interchange/model, concordia-physics, concordia-reflect, concordia-render-types, concordia-rig, concordia-scene, concordia-ui]
+@depends [concordia-anim, concordia-anim/clip_text, concordia-assets, concordia-command, concordia-gen, concordia-gen/glb, concordia-import-model, concordia-interchange, concordia-interchange/license, concordia-interchange/lower/world, concordia-interchange/model, concordia-physics, concordia-reflect, concordia-render-types, concordia-rig, concordia-scene, concordia-ui]
 @aid_version 0.2
 
 ---
@@ -492,7 +492,7 @@
   coverage: [Coverage] — What happened to each source component and material
   summary: PlanSummary — Counts
   inventory: [IxInventoryItem] — What the source holds by type, as the format counted it (sorted)
-@methods add_units
+@methods add_units, add_license_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
 @source_line 80
@@ -505,6 +505,15 @@
 @calls [concordia-interchange.UnitWriter.unit, concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/lower/mod.rs
 @source_line 168
+
+---
+
+@fn ImportPlan.add_license_report
+@purpose Adds `license-report.ron` and `license-report.md` under the destination (M5 5.13).
+@sig (mut self, report: LicenseReport, table: Implications) -> None ! IxError
+@calls [concordia-interchange/license.LicenseReport.to_ron, concordia-interchange/license.to_markdown]
+@source_file crates/concordia-interchange/src/lower/mod.rs
+@source_line 197
 
 ---
 
@@ -1339,7 +1348,7 @@
 @sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
 @calls [concordia-interchange.normalize, lower_document]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 198
+@source_line 220
 
 ---
 

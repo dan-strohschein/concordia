@@ -4,6 +4,7 @@
 // world → clip (7-10), last frame's eye and whether there is history (11), the prepass lobes
 // target + 1 (12.x, 0: none; M9 9.7c).
 import bindless;
+import dispatch;
 import gi;
 import gi_screen;
 import trace;
@@ -80,16 +81,17 @@ bool history_at(float4* p, uint history, float3 x, out float3 old) {
 // lobe (specular, of the push's lobe); pixels with no surface, or without the lobe, skip their rays.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
+void gather_rays(uint3 dtid : SV_DispatchThreadID, uniform GatherPush push) {
+    uint idx = dispatch_index(dtid, 64);
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4 sizes = asuint(p[5]);
     uint4 info = asuint(p[6]);
     uint rays = info.y;
-    uint pixel = id.x / rays;
+    uint pixel = idx / rays;
     if (pixel >= sizes.z * sizes.w) return;
-    uint k = id.x % rays;
-    float4* ray = ((float4*)g_buffers.ptr[push.rays]) + id.x * 2;
-    float4* hit = ((float4*)g_buffers.ptr[push.hits]) + id.x;
+    uint k = idx % rays;
+    float4* ray = ((float4*)g_buffers.ptr[push.rays]) + idx * 2;
+    float4* hit = ((float4*)g_buffers.ptr[push.hits]) + idx;
     uint2 at = uint2(pixel % sizes.z, pixel / sizes.z);
     float3 x;
     float3 n;
@@ -112,14 +114,15 @@ void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
 // alone); the view distance in w, for the next frame's reprojection.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
+void gather_resolve(uint3 dtid : SV_DispatchThreadID, uniform GatherPush push) {
+    uint idx = dispatch_index(dtid, 64);
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4 sizes = asuint(p[5]);
     uint4 info = asuint(p[6]);
-    if (id.x >= sizes.z * sizes.w) return;
+    if (idx >= sizes.z * sizes.w) return;
     uint rays = info.y;
-    float4* hits = ((float4*)g_buffers.ptr[push.hits]) + id.x * rays;
-    int2 px = int2(id.x % sizes.z, id.x / sizes.z);
+    float4* hits = ((float4*)g_buffers.ptr[push.hits]) + idx * rays;
+    int2 px = int2(idx % sizes.z, idx / sizes.z);
     if (hits[0].w == GATHER_SKIP) {
         g_storage.tex[push.target][px] = float4(0.0);
         return;
@@ -128,7 +131,7 @@ void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     for (uint k = 0; k < rays; k++) {
         float4 h = hits[k];
         if (h.w == TRACE_MISS && push.cache != 0) {
-            float4* r = ((float4*)g_buffers.ptr[push.rays]) + (id.x * rays + k) * 2;
+            float4* r = ((float4*)g_buffers.ptr[push.rays]) + (idx * rays + k) * 2;
             if (r[1].w < GATHER_FAR) { h.rgb = cache_radiance(push.cache - 1, r[0].xyz + r[1].xyz * r[1].w, r[1].xyz); }
         }
         if (h.w != TRACE_PENDING) { sum += h.rgb; }
@@ -152,11 +155,12 @@ void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
 // lobe write nothing and are left out (M9 9.7c).
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gather_filter(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
+void gather_filter(uint3 dtid : SV_DispatchThreadID, uniform GatherPush push) {
+    uint idx = dispatch_index(dtid, 64);
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4 sizes = asuint(p[5]);
-    if (id.x >= sizes.z * sizes.w) return;
-    int2 px = int2(id.x % sizes.z, id.x / sizes.z);
+    if (idx >= sizes.z * sizes.w) return;
+    int2 px = int2(idx % sizes.z, idx / sizes.z);
     uint normals = asuint(p[6]).x;
     uint lobe = push.kind == 1 ? push.lobe : 0;
     uint2 full = min(uint2(px) * 2u, sizes.xy - 1u);

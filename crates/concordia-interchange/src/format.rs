@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::error::IxError;
+use crate::license::{LicenseFinding, LicenseScan};
 use crate::model::IxDocument;
 
 /// A source format, e.g. `godot` or `unreal`.
@@ -14,6 +15,15 @@ pub trait IxFormat: Send + Sync {
     fn describe(&self) -> &'static str;
     /// Reads the project at `source` into a document (its own report included).
     fn read(&self, source: &Path) -> Result<IxDocument, IxError>;
+    /// Licence evidence in the project at `source` (none by default). Reads only; `scan` says
+    /// which optional local caches the user opted into.
+    fn license_evidence(
+        &self,
+        _source: &Path,
+        _scan: &LicenseScan,
+    ) -> Result<Vec<LicenseFinding>, IxError> {
+        Ok(Vec::new())
+    }
 }
 
 /// An interchange document itself: `interchange.json` or `interchange.ron` in a folder.

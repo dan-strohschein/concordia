@@ -22,6 +22,9 @@ holds; all mapping is Rust's.
 - `paths.KINDS` and the JSON shapes are the contract with the Rust importer: a change needs a new
   `manifest.BUNDLE_VERSION` (minor for additive changes), `schema/ixbundle-v1.schema.json` updated
   and `just unreal-bundle` rerun.
+- `asset_tags` (bundle 1.1, M5 5.13): each exported asset's metadata tags from `EditorAssetLibrary.get_metadata_tag_values`, recorded as text for the licence report and never interpreted.
+- Bundle 1.2 (M5 5.12): ISM/HISM `instances`, timeline keys' `arrive_tangent`/`leave_tangent` and
+  `oracle/<Name>.trace.json`.
 - What is read per class lives only in `tables.py`, shared with `make_bundle.py`, which fails if
   its synthetic properties differ from the tables.
 
@@ -38,7 +41,8 @@ holds; all mapping is Rust's.
   `AssetImportTask`/`AssetToolsHelpers`, `SubobjectDataSubsystem`,
   `InstancedStaticMeshComponent` (`add_instance`, `get_instance_count`,
   `get_instance_transform`), `UnrealEditorSubsystem.get_game_world`,
-  `register_slate_post_tick_callback`, multicast delegates (`add_callable`), `GameplayStatics`.
+  `register_slate_post_tick_callback`, multicast delegates (`add_callable`), `GameplayStatics`,
+  `EditorAssetLibrary.get_metadata_tag_values` (5.13).
 - Unreal Engine documentation: "Scripting the Unreal Editor Using Python", "glTF Exporter",
   "Commandlets", "Plugins" (`.uplugin` descriptors), "Coordinate System and Spaces", "Physical
   Lighting Units", "Landscape Technical Guide" (heightmap format), "Simple versus Complex

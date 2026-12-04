@@ -6,5 +6,6 @@ mod bundle;
 mod common;
 mod components;
 mod landscape;
+mod license;
 mod materials;
 mod physics;

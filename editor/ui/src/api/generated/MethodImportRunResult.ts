@@ -10,6 +10,11 @@ export interface MethodImportRunResult {
    */
   files_written: number;
   /**
+   * The licence report's path (`license-report.md` is beside it).
+   */
+  license_report: string;
+  licenses: LicenseSummary;
+  /**
    * The provenance's path.
    */
   provenance: string;
@@ -43,6 +48,32 @@ export interface ReportSummary {
    * `NeedsAgent` entries.
    */
   needs_agent: number;
+}
+/**
+ * The licence report's counts by origin (it informs; import never waits on it).
+ */
+export interface LicenseSummary {
+  /**
+   * Every entry.
+   */
+  entries: number;
+  /**
+   * Entries by origin family, in table order (families with none left out).
+   */
+  origins: OriginCount[];
+}
+/**
+ * Entries counted by shown origin family.
+ */
+export interface OriginCount {
+  /**
+   * Its entries.
+   */
+  entries: number;
+  /**
+   * The family.
+   */
+  origin: string;
 }
 /**
  * What the import wrote.

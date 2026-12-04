@@ -32,6 +32,11 @@ ENGINE_VERSION = "5.4"
 SOURCE = "synthetic"
 CUBE_HALF = 50.0  # the engine's BasicShapes cube is 100 cm
 
+# Metadata tags (M5 5.13): synthetic values on our own pillar, so the licence report's tag
+# evidence has a case. No Fab or Epic content: the names and values are made up here.
+ASSET_TAGS = [{"object_path": MESHES["SM_Pillar"],
+               "tags": {"SourceListing": "Fab synthetic-listing-0001", "Author": "The Concordia authors"}}]
+
 
 class SyntheticWriter(BundleWriter):
     """The plugin's writer, collecting the `engine_ref:` references every JSON file makes."""
@@ -460,7 +465,7 @@ def main(argv):
     writer.write_json(oracle.PATH, oracle.bounds_document({LEVEL_NAME: bounds(records, mesh_boxes, land_box)}),
                       "oracle", SOURCE)
     writer.finish(PROJECT, ENGINE_VERSION, SOURCE, [{"name": LEVEL_NAME, "object_path": LEVEL, "file": level_file}],
-                  sorted(writer.engine_refs), [])
+                  sorted(writer.engine_refs), [], ASSET_TAGS)
     print("make_bundle: wrote %s (BP_Door overlaps on frame %d)" % (os.path.relpath(out, ROOT), overlap))
 
 

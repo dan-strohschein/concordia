@@ -260,14 +260,14 @@
                         "additionalProperties": false,
                         "properties": {
                           "arrive_tangent": {
-                            "description": "FRichCurveKey ArriveTangent: value per second (cubic keys).",
+                            "description": "Since 1.2: FRichCurveKey ArriveTangent, value per second (cubic keys).",
                             "type": "number"
                           },
                           "interp": {
                             "type": "string"
                           },
                           "leave_tangent": {
-                            "description": "FRichCurveKey LeaveTangent: value per second (cubic keys).",
+                            "description": "Since 1.2: FRichCurveKey LeaveTangent, value per second (cubic keys).",
                             "type": "number"
                           },
                           "time": {
@@ -497,6 +497,33 @@
       "additionalProperties": false,
       "description": "bundle.json: what the bundle holds and which versions it uses.",
       "properties": {
+        "asset_tags": {
+          "description": "Since 1.1: exported assets' metadata tags (EditorAssetLibrary.get_metadata_tag_values), recorded as licence evidence and never interpreted.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "object_path": {
+                "$ref": "#/$defs/ObjectPath"
+              },
+              "tags": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "minProperties": 1,
+                "propertyNames": {
+                  "minLength": 1
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "object_path",
+              "tags"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "bundle_version": {
           "pattern": "^1\\.[0-9]+$",
           "type": "string"
@@ -976,7 +1003,7 @@
     },
     "Trace": {
       "additionalProperties": false,
-      "description": "oracle/<Name>.trace.json: values sampled per tick in play-in-editor (frame f at the end of the f-th tick), the Godot trace's shape with `unreal` (the engine version) marking Unreal space.",
+      "description": "Since 1.2: oracle/<Name>.trace.json, values sampled per tick in play-in-editor (frame f at the end of the f-th tick), the Godot trace's shape with `unreal` (the engine version) marking Unreal space.",
       "properties": {
         "frames": {
           "minimum": 1,

@@ -624,6 +624,11 @@ class EditorAssetLibrary:
         CALLS.append(("save_loaded_asset", asset.get_path_name()))
         return True
 
+    @staticmethod
+    def get_metadata_tag_values(obj):
+        CALLS.append(("get_metadata_tag_values", obj.get_path_name()))
+        return {Name(k): v for k, v in obj._props.get("_metadata", {}).items()}
+
 
 class LevelEditorSubsystem:
     def load_level(self, path):

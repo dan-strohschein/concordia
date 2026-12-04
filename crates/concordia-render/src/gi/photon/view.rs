@@ -129,7 +129,7 @@ impl ViewPass {
             Command::SetPipeline(self.pipeline),
             Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),
             Command::Dispatch {
-                groups: [pixels.div_ceil(GROUP), 1, 1],
+                groups: concordia_rhi::dispatch_rows(pixels.div_ceil(GROUP)),
             },
         ];
         let work = ViewWork {

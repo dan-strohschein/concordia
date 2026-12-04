@@ -251,6 +251,12 @@
 
 ---
 
+@package concordia-interchange.license
+@aid_file concordia-interchange.license.aid
+@layer skeleton
+
+---
+
 @package concordia-interchange.lower
 @aid_file concordia-interchange.lower.aid
 @layer skeleton

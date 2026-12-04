@@ -323,7 +323,7 @@ impl ClusterCuller {
                 words.iter().flat_map(|w| w.to_le_bytes()).collect(),
             ))
             .push(Command::Dispatch {
-                groups: [clusters.div_ceil(64), 1, 1],
+                groups: concordia_rhi::dispatch_rows(clusters.div_ceil(64)),
             })
             .push(Command::Barrier {
                 buffers: [b.counts, b.indices]
