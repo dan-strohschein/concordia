@@ -251,3 +251,24 @@ fn fixtures_lock_matches_exporter_sources() {
         assert_eq!(lock.sets[spec.name].editor, EDITOR);
     }
 }
+
+#[test]
+fn unreal_fixtures_lock_hash_skips_python_caches() {
+    use concordia_tests::fixtures_lock::tree_sha256;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let put = |relative: &str, bytes: &[u8]| {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    put("tool/make_bundle.py", b"print()\n");
+    let before = tree_sha256(root, &["tool"]).unwrap();
+    put("tool/__pycache__/x.pyc", b"bytecode");
+    put("tool/.pytest_cache/y", b"cache");
+    assert_eq!(
+        tree_sha256(root, &["tool"]).unwrap(),
+        before,
+        "a Python cache folder is hashed"
+    );
+}
