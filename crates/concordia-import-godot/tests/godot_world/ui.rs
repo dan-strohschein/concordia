@@ -5,8 +5,8 @@
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 use concordia_ui::{
-    Anchored, Grow, Layout, Length, Position, UiImage, UiNode, UiProgress, UiRoot, UiStyle, UiText,
-    UiThemed,
+    Anchored, Aspect, Grow, Layout, Length, Position, Stretch, UiImage, UiNode, UiProgress, UiRoot,
+    UiStyle, UiText, UiThemed,
 };
 
 use crate::engine::*;
@@ -186,20 +186,10 @@ fn control_tree_maps_to_ui_widgets() {
 
     // The interchange: anchors, flow, layouts and widgets as Godot lays them out.
     let hud = ui(level, "HUD");
-    assert_eq!(
-        hud.root,
-        Some(IxUiRoot {
-            canvas: [1280.0, 720.0],
-            stretch: true,
-            aspect: IxUiAspect::Expand
-        })
-    );
+    assert!(hud.root, "a Control under no Control tops a UI tree");
     assert_eq!(hud.pointer, IxUiPointer::Ignore);
     assert_eq!(hud.theme, Some(IxId::new("godot:res://ui/hud_theme.tres")));
-    assert!(
-        ui(level, "HUD/Score").root.is_none(),
-        "only the top is a root"
-    );
+    assert!(!ui(level, "HUD/Score").root, "only the top is a root");
     assert_eq!(
         ui(level, "HUD/Menu").layout,
         IxUiLayout::Column { gap: 8.0 }
@@ -253,6 +243,11 @@ fn control_tree_maps_to_ui_widgets() {
     );
     let s = read_scene(&plan, "hud");
     let root: UiRoot = get(entity(&s, "HUD"), "UiRoot");
+    assert_eq!(
+        (root.stretch, root.aspect),
+        (Stretch::Scale, Aspect::Expand),
+        "the root takes the project's UI scaling"
+    );
     assert_eq!(root.canvas, [1280.0, 720.0]);
     for e in &s.entities {
         if has(e, "UiNode") {
@@ -378,14 +373,16 @@ fn edges_project(stretch: &str) -> Project {
 
 #[test]
 fn control_tree_maps_to_ui_widgets_at_the_edges() {
-    for (mode, stretch) in [("viewport", true), ("disabled", false)] {
-        let doc = edges_project(mode).read();
-        let root = ui(scene(&doc, "scenes/edges.tscn"), ".").root.clone();
-        assert_eq!(
-            root.map(|r| r.stretch),
-            Some(stretch),
-            "stretch mode {mode}"
-        );
+    for (mode, stretch) in [
+        ("viewport", Stretch::Scale),
+        ("disabled", Stretch::Disabled),
+    ] {
+        let p = edges_project(mode);
+        let doc = p.read();
+        assert!(ui(scene(&doc, "scenes/edges.tscn"), ".").root);
+        let s = read_scene(&p.lower(&doc), "edges");
+        let root: UiRoot = get(entity(&s, "Edges"), "UiRoot");
+        assert_eq!(root.stretch, stretch, "stretch mode {mode}");
     }
 
     let p = edges_project("viewport");

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
+use concordia_core::id::AssetId;
 use concordia_sparx::engine::VfxEffect;
 use concordia_sparx::format::{
     Blend, Bounds, Emitter, Facing, Lighting, ModuleUse, ParamValue, RendererDesc, SimSpace,
@@ -18,15 +19,22 @@ use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Effects;
 
-/// The sprite material until materials carry over (5.4b).
+/// The sprite material when the particles name none the document lowers.
 const DEFAULT_MATERIAL: &str = "builtin:material/default";
 
-/// A `VfxEffect` playing the generated effect.
-pub(crate) fn particles(p: &IxParticles, name: &str, at: &SourceRef, ctx: &mut Ctx<'_>) -> Lowered {
+/// A `VfxEffect` playing the generated effect; `materials` are the lowered materials by id.
+pub(crate) fn particles(
+    p: &IxParticles,
+    name: &str,
+    materials: &BTreeMap<String, AssetId>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let material = sprite_material(p, materials, at, ctx);
     let effect = Effect {
         version: 1,
         params: BTreeMap::new(),
-        emitters: BTreeMap::from([("main".to_owned(), emitter(p, at, ctx))]),
+        emitters: BTreeMap::from([("main".to_owned(), emitter(p, material, at, ctx))]),
     };
     let id = match write_effect(&effect) {
         Ok(text) => ctx.generate("vfx", name, "vfx.ron", text),
@@ -49,16 +57,6 @@ pub(crate) fn particles(p: &IxParticles, name: &str, at: &SourceRef, ctx: &mut C
             "no effect id",
         ));
     };
-    ctx.report(
-        entry(
-            Severity::Approximated,
-            ReportCategory::Material,
-            at.clone(),
-            "sprite_material",
-            "particle materials do not carry over yet; sprites use the default material",
-        )
-        .with_fallback(DEFAULT_MATERIAL),
-    );
     Lowered::Mapped(vec![named(VfxEffect {
         effect: AssetRef::Asset { id, sub: None },
         playing: p.emitting,
@@ -68,7 +66,35 @@ pub(crate) fn particles(p: &IxParticles, name: &str, at: &SourceRef, ctx: &mut C
     })])
 }
 
-fn emitter(p: &IxParticles, at: &SourceRef, ctx: &mut Ctx<'_>) -> Emitter {
+/// The lowered material sprites draw with (`asset:<id>`), else the default, reported.
+fn sprite_material(
+    p: &IxParticles,
+    materials: &BTreeMap<String, AssetId>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> String {
+    let found = p.material.as_ref().map(|m| (m, materials.get(m.as_str())));
+    if let Some((_, Some(id))) = found {
+        return format!("{}{id}", concordia_sparx::validate::ASSET_PREFIX);
+    }
+    let why = match found {
+        Some((m, _)) => format!("material {m} is not in the document"),
+        None => "the particles name no material".to_owned(),
+    };
+    ctx.report(
+        entry(
+            Severity::Approximated,
+            ReportCategory::Material,
+            at.clone(),
+            "sprite_material",
+            format!("{why}; sprites use the default material"),
+        )
+        .with_fallback(DEFAULT_MATERIAL),
+    );
+    DEFAULT_MATERIAL.to_owned()
+}
+
+fn emitter(p: &IxParticles, material: String, at: &SourceRef, ctx: &mut Ctx<'_>) -> Emitter {
     report_curves(p, at, ctx);
     let lifetime = ctx.clamp(C, at, "lifetime", p.lifetime, (1e-3, 3600.0));
     let (spawn, duration) = spawn(p, lifetime, at, ctx);
@@ -84,7 +110,7 @@ fn emitter(p: &IxParticles, at: &SourceRef, ctx: &mut Ctx<'_>) -> Emitter {
         spawn_stack: spawn_stack(p, lifetime),
         update_stack: update_stack(p),
         renderers: vec![RendererDesc::Sprite {
-            material: DEFAULT_MATERIAL.to_owned(),
+            material,
             blend: Blend::PremultipliedAlpha,
             lighting: Lighting::Unlit,
             facing: Facing::Camera,

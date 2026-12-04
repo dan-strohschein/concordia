@@ -1,4 +1,4 @@
-//! Particle emitters (since 1.2): one emitter's spawning, motion and look, in the terms most
+//! Particle emitters (since 1.3): one emitter's spawning, motion and look, in the terms most
 //! engines share (lengths in document units, times in seconds, colours linear RGBA).
 
 use concordia_reflect::Reflect;

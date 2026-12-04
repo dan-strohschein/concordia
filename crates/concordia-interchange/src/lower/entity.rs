@@ -33,6 +33,8 @@ pub(crate) struct Refs<'a, 'd> {
     pub materials: &'a BTreeMap<String, AssetId>,
     pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
     pub themes: &'a BTreeMap<String, ThemeRef>,
+    /// The root every UI tree starts from (the document's `ui` scaling).
+    pub ui_root: concordia_ui::UiRoot,
 }
 
 /// Where the entities go: the container's id, the output file and the id kind.
@@ -79,6 +81,7 @@ pub(crate) fn entities(
             entity: Some(id),
             instance_of: n.instance_of.clone(),
             unmapped,
+            hoisted_from: n.hoisted_from.clone(),
         });
         out.push(EntityDoc {
             id,
@@ -267,7 +270,7 @@ fn component_list(
             }
             IxComponent::Collider(col) => {
                 first_collider = false;
-                collider(col, n.node.layer, &at, ctx)
+                collider(col, n.node.layer, moves(&n.node), &at, ctx)
             }
             IxComponent::RigidBody(body) if body.kind == IxBodyKind::Character => {
                 character(capsule, n.node.layer, &at, ctx)
@@ -323,6 +326,9 @@ fn shape_name(s: &IxShape) -> &'static str {
         IxShape::Box { .. } => "box",
         IxShape::Sphere { .. } => "sphere",
         IxShape::Capsule { .. } => "capsule",
+        IxShape::Cylinder { .. } => "cylinder",
+        IxShape::ConvexPoints { .. } => "convex hull",
+        IxShape::Triangles { .. } => "triangles",
         IxShape::ConvexMesh { .. } => "convex mesh",
         IxShape::TriMesh { .. } => "triangle mesh",
         IxShape::Heightfield { .. } => "heightfield",
@@ -393,8 +399,8 @@ fn component(
         IxComponent::NavVolume(v) => nav::volume(v, at, ctx),
         IxComponent::NavArea(a) => nav::area(a, at, ctx),
         IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
-        IxComponent::Ui(u) => ui::element(u, scope, refs.assets, refs.themes, at, ctx),
-        IxComponent::Particles(p) => vfx::particles(p, &n.node.name, at, ctx),
+        IxComponent::Ui(u) => ui::element(u, scope, refs, at, ctx),
+        IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
         IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
         IxComponent::Script(s) => not_mapped(
             entry(
@@ -499,7 +505,61 @@ fn mesh_renderer(
     })])
 }
 
-fn collider(col: &IxCollider, layer: Option<u32>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Lowered {
+/// Whether the node's body is moved by forces (only those need volume).
+fn moves(node: &crate::model::IxNode) -> bool {
+    node.components
+        .iter()
+        .any(|c| matches!(c, IxComponent::RigidBody(b) if b.kind == IxBodyKind::Dynamic))
+}
+
+/// A Y-axis shape's report when the source ran it along another axis.
+fn y_axis_only(axis: IxShapeAxis, what: &str, at: &SourceRef, ctx: &mut Ctx<'_>) {
+    if axis != IxShapeAxis::Y {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Physics,
+            at.clone(),
+            &format!("{what}_axis"),
+            format!("engine {what}s run along Y; this one ran along {axis:?}"),
+        ));
+    }
+}
+
+/// Triangles as a mesh, or as their hull on a moving body (a mesh has no volume).
+fn triangle_shape(
+    vertices: &[[f64; 3]],
+    indices: &[[u32; 3]],
+    moving: bool,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> ColliderShape {
+    let points = vertices
+        .iter()
+        .map(|v| Vec3::from_array(v.map(|x| x as f32)))
+        .collect();
+    if !moving {
+        return ColliderShape::TriMesh {
+            vertices: points,
+            triangles: indices.to_vec(),
+        };
+    }
+    ctx.report(entry(
+        Severity::Approximated,
+        ReportCategory::Physics,
+        at.clone(),
+        "moving_mesh",
+        "a triangle mesh has no volume, so a dynamic body can't use one; its convex hull is used",
+    ));
+    ColliderShape::ConvexHull { points }
+}
+
+fn collider(
+    col: &IxCollider,
+    layer: Option<u32>,
+    moving: bool,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
     let f = |v: f64| v as f32;
     let shape = match &col.shape {
         IxShape::Box { half_extents } => ColliderShape::Box {
@@ -511,19 +571,28 @@ fn collider(col: &IxCollider, layer: Option<u32>, at: &SourceRef, ctx: &mut Ctx<
             half_height,
             axis,
         } => {
-            if *axis != IxShapeAxis::Y {
-                ctx.report(entry(
-                    Severity::Approximated,
-                    ReportCategory::Physics,
-                    at.clone(),
-                    "capsule_axis",
-                    format!("engine capsules run along Y; this one ran along {axis:?}"),
-                ));
-            }
+            y_axis_only(*axis, "capsule", at, ctx);
             ColliderShape::Capsule {
                 half_height: f(*half_height),
                 radius: f(*radius),
             }
+        }
+        IxShape::Cylinder {
+            radius,
+            half_height,
+            axis,
+        } => {
+            y_axis_only(*axis, "cylinder", at, ctx);
+            ColliderShape::Cylinder {
+                half_height: f(*half_height),
+                radius: f(*radius),
+            }
+        }
+        IxShape::ConvexPoints { points } => ColliderShape::ConvexHull {
+            points: points.iter().map(|p| Vec3::from_array(p.map(f))).collect(),
+        },
+        IxShape::Triangles { vertices, indices } => {
+            triangle_shape(vertices, indices, moving, at, ctx)
         }
         other => {
             return not_mapped(entry(

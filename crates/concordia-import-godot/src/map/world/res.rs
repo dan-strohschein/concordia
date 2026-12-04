@@ -3,16 +3,18 @@
 
 use std::collections::BTreeSet;
 
-use concordia_interchange::{IxComponent, ReportCategory, Severity};
+use concordia_interchange::{IxComponent, IxId, ReportCategory, Severity};
 
 use crate::map::value::{number, raw_json};
-use crate::map::view::{MapContext, MappedNode, NodeView, Resolved};
+use crate::map::view::{MapContext, MappedNode, NodeView, Resolved, ResourceView};
 use crate::res_path::ResPath;
 use crate::text::{GodotVariant, Property, ResourceRef};
 
-/// One resource's properties in the file that declares it.
+/// One resource's properties in the file that declares it, with the context to follow its
+/// references.
 #[derive(Clone, Copy)]
 pub(crate) struct Res<'a> {
+    view: ResourceView<'a>,
     /// The file declaring it.
     pub file: &'a ResPath,
     /// Its Godot class.
@@ -25,60 +27,47 @@ pub(crate) struct Res<'a> {
 impl<'a> Res<'a> {
     /// The resource node property `key` names (a sub-resource or a `.tres` file).
     pub fn of_node(node: &NodeView<'a>, key: &str) -> Option<Self> {
-        Self::from_resolved(node.resource(key)?, node.ctx)
+        Self::from_resolved(&node.resource(key)?, node.ctx)
     }
 
     /// The main `[resource]` of the `.tres` file at `path`.
     pub fn of_file(ctx: &'a MapContext<'a>, path: &ResPath) -> Option<Self> {
-        Self::from_resolved(
-            Resolved::External {
-                path: path.clone(),
-                type_name: "",
-            },
-            ctx,
-        )
+        let resolved = Resolved::External {
+            path: path.clone(),
+            type_name: "",
+        };
+        Self::from_resolved(&resolved, ctx)
     }
 
-    fn from_resolved(resolved: Resolved<'a>, ctx: &'a MapContext<'a>) -> Option<Self> {
-        match resolved {
-            Resolved::Internal { file, resource } => Some(Self {
-                file,
-                type_name: &resource.type_name,
-                properties: &resource.properties,
-                ctx,
-            }),
-            Resolved::External { path, .. } => {
-                let (file, doc) = ctx.library.resources.get_key_value(&path)?;
-                Some(Self {
-                    file,
-                    type_name: doc.header.resource_type.as_deref().unwrap_or("Resource"),
-                    properties: &doc.resource.as_ref()?.properties,
-                    ctx,
-                })
-            }
-        }
+    fn from_resolved(resolved: &Resolved<'a>, ctx: &'a MapContext<'a>) -> Option<Self> {
+        let view = ctx.load(resolved)?;
+        Some(Self {
+            view,
+            file: view.file,
+            type_name: view.type_name,
+            properties: view.properties,
+            ctx,
+        })
+    }
+
+    /// Its interchange id (`godot:res://file` or `godot:res://file::sub_id`).
+    pub fn id(&self) -> IxId {
+        self.view.id()
     }
 
     /// The value of `key` (the last of duplicate keys, as Godot reads them).
     pub fn get(&self, key: &str) -> Option<&'a GodotVariant> {
-        self.properties
-            .iter()
-            .rev()
-            .find(|p| p.key == key)
-            .map(|p| &p.value)
+        self.view.get(key)
     }
 
     /// The resource property `key` names, in this resource's file.
     pub fn sub(&self, key: &str) -> Option<Self> {
-        let GodotVariant::Resource(r) = self.get(key)? else {
-            return None;
-        };
-        self.follow(r)
+        Self::from_resolved(&self.view.resource(key, self.ctx)?, self.ctx)
     }
 
     /// The resource `r` (written in this resource's file) names.
     pub fn follow(&self, r: &ResourceRef) -> Option<Self> {
-        Self::from_resolved(self.ctx.resolve(self.file, r)?, self.ctx)
+        Self::from_resolved(&self.ctx.resolve(self.file, r)?, self.ctx)
     }
 
     /// The file an `ExtResource` value names.

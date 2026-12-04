@@ -1,0 +1,563 @@
+//! Materials: `StandardMaterial3D` and `ORMMaterial3D` as PBR inputs (lowered to Substrate
+//! slabs), `ShaderMaterial` as a stand-in guessed from its uniform names; textures become image
+//! assets. What doesn't map is reported against the material.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use concordia_assets::{ChannelMap, ChannelSource};
+use concordia_interchange::{
+    IxAlphaMode, IxAsset, IxAssetKind, IxClearcoat, IxFallback, IxId, IxMaterial, IxPbr, IxTexture,
+    IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
+};
+
+use super::scene::entry;
+use super::value::{file_asset, file_id, number, srgb_to_linear};
+use super::view::{MapContext, Resolved, ResourceView};
+use crate::res_path::ResPath;
+use crate::text::GodotVariant;
+
+/// Image files a texture may name.
+const IMAGES: &[&str] = &["png", "jpg", "jpeg", "webp", "tga", "bmp", "exr", "hdr"];
+
+/// What materials add to the document.
+#[derive(Debug, Default)]
+pub(crate) struct Materials {
+    /// The materials, by id.
+    pub materials: BTreeMap<String, IxMaterial>,
+    /// Their textures, by id.
+    pub textures: BTreeMap<String, IxTexture>,
+    /// The textures' images.
+    pub assets: Vec<IxAsset>,
+    /// Report entries.
+    pub entries: Vec<ReportEntry>,
+}
+
+impl Materials {
+    /// Maps the material `id` (`godot:res://file` or `godot:res://file::sub_id`) if it resolves.
+    pub(crate) fn add(&mut self, id: &str, ctx: &MapContext<'_>) {
+        if self.materials.contains_key(id) {
+            return;
+        }
+        let Some(view) = view_of(id, ctx) else {
+            return;
+        };
+        let material = match view.type_name {
+            "StandardMaterial3D" | "ORMMaterial3D" => self.standard(&view, ctx),
+            "ShaderMaterial" => self.shader(&view, ctx),
+            _ => return,
+        };
+        self.materials.insert(id.to_owned(), material);
+    }
+
+    fn standard(&mut self, view: &ResourceView<'_>, ctx: &MapContext<'_>) -> IxMaterial {
+        let mut m = Reader::new(self, view, ctx);
+        let pbr = m.pbr();
+        m.unread();
+        IxMaterial {
+            id: view.id(),
+            name: name(view),
+            model: Some(pbr),
+            fallback: None,
+            source_shader: view.type_name.to_owned(),
+        }
+    }
+
+    fn shader(&mut self, view: &ResourceView<'_>, ctx: &MapContext<'_>) -> IxMaterial {
+        let shader = match view.resource("shader", ctx) {
+            Some(Resolved::External { path, .. }) => path.to_string(),
+            Some(Resolved::Internal { file, resource }) => format!("{file}::{}", resource.id),
+            None => "no shader".to_owned(),
+        };
+        let mut m = Reader::new(self, view, ctx);
+        let (nearest, guessed, unguessed) = m.nearest();
+        let reason = format!(
+            "custom shader {shader}: the stand-in is guessed from its uniforms ({}); not guessed: \
+             {}",
+            list(&guessed),
+            list(&unguessed)
+        );
+        IxMaterial {
+            id: view.id(),
+            name: name(view),
+            model: None,
+            fallback: Some(IxFallback { reason, nearest }),
+            source_shader: format!("ShaderMaterial:{shader}"),
+        }
+    }
+
+    /// The texture `r` names, as an image asset and texture; `None` (reported) otherwise.
+    fn texture(&mut self, r: &Resolved<'_>) -> Result<IxId, String> {
+        let path = match r {
+            Resolved::External { path, .. } => path,
+            Resolved::Internal { resource, .. } => {
+                return Err(format!(
+                    "{} (an embedded texture) is not an image file",
+                    resource.type_name
+                ));
+            }
+        };
+        let ext = path
+            .relative()
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase());
+        if !ext.is_some_and(|e| IMAGES.contains(&e.as_str())) {
+            return Err(format!("{path} is not an image file"));
+        }
+        let asset = file_id(path);
+        let id = IxId::new(format!("{asset}#texture"));
+        if !self.textures.contains_key(id.as_str()) {
+            self.assets.push(file_asset(path, IxAssetKind::Image));
+            self.textures.insert(
+                id.to_string(),
+                IxTexture {
+                    id: id.clone(),
+                    asset,
+                },
+            );
+        }
+        Ok(id)
+    }
+}
+
+/// The material `id` names: a resource file's main resource or a scene's sub-resource.
+fn view_of<'a>(id: &str, ctx: &MapContext<'a>) -> Option<ResourceView<'a>> {
+    let rest = id.strip_prefix("godot:")?;
+    let (file, sub) = match rest.split_once("::") {
+        Some((f, s)) => (f, Some(s)),
+        None => (rest, None),
+    };
+    let path = ResPath::new(file).ok()?;
+    match sub {
+        None => ctx.load(&Resolved::External {
+            path,
+            type_name: "Material",
+        }),
+        Some(sub) => {
+            let (file, doc) = ctx
+                .library
+                .scenes
+                .get_key_value(&path)
+                .or_else(|| ctx.resources.get_key_value(&path))?;
+            ctx.load(&Resolved::Internal {
+                file,
+                resource: doc.sub_resource(sub)?,
+            })
+        }
+    }
+}
+
+fn name(view: &ResourceView<'_>) -> String {
+    match (view.get("resource_name"), view.sub_id) {
+        (Some(GodotVariant::String(n)), _) if !n.is_empty() => n.clone(),
+        (_, Some(sub)) => sub.to_owned(),
+        (_, None) => {
+            let file = view.file.relative();
+            let stem = file.rsplit('/').next().unwrap_or(file);
+            stem.split('.').next().unwrap_or(stem).to_owned()
+        }
+    }
+}
+
+fn list(names: &[String]) -> String {
+    if names.is_empty() {
+        "none".to_owned()
+    } else {
+        names.join(", ")
+    }
+}
+
+/// Godot's texture channel enum: R, G, B, A, grayscale (read as R).
+fn channel(value: Option<&GodotVariant>) -> ChannelSource {
+    match value {
+        Some(GodotVariant::Int(1)) => ChannelSource::G,
+        Some(GodotVariant::Int(2)) => ChannelSource::B,
+        Some(GodotVariant::Int(3)) => ChannelSource::A,
+        _ => ChannelSource::R,
+    }
+}
+
+fn linear(c: [f64; 4]) -> [f32; 4] {
+    [
+        srgb_to_linear(c[0]) as f32,
+        srgb_to_linear(c[1]) as f32,
+        srgb_to_linear(c[2]) as f32,
+        c[3] as f32,
+    ]
+}
+
+/// Reads one material's properties, remembering which it used.
+struct Reader<'m, 'v, 'a> {
+    out: &'m mut Materials,
+    view: &'v ResourceView<'a>,
+    ctx: &'v MapContext<'a>,
+    read: BTreeSet<&'static str>,
+}
+
+impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
+    fn new(out: &'m mut Materials, view: &'v ResourceView<'a>, ctx: &'v MapContext<'a>) -> Self {
+        let read = BTreeSet::from(["resource_name", "resource_local_to_scene"]);
+        Self {
+            out,
+            view,
+            ctx,
+            read,
+        }
+    }
+
+    fn get(&mut self, key: &'static str) -> Option<&'a GodotVariant> {
+        self.read.insert(key);
+        self.view.get(key)
+    }
+
+    fn num(&mut self, key: &'static str, default: f64) -> f64 {
+        self.get(key).and_then(number).unwrap_or(default)
+    }
+
+    fn flag(&mut self, key: &'static str) -> bool {
+        matches!(self.get(key), Some(GodotVariant::Bool(true)))
+    }
+
+    fn int(&mut self, key: &'static str) -> i64 {
+        match self.get(key) {
+            Some(GodotVariant::Int(i)) => *i,
+            _ => 0,
+        }
+    }
+
+    fn color(&mut self, key: &'static str, default: [f64; 4]) -> [f64; 4] {
+        match self.get(key) {
+            Some(GodotVariant::Color(c)) => *c,
+            _ => default,
+        }
+    }
+
+    fn vec2(&mut self, key: &'static str, default: f64) -> [f32; 2] {
+        match self.get(key) {
+            Some(GodotVariant::Vector3(v)) => [v[0] as f32, v[1] as f32],
+            _ => [default as f32; 2],
+        }
+    }
+
+    fn report(&mut self, severity: Severity, property: &str, feature: &str, message: String) {
+        let at = SourceRef {
+            file: file_id(self.view.file).to_string(),
+            object: self.view.id().to_string(),
+            property_path: property.to_owned(),
+        };
+        self.out.entries.push(entry(
+            severity,
+            ReportCategory::Material,
+            at,
+            feature,
+            message,
+        ));
+    }
+
+    /// The texture `key` names, with UV set and transform.
+    fn texture(
+        &mut self,
+        key: &'static str,
+        uv2: bool,
+        transforms: &[IxUvTransform; 2],
+    ) -> Option<IxTextureRef> {
+        self.read.insert(key);
+        let r = self.view.resource(key, self.ctx);
+        let r = match r {
+            Some(r) => r,
+            None if matches!(self.view.get(key), None | Some(GodotVariant::Nil)) => return None,
+            None => {
+                self.report(
+                    Severity::Dropped,
+                    key,
+                    "texture",
+                    format!("{key} names no texture"),
+                );
+                return None;
+            }
+        };
+        match self.out.texture(&r) {
+            Ok(texture) => Some(IxTextureRef {
+                texture,
+                uv_set: u32::from(uv2),
+                transform: transforms[usize::from(uv2)],
+                channels: ChannelMap::IDENTITY,
+            }),
+            Err(why) => {
+                self.report(Severity::Dropped, key, "texture", why);
+                None
+            }
+        }
+    }
+
+    fn uv(&mut self, scale: &'static str, offset: &'static str) -> IxUvTransform {
+        IxUvTransform {
+            offset: self.vec2(offset, 0.0),
+            rotation: 0.0,
+            scale: self.vec2(scale, 1.0),
+        }
+    }
+
+    fn pbr(&mut self) -> IxPbr {
+        let mut uvs = [
+            self.uv("uv1_scale", "uv1_offset"),
+            self.uv("uv2_scale", "uv2_offset"),
+        ];
+        if self.flag("uv1_triplanar") {
+            // Godot projects `position * uv1_scale + uv1_offset`: the scale is the projection's.
+            uvs[0].scale = [1.0; 2];
+        }
+        if self.flag("uv2_triplanar") {
+            self.report(
+                Severity::Approximated,
+                "uv2_triplanar",
+                "uv2_triplanar",
+                "slabs project one way (UV1's); UV2 textures read the mesh's second UV set"
+                    .to_owned(),
+            );
+        }
+        let albedo = self.color("albedo_color", [1.0; 4]);
+        let mut pbr = IxPbr {
+            base_color: linear(albedo),
+            base_color_texture: self.texture("albedo_texture", false, &uvs),
+            metallic: self.num("metallic", 0.0) as f32,
+            roughness: self.num("roughness", 1.0) as f32,
+            ..IxPbr::default()
+        };
+        if self.view.type_name == "ORMMaterial3D" {
+            let orm = self.texture("orm_texture", false, &uvs);
+            pbr.metallic_roughness_texture = orm.clone();
+            pbr.occlusion_texture = orm;
+        } else {
+            pbr.metallic_roughness_texture = self.metal_rough(&uvs);
+            if self.flag("ao_enabled") {
+                let uv2 = self.flag("ao_on_uv2");
+                pbr.occlusion_texture = self.texture("ao_texture", uv2, &uvs).map(|mut t| {
+                    t.channels.swizzle[0] = channel(self.get("ao_texture_channel"));
+                    t
+                });
+            }
+        }
+        self.read.insert("ao_light_affect");
+        if self.flag("normal_enabled") {
+            pbr.normal_texture = self.texture("normal_texture", false, &uvs);
+            pbr.normal_scale = self.num("normal_scale", 1.0) as f32;
+        }
+        self.read.extend(["normal_texture", "normal_scale"]);
+        self.emission(&mut pbr, &uvs);
+        self.surface(&mut pbr);
+        self.triplanar(&mut pbr);
+        pbr
+    }
+
+    /// Separate metallic and roughness textures as one metallic (B) roughness (G) texture.
+    fn metal_rough(&mut self, uvs: &[IxUvTransform; 2]) -> Option<IxTextureRef> {
+        let metal = self.texture("metallic_texture", false, uvs);
+        let rough = self.texture("roughness_texture", false, uvs);
+        let metal_ch = channel(self.get("metallic_texture_channel"));
+        let rough_ch = channel(self.get("roughness_texture_channel"));
+        let swizzle = |mut t: IxTextureRef, rough: ChannelSource, metal: ChannelSource| {
+            t.channels.swizzle[1] = rough;
+            t.channels.swizzle[2] = metal;
+            t
+        };
+        match (metal, rough) {
+            (None, None) => None,
+            (Some(m), None) => Some(swizzle(m, ChannelSource::One, metal_ch)),
+            (None, Some(r)) => Some(swizzle(r, rough_ch, ChannelSource::One)),
+            (Some(m), Some(r)) if m.texture == r.texture => Some(swizzle(m, rough_ch, metal_ch)),
+            (Some(_), Some(r)) => {
+                self.report(
+                    Severity::Approximated,
+                    "metallic_texture",
+                    "metallic_texture",
+                    "metallic and roughness are in different images; the roughness image is \
+                     kept and metallic uses its value alone (pack them into one image, as an \
+                     ORM texture does)"
+                        .to_owned(),
+                );
+                Some(swizzle(r, rough_ch, ChannelSource::One))
+            }
+        }
+    }
+
+    fn emission(&mut self, pbr: &mut IxPbr, uvs: &[IxUvTransform; 2]) {
+        if !self.flag("emission_enabled") {
+            self.read
+                .extend(["emission", "emission_energy_multiplier", "emission_texture"]);
+            return;
+        }
+        let c = linear(self.color("emission", [0.0, 0.0, 0.0, 1.0]));
+        pbr.emissive = [c[0], c[1], c[2]];
+        pbr.emissive_strength = self.num("emission_energy_multiplier", 1.0) as f32;
+        let uv2 = self.flag("emission_on_uv2");
+        pbr.emissive_texture = self.texture("emission_texture", uv2, uvs);
+        if pbr.emissive_texture.is_some() && self.int("emission_operator") == 0 {
+            self.report(
+                Severity::Approximated,
+                "emission_operator",
+                "emission_operator",
+                "Godot adds the emission texture to the colour; the slab multiplies them"
+                    .to_owned(),
+            );
+        }
+    }
+
+    /// Transparency, culling and shading.
+    fn surface(&mut self, pbr: &mut IxPbr) {
+        let cutoff = self.num("alpha_scissor_threshold", 0.5) as f32;
+        pbr.alpha_mode = match self.int("transparency") {
+            0 => IxAlphaMode::Opaque,
+            1 => IxAlphaMode::Blend,
+            2 => IxAlphaMode::Mask { cutoff },
+            mode => {
+                let (alpha, what) = match mode {
+                    3 => (
+                        IxAlphaMode::Mask { cutoff: 0.5 },
+                        "alpha hash is alpha-tested at 0.5",
+                    ),
+                    _ => (IxAlphaMode::Blend, "depth pre-pass transparency is blended"),
+                };
+                self.report(
+                    Severity::Approximated,
+                    "transparency",
+                    "transparency",
+                    what.to_owned(),
+                );
+                alpha
+            }
+        };
+        self.read.insert("alpha_hash_scale");
+        pbr.double_sided = match self.int("cull_mode") {
+            0 => false,
+            2 => true,
+            _ => {
+                self.report(
+                    Severity::Approximated,
+                    "cull_mode",
+                    "cull_mode",
+                    "front-face culling draws both faces".to_owned(),
+                );
+                true
+            }
+        };
+        let shading = self.get("shading_mode").map_or(1, |v| match v {
+            GodotVariant::Int(i) => *i,
+            _ => 1,
+        });
+        pbr.unlit = shading == 0;
+        if shading == 2 {
+            self.report(
+                Severity::Approximated,
+                "shading_mode",
+                "shading_mode",
+                "per-vertex shading is shaded per pixel".to_owned(),
+            );
+        }
+        if self.flag("clearcoat_enabled") {
+            pbr.clearcoat = Some(IxClearcoat {
+                factor: self.num("clearcoat", 1.0) as f32,
+                roughness: self.num("clearcoat_roughness", 0.5) as f32,
+            });
+        }
+        self.read.extend(["clearcoat", "clearcoat_roughness"]);
+    }
+
+    fn triplanar(&mut self, pbr: &mut IxPbr) {
+        if self.flag("uv1_triplanar") {
+            let scale = match self.view.get("uv1_scale") {
+                Some(GodotVariant::Vector3(v)) => v.map(|x| x as f32),
+                _ => [1.0; 3],
+            };
+            pbr.triplanar = Some(IxTriplanar {
+                world_space: self.flag("uv1_world_triplanar"),
+                scale,
+                sharpness: self.num("uv1_triplanar_sharpness", 1.0) as f32,
+            });
+        }
+        self.read
+            .extend(["uv1_world_triplanar", "uv1_triplanar_sharpness"]);
+    }
+
+    /// Nearest PBR inputs from shader uniform names, and which names were used.
+    fn nearest(&mut self) -> (IxPbr, Vec<String>, Vec<String>) {
+        let mut pbr = IxPbr {
+            metallic: 0.0,
+            ..IxPbr::default()
+        };
+        let (mut guessed, mut unguessed) = (Vec::new(), Vec::new());
+        let identity = [IxUvTransform::IDENTITY; 2];
+        self.read.extend(["shader", "render_priority"]);
+        let properties = self.view.properties;
+        for p in properties {
+            let Some(uniform) = p.key.strip_prefix("shader_parameter/") else {
+                continue;
+            };
+            let lower = uniform.to_ascii_lowercase();
+            let colourish = [
+                "albedo", "base", "color", "colour", "tint", "diffuse", "main",
+            ]
+            .iter()
+            .any(|w| lower.contains(w));
+            let used = match &p.value {
+                GodotVariant::Color(c) if lower.contains("emissi") => {
+                    let l = linear(*c);
+                    pbr.emissive = [l[0], l[1], l[2]];
+                    true
+                }
+                GodotVariant::Color(c) if colourish => {
+                    pbr.base_color = linear(*c);
+                    true
+                }
+                GodotVariant::Resource(r)
+                    if colourish || lower == "texture" || lower.contains("normal") =>
+                {
+                    let resolved = super::view::resolve(self.view.doc, self.view.file, r, self.ctx);
+                    let texture = resolved.and_then(|r| self.out.texture(&r).ok());
+                    let slot = if lower.contains("normal") {
+                        &mut pbr.normal_texture
+                    } else {
+                        &mut pbr.base_color_texture
+                    };
+                    *slot = texture.map(|texture| IxTextureRef {
+                        texture,
+                        uv_set: 0,
+                        transform: identity[0],
+                        channels: ChannelMap::IDENTITY,
+                    });
+                    slot.is_some()
+                }
+                v if lower.contains("metal") => {
+                    number(v).map(|n| pbr.metallic = n as f32).is_some()
+                }
+                v if lower.contains("rough") => {
+                    number(v).map(|n| pbr.roughness = n as f32).is_some()
+                }
+                _ => false,
+            };
+            match used {
+                true => guessed.push(uniform.to_owned()),
+                false => unguessed.push(uniform.to_owned()),
+            }
+        }
+        (pbr, guessed, unguessed)
+    }
+
+    /// Reports every property the material has that was not read.
+    fn unread(&mut self) {
+        let unread: Vec<String> = self
+            .view
+            .properties
+            .iter()
+            .filter(|p| !self.read.contains(p.key.as_str()))
+            .map(|p| p.key.clone())
+            .collect();
+        for key in unread {
+            self.report(
+                Severity::Dropped,
+                &key,
+                "material_property",
+                format!("{key} has no Substrate slab equivalent yet; it is not kept"),
+            );
+        }
+    }
+}

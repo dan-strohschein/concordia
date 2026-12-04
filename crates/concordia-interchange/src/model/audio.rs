@@ -1,4 +1,4 @@
-//! Audio buses (since 1.2): the project's mixer layout.
+//! Audio buses (since 1.3): the project's mixer layout.
 
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};

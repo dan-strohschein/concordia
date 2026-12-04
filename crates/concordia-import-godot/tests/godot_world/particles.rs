@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 use concordia_sparx::engine::VfxEffect;
-use concordia_sparx::format::{ModuleUse, ParamValue, SimSpace, SpawnRule, Value};
+use concordia_sparx::format::{ModuleUse, ParamValue, RendererDesc, SimSpace, SpawnRule, Value};
 use concordia_sparx::{Effect, NoAssetModules, read_effect_with};
 
 use crate::engine::*;
@@ -37,7 +37,12 @@ scale_max = 1.0
 color = Color(1, 0.85, 0.5, 1)
 color_ramp = SubResource("GradientTexture1D_fade")
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spark"]
+shading_mode = 0
+albedo_color = Color(1, 0.9, 0.6, 1)
+
 [sub_resource type="QuadMesh" id="QuadMesh_spark"]
+material = SubResource("StandardMaterial3D_spark")
 size = Vector2(0.15, 0.15)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_odd"]
@@ -139,6 +144,16 @@ fn gpu_particles_map_to_vfx_effect() {
     assert_eq!(sparkles.bounds, Some([-1.0, -1.0, -1.0, 1.0, 1.5, 1.0]));
     assert_eq!(sparkles.size, [0.15, 0.15]);
     assert_eq!(sparkles.color_ramp.len(), 2);
+    let spark = IxId::new("godot:res://scenes/fx.tscn::StandardMaterial3D_spark");
+    assert_eq!(
+        sparkles.material.as_ref(),
+        Some(&spark),
+        "the draw pass's material"
+    );
+    assert!(
+        doc.materials.iter().any(|m| m.id == spark),
+        "the sprite material is in the document"
+    );
     let srgb_half = ((0.5f64 + 0.055) / 1.055).powf(2.4);
     let last = sparkles.color_ramp[1].color;
     assert!(
@@ -153,6 +168,17 @@ fn gpu_particles_map_to_vfx_effect() {
     let (vfx, effect) = effect_of(&plan, &s, "Sparkles");
     assert!(vfx.playing);
     let e = effect.emitters.values().next().unwrap();
+    let RendererDesc::Sprite { material, .. } = &e.renderers[0] else {
+        panic!("{:?}", e.renderers)
+    };
+    let spark_asset = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with(".material.ron"))
+        .and_then(|f| f.asset.as_ref())
+        .map(|a| a.id)
+        .expect("the material is lowered");
+    assert_eq!(material, &format!("asset:{spark_asset}"), "sprites use it");
     assert_eq!(effect.emitters.len(), 1);
     assert_eq!(e.capacity, 16);
     assert_eq!(

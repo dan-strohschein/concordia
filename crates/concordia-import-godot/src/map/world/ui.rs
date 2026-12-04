@@ -3,24 +3,20 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAsset, IxAssetKind, IxComponent, IxUiAspect, IxUiElement, IxUiGrow, IxUiImageMode,
-    IxUiLayout, IxUiPlacement, IxUiPointer, IxUiRoot, IxUiStyle, IxUiText, IxUiTextAlign,
-    IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
+    IxAssetKind, IxComponent, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement,
+    IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory,
+    Severity,
 };
 
 use super::res::Res;
 use super::style::{linear, stylebox};
 use crate::map::mappers::{boolean, float, int};
 use crate::map::registry::NodeMapper;
-use crate::map::value::file_id;
+use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MappedNode, NodeView, Resolved};
-use crate::project::DisplaySettings;
 use crate::text::GodotVariant;
 
 const C: ReportCategory = ReportCategory::Ui;
-
-/// Godot's default canvas when the project names none.
-const DEFAULT_CANVAS: [f64; 2] = [1152.0, 648.0];
 
 /// The element the `control` mapper made, for the mappers that run after it.
 fn element(out: &mut MappedNode) -> Option<&mut IxUiElement> {
@@ -46,7 +42,7 @@ impl NodeMapper for Control {
             .parent_type
             .is_some_and(|t| node.ctx.is_a(t, "Control"));
         let element = IxUiElement {
-            root: is_root.then(|| root(node.ctx.display)),
+            root: is_root,
             placement: match in_container {
                 true => in_flow(node, out),
                 false => anchored(node, out),
@@ -63,28 +59,6 @@ impl NodeMapper for Control {
             class: node.type_name.to_owned(),
         };
         out.components.push(IxComponent::Ui(element));
-    }
-}
-
-/// A UI root from the project's `[display]` settings.
-fn root(display: &DisplaySettings) -> IxUiRoot {
-    let size = |v: Option<i64>, d: f64| v.filter(|v| *v > 0).map_or(d, |v| v as f64);
-    IxUiRoot {
-        canvas: [
-            size(display.viewport_width, DEFAULT_CANVAS[0]),
-            size(display.viewport_height, DEFAULT_CANVAS[1]),
-        ],
-        stretch: matches!(
-            display.stretch_mode.as_deref(),
-            Some("canvas_items" | "viewport")
-        ),
-        aspect: match display.stretch_aspect.as_deref() {
-            Some("ignore") => IxUiAspect::Ignore,
-            Some("keep_width") => IxUiAspect::KeepWidth,
-            Some("keep_height") => IxUiAspect::KeepHeight,
-            Some("expand") => IxUiAspect::Expand,
-            _ => IxUiAspect::Keep,
-        },
     }
 }
 
@@ -321,11 +295,7 @@ impl NodeMapper for TextureRect {
         let image = match node.resource("texture") {
             Some(Resolved::External { path, .. }) => {
                 let id = file_id(&path);
-                out.assets.push(IxAsset {
-                    id: id.clone(),
-                    path: path.relative().to_owned(),
-                    kind: IxAssetKind::Image,
-                });
+                out.assets.push(file_asset(&path, IxAssetKind::Image));
                 Some(id)
             }
             Some(Resolved::Internal { .. }) => {

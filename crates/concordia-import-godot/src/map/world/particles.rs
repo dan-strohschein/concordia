@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxComponent, IxEmission, IxGradientStop, IxParticles, ReportCategory, Severity,
+    IxComponent, IxEmission, IxGradientStop, IxId, IxParticles, ReportCategory, Severity,
 };
 
 use super::res::Res;
@@ -147,7 +147,7 @@ fn emitter(
         );
     }
     let lifetime = float(node, out, C, "lifetime", 1.0).max(1e-3);
-    let size = draw_size(node, gpu, out);
+    let (size, material) = draw_pass(node, gpu, out);
     IxParticles {
         amount: int(node, out, C, "amount", 8).clamp(1, 1 << 20) as u32,
         lifetime,
@@ -174,7 +174,7 @@ fn emitter(
             _ => [1.0; 4],
         }),
         color_ramp: ramp(p, out),
-        material: None,
+        material,
     }
 }
 
@@ -294,11 +294,11 @@ fn gradient(g: &Res<'_>) -> Vec<IxGradientStop> {
         .collect()
 }
 
-/// The quad size particles draw at.
-fn draw_size(node: &NodeView<'_>, gpu: bool, out: &mut MappedNode) -> [f64; 2] {
+/// The quad size particles draw at, and the draw mesh's material.
+fn draw_pass(node: &NodeView<'_>, gpu: bool, out: &mut MappedNode) -> ([f64; 2], Option<IxId>) {
     let key = if gpu { "draw_pass_1" } else { "mesh" };
     let Some(mesh) = Res::of_node(node, key) else {
-        return [1.0; 2];
+        return ([1.0; 2], None);
     };
     let size = match mesh.get("size") {
         Some(GodotVariant::Vector2(s)) => *s,
@@ -316,14 +316,21 @@ fn draw_size(node: &NodeView<'_>, gpu: bool, out: &mut MappedNode) -> [f64; 2] {
             ),
         );
     }
-    if mesh.get("material").is_some() {
-        out.note(
-            Severity::Approximated,
-            C,
-            key,
-            "draw_material",
-            "the draw pass's material is not carried yet; sprites use Sparx's default material",
-        );
-    }
-    size
+    let material = match mesh.get("material") {
+        None => None,
+        Some(_) => {
+            let m = mesh.sub("material");
+            if m.is_none() {
+                out.note(
+                    Severity::Approximated,
+                    C,
+                    key,
+                    "draw_material",
+                    "the draw pass's material does not resolve; sprites use the default material",
+                );
+            }
+            m.map(|m| m.id())
+        }
+    };
+    (size, material)
 }

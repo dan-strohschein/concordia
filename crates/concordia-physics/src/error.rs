@@ -1,5 +1,29 @@
 //! Physics errors.
 
+/// Why a triangle mesh can't be a collider (`check_triangle_mesh`).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum MeshError {
+    /// Dynamic bodies need volume and mass; a mesh has neither.
+    #[error("a triangle mesh has no volume, so its body can't be dynamic")]
+    Dynamic,
+    /// No triangles.
+    #[error("a triangle mesh needs at least one triangle")]
+    Empty,
+    /// A vertex with a NaN or infinite coordinate.
+    #[error("triangle mesh vertex {0} is not finite")]
+    NonFinite(usize),
+    /// A triangle names a vertex the mesh doesn't have.
+    #[error("triangle {triangle} uses vertex {index}, past the mesh's {vertices} vertices")]
+    IndexOutOfRange {
+        /// The triangle.
+        triangle: usize,
+        /// The vertex index it uses.
+        index: u32,
+        /// How many vertices there are.
+        vertices: usize,
+    },
+}
+
 /// A physics operation failed.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum PhysicsError {

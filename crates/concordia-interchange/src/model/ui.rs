@@ -1,4 +1,4 @@
-//! In-game UI (since 1.2): widget boxes placed by anchors or by their parent's layout, what
+//! In-game UI (since 1.3): widget boxes placed by anchors or by their parent's layout, what
 //! they show, and themes (lengths in logical pixels, colours linear RGBA).
 
 use std::collections::BTreeMap;
@@ -12,9 +12,9 @@ use crate::id::IxId;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxUiElement {
-    /// Set on the top of a UI tree: its canvas.
+    /// The top of a UI tree: it gets a root with the document's `ui` scaling.
     #[serde(default)]
-    pub root: Option<IxUiRoot>,
+    pub root: bool,
     /// Where the box goes.
     pub placement: IxUiPlacement,
     /// How the children lay out.
@@ -51,36 +51,6 @@ pub struct IxUiElement {
 
 fn yes() -> bool {
     true
-}
-
-/// The canvas of a UI tree's top.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[serde(deny_unknown_fields)]
-pub struct IxUiRoot {
-    /// The base canvas size.
-    pub canvas: [f64; 2],
-    /// Whether the canvas scales to the viewport.
-    #[serde(default)]
-    pub stretch: bool,
-    /// How a scaled canvas keeps its shape.
-    #[serde(default)]
-    pub aspect: IxUiAspect,
-}
-
-/// How a scaled canvas keeps its shape.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
-pub enum IxUiAspect {
-    /// Stretched to fill.
-    Ignore,
-    /// Uniform, with bars.
-    #[default]
-    Keep,
-    /// Uniform; taller viewports show more height.
-    KeepWidth,
-    /// Uniform; wider viewports show more width.
-    KeepHeight,
-    /// Uniform; every viewport shows more.
-    Expand,
 }
 
 /// Where a box goes.

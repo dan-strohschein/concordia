@@ -41,11 +41,13 @@ fn write_source(dir: &Path) {
             id: id("res://textures/crate.png"),
             path: "textures/crate.png".into(),
             kind: IxAssetKind::Image,
+            generate_lods: None,
         },
         IxAsset {
             id: id("res://models/ball.glb"),
             path: "models/ball.glb".into(),
             kind: IxAssetKind::Model,
+            generate_lods: None,
         },
     ];
     d.textures.push(IxTexture {
@@ -361,6 +363,7 @@ fn add_script(rig: &Rig) {
         language: IxScriptLanguage::GdScript,
         source_path: "scripts/door.gd".into(),
         field_values: Default::default(),
+        singleton: None,
     });
     std::fs::write(&path, to_json(&d).unwrap()).unwrap();
 }
@@ -390,6 +393,7 @@ fn script_units_are_written_once_and_kept_on_reimport() {
             language: IxScriptLanguage::GdScript,
             source: "scripts/door.gd".into(),
             status: UnitStatus::Untranslated,
+            singleton: None,
         }
     );
     // An agent moves the unit on; the next import leaves it alone and commits nothing.
@@ -441,6 +445,7 @@ fn unit_ids_that_leave_the_project_are_refused() {
             language: IxScriptLanguage::GdScript,
             source_path: "evil.gd".into(),
             field_values: Default::default(),
+            singleton: None,
         })
         .unwrap_err();
     assert!(err.to_string().contains("../evil"), "{err}");
@@ -484,4 +489,58 @@ fn a_registered_unit_writer_is_used_by_scan_and_its_errors_stop_the_run() {
     let err = rig.call("import.run", p).unwrap_err();
     assert!(err.to_string().contains("no translator"), "{err}");
     assert_eq!(rig.tree(), before, "nothing is written");
+}
+
+/// `import.scan` returns what the source holds, counted by type with how each maps (the
+/// format's inventory, since 1.2), sorted.
+#[test]
+fn import_scan_returns_the_source_inventory() {
+    let mut rig = Rig::new();
+    let path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&path).unwrap())
+        .unwrap()
+        .document;
+    let item = |category, source_type: &str, count, status| IxInventoryItem {
+        category,
+        source_type: source_type.into(),
+        count,
+        status,
+    };
+    d.inventory = vec![
+        item(
+            IxInventoryCategory::Node,
+            "OmniLight3D",
+            1,
+            IxMapStatus::Mapped,
+        ),
+        item(IxInventoryCategory::Asset, "Model", 1, IxMapStatus::Mapped),
+        item(
+            IxInventoryCategory::Node,
+            "GPUParticles3D",
+            1,
+            IxMapStatus::Unmapped,
+        ),
+    ];
+    std::fs::write(&path, to_json(&d).unwrap()).unwrap();
+    let p = rig.params();
+    let scan = rig.ok("import.scan", p);
+    let counts: Vec<IxInventoryItem> = serde_json::from_value(scan["counts"].clone()).unwrap();
+    assert_eq!(
+        counts,
+        [
+            item(
+                IxInventoryCategory::Node,
+                "GPUParticles3D",
+                1,
+                IxMapStatus::Unmapped
+            ),
+            item(
+                IxInventoryCategory::Node,
+                "OmniLight3D",
+                1,
+                IxMapStatus::Mapped
+            ),
+            item(IxInventoryCategory::Asset, "Model", 1, IxMapStatus::Mapped),
+        ]
+    );
 }

@@ -1,13 +1,13 @@
-//! Data documents (D7) → `<dest>/data/<name>.data.ron`, typed by their script class.
+//! Data documents (D7) → `<dest>/data/<name>.data.ron`, typed by their script class: plain
+//! project files (no importer), read with `read_data_doc`.
 
 use std::collections::BTreeMap;
 
 use concordia_assets::{DATA_DOC_VERSION, DataDoc, DataObject, DataValue, write_data_doc};
-use concordia_core::id::AssetId;
 
 use super::super::ctx::{Ctx, entry, source};
 use super::super::names::unique_slugs;
-use super::super::{PlannedAsset, PlannedContent, PlannedFile};
+use super::super::{PlannedContent, PlannedFile};
 use crate::model::{IxDataDoc, IxDataValue};
 use crate::report::{ReportCategory, Severity};
 
@@ -16,9 +16,6 @@ pub(crate) fn data_docs(docs: &[IxDataDoc], ctx: &mut Ctx<'_>) -> Vec<PlannedFil
     let names = unique_slugs(docs.iter().map(|d| d.name.as_str()));
     let mut out = Vec::new();
     for (d, name) in docs.iter().zip(names) {
-        let Ok(id) = ctx.id::<AssetId>("asset", d.id.as_str()) else {
-            continue;
-        };
         let doc = DataDoc {
             version: DATA_DOC_VERSION,
             r#type: d.type_name.clone(),
@@ -28,7 +25,7 @@ pub(crate) fn data_docs(docs: &[IxDataDoc], ctx: &mut Ctx<'_>) -> Vec<PlannedFil
             Ok(text) => out.push(PlannedFile {
                 path: format!("{}/data/{name}.data.ron", ctx.opts.dest),
                 content: PlannedContent::Text(text),
-                asset: Some(PlannedAsset { id, settings: None }),
+                asset: None,
             }),
             Err(e) => {
                 ctx.report(entry(

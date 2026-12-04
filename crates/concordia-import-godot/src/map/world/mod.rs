@@ -1,5 +1,5 @@
 //! World systems (M5 5.6): navigation, UI, audio, particles, the environment and data
-//! resources, mapped onto interchange 1.2.
+//! resources, mapped onto interchange 1.3.
 
 mod audio;
 mod data;

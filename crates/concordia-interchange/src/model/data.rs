@@ -1,4 +1,4 @@
-//! Typed data documents (since 1.2): resources whose type is a script class, with every field.
+//! Typed data documents (since 1.3): resources whose type is a script class, with every field.
 
 use std::collections::BTreeMap;
 

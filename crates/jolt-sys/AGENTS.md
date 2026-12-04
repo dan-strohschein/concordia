@@ -12,7 +12,7 @@ Raw FFI to Jolt Physics through Concordia's C++ shim (`shim/concordia_jolt_ext.{
 - Build flags (`cmake/CMakeLists.txt`): `CROSS_PLATFORM_DETERMINISTIC=ON` (which implies `-ffp-contract=off`), single precision, `OBJECT_LAYER_BITS=16`, no GPU compute, ObjectStream, debug renderer or profiler, always CMake `Release`.
 - Object layer = user layer × 2 + moving bit; 16 user layers with a symmetric collide matrix; static never collides with static.
 - Contact events are recorded under a lock as one begin/end per body pair and drained after the step; callers sort them. Nothing calls back into Rust.
-- Every shim entry point validates its input and returns null, `CJ_NO_BODY` or `false` instead of crashing.
+- Every shim entry point validates its input and returns null, `CJ_NO_BODY` or `false` instead of crashing. Exception: a `CJ_SHAPE_MESH` body's contents (motion, triangle count, finite vertices, indices in range) are validated once, by `concordia_physics::check_triangle_mesh`; the shim only `assert`s them (debug builds), so callers of the raw FFI must uphold them.
 - `src/bindings.rs` is generated and committed. A test checks it against a blake3 of the shim header; regenerate with `just jolt-bindgen` (needs libclang, e.g. Xcode's).
 
 ## How to test
@@ -34,6 +34,8 @@ Raw FFI to Jolt Physics through Concordia's C++ shim (`shim/concordia_jolt_ext.{
 M1 phase 1.7a (world, bodies, events, raycasts, state, characters exposed for 1.7b). M2 phase 2.10a: `CjCharacterDesc::user`; characters get an inner body for sensors, which the contact listener's `OnContactValidate` keeps away from non-sensors and raycasts and character moves skip (`NotInner`); bindings regenerated. M8 8.0a:
 - Two new shapes: `CJ_SHAPE_CONVEX_HULL` and `CJ_SHAPE_COMPOUND` (static compound of hulls, `points` split by `part_ends`). Hulls with no volume are rejected.
 - `cj_convex_hull_triangles` returns a hull's faces, placed at its centre of mass, since Jolt keeps hulls around it.
+
+M5 5.4b: `CJ_SHAPE_MESH` (a `MeshShape`: `points` are the vertices, `part_ends` three indices a triangle; its contents are asserted, not checked, since `concordia-physics` validates them); bindings regenerated.
 
 M8 8.0d: `cj_soft_body_add` (vertices, inverse masses, triangles, compliances; constraints from Jolt's `CreateConstraints`; degenerate faces rejected) and `cj_soft_body_positions`.
 

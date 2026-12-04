@@ -130,22 +130,22 @@ pub enum IxComponent {
         /// Positional (3D) sound.
         #[serde(default)]
         spatial: bool,
-        /// Starts playing with the scene (since 1.2).
+        /// Starts playing with the scene (since 1.3).
         #[serde(default)]
         autoplay: bool,
-        /// The mixer bus (none: the engine's effects bus; since 1.2).
+        /// The mixer bus (none: the engine's effects bus; since 1.3).
         #[serde(default)]
         bus: Option<String>,
-        /// Playback-rate ratio (since 1.2).
+        /// Playback-rate ratio (since 1.3).
         #[serde(default = "one")]
         pitch: f32,
-        /// Full volume up to this distance, in document units (since 1.2).
+        /// Full volume up to this distance, in document units (since 1.3).
         #[serde(default)]
         min_distance: Option<f64>,
-        /// No quieter past this distance, in document units (since 1.2).
+        /// No quieter past this distance, in document units (since 1.3).
         #[serde(default)]
         max_distance: Option<f64>,
-        /// The most plays at once (none: unlimited; since 1.2).
+        /// The most plays at once (none: unlimited; since 1.3).
         #[serde(default)]
         max_instances: Option<u16>,
     },
@@ -155,17 +155,17 @@ pub enum IxComponent {
     Terrain(IxTerrain),
     /// A gameplay script.
     Script(IxScriptRef),
-    /// A navmesh build volume (since 1.2).
+    /// A navmesh build volume (since 1.3).
     NavVolume(IxNavVolume),
-    /// A navigation cost or block box (since 1.2).
+    /// A navigation cost or block box (since 1.3).
     NavArea(IxNavArea),
-    /// A navigation agent (since 1.2).
+    /// A navigation agent (since 1.3).
     NavAgent(IxNavAgent),
-    /// A UI node (since 1.2).
+    /// A UI node (since 1.3).
     Ui(IxUiElement),
-    /// A particle emitter (since 1.2).
+    /// A particle emitter (since 1.3).
     Particles(IxParticles),
-    /// Fog and sky light (since 1.2).
+    /// Fog and sky light (since 1.3).
     Environment(IxEnvironment),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {

@@ -1,4 +1,4 @@
-//! A world's environment (since 1.2): fog and the sky's light.
+//! A world's environment (since 1.3): fog and the sky's light.
 
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};

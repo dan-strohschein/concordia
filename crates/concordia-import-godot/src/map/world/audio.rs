@@ -4,15 +4,15 @@
 use std::collections::BTreeMap;
 
 use concordia_interchange::{
-    IxAsset, IxAssetKind, IxAudioBus, IxComponent, IxDocument, ReportCategory, ReportEntry,
-    Severity, SourceRef,
+    IxAssetKind, IxAudioBus, IxComponent, IxDocument, ReportCategory, ReportEntry, Severity,
+    SourceRef,
 };
 
 use super::res::Res;
 use crate::map::mappers::{boolean, float, int};
 use crate::map::project_mapper::{ProjectMapper, ProjectView};
 use crate::map::registry::NodeMapper;
-use crate::map::value::{file_id, number};
+use crate::map::value::{file_asset, file_id, number};
 use crate::map::view::{MappedNode, NodeView, Resolved};
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
@@ -70,11 +70,7 @@ fn stream(node: &NodeView<'_>, out: &mut MappedNode) -> Option<concordia_interch
     match node.resource("stream") {
         Some(Resolved::External { path, .. }) => {
             let id = file_id(&path);
-            out.assets.push(IxAsset {
-                id: id.clone(),
-                path: path.relative().to_owned(),
-                kind: IxAssetKind::Audio,
-            });
+            out.assets.push(file_asset(&path, IxAssetKind::Audio));
             Some(id)
         }
         Some(Resolved::Internal { .. }) => {

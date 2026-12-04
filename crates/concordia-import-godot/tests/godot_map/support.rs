@@ -153,6 +153,20 @@ pub fn component<'n>(n: &'n IxNode, kind: &str) -> &'n IxComponent {
         .unwrap_or_else(|| panic!("{} has no {kind}: {:?}", n.id, kinds(n)))
 }
 
+/// Every component type a lowered scene may hold.
+pub fn registry() -> concordia_reflect::TypeRegistry {
+    let mut reg = concordia_reflect::TypeRegistry::new();
+    concordia_scene::builtin::register(&mut reg).unwrap();
+    concordia_render_types::register_components(&mut reg).unwrap();
+    concordia_api::EngineModule::register_types(
+        &concordia_physics::PhysicsModule::new(Default::default()),
+        &mut reg,
+    )
+    .unwrap();
+    concordia_assets::register_types(&mut reg).unwrap();
+    reg
+}
+
 pub fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }

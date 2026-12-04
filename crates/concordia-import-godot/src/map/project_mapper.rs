@@ -6,7 +6,6 @@ use std::path::Path;
 use concordia_interchange::IxDocument;
 
 use super::view::MapContext;
-use crate::instance::SceneLibrary;
 use crate::project::ProjectSettings;
 
 /// What a project mapper sees: the project's settings and every parsed file.
@@ -15,9 +14,8 @@ pub struct ProjectView<'a> {
     pub root: &'a Path,
     /// `project.godot`.
     pub settings: &'a ProjectSettings,
-    /// Every parsed scene and resource file, and the uids.
-    pub library: &'a SceneLibrary,
-    /// The mapping context scenes used (to follow references inside resource files).
+    /// The mapping context scenes used: every parsed scene and resource file, to follow
+    /// references inside them.
     pub ctx: &'a MapContext<'a>,
 }
 

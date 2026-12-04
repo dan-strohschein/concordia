@@ -6,22 +6,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::AssetRef;
 use concordia_core::id::AssetId;
 use concordia_ui::{
-    Align, Anchored, Aspect, Background, Border, Direction, Edges, Flex, Grid, Grow, ImageMode,
-    Justify, Layout, Length, PointerFilter, Position, Stretch, TextAlign, TextRun, Theme,
-    ThemeClass, Track, UiButton, UiImage, UiNode, UiProgress, UiRoot, UiStyle, UiText, UiThemed,
-    VAlign, Wrap, write_theme,
+    Align, Anchored, Background, Border, Direction, Edges, Flex, Grid, Grow, ImageMode, Justify,
+    Layout, Length, PointerFilter, Position, TextAlign, TextRun, Theme, ThemeClass, Track,
+    UiButton, UiImage, UiNode, UiProgress, UiStyle, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
 
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry, source};
-use super::super::entity::{Lowered, Named, named};
+use super::super::entity::{Lowered, Named, Refs, named};
 use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
-    IxDocument, IxUiAspect, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement,
-    IxUiPointer, IxUiRoot, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme,
-    IxUiThemeClass, IxUiWidget,
+    IxDocument, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer,
+    IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -120,43 +118,22 @@ fn style(s: &IxUiStyle) -> UiStyle {
 pub(crate) fn element(
     e: &IxUiElement,
     scope: UiScope<'_>,
-    assets: &Assets<'_>,
-    themes: &BTreeMap<String, ThemeRef>,
+    refs: &Refs<'_, '_>,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
     let mut out: Vec<Named> = vec![named(node(e, scope))];
-    if let Some(r) = &e.root {
-        out.push(named(root(r)));
+    if e.root {
+        out.push(named(refs.ui_root));
     }
-    out.extend(widget(&e.widget, assets, at, ctx));
+    out.extend(widget(&e.widget, refs.assets, at, ctx));
     if let Some(s) = &e.style {
         out.push(named(style(s)));
     }
-    if let Some(t) = themed(e, scope, themes, at, ctx) {
+    if let Some(t) = themed(e, scope, refs.themes, at, ctx) {
         out.push(named(t));
     }
     Lowered::Mapped(out)
-}
-
-fn root(r: &IxUiRoot) -> UiRoot {
-    UiRoot {
-        canvas: r
-            .canvas
-            .map(|v| v.clamp(1.0, f64::from(concordia_ui::MAX_CANVAS)) as f32),
-        stretch: match r.stretch {
-            true => Stretch::Scale,
-            false => Stretch::Disabled,
-        },
-        aspect: match r.aspect {
-            IxUiAspect::Ignore => Aspect::Ignore,
-            IxUiAspect::Keep => Aspect::Keep,
-            IxUiAspect::KeepWidth => Aspect::KeepWidth,
-            IxUiAspect::KeepHeight => Aspect::KeepHeight,
-            IxUiAspect::Expand => Aspect::Expand,
-        },
-        ..UiRoot::default()
-    }
 }
 
 fn edges(v: [f64; 4]) -> Edges {

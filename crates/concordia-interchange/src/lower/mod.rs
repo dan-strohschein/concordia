@@ -7,9 +7,12 @@ mod ctx;
 mod document;
 mod entity;
 mod flatten;
+mod hoist;
+mod input;
 mod light;
 mod material;
 mod names;
+mod ui;
 mod world;
 
 use std::path::PathBuf;
@@ -25,6 +28,7 @@ use crate::provenance::ImportProvenance;
 use crate::report::{ImportReport, SourceRef};
 
 pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
+pub use ui::ui_root;
 
 /// Where and how to lower.
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +87,8 @@ pub struct ImportPlan {
     pub coverage: Vec<Coverage>,
     /// Counts.
     pub summary: PlanSummary,
+    /// What the source holds by type, as the format counted it (sorted).
+    pub inventory: Vec<crate::model::IxInventoryItem>,
 }
 
 /// One file an import writes.

@@ -88,6 +88,21 @@ pub struct IxPbr {
     /// Ignore lighting.
     #[serde(default)]
     pub unlit: bool,
+    /// Project textures from three axes instead of reading UVs (since 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triplanar: Option<IxTriplanar>,
+}
+
+/// Triplanar projection: textures tile in space along each axis, blended by the normal.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTriplanar {
+    /// Project in world space (else the object's).
+    pub world_space: bool,
+    /// Texture repeats per unit along each axis.
+    pub scale: [f32; 3],
+    /// Blend sharpness between the axes (higher is sharper).
+    pub sharpness: f32,
 }
 
 fn one() -> f32 {
@@ -114,6 +129,7 @@ impl Default for IxPbr {
             alpha_mode: IxAlphaMode::Opaque,
             double_sided: false,
             unlit: false,
+            triplanar: None,
         }
     }
 }

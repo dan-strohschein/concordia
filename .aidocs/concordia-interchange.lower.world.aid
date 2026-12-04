@@ -55,7 +55,7 @@
 @type ReportCategory
 @value ReportCategory::Ui
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 28
+@source_line 26
 
 ---
 
@@ -63,16 +63,16 @@
 @type ReportCategory
 @value ReportCategory::Effects
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 19
+@source_line 20
 
 ---
 
 @const DEFAULT_MATERIAL
-@purpose The sprite material until materials carry over (5.4b).
+@purpose The sprite material when the particles name none the document lowers
 @type str
 @value "builtin:material/default"
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -102,7 +102,7 @@
   id: AssetId
   classes: set[str]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 31
+@source_line 29
 
 ---
 
@@ -114,7 +114,7 @@
   parent_layout: IxUiLayout? — The parent element's layout, if the parent is an element
 @implements [Clone, Copy, Default]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 38
+@source_line 36
 
 ---
 
@@ -258,7 +258,7 @@
 @sig (doc: IxDocument, ctx: Ctx) -> ([PlannedFile], dict[str, ThemeRef])
 @calls [concordia-interchange/lower.unique_slugs, concordia-interchange/lower.Ctx.id, concordia-ui.write_theme, theme, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange/lower.source]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 46
+@source_line 44
 
 ---
 
@@ -266,7 +266,7 @@
 @sig (t: IxUiTheme) -> Theme
 @calls [class]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 81
+@source_line 79
 
 ---
 
@@ -274,14 +274,14 @@
 @sig (c: IxUiThemeClass) -> ThemeClass
 @calls [style]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 91
+@source_line 89
 
 ---
 
 @fn rgba
 @sig (c: [f64; 4]) -> [f32; 4]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 101
+@source_line 99
 
 ---
 
@@ -289,31 +289,23 @@
 @sig (s: IxUiStyle) -> UiStyle
 @calls [rgba]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 105
+@source_line 103
 
 ---
 
 @fn element
 @purpose The components of one element
-@sig (e: IxUiElement, scope: UiScope, assets: Assets, themes: dict[str, ThemeRef], at: SourceRef, ctx: Ctx) -> Lowered
-@calls [concordia-interchange/lower.named, node, root, widget, style, themed]
+@sig (e: IxUiElement, scope: UiScope, refs: Refs, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-interchange/lower.named, node, widget, style, themed]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 120
-
----
-
-@fn root
-@sig (r: IxUiRoot) -> UiRoot
-@calls [concordia-ui.UiRoot.default]
-@source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 142
+@source_line 118
 
 ---
 
 @fn edges
 @sig (v: [f64; 4]) -> Edges
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 162
+@source_line 139
 
 ---
 
@@ -321,7 +313,7 @@
 @sig (e: IxUiElement, scope: UiScope) -> UiNode
 @calls [layout, edges, pointer, concordia-ui.UiNode.default, anchored]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 172
+@source_line 149
 
 ---
 
@@ -329,14 +321,14 @@
 @sig (anchors: [f64; 4], offsets: [f64; 4], h: IxUiGrow, v: IxUiGrow) -> Anchored
 @calls [edges]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 212
+@source_line 189
 
 ---
 
 @fn layout
 @sig (l: IxUiLayout) -> (Layout, [f32; 2])
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 227
+@source_line 204
 
 ---
 
@@ -344,7 +336,7 @@
 @purpose Godot's pass (handle, then let the parent see it too) is the engine's Auto
 @sig (p: IxUiPointer) -> PointerFilter
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 259
+@source_line 236
 
 ---
 
@@ -352,7 +344,7 @@
 @sig (w: IxUiWidget, assets: Assets, at: SourceRef, ctx: Ctx) -> [Named]
 @calls [concordia-interchange/lower.named, text, concordia-interchange/lower.Assets.plain, concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange.ReportEntry.with_fallback, image_mode, concordia-ui.UiProgress.default]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 267
+@source_line 244
 
 ---
 
@@ -360,14 +352,14 @@
 @sig (t: IxUiText) -> UiText
 @calls [concordia-ui.UiText.default]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 310
+@source_line 287
 
 ---
 
 @fn image_mode
 @sig (m: IxUiImageMode) -> ImageMode
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 335
+@source_line 312
 
 ---
 
@@ -376,24 +368,33 @@
 @sig (e: IxUiElement, scope: UiScope, themes: dict[str, ThemeRef], at: SourceRef, ctx: Ctx) -> UiThemed?
 @calls [concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
 @source_file crates/concordia-interchange/src/lower/world/ui.rs
-@source_line 348
+@source_line 325
 
 ---
 
 @fn particles
-@purpose A `VfxEffect` playing the generated effect
-@sig (p: IxParticles, name: str, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [vfx::emitter, concordia-sparx.write_effect, concordia-interchange/lower.Ctx.generate, concordia-interchange/lower.not_mapped, concordia-interchange/lower.entry, concordia-interchange/lower.Ctx.report, concordia-interchange.ReportEntry.with_fallback, concordia-interchange/lower.named]
+@purpose A `VfxEffect` playing the generated effect; `materials` are the lowered materials by id
+@sig (p: IxParticles, name: str, materials: dict[str, AssetId], at: SourceRef, ctx: Ctx) -> Lowered
+@calls [sprite_material, vfx::emitter, concordia-sparx.write_effect, concordia-interchange/lower.Ctx.generate, concordia-interchange/lower.not_mapped, concordia-interchange/lower.entry, concordia-interchange/lower.named]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 25
+@source_line 26
+
+---
+
+@fn sprite_material
+@purpose The lowered material sprites draw with (`asset:<id>`), else the default, reported
+@sig (p: IxParticles, materials: dict[str, AssetId], at: SourceRef, ctx: Ctx) -> str
+@calls [concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange.ReportEntry.with_fallback]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 70
 
 ---
 
 @fn vfx::emitter
-@sig (p: IxParticles, at: SourceRef, ctx: Ctx) -> Emitter
+@sig (p: IxParticles, material: str, at: SourceRef, ctx: Ctx) -> Emitter
 @calls [report_curves, concordia-interchange/lower.Ctx.clamp, spawn, bounds, spawn_stack, update_stack]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 71
+@source_line 97
 
 ---
 
@@ -402,7 +403,7 @@
 @sig (p: IxParticles, lifetime: f32, at: SourceRef, ctx: Ctx) -> ([SpawnRule], f32?)
 @calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, lit]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 105
+@source_line 131
 
 ---
 
@@ -411,21 +412,21 @@
 @sig (p: IxParticles, at: SourceRef, ctx: Ctx) -> None
 @calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 139
+@source_line 165
 
 ---
 
 @fn bounds
 @sig (p: IxParticles) -> Bounds
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 160
+@source_line 186
 
 ---
 
 @fn lit
 @sig (v: Value) -> ParamValue
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 169
+@source_line 195
 
 ---
 
@@ -433,14 +434,14 @@
 @sig (name: str, args: [(str, Value)]) -> ModuleUse
 @calls [lit]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 173
+@source_line 199
 
 ---
 
 @fn f3
 @sig (v: [f64; 3]) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 183
+@source_line 209
 
 ---
 
@@ -448,7 +449,7 @@
 @sig (p: IxParticles, lifetime: f32) -> [ModuleUse]
 @calls [module, f3]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 187
+@source_line 213
 
 ---
 
@@ -456,7 +457,7 @@
 @sig (p: IxParticles) -> [ModuleUse]
 @calls [module, f3, colors]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 234
+@source_line 260
 
 ---
 
@@ -464,4 +465,4 @@
 @purpose The colour at spawn and at death: the base colour times the ramp's ends
 @sig (p: IxParticles) -> ([f32; 4], [f32; 4])
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 259
+@source_line 285

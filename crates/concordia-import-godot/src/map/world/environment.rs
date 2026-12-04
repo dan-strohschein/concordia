@@ -4,13 +4,13 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxAsset, IxAssetKind, IxComponent, IxEnvironment, IxFog, IxId, IxSky, ReportCategory, Severity,
+    IxAssetKind, IxComponent, IxEnvironment, IxFog, IxId, IxSky, ReportCategory, Severity,
 };
 
 use super::res::Res;
 use super::style::linear;
 use crate::map::registry::NodeMapper;
-use crate::map::value::file_id;
+use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MappedNode, NodeView};
 
 const C: ReportCategory = ReportCategory::Environment;
@@ -184,10 +184,6 @@ fn panorama(material: &Res<'_>, out: &mut MappedNode) -> Option<(IxId, f64)> {
     }
     let path = material.external_path(material.get("panorama")?)?;
     let id = file_id(&path);
-    out.assets.push(IxAsset {
-        id: id.clone(),
-        path: path.relative().to_owned(),
-        kind: IxAssetKind::Image,
-    });
+    out.assets.push(file_asset(&path, IxAssetKind::Image));
     Some((id, material.float("energy_multiplier", 1.0).max(0.0)))
 }

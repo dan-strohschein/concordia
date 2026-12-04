@@ -28,7 +28,7 @@ impl ProjectMapper for DataResources {
     }
 
     fn map(&self, project: &ProjectView<'_>, doc: &mut IxDocument) {
-        for (path, file) in &project.library.resources {
+        for (path, file) in project.ctx.resources {
             let Some(class) = &file.header.script_class else {
                 continue;
             };

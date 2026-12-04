@@ -11,6 +11,7 @@ pub mod light;
 pub mod material;
 pub mod nav;
 pub mod physics;
+pub mod project;
 pub mod scene;
 pub mod script;
 pub mod terrain;
@@ -29,12 +30,17 @@ pub use effects::{IxEmission, IxGradientStop, IxParticles};
 pub use environment::{IxEnvironment, IxFog, IxSky};
 pub use light::{IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection};
 pub use material::{
-    IxAlphaMode, IxClearcoat, IxFallback, IxMaterial, IxPbr, IxTexture, IxTextureRef, IxUvTransform,
+    IxAlphaMode, IxClearcoat, IxFallback, IxMaterial, IxPbr, IxTexture, IxTextureRef, IxTriplanar,
+    IxUvTransform,
 };
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
     IxBody, IxBodyKind, IxCollider, IxCombine, IxPhysicsMaterial, IxPhysicsSettings, IxShape,
     IxShapeAxis,
+};
+pub use project::{
+    IxAspect, IxInputAction, IxInputBinding, IxInventoryCategory, IxInventoryItem, IxMapStatus,
+    IxModifier, IxMouseButton, IxStretch, IxUiScaling,
 };
 pub use scene::{
     IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab, IxPrefabInstance, IxScene,
@@ -42,7 +48,6 @@ pub use scene::{
 pub use script::{IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample};
 pub use terrain::{IxTerrain, IxTerrainLayer};
 pub use ui::{
-    IxUiAspect, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer,
-    IxUiRoot, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme, IxUiThemeClass,
-    IxUiWidget,
+    IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer, IxUiStyle,
+    IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };

@@ -85,6 +85,15 @@ fn script_class_resource_becomes_typed_data_doc() {
     let data = read_data_doc(text(&plan, &format!("{DEST}/data/loot.data.ron")))
         .expect("the engine reads the data document");
     assert_eq!(data.r#type, "LootTable");
+    let file = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("/data/loot.data.ron"))
+        .unwrap();
+    assert!(
+        file.asset.is_none(),
+        "a plain project file, read with read_data_doc (no importer, like the bus layout)"
+    );
     assert_eq!(
         data.fields["items"],
         DataValue::List(vec![

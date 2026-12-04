@@ -1,4 +1,4 @@
-//! Navigation (since 1.2): where navmeshes are built, areas that cost or block, and agents.
+//! Navigation (since 1.3): where navmeshes are built, areas that cost or block, and agents.
 
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
