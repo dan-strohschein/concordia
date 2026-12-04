@@ -124,6 +124,19 @@
 
 ---
 
+@type ModelOutline
+@kind struct
+@purpose What a model file holds, as its importer names it
+@fields
+  tree: ModelTree — The nodes, with the same names and mesh sub-paths the importer gives them
+  joints: set[usize] — Indices of the nodes that are skin joints
+  clips: [str] — Clip names, in file order
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-model/src/outline.rs
+@source_line 11
+
+---
+
 @type MeshPart
 @kind struct
 @purpose A mesh sub-asset drawn with a material sub-asset (`None`: the built-in default)
@@ -275,12 +288,40 @@
 
 ---
 
+@trait OutlineReader
+@purpose Reads model outlines; implemented by each model importer
+@extends Send, Sync
+@requires
+  fn outline_extensions(self) -> [str]
+  fn outline(self, bytes: bytes) -> ModelOutline ! str
+@implementors [FbxImporter, GltfImporter]
+@source_file crates/concordia-import-model/src/outline.rs
+@source_line 21
+
+---
+
+@fn OutlineReader.outline_extensions
+@purpose The file extensions it reads, lowercase, without the dot
+@sig (self) -> [str]
+@source_file crates/concordia-import-model/src/outline.rs
+@source_line 23
+
+---
+
+@fn OutlineReader.outline
+@purpose The outline of a model file's bytes
+@sig (self, bytes: bytes) -> ModelOutline ! str
+@source_file crates/concordia-import-model/src/outline.rs
+@source_line 25
+
+---
+
 @fn insert_artifact
 @purpose Postcard-encodes `data` as the artifact at `sub`
 @sig [T: Serialize](out: ImportOutput, sub: str, kind: AssetKind, data: T) -> None ! AssetError
 @calls [concordia-assets.encode]
 @source_file crates/concordia-import-model/src/lib.rs
-@source_line 29
+@source_line 31
 
 ---
 

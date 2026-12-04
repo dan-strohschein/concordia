@@ -66,7 +66,9 @@ pub fn apply(
 /// The bytes a planned file holds.
 fn content(file: &PlannedFile) -> Result<Vec<u8>, ApiError> {
     match &file.content {
-        PlannedContent::Text(text) => Ok(text.clone().into_bytes()),
+        PlannedContent::Text(text) | PlannedContent::TextIfAbsent(text) => {
+            Ok(text.clone().into_bytes())
+        }
         PlannedContent::Copy(from) => std::fs::read(from).map_err(|e| {
             invalid(format!(
                 "can't read source file {} for {}: {e}",
@@ -128,7 +130,18 @@ fn file_op(
     bytes: Vec<u8>,
 ) -> Result<Option<EditOp>, ApiError> {
     match String::from_utf8(bytes) {
-        Ok(text) if matches!(file.content, PlannedContent::Text(_)) => {
+        Ok(_)
+            if matches!(file.content, PlannedContent::TextIfAbsent(_))
+                && docs.read(&file.path).map_err(invalid)?.is_some() =>
+        {
+            Ok(None)
+        }
+        Ok(text)
+            if matches!(
+                file.content,
+                PlannedContent::Text(_) | PlannedContent::TextIfAbsent(_)
+            ) =>
+        {
             text_op(docs, &file.path, text)
         }
         result => {

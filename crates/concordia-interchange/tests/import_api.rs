@@ -80,6 +80,10 @@ fn write_source(dir: &Path) {
 
 impl Rig {
     fn new() -> Self {
+        Self::with_module(ImportModule::new())
+    }
+
+    fn with_module(module: ImportModule) -> Self {
         let project = tempfile::tempdir().unwrap();
         let source = tempfile::tempdir().unwrap();
         write_source(source.path());
@@ -89,7 +93,7 @@ impl Rig {
                 AssetsModule::new(project.path())
                     .with_importer(Arc::new(concordia_import_gltf::GltfImporter)),
             ),
-            Arc::new(ImportModule::new()),
+            Arc::new(module),
         ];
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
@@ -344,4 +348,140 @@ fn import_run_writes_planned_texture_settings_and_cleans_its_staging() {
         sidecar.settings
     );
     assert_eq!(sidecar.settings["color_space"], "Linear");
+}
+
+/// Adds a script (a translation unit) to the rig's source document.
+fn add_script(rig: &Rig) {
+    let path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&path).unwrap())
+        .unwrap()
+        .document;
+    d.scripts.push(IxScriptRef {
+        unit_id: "scripts/door.gd".into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: "scripts/door.gd".into(),
+        field_values: Default::default(),
+    });
+    std::fs::write(&path, to_json(&d).unwrap()).unwrap();
+}
+
+const UNIT: &str = "port/units/scripts/door.gd.unit.ron";
+
+/// Each script gets a translation unit stub in the import's transaction; a re-import never
+/// overwrites a unit, so an agent's progress on it survives.
+#[test]
+fn script_units_are_written_once_and_kept_on_reimport() {
+    let mut rig = Rig::new();
+    add_script(&rig);
+    let p = rig.params();
+    let scan = rig.ok("import.scan", p);
+    assert!(
+        scan["files"].as_array().unwrap().iter().any(|f| f == UNIT),
+        "{scan}"
+    );
+    rig.run();
+    let tree = rig.tree();
+    let stub: UnitStub =
+        concordia_scene::read_document(std::str::from_utf8(&tree[UNIT]).unwrap()).unwrap();
+    assert_eq!(
+        stub,
+        UnitStub {
+            id: "scripts/door.gd".into(),
+            language: IxScriptLanguage::GdScript,
+            source: "scripts/door.gd".into(),
+            status: UnitStatus::Untranslated,
+        }
+    );
+    // An agent moves the unit on; the next import leaves it alone and commits nothing.
+    let advanced = std::str::from_utf8(&tree[UNIT])
+        .unwrap()
+        .replace("Untranslated", "Scaffolded");
+    std::fs::write(rig.project.path().join(UNIT), &advanced).unwrap();
+    let again = rig.run();
+    assert_eq!(again["files_written"], 0, "{again}");
+    assert_eq!(
+        std::fs::read_to_string(rig.project.path().join(UNIT)).unwrap(),
+        advanced
+    );
+    assert_eq!(commits(&mut rig).len(), 1);
+}
+
+/// `concordia-translate` (M5 5.7) writes its own unit format through `UnitWriter`.
+#[derive(Debug)]
+struct CustomUnits;
+
+impl UnitWriter for CustomUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        Ok(UnitFile {
+            path: format!("port/custom/{}.txt", script.unit_id),
+            text: format!("unit {}\n", script.unit_id),
+        })
+    }
+}
+
+#[test]
+fn a_registered_unit_writer_replaces_the_stub() {
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(CustomUnits)));
+    add_script(&rig);
+    rig.run();
+    let tree = rig.tree();
+    assert_eq!(
+        tree["port/custom/scripts/door.gd.txt"],
+        b"unit scripts/door.gd\n"
+    );
+    assert!(!tree.contains_key(UNIT));
+}
+
+/// A unit path outside the project is refused before anything is written.
+#[test]
+fn unit_ids_that_leave_the_project_are_refused() {
+    let err = StubUnits
+        .unit(&IxScriptRef {
+            unit_id: "../evil".into(),
+            language: IxScriptLanguage::GdScript,
+            source_path: "evil.gd".into(),
+            field_values: Default::default(),
+        })
+        .unwrap_err();
+    assert!(err.to_string().contains("../evil"), "{err}");
+}
+
+/// A unit writer that refuses every script.
+#[derive(Debug)]
+struct RefusingUnits;
+
+impl UnitWriter for RefusingUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        Err(IxError::Invalid {
+            at: format!("unit {}", script.unit_id),
+            problem: "no translator for this script".into(),
+        })
+    }
+}
+
+/// The registered writer decides what `import.scan` lists, and its failure stops the import
+/// before anything is written.
+#[test]
+fn a_registered_unit_writer_is_used_by_scan_and_its_errors_stop_the_run() {
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(CustomUnits)));
+    add_script(&rig);
+    let p = rig.params();
+    let scan = rig.ok("import.scan", p);
+    let files: Vec<&str> = scan["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(files.contains(&"port/custom/scripts/door.gd.txt"), "{scan}");
+    assert!(!files.contains(&UNIT), "{scan}");
+
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(RefusingUnits)));
+    add_script(&rig);
+    let before = rig.tree();
+    let mut p = rig.params();
+    p["actor"] = ACTOR.into();
+    let err = rig.call("import.run", p).unwrap_err();
+    assert!(err.to_string().contains("no translator"), "{err}");
+    assert_eq!(rig.tree(), before, "nothing is written");
 }

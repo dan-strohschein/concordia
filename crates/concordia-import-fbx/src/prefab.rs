@@ -19,9 +19,19 @@ pub(crate) fn prefab(
     sub_ids: &SubIds,
     out: &mut ImportOutput,
 ) -> Result<Vec<Option<EntityId>>, AssetError> {
-    let index = model_indices(nodes);
-    let ids = write_prefab(&tree(nodes, &index, meshes, names), stem, sub_ids, out)?;
+    let (tree, index) = indexed_tree(nodes, meshes, names);
+    let ids = write_prefab(&tree, stem, sub_ids, out)?;
     Ok(index.iter().map(|m| m.map(|m| ids[m])).collect())
+}
+
+/// The tree, and each FBX node's index in it (`None` for the implicit root).
+pub(crate) fn indexed_tree(
+    nodes: &[Node],
+    meshes: &[Mesh],
+    names: &Names,
+) -> (ModelTree, Vec<Option<usize>>) {
+    let index = model_indices(nodes);
+    (tree(nodes, &index, meshes, names), index)
 }
 
 /// Each FBX node's index in the tree (`None` for the implicit root, which is skipped).

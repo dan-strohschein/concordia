@@ -41,6 +41,7 @@ pub fn node(node_id: &str, parent: Option<&str>) -> IxNode {
         layer: None,
         components: Vec::new(),
         prefab_instance: None,
+        instance_of: Vec::new(),
     }
 }
 

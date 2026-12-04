@@ -54,6 +54,10 @@ pub struct IxNode {
     /// Set when the node instances a prefab.
     #[serde(default)]
     pub prefab_instance: Option<IxPrefabInstance>,
+    /// Instances the format importer already flattened this node out of, outermost first
+    /// (e.g. Godot scene paths); provenance keeps them (since 1.1).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instance_of: Vec<String>,
 }
 
 fn yes() -> bool {

@@ -102,6 +102,8 @@ pub enum PlannedContent {
     Text(String),
     /// A source file copied byte for byte.
     Copy(PathBuf),
+    /// Text written only if the file doesn't exist yet (translation units: agents own them).
+    TextIfAbsent(String),
 }
 
 /// A planned asset's sidecar values.
@@ -147,6 +149,37 @@ pub struct PlanSummary {
     pub entities: u32,
     /// Every file, sidecars not counted.
     pub files: u32,
+}
+
+impl ImportPlan {
+    /// Adds a translation unit for each of `scripts`, written only where none exists yet.
+    pub fn add_units(
+        &mut self,
+        scripts: &[crate::model::IxScriptRef],
+        writer: &dyn crate::units::UnitWriter,
+    ) -> Result<(), IxError> {
+        for script in scripts {
+            let unit = writer.unit(script)?;
+            concordia_command::check_document_path(&unit.path).map_err(|e| IxError::Invalid {
+                at: format!("unit {}", script.unit_id),
+                problem: e,
+            })?;
+            if self.files.iter().any(|f| f.path == unit.path) {
+                return Err(IxError::Invalid {
+                    at: format!("unit {}", script.unit_id),
+                    problem: format!("{} is planned twice", unit.path),
+                });
+            }
+            self.files.push(PlannedFile {
+                path: unit.path,
+                content: PlannedContent::TextIfAbsent(unit.text),
+                asset: None,
+            });
+        }
+        self.files.sort_by(|a, b| a.path.cmp(&b.path));
+        self.summary.files = self.files.len() as u32;
+        Ok(())
+    }
 }
 
 /// Lowers `doc` (normalized first) into the files an import writes.

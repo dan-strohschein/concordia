@@ -1,7 +1,7 @@
 # concordia-import-godot: agent guide
 
 ## Purpose
-Reads Godot 4 text formats into a typed document model: tscn and tres (`ResourceDocument`), `project.godot` (`ProjectSettings`), `.import` sidecars (`ImportFile`) and `uid://` references (`UidIndex`). M5 5.2 built the readers only; mapping onto the engine (nodes, materials, animation, world systems) builds on this model in 5.4–5.6.
+Reads Godot 4 text formats into a typed document model: tscn and tres (`ResourceDocument`), `project.godot` (`ProjectSettings`), `.import` sidecars (`ImportFile`) and `uid://` references (`UidIndex`) (M5 5.2). The `map` module (5.4) maps that model onto interchange v1 as the `godot` import format (`GodotFormat`); interchange lowers it to the engine. Animation and world systems (5.5, 5.6) add mappers to its registry.
 
 ## Public entry points
 - `text::parse_variant`, `text::emit_variant`, `text::GodotVariant`: one value literal, both ways.
@@ -11,6 +11,8 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - `UidIndex::scan(root)` and `UidIndex::resolve(uid, path)`.
 - `ProjectSettings::parse` with `input_actions`, `autoloads`, `display`, `layer_names`, `physics`, `audio`, `get("section/key")`.
 - `ImportFile::parse`: `[remap]`, `[deps]`, `[params]`.
+- `map::GodotFormat::new(outline_readers)`: the `IxFormat` named `godot` (registered in `concordia_app::import_formats()`); `with_mapper` and `with_entries` add types and mappers.
+- `map::NodeTable` (`mappings/nodes.ron`: Godot type, base, mapper, components, target, property map, status, notes) and `map::NodeMapper`/`MapperRegistry`.
 
 ## Invariants
 - Readers never panic: every failure is a `ParseError { kind, span }` whose span lies inside the input. Nesting is capped at `MAX_DEPTH` (128), so hostile input cannot overflow the stack.
@@ -21,25 +23,31 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - A known uid wins over a written `path`; an unknown uid falls back to the path (`ResolvedBy::UnknownUid`), as Godot does.
 - `flatten`: properties merge in document order (base scene first, each override after; a key keeps its first position). Every `FlatProperty` carries the `SourceId` of the file whose `ExtResource`/`SubResource` ids it uses. Overrides of missing nodes go to `unresolved`, never an error.
 - Format 2 (Godot 3) is rejected with `UnsupportedFormat`.
+- Mapping never drops silently: an unmapped or unlisted type is an entity with an `Unknown` component (its properties as JSON, or `{"godot": text}`); properties no mapper reads go to an `Unknown` named `<Type>:properties`; a value a mapper can't use is a report entry plus that `Unknown`. On a scripted node the leftovers are the script's exported values instead.
+- Node ids are flattened node paths (root `.`); scene and asset ids are `godot:res://<path>`, so re-import is stable and ids don't depend on uids.
+- Instanced models (glb, gltf, fbx) are scenes synthesized from the importer's `ModelOutline` the way Godot's importer builds them (joints → one `Skeleton3D`, skinned meshes under it, clips → `AnimationPlayer`), so overrides into them flatten like any scene's.
+- The table's mapped types and its mappers stay in step: `node_table_parses_and_every_mapper_is_registered`.
 
 ## How to test
-`cargo nextest run -p concordia-import-godot` (one binary, `godot_text`; fixtures in `tests/fixtures/`, hand-written in Godot 4.7's layout). `just corpus` parses the private reference port (needs `CONCORDIA_PORT_SRC`; fails without it).
+`cargo nextest run -p concordia-import-godot`: binaries `godot_text` (readers; fixtures in `tests/fixtures/`, hand-written in Godot 4.7's layout) and `godot_map` (mapping; each test writes its own fixture project). The sample against Godot's capture: `cargo nextest run -p concordia-tests --test integration -E 'test(/^godot_import::/)'`. `just corpus` parses the private reference port (needs `CONCORDIA_PORT_SRC`; fails without it).
 
 ## Common tasks
 - **A new variant literal:** add the `GodotVariant` case, its parse arm in `text/parser.rs`, its emit arm in `text/emit.rs`, a line in `CANONICAL` and a case in the proptest strategy.
 - **A new typed project setting:** add the field to its settings struct and read it with a `typed::*` helper so wrong types become spanned errors.
+- **A new node type:** add its row to `mappings/nodes.ron` (or `with_entries` from another crate), and a `NodeMapper` if no existing one fits; add a fixture node to `standard_nodes_map_per_table`.
 
 ## Don'ts
-- Don't map to engine types here: this crate is the Godot document model only.
+- Don't map to engine types here: the readers produce the Godot model and `map` produces interchange; lowering to the engine is `concordia-interchange`'s.
 - Don't copy Godot files into fixtures: write them by hand (you may check them with the prebuilt binary).
 - Don't put the reference port's names or paths in tests or fixtures.
 
 ## References
 - Godot docs (MIT, stable 4.7): "TSCN file format" and the class reference (`ProjectSettings`, `InputEventKey`, `ResourceUID`, `ResourceLoader`).
 - Measured output of the prebuilt Godot 4.7.2 binary on a scratch project (float, string, dictionary, `Object(...)` and `binds=` layouts; format 4 base64 byte arrays; `.uid` and `.import` files). No Godot source was read.
+- Mapping (5.4): the class reference for each mapped node (defaults: `Camera3D`, `Light3D`, `RigidBody3D` damp modes, `CollisionObject3D` layers), "Importing 3D scenes" for how a glb becomes a scene, and the sample's `scene_bounds` capture. No Godot source was read.
 
 ## Status
-M5 5.2 (readers). Mapping: 5.4 (scenes, nodes, materials), 5.5 (animation), 5.6 (world systems).
+M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts). Next: 5.4b (project settings, `.import`, materials), 5.5 (animation), 5.6 (world systems).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

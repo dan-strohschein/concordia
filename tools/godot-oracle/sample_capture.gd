@@ -1,6 +1,7 @@
 # The sample captures (M5 5.3): run from oracle.gd with `--sample <kind>` while Godot's project
 # is the Godot sample (`--path examples/godot-sample`), so this script lives outside the project.
-#   scene_bounds: every scene's nodes: class, global transform (Node3D), world AABB (VisualInstance3D)
+#   scene_bounds: every scene's nodes as authored (processing off): class, global transform
+#                 (Node3D), world AABB (VisualInstance3D)
 #   probe:        facts a headless `--script` run reads from the project (outline OQ13, D8)
 #   trace:        the main scene at a fixed 60 Hz with its scripted input, sampled every 10th
 #                 physics frame and on event frames (positions, the pickup, the door, the score
@@ -37,6 +38,8 @@ func _scene_bounds(tree: SceneTree) -> Dictionary:
 		if packed == null:
 			return {"error": "can't load %s" % path}
 		var scene := packed.instantiate()
+		# The authored pose: no script, physics or animation may move a node before the capture.
+		scene.process_mode = Node.PROCESS_MODE_DISABLED
 		tree.root.add_child(scene)
 		await tree.process_frame
 		scenes[path] = _nodes(scene)

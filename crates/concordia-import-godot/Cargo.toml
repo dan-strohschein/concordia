@@ -1,6 +1,6 @@
 [package]
 name = "concordia-import-godot"
-description = "Concordia's Godot 4 text-format readers: tscn, tres, project.godot, .import and uid files into a typed document model."
+description = "Concordia's Godot 4 importer: text-format readers (tscn, tres, project.godot, .import, uid) and the mapping onto interchange v1 (the godot import format)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,9 +13,20 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
+concordia-import-model.workspace = true
+concordia-interchange.workspace = true
+concordia-reflect.workspace = true
+concordia-scene.workspace = true
+glam.workspace = true
 ignore = "0.4.34"
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+concordia-assets.workspace = true
+concordia-core.workspace = true
+concordia-gen.workspace = true
+concordia-import-gltf.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

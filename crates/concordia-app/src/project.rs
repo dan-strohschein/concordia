@@ -10,6 +10,8 @@ use concordia_audio::{AudioModule, AudioSettings, Backend, CpalDevice, read_buse
 use concordia_core::math::Vec3;
 use concordia_import_fbx::FbxImporter;
 use concordia_import_gltf::GltfImporter;
+use concordia_import_godot::map::GodotFormat;
+use concordia_import_model::OutlineReader;
 use concordia_input::{InputMap, InputModule};
 use concordia_interchange::{ImportModule, IxFormat};
 use concordia_nav::NavModule;
@@ -93,9 +95,17 @@ pub fn asset_importers() -> Vec<Arc<dyn Importer>> {
 }
 
 /// The source formats `import.*` and `concordia import` read beside the built-in interchange
-/// document (Godot and Unreal register here as they land).
+/// document: Godot (M5 5.4), with the model importers reading instanced models (Unreal lands
+/// in 5.11).
 pub fn import_formats() -> Vec<Arc<dyn IxFormat>> {
-    Vec::new()
+    let outlines: Vec<Arc<dyn OutlineReader>> = vec![Arc::new(GltfImporter), Arc::new(FbxImporter)];
+    match GodotFormat::new(outlines) {
+        Ok(godot) => vec![Arc::new(godot)],
+        Err(e) => {
+            tracing::error!("the godot import format is unavailable: {e}");
+            Vec::new()
+        }
+    }
 }
 
 /// Where the engine runs: decides the audio output for `[audio] backend = "auto"`.

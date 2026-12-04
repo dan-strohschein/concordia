@@ -199,7 +199,7 @@ impl UidIndex {
 }
 
 /// Every visible file under `root`, sorted; hidden folders such as `.godot` are skipped.
-fn project_files(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn project_files(root: &Path) -> Vec<PathBuf> {
     ignore::WalkBuilder::new(root)
         .hidden(true)
         .ignore(false)

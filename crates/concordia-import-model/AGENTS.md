@@ -5,6 +5,7 @@ Format-neutral model import shared by the glTF and FBX importers: stable sub-ass
 
 ## Public entry points
 - `ModelTree` / `ModelNode` / `MeshPart` and `write_prefab` (→ each node's `EntityId`)
+- `OutlineReader` / `ModelOutline` (M5 5.4a): a model's node tree, joints and clips without decoding meshes, for scene importers that instance models (Godot's `.glb`); each model importer implements it
 - `load_prefab` → `PrefabSummary` / `EntitySummary`, and `load_prefab_doc` (the full `PrefabDoc`)
 - `finish_mesh` (bounds, smooth normals, zero UVs, tangents, validation), `generate_tangents` (MikkTSpace, glTF's V-down convention)
 - `ModelSettings` (2.4.4): the sidecar `settings` for models: `from_json` (unknown keys refused), `apply(&mut ClipData)` (events by clip name, sorted by time, ties in authored order, validated), `check_clips` (a named clip the file lacks is an error listing its clips)

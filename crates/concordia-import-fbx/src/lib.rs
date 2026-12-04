@@ -11,6 +11,7 @@ mod ffi;
 mod material;
 mod mesh;
 mod names;
+mod outline;
 mod prefab;
 mod skin;
 

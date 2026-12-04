@@ -448,3 +448,189 @@ fn plan_files_and_provenance_are_in_canonical_order() {
     assert!(keys.is_sorted(), "by output, then source: {keys:?}");
     assert!(keys.first().unwrap().0.contains("/prefabs/"), "{keys:?}");
 }
+
+/// A format that flattened its own instances (Godot, M5 5.4a) names their origins on the node;
+/// they reach provenance, outermost first, ahead of any interchange instancing.
+#[test]
+fn format_flattened_instance_origins_reach_provenance() {
+    let mut d = doc();
+    let mut gem = node("Gem/mesh", Some("Gem"));
+    gem.instance_of = vec![
+        "godot:res://pickup.tscn".into(),
+        "godot:res://gem.glb".into(),
+    ];
+    d.scenes
+        .push(scene("godot:level", vec![node("Gem", None), gem]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_eq!(
+        record(&plan, "godot:level/Gem/mesh").instance_of,
+        ["godot:res://pickup.tscn", "godot:res://gem.glb"]
+    );
+    assert!(record(&plan, "godot:level/Gem").instance_of.is_empty());
+}
+
+fn capsule(offset_y: f64) -> IxComponent {
+    IxComponent::Collider(IxCollider {
+        shape: IxShape::Capsule {
+            radius: 0.4,
+            half_height: 0.5,
+            axis: IxShapeAxis::Y,
+        },
+        offset: [0.0, offset_y, 0.0],
+        is_sensor: false,
+        material: None,
+    })
+}
+
+fn character() -> IxComponent {
+    IxComponent::RigidBody(IxBody {
+        kind: IxBodyKind::Character,
+        mass: None,
+        linear_damping: 0.0,
+        angular_damping: 0.0,
+        gravity_scale: 1.0,
+        ccd: false,
+    })
+}
+
+/// A character body with a capsule becomes a `CharacterController` (feet at the origin) on
+/// the capsule's layer; the capsule is the controller's, so no separate collider or body.
+#[test]
+fn character_body_lowers_to_character_controller() {
+    let mut d = doc();
+    let mut player = with(with(node("Player", None), character()), capsule(0.9));
+    player.layer = Some(1);
+    let mut lifted = with(with(node("Lifted", None), character()), capsule(1.5));
+    lifted.layer = Some(1);
+    let bare = with(node("Bare", None), character());
+    d.scenes
+        .push(scene("godot:level", vec![player, lifted, bare]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let p = entity_named(&s, "Player");
+    let c = component(p, "CharacterController");
+    assert!((c["height"].as_f64().unwrap() - 1.8).abs() < 1e-6, "{c}");
+    assert!((c["radius"].as_f64().unwrap() - 0.4).abs() < 1e-6, "{c}");
+    assert_eq!(c["layer"], 1);
+    assert!(
+        !p.components.contains_key("Collider"),
+        "the capsule is the controller's"
+    );
+    assert!(!p.components.contains_key("RigidBody"));
+    let entries = |object: &str| -> Vec<&ReportEntry> {
+        plan.report
+            .entries
+            .iter()
+            .filter(|e| e.source_ref.object == object)
+            .collect()
+    };
+    assert!(
+        entries("Player")
+            .iter()
+            .all(|e| e.severity < Severity::Dropped && e.feature != "character_offset"),
+        "a capsule centred {{0.9}} above the feet stands on the origin: {:?}",
+        entries("Player")
+    );
+    // A capsule not standing on the origin is approximated: the controller's feet are there.
+    assert!(
+        entries("Lifted")
+            .iter()
+            .any(|e| e.feature == "character_offset" && e.severity == Severity::Approximated),
+        "{:?}",
+        entries("Lifted")
+    );
+    assert!(
+        entity_named(&s, "Lifted")
+            .components
+            .contains_key("CharacterController")
+    );
+    // Without a capsule there is nothing to build the controller from: reported, not guessed.
+    assert!(
+        entries("Bare")
+            .iter()
+            .any(|e| e.feature == "character" && e.severity == Severity::NeedsAgent),
+        "{:?}",
+        entries("Bare")
+    );
+    assert!(
+        !entity_named(&s, "Bare")
+            .components
+            .contains_key("CharacterController")
+    );
+}
+
+/// Only a character's upright capsule is its controller's; on another body the same capsule
+/// is a collider. A layer beyond the engine's 16 is reported and falls back to 0.
+#[test]
+fn capsules_of_other_bodies_stay_colliders_and_far_layers_fall_back() {
+    let mut d = doc();
+    let rolling = IxComponent::RigidBody(IxBody {
+        kind: IxBodyKind::Dynamic,
+        mass: Some(1.0),
+        linear_damping: 0.0,
+        angular_damping: 0.0,
+        gravity_scale: 1.0,
+        ccd: false,
+    });
+    let pill = with(with(node("Pill", None), rolling), capsule(0.0));
+    let mut far = with(with(node("Far", None), character()), capsule(0.9));
+    far.layer = Some(16);
+    d.scenes.push(scene("godot:level", vec![pill, far]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let pill = entity_named(&s, "Pill");
+    assert!(
+        pill.components.contains_key("Collider"),
+        "{:?}",
+        pill.components.keys()
+    );
+    assert!(!pill.components.contains_key("CharacterController"));
+    assert_eq!(
+        component(entity_named(&s, "Far"), "CharacterController")["layer"],
+        0
+    );
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.object == "Far"
+                && e.feature == "layer"
+                && e.severity == Severity::Approximated)
+    );
+}
+
+fn door(unit_id: &str) -> IxScriptRef {
+    IxScriptRef {
+        unit_id: unit_id.into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: "scripts/door.gd".into(),
+        field_values: Default::default(),
+    }
+}
+
+/// Units join the plan's files (counted in its summary); one unit path planned twice is an error.
+#[test]
+fn planned_units_are_counted_and_never_planned_twice() {
+    let mut plan = lower(&level(), &opts(DEST, Path::new("/src"))).unwrap();
+    let before = plan.files.len();
+    plan.add_units(&[door("scripts/door.gd")], &StubUnits)
+        .unwrap();
+    assert_eq!(plan.files.len(), before + 1);
+    assert_eq!(plan.summary.files as usize, plan.files.len());
+    let err = plan
+        .add_units(&[door("scripts/door.gd")], &StubUnits)
+        .unwrap_err();
+    assert!(err.to_string().contains("planned twice"), "{err}");
+}
+
+/// A stub names the script it translates, which need not be its id.
+#[test]
+fn unit_stubs_name_their_source_script() {
+    let file = StubUnits.unit(&door("doors/main")).unwrap();
+    assert_eq!(file.path, "port/units/doors/main.unit.ron");
+    let stub: UnitStub = concordia_scene::read_document(&file.text).unwrap();
+    assert_eq!(stub.id, "doors/main");
+    assert_eq!(stub.source, "scripts/door.gd");
+}

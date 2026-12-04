@@ -11,11 +11,15 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - `ImportReport`, `ReportEntry`, `entry_key` (`report.rs`); `ImportProvenance` (`provenance.rs`).
 - `IxFormat` (`format.rs`): the trait source formats implement; `ImportModule` (`module.rs`): `import.scan`, `import.run`, `import.report`.
 - `testing::assert_no_silent_drop`: for every importer's test suite.
+- `UnitWriter` (`units.rs`): writes a script's translation unit (`port/units/<id>.unit.ron`); `StubUnits` until `concordia-translate` (5.7) registers its own with `ImportModule::with_units`. `ImportPlan::add_units` plans them.
 
 ## Invariants
 - **No silent drops.** Every source component and material is mapped or has a report entry (`coverage`); every dropped component's raw value is in provenance under its report key.
 - **Scenes only hold registered components.** Unmapped data goes to `import-provenance.ron`, never into scenes.
 - **Determinism.** Same document and destination give byte-identical files: ids are UUIDv5 (ADR-0121), lists are sorted, RON is canonical. Re-import of an unchanged source commits nothing.
+- **Units are written once.** A unit file that exists is never overwritten (`PlannedContent::TextIfAbsent`), so translation progress survives re-import.
+- **Instance origins** (`IxNode.instance_of`, since 1.1): a format that flattens its own instances lists them on each node; lowering appends them to the record's `instance_of` after its prefab instances.
+- **Character bodies** lower to a `CharacterController` sized from their Y capsule collider (feet at the origin; another offset is `Approximated`); without one it's `NeedsAgent`.
 - **`lower` is pure**; only `apply` touches the project, through `concordia-command` with an actor.
 - **Versioning policy:** `schema_version` is `major.minor`. Minors are additive (new optional fields, new enum variants only with a new minor): a newer minor's unknown fields become `Info` entries; at the current minor they are errors; another major is `UnsupportedVersion`. A major bump needs a migration and a v1 fixture. Bump `CURRENT_MINOR` with each additive change and regenerate the schema.
 - **Report format:** `import-report.ron` = `{schema_version, importer, source, summary, entries}`; an entry has `key` (16 hex, BLAKE3 of a versioned tag + category + source ref + feature; never changes without a decision), `severity` (`Info | Approximated | Dropped | NeedsAgent | Blocked`), `category`, `source_ref {file, object, property_path}`, `feature`, `message`, optional `fallback_applied` and `agent_hint {tool, args}`. Entries sort by source ref, category, feature, severity, message.

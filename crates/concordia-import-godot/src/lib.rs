@@ -1,9 +1,11 @@
 //! Concordia's Godot 4 text-format readers: tscn, tres, `project.godot`, `.import` and `.uid`
-//! files into a typed document model. Mapping onto the engine is built on this model elsewhere.
+//! files into a typed document model, and (`map`, M5 5.4) that model mapped onto interchange v1
+//! as the `godot` import format.
 
 pub mod document;
 pub mod import_file;
 pub mod instance;
+pub mod map;
 pub mod project;
 pub mod res_path;
 pub mod text;
