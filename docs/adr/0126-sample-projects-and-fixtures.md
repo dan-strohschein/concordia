@@ -1,5 +1,5 @@
 # ADR-0126: Sample projects and fixtures
-- Status: Proposed (M5 refinement, 2026-12-03; the Godot half built in step 5.3, the Unreal half comes in 5.10)
+- Status: Accepted (M5 done, 2026-12-04); was Proposed (M5 refinement, 2026-12-03; the Godot half built in step 5.3, the Unreal half in 5.10)
 - Date: 2026-12-03
 
 ## Decision

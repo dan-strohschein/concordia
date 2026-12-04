@@ -241,8 +241,13 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   animation, navigation, UI, audio, particles and environment as one undoable transaction, with an
   import report, a provenance sidecar and a licence report that informs and never decides. The
   `translate.*` tools take GDScript to Rust and Blueprints to gameplay graphs, one verified
-  translation unit at a time. Guides: [`porting-from-godot.md`](docs/guides/porting-from-godot.md)
-  and [`importing-from-unreal.md`](docs/guides/importing-from-unreal.md).
+  translation unit at a time, verified against the source engine's tests and traces. The MIT
+  Godot sample (`examples/godot-sample`) imports and plays with its translated scripts
+  (`examples/godot-sample-port`), deterministic at any thread count, and its Unreal counterpart's
+  BP_Door runs as a gameplay graph (`examples/unreal-sample-port`). Guides:
+  [`porting-from-godot.md`](docs/guides/porting-from-godot.md),
+  [`importing-from-unreal.md`](docs/guides/importing-from-unreal.md) and
+  [`porting-from-unreal.md`](docs/guides/porting-from-unreal.md).
 
 </details>
 
@@ -254,7 +259,9 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   hardware), behind one RHI with bindless resources, 3D textures, a render graph and per-pass GPU
   timing.
 - **Materials:** clustered forward PBR, image-based lighting, Substrate-style layered materials
-  (haze, fuzz, subsurface, thin film).
+  (haze, fuzz, subsurface, thin film); two UV sets with a set and a texture transform per slot
+  (`KHR_texture_transform`, FBX's second set), triplanar projection in world or object space, and
+  `uv` and `texel_density` view modes.
 - **Geometry:** offline meshlets, GPU scene buffers, mesh-shader and compute/indirect meshlet paths,
   GPU frustum, normal-cone and two-pass HZB occlusion culling; a 22-million-triangle canyon test scene.
 - **Shadows:** virtual shadow maps for directional, spot and point lights with page caching (per view)
@@ -571,9 +578,9 @@ Every milestone ends in an executable gate test.
 | **M2** Engine breadth | Terra Mass core, scripting, replay, materials, FBX, animation, navigation, crowds, traffic, audio, UI | ✅ Gate passed |
 | **M3** Closed loop & Studio v1 | Replays with playtest assertions, generated-content plugins, Studio v1 | ✅ Gates passed (closing once the author rechecks the windowed items) |
 | **M4** Unreal-class visuals | Path-traced references, **Vulkan**, meshlets with GPU culling, virtual shadow maps, dynamic GI, visual graphs, runtime AI | ✅ Done. Meshlet LODs and perf budgets moved to M7; Vulkan ray tracing and the new defaults landed in M9 |
-| **M5** Bring your game | Unity importer, Unreal exporter, Godot port | Planned. Next: refinement after M4, starting with materials that use UVs fully (5.0) |
+| **M5** Bring your game | Godot import and GDScript translation, Unreal exporter plugin and import with Blueprint translation, licence reports, UV sets and triplanar materials | ✅ Done (2026-12-04). Gate green on Linux/Vulkan; known gaps moved to M7 (7.0k), the Mac and real-Unreal checks and the private port gate to the pre-release list; Unity moved to M17 |
 | **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | Planned. Next: refinement |
-| **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and the quality and cost gaps M8–M12 recorded | 🛠️ In progress (7.0, the Terra rename, done; 7.0d started). Holds the known gaps from M9 (lighting, 7.0d), M10 (shadows, 7.0g–h), M11 (particle budgets, 7.0b/7.0b2) and M12 (rig evaluation, 7.0i), plus shader hot reload (7.0e) and per-piece GI for fractured bodies (7.0f) |
+| **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and the quality and cost gaps M5 and M8–M12 recorded | 🛠️ In progress (7.0, the Terra rename, done; 7.0d started). Holds the known gaps from M9 (lighting, 7.0d), M10 (shadows, 7.0g–h), M11 (particle budgets, 7.0b/7.0b2) M12 (rig evaluation, 7.0i) and M5 (import and translation, 7.0k), plus shader hot reload (7.0e) and per-piece GI for fractured bodies (7.0f) |
 | **M8** Advanced physics | Destruction and GPU garments, plus Vulkan on real GPUs | ✅ Done. Fractured pieces keeping the source's UVs (8.15) is still planned; the agent demo and the perf budgets moved to M7 |
 | **M9** Photon | Fully dynamic GI and reflections, translucency and fog | ✅ Done (2026-11-30). Photon is the default GI; its frame cost and known quality gaps moved to M7 (7.0d), a few Mac-only checks to pre-release testing |
 | **M10** Advanced shadows | Translucent and coloured shadows, SMRT for sized lights, the TAA trail behind moving shadows, per-view VSM caching | ✅ Done (2026-12-02). SMRT stays opt-in; quality gaps moved to M7 |

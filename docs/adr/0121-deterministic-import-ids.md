@@ -1,5 +1,5 @@
 # ADR-0121: Deterministic ids for imported entities
-- Status: Proposed (M5 refinement, 2026-12-03; completed by step 5.1)
+- Status: Accepted (M5 done, 2026-12-04); was Proposed (M5 refinement, 2026-12-03; completed by step 5.1)
 - Date: 2026-12-03
 
 ## Context

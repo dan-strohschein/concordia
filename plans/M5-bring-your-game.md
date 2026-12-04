@@ -9,7 +9,7 @@
   - map a clip's `RESET` track onto the additive reference (M13 uses the rest pose);
   - report as unmapped the nodes M13 leaves to the backlog (blend spaces, `Add2`/`Add3`/`Sub2`, `Sync`, end states, nested and grouped machines, `start`/`stop`/`next`). `concordia-interchange` v0 and ADRs 0064–0065 move too, so 5.1 builds interchange v1 directly. The moved phase text stays in the M2 plan until this plan is refined after M4.
 
-Status: **Refined (2026-12-03, approved by the author)**; in progress: 5.0–5.8, 5.10, 5.11 and 5.13 built; 5.9 tracked half built (the private half waits for the port); 5.12 and 5.14 to do · Scope: Godot and Unreal (Unity moved to M17, ADR-0127) · Depends on: M2 (Terra, WASM host, anim, nav, UI, audio, Substrate materials), M3 (replay, assertions, Studio), M4 (`concordia-graph`), M11 (Sparx), M12 (rigs), M13 (`.animgraph.ron` v2) · Detail level: **Refined** · Estimated effort: ~12 weeks (range 9–16), author plus agents
+Status: **Done (2026-12-04)**: every step merged (#352–#370); `just check full` run once on main; `just gate-tests M5` green on Linux/Vulkan (strict validation); goldens blessed by the lead from Vulkan images; accepted deferrals: the known gaps → M7 7.0k, the Mac items and the private port gate (D14) → the pre-release list (see the close-out below) · Refined (2026-12-03, approved by the author) · Scope: Godot and Unreal (Unity moved to M17, ADR-0127) · Depends on: M2 (Terra, WASM host, anim, nav, UI, audio, Substrate materials), M3 (replay, assertions, Studio), M4 (`concordia-graph`), M11 (Sparx), M12 (rigs), M13 (`.animgraph.ron` v2) · Detail level: **Refined** · Estimated effort: ~12 weeks (range 9–16), author plus agents
 
 > Refined on 2026-12-03: the **Refinement** section below supersedes the outline wherever they differ. The outline's Unity phases (5.3–5.5), its C# translation, Unity licence evidence and the `.uasset` reader moved to [M17](M17-unity-import.md).
 
@@ -251,7 +251,7 @@ Decisions:
 - Interchange lowering (5.1's TODO, done after merging main): each `IxTextureRef`'s `uv_set` and `transform` are written to the slab's slot UVs (`lower::assets::slot_uv`, test `texture_slot_uv_sets_and_transforms_are_written_to_the_slab`); the `uv_set_transform` Approximated entry is gone, and only a set past 1 (`uv_set`) or a non-finite transform (`uv_transform`) is still reported Approximated, falling back to set 0 or the identity.
 - `texel_density` measures the first closure's first texture (base, normal, metallic-roughness, occlusion, then emissive) at mip 0 through its slot, against 512 texels/m (blue at ¼ or less, green on target, red at 4× or more; grey untextured).
 
-Known gaps: none asserted. Left open: FBX per-texture `uv_set`/UV transforms aren't mapped (the mesh's second set is); goldens `render/view_mode_uv` and `render/view_mode_texel_density` await blessing.
+Known gaps: none asserted. Left open: FBX per-texture `uv_set`/UV transforms aren't mapped (the mesh's second set is). The goldens `render/view_mode_uv` and `render/view_mode_texel_density` were blessed by the lead from Vulkan images and committed in #355 (their Metal re-bless is on the pre-release list). The material importer is at version 3 (5.0 bumped it from 2).
 
 #### 5.1
 New crate `concordia-interchange`: the `IxDocument` v1 model (reflected and serde, engine-neutral; `IxSource` Godot, Unreal, Unity, Other), JSON/RON readers with version checks, the generated schema `crates/concordia-interchange/schema/interchange-v1.schema.json`, `normalize`, pure `lower` to an `ImportPlan`, `apply` as one transaction, the import report and provenance sidecar, `testing::assert_no_silent_drop`, and `ImportModule` (`import.scan`, `import.run`, `import.report`; MCP tools `import_*`) registered with `[assets]`. CLI: `concordia import <format> <dir> [--dest]` beside the existing file import. ADR-0120, 0121 and 0122 are completed as built.
@@ -651,7 +651,7 @@ Until then, the private gate is a known gap (D14), and its run is on the pre-rel
   - cubic timeline keys are Hermite, so two flat keys give smoothstep;
   - `FRotator(0, yaw, 0).Quaternion()` is (0, 0, sin(yaw/2), cos(yaw/2));
   - the sign conventions of MakeRotator's pitch and roll;
-  - the helper's Python API names, listed in `tools/unreal-exporter/AGENTS.md`.
+  - the helper's Python API names. `tools/unreal-exporter/AGENTS.md` lists them under its public-documentation references, but they weren't checked against the docs or run in an editor; the real-editor run on the pre-release list checks them.
 
   Everything else is from Unreal's public Blueprint API reference, "Timelines" and "Coordinate System and Spaces".
 - **TDD.** Some red runs were muddied: builds raced my edits.
@@ -708,7 +708,7 @@ Tests: `cargo nextest run -p concordia-tests --test integration -E 'test(/^m5_/)
 
 **Known gaps** (through `known_gap::judge`): 5.5's `godot_sample_tree` 0.0534 over 1e-4 (by design, ADR-0282 point 3) and `godot_sample_tree_steady_walk` 0.0016 over 1e-4 (M7); new, `courtyard_camera` `clear_fraction` 0.1003 over 0 (M7: height fog over the sky past the froxel volume's reach). BP_Door's worst component difference, 0.0006, meets 0.004.
 
-**Goldens:** `m5_uv/grove_uv` and `m5_uv/grove_texel_density` blessed by the lead after review (Vulkan); `m5_unreal_import/courtyard` awaiting review.
+**Goldens:** `m5_uv/grove_uv`, `m5_uv/grove_texel_density` and `m5_unreal_import/courtyard` blessed by the lead after review (Vulkan, #370); the Metal re-bless is on the pre-release list.
 
 ### ADRs (block 0120–0139; written as Proposed stubs in this plans PR, completed by their steps)
 | ADR | Subject | Step |
@@ -721,6 +721,15 @@ Tests: `cargo nextest run -p concordia-tests --test integration -E 'test(/^m5_/)
 | 0125 | Licence surfacing (inform, never decide) | 5.13 |
 | 0126 | Sample projects and fixtures (authored by us, generator locks, synthetic bundle, Godot oracle captures) | 5.3 |
 | 0127 | Unity import moves to M17 (amends `design.md`'s M5 gate) | this PR |
+
+### Close-out (2026-12-04)
+- **Steps:** all merged: 5.0–5.14 (#352–#370), with the two fixes found between steps, the module order (#363) and the dispatch limit (#366). 5.9's private half waits for the port (below).
+- **Gate:** `just gate-tests M5` green on Linux/Vulkan with strict validation, after one `just check full` on main. Known gaps judged by the gate: `godot_sample_tree` 0.0534 (by design, ADR-0282 point 3), `godot_sample_tree_steady_walk` 0.0016 (bar 1e-4), the score at frame 78 (2.0, bar 1) and the courtyard's `clear_fraction` 0.1003 (bar 0). BP_Door meets its bar (0.0006 against 0.004).
+- **Goldens:** `m5_uv/{grove_uv,grove_texel_density}`, `m5_unreal_import/courtyard`, `m5_godot_playable/{camera,overview}` and 5.0's `render/{view_mode_uv,view_mode_texel_density}`, blessed by the lead from Vulkan images on the RTX 3090 after review; the Metal re-bless is on the pre-release list.
+- **Known gaps → M7 7.0k:** the four judged gaps above (the by-design one stays recorded), plus the player's missing mesh, the black background, the sound's restart delay, the door's swing from yaw 0 and the unvalidated trace files.
+- **ADRs:** 0120–0126 accepted (0127 already was).
+- **Pre-release list (`plans/README.md`):** the Metal re-bless of every M5 golden and `just gate M5` on Metal; the real Unreal sample, its export and BP_Door's PIE trace, with the checks against the synthetic bundle (axes, `/Engine` names, 5.12's own-knowledge semantics, 5.11's audio auto-activate default); the Fab tag and cache checks (5.13); and the private port gate (D14), since the port never reached this machine.
+- **Plan fixes at close-out:** 5.0's view-mode goldens were committed in #355 (the entry said they awaited blessing), and the material importer is at version 3; 5.12's unchecked Python API names are listed as public-documentation references in the exporter's AGENTS.md, not flagged there; the courtyard golden was blessed in #370.
 
 ## Goal & context
 Makers should be able to bring an existing Unity or Unreal game over with little fuss. M5 delivers:
