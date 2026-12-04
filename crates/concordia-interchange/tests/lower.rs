@@ -1153,3 +1153,68 @@ fn raw_grid_heights_and_splat_match_hand_values() {
         Some(serde_json::to_value(concordia_import_model::TextureUsage::Data.settings()).unwrap())
     );
 }
+
+/// An instanced mesh (M5 5.12): the engine has no instanced-mesh component (the renderer batches
+/// equal meshes), so each instance becomes a child entity drawing the mesh at its transform, and
+/// the expansion is reported `Approximated`. Without instances it stays `NeedsAgent`.
+#[test]
+fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
+    let mut d = doc();
+    let trs = |x: f64| IxTrs {
+        translation: [x, 0.0, 1.0],
+        ..IxTrs::IDENTITY
+    };
+    let instanced = |instances: Vec<IxTrs>| IxComponent::InstancedMesh {
+        mesh: IxMeshRef {
+            asset: id("builtin:mesh/cube"),
+            sub_path: String::new(),
+        },
+        materials: vec![id("none")],
+        instances,
+    };
+    d.scenes.push(scene(
+        "s",
+        vec![
+            with(
+                at(node("rocks", None), [5.0, 0.0, 0.0]),
+                instanced(vec![trs(0.0), trs(2.0), trs(4.0)]),
+            ),
+            with(node("empty", None), instanced(Vec::new())),
+        ],
+    ));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let scene = read_scene(&plan, &format!("{DEST}/scenes/s.scene.ron"));
+    let rocks = entity_named(&scene, "rocks");
+    assert!(
+        !rocks.components.contains_key("MeshRenderer"),
+        "the node itself draws nothing"
+    );
+    for (k, x) in [0.0, 2.0, 4.0].iter().enumerate() {
+        let child = entity_named(&scene, &format!("rocks_instance_{k}"));
+        assert_eq!(component(child, "Parent"), json!(rocks.id.to_string()));
+        assert_eq!(
+            component(child, "MeshRenderer")["mesh"],
+            json!("builtin:mesh/cube")
+        );
+        let t = component(child, "Transform");
+        assert_eq!(t["translation"], json!([x, 0.0, 1.0]), "{t}");
+    }
+    let entries: Vec<&ReportEntry> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "InstancedMesh" || e.feature == "instanced_mesh")
+        .collect();
+    let expanded = entries
+        .iter()
+        .find(|e| e.source_ref.object.ends_with("rocks"))
+        .expect("the expansion is reported");
+    assert_eq!(expanded.severity, Severity::Approximated);
+    assert!(expanded.message.contains('3'), "{}", expanded.message);
+    let empty = entries
+        .iter()
+        .find(|e| e.source_ref.object.ends_with("empty"))
+        .expect("no instances is reported");
+    assert_eq!(empty.severity, Severity::NeedsAgent);
+}

@@ -18,6 +18,10 @@ export interface MethodTranslateMarkParams {
    */
   oracle_suites?: null | string[];
   /**
+   * The playtests that verify the unit (project-relative `.playtest.ron`; replaces the list).
+   */
+  playtests?: null | string[];
+  /**
    * Why, when reopening (moving back).
    */
   reason?: null | string;

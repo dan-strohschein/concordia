@@ -4,6 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Scaffolds that fail first (M5 5.7): one `todo!` test per GDScript suite label, and a typed Rust module skeleton per...
+@depends [concordia-graph, concordia-translate, concordia-translate/maps]
 @aid_version 0.2
 
 ---
@@ -31,6 +32,159 @@
 @value ["self", "Self", "super", "crate"]
 @source_file crates/concordia-translate/src/scaffold/names.rs
 @source_line 12
+
+---
+
+@type Placeholder
+@kind struct
+@purpose A source node the skeleton couldn't transliterate
+@fields
+  graph: str — The Blueprint graph (`EventGraph`)
+  node: str — The placeholder's graph node id
+  source: str — The K2 node id
+  key: str — Its map key (`K2Node_Timeline`)
+  reason: str — Why it has no graph node
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 24
+
+---
+
+@type Review
+@kind struct
+@purpose A transliterated node the agent should review (an `Approximate` map entry)
+@fields
+  graph: str — The Blueprint graph
+  node: str — The graph node id
+  source: str — The K2 node id
+  key: str — Its map key
+  note: str — What to check (the entry's coordinate note, else its semantics)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 39
+
+---
+
+@type Skeleton
+@kind struct
+@purpose One Blueprint graph's skeleton
+@fields
+  name: str — The Blueprint graph's name (`EventGraph`)
+  graph: Graph — The graph
+  placeholders: [Placeholder] — Nodes left to translate
+  review: [Review] — Nodes to review
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 54
+
+---
+
+@type Plan
+@kind enum
+@purpose How one K2 node transliterates
+@variants
+  | Mapped(entry: K2Entry, op: str)
+  | Placeholder(key: str, reason: str)
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 79
+
+---
+
+@type Skeletonizer
+@kind struct
+@fields
+  dump: BlueprintDump
+  graph: K2Graph
+  plans: dict[str, Plan]
+  out: Skeleton
+@methods new, run, id, mapped, placeholder, input, link, exec_links, exec_pin, variables
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 84
+
+---
+
+@fn Skeletonizer.new
+@sig (dump: BlueprintDump, map: K2Map, graph: K2Graph) -> Skeletonizer
+@calls [concordia-graph.named_id, plan, concordia-graph.new_graph]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 92
+
+---
+
+@fn Skeletonizer.run
+@sig (self) -> Skeleton ! TranslateError
+@calls [Skeletonizer.id, Skeletonizer.mapped, Skeletonizer.placeholder, Skeletonizer.exec_links, Skeletonizer.variables]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 116
+
+---
+
+@fn Skeletonizer.id
+@purpose A K2 node's graph id
+@sig (self, node: str) -> str
+@calls [concordia-graph.named_id]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 140
+
+---
+
+@fn Skeletonizer.mapped
+@sig (mut self, n: K2Node, entry: K2Entry, op: str) -> Node
+@calls [concordia-graph.Node.new, is_data_input, target_pin, pin_key, Skeletonizer.input, Skeletonizer.id]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 147
+
+---
+
+@fn Skeletonizer.placeholder
+@sig (mut self, n: K2Node, key: str, reason: str) -> Node ! TranslateError
+@calls [concordia-translate.BlueprintDump.raw_node, concordia-graph.Node.new, concordia-graph.Node.with_input, is_data_input, Skeletonizer.link, Skeletonizer.id]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 177
+
+---
+
+@fn Skeletonizer.input
+@purpose A data input: its link (through a scale node), else its default as a literal
+@sig (mut self, n: K2Node, pin: Pin, scale: f64?) -> Input?
+@calls [Skeletonizer.link, concordia-graph.named_id, Skeletonizer.id, concordia-graph.Node.new, concordia-graph.Node.with_input, blueprint::literal]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 205
+
+---
+
+@fn Skeletonizer.link
+@purpose The pin's first link, as a link to the source's graph output
+@sig (self, pin: Pin) -> Input?
+@calls [target_pin, Skeletonizer.id]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 222
+
+---
+
+@fn Skeletonizer.exec_links
+@purpose Exec links from `n`'s exec outputs
+@sig (mut self, n: K2Node) -> None
+@calls [is_exec, Skeletonizer.exec_pin, Skeletonizer.id]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 233
+
+---
+
+@fn Skeletonizer.exec_pin
+@sig (self, n: K2Node, pin: str) -> str?
+@calls [target_pin]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 255
+
+---
+
+@fn Skeletonizer.variables
+@purpose The Blueprint variables this graph reads or writes, typed for graphs
+@sig (self) -> [Variable]
+@calls [graph_type, blueprint::literal]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 263
 
 ---
 
@@ -62,7 +216,7 @@
 
 @fn Ctx.constant
 @sig (self, out: str, c: Constant) -> None
-@calls [Ctx.at, literal]
+@calls [Ctx.at, module::literal]
 @source_file crates/concordia-translate/src/scaffold/module.rs
 @source_line 112
 
@@ -109,6 +263,82 @@
 
 ---
 
+@fn blueprint_skeletons
+@purpose One skeleton per graph of `dump` (event graphs are Event graphs; functions and macros are Function graphs)
+@sig (dump: BlueprintDump, map: K2Map) -> [Skeleton] ! TranslateError
+@calls [Skeletonizer.new, Skeletonizer.run]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 67
+
+---
+
+@fn plan
+@purpose How `n` transliterates under `map`
+@sig (dump: BlueprintDump, map: K2Map, n: K2Node) -> Plan
+@calls [map_key, concordia-translate/maps.K2Map.entry, target_pin]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 293
+
+---
+
+@fn map_key
+@purpose The map key: variable nodes by class (`:component` when the variable is a component), other nodes by member reference
+@sig (dump: BlueprintDump, n: K2Node) -> str
+@calls [concordia-translate.BlueprintDump.is_component, concordia-translate.member_ref]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 326
+
+---
+
+@fn pin_key
+@purpose `pin` as the entry's pin key (`{member}` for the variable's own pin)
+@sig (n: K2Node, pin: str) -> str
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 341
+
+---
+
+@fn target_pin
+@purpose The graph pin `pin` maps to
+@sig (entry: K2Entry, n: K2Node, pin: str) -> str?
+@calls [pin_key]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 349
+
+---
+
+@fn is_exec
+@sig (p: Pin) -> bool
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 353
+
+---
+
+@fn is_data_input
+@sig (p: Pin) -> bool
+@calls [is_exec]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 357
+
+---
+
+@fn graph_type
+@purpose A pin type's graph type name (scalars and bools; vectors as `Vec3`)
+@sig (t: PinType) -> str?
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 362
+
+---
+
+@fn blueprint::literal
+@purpose Unreal's default text as a literal of the pin's graph type (numbers times `scale`)
+@sig (t: PinType, text: str, scale: f64) -> Literal?
+@calls [graph_type]
+@source_file crates/concordia-translate/src/scaffold/blueprint.rs
+@source_line 377
+
+---
+
 @fn module
 @purpose A Rust module skeleton for the script at `path` (`res://...`).
 @sig (s: Structure, path: str) -> str ! TranslateError
@@ -126,7 +356,7 @@
 
 ---
 
-@fn literal
+@fn module::literal
 @purpose A literal constant's Rust type and value
 @sig (value: str) -> (str, str)?
 @source_file crates/concordia-translate/src/scaffold/module.rs

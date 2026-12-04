@@ -1,0 +1,232 @@
+Graph(
+    exec: [
+        ("034936e8-430d-76db-b575-c8277a960f26", "out", "4111ec73-4352-7b7a-b428-852e6bb2c5e6", "in"),
+        ("20605a0c-12aa-7025-bdb7-099051749495", "out", "e40cfcc2-9ab8-7367-816b-8cfa6c1ab99b", "in"),
+        ("244c22ac-e897-7049-9e6c-d06779b7994b", "false", "20605a0c-12aa-7025-bdb7-099051749495", "in"),
+        ("4111ec73-4352-7b7a-b428-852e6bb2c5e6", "true", "d3d54cc4-98b8-70d4-afad-d1e4477eef45", "in"),
+        ("9511876f-a484-77a1-97a8-a5b6c5be099b", "out", "034936e8-430d-76db-b575-c8277a960f26", "in"),
+        ("abcde214-9610-7662-8393-c4c3bf6ca659", "out", "244c22ac-e897-7049-9e6c-d06779b7994b", "in"),
+        ("d3d54cc4-98b8-70d4-afad-d1e4477eef45", "out", "bebf4430-aaee-7cb2-b1d4-d3de089ce346", "in"),
+    ],
+    id: "1783d878-7d0d-70ca-93f3-3c2a344b7d44",
+    kind: Event,
+    layout: {
+        "034936e8-430d-76db-b575-c8277a960f26": (150.0, 300.0),
+        "0644232c-86a0-7573-b99d-c354ab455f1e": (900.0, 750.0),
+        "07a3eaac-cd82-701f-932a-103eaf69cd81": (0.0, 150.0),
+        "118616b9-94e8-79ea-81d7-090c9b4028ed": (750.0, 600.0),
+        "1191b746-d5e3-7d97-b152-ceb00a49bf58": (0.0, 450.0),
+        "152c79d4-47a8-7abe-a23b-98e96c84e7d7": (1350.0, 450.0),
+        "20605a0c-12aa-7025-bdb7-099051749495": (300.0, 0.0),
+        "244c22ac-e897-7049-9e6c-d06779b7994b": (150.0, 0.0),
+        "4111ec73-4352-7b7a-b428-852e6bb2c5e6": (300.0, 300.0),
+        "434de31c-1919-73c7-8592-2077adbd3bb3": (1200.0, 450.0),
+        "44071747-f4d7-7386-961b-605f3faf31aa": (600.0, 600.0),
+        "682acf13-bcc1-79ba-9321-98e7e747bd86": (1500.0, 450.0),
+        "7f922a33-4650-7d69-9720-1919f1cb7404": (1050.0, 450.0),
+        "943cfa63-cfd4-79c0-8d19-911993d64791": (900.0, 600.0),
+        "9511876f-a484-77a1-97a8-a5b6c5be099b": (0.0, 300.0),
+        "99df2bfc-f148-77f0-81a9-0e741d562d10": (750.0, 450.0),
+        "9b0dca99-271d-7c4d-835a-10675d593083": (150.0, 150.0),
+        "abcde214-9610-7662-8393-c4c3bf6ca659": (0.0, 0.0),
+        "bbccbab8-3e06-7acc-97ab-8bf775c7ca9c": (600.0, 150.0),
+        "bebf4430-aaee-7cb2-b1d4-d3de089ce346": (1800.0, 300.0),
+        "c28a98eb-9a1c-742c-9e83-eab56f0cb8e1": (450.0, 150.0),
+        "ccba93bf-4643-770a-b023-73d1eede4eae": (600.0, 450.0),
+        "d3d54cc4-98b8-70d4-afad-d1e4477eef45": (600.0, 300.0),
+        "e40cfcc2-9ab8-7367-816b-8cfa6c1ab99b": (750.0, 0.0),
+        "e6d9f040-cb84-7d42-a96d-495e8c925b71": (450.0, 450.0),
+        "f8cb347c-49c1-74ce-b776-f99203eec16f": (300.0, 450.0),
+        "ffc1d154-42d9-7006-be47-00c16c3052fa": (300.0, 150.0),
+    },
+    nodes: {
+        "034936e8-430d-76db-b575-c8277a960f26": (
+            inputs: {
+                "value": Link("9511876f-a484-77a1-97a8-a5b6c5be099b", "dt"),
+            },
+            op: "var.set.Dt",
+        ),
+        "0644232c-86a0-7573-b99d-c354ab455f1e": (
+            inputs: {},
+            op: "var.get.OpenAngle",
+        ),
+        "07a3eaac-cd82-701f-932a-103eaf69cd81": (
+            inputs: {},
+            op: "var.get.Playing",
+        ),
+        "118616b9-94e8-79ea-81d7-090c9b4028ed": (
+            inputs: {
+                "a": Link("44071747-f4d7-7386-961b-605f3faf31aa", "value"),
+                "b": Value(Float(2.0)),
+            },
+            op: "math.mul",
+        ),
+        "1191b746-d5e3-7d97-b152-ceb00a49bf58": (
+            inputs: {},
+            op: "var.get.Playing",
+        ),
+        "152c79d4-47a8-7abe-a23b-98e96c84e7d7": (
+            inputs: {
+                "a": Link("434de31c-1919-73c7-8592-2077adbd3bb3", "out"),
+                "b": Value(Float(-0.017453292519943295)),
+            },
+            op: "math.mul",
+        ),
+        "20605a0c-12aa-7025-bdb7-099051749495": (
+            inputs: {
+                "value": Link("bbccbab8-3e06-7acc-97ab-8bf775c7ca9c", "out"),
+            },
+            op: "var.set.Time",
+        ),
+        "244c22ac-e897-7049-9e6c-d06779b7994b": (
+            inputs: {
+                "cond": Link("07a3eaac-cd82-701f-932a-103eaf69cd81", "value"),
+            },
+            op: "branch",
+        ),
+        "4111ec73-4352-7b7a-b428-852e6bb2c5e6": (
+            inputs: {
+                "cond": Link("1191b746-d5e3-7d97-b152-ceb00a49bf58", "value"),
+            },
+            op: "branch",
+        ),
+        "434de31c-1919-73c7-8592-2077adbd3bb3": (
+            inputs: {
+                "a": Value(Float(0.0)),
+                "b": Link("0644232c-86a0-7573-b99d-c354ab455f1e", "value"),
+                "t": Link("7f922a33-4650-7d69-9720-1919f1cb7404", "out"),
+            },
+            op: "math.lerp",
+        ),
+        "44071747-f4d7-7386-961b-605f3faf31aa": (
+            inputs: {},
+            op: "var.get.Time",
+        ),
+        "682acf13-bcc1-79ba-9321-98e7e747bd86": (
+            inputs: {
+                "pitch": Value(Float(0.0)),
+                "roll": Value(Float(0.0)),
+                "yaw": Link("152c79d4-47a8-7abe-a23b-98e96c84e7d7", "out"),
+            },
+            op: "quat.from_euler",
+        ),
+        "7f922a33-4650-7d69-9720-1919f1cb7404": (
+            inputs: {
+                "a": Link("99df2bfc-f148-77f0-81a9-0e741d562d10", "out"),
+                "b": Link("943cfa63-cfd4-79c0-8d19-911993d64791", "out"),
+            },
+            op: "math.mul",
+        ),
+        "943cfa63-cfd4-79c0-8d19-911993d64791": (
+            inputs: {
+                "a": Value(Float(3.0)),
+                "b": Link("118616b9-94e8-79ea-81d7-090c9b4028ed", "out"),
+            },
+            op: "math.sub",
+        ),
+        "9511876f-a484-77a1-97a8-a5b6c5be099b": (
+            inputs: {},
+            op: "event.on_tick",
+        ),
+        "99df2bfc-f148-77f0-81a9-0e741d562d10": (
+            inputs: {
+                "a": Link("44071747-f4d7-7386-961b-605f3faf31aa", "value"),
+                "b": Link("44071747-f4d7-7386-961b-605f3faf31aa", "value"),
+            },
+            op: "math.mul",
+        ),
+        "9b0dca99-271d-7c4d-835a-10675d593083": (
+            inputs: {},
+            op: "var.get.Dt",
+        ),
+        "abcde214-9610-7662-8393-c4c3bf6ca659": (
+            inputs: {},
+            op: "on.ContactBegan",
+        ),
+        "bbccbab8-3e06-7acc-97ab-8bf775c7ca9c": (
+            inputs: {
+                "a": Link("c28a98eb-9a1c-742c-9e83-eab56f0cb8e1", "out"),
+                "b": Value(Float(1.0)),
+            },
+            op: "math.min",
+        ),
+        "bebf4430-aaee-7cb2-b1d4-d3de089ce346": (
+            inputs: {
+                "value": Link("682acf13-bcc1-79ba-9321-98e7e747bd86", "out"),
+            },
+            op: "set.Transform.rotation",
+        ),
+        "c28a98eb-9a1c-742c-9e83-eab56f0cb8e1": (
+            inputs: {
+                "a": Link("f8cb347c-49c1-74ce-b776-f99203eec16f", "value"),
+                "b": Link("ffc1d154-42d9-7006-be47-00c16c3052fa", "out"),
+            },
+            op: "math.add",
+        ),
+        "ccba93bf-4643-770a-b023-73d1eede4eae": (
+            inputs: {
+                "a": Link("e6d9f040-cb84-7d42-a96d-495e8c925b71", "out"),
+                "b": Value(Float(1.0)),
+            },
+            op: "math.min",
+        ),
+        "d3d54cc4-98b8-70d4-afad-d1e4477eef45": (
+            inputs: {
+                "value": Link("ccba93bf-4643-770a-b023-73d1eede4eae", "out"),
+            },
+            op: "var.set.Time",
+        ),
+        "e40cfcc2-9ab8-7367-816b-8cfa6c1ab99b": (
+            inputs: {
+                "value": Value(Bool(true)),
+            },
+            op: "var.set.Playing",
+        ),
+        "e6d9f040-cb84-7d42-a96d-495e8c925b71": (
+            inputs: {
+                "a": Link("f8cb347c-49c1-74ce-b776-f99203eec16f", "value"),
+                "b": Link("9511876f-a484-77a1-97a8-a5b6c5be099b", "dt"),
+            },
+            op: "math.add",
+        ),
+        "f8cb347c-49c1-74ce-b776-f99203eec16f": (
+            inputs: {},
+            op: "var.get.Time",
+        ),
+        "ffc1d154-42d9-7006-be47-00c16c3052fa": (
+            inputs: {
+                "a": Link("9b0dca99-271d-7c4d-835a-10675d593083", "value"),
+                "b": Value(Float(2.0)),
+            },
+            op: "math.mul",
+        ),
+    },
+    signature: (
+        inputs: [],
+        outputs: [],
+        pure: false,
+    ),
+    variables: [
+        (
+            default: Some(Float(0.0)),
+            name: "Dt",
+            ty: "f32",
+        ),
+        (
+            default: Some(Float(90.0)),
+            name: "OpenAngle",
+            ty: "f32",
+        ),
+        (
+            default: Some(Bool(false)),
+            name: "Playing",
+            ty: "bool",
+        ),
+        (
+            default: Some(Float(0.0)),
+            name: "Time",
+            ty: "f32",
+        ),
+    ],
+    version: 1,
+)

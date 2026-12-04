@@ -31,6 +31,10 @@ export interface UnitSummary {
    */
   oracle_suites: string[];
   /**
+   * Linked playtests.
+   */
+  playtests: string[];
+  /**
    * Every dependency is verified (with source).
    */
   ready?: null | boolean;

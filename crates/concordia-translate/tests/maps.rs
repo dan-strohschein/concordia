@@ -228,3 +228,81 @@ fn members_resolve_through_ancestors_and_by_member_skips_globals() {
     );
     assert!(!api.by_member("queue_free").is_empty());
 }
+
+/// `maps/unreal-k2.map.ron` (M5 5.12): every `graph_node` is a node of the engine's graph library
+/// (the one gameplay graphs compile against) and every mapped pin is one of that node's pins.
+#[test]
+fn k2_map_targets_resolve_in_graph_node_registry() {
+    use concordia_translate::maps::{Confidence, K2Map, validate_k2};
+    let (_dir, engine) = engine();
+    let library = concordia_graph_script::engine_library(engine.registry());
+    let map = K2Map::builtin().unwrap();
+    let problems = validate_k2(&map, &library);
+    assert!(problems.is_empty(), "{problems:#?}");
+    // Every node BP_Door uses, plus common flow, math and actor nodes.
+    for key in [
+        "PrimitiveComponent::OnComponentBeginOverlap",
+        "K2Node_Timeline",
+        "K2Node_VariableGet",
+        "K2Node_VariableGet:component",
+        "KismetMathLibrary::Lerp",
+        "KismetMathLibrary::MakeRotator",
+        "SceneComponent::K2_SetRelativeRotation",
+        "K2Node_IfThenElse",
+        "K2Node_ExecutionSequence",
+        "Actor::ReceiveTick",
+        "KismetMathLibrary::Add_DoubleDouble",
+        "KismetMathLibrary::Add_VectorVector",
+        "Actor::K2_SetActorLocation",
+        "Actor::K2_GetActorLocation",
+    ] {
+        assert!(map.entry(key).is_some(), "no K2 entry {key}");
+    }
+    for e in &map.entries {
+        assert_eq!(
+            e.graph_node.is_some(),
+            e.confidence != Confidence::Unmapped,
+            "{}: mapped entries name a graph node, unmapped ones don't",
+            e.source
+        );
+    }
+}
+
+/// The K2 validator catches what would make a skeleton fail: unknown ops, unknown pins,
+/// duplicates and mapped entries without a node.
+#[test]
+fn k2_map_validation_reports_unknown_ops_pins_and_duplicates() {
+    use concordia_translate::maps::{Confidence, K2Map, K2Pin, validate_k2};
+    let (_dir, engine) = engine();
+    let library = concordia_graph_script::engine_library(engine.registry());
+    let mut map = K2Map::builtin().unwrap();
+    let lerp = map.entry("KismetMathLibrary::Lerp").unwrap().clone();
+    let mut bad_op = lerp.clone();
+    bad_op.source = "KismetMathLibrary::Nope".into();
+    bad_op.graph_node = Some("math.nope".into());
+    let mut bad_pin = lerp.clone();
+    bad_pin.source = "KismetMathLibrary::Lerp2".into();
+    bad_pin.pins.insert(
+        "Alpha".into(),
+        K2Pin {
+            to: "alpha".into(),
+            scale: None,
+        },
+    );
+    let mut no_node = lerp.clone();
+    no_node.source = "KismetMathLibrary::Lerp3".into();
+    no_node.graph_node = None;
+    no_node.confidence = Confidence::Exact;
+    map.entries.extend([lerp, bad_op, bad_pin, no_node]);
+    let problems = validate_k2(&map, &library);
+    let text = format!("{problems:?}");
+    for want in [
+        "Duplicate { key: \"KismetMathLibrary::Lerp\" }",
+        "UnknownTarget { key: \"KismetMathLibrary::Nope\", target: \"math.nope\" }",
+        "UnknownPin { key: \"KismetMathLibrary::Lerp2\", pin: \"alpha\" }",
+        "MappedWithoutTarget { key: \"KismetMathLibrary::Lerp3\" }",
+    ] {
+        assert!(text.contains(want), "{want} in {text}");
+    }
+    assert_eq!(problems.len(), 4, "{problems:#?}");
+}

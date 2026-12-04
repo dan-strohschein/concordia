@@ -5,11 +5,12 @@
  */
 export interface MethodTranslateInspectParams {
   /**
-   * The script, `scripts/door.gd` or `res://scripts/door.gd` (a unit id works).
+   * The script, `scripts/door.gd` or `res://scripts/door.gd` (a unit id works), or a
+   * Blueprint dump, `blueprints/BP_Door.json`.
    */
   script: string;
   /**
-   * The Godot project folder (absolute, or relative to the project).
+   * The Godot project folder or Unreal bundle (absolute, or relative to the project).
    */
   source: string;
 }

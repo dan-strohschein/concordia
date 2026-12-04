@@ -8,6 +8,14 @@ export interface MethodTranslateScaffoldResult {
    * The files.
    */
   files: ScaffoldFile[];
+  /**
+   * Blueprint nodes left as placeholders.
+   */
+  placeholders: Placeholder[];
+  /**
+   * Transliterated Blueprint nodes to review (approximate map entries).
+   */
+  review: Review[];
 }
 /**
  * One generated file.
@@ -21,4 +29,54 @@ export interface ScaffoldFile {
    * Its text.
    */
   text: string;
+}
+/**
+ * A source node the skeleton couldn't transliterate.
+ */
+export interface Placeholder {
+  /**
+   * The Blueprint graph (`EventGraph`).
+   */
+  graph: string;
+  /**
+   * Its map key (`K2Node_Timeline`).
+   */
+  key: string;
+  /**
+   * The placeholder's graph node id.
+   */
+  node: string;
+  /**
+   * Why it has no graph node.
+   */
+  reason: string;
+  /**
+   * The K2 node id.
+   */
+  source: string;
+}
+/**
+ * A transliterated node the agent should review (an `Approximate` map entry).
+ */
+export interface Review {
+  /**
+   * The Blueprint graph.
+   */
+  graph: string;
+  /**
+   * Its map key.
+   */
+  key: string;
+  /**
+   * The graph node id.
+   */
+  node: string;
+  /**
+   * What to check (the entry's coordinate note, else its semantics).
+   */
+  note: string;
+  /**
+   * The K2 node id.
+   */
+  source: string;
 }

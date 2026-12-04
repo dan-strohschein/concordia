@@ -62,6 +62,17 @@ INSTANCE_PROPS = ("base_property_overrides.override_blend_mode",
                   "base_property_overrides.two_sided")
 
 
+# Instanced meshes also list `instances`: each instance's transform relative to the component
+# (`get_instance_transform(i, world_space=False)`), read by `editor.read_instances`.
+INSTANCED = ("InstancedStaticMeshComponent", "HierarchicalInstancedStaticMeshComponent")
+INSTANCES = "instances"
+
+
+def extra_keys(cls):
+    """JSON keys written for class `cls` beyond its table (read by code, not by name)."""
+    return (INSTANCES,) if cls in INSTANCED else ()
+
+
 def json_keys(entries):
     """The JSON keys `read_properties` writes for `entries`."""
     return [e.partition("=")[0].replace(".", "_") for e in entries]

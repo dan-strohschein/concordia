@@ -20,58 +20,43 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "unreal-exporter", "ConcordiaExporter", "Content", "Python"))
 
-from concordia_exporter import level, materials, oracle, paths, tables  # noqa: E402
+from concordia_exporter import level, materials, oracle, paths, sample, trace  # noqa: E402
 from concordia_exporter.bundle import BundleWriter  # noqa: E402
-from concordia_exporter.level import ActorRecord, ComponentRecord, LevelRecord, Trs  # noqa: E402
+from concordia_exporter.level import LevelRecord, Trs  # noqa: E402
+from concordia_exporter.sample import (  # noqa: E402,F401 (the layout, shared with build_sample)
+    BP_DOOR, CUBE, IDENTITY_Q, LEVEL, LEVEL_NAME, MATS, MESHES, PROJECT, SOUND, TEXTURES, actor, actor_path,
+    actors, component, quat, qmul, ref, trs)
 
 BUNDLE = os.path.join(ROOT, "tests", "fixtures", "unreal", "sample.ixbundle")
-PROJECT = "ConcordiaUnrealSample"
 ENGINE_VERSION = "5.4"
 SOURCE = "synthetic"
-LEVEL = "/Game/Courtyard.Courtyard"
-LEVEL_NAME = "Courtyard"
-
-MESHES = {n: "/Game/Meshes/%s.%s" % (n, n) for n in
-          ("SM_Ground", "SM_Crate", "SM_Door", "SM_Pillar", "SM_Orb")}
-TEXTURES = {n: "/Game/Textures/%s.%s" % (n, n) for n in ("T_Crate_D", "T_Crate_N", "T_Ground_D", "T_Dirt_D")}
-MATS = {n: "/Game/Materials/%s.%s" % (n, n) for n in
-        ("M_Master", "MI_Crate", "MI_Door", "M_Ground", "M_Noise", "M_Landscape")}
-SOUND = "/Game/Audio/S_Chime.S_Chime"
-PM_WOOD = "/Game/Physics/PM_Wood.PM_Wood"
-BP_DOOR = "/Game/BP_Door.BP_Door"
-CUBE = "/Engine/BasicShapes/Cube.Cube"
-BASIC_MATERIAL = "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"
-DEFAULT_TEXTURE = "/Engine/EngineResources/DefaultTexture.DefaultTexture"
-DEFAULT_NORMAL = "/Engine/EngineMaterials/DefaultNormal.DefaultNormal"
 CUBE_HALF = 50.0  # the engine's BasicShapes cube is 100 cm
 
-ENGINE_REFS = set()
+
+class SyntheticWriter(BundleWriter):
+    """The plugin's writer, collecting the `engine_ref:` references every JSON file makes."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.engine_refs = set()
+
+    def write_json(self, rel, value, kind, source):
+        _collect_engine_refs(value, self.engine_refs)
+        return super().write_json(rel, value, kind, source)
 
 
-def ref(path):
-    """A reference as the exporter writes it: `engine_ref:` for engine content."""
-    if paths.origin(path) == "engine":
-        ENGINE_REFS.add(path)
-        return paths.engine_ref(path)
-    return paths.object_path(path)
+def _collect_engine_refs(value, out):
+    if isinstance(value, str) and value.startswith(paths.ENGINE_REF):
+        out.add(value[len(paths.ENGINE_REF):])
+    elif isinstance(value, dict):
+        for v in value.values():
+            _collect_engine_refs(v, out)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            _collect_engine_refs(v, out)
 
 
 # --- Maths (Unreal space; quaternions [x, y, z, w]) ----------------------------------------------
-
-def quat(axis, degrees):
-    """The rotation of `degrees` about the unit `axis`."""
-    half = math.radians(degrees) / 2
-    s = math.sin(half)
-    return (axis[0] * s, axis[1] * s, axis[2] * s, math.cos(half))
-
-
-def qmul(a, b):
-    """`a` after `b`."""
-    ax, ay, az, aw = a
-    bx, by, bz, bw = b
-    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
-            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
-
 
 def rotate(q, v):
     """`v` rotated by `q`."""
@@ -80,11 +65,11 @@ def rotate(q, v):
     return p[:3]
 
 
-def apply(trs, p):
-    """`p` through `trs`: scale, then rotation, then translation."""
-    scaled = tuple(p[i] * trs.scale[i] for i in range(3))
-    r = rotate(trs.rotation, scaled)
-    return tuple(r[i] + trs.translation[i] for i in range(3))
+def apply(t, p):
+    """`p` through the transform `t`: scale, then rotation, then translation."""
+    scaled = tuple(p[i] * t.scale[i] for i in range(3))
+    r = rotate(t.rotation, scaled)
+    return tuple(r[i] + t.translation[i] for i in range(3))
 
 
 def compose(parent, child):
@@ -93,14 +78,6 @@ def compose(parent, child):
         raise ValueError("compose needs a uniform parent scale, not %r" % (parent.scale,))
     return Trs(apply(parent, child.translation), qmul(parent.rotation, child.rotation),
                tuple(parent.scale[0] * v for v in child.scale))
-
-
-IDENTITY_Q = (0.0, 0.0, 0.0, 1.0)
-DOWN = quat((0.0, 1.0, 0.0), 90.0)  # +X (lights' forward) onto -Z
-
-
-def trs(x=0.0, y=0.0, z=0.0, q=IDENTITY_Q, s=(1.0, 1.0, 1.0)):
-    return Trs((float(x), float(y), float(z)), tuple(q), tuple(float(v) for v in s))
 
 
 def corners(lo, hi):
@@ -131,203 +108,28 @@ def glb_bounds(data):
     return world_box(ue)
 
 
-# --- Components ----------------------------------------------------------------------------------
-
-SCENE_DEFAULTS = {"mobility": "STATIC", "visible": True, "hidden_in_game": False}
-PRIMITIVE_DEFAULTS = dict(
-    SCENE_DEFAULTS, cast_shadow=True, collision_profile_name="BlockAll",
-    collision_enabled="QUERY_AND_PHYSICS", simulate_physics=False,
-    body_instance_phys_material_override=None, body_instance_override_mass=False,
-    body_instance_mass_in_kg_override=100.0, body_instance_linear_damping=0.01,
-    body_instance_angular_damping=0.0, body_instance_enable_gravity=True)
-LIGHT_DEFAULTS = dict(SCENE_DEFAULTS, mobility="MOVABLE", cast_shadows=True, use_temperature=False,
-                      temperature=6500.0, indirect_lighting_intensity=1.0, affects_world=True)
-POINT_DEFAULTS = dict(LIGHT_DEFAULTS, source_radius=0.0, soft_source_radius=0.0, source_length=0.0,
-                      use_inverse_squared_falloff=True, light_falloff_exponent=8.0)
-CAMERA_DEFAULTS = dict(SCENE_DEFAULTS, mobility="MOVABLE", field_of_view=90.0, aspect_ratio=1.777778,
-                       constrain_aspect_ratio=False, projection_mode="PERSPECTIVE", ortho_width=512.0)
-
-
-def props(cls, base, **values):
-    """Properties of a `cls` component, checked against the exporter's table for `cls`."""
-    out = dict(base, **values)
-    want = set(tables.json_keys(tables.PROPERTIES[cls]))
-    if set(out) != want:
-        raise ValueError("%s: properties %s differ from the exporter's table: missing %s, extra %s"
-                         % (cls, sorted(out), sorted(want - set(out)), sorted(set(out) - want)))
-    return out
-
-
-def component(name, cls, relative, properties, parent=None, module="Engine"):
-    return ComponentRecord(name=name, class_path="/Script/%s.%s" % (module, cls),
-                           attach_parent=parent, relative=relative, properties=properties)
-
-
-def mesh_props(mesh, material, **extra):
-    material = ref(material)
-    return props("StaticMeshComponent", PRIMITIVE_DEFAULTS, static_mesh=ref(mesh),
-                 override_materials=[material], materials=[material], **extra)
-
-
-# --- The level -----------------------------------------------------------------------------------
-
-def actor_path(name):
-    return "%s:PersistentLevel.%s" % (LEVEL, name)
-
-
-def actor(name, cls, transform, components, label=None, module="Engine", **kw):
-    return ActorRecord(path=actor_path(name), label=label or name,
-                       class_path=cls if cls.startswith("/") else "/Script/%s.%s" % (module, cls),
-                       parent=None, transform=transform, tags=kw.pop("tags", []),
-                       components=sorted(components, key=lambda c: c.name), **kw)
-
-
-def mesh_actor(name, mesh, material, transform, parent=None, **extra):
-    comp = component("StaticMeshComponent0", "StaticMeshComponent", transform,
-                     mesh_props(mesh, material, **extra))
-    record = actor(name, "StaticMeshActor", transform, [comp])
-    record.parent = actor_path(parent) if parent else None
-    return record
-
-
-def light_actor(name, cls, component_cls, transform, properties):
-    return actor(name, cls, transform, [component("LightComponent0", component_cls, transform, properties)])
-
-
-def actors(landscape):
-    yaw30 = quat((0.0, 0.0, 1.0), 30.0)
-    wood = dict(mobility="MOVABLE", simulate_physics=True, body_instance_phys_material_override=ref(PM_WOOD),
-                body_instance_override_mass=True, body_instance_mass_in_kg_override=20.0)
-    out = [
-        mesh_actor("Ground", MESHES["SM_Ground"], MATS["M_Ground"], trs(z=-25),
-                   collision_profile_name="BlockAll"),
-        mesh_actor("Crate_1", MESHES["SM_Crate"], MATS["MI_Crate"], trs(300, -200, 50)),
-        mesh_actor("Crate_2", MESHES["SM_Crate"], MATS["MI_Crate"], trs(450, -150, 50, yaw30)),
-        # Attached: its transform is relative to Crate_2 (a small crate on top, turned 30 degrees more).
-        mesh_actor("Crate_3", MESHES["SM_Crate"], MATS["MI_Crate"], trs(0, 0, 75, yaw30, (0.5, 0.5, 0.5)),
-                   parent="Crate_2"),
-        mesh_actor("Pillar_1", MESHES["SM_Pillar"], MATS["MI_Door"], trs(-600, 600, 150)),
-        mesh_actor("Orb_1", MESHES["SM_Orb"], MATS["M_Noise"], trs(-500, -500, 100)),
-        mesh_actor("Marker_1", CUBE, BASIC_MATERIAL, trs(600, 600, 50, s=(0.5, 0.5, 0.5))),
-    ]
-    out += [mesh_actor("Stack_%d" % i, MESHES["SM_Crate"], MATS["MI_Crate"], trs(-300, 300, 50 + 100 * (i - 1)),
-                       **wood) for i in (1, 2, 3)]
-    out += [door_actor(), camera_actor(), sound_actor(), fog_actor(), landscape]
-    out += lights()
-    return out
-
-
-def door_actor():
-    at = trs(0, 800, 0)
-    root = component("DefaultSceneRoot", "SceneComponent", at, props("SceneComponent", SCENE_DEFAULTS))
-    leaf = component("DoorMesh", "StaticMeshComponent", trs(0, 100, 130),
-                     mesh_props(MESHES["SM_Door"], MATS["MI_Door"], mobility="MOVABLE"),
-                     parent="DefaultSceneRoot")
-    trigger = component("Trigger", "BoxComponent", trs(0, 100, 100),
-                        props("BoxComponent", PRIMITIVE_DEFAULTS, collision_profile_name="Trigger",
-                              collision_enabled="QUERY_ONLY", cast_shadow=False,
-                              box_extent=[150.0, 150.0, 100.0]),
-                        parent="DefaultSceneRoot")
-    return actor("BP_Door_C_1", "/Game/BP_Door.BP_Door_C", at, [root, leaf, trigger], label="Door",
-                 tags=["door"], blueprint=ref(BP_DOOR))
-
-
-def camera_actor():
-    at = trs(-800, 0, 250, quat((0.0, 1.0, 0.0), 10.0))
-    root = component("SceneComponent", "SceneComponent", at, props("SceneComponent", SCENE_DEFAULTS))
-    cam = component("CameraComponent", "CineCameraComponent", trs(),
-                    props("CineCameraComponent", CAMERA_DEFAULTS, field_of_view=37.84,
-                          filmback_sensor_width=23.76, filmback_sensor_height=13.365,
-                          current_focal_length=35.0, current_aperture=2.8,
-                          focus_settings_manual_focus_distance=800.0),
-                    parent="SceneComponent", module="CinematicCamera")
-    return actor("CineCameraActor_1", "CineCameraActor", at, [root, cam], module="CinematicCamera")
-
-
-def sound_actor():
-    at = trs(0, 0, 100)
-    audio = component("AudioComponent0", "AudioComponent", at,
-                      props("AudioComponent", SCENE_DEFAULTS, sound=ref(SOUND), volume_multiplier=0.8,
-                            pitch_multiplier=1.0, auto_activate=True, override_attenuation=False,
-                            attenuation_settings=None))
-    return actor("AmbientSound_1", "AmbientSound", at, [audio])
-
-
-def fog_actor():
-    at = trs(0, 0, 200)
-    fog = component("HeightFogComponent0", "ExponentialHeightFogComponent", at,
-                    props("ExponentialHeightFogComponent", SCENE_DEFAULTS, fog_density=0.02,
-                          fog_height_falloff=0.2, fog_inscattering_luminance=[0.447, 0.638, 1.0, 1.0],
-                          fog_max_opacity=1.0, start_distance=0.0, enable_volumetric_fog=False))
-    return actor("ExponentialHeightFog_1", "ExponentialHeightFog", at, [fog])
-
-
-def lights():
-    sun_q = qmul(quat((0.0, 0.0, 1.0), 30.0), quat((0.0, 1.0, 0.0), 50.0))
-    return [
-        light_actor("DirectionalLight_1", "DirectionalLight", "DirectionalLightComponent", trs(0, 0, 1000, sun_q),
-                    props("DirectionalLightComponent", LIGHT_DEFAULTS, intensity=10.0,
-                          light_color=[255, 244, 214, 255], atmosphere_sun_light=True)),
-        light_actor("PointLight_1", "PointLight", "PointLightComponent", trs(0, 0, 300),
-                    props("PointLightComponent", POINT_DEFAULTS, intensity=8.0, light_color=[255, 200, 150, 255],
-                          intensity_units="CANDELAS", attenuation_radius=1000.0)),
-        light_actor("SpotLight_1", "SpotLight", "SpotLightComponent", trs(-200, 200, 400, DOWN),
-                    props("SpotLightComponent", POINT_DEFAULTS, intensity=1200.0, light_color=[255, 255, 255, 255],
-                          intensity_units="LUMENS", attenuation_radius=1500.0, inner_cone_angle=20.0,
-                          outer_cone_angle=40.0)),
-        light_actor("RectLight_1", "RectLight", "RectLightComponent", trs(200, 600, 300, DOWN),
-                    props("RectLightComponent", LIGHT_DEFAULTS, intensity=15.0, light_color=[200, 220, 255, 255],
-                          intensity_units="UNITLESS", attenuation_radius=1000.0, source_width=100.0,
-                          source_height=50.0, barn_door_angle=88.0, barn_door_length=20.0)),
-        light_actor("SkyLight_1", "SkyLight", "SkyLightComponent", trs(0, 0, 500),
-                    props("SkyLightComponent", LIGHT_DEFAULTS, mobility="STATIONARY", intensity=1.0,
-                          light_color=[255, 255, 255, 255], source_type="SLS_CAPTURED_SCENE",
-                          cubemap=None, real_time_capture=False)),
-    ]
-
-
-# --- The landscape (64 × 64 quads, two paint layers) -----------------------------------------------
-
-QUADS = 64
-LAND_AT = trs(2500, -3200, 0, s=(100.0, 100.0, 100.0))
-HEIGHT_ZERO, HEIGHT_PER_UNIT = 32768, 128  # z (cm) = (h - 32768) / 128 * scale z
-
-
-def heights():
-    n = QUADS + 1
-    return [[HEIGHT_ZERO + round(256 * math.sin(2 * math.pi * i / QUADS) * math.cos(2 * math.pi * j / QUADS))
-             for i in range(n)] for j in range(n)]
-
-
-def grass_weights():
-    n = QUADS + 1
-    return [[round(255 * (0.5 + 0.5 * math.cos(2 * math.pi * (i + j) / QUADS))) for i in range(n)]
-            for j in range(n)]
-
+# --- The landscape ------------------------------------------------------------------------------
 
 def write_landscape(writer):
-    name, source = "Landscape_1", actor_path("Landscape_1")
-    h, g = heights(), grass_weights()
-    files = {}
-    height = struct.pack("<%dH" % (len(h) ** 2), *[v for row in h for v in row])
-    files["heightmap"] = writer.write_bytes(paths.landscape_path(LEVEL_NAME, name, "height.r16"),
-                                            height, "landscape", source)
-    layers = []
-    for layer, rows in (("Grass", g), ("Dirt", [[255 - v for v in row] for row in g])):
-        rel = writer.write_bytes(paths.landscape_path(LEVEL_NAME, name, "%s.weight.r8" % layer),
-                                 bytes(v for row in rows for v in row), "landscape", source)
-        layers.append({"name": layer, "weightmap": rel, "format": "r8"})
-        files["weightmap:" + layer] = rel
-    dump = {"resolution": [QUADS + 1, QUADS + 1], "quads": [QUADS, QUADS], "heightmap": files["heightmap"],
-            "height_format": "r16le", "height_zero": HEIGHT_ZERO, "height_per_unit": HEIGHT_PER_UNIT,
+    """The landscape's maps and its actor record (its dump as the C++ module writes it)."""
+    name, source = sample.LANDSCAPE, actor_path(sample.LANDSCAPE)
+    h = sample.heights()
+    files, layers = {}, []
+    for role, suffix, data in sample.landscape_files():
+        rel = writer.write_bytes(paths.landscape_path(LEVEL_NAME, name, suffix), data, "landscape", source)
+        files[role] = rel
+        if role.startswith("weightmap:"):
+            layers.append({"name": role.split(":", 1)[1], "weightmap": rel, "format": "r8"})
+    quads, zero, per_unit, at = sample.QUADS, sample.HEIGHT_ZERO, sample.HEIGHT_PER_UNIT, sample.LAND_AT
+    dump = {"resolution": [quads + 1, quads + 1], "quads": [quads, quads], "heightmap": files["heightmap"],
+            "height_format": "r16le", "height_zero": zero, "height_per_unit": per_unit,
             "layers": layers, "material": ref(MATS["M_Landscape"]), "references": [ref(MATS["M_Landscape"])]}
-    record = actor(name, "Landscape", LAND_AT, [], module="Landscape", extra={"landscape": dump})
+    record = actor(name, "Landscape", at, [], module="Landscape", extra={"landscape": dump})
     assets = [{"id": "%s%s:%s" % (level.ID_PREFIX, source, role), "path": rel, "kind": "Other"}
               for role, rel in files.items()]
-    zs = [(v - HEIGHT_ZERO) / HEIGHT_PER_UNIT * LAND_AT.scale[2] for row in h for v in row]
-    lo = (LAND_AT.translation[0], LAND_AT.translation[1], min(zs))
-    hi = (LAND_AT.translation[0] + QUADS * LAND_AT.scale[0], LAND_AT.translation[1] + QUADS * LAND_AT.scale[1],
-          max(zs))
+    zs = [(v - zero) / per_unit * at.scale[2] for row in h for v in row]
+    lo = (at.translation[0], at.translation[1], min(zs))
+    hi = (at.translation[0] + quads * at.scale[0], at.translation[1] + quads * at.scale[1], max(zs))
     return record, assets, (lo, hi)
 
 
@@ -341,10 +143,7 @@ def bounds(records, mesh_boxes, landscape_box):
         world = world_trs(record, by_path)
         points = []
         for comp in record.components:
-            local = _local_box(comp, mesh_boxes)
-            if local is None:
-                continue
-            for p in corners(*local):
+            for p in _local_points(comp, mesh_boxes):
                 if comp.attach_parent is not None:
                     p = apply(comp.relative, p)
                 points.append(apply(world, p))
@@ -363,6 +162,18 @@ def world_trs(record, by_path):
     if record.parent is None:
         return record.transform
     return compose(world_trs(by_path[record.parent], by_path), record.transform)
+
+
+def _local_points(comp, mesh_boxes):
+    """The corners of a component's box in its own space; an instanced mesh's, through each instance."""
+    local = _local_box(comp, mesh_boxes)
+    if local is None:
+        return []
+    instances = comp.properties.get("instances")
+    if instances is None:
+        return corners(*local)
+    return [apply(Trs(tuple(i["translation"]), tuple(i["rotation"]), tuple(i["scale"])), p)
+            for i in instances for p in corners(*local)]
 
 
 def _local_box(comp, mesh_boxes):
@@ -396,14 +207,6 @@ BODY_SETUPS = {
     "SM_Orb": body_setup(spheres=[{"center": [0.0, 0.0, 0.0], "radius": 50.0}]),
 }
 
-TEXTURE_SETTINGS = {
-    "T_Crate_D": (True, "TC_DEFAULT", "TEXTUREGROUP_WORLD"),
-    "T_Crate_N": (False, "TC_NORMALMAP", "TEXTUREGROUP_WORLD_NORMAL_MAP"),
-    "T_Ground_D": (True, "TC_DEFAULT", "TEXTUREGROUP_WORLD"),
-    "T_Dirt_D": (True, "TC_DEFAULT", "TEXTUREGROUP_WORLD"),
-}
-
-
 def write_meshes(writer, files):
     boxes, assets = {}, []
     for name, path in sorted(MESHES.items()):
@@ -421,12 +224,8 @@ def write_textures(writer, files):
     assets = []
     for name, path in sorted(TEXTURES.items()):
         rel = writer.write_bytes(paths.bundle_path(path, "texture"), files[name + ".png"], "texture", path)
-        srgb, compression, group = TEXTURE_SETTINGS[name]
-        properties = {"srgb": srgb, "compression_settings": compression, "lod_group": group,
-                      "address_x": "TA_WRAP", "address_y": "TA_WRAP", "filter": "TF_DEFAULT"}
-        if set(properties) != set(tables.json_keys(tables.TEXTURE_PROPS)):
-            raise ValueError("texture properties differ from the exporter's table")
-        doc = {"kind": "texture_info", "object_path": path, "image": rel, "properties": properties}
+        doc = {"kind": "texture_info", "object_path": path, "image": rel,
+               "properties": sample.texture_properties(name)}
         writer.write_json(paths.bundle_path(path, "texture_info"), doc, "texture_info", path)
         assets.append({"id": level.ID_PREFIX + path, "path": rel, "kind": "Image"})
     rel = writer.write_bytes(paths.bundle_path(SOUND, "sound"), files["S_Chime.wav"], "sound", SOUND)
@@ -435,145 +234,22 @@ def write_textures(writer, files):
 
 
 def write_physical_material(writer):
-    properties = {"friction": 0.6, "static_friction": 0.0, "restitution": 0.2, "density": 0.6,
-                  "friction_combine_mode": "AVERAGE", "restitution_combine_mode": "AVERAGE",
-                  "override_friction_combine_mode": False, "override_restitution_combine_mode": False}
-    if set(properties) != set(tables.json_keys(tables.PHYSICAL_PROPS)):
-        raise ValueError("physical material properties differ from the exporter's table")
-    doc = {"kind": "physical_material", "object_path": PM_WOOD, "properties": properties}
-    writer.write_json(paths.bundle_path(PM_WOOD, "physical_material"), doc, "physical_material", PM_WOOD)
-
-
-class Graph:
-    """A material graph as the C++ module dumps it: expressions by id, links to outputs by index."""
-
-    def __init__(self):
-        self.expressions, self.root, self._count = [], {}, {}
-
-    def add(self, cls, outputs=("Output",), **properties):
-        n = self._count.get(cls, 0)
-        self._count[cls] = n + 1
-        ident = "MaterialExpression%s_%d" % (cls, n)
-        self.expressions.append({"id": ident, "class": "MaterialExpression" + cls,
-                                 "properties": properties, "inputs": {}, "outputs": list(outputs)})
-        return ident
-
-    def link(self, target, pin, source, output=0):
-        expr = next(e for e in self.expressions if e["id"] == target)
-        expr["inputs"][pin] = {"expression": source, "output": output}
-
-    def connect(self, root_input, source, output=0):
-        self.root[root_input] = {"expression": source, "output": output}
-
-    def dump(self):
-        return {"expressions": self.expressions, "root": self.root}
-
-
-TEXTURE_OUTPUTS = ("RGB", "R", "G", "B", "A", "RGBA")
-OPAQUE = {"blend_mode": "BLEND_OPAQUE", "shading_model": "MSM_DEFAULT_LIT", "two_sided": False,
-          "opacity_mask_clip_value": 0.3333}
-NO_PARAMETERS = {k: {} for k in materials.PARAMETER_KINDS}
-
-
-def master_graph():
-    g = Graph()
-    base = g.add("TextureSampleParameter2D", TEXTURE_OUTPUTS, parameter_name="BaseColorTex",
-                 texture=ref(DEFAULT_TEXTURE), sampler_type="SAMPLERTYPE_COLOR")
-    tint = g.add("VectorParameter", ("RGB", "R", "G", "B", "A"), parameter_name="Tint",
-                 default_value=[1.0, 1.0, 1.0, 1.0])
-    mul = g.add("Multiply")
-    g.link(mul, "A", base)
-    g.link(mul, "B", tint)
-    rough = g.add("ScalarParameter", parameter_name="Roughness", default_value=0.5)
-    metal = g.add("Constant", r=0.0)
-    normal = g.add("TextureSampleParameter2D", TEXTURE_OUTPUTS, parameter_name="NormalTex",
-                   texture=ref(DEFAULT_NORMAL), sampler_type="SAMPLERTYPE_NORMAL")
-    for pin, source in (("BaseColor", mul), ("Metallic", metal), ("Roughness", rough), ("Normal", normal)):
-        g.connect(pin, source)
-    return g.dump(), [DEFAULT_TEXTURE, DEFAULT_NORMAL]
-
-
-def ground_graph():
-    g = Graph()
-    uv = g.add("TextureCoordinate", coordinate_index=0, u_tiling=8.0, v_tiling=8.0)
-    tex = g.add("TextureSample", TEXTURE_OUTPUTS, texture=ref(TEXTURES["T_Ground_D"]),
-                sampler_type="SAMPLERTYPE_COLOR")
-    g.link(tex, "Coordinates", uv)
-    mask = g.add("ComponentMask", r=False, g=True, b=False, a=False)
-    g.link(mask, "Input", tex)
-    invert = g.add("OneMinus")
-    g.link(invert, "Input", mask)
-    metal = g.add("Constant", r=0.0)
-    g.connect("BaseColor", tex)
-    g.connect("Roughness", invert)
-    g.connect("Metallic", metal)
-    return g.dump(), [TEXTURES["T_Ground_D"]]
-
-
-def noise_graph():
-    g = Graph()
-    pos = g.add("WorldPosition", ("XYZ", "XY", "Z"), world_position_shader_offset="WPT_DEFAULT")
-    noise = g.add("Noise", scale=0.01, quality=1, noise_function="NOISEFUNCTION_SIMPLEX_TEX",
-                  levels=4, output_min=0.0, output_max=1.0)
-    g.link(noise, "Position", pos)
-    a = g.add("Constant3Vector", ("RGB", "R", "G", "B"), constant=[0.12, 0.24, 0.63, 1.0])
-    b = g.add("Constant3Vector", ("RGB", "R", "G", "B"), constant=[0.86, 0.47, 0.16, 1.0])
-    lerp = g.add("LinearInterpolate")
-    g.link(lerp, "A", a)
-    g.link(lerp, "B", b)
-    g.link(lerp, "Alpha", noise)
-    rough = g.add("Constant", r=0.4)
-    g.connect("BaseColor", lerp)
-    g.connect("Roughness", rough)
-    return g.dump(), []
-
-
-def landscape_graph():
-    g = Graph()
-    grass = g.add("TextureSample", TEXTURE_OUTPUTS, texture=ref(TEXTURES["T_Ground_D"]),
-                  sampler_type="SAMPLERTYPE_COLOR")
-    dirt = g.add("TextureSample", TEXTURE_OUTPUTS, texture=ref(TEXTURES["T_Dirt_D"]),
-                 sampler_type="SAMPLERTYPE_COLOR")
-    blend = g.add("LandscapeLayerBlend", layers=[
-        {"layer_name": "Grass", "blend_type": "LB_WEIGHT_BLEND", "preview_weight": 1.0},
-        {"layer_name": "Dirt", "blend_type": "LB_WEIGHT_BLEND", "preview_weight": 0.0}])
-    g.link(blend, "Layer Grass", grass)
-    g.link(blend, "Layer Dirt", dirt)
-    rough = g.add("Constant", r=0.9)
-    g.connect("BaseColor", blend)
-    g.connect("Roughness", rough)
-    return g.dump(), [TEXTURES["T_Ground_D"], TEXTURES["T_Dirt_D"]]
+    doc = {"kind": "physical_material", "object_path": sample.PM_WOOD, "properties": sample.wood_properties()}
+    writer.write_json(paths.bundle_path(sample.PM_WOOD, "physical_material"), doc, "physical_material",
+                      sample.PM_WOOD)
 
 
 def write_materials(writer):
-    master_params = {"scalars": {"Roughness": 0.5}, "vectors": {"Tint": [1.0, 1.0, 1.0, 1.0]},
-                     "textures": {"BaseColorTex": ref(DEFAULT_TEXTURE), "NormalTex": ref(DEFAULT_NORMAL)},
-                     "static_switches": {}}
-    graphs = {"M_Master": (master_graph(), master_params), "M_Ground": (ground_graph(), NO_PARAMETERS),
-              "M_Noise": (noise_graph(), NO_PARAMETERS), "M_Landscape": (landscape_graph(), NO_PARAMETERS)}
-    for name, ((graph, references), params) in sorted(graphs.items()):
+    for name, ((graph, references), params) in sorted(sample.material_graphs().items()):
         path = MATS[name]
-        doc = materials.material_document(path, "material", OPAQUE, params, graph=graph,
+        doc = materials.material_document(path, "material", sample.OPAQUE, params, graph=graph,
                                           references=[ref(r) for r in references])
         writer.write_json(paths.bundle_path(path, "material"), doc, "material", path)
-    instance_props = {"base_property_overrides_override_blend_mode": False,
-                      "base_property_overrides_blend_mode": "BLEND_OPAQUE",
-                      "base_property_overrides_override_two_sided": False,
-                      "base_property_overrides_two_sided": False}
-    if set(instance_props) != set(tables.json_keys(tables.INSTANCE_PROPS)):
-        raise ValueError("instance properties differ from the exporter's table")
-    instances = {
-        "MI_Crate": {"scalars": {"Roughness": 0.8}, "vectors": {"Tint": [1.0, 1.0, 1.0, 1.0]},
-                     "textures": {"BaseColorTex": ref(TEXTURES["T_Crate_D"]),
-                                  "NormalTex": ref(TEXTURES["T_Crate_N"])}, "static_switches": {}},
-        "MI_Door": {"scalars": {"Roughness": 0.6}, "vectors": {"Tint": [0.35, 0.2, 0.1, 1.0]},
-                    "textures": {"BaseColorTex": ref(DEFAULT_TEXTURE), "NormalTex": ref(DEFAULT_NORMAL)},
-                    "static_switches": {}},
-    }
-    for name, params in sorted(instances.items()):
+    instance_props = sample.instance_properties()
+    for name, params in sorted(sample.material_instances().items()):
         path = MATS[name]
         doc = materials.material_document(path, "material_instance", instance_props, params,
-                                          parent=ref(MATS["M_Master"]))
+                                          parent=ref(sample.INSTANCE_PARENT))
         writer.write_json(paths.bundle_path(path, "material_instance"), doc, "material_instance", path)
 
 
@@ -651,10 +327,14 @@ def blueprint_door():
         "graphs": [{"name": "EventGraph", "kind": "ubergraph", "nodes": graph}],
         "timelines": [{"name": "OpenTimeline", "length": 1.0, "loop": False, "auto_play": False,
                        "tracks": [{"name": "Alpha", "kind": "float",
-                                   "keys": [{"time": 0.0, "value": 0.0, "interp": "cubic"},
-                                            {"time": 1.0, "value": 1.0, "interp": "cubic"}]}]}],
+                                   "keys": [timeline_key(0.0, 0.0), timeline_key(1.0, 1.0)]}]}],
         "references": [ref(MESHES["SM_Door"]), ref(MATS["MI_Door"])],
     }
+
+
+def timeline_key(time, value, interp="cubic"):
+    """A float key as the C++ module dumps an `FRichCurveKey` (flat tangents, value per second)."""
+    return {"time": time, "value": value, "interp": interp, "arrive_tangent": 0.0, "leave_tangent": 0.0}
 
 
 def _pin(node, name):
@@ -666,6 +346,84 @@ def write_blueprint(writer):
     references = sorted(set(dump.pop("references")))
     doc = dict(dump, kind="blueprint", object_path=BP_DOOR, references=references)
     writer.write_json(paths.bundle_path(BP_DOOR, "blueprint"), doc, "blueprint", BP_DOOR)
+
+
+# --- BP_Door's trace (oracle/BP_Door.trace.json), computed from its dump -------------------------
+#
+# What play-in-editor records (`concordia_exporter.pie`), modelled without an editor:
+# - The mover (`sample.DOOR_TRACE`) is at start + velocity · f / hz at the end of tick f, in the
+#   door's actor space; the begin-overlap fires on the first frame U >= 1 whose position puts the
+#   sphere inside the Trigger box (strictly: touching is not overlapping).
+# - The overlap plays the timeline. Its position at frame f is clamp((f - U) / hz, 0, length): 0 on
+#   frame U (played after that tick's timeline update), 1/hz one tick later.
+# - The graph sets DoorMesh's relative rotation to MakeRotator(yaw = Lerp(0, OpenAngle, Alpha)), so
+#   `door` is [0, 0, sin(yaw / 2), cos(yaw / 2)] (yaw in radians, about +Z).
+DOOR_TIMELINE, DOOR_TRACK, DOOR_ANGLE = "OpenTimeline", "Alpha", "OpenAngle"
+DOOR_TRIGGER = "Trigger"
+
+
+def curve_value(keys, t):
+    """A float track at time `t`: each segment interpolates as its first key says (`cubic`: Hermite
+    with the keys' tangents in value per second; `linear`; `constant`), held past the ends."""
+    if not keys:
+        raise ValueError("a float track needs at least one key")
+    if t <= keys[0]["time"]:
+        return keys[0]["value"]
+    for a, b in zip(keys, keys[1:]):
+        if t < b["time"]:
+            return _segment(a, b, t)
+    return keys[-1]["value"]
+
+
+def _segment(a, b, t):
+    dt = b["time"] - a["time"]
+    s = (t - a["time"]) / dt
+    interp = a["interp"]
+    if interp == "constant":
+        return a["value"]
+    if interp == "linear":
+        return a["value"] + (b["value"] - a["value"]) * s
+    if interp != "cubic":
+        raise ValueError("key interp %r is not cubic, linear or constant" % (interp,))
+    h00, h10 = 2 * s ** 3 - 3 * s ** 2 + 1, s ** 3 - 2 * s ** 2 + s
+    h01, h11 = -2 * s ** 3 + 3 * s ** 2, s ** 3 - s ** 2
+    return (h00 * a["value"] + h10 * dt * a.get("leave_tangent", 0.0)
+            + h01 * b["value"] + h11 * dt * b.get("arrive_tangent", 0.0))
+
+
+def sphere_overlaps_box(centre, radius, box_centre, extent):
+    """Whether a sphere and an axis-aligned box (half size `extent`) overlap (touching does not)."""
+    d2 = sum(max(abs(c - b) - e, 0.0) ** 2 for c, b, e in zip(centre, box_centre, extent))
+    return d2 < radius * radius
+
+
+def door_trace(dump):
+    """BP_Door's trace document and its overlap frame U, from its Blueprint dump."""
+    spec = sample.DOOR_TRACE
+    mover = spec.movers[0]
+    comps = {c["name"]: c for c in dump["components"]}
+    box = comps[DOOR_TRIGGER]
+    box_centre, extent = box["relative_transform"]["translation"], box["properties"]["box_extent"]
+    u = next(f for f in range(1, spec.frames + 1)
+             if sphere_overlaps_box(trace.mover_location(mover, f, spec.hz), mover.radius, box_centre, extent))
+    timeline = next(t for t in dump["timelines"] if t["name"] == DOOR_TIMELINE)
+    keys = next(k["keys"] for k in timeline["tracks"] if k["name"] == DOOR_TRACK)
+    angle = float(next(v["default"] for v in dump["variables"] if v["name"] == DOOR_ANGLE))
+    rec = trace.Recorder(spec)
+    while not rec.done:
+        if rec.frame == u:
+            rec.event(spec.events[0].name)
+        position = min(max((rec.frame - u) / spec.hz, 0.0), timeline["length"])
+        yaw = math.radians(angle * curve_value(keys, position))
+        rec.record(lambda: {spec.tracks[0].key: [0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2)]})
+        rec.advance()
+    return rec.document(ENGINE_VERSION), u
+
+
+def write_door_trace(writer):
+    doc, u = door_trace(blueprint_door())
+    writer.write_json(trace.trace_path(sample.DOOR_TRACE.name), doc, trace.KIND, BP_DOOR)
+    return u
 
 
 # --- Main ----------------------------------------------------------------------------------------
@@ -687,12 +445,13 @@ def generate_assets():
 def main(argv):
     out = os.path.abspath(argv[1]) if len(argv) > 1 else BUNDLE
     files = generate_assets()
-    writer = BundleWriter(out)
+    writer = SyntheticWriter(out)
     mesh_boxes, mesh_assets = write_meshes(writer, files)
     other_assets = write_textures(writer, files)
     write_physical_material(writer)
     write_materials(writer)
     write_blueprint(writer)
+    overlap = write_door_trace(writer)
     landscape, land_assets, land_box = write_landscape(writer)
     records = actors(landscape)
     doc = level.level_document(LevelRecord(LEVEL_NAME, LEVEL, records, mesh_assets + other_assets + land_assets),
@@ -701,8 +460,8 @@ def main(argv):
     writer.write_json(oracle.PATH, oracle.bounds_document({LEVEL_NAME: bounds(records, mesh_boxes, land_box)}),
                       "oracle", SOURCE)
     writer.finish(PROJECT, ENGINE_VERSION, SOURCE, [{"name": LEVEL_NAME, "object_path": LEVEL, "file": level_file}],
-                  sorted(ENGINE_REFS), [])
-    print("make_bundle: wrote %s" % os.path.relpath(out, ROOT))
+                  sorted(writer.engine_refs), [])
+    print("make_bundle: wrote %s (BP_Door overlaps on frame %d)" % (os.path.relpath(out, ROOT), overlap))
 
 
 if __name__ == "__main__":

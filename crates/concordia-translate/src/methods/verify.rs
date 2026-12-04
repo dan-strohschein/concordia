@@ -118,20 +118,37 @@ impl Method for TranslateVerify {
     }
 }
 
-/// Why `unit` isn't at parity (empty when it is).
+/// Why `unit` isn't at parity (empty when it is): its suites against the baseline, and its
+/// playtests passing.
 pub(super) fn parity_problems(
-    engine: &Engine,
+    engine: &mut Engine,
+    ctx: &CallCtx,
     unit: &TranslationUnit,
 ) -> Result<Vec<String>, ApiError> {
-    if unit.oracle_suites.is_empty() {
+    if unit.oracle_suites.is_empty() && unit.playtests.is_empty() {
         return Ok(vec![
-            "no oracle suites are linked (translate.mark oracle_suites)".into(),
+            "no oracle suites or playtests are linked (translate.mark oracle_suites or playtests)"
+                .into(),
         ]);
     }
-    Ok(suite_parity(engine, unit)?
+    let mut problems: Vec<String> = suite_parity(engine, unit)?
         .into_iter()
         .filter_map(|s| s.problem)
-        .collect())
+        .collect();
+    for path in &unit.playtests {
+        let results = diffs(engine, ctx, path)?;
+        let failed = results
+            .iter()
+            .filter(|a| a.status != AssertStatus::passed)
+            .count();
+        if failed > 0 || results.is_empty() {
+            problems.push(format!(
+                "{path}: {failed} of {} assertions don't pass",
+                results.len()
+            ));
+        }
+    }
+    Ok(problems)
 }
 
 /// Each linked suite against the baseline.

@@ -12,7 +12,7 @@ pub mod runtime;
 mod types;
 
 pub use check::{Code, Diagnostic, Report, check};
-pub use edit::{EditError, GraphEdit, apply_edits, fresh_id, new_graph};
+pub use edit::{EditError, GraphEdit, apply_edits, fresh_id, named_id, new_graph};
 pub use error::GraphError;
 pub use format::{
     ExecLink, Graph, GraphKind, Input, Literal, Node, PinDecl, Signature, Variable, read_graph,

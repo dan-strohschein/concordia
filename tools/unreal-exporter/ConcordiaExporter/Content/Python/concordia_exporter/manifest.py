@@ -7,7 +7,7 @@ from . import paths
 
 FORMAT = "concordia-ixbundle"
 # The bundle layout and its JSON shapes (tools/unreal-exporter/schema/ixbundle-v1.schema.json).
-BUNDLE_VERSION = "1.0"
+BUNDLE_VERSION = "1.1"  # 1.1: ISM `instances`, timeline key tangents, `oracle/*.trace.json`
 # The interchange version the level documents use (ADR-0120).
 INTERCHANGE_VERSION = "1.0"
 EXPORTER_VERSION = "0.1.0"

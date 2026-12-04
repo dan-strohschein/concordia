@@ -479,8 +479,9 @@ fn quat_from_euler_matches_glam_and_compiles_identically() {
     );
     let compiled = compile_function(&graph, &NodeLibrary::core()).unwrap();
     assert_eq!(compiled.results.len(), 4, "a quaternion is four floats");
+    use std::f32::consts::{FRAC_PI_2, PI};
     let angles = [
-        0.0f32, -0.0, 0.3, -0.7, 1.5707964, 3.1415927, -3.1415927, 4.0, -5.5, 12.25, -40.0, 100.0,
+        0.0f32, -0.0, 0.3, -0.7, FRAC_PI_2, PI, -PI, 4.0, -5.5, 12.25, -40.0, 100.0,
     ];
     for &yaw in &angles {
         for &pitch in &angles[..6] {

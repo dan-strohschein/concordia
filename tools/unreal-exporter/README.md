@@ -37,10 +37,13 @@ From Python: `concordia_exporter.orchestrate.export_levels(["/Game/Courtyard"], 
 | `blueprints/<path>.json` | Components, variables, graphs (nodes, pins, links) and timelines |
 | `landscapes/<Level>/<Actor>.height.r16`, `.<Layer>.weight.r8` | Landscape height map (16-bit LE, 32768 = 0, z cm = (h − 32768) / 128 × Z scale) and paint layers |
 | `oracle/bounds.json` | Each actor's world bounds and transform as the editor measures them |
+| `oracle/<Name>.trace.json` | A play-in-editor trace (`pie.py`): values per tick at a fixed rate and named events, the Godot trace's shape with `unreal` marking Unreal space |
 
 `<path>` is the asset's package path without the `/Game` mount (`/Game/Meshes/SM_Crate` →
 `meshes/Meshes/SM_Crate.glb`); plugin content goes under `@<Plugin>/` and is exported only with
-`include_plugins`. `/Engine` and `/Script` content is never exported: references to it are written
+`include_plugins`. Instanced static meshes also list `instances`, each instance's transform
+relative to the component; timeline keys carry `arrive_tangent`/`leave_tangent` (value per
+second). `/Engine` and `/Script` content is never exported: references to it are written
 `engine_ref:<object path>` and listed in `bundle.json`'s `engine_refs`. Content that is referenced
 but not written (plugin content not asked for, classes with no exporter) is listed in `skipped`
 with the reason, never dropped silently; editor properties that can't be read are listed under
@@ -58,9 +61,12 @@ every other JSON file against `schema/ixbundle-v1.schema.json`. Every JSON file 
 ## Layout of this folder
 - `ConcordiaExporter/ConcordiaExporter.uplugin`: the plugin.
 - `ConcordiaExporter/Content/Python/concordia_exporter/`: the export. The pure modules (no
-  `unreal`): `canonical`, `paths`, `tables`, `level`, `materials`, `oracle`, `manifest`, `bundle`.
+  `unreal`): `canonical`, `paths`, `tables`, `level`, `materials`, `oracle`, `manifest`, `bundle`,
+  `trace` (trace documents and the per-frame recorder) and `sample` (the Unreal sample's layout).
   The editor modules: `editor` (actors and components into records), `gltf` (glTF and asset
-  export tasks), `orchestrate` (the export), `menu`. `init_unreal.py` adds the menu entry.
+  export tasks), `orchestrate` (the export), `menu`, `pie` (play-in-editor traces) and
+  `build_sample` (lays out `examples/unreal-sample`; `just export-fixtures unreal`).
+  `init_unreal.py` adds the menu entry.
 - `ConcordiaExporter/Source/ConcordiaExporterEditor/`: `UConcordiaExportLibrary` (Blueprint,
   material graph, body setup and landscape dumps, called from Python) and
   `UConcordiaExportCommandlet`.
@@ -68,8 +74,19 @@ every other JSON file against `schema/ixbundle-v1.schema.json`. Every JSON file 
 - `tests/`: pytest against `tests/stub/unreal.py` (`just test-tools`).
 
 The synthetic bundle CI imports, `tests/fixtures/unreal/sample.ixbundle`, is written by
-`tools/fixtures/unreal/make_bundle.py` with this package's writer and property tables
-(`just unreal-bundle`).
+`tools/fixtures/unreal/make_bundle.py` with this package's writer, property tables and the
+sample's layout (`just unreal-bundle`); the real sample is built from the same layout
+(`examples/unreal-sample`).
+
+## Traces
+`pie.record_into_bundle(bundle, specs)` records each `trace.TraceSpec` in play-in-editor and adds
+it to a finished bundle. Run the editor at a fixed step (`-UseFixedTimeStep -FPS=60`): a tick of
+another length stops the recording. Movers (engine spheres overlapping dynamic objects) are placed
+before play and moved each tick to start + velocity · t in the traced actor's space; tracks sample
+a component's relative or world location or rotation; events are a component's delegate firing
+(for example `on_component_begin_overlap` as `"overlap"`). Frame f is sampled at the end of the
+f-th tick (frame 0 when play starts): every `every` frames, the last, and each frame with an
+event and the one after.
 
 ## Unreal behaviour that differs from Godot (for the importer)
 - Units and axes: centimetres, Z up, X forward, left-handed (Godot: metres, Y up, −Z forward,

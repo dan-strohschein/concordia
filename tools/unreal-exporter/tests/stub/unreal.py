@@ -15,14 +15,65 @@ CALLS = []
 _ASSETS = {}
 _ACTORS = []
 _LOADED = []
+# Play in editor: tick callbacks, whether play was asked for or is running, and the tick count.
+_CALLBACKS = {}
+_PIE = {"requested": False, "running": False, "ticks": 0}
+_LEVEL = ["/Game/Maps/Yard.Yard"]
+# Test hooks: the fake engine. ON_MOVE(actor, location) runs when an actor is moved, ON_TICK()
+# when the world ticks (before the post-tick callbacks).
+ON_MOVE = []
+ON_TICK = []
 
 
 def reset():
-    """Empties the world and the call log."""
+    """Empties the world, the hooks and the call log."""
     CALLS.clear()
     _ASSETS.clear()
     _ACTORS.clear()
     _LOADED.clear()
+    _CALLBACKS.clear()
+    _PIE.update(requested=False, running=False, ticks=0)
+    _LEVEL[0] = "/Game/Maps/Yard.Yard"
+    ON_MOVE.clear()
+    ON_TICK.clear()
+
+
+def set_level(object_path):
+    """Makes `object_path` the open level (spawned actors are named in it)."""
+    _LEVEL[0] = object_path
+
+
+def tick(delta_seconds):
+    """One editor frame: the play world ticks (if playing), then the post-tick callbacks run."""
+    if _PIE["requested"]:
+        _PIE["running"] = True
+    if _PIE["running"]:
+        _PIE["ticks"] += 1
+        for hook in list(ON_TICK):
+            hook()
+    for callback in list(_CALLBACKS.values()):
+        callback(delta_seconds)
+
+
+def tick_count():
+    """How many times the play world has ticked."""
+    return _PIE["ticks"]
+
+
+def register_slate_post_tick_callback(callback):
+    handle = object()
+    _CALLBACKS[handle] = callback
+    CALLS.append(("register_slate_post_tick_callback",))
+    return handle
+
+
+def unregister_slate_post_tick_callback(handle):
+    _CALLBACKS.pop(handle, None)
+    CALLS.append(("unregister_slate_post_tick_callback",))
+
+
+def log_error(message):
+    CALLS.append(("log_error", str(message)))
 
 
 def add_asset(asset):
@@ -67,6 +118,16 @@ class Quat(StructBase):
     def __init__(self, x=0.0, y=0.0, z=0.0, w=1.0):
         self.x, self.y, self.z, self.w = float(x), float(y), float(z), float(w)
 
+    def rotator(self):
+        return Rotator(quat=self)
+
+    def rotate_vector(self, v):
+        x, y, z, w = self.x, self.y, self.z, self.w
+        # v + 2w(q × v) + 2 q × (q × v)
+        cx, cy, cz = y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x
+        dx, dy, dz = y * cz - z * cy, z * cx - x * cz, x * cy - y * cx
+        return Vector(v.x + 2 * (w * cx + dx), v.y + 2 * (w * cy + dy), v.z + 2 * (w * cz + dz))
+
 
 class Rotator(StructBase):
     """Unreal's Python constructor order is (roll, pitch, yaw)."""
@@ -80,10 +141,17 @@ class Rotator(StructBase):
 
 
 class Transform(StructBase):
+    """Unreal's Python constructor takes a Rotator; the stub also takes a Quat."""
+
     def __init__(self, location=None, rotation=None, scale=None):
         self.translation = location or Vector()
-        self.rotation = rotation or Quat()
+        self.rotation = rotation.quaternion() if isinstance(rotation, Rotator) else (rotation or Quat())
         self.scale3d = scale or Vector(1, 1, 1)
+
+    def transform_location(self, v):
+        s = Vector(v.x * self.scale3d.x, v.y * self.scale3d.y, v.z * self.scale3d.z)
+        r = self.rotation.rotate_vector(s)
+        return Vector(r.x + self.translation.x, r.y + self.translation.y, r.z + self.translation.z)
 
 
 class LinearColor(StructBase):
@@ -100,9 +168,28 @@ class Name(str):
     pass
 
 
-class EnumBase:
+class Text(str):
+    pass
+
+
+class _EnumMeta(type):
+    """`unreal.SomeEnum.MEMBER` gives a member named MEMBER."""
+
+    def __getattr__(cls, name):
+        if name.startswith("_") or not name.isupper():
+            raise AttributeError(name)
+        return cls(name)
+
+
+class EnumBase(metaclass=_EnumMeta):
     def __init__(self, name):
         self.name = name
+
+    def __eq__(self, other):
+        return type(self) is type(other) and self.name == other.name
+
+    def __hash__(self):
+        return hash((type(self).__name__, self.name))
 
     def __str__(self):
         return "<%s.%s: 0>" % (type(self).__name__, self.name)
@@ -116,7 +203,63 @@ class GLTFMaterialBakeMode(EnumBase):
     pass
 
 
-GLTFMaterialBakeMode.USE_MESH_DATA = GLTFMaterialBakeMode("USE_MESH_DATA")
+for _enum in ("ComponentMobility", "CollisionEnabled", "CameraProjectionMode", "SkyLightSourceType",
+              "TextureCompressionSettings", "TextureGroup", "TextureAddress", "TextureFilter",
+              "FrictionCombineMode", "BlendMode", "MaterialShadingModel", "MaterialSamplerType",
+              "NoiseFunction", "WorldPositionIncludedOffsets", "LandscapeLayerBlendType",
+              "MaterialProperty", "AttachmentRule"):
+    globals()[_enum] = _EnumMeta(_enum, (EnumBase,), {})
+
+
+class _Struct(StructBase):
+    """A struct with editor properties (copied on read and write, as Unreal's are)."""
+
+    def __init__(self, **props):
+        self._props = dict(props)
+
+    def get_editor_property(self, name):
+        if name not in self._props:
+            raise AttributeError("%s has no property %s" % (type(self).__name__, name))
+        return self._props[name]
+
+    def set_editor_property(self, name, value):
+        self._props[name] = value
+
+    def copy(self):
+        return type(self)(**self._props)
+
+
+class BodyInstance(_Struct):
+    pass
+
+
+class CameraFilmbackSettings(_Struct):
+    pass
+
+
+class CameraFocusSettings(_Struct):
+    pass
+
+
+class LayerBlendInput(_Struct):
+    pass
+
+
+class MulticastDelegate:
+    """A multicast delegate: Python callables bound with `add_callable`."""
+
+    def __init__(self):
+        self.callables = []
+
+    def add_callable(self, fn):
+        self.callables.append(fn)
+
+    def remove_callable(self, fn):
+        self.callables.remove(fn)
+
+    def broadcast(self, *args):
+        for fn in list(self.callables):
+            fn(*args)
 
 
 # --- Objects ------------------------------------------------------------------------------------
@@ -159,6 +302,12 @@ class Object:
     def set_editor_property(self, name, value):
         self._props[name] = value
 
+    def rename(self, name=None, outer=None):
+        head = self._path.rsplit(".", 1)[0]
+        self._path = "%s.%s" % (head, name)
+        CALLS.append(("rename", name))
+        return True
+
 
 class StaticMesh(Object):
     CLASS = "/Script/Engine.StaticMesh"
@@ -188,12 +337,30 @@ class Blueprint(Object):
     CLASS = "/Script/Engine.Blueprint"
 
 
+class World(Object):
+    CLASS = "/Script/Engine.World"
+
+
+class MaterialExpression(Object):
+    """A material expression; `create_material_expression` makes one in a material."""
+
+
+def __getattr__(name):
+    """`unreal.MaterialExpression<Kind>` classes exist for every kind."""
+    if name.startswith("MaterialExpression") and len(name) > len("MaterialExpression"):
+        cls = type(name, (MaterialExpression,), {"CLASS": "/Script/Engine." + name})
+        globals()[name] = cls
+        return cls
+    raise AttributeError("module 'unreal' has no attribute %r" % name)
+
+
 class ActorComponent(Object):
     CLASS = "/Script/Engine.ActorComponent"
 
     def __init__(self, path, cls=None, attach_parent=None, **props):
         super().__init__(path, cls, **props)
         self._attach = attach_parent
+        self.on_component_begin_overlap = MulticastDelegate()
 
     def get_attach_parent(self):
         return self._attach
@@ -212,9 +379,77 @@ class ActorComponent(Object):
     def get_materials(self):
         return self._method("override_materials")
 
+    def get_collision_enabled(self):
+        return self._method("collision_enabled")
+
+    def set_collision_profile_name(self, name, update_overlaps=True):
+        self._props["collision_profile_name"] = Name(name)
+
+    def set_collision_enabled(self, value):
+        self._props["collision_enabled"] = value
+
+    def set_simulate_physics(self, simulate):
+        self._props["simulate_physics"] = simulate
+
+    def set_generate_overlap_events(self, generate):
+        self._props["generate_overlap_events"] = generate
+
+    def set_static_mesh(self, mesh):
+        self._props["static_mesh"] = mesh
+        return True
+
+    def set_material(self, index, material):
+        mats = list(self._props.get("override_materials", []))
+        mats += [None] * (index + 1 - len(mats))
+        mats[index] = material
+        self._props["override_materials"] = mats
+
+    def set_relative_transform(self, transform, sweep=False, teleport=False):
+        self._props.update(relative_location=transform.translation,
+                           relative_rotation=transform.rotation.rotator(), relative_scale3d=transform.scale3d)
+
+
+def _scene_defaults():
+    return {"relative_location": Vector(), "relative_rotation": Rotator(), "relative_scale3d": Vector(1, 1, 1)}
+
 
 class SceneComponent(ActorComponent):
     CLASS = "/Script/Engine.SceneComponent"
+
+
+class StaticMeshComponent(SceneComponent):
+    CLASS = "/Script/Engine.StaticMeshComponent"
+    DEFAULTS = {"body_instance": BodyInstance}
+
+
+class InstancedStaticMeshComponent(StaticMeshComponent):
+    CLASS = "/Script/Engine.InstancedStaticMeshComponent"
+
+    fail_instance = None
+
+    def add_instance(self, transform, world_space=False):
+        self._props.setdefault("_instances", []).append(transform)
+        return len(self._props["_instances"]) - 1
+
+    def get_instance_count(self):
+        return len(self._props.get("_instances", []))
+
+    def get_instance_transform(self, index, world_space=False):
+        """Unreal returns the out transform, or None when the index isn't an instance."""
+        CALLS.append(("get_instance_transform", index, world_space))
+        if index == self.fail_instance:
+            raise RuntimeError("instance %d can't be read" % index)
+        items = self._props.get("_instances", [])
+        return items[index] if 0 <= index < len(items) else None
+
+
+class HierarchicalInstancedStaticMeshComponent(InstancedStaticMeshComponent):
+    CLASS = "/Script/Engine.HierarchicalInstancedStaticMeshComponent"
+
+
+class BoxComponent(SceneComponent):
+    CLASS = "/Script/Engine.BoxComponent"
+    DEFAULTS = {"body_instance": BodyInstance}
 
 
 class CameraComponent(SceneComponent):
@@ -223,10 +458,35 @@ class CameraComponent(SceneComponent):
 
 class CineCameraComponent(CameraComponent):
     CLASS = "/Script/CinematicCamera.CineCameraComponent"
+    DEFAULTS = {"filmback": CameraFilmbackSettings, "focus_settings": CameraFocusSettings}
 
 
 class PointLightComponent(SceneComponent):
     CLASS = "/Script/Engine.PointLightComponent"
+
+
+class SpotLightComponent(PointLightComponent):
+    CLASS = "/Script/Engine.SpotLightComponent"
+
+
+class DirectionalLightComponent(SceneComponent):
+    CLASS = "/Script/Engine.DirectionalLightComponent"
+
+
+class RectLightComponent(SceneComponent):
+    CLASS = "/Script/Engine.RectLightComponent"
+
+
+class SkyLightComponent(SceneComponent):
+    CLASS = "/Script/Engine.SkyLightComponent"
+
+
+class AudioComponent(SceneComponent):
+    CLASS = "/Script/Engine.AudioComponent"
+
+
+class ExponentialHeightFogComponent(SceneComponent):
+    CLASS = "/Script/Engine.ExponentialHeightFogComponent"
 
 
 class SoundCue(Object):
@@ -235,10 +495,13 @@ class SoundCue(Object):
 
 class Actor(Object):
     CLASS = "/Script/Engine.Actor"
+    # The components a spawned actor of this class has: (name, class, attach parent name).
+    COMPONENTS = ()
 
     def __init__(self, path, label, cls=None, transform=None, components=(), parent=None,
                  bounds=None, folder="", **props):
         props.setdefault("tags", [])
+        props.setdefault("root_component", None)
         super().__init__(path, cls, **props)
         self._label = label
         self._transform = transform or Transform()
@@ -250,8 +513,39 @@ class Actor(Object):
     def get_actor_label(self):
         return self._label
 
+    def set_actor_label(self, label, mark_dirty=True):
+        self._label = label
+
     def get_actor_transform(self):
         return self._transform
+
+    def set_actor_transform(self, transform, sweep=False, teleport=False):
+        self._transform = transform
+        root = self._props.get("root_component")
+        if root is not None:
+            root.set_relative_transform(transform)
+
+    def set_actor_relative_transform(self, transform, sweep=False, teleport=False):
+        self.set_actor_transform(transform)
+
+    def get_actor_location(self):
+        return self._transform.translation
+
+    def set_actor_location(self, location, sweep=False, teleport=False):
+        self._transform = Transform(location, self._transform.rotation, self._transform.scale3d)
+        CALLS.append(("set_actor_location", self._label, (location.x, location.y, location.z)))
+        for hook in list(ON_MOVE):
+            hook(self, location)
+
+    def get_actor_scale3d(self):
+        return self._transform.scale3d
+
+    def set_actor_scale3d(self, scale):
+        self._transform = Transform(self._transform.translation, self._transform.rotation, scale)
+
+    def attach_to_actor(self, parent, socket_name, location_rule, rotation_rule, scale_rule, weld):
+        self._parent = parent
+        return True
 
     def get_attach_parent_actor(self):
         return self._parent
@@ -267,6 +561,41 @@ class Actor(Object):
     def get_folder_path(self):
         return Name(self._folder)
 
+    def set_folder_path(self, path):
+        self._folder = str(path)
+
+    def _add_component(self, name, cls, parent=None):
+        props = _scene_defaults() if issubclass(cls, SceneComponent) else {}
+        props.update({k: v() for k, v in getattr(cls, "DEFAULTS", {}).items()})
+        comp = cls("%s.%s" % (self._path, name), attach_parent=parent, **props)
+        self._components.append(comp)
+        if parent is None and issubclass(cls, SceneComponent) and self._props.get("root_component") is None:
+            self._props["root_component"] = comp
+        return comp
+
+
+def _native(name, module, components):
+    cls = type(name, (Actor,), {"CLASS": "/Script/%s.%s" % (module, name), "COMPONENTS": components})
+    globals()[name] = cls
+    return cls
+
+
+_native("StaticMeshActor", "Engine", (("StaticMeshComponent0", StaticMeshComponent, None),))
+_native("DirectionalLight", "Engine", (("LightComponent0", DirectionalLightComponent, None),))
+_native("PointLight", "Engine", (("LightComponent0", PointLightComponent, None),))
+_native("SpotLight", "Engine", (("LightComponent0", SpotLightComponent, None),))
+_native("RectLight", "Engine", (("LightComponent0", RectLightComponent, None),))
+# Named unlike the layout's root, as a native actor may be: builders find roots as roots.
+_native("SkyLight", "Engine", (("SkyLightComponent0", SkyLightComponent, None),))
+_native("AmbientSound", "Engine", (("AudioComponent0", AudioComponent, None),))
+_native("ExponentialHeightFog", "Engine", (("HeightFogComponent0", ExponentialHeightFogComponent, None),))
+_native("CineCameraActor", "CinematicCamera", (("SceneComponent", SceneComponent, None),
+                                               ("CameraComponent", CineCameraComponent, "SceneComponent")))
+
+
+class BlueprintGeneratedClass(Class):
+    """A Blueprint's class: spawning it makes an actor with no components here."""
+
 
 # --- Editor API ---------------------------------------------------------------------------------
 
@@ -279,20 +608,145 @@ class EditorAssetLibrary:
     def load_asset(path):
         return _ASSETS.get(path)
 
+    @staticmethod
+    def does_asset_exist(path):
+        return path in _ASSETS
+
+    @staticmethod
+    def load_blueprint_class(path):
+        bp = _ASSETS.get(path)
+        if bp is None:
+            return None
+        return BlueprintGeneratedClass(bp.get_path_name() + "_C")
+
+    @staticmethod
+    def save_loaded_asset(asset, only_if_is_dirty=True):
+        CALLS.append(("save_loaded_asset", asset.get_path_name()))
+        return True
+
 
 class LevelEditorSubsystem:
     def load_level(self, path):
         _LOADED.append(path)
         CALLS.append(("load_level", path))
+        _LEVEL[0] = "%s.%s" % (path, path.rsplit("/", 1)[-1])
         return True
+
+    def new_level(self, path):
+        CALLS.append(("new_level", path))
+        _ACTORS.clear()
+        _LEVEL[0] = "%s.%s" % (path, path.rsplit("/", 1)[-1])
+        add_asset(World(_LEVEL[0]))
+        return True
+
+    def save_current_level(self):
+        CALLS.append(("save_current_level",))
+        return True
+
+    def editor_request_begin_play(self):
+        CALLS.append(("editor_request_begin_play",))
+        _PIE["requested"] = True
+
+    def editor_request_end_play(self):
+        CALLS.append(("editor_request_end_play",))
+        _PIE.update(requested=False, running=False)
+
+    def is_in_play_in_editor(self):
+        return _PIE["running"]
+
+
+class UnrealEditorSubsystem:
+    def get_game_world(self):
+        return World(_LEVEL[0]) if _PIE["running"] else None
+
+    def get_editor_world(self):
+        return World(_LEVEL[0])
 
 
 class EditorActorSubsystem:
     def get_all_level_actors(self):
         return list(_ACTORS)
 
+    def spawn_actor_from_class(self, actor_class, location, rotation=None, transient=False):
+        if isinstance(actor_class, BlueprintGeneratedClass):
+            name, cls, path = actor_class.get_name(), Actor, actor_class.get_path_name()
+        else:
+            name, cls, path = actor_class.__name__, actor_class, actor_class.CLASS
+        n = sum(1 for a in _ACTORS if a.get_name().startswith(name + "_"))
+        actor = cls("%s:PersistentLevel.%s_%d" % (_LEVEL[0], name, n), "%s%d" % (name, n), path,
+                    transform=Transform(location))
+        for comp_name, comp_cls, parent in getattr(cls, "COMPONENTS", ()):
+            parent_comp = next((c for c in actor._components if c.get_name() == parent), None)
+            actor._add_component(comp_name, comp_cls, parent_comp)
+        if cls.__name__ == "StaticMeshActor":
+            actor._props["static_mesh_component"] = actor._props["root_component"]
+        _ACTORS.append(actor)
+        CALLS.append(("spawn_actor_from_class", path))
+        CALLS.append(("spawned", actor))
+        return actor
+
+    def destroy_actor(self, actor):
+        CALLS.append(("destroy_actor", actor.get_path_name()))
+        _ACTORS.remove(actor)
+        return True
+
 
 def get_editor_subsystem(cls):
+    return cls()
+
+
+class GameplayStatics:
+    @staticmethod
+    def get_all_actors_of_class(world, actor_class):
+        return [a for a in _ACTORS if isinstance(a, actor_class)]
+
+
+class AddNewSubobjectParams(_Struct):
+    def __init__(self, parent_handle=None, new_class=None, blueprint_context=None, **props):
+        super().__init__(parent_handle=parent_handle, new_class=new_class, blueprint_context=blueprint_context,
+                         **props)
+
+
+class SubobjectDataHandle:
+    def __init__(self, actor, component=None):
+        self.actor, self.component = actor, component
+
+
+class SubobjectDataSubsystem:
+    """Adds components to placed actors (the editor's Details panel "Add")."""
+
+    def k2_gather_subobject_data_for_instance(self, actor):
+        return [SubobjectDataHandle(actor)] + [SubobjectDataHandle(actor, c) for c in actor._components]
+
+    def add_new_subobject(self, params):
+        parent = params.get_editor_property("parent_handle")
+        cls = params.get_editor_property("new_class")
+        n = len(parent.actor._components)
+        comp = parent.actor._add_component("%s_%d" % (cls.__name__, n), cls, parent.component)
+        CALLS.append(("add_new_subobject", cls.__name__))
+        return SubobjectDataHandle(parent.actor, comp), Text("")
+
+    def rename_subobject(self, handle, new_name):
+        handle.component.rename(str(new_name))
+        return True
+
+
+class SubobjectData:
+    def __init__(self, handle):
+        self.handle = handle
+
+
+class SubobjectDataBlueprintFunctionLibrary:
+    @staticmethod
+    def get_data(handle):
+        return SubobjectData(handle)
+
+    @staticmethod
+    def get_object(data, even_if_pending_kill=False):
+        return data.handle.component
+
+
+def get_engine_subsystem(cls):
     return cls()
 
 
@@ -304,6 +758,58 @@ class SystemLibrary:
     @staticmethod
     def get_game_name():
         return "StubProject"
+
+    @staticmethod
+    def quit_editor():
+        CALLS.append(("quit_editor",))
+
+
+# --- Assets: import and creation -----------------------------------------------------------------
+
+class AssetImportTask(Object):
+    def __init__(self):
+        super().__init__("/Script/UnrealEd.Default__AssetImportTask")
+
+
+_IMPORTED = {".glb": StaticMesh, ".png": Texture2D, ".wav": SoundWave}
+
+
+class AssetTools:
+    def import_asset_tasks(self, tasks):
+        for task in tasks:
+            filename = task.get_editor_property("filename")
+            CALLS.append(("import", filename))
+            if not os.path.isfile(filename):
+                continue
+            name = task.get_editor_property("destination_name")
+            folder = task.get_editor_property("destination_path")
+            cls = _IMPORTED[os.path.splitext(filename)[1]]
+            add_asset(cls("%s/%s.%s" % (folder, name, name)))
+
+    def create_asset(self, asset_name, package_path, asset_class, factory):
+        CALLS.append(("create_asset", package_path, asset_name))
+        return add_asset(asset_class("%s/%s.%s" % (package_path, asset_name, asset_name)))
+
+
+class AssetToolsHelpers:
+    @staticmethod
+    def get_asset_tools():
+        return AssetTools()
+
+
+class MaterialFactoryNew(Object):
+    def __init__(self):
+        super().__init__("/Script/UnrealEd.Default__MaterialFactoryNew")
+
+
+class MaterialInstanceConstantFactoryNew(Object):
+    def __init__(self):
+        super().__init__("/Script/UnrealEd.Default__MaterialInstanceConstantFactoryNew")
+
+
+class PhysicalMaterialFactoryNew(Object):
+    def __init__(self):
+        super().__init__("/Script/UnrealEd.Default__PhysicalMaterialFactoryNew")
 
 
 def _write_placeholder(path, what):
@@ -341,6 +847,58 @@ class Exporter:
 
 
 class MaterialEditingLibrary:
+    @staticmethod
+    def create_material_expression(material, expression_class, node_pos_x=0, node_pos_y=0):
+        exprs = material._props.setdefault("_expressions", [])
+        name = expression_class.__name__
+        n = sum(1 for e in exprs if e.get_class().get_name() == name)
+        expr = expression_class("%s:%s_%d" % (material.get_path_name(), name, n))
+        expr._material = material
+        exprs.append(expr)
+        return expr
+
+    @staticmethod
+    def connect_material_expressions(from_expression, from_output_name, to_expression, to_input_name):
+        material = from_expression._material
+        material._props.setdefault("_links", []).append(
+            (from_expression.get_name(), from_output_name, to_expression.get_name(), to_input_name))
+        return True
+
+    @staticmethod
+    def connect_material_property(from_expression, from_output_name, property_):
+        material = from_expression._material
+        material._props.setdefault("_root", {})[property_.name] = (from_expression.get_name(), from_output_name)
+        return True
+
+    @staticmethod
+    def recompile_material(material):
+        CALLS.append(("recompile_material", material.get_path_name()))
+
+    @staticmethod
+    def set_material_instance_parent(instance, parent):
+        instance._props["parent"] = parent
+
+    @staticmethod
+    def _set(instance, kind, name, value):
+        instance._props.setdefault("_" + kind, {})[str(name)] = value
+        return True
+
+    @staticmethod
+    def set_material_instance_scalar_parameter_value(instance, name, value, association=None):
+        return MaterialEditingLibrary._set(instance, "scalars", name, value)
+
+    @staticmethod
+    def set_material_instance_vector_parameter_value(instance, name, value, association=None):
+        return MaterialEditingLibrary._set(instance, "vectors", name, value)
+
+    @staticmethod
+    def set_material_instance_texture_parameter_value(instance, name, value, association=None):
+        return MaterialEditingLibrary._set(instance, "textures", name, value)
+
+    @staticmethod
+    def set_material_instance_static_switch_parameter_value(instance, name, value, association=None):
+        return MaterialEditingLibrary._set(instance, "switches", name, value)
+
     @staticmethod
     def _params(material, kind):
         return [Name(n) for n in sorted(material._props.get("_" + kind, {}))]

@@ -1,6 +1,7 @@
 """Writes a bundle's files and remembers each one's kind, source and hash for `bundle.json`."""
 
 import hashlib
+import json
 import os
 import shutil
 
@@ -12,12 +13,31 @@ MANIFEST = "bundle.json"
 class BundleWriter:
     """Files under one bundle folder; `finish` writes the manifest."""
 
-    def __init__(self, root):
+    def __init__(self, root, _reopen=False):
         if not isinstance(root, str) or not root:
             raise ValueError("the bundle folder must be a path")
         self.root = os.path.abspath(root)
         self._files = {}
-        _prepare(self.root)
+        self._previous = None
+        if not _reopen:
+            _prepare(self.root)
+
+    @classmethod
+    def reopen(cls, root):
+        """A finished bundle, to add files to (`refinish` rewrites its manifest); its listed files
+        must still match their hashes."""
+        writer = cls(root, _reopen=True)
+        try:
+            with open(os.path.join(writer.root, MANIFEST), "rb") as f:
+                previous = json.loads(f.read().decode("utf-8"))
+        except (OSError, ValueError) as e:
+            raise ValueError("%s holds no readable %s: %s" % (writer.root, MANIFEST, e)) from e
+        for entry in previous.get("files", []):
+            writer.adopt(entry["path"], entry["kind"], entry["source"])
+            if writer._files[entry["path"]]["sha256"] != entry.get("sha256"):
+                raise ValueError("%s changed since the bundle was written" % entry["path"])
+        writer._previous = previous
+        return writer
 
     def path(self, rel):
         """The absolute path of bundle file `rel` (its folder is created)."""
@@ -61,6 +81,15 @@ class BundleWriter:
         with open(os.path.join(self.root, MANIFEST), "wb") as f:
             f.write(canonical.dumps(m).encode("utf-8"))
         return m
+
+
+    def refinish(self):
+        """Rewrites a reopened bundle's manifest with the files added since."""
+        p = self._previous
+        if p is None:
+            raise RuntimeError("refinish is for bundles opened with BundleWriter.reopen")
+        return self.finish(p["project"], p["engine_version"], p["exporter"]["mode"], p["levels"],
+                           p["engine_refs"], p["skipped"])
 
 
 def _prepare(root):

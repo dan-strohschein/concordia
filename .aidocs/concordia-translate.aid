@@ -4,8 +4,17 @@
 @lang rust
 @version 0.0.0
 @purpose Logic translation tools (M5 5.7, ADR-0123): the engine serves agents structure, never translations
-@depends [concordia-api, concordia-assert, concordia-import-godot, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/scaffold]
+@depends [concordia-api, concordia-assert, concordia-import-godot, concordia-import-unreal, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/scaffold]
 @aid_version 0.2
+
+---
+
+@const BLUEPRINT_MODEL_VERSION
+@purpose The model's format version
+@type u32
+@value 1
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 15
 
 ---
 
@@ -23,7 +32,7 @@
 @type str
 @value "trace"
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 157
+@source_line 183
 
 ---
 
@@ -32,7 +41,7 @@
 @type str
 @value "frame_count"
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 159
+@source_line 185
 
 ---
 
@@ -41,7 +50,145 @@
 @type str
 @value "events"
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 161
+@source_line 187
+
+---
+
+@type BlueprintDump
+@kind struct
+@purpose A parsed dump with each node's original JSON (placeholders carry it)
+@fields
+  name: str — The Blueprint's short name (`BP_Door`)
+  blueprint: Blueprint — 5.11's validated parse
+  raw: Value
+@methods from_json, raw_node, is_component
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 19
+
+---
+
+@fn BlueprintDump.from_json
+@purpose Parses and validates a `blueprints/*.json` dump; `name` is its short name
+@sig (name: str, text: str) -> BlueprintDump ! TranslateError
+@calls [concordia-import-unreal.Blueprint.from_json]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 29
+
+---
+
+@fn BlueprintDump.raw_node
+@purpose The original JSON of node `node` in graph `graph`
+@sig (self, graph: str, node: str) -> Value?
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 44
+
+---
+
+@fn BlueprintDump.is_component
+@purpose Whether `name` is one of the Blueprint's components
+@sig (self, name: str) -> bool
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 57
+
+---
+
+@type ComponentSummary
+@kind struct
+@purpose A component of the construction script
+@fields
+  name: str — Its variable name
+  class: str — Its class (short)
+  parent: str? — The component it is attached to
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 78
+
+---
+
+@type VariableSummary
+@kind struct
+@purpose A member variable
+@fields
+  name: str — Its name
+  ty: str — Its pin category and sub-category (`real/double`, `bool`)
+  default: str? — Its default, as Unreal's text
+  flags: [str] — e.g. `instance_editable`
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 89
+
+---
+
+@type EventSummary
+@kind struct
+@purpose An event a graph handles
+@fields
+  graph: str — The graph
+  node: str — The node id
+  member: str — The event's member reference (`PrimitiveComponent::OnComponentBeginOverlap`)
+  component: str? — The component it is bound to, for component-bound events
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 102
+
+---
+
+@type TimelineSummary
+@kind struct
+@purpose A timeline
+@fields
+  name: str — Its name
+  length: f64 — Length in seconds
+  looping: bool — Loops
+  auto_play: bool — Plays on begin play
+  tracks: [str] — Track names and kinds (`Alpha: float`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 115
+
+---
+
+@type NodeRef
+@kind struct
+@purpose Where a node is
+@fields
+  graph: str — The graph
+  node: str — The node id
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 130
+
+---
+
+@type BlueprintModel
+@kind struct
+@purpose What `translate.inspect` serves for a Blueprint (versioned)
+@fields
+  version: u32 — [`BLUEPRINT_MODEL_VERSION`]
+  name: str — Short name
+  object_path: str — Object path
+  parent_class: str — The parent class
+  components: [ComponentSummary] — Components, parents before children
+  variables: [VariableSummary] — Member variables
+  events: [EventSummary] — Events handled
+  functions: [str] — Function graphs
+  macros: [str] — Macro graphs
+  timelines: [TimelineSummary] — Timelines
+  nodes: dict[str, [NodeRef]] — Every node, by member reference
+@methods of
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 139
+
+---
+
+@fn BlueprintModel.of
+@purpose The model of `dump`
+@sig (dump: BlueprintDump) -> BlueprintModel
+@calls [components, blueprint::events, nodes]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 166
 
 ---
 
@@ -56,6 +203,7 @@
   | Graph(str) — The dependency graph can't answer
   | Scaffold(str) — A scaffold can't be written
   | Oracle(str) — Runner output or results are malformed
+  | Blueprint(str) — A Blueprint dump is malformed
   | Trace(str) — A trace or its bindings are malformed
   | Document(what: str, message: str) — A text document is malformed
 @methods io, document
@@ -69,7 +217,7 @@
 @purpose An I/O error on `path`
 @sig (path: impl Display, e: io.Error) -> TranslateError
 @source_file crates/concordia-translate/src/error.rs
-@source_line 57
+@source_line 60
 
 ---
 
@@ -77,7 +225,7 @@
 @purpose A document error reading `what`
 @sig (what: impl Into[str], e: impl Display) -> TranslateError
 @source_file crates/concordia-translate/src/error.rs
-@source_line 65
+@source_line 68
 
 ---
 
@@ -396,10 +544,31 @@
   select: Select — The entity (or entities, with `any`)
   field: str — `Component.field` (vectors get `.x`, `.y`, `.z`).
   tolerance: f64 — Allowed difference (0: exact)
-  position: bool — A position, converted from Godot space to engine space
+  position: bool — A position, converted from the trace's space to engine space
+  rotation: bool — A rotation quaternion `[x, y, z, w]`, converted from the trace's space and asserted per component with w ≥ 0 (M5 5.12).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/trace.rs
 @source_line 47
+
+---
+
+@type TraceSpace
+@kind enum
+@purpose The space a trace's positions and rotations are in
+@variants
+  | Godot — Godot: metres, Y up, right-handed (the engine's own)
+  | Unreal — Unreal: centimetres, Z up, left-handed (a PIE trace, M5 5.12).
+@methods coords
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 66
+
+---
+
+@fn TraceSpace.coords
+@sig (self) -> IxCoordSys
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 75
 
 ---
 
@@ -411,7 +580,7 @@
   window: u64 — Ticks early or late it may come
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 63
+@source_line 86
 
 ---
 
@@ -420,13 +589,14 @@
 @purpose `<name>.bindings.ron`: how a trace's keys read in the imported scene
 @fields
   scene: str — The scene the playtest runs on
+  space: TraceSpace — The trace's space (Godot unless said)
   properties: dict[str, PropertyBinding] — Sampled keys
   events: dict[str, EventBinding] — Event names
   ignore: [str] — Keys left out on purpose
 @methods read
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 74
+@source_line 97
 
 ---
 
@@ -435,7 +605,7 @@
 @sig (text: str) -> TraceBindings ! TranslateError
 @calls [concordia-scene.read_document, TranslateError.document]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 90
+@source_line 116
 
 ---
 
@@ -447,7 +617,7 @@
   reason: str — Why
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 98
+@source_line 124
 
 ---
 
@@ -462,7 +632,7 @@
   tick: u64 — The frame
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 108
+@source_line 134
 
 ---
 
@@ -474,7 +644,7 @@
 @methods read, to_ron
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 124
+@source_line 150
 
 ---
 
@@ -483,7 +653,7 @@
 @sig (text: str) -> Expectations ! TranslateError
 @calls [concordia-scene.read_document, TranslateError.document]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 131
+@source_line 157
 
 ---
 
@@ -492,7 +662,7 @@
 @sig (self) -> str ! TranslateError
 @calls [concordia-scene.write_document, TranslateError.document]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 137
+@source_line 163
 
 ---
 
@@ -506,7 +676,7 @@
   unconverted: [Unconverted] — Keys with no assertion
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 145
+@source_line 171
 
 ---
 
@@ -534,6 +704,7 @@
   status: UnitStatus — Where translation stands
   singleton: str? — The global name it runs under, if a singleton (Godot autoloads)
   oracle_suites: [str] — The oracle suites that verify it
+  playtests: [str] — Playtests (`.playtest.ron`) that verify it, e.g. a converted trace's (M5 5.12).
   history: [UnitEvent] — Status changes, oldest first
 @methods read, to_ron
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
@@ -547,7 +718,7 @@
 @sig (text: str) -> TranslationUnit ! TranslateError
 @calls [concordia-scene.read_document, TranslateError.document]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 52
+@source_line 55
 
 ---
 
@@ -556,7 +727,7 @@
 @sig (self) -> str ! TranslateError
 @calls [concordia-scene.write_document, TranslateError.document]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 57
+@source_line 60
 
 ---
 
@@ -569,7 +740,7 @@
   | ReopenForward(from: UnitStatus, to: UnitStatus) — A reason was given for a forward move
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 64
+@source_line 67
 
 ---
 
@@ -579,7 +750,7 @@
 @methods unit
 @implements [Debug, Clone, Copy, Default, UnitWriter]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 119
+@source_line 122
 
 ---
 
@@ -588,7 +759,63 @@
 @calls [concordia-interchange.unit_path, TranslationUnit.to_ron]
 @trait_impl UnitWriter
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 122
+@source_line 125
+
+---
+
+@fn short_class
+@purpose `/Script/Engine.KismetMathLibrary` → `KismetMathLibrary`
+@sig (path: str) -> str
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 63
+
+---
+
+@fn member_ref
+@purpose A node's member reference: `Class::Member` (`self::Member` for the Blueprint's own), or its class when it refers to...
+@sig (node: Node) -> str
+@calls [short_class]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 69
+
+---
+
+@fn components
+@purpose Components with parents before children (siblings in dump order)
+@sig (bp: Blueprint) -> [ComponentSummary]
+@calls [short_class]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 192
+
+---
+
+@fn variable
+@sig (v: Variable) -> VariableSummary
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 223
+
+---
+
+@fn blueprint::events
+@sig (bp: Blueprint) -> [EventSummary]
+@calls [member_ref]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 235
+
+---
+
+@fn timeline
+@sig (t: Timeline) -> TimelineSummary
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 253
+
+---
+
+@fn nodes
+@sig (bp: Blueprint) -> dict[str, [NodeRef]]
+@calls [member_ref]
+@source_file crates/concordia-translate/src/blueprint.rs
+@source_line 267
 
 ---
 
@@ -655,37 +882,45 @@
 @sig (source: str, suite: str) -> str ! TranslateError
 @calls [concordia-translate/gdscript.suite_groups, concordia-translate/scaffold.unique_fn_name]
 @source_file crates/concordia-translate/src/scaffold.rs
-@source_line 17
+@source_line 20
 
 ---
 
 @fn read_godot_trace
 @purpose Reads a Godot trace capture (`tools/godot-oracle`'s `trace` kind) and its scripted inputs (`<physics tick> <action>...
 @sig (json: str, inputs: str?) -> IxBehaviorTrace ! TranslateError
-@calls [positive, sample_values, frame, trace_sample, input_line]
+@calls [positive, sample_values, frame, trace_sample, input_line, trace_id]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 166
+@source_line 192
 
 ---
 
 @fn positive
 @sig (doc: Value, key: str) -> u64 ! TranslateError
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 211
+@source_line 232
 
 ---
 
 @fn frame
 @sig (by_tick: dict[u64, IxTraceFrame], tick: u64) -> IxTraceFrame
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 218
+@source_line 239
 
 ---
 
 @fn trace_sample
 @sig (key: str, value: Value) -> IxTraceSample
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 226
+@source_line 247
+
+---
+
+@fn trace_id
+@purpose `godot-trace:<version>`, or `unreal-trace:<version>` for a PIE trace (its `unreal` key)
+@sig (doc: Value) -> str
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 256
 
 ---
 
@@ -694,7 +929,7 @@
 @sig (sample: Value) -> (u64, [IxTraceSample]) ! str
 @calls [trace_sample]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 235
+@source_line 265
 
 ---
 
@@ -702,23 +937,23 @@
 @purpose `<tick> <action> press|release`; blank lines and `#` comments are `None`
 @sig (line: str) -> (u64, str, f64)? ! str
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 250
+@source_line 280
 
 ---
 
 @fn convert
 @purpose Converts a trace: inputs into a replay's input changes (Godot physics tick n is the engine's tick n - 1), and bound...
 @sig (trace: IxBehaviorTrace, bindings: TraceBindings, replay_path: str) -> Converted ! TranslateError
-@calls [frame_count, replay, events, property]
+@calls [frame_count, replay, trace::events, property]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 276
+@source_line 306
 
 ---
 
 @fn frame_count
 @sig (trace: IxBehaviorTrace) -> u64
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 322
+@source_line 353
 
 ---
 
@@ -726,25 +961,25 @@
 @purpose The replay: the trace's inputs as press/hold and release/rest changes, no hashes (Godot recorded none; `assert.eval`...
 @sig (trace: IxBehaviorTrace, bindings: TraceBindings, ticks: u64) -> Replay ! TranslateError
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 335
+@source_line 366
 
 ---
 
-@fn events
+@fn trace::events
 @purpose `after f - w ticks, within 2w ticks: event("Signal")` per event name
 @sig (out: Converted, bindings: TraceBindings, tick: u64, value: Value, unbound: set[(str, str)]) -> None
 @calls [concordia-assert.event, concordia-assert.at, concordia-assert.after, concordia-assert.within]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 412
+@source_line 443
 
 ---
 
 @fn property
 @purpose `at f ticks: field >= v - t and field <= v + t` per number (per axis for vectors)
-@sig (out: Converted, key: str, b: PropertyBinding, tick: u64, value: Value, unbound: set[(str, str)]) -> None
+@sig (out: Converted, key: str, (b,space): (PropertyBinding, TraceSpace), tick: u64, value: Value, unbound: set[(str, str)]) -> None
 @calls [flag, vector, lhs, concordia-assert.Expr.ge, concordia-assert.Pred.and, concordia-assert.Expr.le, concordia-assert.Expr.equals, concordia-assert.at]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 443
+@source_line 474
 
 ---
 
@@ -753,7 +988,7 @@
 @sig (out: Converted, b: PropertyBinding, tick: u64, value: bool) -> None
 @calls [lhs, concordia-assert.at]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 497
+@source_line 532
 
 ---
 
@@ -762,16 +997,16 @@
 @sig (b: PropertyBinding, field: str) -> Expr
 @calls [concordia-assert.any, Select.sel, concordia-assert.field]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 506
+@source_line 541
 
 ---
 
 @fn vector
-@purpose `[x, y(, z)]` → (`.x`, x)…, positions moved from Godot space to the engine's
-@sig (items: [Value], position: bool) -> [(str, f64)]?
-@calls [concordia-interchange.Basis.between, concordia-interchange.Basis.point]
+@purpose `[x, y(, z(, w))]` → (`.x`, x)…, positions and rotations moved from the trace's space to the engine's
+@sig (items: [Value], b: PropertyBinding, space: TraceSpace) -> [(str, f64)]?
+@calls [concordia-interchange.Basis.between, TraceSpace.coords]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 514
+@source_line 550
 
 ---
 
@@ -780,7 +1015,7 @@
 @sig (from: UnitStatus, to: UnitStatus, reason: str?) -> None ! UnitError
 @calls [rank]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 90
+@source_line 93
 
 ---
 
@@ -788,4 +1023,4 @@
 @purpose A status's place in `untranslated → scaffolded → translated → verified`
 @sig (s: UnitStatus) -> u8
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 108
+@source_line 111

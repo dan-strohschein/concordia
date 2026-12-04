@@ -939,7 +939,7 @@
 @extends Send, Sync, Debug
 @requires
   fn unit(self, script: IxScriptRef) -> UnitFile ! IxError
-@implementors [StubUnits]
+@implementors [StubUnits, TranslateUnits]
 @source_file crates/concordia-interchange/src/units.rs
 @source_line 25
 

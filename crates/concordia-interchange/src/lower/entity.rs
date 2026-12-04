@@ -370,7 +370,15 @@ fn component(
             "SkinnedMesh",
             "skins are wired with the playable sample, M5 5.8",
         ),
-        IxComponent::InstancedMesh { .. } => later("InstancedMesh", "M5 5.4 maps multimeshes"),
+        // Expanded to child entities before lowering (`instances::expand`); none to expand
+        // means the source gave no transforms.
+        IxComponent::InstancedMesh { instances, .. } if !instances.is_empty() => {
+            Lowered::Mapped(Vec::new())
+        }
+        IxComponent::InstancedMesh { .. } => later(
+            "InstancedMesh",
+            "the source gave no instance transforms to expand",
+        ),
         IxComponent::AudioSource {
             clip,
             volume,

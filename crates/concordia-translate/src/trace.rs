@@ -52,9 +52,32 @@ pub struct PropertyBinding {
     /// Allowed difference (0: exact).
     #[serde(default)]
     pub tolerance: f64,
-    /// A position, converted from Godot space to engine space.
+    /// A position, converted from the trace's space to engine space.
     #[serde(default)]
     pub position: bool,
+    /// A rotation quaternion `[x, y, z, w]`, converted from the trace's space and asserted per
+    /// component with w ≥ 0 (M5 5.12).
+    #[serde(default)]
+    pub rotation: bool,
+}
+
+/// The space a trace's positions and rotations are in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum TraceSpace {
+    /// Godot: metres, Y up, right-handed (the engine's own).
+    #[default]
+    Godot,
+    /// Unreal: centimetres, Z up, left-handed (a PIE trace, M5 5.12).
+    Unreal,
+}
+
+impl TraceSpace {
+    fn coords(self) -> IxCoordSys {
+        match self {
+            Self::Godot => IxCoordSys::GODOT,
+            Self::Unreal => IxCoordSys::UNREAL,
+        }
+    }
 }
 
 /// How one trace event reads in the engine.
@@ -74,6 +97,9 @@ pub struct EventBinding {
 pub struct TraceBindings {
     /// The scene the playtest runs on.
     pub scene: String,
+    /// The trace's space (Godot unless said).
+    #[serde(default)]
+    pub space: TraceSpace,
     /// Sampled keys.
     #[serde(default)]
     pub properties: BTreeMap<String, PropertyBinding>,
@@ -196,12 +222,7 @@ pub fn read_godot_trace(
         }
     }
     Ok(IxBehaviorTrace {
-        id: IxId(format!(
-            "godot-trace:{}",
-            doc.get("godot")
-                .and_then(|g| g.as_str())
-                .unwrap_or("unknown")
-        )),
+        id: IxId(trace_id(&doc)),
         name: "godot trace".into(),
         tick_rate_hz: hz as f64,
         frames: by_tick.into_values().collect(),
@@ -228,6 +249,15 @@ fn trace_sample(key: &str, value: serde_json::Value) -> IxTraceSample {
         object: IxId(TRACE_OBJECT.into()),
         property_path: key.into(),
         value,
+    }
+}
+
+/// `godot-trace:<version>`, or `unreal-trace:<version>` for a PIE trace (its `unreal` key).
+fn trace_id(doc: &serde_json::Value) -> String {
+    let version = |v: &serde_json::Value| v.as_str().unwrap_or("unknown").to_owned();
+    match (doc.get("godot"), doc.get("unreal")) {
+        (_, Some(u)) => format!("unreal-trace:{}", version(u)),
+        (g, None) => format!("godot-trace:{}", g.map_or("unknown".into(), version)),
     }
 }
 
@@ -306,7 +336,15 @@ pub fn convert(
                     "a string: no assertion form (compare it in an oracle suite)".to_owned(),
                 ));
             } else if let Some(b) = bindings.properties.get(key) {
-                property(&mut out, key, b, frame.tick, &sample.value, &mut unbound);
+                let space = bindings.space;
+                property(
+                    &mut out,
+                    key,
+                    (b, space),
+                    frame.tick,
+                    &sample.value,
+                    &mut unbound,
+                );
             } else {
                 unbound.insert((key.to_owned(), "no binding in the .bindings.ron".to_owned()));
             }
@@ -443,7 +481,7 @@ fn events(
 fn property(
     out: &mut Converted,
     key: &str,
-    b: &PropertyBinding,
+    (b, space): (&PropertyBinding, TraceSpace),
     tick: u64,
     value: &serde_json::Value,
     unbound: &mut std::collections::BTreeSet<(String, String)>,
@@ -457,10 +495,14 @@ fn property(
             .as_f64()
             .map(|v| vec![(String::new(), v)])
             .unwrap_or_default(),
-        serde_json::Value::Array(items) => match vector(items, b.position) {
+        serde_json::Value::Array(items) => match vector(items, b, space) {
             Some(v) => v,
             None => {
-                unbound.insert((key.to_owned(), "a list that is not a 2- or 3-vector".into()));
+                let what = match b.rotation {
+                    true => "a rotation that is not a usable [x, y, z, w] quaternion",
+                    false => "a list that is not a 2- or 3-vector",
+                };
+                unbound.insert((key.to_owned(), what.into()));
                 return;
             }
         },
@@ -510,22 +552,35 @@ fn lhs(b: &PropertyBinding, field: &str) -> Expr {
     }
 }
 
-/// `[x, y(, z)]` → (`.x`, x)…, positions moved from Godot space to the engine's.
-fn vector(items: &[serde_json::Value], position: bool) -> Option<Vec<(String, f64)>> {
+/// `[x, y(, z(, w))]` → (`.x`, x)…, positions and rotations moved from the trace's space to
+/// the engine's.
+fn vector(
+    items: &[serde_json::Value],
+    b: &PropertyBinding,
+    space: TraceSpace,
+) -> Option<Vec<(String, f64)>> {
     let v: Vec<f64> = items
         .iter()
         .map(serde_json::Value::as_f64)
         .collect::<Option<_>>()?;
-    let v = match (v.as_slice(), position) {
-        ([x, y, z], true) => {
-            let basis = Basis::between(&IxCoordSys::GODOT, &IxCoordSys::ENGINE).ok()?;
-            basis.point([*x, *y, *z]).to_vec()
+    let basis = || Basis::between(&space.coords(), &IxCoordSys::ENGINE).ok();
+    let v = match (v.as_slice(), b.position, b.rotation) {
+        ([x, y, z, w], false, true) => {
+            let len = (x * x + y * y + z * z + w * w).sqrt();
+            if !(len.is_finite() && len > 1e-6) {
+                return None;
+            }
+            // q and −q are one rotation: assert the one with w ≥ 0.
+            let q = basis()?.rotation([*x, *y, *z, *w]);
+            let sign = if q[3] < 0.0 { -1.0 } else { 1.0 };
+            q.iter().map(|c| c * sign).collect()
         }
-        ([_, _] | [_, _, _], _) => v,
+        ([x, y, z], true, false) => basis()?.point([*x, *y, *z]).to_vec(),
+        ([_, _] | [_, _, _], false, false) => v,
         _ => return None,
     };
     Some(
-        ["x", "y", "z"]
+        ["x", "y", "z", "w"]
             .iter()
             .zip(v)
             .map(|(a, n)| (format!(".{a}"), n))

@@ -5,11 +5,11 @@
  */
 export interface MethodTranslateScaffoldParams {
   /**
-   * The script to skeleton (omit for suites only).
+   * The script to skeleton (omit for suites only); a Blueprint dump gives graphs.
    */
   script?: null | string;
   /**
-   * The Godot project folder (absolute, or relative to the project).
+   * The Godot project folder or Unreal bundle (absolute, or relative to the project).
    */
   source: string;
   /**

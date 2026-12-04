@@ -37,6 +37,38 @@
         },
         {
           "extent": [
+            170.0,
+            70.710678,
+            100.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.CrateRow_1",
+          "name": "CrateRow_1",
+          "origin": [
+            620.0,
+            -600.0,
+            100.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              500.0,
+              -600.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "extent": [
             50.0,
             50.0,
             50.0

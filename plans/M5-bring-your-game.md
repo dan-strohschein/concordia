@@ -497,7 +497,76 @@ _Not started._
 **Known gaps:** none against a bar (no quality or performance bars in this step). Open: the exporter writes no ISM instance transforms (5.10 follow-up); interchange's `InstancedMesh` and `SkinnedMesh` lowering are later steps; Unreal's glTF exporter's axes against the declared map stay a pre-release check (5.10).
 
 #### 5.12
-_Not started._
+**Built (2026-12-04):**
+- **Blueprints in `concordia-translate`.**
+  - `blueprint::{BlueprintDump, BlueprintModel}` (model version 1) is built over 5.11's `concordia_import_unreal::Blueprint`. It covers components (parents first), variables, events, function and macro graphs, timelines, and nodes keyed by member reference.
+  - `maps/unreal-k2.map.ron` has 46 entries: every BP_Door node, plus flow, math, vector, rotator and actor/scene-component nodes. Each entry has `source, kind, graph_node, pins (with scale), ignore, semantics, coordinate_note, confidence`.
+  - `maps::validate_k2` checks every `graph_node` and pin against the engine's graph library.
+  - `scaffold::blueprint_skeletons` transliterates each Blueprint graph to a `.graph.ron` deterministically. Ids come from the new `concordia_graph::named_id`.
+  - `translate.inspect`/`map`/`scaffold` serve all of this. Inspect returns `blueprint`, `map` takes `k2`, and scaffold returns the graph files plus `placeholders` and `review`.
+- **Graphs (committed first, 688cdad9).**
+  - `translate.placeholder` holds the source node's JSON and fails checking with `Code::placeholder`, one diagnostic each.
+  - `quat.from_euler` is deterministic polynomial sin/cos; the interpreter and WASM agree bit for bit, and it matches glam's YXZ within 1e-5.
+  - Quaternion fields lower to four scalars.
+  - Signals with entity fields compile, and their scalar fields are readable, so `on.ContactBegan` works.
+- **Units verified by playtests.** `TranslationUnit.playtests` is set with `translate.mark {"playtests": [...]}`. `Verified` needs every linked suite at parity and every linked playtest passing `assert.eval`. A Blueprint unit has only playtests.
+- **Unreal traces.** Bindings take `space: Unreal`; positions convert from cm and Z up. `rotation: true` converts a quaternion by the basis and asserts it per component with w ≥ 0. A trace with an `unreal` key is `unreal-trace:<version>`.
+- **BP_Door ported through the tools (`examples/unreal-sample-port`).** The steps were list → inspect → map → scaffold (2 placeholders, which fail `graph.check`) → the translated `graphs/BP_Door.graph.ron` → `translate.oracle` → mark → verify. The project also has a door scene, the converted replay/playtest/expected files, and the Verified unit.
+- **5.10 leftovers.** Done by a helper agent and reviewed by me:
+  - `build_sample.py` and the shared `sample.py` layout;
+  - `just export-fixtures unreal`;
+  - the PIE recorder `pie.py`, built on the pure `trace.py`, which writes 5.3's trace JSON plus an `unreal` key;
+  - `examples/unreal-sample` (project file and docs only);
+  - pytest for all of these against the stub (`test_trace.py`, `test_pie.py`, `test_build_sample.py`).
+  - Timeline keys now carry `arrive_tangent`/`leave_tangent` in the dump, the schema, the generator and import-unreal's `Key`.
+- **5.11 leftovers.**
+  - The exporter writes ISM/HISM `instances`. The synthetic bundle gained an ISM row (`CrateRow_1`) and its lock was refreshed.
+  - Interchange expands `InstancedMesh` into child entities (`lower/instances.rs`).
+- **Tests.**
+  - `cargo nextest run -p concordia-translate -E 'binary(blueprint) | binary(maps) | binary(trace)'`: the step's `blueprint_skeleton_transliterates_mapped_nodes`, `unmapped_k2_node_becomes_placeholder_with_source_payload`, `graph_with_placeholders_fails_compile_listing_them` and `k2_map_targets_resolve_in_graph_node_registry`, plus `blueprint_model_summarises_events_variables_components_and_timelines`, `blueprint_skeleton_is_deterministic_and_canonical`, `translate_methods_serve_a_blueprint`, `a_blueprint_unit_is_verified_by_its_linked_playtests`, `k2_map_validation_reports_unknown_ops_pins_and_duplicates` and `unreal_trace_locations_and_rotations_convert_to_engine_space`.
+  - `cargo nextest run -p concordia-graph -E 'test(placeholders_fail_checking_one_diagnostic_each) | test(quat_from_euler_matches_glam_and_compiles_identically) | test(a_signal_with_an_entity_field_reads_its_scalar_fields) | test(a_quaternion_field_is_set_from_euler_angles) | test(named_ids_are_stable_v7_and_distinct)'`.
+  - `cargo nextest run -p concordia-interchange --test lower -E 'test(instanced_mesh_lowers_to_one_child_entity_per_instance)'`.
+  - `cargo nextest run -p concordia-tests --test integration -E 'test(/^unreal_port::/)'`: the step's `committed_bp_door_graph_passes_replay`, plus `unreal_port_bp_door_through_the_translate_tools` and `unreal_port_trace_is_the_bundles_oracle`.
+  - The helper's tests: `just test-tools` (113), `sample_instanced_mesh_maps_with_its_exported_instances`, and `ixbundle_holds_bp_door_trace`.
+
+**Decisions:**
+- **The oracle is synthetic until the Mac records the PIE trace.** `oracle/BP_Door.trace.json` is computed from the documented semantics:
+  - A mover sphere crosses the trigger. Begin-overlap happens on frame U = 65, the end of the first tick where it overlaps.
+  - From frame U the timeline's position is (f − U)/60.
+  - The track is two cubic keys with flat tangents: s²(3 − 2s).
+  - SetRelativeRotation yaws the door by lerp(0, 90, alpha).
+
+  The real PIE trace replaces it on the Mac (pre-release list, "Build the Unreal sample in the real editor"). If the door then misses by more than ±0.5°, that is a translation bug to fix in the graph, not in the oracle.
+- **The graph runs on the door's entity, with the trigger's box moved onto it** (offset (0, −0.3, 0)). Compiled graphs reach only their own entity (backlog "Graphs beyond their own entity"). The DoorMesh-reference placeholder becomes the graph's own entity.
+- **The timeline becomes `Playing`, `Time` and `Dt` variables.**
+  - `event.on_tick` stores `Dt`; while `Playing` it sets `Time = min(Time + dt, 1)`, then yaws the door from the re-read `Time`.
+  - Measured: a `var.get` after a `var.set` in one processor reads the new value. Reusing the `min` node gave the next tick's angle, which was 0.6° off.
+- **Begin-overlap catches up two ticks.** The handler sets `Time = 2·Dt` when not yet playing. Measured in the engine:
+  - `ContactBegan` reaches the graph two ticks after the frame whose movement made the overlap. The step sees the moved transform a tick later, and ADR-0069 delivers the signal the tick after the step.
+  - The on-tick processor runs before the signal's processor in a tick.
+
+  Worst yaw difference over 150 ticks: 0.293°, on the delivery tick, whose rotation is set on the next tick. Every other tick is exact to 1e-4°. Before the catch-up the door was 2.25° late.
+- **Coordinate conversion in the map, not the graph runtime.** MakeRotator's Yaw is scaled by −π/180 (Unreal yaw about Z is −yaw about the engine's +Y) through an inserted `math.mul`. Pitch and roll are +π/180 (own knowledge, untested; noted in the entry). MakeVector and BreakVector swap axes as locations.
+- **Placeholders keep the K2 pin names on their links**, so the agent sees where the timeline's `Alpha` and the `DoorMesh` reference went.
+- **No interchange version bump.** Instanced meshes needed no model change. Lowering adds child nodes `<node>#instance/<k>` (named `<node>_instance_<k>`) drawing the mesh, reported `Approximated` `instanced_mesh`. With no instances, it stays `NeedsAgent`. The engine has no instanced-mesh component; the renderer batches equal meshes. Since the schema didn't change, there were no JSON Schema regenerations.
+- **One skill, extended.** `concordia-port-gdscript` gained an "Unreal Blueprints" section rather than a new skill, so the roster and role budgets are unchanged. The human guide is `docs/guides/porting-from-unreal.md`.
+- **From my own knowledge, not checked against a public doc:**
+  - cubic timeline keys are Hermite, so two flat keys give smoothstep;
+  - `FRotator(0, yaw, 0).Quaternion()` is (0, 0, sin(yaw/2), cos(yaw/2));
+  - the sign conventions of MakeRotator's pitch and roll;
+  - the helper's Python API names, listed in `tools/unreal-exporter/AGENTS.md`.
+
+  Everything else is from Unreal's public Blueprint API reference, "Timelines" and "Coordinate System and Spaces".
+- **TDD.** Some red runs were muddied: builds raced my edits.
+  - The red run of the Blueprint and K2 tests failed to compile instead of failing.
+  - `named_ids_are_stable_v7_and_distinct` and the Unreal trace test were written alongside their code.
+  - The instanced-mesh, playtest-verification and skeleton-snapshot tests were seen failing for the right reason.
+
+**Known gaps:**
+- Yaw differs by 0.293° on the overlap's delivery tick (bar ±0.5°; the tick after is exact).
+- The oracle is synthetic (pre-release list).
+- Graphs can't reach other entities, so the trigger's collider is moved by hand. An automated port of BP_Door through `import.run` would need that.
+- `bundle.rs` doesn't validate trace files against the bundle schema yet.
 
 #### 5.13
 _Not started._

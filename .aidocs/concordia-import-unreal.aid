@@ -351,6 +351,8 @@
   time: f64 — Seconds
   value: Value — The value (a number, or an array for vectors and colours)
   interp: str — e.g. `cubic`, `linear`, `constant`
+  arrive_tangent: f64? — Arriving slope in value per second (`FRichCurveKey::ArriveTangent`); absent before bundle 1.1
+  leave_tangent: f64? — Leaving slope in value per second (`FRichCurveKey::LeaveTangent`); absent before bundle 1.1
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/blueprint.rs
 @source_line 195

@@ -12,7 +12,13 @@ holds; all mapping is Rust's.
   properties that can't be read are in `_unread`.
 - Every JSON file is canonical (`canonical.dumps`); same editor state, same bytes.
 - The pure modules (`canonical`, `paths`, `tables`, `level`, `materials`, `oracle`, `manifest`,
-  `bundle`) never import `unreal`: the synthetic bundle generator and the tests use them.
+  `bundle`, `trace`, `sample`) never import `unreal`: the synthetic bundle generator and the tests
+  use them.
+- The Unreal sample has one description, `sample.py`: `build_sample.py` lays it out in the editor
+  and `make_bundle.py` writes the synthetic bundle from it, so the two can't drift.
+- Traces (`oracle/<Name>.trace.json`, `trace.py`) have the Godot trace's shape with `unreal` for
+  `godot`; frame f is sampled at the end of the f-th tick at a fixed rate; values come from the
+  editor (`Rotator.quaternion()`), never converted in Python.
 - `paths.KINDS` and the JSON shapes are the contract with the Rust importer: a change needs a new
   `manifest.BUNDLE_VERSION` (minor for additive changes), `schema/ixbundle-v1.schema.json` updated
   and `just unreal-bundle` rerun.
@@ -23,19 +29,27 @@ holds; all mapping is Rust's.
 - `just test-tools` (pytest against `tests/stub/unreal.py`).
 - The bundle: `cargo nextest run -p concordia-tests --test integration -E 'test(/^unreal_bundle::/)'`.
 - The C++ module and real editor calls can't be tested here (no Unreal); they are on the
-  pre-release list.
+  pre-release list, with `just export-fixtures unreal` (the sample, its export and its trace).
 
 ## References (public documentation only; never Unreal Engine source)
 - Unreal Engine Python API reference: `unreal.EditorActorSubsystem`, `LevelEditorSubsystem`,
   `EditorAssetLibrary`, `MaterialEditingLibrary`, `AssetExportTask`, `Exporter`,
-  `GLTFExporter`/`GLTFExportOptions`, `ToolMenus`, `SystemLibrary`, the math structs.
+  `GLTFExporter`/`GLTFExportOptions`, `ToolMenus`, `SystemLibrary`, the math structs;
+  `AssetImportTask`/`AssetToolsHelpers`, `SubobjectDataSubsystem`,
+  `InstancedStaticMeshComponent` (`add_instance`, `get_instance_count`,
+  `get_instance_transform`), `UnrealEditorSubsystem.get_game_world`,
+  `register_slate_post_tick_callback`, multicast delegates (`add_callable`), `GameplayStatics`.
 - Unreal Engine documentation: "Scripting the Unreal Editor Using Python", "glTF Exporter",
   "Commandlets", "Plugins" (`.uplugin` descriptors), "Coordinate System and Spaces", "Physical
   Lighting Units", "Landscape Technical Guide" (heightmap format), "Simple versus Complex
   Collision".
 - Unreal Engine C++ API reference (docs.unrealengine.com): `UBlueprintFunctionLibrary`,
   `UCommandlet`, `UBlueprint`, `USimpleConstructionScript`/`USCS_Node`, `UEdGraph`/`UEdGraphPin`,
-  `UK2Node_*`, `UTimelineTemplate`, `UMaterial`/`UMaterialExpression`/`FExpressionInput`,
+  `UK2Node_*`, `UTimelineTemplate`, `FRichCurveKey` (`ArriveTangent`, `LeaveTangent`), `UMaterial`/`UMaterialExpression`/`FExpressionInput`,
   `UBodySetup`/`FKAggregateGeom`, `ULandscapeInfo`/`FLandscapeEditDataInterface`,
   `IPythonScriptPlugin`, `FJsonObject`.
 - glTF 2.0 specification (Khronos): axes (+Y up, +Z front), units (metres).
+- Unreal Engine documentation: "Command-Line Arguments" (`-UseFixedTimeStep`, `-FPS`,
+  `-ExecutePythonScript`), "Scripting the Unreal Editor Using Python" (`-run=pythonscript`).
+- Cubic Hermite interpolation (any numerical analysis text): the synthetic trace's timeline
+  curve (`make_bundle.curve_value`), from the keys' values and tangents.

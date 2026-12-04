@@ -1,8 +1,10 @@
 //! The map tables (`maps/godot-api.map.ron`, `maps/idioms.ron`): how Godot APIs and GDScript
 //! idioms translate, each entry checked against the reflection registry and the WIT world
-//! ([`validate`]).
+//! ([`validate`]); and the Unreal K2 map (`maps/unreal-k2.map.ron`, [`K2Map`]), checked against
+//! the graph node library ([`validate_k2`]).
 
 mod examples;
+mod k2;
 mod validate;
 mod wit;
 
@@ -14,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::TranslateError;
 
 pub use examples::examples_markdown;
+pub use k2::{Confidence, K2Entry, K2Kind, K2Map, K2Pin, MEMBER, validate_k2};
 pub use validate::{MapProblem, validate};
 pub use wit::WitWorld;
 

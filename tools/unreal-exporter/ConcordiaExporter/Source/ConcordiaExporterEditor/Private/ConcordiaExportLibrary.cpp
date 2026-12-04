@@ -260,6 +260,9 @@ namespace
 					K->SetNumberField(TEXT("time"), Key.Time);
 					K->SetNumberField(TEXT("value"), Key.Value);
 					K->SetStringField(TEXT("interp"), InterpName(Key.InterpMode));
+					// Value per second, as FRichCurveKey holds them (used by cubic keys).
+					K->SetNumberField(TEXT("arrive_tangent"), Key.ArriveTangent);
+					K->SetNumberField(TEXT("leave_tangent"), Key.LeaveTangent);
 					Keys.Add(MakeShared<FJsonValueObject>(K));
 				}
 			}

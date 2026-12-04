@@ -21,5 +21,9 @@ export interface MethodTranslateMarkResult {
    * Its oracle suites now.
    */
   oracle_suites: string[];
+  /**
+   * Its playtests now.
+   */
+  playtests: string[];
   status: UnitStatus;
 }

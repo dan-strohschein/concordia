@@ -1,0 +1,86 @@
+---
+source: crates/concordia-translate/tests/blueprint.rs
+expression: write_graph(&s.graph).unwrap()
+---
+Graph(
+    exec: [
+        ("abcde214-9610-7662-8393-c4c3bf6ca659", "out", "d923505f-6377-7479-8122-c732f0b09ddd", "Play"),
+        ("d923505f-6377-7479-8122-c732f0b09ddd", "Update", "bebf4430-aaee-7cb2-b1d4-d3de089ce346", "in"),
+    ],
+    id: "1783d878-7d0d-70ca-93f3-3c2a344b7d44",
+    kind: Event,
+    layout: {
+        "0644232c-86a0-7573-b99d-c354ab455f1e": (600.0, 0.0),
+        "434de31c-1919-73c7-8592-2077adbd3bb3": (900.0, 0.0),
+        "682acf13-bcc1-79ba-9321-98e7e747bd86": (1200.0, 0.0),
+        "abcde214-9610-7662-8393-c4c3bf6ca659": (0.0, 0.0),
+        "bebf4430-aaee-7cb2-b1d4-d3de089ce346": (1800.0, 0.0),
+        "c283f567-f941-7539-925d-c0fe01e938ae": (1500.0, 0.0),
+        "d923505f-6377-7479-8122-c732f0b09ddd": (300.0, 0.0),
+    },
+    nodes: {
+        "0644232c-86a0-7573-b99d-c354ab455f1e": (
+            inputs: {},
+            op: "var.get.OpenAngle",
+        ),
+        "152c79d4-47a8-7abe-a23b-98e96c84e7d7": (
+            inputs: {
+                "a": Link("434de31c-1919-73c7-8592-2077adbd3bb3", "out"),
+                "b": Value(Float(-0.017453292519943295)),
+            },
+            op: "math.mul",
+        ),
+        "434de31c-1919-73c7-8592-2077adbd3bb3": (
+            inputs: {
+                "a": Value(Float(0.0)),
+                "b": Link("0644232c-86a0-7573-b99d-c354ab455f1e", "value"),
+                "t": Link("d923505f-6377-7479-8122-c732f0b09ddd", "Alpha"),
+            },
+            op: "math.lerp",
+        ),
+        "682acf13-bcc1-79ba-9321-98e7e747bd86": (
+            inputs: {
+                "pitch": Value(Float(0.0)),
+                "roll": Value(Float(0.0)),
+                "yaw": Link("152c79d4-47a8-7abe-a23b-98e96c84e7d7", "out"),
+            },
+            op: "quat.from_euler",
+        ),
+        "abcde214-9610-7662-8393-c4c3bf6ca659": (
+            inputs: {},
+            op: "on.ContactBegan",
+        ),
+        "bebf4430-aaee-7cb2-b1d4-d3de089ce346": (
+            inputs: {
+                "entity": Link("c283f567-f941-7539-925d-c0fe01e938ae", "DoorMesh"),
+                "value": Link("682acf13-bcc1-79ba-9321-98e7e747bd86", "out"),
+            },
+            op: "set.Transform.rotation",
+        ),
+        "c283f567-f941-7539-925d-c0fe01e938ae": (
+            inputs: {
+                "source": Value(Text("{\"class\":\"K2Node_VariableGet\",\"id\":\"K2Node_VariableGet_1\",\"member\":{\"name\":\"DoorMesh\",\"parent\":\"self\"},\"pins\":[{\"default\":null,\"direction\":\"output\",\"links\":[{\"node\":\"K2Node_CallFunction_2\",\"pin\":\"self\"}],\"name\":\"DoorMesh\",\"type\":{\"category\":\"object\",\"container\":\"none\",\"object\":\"/Script/Engine.StaticMeshComponent\",\"sub_category\":null}}],\"position\":[1500,0]}")),
+            },
+            op: "translate.placeholder",
+        ),
+        "d923505f-6377-7479-8122-c732f0b09ddd": (
+            inputs: {
+                "source": Value(Text("{\"class\":\"K2Node_Timeline\",\"id\":\"K2Node_Timeline_0\",\"member\":null,\"pins\":[{\"default\":null,\"direction\":\"input\",\"links\":[{\"node\":\"K2Node_ComponentBoundEvent_0\",\"pin\":\"then\"}],\"name\":\"Play\",\"type\":{\"category\":\"exec\",\"container\":\"none\",\"object\":null,\"sub_category\":null}},{\"default\":null,\"direction\":\"output\",\"links\":[{\"node\":\"K2Node_CallFunction_2\",\"pin\":\"execute\"}],\"name\":\"Update\",\"type\":{\"category\":\"exec\",\"container\":\"none\",\"object\":null,\"sub_category\":null}},{\"default\":null,\"direction\":\"output\",\"links\":[{\"node\":\"K2Node_CallFunction_0\",\"pin\":\"Alpha\"}],\"name\":\"Alpha\",\"type\":{\"category\":\"real\",\"container\":\"none\",\"object\":null,\"sub_category\":\"float\"}}],\"position\":[300,0],\"timeline\":\"OpenTimeline\"}")),
+            },
+            op: "translate.placeholder",
+        ),
+    },
+    signature: (
+        inputs: [],
+        outputs: [],
+        pure: false,
+    ),
+    variables: [
+        (
+            default: Some(Float(90.0)),
+            name: "OpenAngle",
+            ty: "f32",
+        ),
+    ],
+    version: 1,
+)

@@ -373,7 +373,7 @@ fn instance_report(c: &Component<'_>, cx: &mut Cx<'_>) {
             &c.at.with("instances"),
             "instances",
             format!(
-                "{} lists no instance transforms (the exporter doesn't write them yet); the mesh has no copies",
+                "{} lists no instance transforms (bundles before 1.1 have none); the mesh has no copies",
                 c.class
             ),
         );

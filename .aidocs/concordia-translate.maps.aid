@@ -4,8 +4,26 @@
 @lang rust
 @version 0.0.0
 @purpose The map tables (`maps/godot-api.map.ron`, `maps/idioms.ron`): how Godot APIs and GDScript idioms translate, each...
-@depends [concordia-reflect, concordia-scene]
+@depends [concordia-graph, concordia-reflect, concordia-scene]
 @aid_version 0.2
+
+---
+
+@const K2_MAP
+@purpose The K2 map's text
+@type str
+@value include_str!("../../maps/unreal-k2.map.ron")
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 14
+
+---
+
+@const MEMBER
+@purpose Stands for the node's member name in `graph_node` and pin keys (`var.get.{member}`).
+@type str
+@value "{member}"
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 17
 
 ---
 
@@ -14,7 +32,7 @@
 @type str
 @value include_str!("../../maps/godot-api.map.ron")
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 21
+@source_line 24
 
 ---
 
@@ -23,7 +41,104 @@
 @type str
 @value include_str!("../../maps/idioms.ron")
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 23
+@source_line 26
+
+---
+
+@type K2Kind
+@kind enum
+@purpose What a K2 node is
+@variants
+  | Function — A function call (`K2Node_CallFunction`)
+  | Event — An event (`K2Node_Event`, `K2Node_ComponentBoundEvent`)
+  | Variable — A variable read or write
+  | Flow — Control flow (branch, sequence)
+  | Node — A node with its own behaviour (timeline, delay)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 21
+
+---
+
+@type Confidence
+@kind enum
+@purpose How faithfully an entry transliterates
+@variants
+  | Exact — Same behaviour once transliterated (pins and units converted by the map)
+  | Approximate — Transliterated, but the semantics or coordinate notes need the agent's review
+  | Unmapped — No graph node: the skeleton puts a placeholder here
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 36
+
+---
+
+@type K2Pin
+@kind struct
+@purpose Where a K2 pin goes on the graph node
+@fields
+  to: str — The graph node's pin
+  scale: f64? — A factor applied to the value (unit and handedness changes, e.g. degrees → radians)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 48
+
+---
+
+@type K2Entry
+@kind struct
+@purpose One K2 node and its translation
+@fields
+  source: str — `Class::Member` (`KismetMathLibrary::Lerp`), or the node class (`K2Node_Timeline`); variable nodes reading a...
+  kind: K2Kind — What the node is
+  graph_node: str? — The graph node's op (`{member}` stands for the member name); none when unmapped
+  pins: dict[str, K2Pin] — K2 pin → graph pin (exec pins included)
+  ignore: [str] — K2 pins with no counterpart, dropped when unlinked (e.g. `bSweep`)
+  semantics: str — What it does and how the graph node differs (from the Blueprint API reference)
+  coordinate_note: str — Units and axes: Unreal is cm, Z up, left-handed; the engine is m, Y up, right-handed
+  confidence: Confidence — How faithful the transliteration is
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 59
+
+---
+
+@type K2Map
+@kind struct
+@purpose The K2 map
+@fields
+  version: u32 — Format version (1)
+  entries: [K2Entry] — The entries
+@methods builtin, parse, entry
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 86
+
+---
+
+@fn K2Map.builtin
+@purpose The table shipped in `maps/`
+@sig () -> K2Map ! TranslateError
+@calls [K2Map.parse]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 95
+
+---
+
+@fn K2Map.parse
+@purpose A table from its text
+@sig (text: str) -> K2Map ! TranslateError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 100
+
+---
+
+@fn K2Map.entry
+@purpose The entry for `source`
+@sig (self, source: str) -> K2Entry?
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 108
 
 ---
 
@@ -37,7 +152,7 @@
   | Unresolved — Not a known API (structure output only; never valid in a map)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 27
+@source_line 30
 
 ---
 
@@ -50,7 +165,7 @@
   | Rust(str) — A Rust item outside the registry (`concordia_translate_harness::GodotRng`); not checked
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 40
+@source_line 43
 
 ---
 
@@ -67,7 +182,7 @@
   example: str? — A Rust example (compiled as a doc test)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 52
+@source_line 55
 
 ---
 
@@ -81,7 +196,7 @@
 @methods entry, is_class, ancestors, resolve_member, by_member
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 76
+@source_line 79
 
 ---
 
@@ -89,7 +204,7 @@
 @purpose The entry for `Class.member`.
 @sig (self, key: str) -> ApiEntry?
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 87
+@source_line 90
 
 ---
 
@@ -97,7 +212,7 @@
 @purpose Whether `name` is a Godot class the map knows
 @sig (self, name: str) -> bool
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 92
+@source_line 95
 
 ---
 
@@ -105,7 +220,7 @@
 @purpose `class` and its ancestors, nearest first (stops at an unknown class or a cycle)
 @sig (self, class: str) -> [str]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 97
+@source_line 100
 
 ---
 
@@ -114,7 +229,7 @@
 @sig (self, class: str, member: str) -> ApiEntry?
 @calls [ApiMap.ancestors, ApiMap.entry]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 116
+@source_line 119
 
 ---
 
@@ -122,7 +237,7 @@
 @purpose Entries for `member` on any class (global functions excluded)
 @sig (self, member: str) -> [ApiEntry]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 123
+@source_line 126
 
 ---
 
@@ -137,7 +252,7 @@
   example: str? — A Rust example (compiled as a doc test)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 135
+@source_line 138
 
 ---
 
@@ -150,7 +265,7 @@
 @methods get
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 153
+@source_line 156
 
 ---
 
@@ -158,7 +273,7 @@
 @purpose The idiom with `key`
 @sig (self, key: str) -> Idiom?
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 162
+@source_line 165
 
 ---
 
@@ -171,7 +286,7 @@
 @methods builtin, parse
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 169
+@source_line 172
 
 ---
 
@@ -180,7 +295,7 @@
 @sig () -> Maps ! TranslateError
 @calls [Maps.parse]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 178
+@source_line 181
 
 ---
 
@@ -189,7 +304,7 @@
 @sig (api: str, idioms: str) -> Maps ! TranslateError
 @calls [concordia-scene.read_document]
 @source_file crates/concordia-translate/src/maps/mod.rs
-@source_line 183
+@source_line 186
 
 ---
 
@@ -203,6 +318,7 @@
   | UnknownTarget(key: str, target: str) — A target doesn't exist
   | UnknownIdiom(key: str, idiom: str) — An entry names an idiom the idiom map doesn't have
   | MappedWithoutTarget(key: str) — A `Mapped` entry (other than a global function) names no checked target
+  | UnknownPin(key: str, pin: str) — A K2 entry maps a pin to one its graph node doesn't have
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-translate/src/maps/validate.rs
 @source_line 12
@@ -246,19 +362,44 @@
 
 ---
 
+@fn validate_k2
+@purpose Every problem in `map`, checked against the graph library `library`
+@sig (map: K2Map, library: NodeLibrary) -> [MapProblem]
+@calls [duplicates, k2::entry]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 114
+
+---
+
+@fn k2::entry
+@sig (e: K2Entry, library: NodeLibrary, out: [MapProblem]) -> None
+@calls [variable_op, concordia-graph.NodeLibrary.get, concordia-graph.NodeDef.input, concordia-graph.NodeDef.output]
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 123
+
+---
+
+@fn variable_op
+@purpose `var.get.{member}` → `get`; `var.set.{member}` → `set`
+@sig (op: str) -> str?
+@source_file crates/concordia-translate/src/maps/k2.rs
+@source_line 170
+
+---
+
 @fn validate
 @purpose Every problem in `maps`, checked against `registry` and `wit`
 @sig (maps: Maps, registry: TypeRegistry, wit: WitWorld) -> [MapProblem]
-@calls [duplicates, classes, entry, targets]
+@calls [duplicates, classes, validate::entry, targets]
 @source_file crates/concordia-translate/src/maps/validate.rs
-@source_line 50
+@source_line 57
 
 ---
 
 @fn duplicates
 @sig (keys: impl Iterator[Item=str], out: [MapProblem]) -> None
 @source_file crates/concordia-translate/src/maps/validate.rs
-@source_line 64
+@source_line 71
 
 ---
 
@@ -266,15 +407,15 @@
 @sig (maps: Maps, out: [MapProblem]) -> None
 @calls [ApiMap.is_class]
 @source_file crates/concordia-translate/src/maps/validate.rs
-@source_line 73
+@source_line 80
 
 ---
 
-@fn entry
+@fn validate::entry
 @sig (maps: Maps, e: ApiEntry, registry: TypeRegistry, wit: WitWorld, out: [MapProblem]) -> None
 @calls [ApiMap.is_class, IdiomMap.get, targets]
 @source_file crates/concordia-translate/src/maps/validate.rs
-@source_line 81
+@source_line 88
 
 ---
 
@@ -282,7 +423,7 @@
 @sig (key: str, engine: [EngineTarget], registry: TypeRegistry, wit: WitWorld, out: [MapProblem]) -> None
 @calls [concordia-reflect.TypeRegistry.get_by_name, WitWorld.contains]
 @source_file crates/concordia-translate/src/maps/validate.rs
-@source_line 112
+@source_line 119
 
 ---
 
