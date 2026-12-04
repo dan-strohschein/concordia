@@ -484,31 +484,6 @@ fn hull(name: &str, points: &[Vec3]) -> Result<(), String> {
     }
 }
 
-/// A mesh physics can build: finite vertices, at least one triangle, indices in range, and a
-/// body that never moves by forces (a mesh has no volume or mass).
-fn mesh(vertices: &[Vec3], triangles: &[[u32; 3]], kind: BodyKind) -> Result<(), String> {
-    if kind == BodyKind::Dynamic {
-        return Err("a triangle mesh has no volume, so its body can't be dynamic".to_owned());
-    }
-    if triangles.is_empty() || !vertices.iter().all(|v| v.is_finite()) {
-        return Err(format!(
-            "a triangle mesh needs finite vertices and at least one triangle, got {} triangles",
-            triangles.len()
-        ));
-    }
-    match triangles
-        .iter()
-        .flatten()
-        .find(|&&i| i as usize >= vertices.len())
-    {
-        Some(i) => Err(format!(
-            "triangle index {i} is past the mesh's {} vertices",
-            vertices.len()
-        )),
-        None => Ok(()),
-    }
-}
-
 /// A collider's points flattened for the shim (kept alive while Jolt reads them).
 #[derive(Default)]
 struct Geometry {
@@ -570,7 +545,8 @@ pub(crate) fn validate(source: &Source, t: &Transform) -> Result<(), String> {
         ColliderShape::TriMesh {
             vertices,
             triangles,
-        } => mesh(vertices, triangles, source.body.kind),
+        } => crate::components::check_triangle_mesh(vertices, triangles, source.body.kind)
+            .map_err(|e| e.to_string()),
     }?;
     if source.collider.layer.index().is_none() {
         return Err(format!(

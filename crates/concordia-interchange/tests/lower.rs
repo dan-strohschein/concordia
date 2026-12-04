@@ -709,6 +709,10 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
                 with(node("Raft", None), body(IxBodyKind::Dynamic)),
                 shaped(quad()),
             ),
+            with(
+                with(node("Lift", None), body(IxBodyKind::Kinematic)),
+                shaped(quad()),
+            ),
         ],
     ));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -750,6 +754,9 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
     assert!(reported("Log", "cylinder_axis"));
     assert!(reported("Raft", "moving_mesh"));
     assert!(!reported("Floor", "moving_mesh"));
+    // A kinematic body is moved by its transform, not by forces: its mesh stays a mesh.
+    assert_eq!(shape("Lift"), shape("Floor"));
+    assert!(!reported("Lift", "moving_mesh"));
 }
 
 /// Bodies are root entities in the engine (it simulates them in world space): a nested body is
@@ -839,7 +846,16 @@ fn triplanar_materials_lower_to_the_slab_projection() {
         scale: [1.0, 2.0, 3.0],
         sharpness: 4.0,
     });
-    d.materials.push(material("mat:wall", Some(model)));
+    d.materials.push(material("mat:wall", Some(model.clone())));
+    // 5.0's slab allows sharpness 0..=64; the limit is kept, past it is clamped and reported.
+    for (name, sharpness) in [("mat:edge", 64.0), ("mat:past", 100.0)] {
+        model.triplanar = Some(IxTriplanar {
+            world_space: true,
+            scale: [1.0; 3],
+            sharpness,
+        });
+        d.materials.push(material(name, Some(model.clone())));
+    }
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     assert_no_silent_drop(&d, &plan);
     let slab = |name: &str| {
@@ -865,4 +881,8 @@ fn triplanar_materials_lower_to_the_slab_projection() {
     };
     assert!(!reported("mat:rock", "triplanar") && !reported("mat:rock", "triplanar_scale"));
     assert!(reported("mat:wall", "triplanar_scale"));
+    assert_eq!(slab("mat-edge").sharpness, 64.0);
+    assert_eq!(slab("mat-past").sharpness, 64.0);
+    assert!(!reported("mat:edge", "clamped"));
+    assert!(reported("mat:past", "clamped"));
 }

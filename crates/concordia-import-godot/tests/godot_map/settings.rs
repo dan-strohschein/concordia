@@ -196,3 +196,82 @@ fn layer_names_and_the_physics_tick_go_to_physics_settings() {
         Severity::Dropped
     );
 }
+
+const EDGES: &str = r#"config_version=5
+
+[application]
+
+config/name="Edges"
+config/features=PackedStringArray("4.7")
+
+[display]
+
+window/size/viewport_width=0
+window/size/viewport_height=-5
+window/stretch/mode="canvas_items"
+window/stretch/scale=2.0
+
+[input]
+
+back={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"button_mask":0,"position":Vector2(0, 0),"global_position":Vector2(0, 0),"factor":1.0,"button_index":8,"canceled":false,"pressed":true,"double_click":false,"script":null)
+, Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"button_mask":0,"position":Vector2(0, 0),"global_position":Vector2(0, 0),"factor":1.0,"button_index":9,"canceled":false,"pressed":true,"double_click":false,"script":null)
+]
+}
+slot={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":true,"pressed":false,"keycode":0,"physical_keycode":49,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+
+[physics]
+
+common/physics_ticks_per_second=0
+"#;
+
+/// Edge values, against Godot's documentation: `MouseButton` 8 and 9 are the extra buttons
+/// (back, forward), `KEY_0` is 48, `meta_pressed` is the Super/Command key, a tick rate of 0
+/// isn't a rate, a viewport size must be positive (else Godot's 1152×648), and an extra
+/// `window/stretch/scale` isn't applied.
+#[test]
+fn input_display_and_tick_edges_follow_godots_documentation() {
+    let p = Project::new();
+    p.write("project.godot", EDGES);
+    let doc = p.read();
+    let action = |name: &str| doc.input.iter().find(|a| a.name == name).unwrap();
+    assert_eq!(
+        action("back").bindings,
+        [
+            IxInputBinding::MouseButton {
+                button: IxMouseButton::Back,
+                modifiers: vec![]
+            },
+            IxInputBinding::MouseButton {
+                button: IxMouseButton::Forward,
+                modifiers: vec![]
+            },
+        ]
+    );
+    assert_eq!(
+        action("slot").bindings,
+        [IxInputBinding::Key {
+            code: "Digit1".into(),
+            modifiers: vec![IxModifier::Super]
+        }]
+    );
+    assert_eq!(doc.physics.fixed_timestep, None);
+    assert_eq!(
+        find(&doc, "physics", "fixed_timestep").severity,
+        Severity::Dropped
+    );
+    let ui = doc.ui.unwrap();
+    assert_eq!(ui.canvas, [1152.0, 648.0]);
+    let scale = doc
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.property_path == "window/stretch/scale")
+        .expect("the extra scale is reported");
+    assert_eq!(scale.severity, Severity::Approximated);
+}

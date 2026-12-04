@@ -204,3 +204,161 @@ fn nested_bodies_are_hoisted_with_world_transform() {
     );
     assert!(close(t["scale"][0].as_f64().unwrap(), 2.0), "{t}");
 }
+
+const LAYOUTS: &str = r#"[gd_scene format=3]
+
+[sub_resource type="HeightMapShape3D" id="Height"]
+map_width = 3
+map_depth = 2
+map_data = PackedFloat32Array(0, 1, 2, 10, 11, 12)
+
+[sub_resource type="HeightMapShape3D" id="Thin"]
+map_width = 1
+map_depth = 2
+map_data = PackedFloat32Array(0, 1)
+
+[sub_resource type="ConcavePolygonShape3D" id="Soup"]
+data = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 0, 1)
+
+[sub_resource type="ConcavePolygonShape3D" id="Torn"]
+data = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 0, 1, 5, 5, 5)
+
+[sub_resource type="ConvexPolygonShape3D" id="NoPoints"]
+points = PackedVector3Array()
+
+[sub_resource type="CylinderShape3D" id="Cyl"]
+height = 3.0
+
+[sub_resource type="SeparationRayShape3D" id="Ray"]
+length = 2.0
+
+[sub_resource type="WorldBoundaryShape3D" id="Bound"]
+
+[node name="Layouts" type="Node3D"]
+
+[node name="Hill" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Hill"]
+shape = SubResource("Height")
+
+[node name="Ridge" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Ridge"]
+shape = SubResource("Thin")
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("Soup")
+
+[node name="Rubble" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Rubble"]
+shape = SubResource("Torn")
+
+[node name="Husk" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Husk"]
+shape = SubResource("NoPoints")
+
+[node name="Post" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Post"]
+shape = SubResource("Cyl")
+
+[node name="Feeler" type="CharacterBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Feeler"]
+shape = SubResource("Ray")
+
+[node name="Edge" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Edge"]
+shape = SubResource("Bound")
+"#;
+
+fn normal(v: &[[f64; 3]], t: [u32; 3]) -> glam::DVec3 {
+    let p = |i: u32| glam::DVec3::from_array(v[i as usize]);
+    (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0]))
+}
+
+/// Shape values as Godot's class reference documents them: a height map is `map_width`
+/// vertices along X by `map_depth` along Z, one metre apart, centred on the node, with
+/// `map_data` row by row along X; Godot's front faces are clockwise, the engine's
+/// counter-clockwise; a cylinder's radius defaults to 0.5; a ray's `length` runs along Z.
+#[test]
+fn shape_values_follow_godots_documented_layouts_and_defaults() {
+    let p = Project::new();
+    p.write("scenes/layouts.tscn", LAYOUTS);
+    let doc = p.read();
+    let scene = scene(&doc, "scenes/layouts.tscn");
+    let shape = |path: &str| {
+        let IxComponent::Collider(c) = component(node(scene, path), "Collider") else {
+            unreachable!()
+        };
+        c.shape.clone()
+    };
+    let IxShape::Triangles { vertices, indices } = shape("Hill") else {
+        panic!("heightmap")
+    };
+    let mut expected = vec![
+        [-1.0, 0.0, -0.5],
+        [0.0, 1.0, -0.5],
+        [1.0, 2.0, -0.5],
+        [-1.0, 10.0, 0.5],
+        [0.0, 11.0, 0.5],
+        [1.0, 12.0, 0.5],
+    ];
+    let mut got = vertices.clone();
+    let key = |v: &[f64; 3]| (v[0].to_bits(), v[2].to_bits());
+    got.sort_by_key(key);
+    expected.sort_by_key(key);
+    assert_eq!(got, expected, "x along width, z along depth, centred");
+    assert_eq!(indices.len(), 4, "two cells, two triangles each");
+    for t in &indices {
+        assert!(normal(&vertices, *t).y > 0.0, "{t:?} faces up");
+    }
+    let IxShape::Triangles { vertices, indices } = shape("Floor") else {
+        panic!("soup")
+    };
+    assert_eq!(indices.len(), 1);
+    assert!(
+        normal(&vertices, indices[0]).y > 0.0,
+        "clockwise from above is Godot's upward face; the engine's is counter-clockwise"
+    );
+    assert_eq!(
+        shape("Post"),
+        IxShape::Cylinder {
+            radius: 0.5,
+            half_height: 1.5,
+            axis: IxShapeAxis::Y
+        }
+    );
+    assert_eq!(
+        shape("Feeler"),
+        IxShape::Capsule {
+            radius: 0.05,
+            half_height: 1.0,
+            axis: IxShapeAxis::Z
+        }
+    );
+    assert_eq!(
+        shape("Edge"),
+        IxShape::Box {
+            half_extents: [1000.0, 0.5, 1000.0]
+        }
+    );
+    for rejected in ["Ridge", "Rubble", "Husk"] {
+        assert!(
+            !kinds(node(scene, rejected)).contains(&"Collider"),
+            "{rejected} has no valid shape"
+        );
+        assert!(
+            entries(&doc.report.entries, &format!("{rejected}/Shape"))
+                .iter()
+                .any(|e| e.severity == Severity::Dropped),
+            "{rejected}: {:#?}",
+            doc.report.entries
+        );
+    }
+}

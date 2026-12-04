@@ -21,7 +21,6 @@ uv1_scale = Vector3(0.5, 0.5, 0.5)
 uv1_offset = Vector3(0.25, 0, 0)
 uv1_triplanar = true
 uv1_world_triplanar = true
-uv1_triplanar_sharpness = 4.0
 uv2_triplanar = true
 
 [node name="Level" type="Node3D"]
@@ -195,7 +194,8 @@ fn standard_material_maps_to_substrate() {
     let tri = orm.triplanar.expect("triplanar");
     assert_eq!(
         (tri.world_space, tri.scale, tri.sharpness),
-        (true, [0.5; 3], 4.0)
+        (true, [0.5; 3], 1.0),
+        "BaseMaterial3D's uv1_triplanar_sharpness defaults to 1"
     );
     let projected = orm.metallic_roughness_texture.as_ref().unwrap().transform;
     assert_eq!(
@@ -248,7 +248,7 @@ fn standard_material_maps_to_substrate() {
     };
     let projection = slab.triplanar.expect("projected");
     assert_eq!(projection.space, concordia_assets::ProjectionSpace::World);
-    assert_eq!((projection.scale, projection.sharpness), (0.5, 4.0));
+    assert_eq!((projection.scale, projection.sharpness), (0.5, 1.0));
 }
 
 #[test]
@@ -322,6 +322,22 @@ fn model_import_params_become_model_settings() {
             .iter()
             .all(|e| e.source_ref.property_path != "animation/fps"),
         "defaults are quiet"
+    );
+    // Godot's root_scale must be positive: 0 is reported and the model keeps its size.
+    p.write(
+        "models/crate.glb.import",
+        "[remap]\n\nimporter=\"scene\"\n\n[params]\n\nnodes/root_scale=0.0\n",
+    );
+    let doc = p.read();
+    let mesh = node(scene(&doc, "scenes/level.tscn"), "Painted/mesh");
+    assert_eq!(mesh.transform.scale, [1.0; 3]);
+    let about = entries(&doc.report.entries, "res://models/crate.glb.import");
+    assert!(
+        about
+            .iter()
+            .any(|e| e.source_ref.property_path == "nodes/root_scale"
+                && e.severity == Severity::Dropped),
+        "{about:#?}"
     );
 }
 

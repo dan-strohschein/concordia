@@ -5,7 +5,9 @@ mod common;
 
 use common::{DT, Sim};
 use concordia_core::math::Vec3;
-use concordia_physics::{Collider, ColliderShape, RigidBody, hull_triangles};
+use concordia_physics::{
+    BodyKind, Collider, ColliderShape, MeshError, RigidBody, check_triangle_mesh, hull_triangles,
+};
 
 fn cube(centre: Vec3, half: f32) -> Vec<Vec3> {
     (0..8)
@@ -129,30 +131,72 @@ fn a_static_triangle_mesh_holds_a_falling_body() {
 /// Meshes have no volume, so a dynamic one is refused, as are bad indices and empty meshes.
 #[test]
 fn dynamic_and_malformed_triangle_meshes_are_rejected() {
-    let ColliderShape::TriMesh { vertices, .. } = floor_mesh(0.0) else {
+    let ColliderShape::TriMesh {
+        vertices,
+        triangles,
+    } = floor_mesh(0.0)
+    else {
         unreachable!()
     };
+    let last = vertices.len() as u32;
+    let mut nan = vertices.clone();
+    nan[2].y = f32::NAN;
+    let cases = [
+        (
+            BodyKind::Dynamic,
+            vertices.clone(),
+            triangles.clone(),
+            MeshError::Dynamic,
+        ),
+        (
+            BodyKind::Static,
+            vertices.clone(),
+            vec![[0, 1, last]],
+            MeshError::IndexOutOfRange {
+                triangle: 0,
+                index: last,
+                vertices: vertices.len(),
+            },
+        ),
+        (BodyKind::Static, vertices.clone(), vec![], MeshError::Empty),
+        (
+            BodyKind::Kinematic,
+            nan.clone(),
+            triangles.clone(),
+            MeshError::NonFinite(2),
+        ),
+    ];
+    for (kind, v, t, expected) in &cases {
+        assert_eq!(check_triangle_mesh(v, t, *kind), Err(expected.clone()));
+    }
+    // The highest valid index, and a kinematic body, are fine.
+    let edge = vec![[0, 1, last - 1]];
+    assert_eq!(
+        check_triangle_mesh(&vertices, &edge, BodyKind::Kinematic),
+        Ok(())
+    );
+    // The runtime rejects each such body with that error's message, and builds none of them.
     let mut sim = Sim::new();
-    let bad = [
-        (RigidBody::dynamic(), floor_mesh(0.0)),
-        (
-            RigidBody::fixed(),
-            ColliderShape::TriMesh {
-                vertices: vertices.clone(),
-                triangles: vec![[0, 1, 9]],
-            },
-        ),
-        (
-            RigidBody::fixed(),
-            ColliderShape::TriMesh {
-                vertices,
-                triangles: vec![],
-            },
-        ),
-    ]
-    .map(|(body, shape)| sim.spawn(Vec3::ZERO, body, Collider::new(shape)));
+    let ids = cases.clone().map(|(kind, v, t, _)| {
+        let body = RigidBody {
+            kind,
+            ..RigidBody::default()
+        };
+        let shape = ColliderShape::TriMesh {
+            vertices: v,
+            triangles: t,
+        };
+        sim.spawn(Vec3::ZERO, body, Collider::new(shape))
+    });
     let report = sim.physics.tick(&mut sim.world, DT).unwrap();
-    let rejected: Vec<_> = report.rejected.iter().map(|(id, _)| *id).collect();
-    assert!(bad.iter().all(|id| rejected.contains(id)), "{report:?}");
+    for (id, (_, _, _, expected)) in ids.iter().zip(&cases) {
+        let reason = report
+            .rejected
+            .iter()
+            .find(|(e, _)| e == id)
+            .map(|(_, r)| r.as_str())
+            .unwrap_or_else(|| panic!("{expected:?} not rejected: {report:?}"));
+        assert!(reason.contains(&expected.to_string()), "{reason}");
+    }
     assert_eq!(sim.physics.body_count(), 0);
 }

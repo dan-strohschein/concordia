@@ -52,6 +52,14 @@ fn input_actions_lower_to_an_engine_input_map() {
         ),
         action("skill_1", vec![key("Digit1"), key("NumpadMultiply")]),
         action("Zoom In", vec![key("Equal")]),
+        action(
+            "aim",
+            vec![IxInputBinding::MouseButton {
+                button: IxMouseButton::Right,
+                modifiers: vec![IxModifier::Shift],
+            }],
+        ),
+        action("menu", vec![key("MetaLeft"), key("MetaRight")]),
     ];
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     assert_no_silent_drop(&d, &plan);
@@ -79,6 +87,15 @@ fn input_actions_lower_to_an_engine_input_map() {
     );
     assert_eq!(def("skill_1").bindings, [Binding::Key(KeyCode::Digit1)]);
     assert_eq!(def("zoom_in").bindings, [Binding::Key(KeyCode::Equal)]);
+    assert_eq!(def("aim").bindings, [], "engine chords are keys");
+    assert_eq!(
+        def("menu").bindings,
+        [
+            Binding::Key(KeyCode::SuperLeft),
+            Binding::Key(KeyCode::SuperRight)
+        ],
+        "Meta is the UI Events name of the Super keys"
+    );
     let entry = |object: &str, feature: &str| {
         plan.report
             .entries
@@ -88,6 +105,7 @@ fn input_actions_lower_to_an_engine_input_map() {
     };
     assert_eq!(entry("attack", "gamepad").severity, Severity::Dropped);
     assert_eq!(entry("skill_1", "key").severity, Severity::Dropped);
+    assert_eq!(entry("aim", "mouse_chord").severity, Severity::Dropped);
     assert_eq!(
         entry("Zoom In", "action_name").severity,
         Severity::Approximated
@@ -113,6 +131,20 @@ fn ui_scaling_converts_to_ui_roots() {
         ..scaling
     };
     assert!(ui_root(&bad).is_err());
+    use concordia_ui::Aspect;
+    for (from, to) in [
+        (IxAspect::Ignore, Aspect::Ignore),
+        (IxAspect::Keep, Aspect::Keep),
+        (IxAspect::KeepWidth, Aspect::KeepWidth),
+        (IxAspect::KeepHeight, Aspect::KeepHeight),
+        (IxAspect::Expand, Aspect::Expand),
+    ] {
+        let s = IxUiScaling {
+            aspect: from,
+            ..scaling
+        };
+        assert_eq!(ui_root(&s).unwrap().aspect, to, "{from:?}");
+    }
     // A document's scaling is reported where it is used: by the UI roots it imports.
     let mut d = doc();
     d.ui = Some(scaling);

@@ -455,6 +455,19 @@
 
 ---
 
+@type MeshError
+@kind enum
+@purpose Why a triangle mesh can't be a collider (from check_triangle_mesh; M5 5.4b)
+@variants
+  | Dynamic — a mesh has no volume, so its body can't be dynamic
+  | Empty — no triangles
+  | NonFinite(usize) — the first vertex with a NaN or infinite coordinate
+  | IndexOutOfRange(triangle: usize, index: u32, vertices: usize) — a triangle names a missing vertex
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-physics/src/error.rs
+
+---
+
 @type PhysicsError
 @kind enum
 @purpose A physics operation failed
@@ -744,6 +757,13 @@
 @sig (self) -> Vec3
 @source_file crates/concordia-physics/src/jolt.rs
 @source_line 255
+
+---
+
+@fn check_triangle_mesh
+@purpose The one validator for ColliderShape::TriMesh (the Jolt shim only asserts): static or kinematic body, at least one triangle, finite vertices, indices in range. The runtime rejects a failing body with the error's message. [src: crates/concordia-physics/src/components.rs]
+@sig (vertices: [Vec3], triangles: [[u32; 3]], kind: BodyKind) -> () ! MeshError
+@source_file crates/concordia-physics/src/components.rs
 
 ---
 

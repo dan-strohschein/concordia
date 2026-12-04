@@ -4,6 +4,7 @@ use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::error::MeshError;
 use crate::layers::PhysicsLayer;
 
 /// How a body moves.
@@ -74,6 +75,38 @@ impl RigidBody {
             kind: BodyKind::Static,
             ..Self::default()
         }
+    }
+}
+
+/// Checks a `ColliderShape::TriMesh` for a body of `kind`: the one validator for meshes (the
+/// Jolt shim only asserts). Static and kinematic bodies only, at least one triangle, finite
+/// vertices and indices in range.
+pub fn check_triangle_mesh(
+    vertices: &[Vec3],
+    triangles: &[[u32; 3]],
+    kind: BodyKind,
+) -> Result<(), MeshError> {
+    if kind == BodyKind::Dynamic {
+        return Err(MeshError::Dynamic);
+    }
+    if triangles.is_empty() {
+        return Err(MeshError::Empty);
+    }
+    if let Some(i) = vertices.iter().position(|v| !v.is_finite()) {
+        return Err(MeshError::NonFinite(i));
+    }
+    let past = |t: &[u32; 3]| t.iter().copied().find(|&i| i as usize >= vertices.len());
+    match triangles
+        .iter()
+        .enumerate()
+        .find_map(|(n, t)| past(t).map(|i| (n, i)))
+    {
+        Some((triangle, index)) => Err(MeshError::IndexOutOfRange {
+            triangle,
+            index,
+            vertices: vertices.len(),
+        }),
+        None => Ok(()),
     }
 }
 
