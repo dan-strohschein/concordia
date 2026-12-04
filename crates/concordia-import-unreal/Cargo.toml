@@ -1,0 +1,29 @@
+[package]
+name = "concordia-import-unreal"
+description = "Concordia's Unreal Engine importer: reads the exporter plugin's .ixbundle (validated against its JSON Schema) and maps actors, components, materials and landscapes onto interchange v1 (the unreal import format)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+concordia-assets.workspace = true
+concordia-import-model.workspace = true
+concordia-interchange.workspace = true
+glam.workspace = true
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "names", "KHR_lights_punctual", "KHR_materials_emissive_strength", "KHR_materials_unlit", "KHR_texture_transform", "extras", "extensions"] }
+jsonschema.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+concordia-import-gltf.workspace = true
+insta.workspace = true
+tempfile.workspace = true

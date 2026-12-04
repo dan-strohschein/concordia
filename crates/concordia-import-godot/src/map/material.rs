@@ -59,6 +59,7 @@ impl Materials {
             model: Some(pbr),
             fallback: None,
             source_shader: view.type_name.to_owned(),
+            from_model: None,
         }
     }
 
@@ -82,6 +83,7 @@ impl Materials {
             model: None,
             fallback: Some(IxFallback { reason, nearest }),
             source_shader: format!("ShaderMaterial:{shader}"),
+            from_model: None,
         }
     }
 

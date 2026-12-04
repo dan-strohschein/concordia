@@ -203,6 +203,7 @@ fn arb_material() -> impl Strategy<Value = IxMaterial> {
                 nearest: pbr,
             }),
             source_shader: "ShaderMaterial".into(),
+            from_model: None,
         }
     })
 }

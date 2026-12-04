@@ -1185,6 +1185,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-import-unreal"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-import-gltf",
+ "concordia-import-model",
+ "concordia-interchange",
+ "glam",
+ "gltf",
+ "insta",
+ "jsonschema",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "concordia-input"
 version = "0.0.0"
 dependencies = [

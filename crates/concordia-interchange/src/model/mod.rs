@@ -35,4 +35,4 @@ pub use scene::{
     IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab, IxPrefabInstance, IxScene,
 };
 pub use script::{IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample};
-pub use terrain::{IxTerrain, IxTerrainLayer};
+pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};

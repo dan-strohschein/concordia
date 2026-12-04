@@ -34,6 +34,10 @@ pub struct IxMaterial {
     /// The source shader's name, e.g. "StandardMaterial3D" or "ShaderMaterial:toon.gdshader".
     #[serde(default)]
     pub source_shader: String,
+    /// A material a model asset carries (its importer's `material/<name>` sub-asset), used
+    /// instead of `model` and `fallback`, e.g. one the source's exporter baked (since 1.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_model: Option<super::document::IxMeshRef>,
 }
 
 /// Metallic-roughness PBR inputs (glTF 2.0 plus emissive strength, clearcoat and transmission).

@@ -110,6 +110,7 @@ pub fn material(material_id: &str, model: Option<IxPbr>) -> IxMaterial {
         model,
         fallback: None,
         source_shader: "StandardMaterial3D".into(),
+        from_model: None,
     }
 }
 
