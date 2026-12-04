@@ -29,6 +29,7 @@ use crate::model::IxDocument;
 use crate::provenance::ImportProvenance;
 use crate::report::{ImportReport, SourceRef};
 
+pub(crate) use document::source_label;
 pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
 pub use ui::ui_root;
 
@@ -184,6 +185,28 @@ impl ImportPlan {
             self.files.push(PlannedFile {
                 path: unit.path,
                 content: PlannedContent::TextIfAbsent(unit.text),
+                asset: None,
+            });
+        }
+        self.files.sort_by(|a, b| a.path.cmp(&b.path));
+        self.summary.files = self.files.len() as u32;
+        Ok(())
+    }
+
+    /// Adds `license-report.ron` and `license-report.md` under the destination (M5 5.13).
+    pub fn add_license_report(
+        &mut self,
+        report: &crate::license::LicenseReport,
+        table: &crate::license::Implications,
+    ) -> Result<(), IxError> {
+        let ron = report.to_ron()?;
+        let md = crate::license::to_markdown(report, table);
+        for (name, text) in [("license-report.ron", ron), ("license-report.md", md)] {
+            let path = format!("{}/{name}", self.dest);
+            self.files.retain(|f| f.path != path);
+            self.files.push(PlannedFile {
+                path,
+                content: PlannedContent::Text(text),
                 asset: None,
             });
         }

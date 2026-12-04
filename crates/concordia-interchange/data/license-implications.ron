@@ -1,0 +1,80 @@
+// Neutral, link-backed questions per origin family for license-report.md (M5 5.13, ADR-0125).
+// Questions only: nothing here says what is allowed or forbidden, and every family says the
+// report is not legal advice. Families are LicenseOrigin::family(); links are public pages.
+(
+    notice: "This report lists where imported content probably came from and the evidence found. It is not legal advice and decides nothing: check each source's licence yourself.",
+    families: {
+        "user_declared": (
+            questions: [
+                "Does the licence you declared cover use in another engine and in the product you ship?",
+                "Do you still have the receipt, listing or licence text that the declaration is based on?",
+            ],
+            links: [
+                (title: "SPDX License List", url: "https://spdx.org/licenses/"),
+            ],
+            notice: "Not legal advice: Concordia shows your declaration as written and does not check it.",
+        ),
+        "fab_or_marketplace": (
+            questions: [
+                "Which licence does the Fab listing give this content (the Fab Standard License, or a listing marked for Unreal Engine only)?",
+                "Was it acquired under the legacy Unreal Engine Marketplace terms, and do those terms cover use outside Unreal Engine?",
+                "Does your Fab library show this content under your account?",
+            ],
+            links: [
+                (title: "Fab Standard License", url: "https://www.fab.com/eula"),
+            ],
+            notice: "Not legal advice: the hint comes from tags or local files, not from Fab.",
+        ),
+        "epic_sample_or_starter": (
+            questions: [
+                "Is this content from an Epic sample, template or starter pack, and do its terms cover use outside Unreal Engine?",
+                "Can it be replaced by content you made or licensed separately?",
+            ],
+            links: [
+                (title: "Unreal Engine End User License Agreement", url: "https://www.unrealengine.com/eula/unreal"),
+            ],
+            notice: "Not legal advice: the match is on the content's path only.",
+        ),
+        "unreal_engine_content": (
+            questions: [
+                "The importer never copies /Engine content and maps it to Concordia's defaults; does your project still need the original look?",
+                "Do the Unreal Engine terms say anything about this content outside Unreal Engine?",
+            ],
+            links: [
+                (title: "Unreal Engine End User License Agreement", url: "https://www.unrealengine.com/eula/unreal"),
+            ],
+            notice: "Not legal advice: the reference is listed because the source used engine content.",
+        ),
+        "godot_addon": (
+            questions: [
+                "What licence does the addon's licence file state, and what does it ask of you (attribution, notices, sharing changes)?",
+                "Where did the addon come from, and does its author's licence cover the assets inside it too?",
+            ],
+            links: [
+                (title: "Godot: Complying with licenses", url: "https://docs.godotengine.org/en/stable/about/complying_with_licenses.html"),
+                (title: "SPDX License List", url: "https://spdx.org/licenses/"),
+            ],
+            notice: "Not legal advice: a licence file is listed as found and is not interpreted.",
+        ),
+        "godot_asset_library": (
+            questions: [
+                "Is this plugin from the Godot Asset Library, and which licence does its listing give?",
+                "Does the plugin's repository hold a licence file for the version you have?",
+            ],
+            links: [
+                (title: "Godot Asset Library", url: "https://godotengine.org/asset-library/asset"),
+            ],
+            notice: "Not legal advice: plugin.cfg describes a plugin, not its licence.",
+        ),
+        "unknown": (
+            questions: [
+                "Where did this content come from: did you make it, commission it or download it?",
+                "If someone else made it, which licence did it come with?",
+            ],
+            links: [
+                (title: "SPDX License List", url: "https://spdx.org/licenses/"),
+            ],
+            notice: "Not legal advice: no evidence of an origin was found.",
+        ),
+    },
+)
