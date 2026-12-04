@@ -13,9 +13,17 @@ export interface MethodImportRunParams {
    */
   dest: string;
   /**
+   * The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`.
+   */
+  fab_cache?: null | string;
+  /**
    * The source format, e.g. "godot", "unreal" or "interchange".
    */
   format: string;
+  /**
+   * Compare against the local Fab cache for the licence report (read-only; off by default).
+   */
+  scan_fab_cache?: boolean;
   /**
    * The source project folder (absolute, or relative to the project).
    */

@@ -1,0 +1,446 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-interchange/license
+@lang rust
+@version 0.0.0
+@purpose The licence report (M5 5.13, ADR-0125): where imported content probably came from, the evidence with its confidence,...
+@depends [concordia-interchange, concordia-reflect, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const DECLARATIONS_PATH
+@purpose The declarations file, relative to the project
+@type str
+@value "import/licenses.toml"
+@source_file crates/concordia-interchange/src/license/declarations.rs
+@source_line 11
+
+---
+
+@const IMPLICATIONS_RON
+@purpose The table's text, built into the engine
+@type str
+@value include_str!("../../data/license-implications.ron")
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 13
+
+---
+
+@const LICENSE_REPORT_VERSION
+@purpose The licence report layout version (`license-report.ron`).
+@type str
+@value "1.0"
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 8
+
+---
+
+@type LicenseSubject
+@kind struct
+@purpose What the report is about: the format, the source label and the source's assets
+@fields
+  importer: str — The format's name, e.g. "godot"
+  source: str — The source, as the import report names it
+  assets: [IxAsset] — The document's assets; each one no evidence covers is listed as `Unknown`
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 18
+
+---
+
+@type LicenseDeclaration
+@kind struct
+@purpose One declaration: content under `path` comes with `license`
+@fields
+  path: str — A file or a folder (ending with `/`): `res://addons/x/`, `/Game/Pack/`, or an interchange id
+  license: str — The licence as the user states it, e.g. "MIT" or "Fab Standard License"
+  note: str? — Anything else the user wants shown (where it was bought, an order number)
+@implements [Debug, Clone, PartialEq, Eq, Deserialize]
+@source_file crates/concordia-interchange/src/license/declarations.rs
+@source_line 16
+
+---
+
+@type LicenseDeclarations
+@kind struct
+@purpose The parsed file
+@fields
+  fab_cache: str? — The local Fab/Vault cache folder; read only when an import opts in
+  declare: [LicenseDeclaration] — The declarations, in file order
+@methods parse, load
+@implements [Debug, Clone, Default, PartialEq, Eq, Deserialize]
+@source_file crates/concordia-interchange/src/license/declarations.rs
+@source_line 29
+
+---
+
+@fn LicenseDeclarations.parse
+@purpose Parses and checks the file's text
+@sig (text: str) -> LicenseDeclarations ! IxError
+@calls [invalid]
+@source_file crates/concordia-interchange/src/license/declarations.rs
+@source_line 40
+
+---
+
+@fn LicenseDeclarations.load
+@purpose Reads `<project>/import/licenses.toml`; none when the file doesn't exist
+@sig (project: Path) -> LicenseDeclarations ! IxError
+@calls [LicenseDeclarations.parse]
+@source_file crates/concordia-interchange/src/license/declarations.rs
+@source_line 60
+
+---
+
+@type ImplicationLink
+@kind struct
+@purpose A public page that helps answer a question
+@fields
+  title: str — The page's title
+  url: str — Its `https://` address
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 18
+
+---
+
+@type Implication
+@kind struct
+@purpose The questions of one origin family
+@fields
+  questions: [str] — Questions to check, each ending with `?`
+  links: [ImplicationLink] — Pages that help answer them
+  notice: str — Says the report is not legal advice, and why the family was named
+@methods check
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 28
+
+---
+
+@fn Implication.check
+@sig (self) -> None ! str
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 94
+
+---
+
+@type Implications
+@kind struct
+@purpose The whole table
+@fields
+  notice: str — The report's notice (not legal advice)
+  families: dict[str, Implication] — Questions by origin family
+@methods parse, standard, family, check
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 40
+
+---
+
+@fn Implications.parse
+@purpose Parses and checks a table
+@sig (text: str) -> Implications ! IxError
+@calls [concordia-scene.read_document, Implications.check]
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 49
+
+---
+
+@fn Implications.standard
+@purpose The built-in table
+@sig () -> Implications ! IxError
+@calls [Implications.parse]
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 59
+
+---
+
+@fn Implications.family
+@purpose The family's questions
+@sig (self, family: str) -> Implication?
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 69
+
+---
+
+@fn Implications.check
+@sig (self) -> None ! IxError
+@calls [Implication.check]
+@source_file crates/concordia-interchange/src/license/implications.rs
+@source_line 73
+
+---
+
+@type Confidence
+@kind enum
+@purpose How strongly a piece of evidence points at its origin
+@variants
+  | High — A direct statement (an engine reference, a user's declaration)
+  | Medium — A file or match that usually means this origin (a licence file, a cache match)
+  | Low — A naming or layout hint
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 14
+
+---
+
+@type EvidenceKind
+@kind enum
+@purpose What a piece of evidence is
+@variants
+  | UserDeclaration — A line of `<project>/import/licenses.toml` (never checked)
+  | EngineReference — A reference to engine content
+  | CacheMatch — A match in a local store cache (opt-in, read-only)
+  | LicenseFile — A licence file beside the content
+  | AssetTag — A tag or metadata value the source editor recorded
+  | PathPattern — A path that matches a known sample or template layout
+  | PluginConfig — A plugin's own description file
+  | ProjectSetting — A project setting naming credits or licences
+  | FolderName — The name of the folder the content is in
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 27
+
+---
+
+@type LicenseOrigin
+@kind enum
+@purpose Where content probably came from
+@variants
+  | UserDeclared(license: str) — The user stated it in `import/licenses.toml`.
+  | FabOrMarketplace(hint: str) — Fab or the legacy Unreal Marketplace
+  | EpicSampleOrStarter — An Epic sample, template or starter pack
+  | UnrealEngineContent — Unreal Engine's own content (`/Engine`)
+  | GodotAddon(name: str, license_file: str?) — A Godot addon folder
+  | GodotAssetLibrary(name: str, author: str?, version: str?) — A Godot plugin described like an Asset Library download (`plugin.cfg`).
+  | Unknown — No evidence, or evidence that names no origin
+@methods family
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 50
+
+---
+
+@fn LicenseOrigin.family
+@purpose The origin family: the key of its questions in the implications table
+@sig (self) -> str
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 88
+
+---
+
+@type Evidence
+@kind struct
+@purpose One fact about where content came from
+@fields
+  kind: EvidenceKind — What it is
+  detail: str — What was found, for people (paths are source-relative)
+  confidence: Confidence — How strongly it points at `suggests`
+  suggests: LicenseOrigin — The origin it points at
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 115
+
+---
+
+@type LicenseFinding
+@kind struct
+@purpose Evidence a source format found about one subject
+@fields
+  subject: str — The content: an interchange id (`godot:res://...`, `unreal:/Game/...`); a folder ends with `/`
+  evidence: Evidence — The fact
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 128
+
+---
+
+@type LicenseScan
+@kind struct
+@purpose What a format may read for licence evidence
+@fields
+  fab_cache: PathBuf? — The local store cache to compare against; set only when the user opted in
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 137
+
+---
+
+@type LicenseEntry
+@kind struct
+@purpose One subject of the report
+@fields
+  key: str — Stable key (the import report's key scheme)
+  asset: str — The content: an interchange id, a folder (ends with `/`) or a declared path
+  origin: LicenseOrigin — The shown origin: the user's declaration, else the strongest evidence's
+  evidence: [Evidence] — Every fact found, strongest first
+  implications: [str] — Families in the implications table whose questions apply
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 145
+
+---
+
+@type OriginCount
+@kind struct
+@purpose Entries counted by shown origin family
+@fields
+  origin: str — The family
+  entries: u32 — Its entries
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 161
+
+---
+
+@type LicenseSummary
+@kind struct
+@purpose Counts for a summary line
+@fields
+  entries: u32 — Every entry
+  origins: [OriginCount] — Entries by origin family, in table order (families with none left out)
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 171
+
+---
+
+@type LicenseReport
+@kind struct
+@purpose `license-report.ron`.
+@fields
+  schema_version: str — The layout version ([`LICENSE_REPORT_VERSION`])
+  importer: str — The source format, e.g. "godot"
+  source: str — The source, as the import report names it
+  notice: str — What the report is (it says it is not legal advice)
+  summary: LicenseSummary — Counts
+  entries: [LicenseEntry] — Entries sorted by asset
+@methods to_ron
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 181
+
+---
+
+@fn LicenseReport.to_ron
+@purpose The report as canonical RON
+@sig (self) -> str ! IxError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-interchange/src/license/model.rs
+@source_line 198
+
+---
+
+@fn build_report
+@purpose The report: one entry per subject with evidence, per declaration and per uncovered asset
+@sig (subject: LicenseSubject, findings: [LicenseFinding], declarations: LicenseDeclarations) -> LicenseReport ! IxError
+@calls [Implications.standard, declare, concordia-interchange.IxId.as_str, covers, entry, summary]
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 28
+
+---
+
+@fn declare
+@purpose Adds the declaration to every subject it covers, and as its own subject unless one matches it
+@sig (subjects: dict[str, [Evidence]], d: LicenseDeclaration) -> None
+@calls [declared, covers, bare]
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 65
+
+---
+
+@fn declared
+@sig (d: LicenseDeclaration) -> Evidence
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 79
+
+---
+
+@fn entry
+@sig (asset: str, evidence: [Evidence]) -> LicenseEntry
+@calls [LicenseOrigin.family, concordia-interchange.entry_key]
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 98
+
+---
+
+@fn summary
+@sig (entries: [LicenseEntry]) -> LicenseSummary
+@calls [LicenseOrigin.family]
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 132
+
+---
+
+@fn covers
+@purpose Whether `scope` (a file, or a folder ending with `/`) covers `target`, comparing bare paths
+@sig (scope: str, target: str) -> bool
+@calls [bare]
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 150
+
+---
+
+@fn bare
+@purpose A path without its `<format>:` id prefix and `res://`: `godot:res://a/b` and `a/b` compare equal
+@sig (path: str) -> str
+@source_file crates/concordia-interchange/src/license/build.rs
+@source_line 156
+
+---
+
+@fn invalid
+@sig (problem: str) -> IxError
+@source_file crates/concordia-interchange/src/license/declarations.rs
+@source_line 73
+
+---
+
+@fn to_markdown
+@purpose The report as Markdown, with the questions of every family it names
+@sig (report: LicenseReport, table: Implications) -> str
+@calls [write_entry, write_questions]
+@source_file crates/concordia-interchange/src/license/markdown.rs
+@source_line 10
+
+---
+
+@fn write_entry
+@sig (out: str, e: LicenseEntry) -> None
+@calls [origin_text, evidence_text]
+@source_file crates/concordia-interchange/src/license/markdown.rs
+@source_line 38
+
+---
+
+@fn evidence_text
+@sig (e: Evidence) -> str
+@calls [origin_text]
+@source_file crates/concordia-interchange/src/license/markdown.rs
+@source_line 48
+
+---
+
+@fn origin_text
+@sig (o: LicenseOrigin) -> str
+@source_file crates/concordia-interchange/src/license/markdown.rs
+@source_line 58
+
+---
+
+@fn write_questions
+@sig (out: str, report: LicenseReport, table: Implications) -> None
+@calls [Implications.family]
+@source_file crates/concordia-interchange/src/license/markdown.rs
+@source_line 81
+
+---
+
+@fn license_schemas
+@purpose The JSON Schema of `license-report.ron` and of the implications table, generated from reflection
+@sig () -> [Value; 2]
+@calls [concordia-reflect.schema_for]
+@source_file crates/concordia-interchange/src/license/mod.rs
+@source_line 24
