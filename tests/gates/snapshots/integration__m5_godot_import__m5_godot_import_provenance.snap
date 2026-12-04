@@ -1,6 +1,6 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
-assertion_line: 23
+assertion_line: 30
 expression: "gate.read_written(\"import-provenance.ron\")"
 ---
 ImportProvenance(
@@ -83,12 +83,12 @@ ImportProvenance(
                         "Script": {
                             "field_values": {
                                 "hinge": {
-                                    "godot": "NodePath(\"Hinge\")",
+                                    "node": "Door/Hinge",
                                 },
                                 "open_yaw_degrees": -100.0,
                                 "speed_degrees_per_second": 90.0,
                                 "trigger": {
-                                    "godot": "NodePath(\"Trigger\")",
+                                    "node": "Door/Trigger",
                                 },
                             },
                             "language": "GdScript",
@@ -322,7 +322,7 @@ ImportProvenance(
                         "Script": {
                             "field_values": {
                                 "animation_tree": {
-                                    "godot": "NodePath(\"AnimationTree\")",
+                                    "node": "Player/AnimationTree",
                                 },
                                 "input_path": "res://input/walk.inputs",
                                 "speed": 4.0,

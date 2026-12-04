@@ -1,6 +1,6 @@
 ---
 source: tests/integration/../gates/m5_unreal_import.rs
-assertion_line: 37
+assertion_line: 46
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -204,7 +204,7 @@ ImportReport(
         (
             agent_hint: Some((
                 args: {
-                    "unit": "blueprints/BP_Door.json",
+                    "script": "blueprints/BP_Door.json",
                 },
                 tool: "translate_inspect",
             )),

@@ -77,7 +77,9 @@ fn m5_unreal_import_sky_is_covered_by_fog() {
     };
     let clear = image
         .pixels()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[..3].iter().all(|c| *c <= CLEAR_LEVEL))
         .count() as f32
         / (image.width() * image.height()) as f32;

@@ -1,6 +1,6 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
-assertion_line: 22
+assertion_line: 26
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -86,7 +86,7 @@ ImportReport(
             fallback_applied: None,
             feature: "layer_pairs",
             key: "9d63aa4604eeffdc",
-            message: "project physics setting layer_pairs is not written by interchange v1; set it in the project",
+            message: "Godot's collision masks become engine layer pairs; set `[physics] layer_pairs = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 2]]` in concordia.toml",
             severity: NeedsAgent,
             source_ref: (
                 file: "",
@@ -195,7 +195,7 @@ ImportReport(
         (
             agent_hint: Some((
                 args: {
-                    "unit": "scripts/door.gd",
+                    "script": "scripts/door.gd",
                 },
                 tool: "translate_inspect",
             )),
@@ -270,7 +270,7 @@ ImportReport(
         (
             agent_hint: Some((
                 args: {
-                    "unit": "scripts/pickup.gd",
+                    "script": "scripts/pickup.gd",
                 },
                 tool: "translate_inspect",
             )),
@@ -387,7 +387,7 @@ ImportReport(
         (
             agent_hint: Some((
                 args: {
-                    "unit": "scripts/mover.gd",
+                    "script": "scripts/mover.gd",
                 },
                 tool: "translate_inspect",
             )),
@@ -658,7 +658,7 @@ ImportReport(
         (
             agent_hint: Some((
                 args: {
-                    "unit": "scripts/pickup.gd",
+                    "script": "scripts/pickup.gd",
                 },
                 tool: "translate_inspect",
             )),
