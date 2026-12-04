@@ -144,6 +144,21 @@ pub struct SampleSpec {
     pub align: Vec<AlignSpec>,
 }
 
+impl SampleSpec {
+    /// The engine tick compared with Godot's tick `tick` (`tick` itself outside every window).
+    pub fn engine_tick(&self, tick: u32) -> u32 {
+        self.align
+            .iter()
+            .find(|a| (a.from..=a.to).contains(&tick))
+            .map_or(tick, |a| tick - a.lag)
+    }
+
+    /// Whether tick `tick` is recorded.
+    pub fn sampled(&self, tick: u32) -> bool {
+        self.ticks.as_ref().is_none_or(|t| t.contains(&tick))
+    }
+}
+
 /// Godot's samples at ticks `from..=to` are compared with the engine's `lag` ticks earlier: Godot
 /// starts a switched-in input (and its cross-fade) at 0 on the switch tick, where the engine
 /// advances it by dt (ADR-0282 point 3), so after a switch Godot runs `lag` ticks behind.
@@ -248,16 +263,12 @@ impl GraphSpec {
 
     /// The engine tick compared with Godot's tick `tick` (`tick` itself outside every window).
     pub fn engine_tick(&self, tick: u32) -> u32 {
-        self.sample
-            .align
-            .iter()
-            .find(|a| (a.from..=a.to).contains(&tick))
-            .map_or(tick, |a| tick - a.lag)
+        self.sample.engine_tick(tick)
     }
 
     /// Whether tick `tick` is recorded.
     pub fn sampled(&self, tick: u32) -> bool {
-        self.sample.ticks.as_ref().is_none_or(|t| t.contains(&tick))
+        self.sample.sampled(tick)
     }
 
     fn check_skeleton(&self) -> Result<(), String> {

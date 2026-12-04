@@ -8,12 +8,13 @@ FixturesLock(
                 "tools/godot-oracle/oracle.gd",
                 "tools/godot-oracle/sample_capture.gd",
                 "tools/godot-oracle/run.sh",
+                "tools/godot-oracle/anim_tree.spec.json",
             ],
-            inputs_sha256: "a7f4b26cf425429e5a7478e29a7daf7e6c48103d54ef6b371812ead629c2e2e8",
+            inputs_sha256: "65a9bf8069f842213c55c55520b9c149cd7ba60929bbb67c1e08300357e74e60",
             outputs: [
                 "tests/fixtures/godot/oracle",
             ],
-            outputs_sha256: "f1b17d23da1147d63f7157701ff688b221551b185f8ea756b249fa724634f252",
+            outputs_sha256: "21818af50f11b6439553e2cdf02f4a518cde96938f2189c89302f37889d5c4a3",
             regenerate: "just godot-sample",
         ),
         "godot-sample": (
@@ -26,7 +27,7 @@ FixturesLock(
                 "tests/src/gen_assets.rs",
                 "tests/src/rig_fixtures.rs",
             ],
-            inputs_sha256: "86767935e7b766781579b7732f98ce3455cf6aa5c70ac82ac15ee006cd5b5140",
+            inputs_sha256: "e885d5dff717ab7c2db7e000a57703d49aa128e342ab8f5a7667cb5debb4e31f",
             outputs: [
                 "examples/godot-sample",
             ],

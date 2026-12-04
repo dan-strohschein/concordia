@@ -102,6 +102,11 @@ export type AnimNode =
         filter?: string[];
         mix?: MixMode;
         /**
+         * `Add` only: a clip whose first frame replaces the rest pose as the offset's reference,
+         * bone by bone where it has tracks (Godot's `RESET` animation; none: the rest pose).
+         */
+        reference?: null | string;
+        /**
          * A trigger parameter that fires the shot.
          */
         request: string;

@@ -328,6 +328,10 @@ pub enum AnimNode {
         /// Blend the shot over the base, or add its offset from the rest pose (version 2).
         #[serde(default)]
         mix: MixMode,
+        /// `Add` only: a clip whose first frame replaces the rest pose as the offset's reference,
+        /// bone by bone where it has tracks (Godot's `RESET` animation; none: the rest pose).
+        #[serde(default)]
+        reference: Option<AssetRef>,
     },
     /// Plays `input` at `scale` times the rate.
     TimeScale {
@@ -536,12 +540,13 @@ impl AnimGraph {
         self.nodes.get(name)
     }
 
-    /// Every clip the graph can play, sorted, once each.
+    /// Every clip the graph uses (played, or an additive reference), sorted, once each.
     pub fn clips(&self) -> BTreeSet<&AssetRef> {
         self.nodes
             .values()
             .filter_map(|n| match n {
                 AnimNode::Clip { clip, .. } => Some(clip),
+                AnimNode::OneShot { reference, .. } => reference.as_ref(),
                 _ => None,
             })
             .collect()
@@ -669,8 +674,13 @@ impl AnimGraph {
                 fade_out_request,
                 autorestart_delay,
                 autorestart_random_delay,
+                mix,
+                reference,
                 ..
             } => {
+                if reference.is_some() && *mix != MixMode::Add {
+                    return Err("reference applies only to a one-shot with mix: Add".into());
+                }
                 self.typed(request, Kind::Trigger)?;
                 self.optional_trigger("abort", abort.as_deref())?;
                 self.optional_trigger("fade_out_request", fade_out_request.as_deref())?;

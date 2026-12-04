@@ -113,8 +113,8 @@ godot-oracle case="":
     tools/godot-oracle/run.sh {{case}}
 
 # Regenerates the Godot sample (M5 5.3, examples/godot-sample) with make_sample.py, lets Godot
-# import it, captures its oracle (tests/fixtures/godot/oracle: scene_bounds, probe, trace) and
-# records both in tests/fixtures/fixtures.lock.ron. Needs Godot 4.7 like godot-oracle.
+# import it, captures its oracle (tests/fixtures/godot/oracle: scene_bounds, probe, trace and
+# anim_tree) and records both in tests/fixtures/fixtures.lock.ron. Needs Godot 4.7 like godot-oracle.
 godot-sample:
     #!/usr/bin/env bash
     set -euo pipefail

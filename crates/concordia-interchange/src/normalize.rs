@@ -139,8 +139,39 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
         *g = b.point(*g);
     }
     doc.traces.iter_mut().for_each(|t| trace(&b, t));
+    doc.animations
+        .iter_mut()
+        .filter_map(|a| a.sampled.as_mut())
+        .for_each(|s| sampled_clip(&b, s));
+    report_rigs(&mut doc);
     doc.coordinate_system = IxCoordSys::ENGINE;
     Ok(doc)
+}
+
+/// Every sampled bone transform in engine space (the skeleton's rest converts the same way).
+fn sampled_clip(b: &Basis, clip: &mut crate::model::IxSampledClip) {
+    for bone in clip.bones.values_mut() {
+        bone.translation.iter_mut().for_each(|t| *t = b.point(*t));
+        bone.rotation.iter_mut().for_each(|r| *r = b.rotation(*r));
+        bone.scale.iter_mut().for_each(|s| *s = b.sizes(*s));
+    }
+}
+
+/// Rigs name axes and literal positions in the source's space, which this pass doesn't convert.
+fn report_rigs(doc: &mut IxDocument) {
+    for r in &doc.rigs {
+        doc.report.push(crate::report::ReportEntry::new(
+            crate::report::Severity::Approximated,
+            crate::report::ReportCategory::Animation,
+            crate::report::SourceRef {
+                file: String::new(),
+                object: r.id.to_string(),
+                property_path: String::new(),
+            },
+            "coordinate_system",
+            "the rig's axes and literal positions stay in the source's coordinate system",
+        ));
+    }
 }
 
 /// Rotations must be non-zero and finite (they are normalized, not trusted).

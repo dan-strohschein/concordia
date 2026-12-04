@@ -2,6 +2,7 @@
 //! Instances are flattened with overrides applied in document order (ADR-0122), materials
 //! become Substrate slabs (ADR-0068), and what doesn't map goes to the report and provenance.
 
+mod anim;
 mod assets;
 mod ctx;
 mod document;

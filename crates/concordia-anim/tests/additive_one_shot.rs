@@ -130,6 +130,22 @@ fn held_clip(name: &str, duration: f32, bones: &[(&str, Transform)], event: &str
     }
 }
 
+/// A `RESET`-style reference: the arm's translation alone, (0, 1, 0.25).
+fn reset_clip() -> ClipData {
+    ClipData {
+        name: "reset".to_owned(),
+        duration: 1.0,
+        frame_rate: None,
+        channels: vec![held(
+            "arm",
+            ChannelPath::Translation,
+            &[0.0, 1.0, 0.25],
+            1.0,
+        )],
+        events: Vec::new(),
+    }
+}
+
 fn clips() -> BTreeMap<AssetRef, ClipData> {
     let arm_shot = tr(arm_shot(), Quat::IDENTITY, Vec3::ONE);
     [
@@ -141,6 +157,7 @@ fn clips() -> BTreeMap<AssetRef, ClipData> {
         ),
         held_clip("shot", 1.0, &[("hip", hip_shot()), ("arm", arm_shot)], "s"),
         held_clip("short", 0.5, &[("hip", hip_shot())], "s"),
+        reset_clip(),
     ]
     .into_iter()
     .map(|c| (clip_ref(&c.name), c))
@@ -177,6 +194,7 @@ fn graph(shot: &str, mix: MixMode, fades: (f32, f32), filter: &[&str]) -> AnimGr
                     autorestart_delay: 1.0,
                     autorestart_random_delay: 0.0,
                     mix,
+                    reference: None,
                 },
             ),
         ]),
@@ -196,8 +214,11 @@ struct Run {
 
 impl Run {
     fn new(graph: &AnimGraph) -> Self {
+        Self::with_clips(graph, clips())
+    }
+
+    fn with_clips(graph: &AnimGraph, clips: BTreeMap<AssetRef, ClipData>) -> Self {
         let skeleton = skeleton();
-        let clips = clips();
         let bound = BoundGraph::bind(graph, &skeleton, &mut |c| {
             BoundClip::bind(&clips[c], &skeleton)
         })
@@ -389,4 +410,56 @@ fn additive_event_shares() {
         &[("b", 0.5), ("s", 0.5)],
         "Blend firing tick",
     );
+}
+
+#[test]
+fn additive_reference_clip_replaces_the_rest_pose_where_it_has_tracks() {
+    // M5 5.5: Godot's RESET animation is the additive reference. The reference keys only the
+    // arm's translation, (0, 1, 0.25): fully in, the arm adds (0, 1, 0.5) − (0, 1, 0.25) to the
+    // base's (0.2, 1, 0); the hip, which the reference doesn't key, still adds against its rest.
+    let mut graph = graph("shot", MixMode::Add, (0.25, 0.0), &[]);
+    if let Some(AnimNode::OneShot { reference, .. }) = graph.nodes.get_mut("root") {
+        *reference = Some(clip_ref("reset"));
+    }
+    assert!(
+        graph.clips().contains(&clip_ref("reset")),
+        "the library loads the reference"
+    );
+    let mut run = Run::new(&graph);
+    run.tick();
+    run.fire().tick();
+    run.tick();
+    assert_bone(
+        &run.pose.bones[1],
+        &tr(Vec3::new(0.2, 1.0, 0.25), Quat::IDENTITY, Vec3::ONE),
+        "the arm against the reference",
+    );
+    let full = tr(
+        Vec3::new(2.0, 4.0, 5.0),
+        Quat::from_rotation_z(30f32.to_radians()) * Quat::from_rotation_y(60f32.to_radians()),
+        Vec3::new(4.0, 3.75, 12.0),
+    );
+    assert_bone(&run.pose.bones[0], &full, "the hip against its rest");
+
+    // Only the reference's first frame counts (Godot reads RESET at time 0): a reference that
+    // moves on to (0, 1, 1.25) by 1 s gives the same arm.
+    let mut library = clips();
+    let reset = library.get_mut(&clip_ref("reset")).unwrap();
+    reset.channels[0].values = vec![0.0, 1.0, 0.25, 0.0, 1.0, 1.25];
+    let mut moving = Run::with_clips(&graph, library);
+    moving.tick();
+    moving.fire().tick();
+    moving.tick();
+    assert_bone(
+        &moving.pose.bones[1],
+        &tr(Vec3::new(0.2, 1.0, 0.25), Quat::IDENTITY, Vec3::ONE),
+        "the arm against the reference's first frame",
+    );
+
+    // A reference only means something to an additive one-shot.
+    if let Some(AnimNode::OneShot { mix, .. }) = graph.nodes.get_mut("root") {
+        *mix = MixMode::Blend;
+    }
+    let err = graph.validate().unwrap_err().to_string();
+    assert!(err.contains("reference applies only"), "{err}");
 }

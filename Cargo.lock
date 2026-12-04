@@ -1147,6 +1147,7 @@ name = "concordia-import-godot"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "concordia-anim",
  "concordia-api",
  "concordia-assets",
  "concordia-audio",
@@ -1160,6 +1161,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-render-types",
+ "concordia-rig",
  "concordia-scene",
  "concordia-sparx",
  "concordia-ui",
@@ -1215,6 +1217,7 @@ name = "concordia-interchange"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-anim",
  "concordia-api",
  "concordia-assets",
  "concordia-audio",
@@ -1228,6 +1231,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-render-types",
+ "concordia-rig",
  "concordia-scene",
  "concordia-sparx",
  "concordia-ui",

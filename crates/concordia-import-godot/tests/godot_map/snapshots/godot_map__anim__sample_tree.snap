@@ -1,0 +1,97 @@
+---
+source: crates/concordia-import-godot/tests/godot_map/anim.rs
+expression: text
+---
+AnimGraph(
+    nodes: {
+        "lean": Blend2(
+            a: "locomotion",
+            amount: "lean-blend_amount",
+            b: "lean_anim",
+            filter: [],
+        ),
+        "lean_anim": Clip(
+            clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/idle",
+            looping: false,
+        ),
+        "locomotion": StateMachine(
+            max_transitions_per_tick: 2,
+            start: "idle",
+            states: {
+                "idle": "locomotion-idle",
+                "walk": "locomotion-walk",
+            },
+            transitions: [
+                (
+                    advance: Auto,
+                    break_loop_at_end: false,
+                    condition: Some("locomotion-conditions-moving"),
+                    curve: Linear,
+                    expression: None,
+                    from: "idle",
+                    priority: 1,
+                    reset: true,
+                    switch: Immediate,
+                    to: "walk",
+                    trigger_time: None,
+                    xfade: 0.2,
+                ),
+                (
+                    advance: Auto,
+                    break_loop_at_end: false,
+                    condition: Some("locomotion-conditions-stopped"),
+                    curve: Linear,
+                    expression: None,
+                    from: "walk",
+                    priority: 1,
+                    reset: true,
+                    switch: Immediate,
+                    to: "idle",
+                    trigger_time: None,
+                    xfade: 0.3,
+                ),
+            ],
+        ),
+        "locomotion-idle": Clip(
+            clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/idle",
+            looping: false,
+        ),
+        "locomotion-walk": Clip(
+            clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/walk",
+            looping: false,
+        ),
+        "wave": OneShot(
+            abort: Some("wave-abort"),
+            abort_on_reset: false,
+            autorestart: false,
+            autorestart_delay: 1.0,
+            autorestart_random_delay: 0.0,
+            base: "lean",
+            break_loop_at_end: false,
+            fade_in: 0.2,
+            fade_in_curve: Linear,
+            fade_out: 0.3,
+            fade_out_curve: Linear,
+            fade_out_request: Some("wave-fade_out"),
+            filter: [],
+            mix: Blend,
+            reference: None,
+            request: "wave-request",
+            shot: "wave_anim",
+        ),
+        "wave_anim": Clip(
+            clip: "asset:7ddb0466-61dd-5262-8fe5-d3dab7160770#clip/walk",
+            looping: false,
+        ),
+    },
+    parameters: {
+        "lean-blend_amount": Float(0.25),
+        "locomotion-conditions-moving": Bool(false),
+        "locomotion-conditions-stopped": Bool(true),
+        "wave-abort": Trigger,
+        "wave-fade_out": Trigger,
+        "wave-request": Trigger,
+    },
+    root: "wave",
+    version: 2,
+)

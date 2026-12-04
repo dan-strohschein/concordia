@@ -366,7 +366,10 @@ fn component(
         }]),
         IxComponent::Camera(cam) => Lowered::Mapped(vec![named(camera(cam, at, ctx))]),
         IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
-        IxComponent::SkinnedMesh { .. } => later("SkinnedMesh", "M5 5.5 maps skins"),
+        IxComponent::SkinnedMesh { .. } => later(
+            "SkinnedMesh",
+            "skins are wired with the playable sample, M5 5.8",
+        ),
         IxComponent::InstancedMesh { .. } => later("InstancedMesh", "M5 5.4 maps multimeshes"),
         IxComponent::AudioSource {
             clip,
@@ -394,7 +397,11 @@ fn component(
             };
             audio::emitter(&source, refs.assets, at, ctx)
         }
-        IxComponent::Animator(_) => later("Animator", "M5 5.5 maps animation"),
+        IxComponent::Animator(_) => later(
+            "Animator",
+            "its graph is written to anim/; a player on the skinned entity is wired with the \
+             playable sample, M5 5.8",
+        ),
         IxComponent::Terrain(_) => later("Terrain", "M5 5.11 maps landscapes"),
         IxComponent::NavVolume(v) => nav::volume(v, at, ctx),
         IxComponent::NavArea(a) => nav::area(a, at, ctx),

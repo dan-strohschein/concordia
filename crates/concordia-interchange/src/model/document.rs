@@ -3,7 +3,7 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::anim::{IxAnimController, IxAnimation, IxSkeleton};
+use super::anim::{IxAnimController, IxAnimGraph, IxAnimation, IxRig, IxSkeleton};
 use super::audio::IxAudioBus;
 use super::coords::IxCoordSys;
 use super::data::IxDataDoc;
@@ -44,6 +44,12 @@ pub struct IxDocument {
     /// Animation state machines (best effort).
     #[serde(default)]
     pub anim_controllers: Vec<IxAnimController>,
+    /// Animation graphs in the engine's model, written as `.animgraph.ron` (since 1.4).
+    #[serde(default)]
+    pub anim_graphs: Vec<IxAnimGraph>,
+    /// Procedural rigs in the engine's model, written as `.rig.ron` (since 1.4).
+    #[serde(default)]
+    pub rigs: Vec<IxRig>,
     /// Reusable node trees (Godot scenes used as instances, Unity prefabs, Blueprint actors).
     #[serde(default)]
     pub prefabs: Vec<IxPrefab>,

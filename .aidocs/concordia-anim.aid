@@ -645,7 +645,7 @@
 @sig (graph: AnimGraph, skeleton: Skeleton, clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> BoundGraph ! AnimError
 @calls [concordia-assets.AnimGraph.validate, bind_node]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 202
+@source_line 212
 
 ---
 
@@ -653,7 +653,7 @@
 @purpose Filter bone names the skeleton lacks (sorted, once each)
 @sig (self) -> [str]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 237
+@source_line 247
 
 ---
 
@@ -662,7 +662,7 @@
 @sig (self) -> AnimGraphState
 @calls [BoundGraph.initial]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 242
+@source_line 252
 
 ---
 
@@ -671,7 +671,7 @@
 @sig (self, state: AnimGraphState, machine: str) -> str?
 @calls [BoundGraph.index_of]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 249
+@source_line 259
 
 ---
 
@@ -680,7 +680,7 @@
 @sig (self, dt: f32, seed: GraphSeed, player: AnimGraphPlayer, state: AnimGraphState, skeleton: Skeleton, pose: Pose) -> [AnimEvent] ! AnimError
 @calls [BoundGraph.initial_state, BoundGraph.sanitize, Eval.new, Eval.node, Eval.used_seeks, Eval.written_ints, Eval.events]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 261
+@source_line 271
 
 ---
 
@@ -688,7 +688,7 @@
 @purpose The node named `name`
 @sig (self, name: str) -> usize?
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 290
+@source_line 300
 
 ---
 
@@ -696,7 +696,7 @@
 @purpose Node `n`'s starting playback
 @sig (self, n: usize) -> NodeState
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 295
+@source_line 305
 
 ---
 
@@ -705,14 +705,14 @@
 @sig (self, state: AnimGraphState) -> None
 @calls [BoundGraph.fits, BoundGraph.initial]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 312
+@source_line 322
 
 ---
 
 @fn BoundGraph.fits
 @sig (self, n: usize, s: NodeState) -> bool
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 320
+@source_line 330
 
 ---
 
@@ -748,7 +748,7 @@
 @purpose How a bound one-shot combines its shot with its base
 @variants
   | Blend — Blend the shot over the base
-  | Add(reference: Pose) — Add the shot's offset from `reference`, the skeleton's rest pose, bound once (Q7)
+  | Add(reference: Pose) — Add the shot's offset from `reference`: the skeleton's rest pose (Q7), overwritten by the reference clip's first...
 @methods bind, mode, apply
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
@@ -757,10 +757,10 @@
 ---
 
 @fn Mix.bind
-@sig (mode: MixMode, skeleton: Skeleton) -> Mix
-@calls [Skeleton.rest_pose]
+@sig (mode: MixMode, skeleton: Skeleton, reference: BoundClip?) -> Mix ! str
+@calls [Skeleton.rest_pose, BoundClip.sample]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -768,7 +768,7 @@
 @purpose The format's mode
 @sig (self) -> MixMode
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 110
+@source_line 120
 
 ---
 
@@ -791,7 +791,7 @@
   auto_advance: bool — After one play, move to the next input (M13 13.4).
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 120
+@source_line 130
 
 ---
 
@@ -803,7 +803,7 @@
   random: f32
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 131
+@source_line 141
 
 ---
 
@@ -816,7 +816,7 @@
 @methods new, draw
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 139
+@source_line 149
 
 ---
 
@@ -824,7 +824,7 @@
 @purpose The seed for `entity` in a world seeded with `sim`
 @sig (sim: [u8; 32], entity: EntityId) -> GraphSeed
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 148
+@source_line 158
 
 ---
 
@@ -832,7 +832,7 @@
 @purpose A uniform draw in [0, 1): blake3(sim ‖ entity ‖ node index ‖ fires), its first 24 bits
 @sig (self, node: usize, fires: u32) -> f32
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 153
+@source_line 163
 
 ---
 
@@ -848,7 +848,7 @@
   max_transitions: u32 — Transitions taken on one tick at most (≥ 1)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 169
+@source_line 179
 
 ---
 
@@ -870,7 +870,7 @@
   trigger: f32 — `AtEnd`: fire when this many seconds or fewer are left in the state's cycle
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 182
+@source_line 192
 
 ---
 
@@ -1801,7 +1801,7 @@
 @calls [concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, inspect]
 @trait_impl Method
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 180
+@source_line 182
 
 ---
 
@@ -1928,7 +1928,7 @@
   expression_error: str? — Why it failed this tick (an int division by zero), if it did
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 148
+@source_line 150
 
 ---
 
@@ -1941,7 +1941,7 @@
   requested: bool — Triggers: fired for the next evaluation
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 165
+@source_line 167
 
 ---
 
@@ -3312,19 +3312,27 @@
 
 ---
 
+@fn bound_reference
+@purpose The one-shot's reference clip, bound (none without one)
+@sig (reference: AssetRef?, clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> BoundClip? ! str
+@source_file crates/concordia-anim/src/graph.rs
+@source_line 360
+
+---
+
 @fn bind_node
 @purpose Binds one node: names become indices, clips are bound, filters become joint masks; a clip that can't be bound is the...
 @sig (node: AnimNode, parameters: dict[str, Parameter], index: dyn fn(str) -> usize, skeleton: Skeleton, unmatched: set[str], clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> Node ! str
-@calls [mask, fade, Mix.bind, input, machine]
+@calls [mask, fade, Mix.bind, bound_reference, input, machine]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 351
+@source_line 371
 
 ---
 
 @fn input
 @sig (i: TransitionInput, index: dyn fn(str) -> usize) -> Input
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 458
+@source_line 483
 
 ---
 
@@ -3333,7 +3341,7 @@
 @sig (curve: FadeCurve) -> BoundFade ! str
 @calls [BoundFade.bind]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 468
+@source_line 493
 
 ---
 
@@ -3342,7 +3350,7 @@
 @sig (filter: [str], skeleton: Skeleton, unmatched: set[str]) -> [bool]?
 @calls [Skeleton.index_of]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 474
+@source_line 499
 
 ---
 
@@ -3350,7 +3358,7 @@
 @sig (states: dict[str, str], start: str, transitions: [StateTransition], index: dyn fn(str) -> usize, parameters: dict[str, Parameter]) -> Machine ! str
 @calls [concordia-assets.StateTransition.checked_expression, fade, concordia-assets.StateTransition.trigger_seconds]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 494
+@source_line 519
 
 ---
 
@@ -3569,7 +3577,7 @@
 @sig (world: World, id: EntityId) -> InspectResult ! ApiError
 @calls [concordia-terra.World.get, methods::invalid, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-scene.world_transform, graph_report, clip_report, bone_reports, concordia-terra.World.pending_signals]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 188
+@source_line 190
 
 ---
 
@@ -3578,7 +3586,7 @@
 @sig (skeleton: Skeleton, pose: Pose, at: Mat4) -> [BoneReport] ! ApiError
 @calls [Skeleton.model_space, concordia-api.ApiError.new, Skeleton.mesh, Skeleton.joints, matrix_transform]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 242
+@source_line 244
 
 ---
 
@@ -3586,7 +3594,7 @@
 @sig (clip: BoundClip, reference: AssetRef, time: f32, speed: f32, looping: bool) -> ClipReport?
 @calls [BoundClip.frame_rate, BoundClip.duration, BoundClip.events]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 265
+@source_line 267
 
 ---
 
@@ -3595,7 +3603,7 @@
 @sig (graph: BoundGraph, player: AnimGraphPlayer, state: AnimGraphState, library: AnimLibrary, skin: AssetRef) -> GraphReport
 @calls [node_report, with_seek, effective]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 293
+@source_line 295
 
 ---
 
@@ -3603,7 +3611,7 @@
 @sig (graph: BoundGraph, n: usize, node: Node, state: NodeState?, library: AnimLibrary, skin: AssetRef) -> NodeReport
 @calls [AnimLibrary.clip, clip_report, expression_reports, Mix.mode]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 325
+@source_line 327
 
 ---
 
@@ -3611,7 +3619,7 @@
 @purpose A machine's last evaluated expressions, with their transitions' ends and text
 @sig (m: Machine, state: NodeState) -> [ExpressionReport]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 403
+@source_line 409
 
 ---
 
@@ -3620,7 +3628,7 @@
 @sig (report: NodeReport, node: Node, graph: BoundGraph, player: AnimGraphPlayer) -> NodeReport
 @calls [effective]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 423
+@source_line 429
 
 ---
 
@@ -3628,7 +3636,7 @@
 @purpose A parameter's value as the graph sees it: the player's, else the default
 @sig (name: str, default: Parameter, player: AnimGraphPlayer) -> Parameter
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 444
+@source_line 450
 
 ---
 
@@ -3636,7 +3644,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 453
+@source_line 459
 
 ---
 
