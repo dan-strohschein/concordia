@@ -151,7 +151,7 @@
 @variants
   | Slab(Slab) — A slab: one BSDF closure
   | Vertical(top: str, bottom: str) — `top` layered over `bottom`; light reaches the bottom through the top
-  | Horizontal(a: str, b: str, mix: f32, mix_texture: AssetRef?) — `a` and `b` side by side; `mix` of the surface is `b`
+  | Horizontal(a: str, b: str, mix: f32, mix_texture: AssetRef?, mix_uv: TextureUv) — `a` and `b` side by side; `mix` of the surface is `b`; `mix_texture` read through `mix_uv` (never projected; M5 5.0)
   | Coverage(node: str, coverage: f32) — `node` covers only `coverage` of the surface; the rest shows what is below
 @methods children, check_ranges
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
@@ -201,10 +201,148 @@
   fuzz: Fuzz? — A sheen lobe for cloth and dust
   subsurface: Subsurface? — Light scattering under the surface (a forward approximation)
   thin_film: ThinFilm? — An interference film on the interface
-@methods default, check_ranges
+  base_color_uv: TextureUv — The UV set and transform `base_color_texture` is read with (M5 5.0)
+  metallic_roughness_uv: TextureUv — The UV set and transform `metallic_roughness_texture` is read with
+  normal_uv: TextureUv — The UV set and transform `normal_texture` is read with
+  occlusion_uv: TextureUv — The UV set and transform `occlusion_texture` is read with
+  emissive_uv: TextureUv — The UV set and transform `emissive_texture` is read with
+  triplanar: Triplanar? — Project the slab's textures along the three axes instead of reading a UV set
+@methods default, check_ranges, uv_slots
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/material.rs
 @source_line 70
+
+---
+
+@const UV_FIELDS
+@purpose The UV fields of a node's JSON (a slab's slots or a mix's)
+@type [str; 6]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 690
+
+---
+
+@fn Slab.uv_slots
+@purpose Each texture slot's UV settings, by field name
+@sig (self) -> [(str, TextureUv); 5]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 610
+
+---
+
+@type UvSet
+@kind enum
+@purpose Which of a mesh's UV sets a texture reads
+@variants
+  | Uv0 — The first set (`uv0`)
+  | Uv1 — The second set (`uv1`; meshes without one use `uv0`)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 135
+
+---
+
+@type TextureUv
+@kind struct
+@purpose How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and scale (uv' = T(offset)...
+@fields
+  set: UvSet — The UV set read
+  offset: [f32; 2] — Added last, in UV units
+  rotation: f32 — Counter-clockwise rotation about the UV origin, in radians
+  scale: [f32; 2] — Applied first, per axis
+@methods default, is_default, check_ranges
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 147
+
+---
+
+@fn TextureUv.default
+@sig () -> TextureUv
+@trait_impl Default
+@source_file crates/concordia-assets/src/material.rs
+@source_line 195
+
+---
+
+@fn TextureUv.is_default
+@purpose Whether this is set 0 with the identity transform
+@sig (self) -> bool
+@calls [TextureUv.default]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 218
+
+---
+
+@fn TextureUv.check_ranges
+@sig (self, field: str) -> None ! MaterialError
+@calls [all_in_range, in_range]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 222
+
+---
+
+@type ProjectionSpace
+@kind enum
+@purpose The space triplanar projection works in
+@variants
+  | World — World positions and normals: textures stay put as the object moves
+  | Object — The object's own positions and normals: textures move with it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 160
+
+---
+
+@type NormalBlend
+@kind enum
+@purpose How triplanar normal maps are combined with the surface normal per axis
+@variants
+  | Whiteout — Whiteout blend (cheap)
+  | Reoriented — Reoriented normal mapping (RNM)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 170
+
+---
+
+@type Triplanar
+@kind struct
+@purpose Triplanar projection: each texture is read along the three axes and blended by the normal
+@fields
+  space: ProjectionSpace — World or object space
+  scale: f32 — Texture repeats per metre (before each slot's transform)
+  sharpness: f32 — Blend exponent on the normal's components (higher is a sharper change of axis)
+  normal_blend: NormalBlend — How normal maps are blended
+@methods default, check_ranges
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 181
+
+---
+
+@fn Triplanar.default
+@sig () -> Triplanar
+@trait_impl Default
+@source_file crates/concordia-assets/src/material.rs
+@source_line 206
+
+---
+
+@fn Triplanar.check_ranges
+@sig (self, field: str) -> None ! MaterialError
+@calls [in_range]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 242
+
+---
+
+@fn omit_uv_defaults
+@purpose Removes default UV settings from a material's JSON, so files written before them don't change: default slots, empty slot objects and `triplanar: null` (artifacts stay postcard with every field; `write_material` passes it to `concordia_scene::write_document_with`)
+@sig (json: Value) -> None
+@calls [omit_node_defaults]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 700
 
 ---
 

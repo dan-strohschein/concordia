@@ -107,10 +107,12 @@ pub(crate) struct Streams {
     pub(crate) normals: u32,
     pub(crate) tangents: u32,
     pub(crate) uvs: u32,
+    /// The second UV set (the first again without one; M5 5.0).
+    pub(crate) uv1s: u32,
 }
 
 /// A mesh-table row (four `uint4`, mirrored by `meshlet.slang`'s `MESH_ROWS`): blob, positions,
-/// normals, tangents; UVs, meshlet count, triangles per meshlet, 0; the local box's lo and hi
+/// normals, tangents; UVs, meshlet count, triangles per meshlet, the second UVs; the local box's lo and hi
 /// (float bits, for instance culling).
 pub(crate) fn mesh_row(
     blob: u32,
@@ -121,7 +123,7 @@ pub(crate) fn mesh_row(
     let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits(), 0];
     [
         [blob, streams.positions, streams.normals, streams.tangents],
-        [streams.uvs, info.meshlets, info.max_triangles, 0],
+        [streams.uvs, info.meshlets, info.max_triangles, streams.uv1s],
         bits(lo),
         bits(hi),
     ]
@@ -601,6 +603,7 @@ pub(crate) mod tests {
             normals: 12,
             tangents: 13,
             uvs: 14,
+            uv1s: 15,
         };
         let bounds = (Vec3::new(-1.0, -2.0, -3.0), Vec3::new(4.0, 5.0, 6.0));
         let f = |v: f32| v.to_bits();
@@ -608,7 +611,7 @@ pub(crate) mod tests {
             mesh_row(10, streams, INFO, bounds),
             [
                 [10, 11, 12, 13],
-                [14, 3, 128, 0],
+                [14, 3, 128, 15],
                 [f(-1.0), f(-2.0), f(-3.0), 0],
                 [f(4.0), f(5.0), f(6.0), 0]
             ]

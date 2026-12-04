@@ -5,9 +5,10 @@ use std::borrow::Cow;
 use std::f32::consts::PI;
 
 use concordia_assets::AlphaMode;
-use concordia_core::math::{Vec2, Vec3};
+use concordia_core::math::Vec3;
 use concordia_material::MaterialProgram;
 use concordia_material::sampling::importance_ggx;
+use concordia_material::uv::UvPoint;
 use concordia_render_types::{Fog, Projection, distance_window};
 use rayon::prelude::*;
 
@@ -220,8 +221,8 @@ struct Surface {
     material: u32,
     /// Area of the emitting triangle's world copy, for MIS (0 if the hit can't be sampled).
     t: f32,
-    /// Texture coordinates.
-    uv: Vec2,
+    /// Where its textures are read (M5 5.0).
+    at: UvPoint,
 }
 
 /// A material at one point: its program and lobes with the point's texels applied.
@@ -233,7 +234,7 @@ struct Shading<'a> {
 }
 
 impl<'a> Shading<'a> {
-    fn at(scene: &Scene, m: &'a SceneMaterial, uv: Vec2) -> Self {
+    fn at(scene: &Scene, m: &'a SceneMaterial, at: &UvPoint) -> Self {
         if !m.textured {
             return Self {
                 program: Cow::Borrowed(&m.program),
@@ -241,7 +242,7 @@ impl<'a> Shading<'a> {
                 emission: m.emission,
             };
         }
-        let program = m.program.textured(&|r| scene.texel(r, uv));
+        let program = m.program.textured_with(&|slot| scene.slot_texel(slot, at));
         Self {
             lobes: Cow::Owned(lobes(&program)),
             emission: program.unlit().emissive,
@@ -273,7 +274,7 @@ fn surface(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> Surface {
         ng,
         material: inst.material,
         t: hit.t,
-        uv: scene.uv(placed.mesh, hit.prim, hit.u, hit.w),
+        at: scene.uv_point(hit.instance, hit.prim, hit.u, hit.w),
     }
 }
 
@@ -361,7 +362,7 @@ fn walk(
         };
         let surf = surface(scene, &ray, &hit);
         let m = &scene.materials[surf.material as usize];
-        let sh = Shading::at(scene, m, surf.uv);
+        let sh = Shading::at(scene, m, &surf.at);
         match meet(m, &sh, rng) {
             Meet::Through if passes < MAX_PASSES => {
                 passes += 1;
@@ -456,9 +457,8 @@ fn shadow_through(scene: &Scene, hit: &InstanceHit) -> Vec3 {
     if m.alpha == AlphaMode::Opaque {
         return Vec3::ZERO;
     }
-    let mesh = scene.accel.instances()[hit.instance as usize].mesh;
-    let uv = scene.uv(mesh, hit.prim, hit.u, hit.w);
-    let shown = Shading::at(scene, m, uv).program.unlit();
+    let at = scene.uv_point(hit.instance, hit.prim, hit.u, hit.w);
+    let shown = Shading::at(scene, m, &at).program.unlit();
     match m.alpha {
         AlphaMode::Opaque => Vec3::ZERO,
         AlphaMode::Mask { cutoff } => Vec3::splat(f32::from(u8::from(shown.alpha < cutoff))),
@@ -715,9 +715,8 @@ fn sample_emitter(
     }
     let pdf = d2 / (cos_l * total_emitter_area(scene));
     let m = &scene.materials[scene.instances[e.instance as usize].material as usize];
-    let mesh = scene.accel.instances()[e.instance as usize].mesh;
-    let uv = scene.uv(mesh, e.prim, su * (1.0 - sv), su * sv);
-    Some((l, d, Shading::at(scene, m, uv).emission, pdf))
+    let at = scene.uv_point(e.instance, e.prim, su * (1.0 - sv), su * sv);
+    Some((l, d, Shading::at(scene, m, &at).emission, pdf))
 }
 
 fn total_emitter_area(scene: &Scene) -> f32 {

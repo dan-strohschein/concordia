@@ -15,7 +15,9 @@ static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
 static const uint OP_COVERAGE = 3;
 static const uint FLAG_BLEND = 4;
-static const uint CLOSURE_ROWS = 8;
+static const uint CLOSURE_ROWS = 10;
+// Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3).
+static const uint SHADING_ROWS = 7;
 static const uint MAX_STACK = 8;
 static const uint MAX_PASSES = 64;
 static const float TABLE = 32.0;
@@ -189,10 +191,38 @@ float4 sample_tex(Ctx c, uint tex, float2 uv, float4 fallback) {
     return lerp(top, bottom, fy);
 }
 
-// Texture coordinates on a mesh's triangle at barycentrics (u, w) (`Scene::uv`).
-float2 surface_uv(Ctx c, uint mesh, uint prim, float u, float w) {
+// The tracer's textures for `read_slot`.
+struct TracerTexels : ITexels {
+    Ctx c;
+    float4 texel(uint tex, float2 uv) { return sample_tex(c, tex, uv, float4(1.0)); }
+};
+
+// Slot texture `tex` at `p` through UV entry `entry` and projection `pr` (`Scene::slot_texel`).
+float4 read_tex(Ctx c, uint4* rows, uint tex, uint entry, Projection pr, UvPoint p) {
+    if (tex == NO_TEXTURE || tex >= c.texture_count) return float4(1.0);
+    TracerTexels t;
+    t.c = c;
+    return read_slot(t, tex, slot_uv(rows, entry), pr, p);
+}
+
+// Where instance `inst`'s triangle `prim` is at barycentrics (u, w) (`Scene::uv_point`): both UV
+// sets (uv0 in xy, uv1 in zw), and position and normal in object and world space.
+UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
+    uint mesh = asuint(c.shading[inst * SHADING_ROWS + 3].x);
     uint base = (c.meshes[mesh].y + prim) * 3;
-    return c.uvs[base].xy * (1.0 - u - w) + c.uvs[base + 1].xy * u + c.uvs[base + 2].xy * w;
+    float b0 = 1.0 - u - w;
+    float4 uv = c.uvs[base] * b0 + c.uvs[base + 1] * u + c.uvs[base + 2] * w;
+    UvPoint p;
+    p.uv0 = uv.xy;
+    p.uv1 = uv.zw;
+    p.object = c.tris[base].xyz * b0 + c.tris[base + 1].xyz * u + c.tris[base + 2].xyz * w;
+    p.object_normal = c.normals[base].xyz * b0 + c.normals[base + 1].xyz * u + c.normals[base + 2].xyz * w;
+    float4 h = float4(p.object, 1.0);
+    uint row = inst * SHADING_ROWS;
+    p.world = float3(dot(c.shading[row + 4], h), dot(c.shading[row + 5], h), dot(c.shading[row + 6], h));
+    float3 m0 = c.shading[row].xyz, m1 = c.shading[row + 1].xyz, m2 = c.shading[row + 2].xyz;
+    p.world_normal = float3(dot(m0, p.object_normal), dot(m1, p.object_normal), dot(m2, p.object_normal));
+    return p;
 }
 
 // ---- Materials: table rows [rows, lobes, alpha mode, unlit], [cutoff, alpha, textured], emission,
@@ -200,15 +230,16 @@ float2 surface_uv(Ctx c, uint mesh, uint prim, float u, float w) {
 bool textured(Ctx c, uint mat) { return c.mtab[mat * 6 + 1].z != 0; }
 
 // A slab's closure factors with the point's texels applied (`MaterialProgram::textured`).
-Closure load_slab(Ctx c, uint4* r, float2 uv) {
+Closure load_slab(Ctx c, uint4* rows, uint4* r, UvPoint uv) {
     Closure cl = closure_factors(r, r[3].w);
-    apply_texels(cl, sample_tex(c, r[7].x, uv, float4(1.0)), sample_tex(c, r[6].w, uv, float4(1.0)),
-                 sample_tex(c, r[7].y, uv, float4(1.0)));
+    Projection pr = projection_of(r);
+    apply_texels(cl, read_tex(c, rows, r[7].x, r[8].x, pr, uv), read_tex(c, rows, r[6].w, r[9].x, pr, uv),
+                 read_tex(c, rows, r[7].y, r[8].y, pr, uv));
     return cl;
 }
 
 // The program's result at a point: lit by direction `l` (RUN_LIGHT, `eval`) or unlit (`unlit`).
-Entry run_program(Ctx c, uint mat, float2 uv, uint mode, float3 n, float3 v, float3 l) {
+Entry run_program(Ctx c, uint mat, UvPoint uv, uint mode, float3 n, float3 v, float3 l) {
     uint4* rows = c.mrows + c.mtab[mat * 6].x;
     uint ops = rows[0].y;
     bool blend = (rows[0].z & FLAG_BLEND) != 0;
@@ -219,7 +250,7 @@ Entry run_program(Ctx c, uint mat, float2 uv, uint mode, float3 n, float3 v, flo
     for (uint i = 0; i < ops; i++) {
         uint4 op = rows[1 + i];
         if (op.x == OP_SLAB) {
-            Closure cl = load_slab(c, rows + 1 + ops + op.y * CLOSURE_ROWS, uv);
+            Closure cl = load_slab(c, rows, rows + 1 + ops + op.y * CLOSURE_ROWS, uv);
             Entry e;
             e.emissive = cl.emissive;
             e.alpha = cl.alpha;
@@ -242,19 +273,19 @@ Entry run_program(Ctx c, uint mat, float2 uv, uint mode, float3 n, float3 v, flo
             Entry b = stack[top - 1];
             Entry a = stack[top - 2];
             top--;
-            float mix = asfloat(op.z) * sample_tex(c, op.y, uv, float4(1.0)).r;
+            float mix = asfloat(op.z) * read_tex(c, rows, op.y, op.w, no_projection(), uv).r;
             stack[top - 1] = op.x == OP_VERTICAL ? layer(a, b) : mix_entries(a, b, mix);
         }
     }
     return top > 0 ? stack[0] : nothing();
 }
 
-float3 eval_program(Ctx c, uint mat, float2 uv, float3 n, float3 v, float3 l) {
+float3 eval_program(Ctx c, uint mat, UvPoint uv, float3 n, float3 v, float3 l) {
     return run_program(c, mat, uv, RUN_LIGHT, n, v, l).color;
 }
 
 // The unlit surface: albedo, emission and alpha (precomputed without textures).
-Entry shown(Ctx c, uint mat, float2 uv) {
+Entry shown(Ctx c, uint mat, UvPoint uv) {
     if (textured(c, mat)) return run_program(c, mat, uv, RUN_UNLIT, float3(0.0), float3(0.0), float3(0.0));
     Entry e = nothing();
     e.color = asfloat(c.mtab[mat * 6 + 3].xyz);
@@ -264,10 +295,10 @@ Entry shown(Ctx c, uint mat, float2 uv) {
 }
 
 // Slab k's GGX alpha at the point (`scene.rs` `lobes`).
-float lobe_alpha(Ctx c, uint mat, float2 uv, uint k) {
+float lobe_alpha(Ctx c, uint mat, UvPoint uv, uint k) {
     if (!textured(c, mat)) return asfloat(c.mtab[mat * 6 + 4 + k / 4][k % 4]);
     uint4* rows = c.mrows + c.mtab[mat * 6].x;
-    Closure cl = load_slab(c, rows + 1 + rows[0].y + k * CLOSURE_ROWS, uv);
+    Closure cl = load_slab(c, rows, rows + 1 + rows[0].y + k * CLOSURE_ROWS, uv);
     float r = clamp(cl.roughness, 0.045, 1.0);
     return r * r;
 }
@@ -275,7 +306,7 @@ float lobe_alpha(Ctx c, uint mat, float2 uv, uint k) {
 // ---- Sampling (`cpu.rs`).
 float d_ggx_pdf(float noh, float a) { float a2 = a * a; float f = noh * noh * (a2 - 1.0) + 1.0; return a2 / (PI * f * f); }
 
-float bsdf_pdf(Ctx c, uint mat, float2 uv, float3 n, float3 v, float3 l) {
+float bsdf_pdf(Ctx c, uint mat, UvPoint uv, float3 n, float3 v, float3 l) {
     float cosv = max(dot(n, l), 0.0) / PI;
     uint lobes = c.mtab[mat * 6].y;
     if (lobes == 0) return cosv;
@@ -308,7 +339,7 @@ float3 ggx_half(float3 n, float u, float w, float alpha) {
     return normalize(onb(n, float3(sin_t * cos(phi), sin_t * sin(phi), cos_t)));
 }
 
-bool sample_bsdf(Ctx c, uint mat, float2 uv, float3 n, float3 v, inout Rng rng, out float3 l, out float pdf) {
+bool sample_bsdf(Ctx c, uint mat, UvPoint uv, float3 n, float3 v, inout Rng rng, out float3 l, out float pdf) {
     float choice = next(rng), u = next(rng), w = next(rng);
     uint lobes = c.mtab[mat * 6].y;
     if (lobes == 0 || choice < 0.5) {
@@ -408,15 +439,15 @@ Ray camera_ray(Ctx c, uint x, uint y, inout Rng rng) {
 }
 
 // ---- The surface a hit lands on, facing the incoming ray.
-struct Surface { float3 p; float3 n; float3 ng; uint mat; float t; float2 uv; };
+struct Surface { float3 p; float3 n; float3 ng; uint mat; float t; UvPoint uv; };
 
 Surface surface(Ctx c, Ray r, Hit h) {
-    uint mesh = asuint(c.shading[h.inst * 4 + 3].x);
+    uint mesh = asuint(c.shading[h.inst * SHADING_ROWS + 3].x);
     uint base = (c.meshes[mesh].y + h.prim) * 3;
     float b0 = 1.0 - h.u - h.w;
     float3 n_obj = c.normals[base].xyz * b0 + c.normals[base + 1].xyz * h.u + c.normals[base + 2].xyz * h.w;
     float3 g_obj = cross(c.tris[base + 1].xyz - c.tris[base].xyz, c.tris[base + 2].xyz - c.tris[base].xyz);
-    float3 m0 = c.shading[h.inst * 4].xyz, m1 = c.shading[h.inst * 4 + 1].xyz, m2 = c.shading[h.inst * 4 + 2].xyz;
+    float3 m0 = c.shading[h.inst * SHADING_ROWS].xyz, m1 = c.shading[h.inst * SHADING_ROWS + 1].xyz, m2 = c.shading[h.inst * SHADING_ROWS + 2].xyz;
     float3 ng = float3(dot(m0, g_obj), dot(m1, g_obj), dot(m2, g_obj));
     ng = dot(ng, ng) > 0.0 ? normalize(ng) : float3(0, 1, 0);
     float3 n = float3(dot(m0, n_obj), dot(m1, n_obj), dot(m2, n_obj));
@@ -427,9 +458,9 @@ Surface surface(Ctx c, Ray r, Hit h) {
     s.p = r.o + r.d * h.t;
     s.n = n;
     s.ng = ng;
-    s.mat = asuint(c.shading[h.inst * 4 + 3].y);
+    s.mat = asuint(c.shading[h.inst * SHADING_ROWS + 3].y);
     s.t = h.t;
-    s.uv = surface_uv(c, mesh, h.prim, h.u, h.w);
+    s.uv = uv_point(c, h.inst, h.prim, h.u, h.w);
     return s;
 }
 
@@ -464,11 +495,10 @@ Hit intersect(Ctx c, Ray r, bool any) {
 // past an opaque one or a cut-out at or above its cutoff, all past one below it, its hue ×
 // (1 - alpha) past a blended one (`blended_transmittance`, M10 10.3).
 float3 shadow_through(Ctx c, Hit h) {
-    uint mat = asuint(c.shading[h.inst * 4 + 3].y);
+    uint mat = asuint(c.shading[h.inst * SHADING_ROWS + 3].y);
     uint mode = c.mtab[mat * 6].z;
     if (mode == 0) return float3(0.0);
-    uint mesh = asuint(c.shading[h.inst * 4 + 3].x);
-    Entry e = shown(c, mat, surface_uv(c, mesh, h.prim, h.u, h.w));
+    Entry e = shown(c, mat, uv_point(c, h.inst, h.prim, h.u, h.w));
     if (mode == 1) return float3(e.alpha < asfloat(c.mtab[mat * 6 + 1].x) ? 1.0 : 0.0);
     return blended_transmittance(e.color, e.alpha);
 }
@@ -599,9 +629,8 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             if (cos_l > 0.0 && dot(l, s.ng) > 0.0) through = transmittance(c, s, l, dist);
             if (max3(through) > 0.0) {
                 uint inst = asuint(a.w);
-                uint mat = asuint(c.shading[inst * 4 + 3].y);
-                uint mesh = asuint(c.shading[inst * 4 + 3].x);
-                float2 at = surface_uv(c, mesh, asuint(b.w), su * (1.0 - u2), su * u2);
+                uint mat = asuint(c.shading[inst * SHADING_ROWS + 3].y);
+                UvPoint at = uv_point(c, inst, asuint(b.w), su * (1.0 - u2), su * u2);
                 float3 le = shown(c, mat, at).emissive;
                 float pdf = d2 / (cos_l * c.emitter_area);
                 float3 f = eval_program(c, s.mat, s.uv, s.n, v, l);

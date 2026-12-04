@@ -543,6 +543,7 @@ mod tests {
             normals: 0,
             tangents: 0,
             uvs: 0,
+            uv1s: 0,
         };
         let bounds = (Vec3::splat(-1.0), Vec3::splat(17.0));
         let mut meshes = Vec::new();

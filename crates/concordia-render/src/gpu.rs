@@ -288,6 +288,8 @@ pub(crate) struct GpuMesh {
     pub(crate) normals: u32,
     pub(crate) tangents: u32,
     pub(crate) uvs: u32,
+    /// The second UV set (M5 5.0), or `uvs` again for a mesh without one.
+    pub(crate) uv1s: u32,
     /// Joint indices (`uint4` per vertex), or [`NO_BUFFER`].
     pub(crate) joints: u32,
     /// Joint weights (`float4` per vertex), or [`NO_BUFFER`].
@@ -304,7 +306,7 @@ pub(crate) struct GpuMesh {
     pub(crate) caster_aabb: (Vec3, Vec3),
     /// The `MeshletBlob` v1 buffer's bindless index and counts, when the mesh has valid meshlets.
     pub(crate) meshlets: Option<(u32, crate::meshlet::MeshletInfo)>,
-    buffers: [Option<Buffer>; 8],
+    buffers: [Option<Buffer>; 9],
 }
 
 impl GpuMesh {
@@ -335,6 +337,10 @@ impl GpuMesh {
         let normals = up.buffer(device, &bytes(mesh.normals.as_flattened()), label)?;
         let tangents = up.buffer(device, &bytes(mesh.tangents.as_flattened()), label)?;
         let uvs = up.buffer(device, &bytes(mesh.uv0.as_flattened()), label)?;
+        let uv1s = match has_uv1(mesh) {
+            true => Some(up.buffer(device, &bytes(mesh.uv1.as_flattened()), label)?),
+            false => None,
+        };
         let skin = match skinnable(mesh) {
             true => Some((
                 up.buffer(device, &joint_words(mesh), label)?,
@@ -364,6 +370,7 @@ impl GpuMesh {
             normals: index(normals)?,
             tangents: index(tangents)?,
             uvs: index(uvs)?,
+            uv1s: index(uv1s.unwrap_or(uvs))?,
             joints: skin.map_or(Ok(NO_BUFFER), |(j, _)| index(j))?,
             weights: skin.map_or(Ok(NO_BUFFER), |(_, w)| index(w))?,
             joint_count,
@@ -381,6 +388,7 @@ impl GpuMesh {
                 Some(normals),
                 Some(tangents),
                 Some(uvs),
+                uv1s,
                 skin.map(|(j, _)| j),
                 skin.map(|(_, w)| w),
                 blob.map(|(b, _)| b),
@@ -412,6 +420,11 @@ fn meshlet_info(mesh: &MeshData, label: &str) -> Option<crate::meshlet::MeshletI
             None
         }
     }
+}
+
+/// A mesh with a second UV set for every vertex.
+fn has_uv1(mesh: &MeshData) -> bool {
+    !mesh.uv1.is_empty() && mesh.uv1.len() == mesh.positions.len()
 }
 
 /// A mesh with one joint and one weight row per vertex.

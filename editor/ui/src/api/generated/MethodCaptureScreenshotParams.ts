@@ -76,7 +76,9 @@ export type ViewMode =
   | "gi_only"
   | "radiance_cache"
   | "vfx_overdraw"
-  | "shadow_transmittance";
+  | "shadow_transmittance"
+  | "uv"
+  | "texel_density";
 /**
  * Which world: the scene being edited or the running simulation.
  */

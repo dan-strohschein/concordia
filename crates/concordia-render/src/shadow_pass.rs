@@ -137,6 +137,8 @@ pub struct ShadowMaterialPush {
     pub material: u32,
     /// UV stream.
     pub uvs: u32,
+    /// The second UV stream (M5 5.0).
+    pub uv1s: u32,
 }
 
 concordia_shaders::shader_struct!(ShadowMaterialPush {
@@ -150,17 +152,19 @@ concordia_shaders::shader_struct!(ShadowMaterialPush {
     weights,
     materials,
     material,
-    uvs
+    uvs,
+    uv1s
 });
 
 /// A cut-out or blended caster's material (M10 10.3): how it is drawn, the materials buffer, its
-/// first row and its UV stream.
+/// first row and its UV streams.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CasterMaterial {
     pub(crate) kind: CasterKind,
     pub(crate) materials: u32,
     pub(crate) material: u32,
     pub(crate) uvs: u32,
+    pub(crate) uv1s: u32,
 }
 
 /// A shadow caster: its push constants (cascade filled per pass) and vertex count.
@@ -188,7 +192,7 @@ impl ShadowDraw {
         };
         let mut out = push.bytes();
         if let Some(m) = self.material {
-            [m.materials, m.material, m.uvs]
+            [m.materials, m.material, m.uvs, m.uv1s]
                 .iter()
                 .for_each(|w| out.extend(w.to_le_bytes()));
         }

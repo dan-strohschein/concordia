@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "UvSet": {
+      "description": "Which of a mesh's UV sets a texture reads.",
+      "oneOf": [
+        {
+          "const": "Uv0",
+          "description": "The first set (`uv0`)."
+        },
+        {
+          "const": "Uv1",
+          "description": "The second set (`uv1`; meshes without one use `uv0`)."
+        }
+      ],
+      "title": "UvSet",
+      "x-concordia-type": "UvSet"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
+  "properties": {
+    "offset": {
+      "description": "Added last, in UV units.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "rotation": {
+      "description": "Counter-clockwise rotation about the UV origin, in radians.",
+      "type": "number"
+    },
+    "scale": {
+      "description": "Applied first, per axis.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "set": {
+      "$ref": "#/$defs/UvSet",
+      "description": "The UV set read."
+    }
+  },
+  "title": "TextureUv",
+  "type": "object",
+  "x-concordia-type": "TextureUv"
+}

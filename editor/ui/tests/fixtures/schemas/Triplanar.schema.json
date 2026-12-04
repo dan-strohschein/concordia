@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "NormalBlend": {
+      "description": "How triplanar normal maps are combined with the surface normal per axis.",
+      "oneOf": [
+        {
+          "const": "Whiteout",
+          "description": "Whiteout blend (cheap)."
+        },
+        {
+          "const": "Reoriented",
+          "description": "Reoriented normal mapping (RNM)."
+        }
+      ],
+      "title": "NormalBlend",
+      "x-concordia-type": "NormalBlend"
+    },
+    "ProjectionSpace": {
+      "description": "The space triplanar projection works in.",
+      "oneOf": [
+        {
+          "const": "World",
+          "description": "World positions and normals: textures stay put as the object moves."
+        },
+        {
+          "const": "Object",
+          "description": "The object's own positions and normals: textures move with it."
+        }
+      ],
+      "title": "ProjectionSpace",
+      "x-concordia-type": "ProjectionSpace"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Triplanar projection: each texture is read along the three axes and blended by the normal.",
+  "properties": {
+    "normal_blend": {
+      "$ref": "#/$defs/NormalBlend",
+      "description": "How normal maps are blended."
+    },
+    "scale": {
+      "description": "Texture repeats per metre (before each slot's transform).",
+      "maximum": 10000.0,
+      "minimum": 0.0001,
+      "type": "number"
+    },
+    "sharpness": {
+      "description": "Blend exponent on the normal's components (higher is a sharper change of axis).",
+      "maximum": 64.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "space": {
+      "$ref": "#/$defs/ProjectionSpace",
+      "description": "World or object space."
+    }
+  },
+  "title": "Triplanar",
+  "type": "object",
+  "x-concordia-type": "Triplanar"
+}
