@@ -90,7 +90,7 @@
 @fn Assets.texture
 @purpose The asset a texture slot reads, decoded for `usage`; problems are reported at `at`
 @sig (mut self, ctx: Ctx, at: SourceRef, slot: IxTextureRef, usage: TextureUsage) -> AssetRef?
-@calls [Assets.image_of, Ctx.report, entry, report_uvs, concordia-import-model.TextureUsage.settings, Assets.variant]
+@calls [Assets.image_of, Ctx.report, entry, concordia-import-model.TextureUsage.settings, Assets.variant]
 @source_file crates/concordia-interchange/src/lower/assets.rs
 @source_line 70
 
@@ -100,7 +100,7 @@
 @sig (self, slot: IxTextureRef) -> IxAsset?
 @calls [concordia-interchange.IxId.as_str, Assets.asset]
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 99
+@source_line 98
 
 ---
 
@@ -109,7 +109,7 @@
 @sig (mut self, ctx: Ctx, image: IxAsset, settings: ImageSettings) -> AssetId?
 @calls [concordia-interchange.IxId.as_str, asset_path, Ctx.id]
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 106
+@source_line 105
 
 ---
 
@@ -118,7 +118,7 @@
 @sig (self, ctx: Ctx) -> [PlannedFile]
 @calls [concordia-interchange.IxId.as_str, Ctx.id, asset_path]
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 143
+@source_line 142
 
 ---
 
@@ -386,7 +386,7 @@
   files: [PlannedFile]
   ids: dict[str, AssetId]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 18
+@source_line 21
 
 ---
 
@@ -523,14 +523,14 @@
 @purpose `<dest>/assets/<path>`, with `.<tag>` before the extension for a variant
 @sig (ctx: Ctx, path: str, tag: str?) -> str
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 172
+@source_line 171
 
 ---
 
-@fn report_uvs
-@purpose UV sets and transforms are kept in the interchange but not lowered yet
-@sig (ctx: Ctx, at: SourceRef, slot: IxTextureRef) -> None
-@calls [Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback]
+@fn slot_uv
+@purpose A slot's UV set and transform as the material's slot reads them (M5 5.0): sets past 1 and non-finite transforms fall...
+@sig (ctx: Ctx, at: SourceRef, slot: IxTextureRef) -> TextureUv
+@calls [Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, concordia-assets.TextureUv.default]
 @source_file crates/concordia-interchange/src/lower/assets.rs
 @source_line 182
 
@@ -940,7 +940,7 @@
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> Materials
 @calls [unique_slugs, Ctx.id, material, concordia-assets.write_material, Ctx.report, entry, source, concordia-assets.Material.from_slab, concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 24
+@source_line 27
 
 ---
 
@@ -949,23 +949,32 @@
 @sig (m: IxMaterial, assets: Assets, ctx: Ctx) -> Material
 @calls [source, concordia-interchange.IxId.as_str, Ctx.report, entry, shader, concordia-interchange.ReportEntry.with_fallback, concordia-interchange.ReportEntry.with_hint, concordia-interchange/model.IxPbr.default, Ctx.cover, substrate]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 60
+@source_line 63
 
 ---
 
 @fn shader
 @sig (m: IxMaterial) -> str
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 101
+@source_line 104
 
 ---
 
 @fn substrate
 @purpose The Substrate form of `pbr`
 @sig (id: str, pbr: IxPbr, assets: Assets, ctx: Ctx) -> Material
-@calls [source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, alpha, add_coat]
+@calls [source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, triplanar, alpha, add_coat]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 109
+@source_line 112
+
+---
+
+@fn triplanar
+@purpose The slab's triplanar projection (M5 5.0); the slab has one scale, so a scale that differs per axis becomes their...
+@sig (id: str, t: IxTriplanar, ctx: Ctx) -> Triplanar
+@calls [source, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 185
 
 ---
 
@@ -974,15 +983,23 @@
 @sig (nodes: dict[str, MaterialNode], factor: f32, roughness: f32) -> str
 @calls [concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 198
+@source_line 224
 
 ---
 
 @fn textures
 @sig (id: str, pbr: IxPbr, slab: Slab, assets: Assets, ctx: Ctx) -> None
-@calls [source, Assets.texture]
+@calls [source, Assets.texture, slot_uv, split]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 223
+@source_line 249
+
+---
+
+@fn split
+@purpose A lowered slot as the slab's texture and UV fields (the default UVs when it is empty)
+@sig (slot: (AssetRef, TextureUv)?) -> (AssetRef?, TextureUv)
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 285
 
 ---
 
@@ -990,7 +1007,7 @@
 @sig (id: str, mode: IxAlphaMode, ctx: Ctx) -> AlphaMode
 @calls [Ctx.clamp, source]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 251
+@source_line 294
 
 ---
 

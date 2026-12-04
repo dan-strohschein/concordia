@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{AlphaMode, Material, MaterialNode, Slab, write_material};
+use concordia_assets::{
+    AlphaMode, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, Triplanar,
+    write_material,
+};
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
 
@@ -11,7 +14,7 @@ use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr};
+use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxTriplanar};
 use crate::report::{ReportCategory, Severity};
 
 /// The lowered materials: files, and asset ids by source id.
@@ -147,24 +150,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
             .with_fallback("opaque"),
         );
     }
-    if let Some(t) = &pbr.triplanar {
-        ctx.report(
-            entry(
-                Severity::Approximated,
-                ReportCategory::Material,
-                source("", id, "triplanar"),
-                "triplanar",
-                format!(
-                    "triplanar projection ({} space, scale {:?}, sharpness {}) is not on Substrate \
-                     slabs yet (M5 5.0); the textures read the mesh's UVs",
-                    if t.world_space { "world" } else { "object" },
-                    t.scale,
-                    t.sharpness
-                ),
-            )
-            .with_fallback("mesh UVs"),
-        );
-    }
+    base.triplanar = pbr.triplanar.as_ref().map(|t| triplanar(id, t, ctx));
     let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
     let mut nodes = BTreeMap::from([("base".to_owned(), MaterialNode::Slab(base))]);
     let root = match &pbr.clearcoat {
@@ -191,6 +177,46 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         alpha_mode,
         double_sided: pbr.double_sided,
         unlit: pbr.unlit,
+    }
+}
+
+/// The slab's triplanar projection (M5 5.0); the slab has one scale, so a scale that differs
+/// per axis becomes their mean, reported.
+fn triplanar(id: &str, t: &IxTriplanar, ctx: &mut Ctx<'_>) -> Triplanar {
+    let at = source("", id, "triplanar");
+    let mean = t.scale.iter().sum::<f32>() / 3.0;
+    if t.scale.iter().any(|s| (s - mean).abs() > 1e-6) {
+        ctx.report(
+            entry(
+                Severity::Approximated,
+                ReportCategory::Material,
+                at.clone(),
+                "triplanar_scale",
+                format!(
+                    "slab projection has one scale; {:?} per axis becomes {mean}",
+                    t.scale
+                ),
+            )
+            .with_fallback("the mean scale"),
+        );
+    }
+    let mut clamp = |field: &str, v: f32, min: f32, max: f32| {
+        ctx.clamp(
+            ReportCategory::Material,
+            &at,
+            field,
+            f64::from(v),
+            (f64::from(min), f64::from(max)),
+        )
+    };
+    Triplanar {
+        space: match t.world_space {
+            true => ProjectionSpace::World,
+            false => ProjectionSpace::Object,
+        },
+        scale: clamp("triplanar.scale", mean, 0.0001, 10000.0),
+        sharpness: clamp("triplanar.sharpness", t.sharpness, 0.0, 64.0),
+        normal_blend: NormalBlend::default(),
     }
 }
 
@@ -223,29 +249,46 @@ fn add_coat(nodes: &mut BTreeMap<String, MaterialNode>, factor: f32, roughness: 
 fn textures(id: &str, pbr: &IxPbr, slab: &mut Slab, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) {
     let mut slot = |name: &str, r: &Option<crate::model::IxTextureRef>, usage| {
         let at = source("", id, name);
-        r.as_ref().and_then(|r| assets.texture(ctx, &at, r, usage))
+        let r = r.as_ref()?;
+        let texture = assets.texture(ctx, &at, r, usage)?;
+        Some((texture, super::assets::slot_uv(ctx, &at, r)))
     };
-    slab.base_color_texture = slot(
+    let base = slot(
         "base_color_texture",
         &pbr.base_color_texture,
         TextureUsage::Color,
     );
-    slab.metallic_roughness_texture = slot(
+    let mr = slot(
         "metallic_roughness_texture",
         &pbr.metallic_roughness_texture,
         TextureUsage::Data,
     );
-    slab.normal_texture = slot("normal_texture", &pbr.normal_texture, TextureUsage::Normal);
-    slab.occlusion_texture = slot(
+    let normal = slot("normal_texture", &pbr.normal_texture, TextureUsage::Normal);
+    let occlusion = slot(
         "occlusion_texture",
         &pbr.occlusion_texture,
         TextureUsage::Data,
     );
-    slab.emissive_texture = slot(
+    let emissive = slot(
         "emissive_texture",
         &pbr.emissive_texture,
         TextureUsage::Color,
     );
+    (slab.base_color_texture, slab.base_color_uv) = split(base);
+    (slab.metallic_roughness_texture, slab.metallic_roughness_uv) = split(mr);
+    (slab.normal_texture, slab.normal_uv) = split(normal);
+    (slab.occlusion_texture, slab.occlusion_uv) = split(occlusion);
+    (slab.emissive_texture, slab.emissive_uv) = split(emissive);
+}
+
+/// A lowered slot as the slab's texture and UV fields (the default UVs when it is empty).
+fn split(
+    slot: Option<(concordia_assets::AssetRef, concordia_assets::TextureUv)>,
+) -> (
+    Option<concordia_assets::AssetRef>,
+    concordia_assets::TextureUv,
+) {
+    slot.map_or_else(Default::default, |(t, uv)| (Some(t), uv))
 }
 
 fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {

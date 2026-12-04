@@ -273,7 +273,8 @@ fn gi_only_view_leaves_out_the_lights_emission_and_background() {
 }
 
 /// View modes are appended, never reordered: a mode's position is its shader index and what
-/// saved requests name (M11 11.8.3 appended `vfx_overdraw`, M10 10.8 `shadow_transmittance`).
+/// saved requests name (M11 11.8.3 appended `vfx_overdraw`, M10 10.8 `shadow_transmittance`,
+/// M5 5.0 `uv` and `texel_density`).
 #[test]
 fn view_mode_order_is_stable() {
     let names = [
@@ -310,6 +311,8 @@ fn view_mode_order_is_stable() {
         "radiance_cache",
         "vfx_overdraw",
         "shadow_transmittance",
+        "uv",
+        "texel_density",
     ];
     use concordia_reflect::Reflect;
     let schema = concordia_reflect::schema_for(ViewMode::type_info());

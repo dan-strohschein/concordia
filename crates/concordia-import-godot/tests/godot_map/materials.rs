@@ -17,6 +17,12 @@ const SCENE: &str = r#"[gd_scene format=3]
 resource_name = "moss"
 albedo_color = Color(0.5, 0.5, 0.5, 1)
 orm_texture = ExtResource("4_grain")
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+uv1_offset = Vector3(0.25, 0, 0)
+uv1_triplanar = true
+uv1_world_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv2_triplanar = true
 
 [node name="Level" type="Node3D"]
 
@@ -69,8 +75,6 @@ ao_texture_channel = 0
 uv1_scale = Vector3(2, 3, 1)
 uv1_offset = Vector3(0.5, 0.25, 0)
 uv2_scale = Vector3(4, 4, 1)
-uv1_triplanar = true
-uv1_triplanar_sharpness = 2.0
 rim_enabled = true
 "#;
 
@@ -172,8 +176,7 @@ fn standard_material_maps_to_substrate() {
     );
     let uv1 = pbr.base_color_texture.as_ref().unwrap().transform;
     assert_eq!((uv1.offset, uv1.scale), ([0.5, 0.25], [2.0, 3.0]));
-    let tri = pbr.triplanar.expect("triplanar");
-    assert_eq!((tri.world_space, tri.sharpness), (false, 2.0));
+    assert!(pbr.triplanar.is_none());
     assert!(entries(&doc.report.entries, m.id.as_str())
         .iter()
         .any(|e| e.source_ref.property_path == "rim_enabled" && e.severity == Severity::Dropped));
@@ -188,6 +191,23 @@ fn standard_material_maps_to_substrate() {
     assert_eq!(
         texture_path(&doc, &orm.occlusion_texture),
         "textures/grain.png"
+    );
+    let tri = orm.triplanar.expect("triplanar");
+    assert_eq!(
+        (tri.world_space, tri.scale, tri.sharpness),
+        (true, [0.5; 3], 4.0)
+    );
+    let projected = orm.metallic_roughness_texture.as_ref().unwrap().transform;
+    assert_eq!(
+        (projected.offset, projected.scale),
+        ([0.25, 0.0], [1.0, 1.0]),
+        "the scale is the projection's; the offset still shifts it"
+    );
+    assert!(
+        entries(&doc.report.entries, moss.id.as_str())
+            .iter()
+            .any(|e| e.source_ref.property_path == "uv2_triplanar"
+                && e.severity == Severity::Approximated)
     );
 
     let plan = p.lower(&doc);
@@ -204,6 +224,31 @@ fn standard_material_maps_to_substrate() {
         panic!("text")
     };
     insta::assert_snapshot!("painted_slab", text);
+    let uv = |name: &str| {
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.feature == name && e.source_ref.object.contains("painted"))
+    };
+    assert!(
+        !uv("triplanar") && !uv("uv_set") && !uv("uv_transform"),
+        "5.0 carries them"
+    );
+    let moss = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("moss.material.ron"))
+        .expect("the moss slab");
+    let concordia_interchange::lower::PlannedContent::Text(moss) = &moss.content else {
+        panic!("text")
+    };
+    let moss = concordia_assets::read_material(moss).unwrap();
+    let concordia_assets::MaterialNode::Slab(slab) = &moss.nodes["base"] else {
+        panic!("a slab")
+    };
+    let projection = slab.triplanar.expect("projected");
+    assert_eq!(projection.space, concordia_assets::ProjectionSpace::World);
+    assert_eq!((projection.scale, projection.sharpness), (0.5, 4.0));
 }
 
 #[test]

@@ -34,6 +34,8 @@ pub struct DrawPush {
     pub joints: u32,
     /// Joint weight stream (`float4` per vertex; read only by skinned instances).
     pub weights: u32,
+    /// The second UV stream (the first again for a mesh without one; M5 5.0).
+    pub uv1s: u32,
 }
 
 concordia_shaders::shader_struct!(DrawPush {
@@ -48,7 +50,8 @@ concordia_shaders::shader_struct!(DrawPush {
     tangents,
     uvs,
     joints,
-    weights
+    weights,
+    uv1s
 });
 
 impl DrawPush {
@@ -67,6 +70,7 @@ impl DrawPush {
             self.uvs,
             self.joints,
             self.weights,
+            self.uv1s,
         ]
         .iter()
         .flat_map(|w| w.to_le_bytes())

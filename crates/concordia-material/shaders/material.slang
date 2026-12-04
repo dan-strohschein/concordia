@@ -278,3 +278,133 @@ void finish_closure<T : IAlbedoTables>(inout Closure c, T tables, float3 n, floa
     c.sheen_e = has(c, FEATURE_FUZZ) ? tables.sheen_albedo(c.nov, c.fuzz_roughness) : 0.0;
     c.tv = layered ? transmittance(tables, c, dot(c.n, v)) : float3(1.0);
 }
+
+// ---- Texture coordinates (`uv.rs`, M5 5.0): each slot's UV set and KHR_texture_transform, or
+// its slab's triplanar projection (Golus's axes and normal blends).
+static const uint NO_UV = 0xffffffff;
+static const uint TRIPLANAR_ON = 1;
+static const uint TRIPLANAR_OBJECT = 2;
+static const uint TRIPLANAR_RNM = 4;
+
+// Where a surface point is (`UvPoint`): both UV sets, its position and normal in world and object space.
+struct UvPoint { float2 uv0; float2 uv1; float3 world; float3 world_normal; float3 object; float3 object_normal; };
+
+// A point with one UV set and no object of its own (particles): the set twice, world as object.
+UvPoint flat_point(float2 uv, float3 world, float3 n) {
+    UvPoint p;
+    p.uv0 = uv;
+    p.uv1 = uv;
+    p.world = world;
+    p.world_normal = n;
+    p.object = world;
+    p.object_normal = n;
+    return p;
+}
+
+// A slot's transform (`uv_matrix`, uv' = (m0 · (u, v, 1), m1 · (u, v, 1))) and UV set.
+struct SlotUv { float3 m0; float3 m1; uint set; };
+
+// The UV entry at row `entry` of the material at `rows` (`rows.rs`); NO_UV: uv0, untransformed.
+SlotUv slot_uv(uint4* rows, uint entry) {
+    SlotUv s;
+    s.m0 = float3(1.0, 0.0, 0.0);
+    s.m1 = float3(0.0, 1.0, 0.0);
+    s.set = 0;
+    if (entry != NO_UV) {
+        uint4 a = rows[entry];
+        s.m0 = asfloat(a.xyz);
+        s.m1 = asfloat(rows[entry + 1].xyz);
+        s.set = a.w;
+    }
+    return s;
+}
+
+// `transform_uv`.
+float2 transform_uv(SlotUv s, float2 uv) {
+    float3 h = float3(uv, 1.0);
+    return float2(dot(s.m0, h), dot(s.m1, h));
+}
+
+// A slab's projection (`Triplanar`; row 9 of its rows): TRIPLANAR_* flags (0: UV sets), scale and
+// sharpness.
+struct Projection { uint flags; float scale; float sharpness; };
+
+Projection projection_of(uint4* r) {
+    Projection p;
+    p.flags = r[9].y;
+    p.scale = asfloat(r[9].z);
+    p.sharpness = asfloat(r[9].w);
+    return p;
+}
+
+// No projection (mix textures read their UV set).
+Projection no_projection() {
+    Projection p;
+    p.flags = 0;
+    p.scale = 1.0;
+    p.sharpness = 1.0;
+    return p;
+}
+
+bool projected(Projection pr) { return (pr.flags & TRIPLANAR_ON) != 0; }
+float3 projection_position(Projection pr, UvPoint p) { return (pr.flags & TRIPLANAR_OBJECT) != 0 ? p.object : p.world; }
+float3 projection_normal(Projection pr, UvPoint p) { return (pr.flags & TRIPLANAR_OBJECT) != 0 ? p.object_normal : p.world_normal; }
+
+// `triplanar_weights`: |n|^sharpness, summing to one (even for a zero normal).
+float3 triplanar_weights(float3 n, float sharpness) {
+    float3 w = pow(abs(n), float3(max(sharpness, 0.0)));
+    float sum = w.x + w.y + w.z;
+    return sum > 1e-12 ? w / sum : float3(1.0 / 3.0);
+}
+
+// `triplanar_coords`: the X, Y and Z projections (z, y), (x, z) and (x, y) at `scale`.
+struct Projected { float2 x; float2 y; float2 z; };
+Projected triplanar_coords(float3 p, float scale) {
+    float3 q = p * scale;
+    Projected o;
+    o.x = q.zy;
+    o.y = q.xz;
+    o.z = q.xy;
+    return o;
+}
+
+// A texture source: the caller's sampler (the renderer's bindless one, the path tracer's own).
+interface ITexels { float4 texel(uint tex, float2 uv); };
+
+// `sample_slot`: texture `tex` (present) at `p` through slot `s`, or blended over the projection.
+float4 read_slot<T : ITexels>(T texels, uint tex, SlotUv s, Projection pr, UvPoint p) {
+    if (!projected(pr)) { return texels.texel(tex, transform_uv(s, s.set == 1 ? p.uv1 : p.uv0)); }
+    float3 w = triplanar_weights(projection_normal(pr, p), pr.sharpness);
+    Projected c = triplanar_coords(projection_position(pr, p), pr.scale);
+    return texels.texel(tex, transform_uv(s, c.x)) * w.x + texels.texel(tex, transform_uv(s, c.y)) * w.y
+         + texels.texel(tex, transform_uv(s, c.z)) * w.z;
+}
+
+// Reoriented normal mapping of `detail` onto `base` (`rnm`).
+float3 rnm(float3 base, float3 detail) {
+    float3 b = base + float3(0.0, 0.0, 1.0);
+    float3 d = detail * float3(-1.0, -1.0, 1.0);
+    return b * dot(b, d) / b.z - d;
+}
+
+float sign_or_one(float c) { return c < 0.0 ? -1.0 : 1.0; }
+
+// `triplanar_normal`: three unpacked tangent-space maps (X, Y, Z) blended with `n` by `w`.
+float3 triplanar_normal(float3 n, float3 tx, float3 ty, float3 tz, float3 w, bool reoriented) {
+    if (reoriented) {
+        float3 a = abs(n);
+        tx = rnm(float3(n.z, n.y, a.x), tx);
+        ty = rnm(float3(n.x, n.z, a.y), ty);
+        tz = rnm(float3(n.x, n.y, a.z), tz);
+        tx.z *= sign_or_one(n.x);
+        ty.z *= sign_or_one(n.y);
+        tz.z *= sign_or_one(n.z);
+    } else {
+        tx = float3(tx.x + n.z, tx.y + n.y, abs(tx.z) * n.x);
+        ty = float3(ty.x + n.x, ty.y + n.z, abs(ty.z) * n.y);
+        tz = float3(tz.x + n.x, tz.y + n.y, abs(tz.z) * n.z);
+    }
+    float3 sum = tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z;
+    float len = length(sum);
+    return len > 0.0 ? sum / len : normalize(n);
+}

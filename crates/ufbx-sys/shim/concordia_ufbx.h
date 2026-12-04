@@ -54,6 +54,7 @@ typedef struct cu_mesh {
     int32_t skin;          /* skin index or CU_NONE */
     bool has_normals;
     bool has_uvs;
+    bool has_uv1; /* a second UV set */
 } cu_mesh;
 
 /* One triangle corner. UVs are as stored (V up). */
@@ -61,6 +62,7 @@ typedef struct cu_corner {
     float position[3];
     float normal[3];
     float uv[2];
+    float uv1[2]; /* the second UV set (0 without one) */
     uint32_t vertex; /* logical vertex */
 } cu_corner;
 

@@ -24,6 +24,15 @@
 
 ---
 
+@const TRANSFORM
+@purpose The extension giving a texture's UV transform (and a `texCoord` override)
+@type str
+@value "KHR_texture_transform"
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 152
+
+---
+
 @type GltfImporter
 @kind struct
 @purpose The glTF importer
@@ -54,7 +63,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 45
+@source_line 46
 
 ---
 
@@ -63,7 +72,7 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 49
+@source_line 50
 
 ---
 
@@ -72,7 +81,7 @@
 @calls [buffers, Names.of, textures, concordia-import-model.ModelSettings.from_json, materials, meshes, lights_and_cameras, prefab, skins_and_clips, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -178,16 +187,42 @@
 @fn slab
 @purpose glTF's metallic-roughness factors and textures as one slab (specular 0.5: F0 0.04).
 @sig (m: Material, texture: dyn fn(Texture?) -> AssetRef?) -> Slab
-@calls [concordia-assets.Slab.default]
+@calls [info_uv, extension_uv, concordia-assets.Slab.default]
 @source_file crates/concordia-import-gltf/src/material.rs
 @source_line 114
+
+---
+
+@fn info_uv
+@purpose A texture info's UV set and transform
+@sig (info: Info) -> TextureUv
+@calls [uv]
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 155
+
+---
+
+@fn extension_uv
+@purpose The UV set and transform of a normal or occlusion texture (the crate leaves their extension untyped; an unreadable...
+@sig (tex_coord: u32, extension: Value?) -> TextureUv
+@calls [uv]
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 169
+
+---
+
+@fn uv
+@purpose glTF's texCoord as a set (sets past the second read the first: meshes keep two) and transform
+@sig (tex_coord: u32, offset: [f32; 2], rotation: f32, scale: [f32; 2]) -> TextureUv
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 183
 
 ---
 
 @fn alpha_mode
 @sig (m: Material) -> AlphaMode
 @source_file crates/concordia-import-gltf/src/material.rs
-@source_line 136
+@source_line 196
 
 ---
 

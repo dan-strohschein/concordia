@@ -51,6 +51,7 @@ export type MaterialNode =
          * Per-pixel mix (R, linear), multiplied by `mix`.
          */
         mix_texture?: null | string;
+        mix_uv?: TextureUv5;
       };
     }
   | {
@@ -65,6 +66,18 @@ export type MaterialNode =
         node: string;
       };
     };
+/**
+ * The UV set read.
+ */
+export type UvSet = "Uv0" | "Uv1";
+/**
+ * How normal maps are blended.
+ */
+export type NormalBlend = "Whiteout" | "Reoriented";
+/**
+ * World or object space.
+ */
+export type ProjectionSpace = "World" | "Object";
 
 /**
  * A layered material: named nodes, the root node, and how the surface is drawn.
@@ -105,6 +118,7 @@ export interface Slab {
    * Base color texture (sRGB).
    */
   base_color_texture?: null | string;
+  base_color_uv?: TextureUv;
   /**
    * Linear emissive color.
    *
@@ -120,6 +134,7 @@ export interface Slab {
    * Emissive texture (sRGB).
    */
   emissive_texture?: null | string;
+  emissive_uv?: TextureUv1;
   /**
    * A sheen lobe for cloth and dust.
    */
@@ -136,6 +151,7 @@ export interface Slab {
    * Metallic (B) and roughness (G) texture (linear).
    */
   metallic_roughness_texture?: null | string;
+  metallic_roughness_uv?: TextureUv2;
   /**
    * Normal map strength.
    */
@@ -144,6 +160,7 @@ export interface Slab {
    * Tangent-space normal map (linear).
    */
   normal_texture?: null | string;
+  normal_uv?: TextureUv3;
   /**
    * Occlusion strength.
    */
@@ -152,6 +169,7 @@ export interface Slab {
    * Ambient occlusion texture (R, linear).
    */
   occlusion_texture?: null | string;
+  occlusion_uv?: TextureUv4;
   /**
    * Perceptual roughness 0..1.
    */
@@ -175,6 +193,58 @@ export interface Slab {
    * @maxItems 3
    */
   transmittance?: [number, number, number];
+  /**
+   * Project the slab's textures along the three axes instead of reading a UV set.
+   */
+  triplanar?: null | Triplanar;
+}
+/**
+ * The UV set and transform `base_color_texture` is read with.
+ */
+export interface TextureUv {
+  /**
+   * Added last, in UV units.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset?: [number, number];
+  /**
+   * Counter-clockwise rotation about the UV origin, in radians.
+   */
+  rotation?: number;
+  /**
+   * Applied first, per axis.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  scale?: [number, number];
+  set?: UvSet;
+}
+/**
+ * The UV set and transform `emissive_texture` is read with.
+ */
+export interface TextureUv1 {
+  /**
+   * Added last, in UV units.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset?: [number, number];
+  /**
+   * Counter-clockwise rotation about the UV origin, in radians.
+   */
+  rotation?: number;
+  /**
+   * Applied first, per axis.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  scale?: [number, number];
+  set?: UvSet;
 }
 /**
  * Fuzz: a Charlie sheen lobe over the slab.
@@ -206,6 +276,78 @@ export interface Haze {
   weight: number;
 }
 /**
+ * The UV set and transform `metallic_roughness_texture` is read with.
+ */
+export interface TextureUv2 {
+  /**
+   * Added last, in UV units.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset?: [number, number];
+  /**
+   * Counter-clockwise rotation about the UV origin, in radians.
+   */
+  rotation?: number;
+  /**
+   * Applied first, per axis.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  scale?: [number, number];
+  set?: UvSet;
+}
+/**
+ * The UV set and transform `normal_texture` is read with.
+ */
+export interface TextureUv3 {
+  /**
+   * Added last, in UV units.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset?: [number, number];
+  /**
+   * Counter-clockwise rotation about the UV origin, in radians.
+   */
+  rotation?: number;
+  /**
+   * Applied first, per axis.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  scale?: [number, number];
+  set?: UvSet;
+}
+/**
+ * The UV set and transform `occlusion_texture` is read with.
+ */
+export interface TextureUv4 {
+  /**
+   * Added last, in UV units.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset?: [number, number];
+  /**
+   * Counter-clockwise rotation about the UV origin, in radians.
+   */
+  rotation?: number;
+  /**
+   * Applied first, per axis.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  scale?: [number, number];
+  set?: UvSet;
+}
+/**
  * Subsurface scattering: wrapped diffuse per channel from the mean free path.
  */
 export interface Subsurface {
@@ -229,4 +371,43 @@ export interface ThinFilm {
    * Film thickness in nanometres.
    */
   thickness_nm: number;
+}
+/**
+ * Triplanar projection: each texture is read along the three axes and blended by the normal.
+ */
+export interface Triplanar {
+  normal_blend?: NormalBlend;
+  /**
+   * Texture repeats per metre (before each slot's transform).
+   */
+  scale?: number;
+  /**
+   * Blend exponent on the normal's components (higher is a sharper change of axis).
+   */
+  sharpness?: number;
+  space?: ProjectionSpace;
+}
+/**
+ * The UV set and transform `mix_texture` is read with.
+ */
+export interface TextureUv5 {
+  /**
+   * Added last, in UV units.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset?: [number, number];
+  /**
+   * Counter-clockwise rotation about the UV origin, in radians.
+   */
+  rotation?: number;
+  /**
+   * Applied first, per axis.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  scale?: [number, number];
+  set?: UvSet;
 }

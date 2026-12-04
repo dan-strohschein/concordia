@@ -99,6 +99,13 @@ pub enum ViewMode {
     /// from the sun and the shadowed local lights (M10 10.8): grey where no blended caster stands
     /// before a light, coloured under tinted glass, darker under denser glass.
     shadow_transmittance,
+    /// A checker in the first UV set's space (8 cells per unit, tinted by u and v), so
+    /// stretching, seams and missing UVs show (M5 5.0).
+    uv,
+    /// Texels per metre of each surface's first texture (through its slot's set, transform or
+    /// projection) against 512: green on target, blue under (a quarter or less), red over (four
+    /// times or more); grey without a texture (M5 5.0).
+    texel_density,
 }
 
 impl ViewMode {

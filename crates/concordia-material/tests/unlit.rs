@@ -110,6 +110,7 @@ fn unlit_mixes_and_premultiplies_when_blending() {
                     b: "grey".into(),
                     mix: 0.25,
                     mix_texture: None,
+                    mix_uv: Default::default(),
                 },
             ),
         ],
@@ -136,6 +137,7 @@ fn programs_carry_the_mix_texture_for_the_gpu() {
                     b: "b".into(),
                     mix: 0.3,
                     mix_texture: Some(mask.clone()),
+                    mix_uv: Default::default(),
                 },
             ),
         ],
@@ -150,6 +152,7 @@ fn programs_carry_the_mix_texture_for_the_gpu() {
             Op::Horizontal {
                 mix: 0.3,
                 mix_texture: Some(mask),
+                mix_uv: Default::default(),
             },
         ]
     );

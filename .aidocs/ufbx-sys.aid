@@ -5,7 +5,6 @@
 @version 0.0.0
 @purpose Raw FFI to vendored ufbx v0.23.1 through Concordia's flat C shim (built with `cc`)
 @aid_version 0.2
-@code_version git:6cd8597e
 
 ---
 
@@ -134,6 +133,7 @@
   skin: i32
   has_normals: bool
   has_uvs: bool
+  has_uv1: bool
 @implements [Debug, Clone, Copy]
 @source_file crates/ufbx-sys/src/bindings.rs
 @source_line 65
@@ -146,10 +146,11 @@
   position: [f32; 3]
   normal: [f32; 3]
   uv: [f32; 2]
+  uv1: [f32; 2]
   vertex: u32
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 76
+@source_line 77
 
 ---
 
@@ -160,7 +161,7 @@
   max_weights: u32
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -171,7 +172,7 @@
   geometry_to_bone: [f32; 16]
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 92
+@source_line 94
 
 ---
 
@@ -182,7 +183,7 @@
   weight: f32
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 99
+@source_line 101
 
 ---
 
@@ -200,7 +201,7 @@
   emissive_texture: i32
 @implements [Debug, Clone, Copy]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 106
+@source_line 108
 
 ---
 
@@ -211,7 +212,7 @@
   content: cu_bytes
 @implements [Debug, Clone, Copy]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 120
+@source_line 122
 
 ---
 
@@ -223,7 +224,7 @@
   time_end: f64
 @implements [Debug, Clone, Copy]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 127
+@source_line 129
 
 ---
 
@@ -234,7 +235,7 @@
   num_keys: [u32; 3]
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 135
+@source_line 137
 
 ---
 
@@ -245,4 +246,4 @@
   value: [f32; 4]
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/ufbx-sys/src/bindings.rs
-@source_line 142
+@source_line 144

@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use concordia_assets::{AlphaMode, AssetRef, Material, MeshData, TextureData};
 use concordia_core::math::{Mat3, Mat4, Vec2, Vec3};
-use concordia_material::MaterialProgram;
+use concordia_material::uv::{UvPoint, sample_slot};
+use concordia_material::{MaterialProgram, TextureSlot};
 use concordia_render_types::{
     Camera, DirectionalLight, Fog, PointLight, Projection, SpotCone, SpotLight, Tonemap, candela,
 };
@@ -131,6 +132,9 @@ pub struct Scene {
     pub normals: Vec<Vec<[Vec3; 3]>>,
     /// Corner texture coordinates per mesh, per triangle (empty for a mesh without them).
     pub uvs: Vec<Vec<[Vec2; 3]>>,
+    /// Corner second-set texture coordinates per mesh, per triangle (empty for a mesh without
+    /// them: the first set stands in; M5 5.0).
+    pub uv1s: Vec<Vec<[Vec2; 3]>>,
     /// Textures, in the order materials' rows index them.
     pub textures: Vec<SceneTexture>,
     /// Each texture's index in `textures`.
@@ -155,8 +159,8 @@ pub struct Scene {
     pub fog: Option<Fog>,
 }
 
-/// A mesh's BVH with its corner normals and texture coordinates per triangle.
-type BuiltMesh = (Bvh, Vec<[Vec3; 3]>, Vec<[Vec2; 3]>);
+/// A mesh's BVH with its corner normals and both sets of texture coordinates per triangle.
+type BuiltMesh = (Bvh, Vec<[Vec3; 3]>, [Vec<[Vec2; 3]>; 2]);
 
 /// Collects a scene, validating as it goes.
 #[derive(Debug, Default)]
@@ -195,17 +199,7 @@ impl SceneBuilder {
             return bad("positions must be finite".into());
         }
         let smooth = mesh.normals.len() == n;
-        let uv = |i: u32| Vec2::from_array(mesh.uv0[i as usize]);
-        let uvs = if mesh.uv0.len() == n {
-            mesh.indices
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .map(|t| t.map(uv))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let uvs = [&mesh.uv0, &mesh.uv1].map(|set| corner_uvs(set, &mesh.indices, n));
         let (mut triangles, mut normals) = (Vec::new(), Vec::new());
         for t in mesh.indices.as_chunks::<3>().0 {
             let v = [0, 1, 2].map(|k| Vec3::from_array(mesh.positions[t[k] as usize]));
@@ -330,11 +324,13 @@ impl SceneBuilder {
     /// The scene.
     pub fn build(self) -> Result<Scene, PathTraceError> {
         let camera = self.camera.ok_or(PathTraceError::NoCamera)?;
-        let (mut bvhs, mut normals, mut uvs) = (Vec::new(), Vec::new(), Vec::new());
-        for (bvh, n, uv) in self.meshes {
+        let (mut bvhs, mut normals, mut uvs, mut uv1s) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for (bvh, n, [uv0, uv1]) in self.meshes {
             bvhs.push(bvh);
             normals.push(n);
-            uvs.push(uv);
+            uvs.push(uv0);
+            uv1s.push(uv1);
         }
         let instances: Vec<Instance> = self.instances.iter().map(|(i, _)| *i).collect();
         let shading: Vec<InstanceShading> = self
@@ -351,6 +347,7 @@ impl SceneBuilder {
             accel: Accel::build(bvhs, instances),
             normals,
             uvs,
+            uv1s,
             textures: self.textures,
             texture_ids: self.texture_ids,
             instances: shading,
@@ -387,13 +384,31 @@ impl Scene {
     /// Texture coordinates on triangle `prim` of mesh `mesh` at barycentrics (u, w) of corners 1
     /// and 2 (zero for a mesh without them).
     pub fn uv(&self, mesh: u32, prim: u32, u: f32, w: f32) -> Vec2 {
-        match self
-            .uvs
-            .get(mesh as usize)
-            .and_then(|m| m.get(prim as usize))
-        {
-            Some(c) => c[0] * (1.0 - u - w) + c[1] * u + c[2] * w,
-            None => Vec2::ZERO,
+        interpolate(&self.uvs, mesh, prim, u, w).unwrap_or(Vec2::ZERO)
+    }
+
+    /// The second set's coordinates at the same point (the first set's for a mesh without it).
+    pub fn uv1(&self, mesh: u32, prim: u32, u: f32, w: f32) -> Vec2 {
+        interpolate(&self.uv1s, mesh, prim, u, w).unwrap_or_else(|| self.uv(mesh, prim, u, w))
+    }
+
+    /// Where instance `instance`'s triangle `prim` is at barycentrics (u, w), for reading its
+    /// textures: both UV sets, and position and normal in world and object space (M5 5.0).
+    pub fn uv_point(&self, instance: u32, prim: u32, u: f32, w: f32) -> UvPoint {
+        let placed = &self.accel.instances()[instance as usize];
+        let mesh = placed.mesh;
+        let tri = self.accel.meshes()[mesh as usize].triangles()[prim as usize];
+        let b = [1.0 - u - w, u, w];
+        let object = tri.v[0] * b[0] + tri.v[1] * b[1] + tri.v[2] * b[2];
+        let corners = self.normals[mesh as usize][prim as usize];
+        let object_normal = corners[0] * b[0] + corners[1] * b[1] + corners[2] * b[2];
+        UvPoint {
+            uv0: self.uv(mesh, prim, u, w),
+            uv1: self.uv1(mesh, prim, u, w),
+            world: placed.world.transform_point3(object),
+            world_normal: self.instances[instance as usize].normals * object_normal,
+            object,
+            object_normal,
         }
     }
 
@@ -402,6 +417,36 @@ impl Scene {
         let i = *self.texture_ids.get(r)?;
         Some(self.textures[i as usize].sample(uv))
     }
+
+    /// A material slot's texel at `at`: through its UV set and transform, or projected
+    /// (`concordia_material::uv::sample_slot`, as the renderer reads it).
+    pub fn slot_texel(&self, slot: &TextureSlot, at: &UvPoint) -> Option<[f32; 4]> {
+        let i = *self.texture_ids.get(slot.texture)?;
+        let texture = &self.textures[i as usize];
+        Some(sample_slot(at, &slot.uv, slot.triplanar.as_ref(), &|uv| {
+            texture.sample(uv)
+        }))
+    }
+}
+
+/// A mesh's coordinates in `set` per triangle corner (empty unless every vertex has one).
+fn corner_uvs(set: &[[f32; 2]], indices: &[u32], vertices: usize) -> Vec<[Vec2; 3]> {
+    if set.len() != vertices {
+        return Vec::new();
+    }
+    let uv = |i: u32| Vec2::from_array(set[i as usize]);
+    indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|t| t.map(uv))
+        .collect()
+}
+
+/// Per-corner coordinates on triangle `prim` of mesh `mesh` at barycentrics (u, w).
+fn interpolate(uvs: &[Vec<[Vec2; 3]>], mesh: u32, prim: u32, u: f32, w: f32) -> Option<Vec2> {
+    let c = uvs.get(mesh as usize)?.get(prim as usize)?;
+    Some(c[0] * (1.0 - u - w) + c[1] * u + c[2] * w)
 }
 
 /// Every triangle of an instance whose (lit) material emits, in world space.

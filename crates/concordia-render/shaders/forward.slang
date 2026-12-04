@@ -20,7 +20,7 @@ static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
 static const uint OP_COVERAGE = 3;
 static const uint MAX_CLOSURES = 8;
-static const uint CLOSURE_ROWS = 8;
+static const uint CLOSURE_ROWS = 10;
 // Side of each albedo table (`BRDF_LUT_SIZE`).
 static const float TABLE_SIZE = 32.0;
 
@@ -46,7 +46,8 @@ struct Frame {
     // 5 roughness/metallic, 6 overdraw, 7 shadow cascades, 8 light clusters, 9 closures, 10–13 the
     // feature views, 14 lod, 15 meshlets, 16 triangles, 17 motion, 18 occlusion, 19 hzb, 20 vsm_pages,
     // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals, 25 surface_cache, 26 cards,
-    // 27 distance_fields, 28 screen_gather, 29 gi_only, 30 radiance_cache, 31 vfx_overdraw); debug.y = the exposure as float
+    // 27 distance_fields, 28 screen_gather, 29 gi_only, 30 radiance_cache, 31 vfx_overdraw, 32 shadow_transmittance,
+// 33 uv, 34 texel_density); debug.y = the exposure as float
     // bits (emission is in nits); debug.z = the HZB's bindless index + 1 (0: none), debug.w = its finest level's width.
     uint4 debug;
     // The camera's view-projection last frame (motion vectors; view_proj without one).
@@ -90,23 +91,30 @@ struct Instance { float4 model[4]; float4 normal[4]; uint4 skin; float4 prev_mod
 // rows per closure: base color; emission, metallic; transmittance, specular; roughness, normal
 // scale, occlusion strength, features; haze roughness and weight, film thickness and IOR; fuzz
 // color and roughness; mean free path, emissive texture; base, metallic-roughness, normal and
-// occlusion textures.
+// occlusion textures; their UV entries; the emissive UV entry and the triplanar flags, scale and
+// sharpness. The UV entries follow the closures (two rows each; `material.slang`'s `slot_uv`).
 
 struct ShadowPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; };
 // A cut-out or blended caster's draw (M10 10.3): `ShadowPush`, then its material (the materials
-// buffer and its first row) and UV stream.
-struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; };
+// buffer and its first row) and UV streams.
+struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; uint uv1s; };
 
-// `material` is the material's first row in the `materials` buffer.
-struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; };
+// `material` is the material's first row in the `materials` buffer; `uv1s` the second UV set
+// (the first again for a mesh without one).
+struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; };
 
 struct VsOut {
     float4 position : SV_Position;
     float3 world : WORLD;
     float3 normal : NORMAL;
     float4 tangent : TANGENT;
-    float2 uv : UV;
+    // Both UV sets: uv0 in xy, uv1 in zw (M5 5.0).
+    float4 uv : UV;
+    // The object-space position (triplanar projection in object space).
+    float3 object : OBJECT;
     float3 bary : BARY;
+    // The instance's index in the push's `instances` buffer (its normal matrix, for object space).
+    nointerpolation uint instance : INSTANCE;
     nointerpolation uint lod : LOD;
     // Hashed ids for the meshlets and triangles views: (meshlet or NO_ID off its path, triangle).
     nointerpolation uint2 ids : IDS;
@@ -141,6 +149,11 @@ static const uint MODE_RADIANCE_CACHE = 30;
 static const uint MODE_VFX_OVERDRAW = 31;
 // What the transmittance layers let through (M10 10.8).
 static const uint MODE_SHADOW_TRANSMITTANCE = 32;
+// UV views (M5 5.0).
+static const uint MODE_UV = 33;
+static const uint MODE_TEXEL_DENSITY = 34;
+// The texel density the `texel_density` view centres on, in texels per metre.
+static const float TEXEL_DENSITY_TARGET = 512.0;
 
 // UV (y down) of a clip position.
 float2 clip_uv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
@@ -172,9 +185,9 @@ float3 read3(uint buffer, uint i) {
     return float3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
 }
 
-// An object-space vertex (at `prev_p` last frame) placed by `inst` and seen by `frame`, as triangle
-// corner `corner`.
-VsOut surface_vertex(Frame* frame, Instance* inst, float3 p, float3 prev_p, float3 n, float4 t, float2 uv, uint corner, uint2 ids) {
+// An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by
+// `frame`, as triangle corner `corner`; `uv` holds both UV sets.
+VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, float3 prev_p, float3 n, float4 t, float4 uv, uint corner, uint2 ids) {
     float4 world = xform(inst.model, float4(p, 1.0));
     VsOut o;
     o.clip = xform(frame.view_proj, world);
@@ -184,6 +197,8 @@ VsOut surface_vertex(Frame* frame, Instance* inst, float3 p, float3 prev_p, floa
     o.normal = xform(inst.normal, float4(n, 0.0)).xyz;
     o.tangent = float4(xform(inst.model, float4(t.xyz, 0.0)).xyz, t.w);
     o.uv = uv;
+    o.object = p;
+    o.instance = instance;
     o.bary = float3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);
     o.lod = inst.skin.z;
     o.ids = ids;
@@ -208,9 +223,9 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
         n = s.normal;
         t.xyz = s.tangent;
     }
-    float2 uv = ((float2*)g_buffers.ptr[push.uvs])[v];
+    float4 uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
     uint2 ids = uint2(NO_ID, mix_id(push.instance + iid) ^ mix_id(vid / 3 + 0x9e3779b9));
-    return surface_vertex(frame, inst, p, prev_p, n, t, uv, vid % 3, ids); // pulled per triangle corner
+    return surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, vid % 3, ids); // pulled per triangle corner
 }
 
 // The `lod` view mode's color (linear; the output is sRGB): hue from the simulation LOD (white
@@ -245,8 +260,21 @@ float4 shadow_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform Shado
     return cascade_xform(frame, push.cascade, xform(inst.model, float4(p, 1.0)));
 }
 
-// Cut-out and blended casters (M10 10.3, ADR-0221): `shadow_vs` with the UV for their materials.
-struct ShadowMaterialOut { float4 position : SV_Position; float2 uv : UV; };
+// Cut-out and blended casters (M10 10.3, ADR-0221): `shadow_vs` with what their materials read:
+// both UV sets, and world and object positions (normals come from their derivatives: faceted).
+struct ShadowMaterialOut { float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT; };
+
+// A caster fragment's texture point: interpolated UVs, faceted normals.
+UvPoint caster_point(float4 uv, float3 world, float3 object) {
+    UvPoint p;
+    p.uv0 = uv.xy;
+    p.uv1 = uv.zw;
+    p.world = world;
+    p.world_normal = cross(ddx(world), ddy(world));
+    p.object = object;
+    p.object_normal = cross(ddx(object), ddy(object));
+    return p;
+}
 
 [shader("vertex")]
 ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform ShadowMaterialPush push) {
@@ -258,39 +286,42 @@ ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_Insta
         p = skin_vertex(frame.buffers.w, inst.skin.x, push.joints, push.weights, v, p, float3(0.0, 0.0, 1.0), float3(1.0, 0.0, 0.0)).position;
     }
     ShadowMaterialOut o;
-    o.position = cascade_xform(frame, push.cascade, xform(inst.model, float4(p, 1.0)));
-    o.uv = ((float2*)g_buffers.ptr[push.uvs])[v];
+    float4 world = xform(inst.model, float4(p, 1.0));
+    o.position = cascade_xform(frame, push.cascade, world);
+    o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
+    o.world = world.xyz;
+    o.object = p;
     return o;
 }
 
-// Whether a caster fragment of the material at `rows` is cut out at `uv` (masked, below cutoff).
-bool cut_out(uint4* rows, float2 uv) {
-    return (rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, uv) < asfloat(rows[0].w);
+// Whether a caster fragment of the material at `rows` is cut out at `at` (masked, below cutoff).
+bool cut_out(uint4* rows, UvPoint at) {
+    return (rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, at) < asfloat(rows[0].w);
 }
 
 // A cut-out caster's depth: its cut-out fragments discarded (the depth itself is fixed-function).
 [shader("fragment")]
 void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
-    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, i.uv)) { discard; }
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object))) { discard; }
 }
 
-// The first slab's unlit colour at `uv` (its albedo, base texture applied): the hue a blended
+// The first slab's unlit colour at `at` (its albedo, base texture applied): the hue a blended
 // caster tints light by (the path tracer takes the program's; the same for one slab).
-float3 program_tint(uint4* rows, float2 uv) {
+float3 program_tint(uint4* rows, UvPoint at) {
     uint ops = rows[0].y;
     uint first = 0;
     for (uint i = 0; i < ops; i++) {
         if (rows[1 + i].x == OP_SLAB) { first = min(rows[1 + i].y, MAX_CLOSURES - 1); break; }
     }
     uint4* r = rows + 1 + ops + first * CLOSURE_ROWS;
-    float3 base = asfloat(r[0].xyz) * sample_or(r[7].x, uv, float4(1.0)).rgb;
+    float3 base = asfloat(r[0].xyz) * read_tex(rows, r[7].x, r[8].x, projection_of(r), at, float4(1.0)).rgb;
     float3 medium = 1.0 - asfloat(r[2].xyz);
     return base * lerp(medium, float3(1.0), asfloat(r[1].w));
 }
 
-// What a blended caster of the material at `rows` lets through at `uv` (`blended_transmittance`).
-float3 caster_transmittance(uint4* rows, float2 uv) {
-    return blended_transmittance(program_tint(rows, uv), program_alpha(rows, uv));
+// What a blended caster of the material at `rows` lets through at `at` (`blended_transmittance`).
+float3 caster_transmittance(uint4* rows, UvPoint at) {
+    return blended_transmittance(program_tint(rows, at), program_alpha(rows, at));
 }
 
 // Optical depth in stops (−log2 of transmittance) at which a layer holds no light.
@@ -304,7 +335,7 @@ float3 optical_stops(float3 t) {
 // A blended caster's optical depth into a cascade's layer (additive blending sums its casters).
 [shader("fragment")]
 float4 shadow_optical_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) : SV_Target0 {
-    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, i.uv);
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object));
     return float4(optical_stops(t), 0.0);
 }
 
@@ -349,20 +380,30 @@ float3 vsm_tint(Frame* frame, float3 world, float3 n, uint mode) {
 // instance`; `units` the binned units), each placed in its page; `vsm_page_fs` keeps the nearest
 // depth there. The meshlet casters' vertex stage is `meshlet_vsm_page_vs`.
 // Cut-out and blended casters (M10 10.3) add their material (the materials buffer, its first row)
-// and UV stream.
-struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; };
+// and UV streams.
+struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; uint uv1s; };
+
+// The instance a page caster's draw `iid` places, and its object-space vertex `vid`.
+Instance* page_instance(VsmPagePush push, uint iid) {
+    uint4 pair = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid];
+    uint instance = ((uint4*)g_buffers.ptr[push.units])[pair.x * 2 + 1].z;
+    return ((Instance*)g_buffers.ptr[push.instances]) + instance;
+}
+
+float3 page_object(Frame* frame, Instance* inst, VsmPagePush push, uint v) {
+    float3 p = read3(push.positions, v);
+    if (inst.skin.y != 0) {
+        p = skin_vertex(frame.buffers.w, inst.skin.x, push.joints, push.weights, v, p, float3(0.0, 0.0, 1.0), float3(1.0, 0.0, 0.0)).position;
+    }
+    return p;
+}
 
 [shader("vertex")]
 PageVertex vsm_page_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform VsmPagePush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4 pair = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid];
-    uint instance = ((uint4*)g_buffers.ptr[push.units])[pair.x * 2 + 1].z;
-    Instance* inst = ((Instance*)g_buffers.ptr[push.instances]) + instance;
-    uint v = ((uint*)g_buffers.ptr[push.indices])[vid];
-    float3 p = read3(push.positions, v);
-    if (inst.skin.y != 0) {
-        p = skin_vertex(frame.buffers.w, inst.skin.x, push.joints, push.weights, v, p, float3(0.0, 0.0, 1.0), float3(1.0, 0.0, 0.0)).position;
-    }
+    Instance* inst = page_instance(push, iid);
+    float3 p = page_object(frame, inst, push, ((uint*)g_buffers.ptr[push.indices])[vid]);
     PageVertex o;
     o.position = vsm_page_position(frame.vsm.y, frame.vsm.x - 1, pair.y, pair.z, xform(inst.model, float4(p, 1.0)).xyz);
     o.page = uint2(pair.w, frame.vsm.y);
@@ -374,11 +415,14 @@ void vsm_page_fs(PageVertex v) {
     vsm_write_page(v.page.y, v.page.x, v.position);
 }
 
-// A cut-out or blended caster's vertex in its page (M10 10.3): `vsm_page_vs` with the UV.
+// A cut-out or blended caster's vertex in its page (M10 10.3): `vsm_page_vs` with what its
+// material reads (as `ShadowMaterialOut`).
 struct PageMaterialVertex {
     float4 position : SV_Position;
     nointerpolation uint2 page : PAGE;
-    float2 uv : UV;
+    float4 uv : UV;
+    float3 world : WORLD;
+    float3 object : OBJECT;
 };
 
 [shader("vertex")]
@@ -387,14 +431,18 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
     PageMaterialVertex o;
     o.position = p.position;
     o.page = p.page;
-    o.uv = ((float2*)g_buffers.ptr[push.uvs])[((uint*)g_buffers.ptr[push.indices])[vid]];
+    uint v = ((uint*)g_buffers.ptr[push.indices])[vid];
+    o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
+    Instance* inst = page_instance(push, iid);
+    o.object = page_object((Frame*)g_buffers.ptr[push.frame], inst, push, v);
+    o.world = xform(inst.model, float4(o.object, 1.0)).xyz;
     return o;
 }
 
 // A cut-out caster's depth in its page, its cut-out fragments left out.
 [shader("fragment")]
 void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
-    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, v.uv)) { discard; }
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object))) { discard; }
     vsm_write_page(v.page.y, v.page.x, v.position);
 }
 
@@ -404,7 +452,7 @@ void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
 void vsm_page_translucent_fs(PageMaterialVertex v, uniform VsmPagePush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     if (frame.layer.y == 0) { return; }
-    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, v.uv);
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object));
     vsm_layer_write(frame.layer.y - 1, v.page.x, v.position, t);
 }
 
@@ -977,6 +1025,19 @@ float4 sample_or(uint tex, float2 uv, float4 fallback) {
     return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleBias(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, g_mip_bias);
 }
 
+// The bindless textures, as `material.slang` reads a slot (`read_slot`).
+struct BindlessTexels : ITexels {
+    float4 texel(uint tex, float2 uv) { return sample_or(tex, uv, float4(1.0)); }
+};
+
+// Texture `tex` of the material at `rows` read at `at` through UV entry `entry` and projection
+// `pr` (M5 5.0); `fallback` without a texture.
+float4 read_tex(uint4* rows, uint tex, uint entry, Projection pr, UvPoint at, float4 fallback) {
+    if (tex == NO_TEXTURE) { return fallback; }
+    BindlessTexels texels;
+    return read_slot(texels, tex, slot_uv(rows, entry), pr, at);
+}
+
 
 // ---- Albedo tables: (N·V, roughness) at texel centers, clamped, like `dfg::bilinear`. Half 0 holds
 // the split sum (A, B) and the direct lobe's (A, B); half 1 the sheen albedo.
@@ -1029,22 +1090,98 @@ uint closure_features(uint4* r, uint k) {
 // light loops don't copy them.
 static Closure g_closures[SHAPE_CLOSURES];
 
-float3 shading_normal(VsOut i, uint tex, float scale) {
-    float3 n = normalize(i.normal);
-    if (tex == NO_TEXTURE) { return n; }
+// ---- The fragment's texture point (M5 5.0), set by `begin_surface` before any texture read.
+static UvPoint g_at;
+// Where the fragment's instance is: the push's instances buffer and its index there.
+static uint g_instances = 0;
+static uint g_instance = 0;
+
+// Fills `g_at` for fragment `i` drawn from the push's `instances` (the object-space normal is
+// Mᵀ n: normals move by the inverse transpose).
+void begin_surface(VsOut i, uint instances) {
+    g_instances = instances;
+    g_instance = i.instance;
+    Instance* inst = ((Instance*)g_buffers.ptr[instances]) + i.instance;
+    float3 n = i.normal;
+    g_at.uv0 = i.uv.xy;
+    g_at.uv1 = i.uv.zw;
+    g_at.world = i.world;
+    g_at.world_normal = n;
+    g_at.object = i.object;
+    g_at.object_normal = float3(dot(inst.model[0].xyz, n), dot(inst.model[1].xyz, n), dot(inst.model[2].xyz, n));
+}
+
+// An unpacked tangent-space normal-map texel with strength `scale` applied.
+float3 unpack_normal(float4 t, float scale) {
+    float3 tn = t.xyz * 2.0 - 1.0;
+    tn.xy *= scale;
+    return tn;
+}
+
+// The vertex tangent frame (MikkTSpace on uv0) applied to `tn`.
+float3 tangent_normal(VsOut i, float3 n, float3 tn) {
     float3 t = normalize(i.tangent.xyz - n * dot(n, i.tangent.xyz));
     float3 b = cross(n, t) * i.tangent.w;
-    float3 tn = sample_or(tex, i.uv, float4(0.5, 0.5, 1.0, 1.0)).xyz * 2.0 - 1.0;
-    tn.xy *= scale;
     return normalize(t * tn.x + b * tn.y + n * tn.z);
 }
 
-Closure load_closure(Frame* frame, uint4* r, VsOut i, bool front, float3 v, bool layered, uint features) {
+// A tangent frame from the derivatives of `uv` over the surface (Schüler 2013), for maps read
+// through another set or a transform: tangent along +u, bitangent along -v (V runs down the
+// texture, as glTF's; the vertex frame's MikkTSpace bitangent points up it).
+float3 derivative_normal(float3 world, float3 n, float2 uv, float3 tn) {
+    float3 dp1 = ddx(world);
+    float3 dp2 = ddy(world);
+    float2 duv1 = ddx(uv);
+    float2 duv2 = ddy(uv);
+    float3 dp2perp = cross(dp2, n);
+    float3 dp1perp = cross(n, dp1);
+    // The frame's sign follows the screen's handedness (y runs down on Vulkan and Metal).
+    float handed = dot(dp1, dp2perp) < 0.0 ? -1.0 : 1.0;
+    float3 t = (dp2perp * duv1.x + dp1perp * duv2.x) * handed;
+    float3 b = -(dp2perp * duv1.y + dp1perp * duv2.y) * handed;
+    float scale = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+    return normalize(t * scale * tn.x + b * scale * tn.y + n * tn.z);
+}
+
+// A triplanar normal map (`triplanar_normal`), in world space.
+float3 triplanar_shading_normal(uint tex, SlotUv s, Projection pr, float scale) {
+    bool object = (pr.flags & TRIPLANAR_OBJECT) != 0;
+    float3 n = normalize(projection_normal(pr, g_at));
+    float3 w = triplanar_weights(n, pr.sharpness);
+    Projected c = triplanar_coords(projection_position(pr, g_at), pr.scale);
+    float4 flat = float4(0.5, 0.5, 1.0, 1.0);
+    float3 tx = unpack_normal(sample_or(tex, transform_uv(s, c.x), flat), scale);
+    float3 ty = unpack_normal(sample_or(tex, transform_uv(s, c.y), flat), scale);
+    float3 tz = unpack_normal(sample_or(tex, transform_uv(s, c.z), flat), scale);
+    float3 m = triplanar_normal(n, tx, ty, tz, w, (pr.flags & TRIPLANAR_RNM) != 0);
+    if (!object) { return m; }
+    Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
+    return normalize(xform(inst.normal, float4(m, 0.0)).xyz);
+}
+
+// The closure at `r` (of the material at `rows`): its normal map through its slot and projection.
+float3 shading_normal(VsOut i, uint4* rows, uint4* r) {
+    float3 n = normalize(i.normal);
+    uint tex = r[7].z;
+    if (tex == NO_TEXTURE) { return n; }
+    float scale = asfloat(r[3].y);
+    Projection pr = projection_of(r);
+    SlotUv s = slot_uv(rows, r[8].z);
+    if (projected(pr)) { return triplanar_shading_normal(tex, s, pr, scale); }
+    float2 uv = transform_uv(s, s.set == 1 ? i.uv.zw : i.uv.xy);
+    float3 tn = unpack_normal(sample_or(tex, uv, float4(0.5, 0.5, 1.0, 1.0)), scale);
+    return r[8].z == NO_UV ? tangent_normal(i, n, tn) : derivative_normal(i.world, n, uv, tn);
+}
+
+// Closure `r` of the material at `rows`: factors, texels through each slot, and its normal.
+Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, float3 v, bool layered, uint features) {
     Closure c = closure_factors(r, features);
-    apply_texels(c, sample_or(r[7].x, i.uv, float4(1.0)), sample_or(r[6].w, i.uv, float4(1.0)),
-                 sample_or(r[7].y, i.uv, float4(1.0)));
-    c.occlusion = lerp(1.0, sample_or(r[7].w, i.uv, float4(1.0)).r, asfloat(r[3].z));
-    float3 n = shading_normal(i, r[7].z, asfloat(r[3].y)) * (front ? 1.0 : -1.0);
+    Projection pr = projection_of(r);
+    float4 one = float4(1.0);
+    apply_texels(c, read_tex(rows, r[7].x, r[8].x, pr, g_at, one), read_tex(rows, r[6].w, r[9].x, pr, g_at, one),
+                 read_tex(rows, r[7].y, r[8].y, pr, g_at, one));
+    c.occlusion = lerp(1.0, read_tex(rows, r[7].w, r[8].w, pr, g_at, one).r, asfloat(r[3].z));
+    float3 n = shading_normal(i, rows, r) * (front ? 1.0 : -1.0);
     finish_closure(c, tables_of(frame), n, v, layered);
     return c;
 }
@@ -1238,7 +1375,7 @@ Entry covered(Entry e, bool blend) {
 }
 
 // Runs the shape's ops (unrolled); slab alpha is coverage when `blend` (premultiplied results).
-Entry run(Frame* frame, uint4* rows, uint eval, float3 v, float3 l, float2 uv, uint mode, bool blend) {
+Entry run(Frame* frame, uint4* rows, uint eval, float3 v, float3 l, UvPoint at, uint mode, bool blend) {
     Entry stack[SHAPE_OPS];
     uint top = 0;
     [ForceUnroll]
@@ -1254,7 +1391,7 @@ Entry run(Frame* frame, uint4* rows, uint eval, float3 v, float3 l, float2 uv, u
             Entry a = stack[top - 2];
             top--;
             stack[top - 1] = SHAPE_KIND[i] == OP_VERTICAL ? layer(a, b)
-                                                         : mix_entries(a, b, asfloat(op.z) * sample_or(op.y, uv, float4(1.0)).r);
+                                                         : mix_entries(a, b, asfloat(op.z) * read_tex(rows, op.y, op.w, no_projection(), at, float4(1.0)).r);
         }
     }
     return stack[0];
@@ -1295,7 +1432,7 @@ float wire_edge(float3 bary) {
     return 1.0 - min(a.x, min(a.y, a.z));
 }
 
-float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, float3 v, float2 uv, bool blend) {
+float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, float3 v, UvPoint at, bool blend) {
     uint c = cluster_of(frame, frag, world);
     uint* counts = (uint*)g_buffers.ptr[frame.buffers.y];
     uint* indices = (uint*)g_buffers.ptr[frame.buffers.z];
@@ -1311,16 +1448,16 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
         uint shadow_slot = asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
-            sum += run(frame, rows, EVAL_LIGHT, v, l, uv, 0, blend).color * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
+            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
         } else {
-            sum += run(frame, rows, EVAL_LIGHT, v, l, uv, 0, blend).color * light.radiance.rgb * atten;
+            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * light.radiance.rgb * atten;
         }
     }
     return sum;
 }
 
 // The program's alpha alone (each slab's base alpha × texture, combined like `Entry::alpha`).
-float program_alpha(uint4* rows, float2 uv) {
+float program_alpha(uint4* rows, UvPoint at) {
     float stack[MAX_CLOSURES];
     uint top = 0;
     uint ops = rows[0].y;
@@ -1328,7 +1465,7 @@ float program_alpha(uint4* rows, float2 uv) {
         uint4 op = rows[1 + i];
         if (op.x == OP_SLAB) {
             uint4* r = rows + 1 + ops + min(op.y, MAX_CLOSURES - 1) * CLOSURE_ROWS;
-            stack[min(top, MAX_CLOSURES - 1)] = asfloat(r[0].w) * sample_or(r[7].x, uv, float4(1.0)).a;
+            stack[min(top, MAX_CLOSURES - 1)] = asfloat(r[0].w) * read_tex(rows, r[7].x, r[8].x, projection_of(r), at, float4(1.0)).a;
             top++;
         } else if (op.x == OP_COVERAGE) {
             if (top > 0) { stack[top - 1] *= asfloat(op.z); }
@@ -1337,7 +1474,7 @@ float program_alpha(uint4* rows, float2 uv) {
             float a = stack[top - 2];
             top--;
             stack[top - 1] = op.x == OP_VERTICAL ? 1.0 - (1.0 - a) * (1.0 - b)
-                                                  : a + (b - a) * asfloat(op.z) * sample_or(op.y, uv, float4(1.0)).r;
+                                                  : a + (b - a) * asfloat(op.z) * read_tex(rows, op.y, op.w, no_projection(), at, float4(1.0)).r;
         }
     }
     return top > 0 ? stack[0] : 0.0;
@@ -1419,6 +1556,57 @@ float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float cover
     return fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
 }
 
+// ---- UV views (M5 5.0).
+// How much a debug view's surface faces the viewer, as a shade (0.55 edge-on to 1 facing).
+float facing_shade(VsOut i, bool front, float3 v) {
+    return 0.55 + 0.45 * saturate(dot(normalize(i.normal) * (front ? 1.0 : -1.0), v));
+}
+
+// The `uv` view: 8 checker cells per UV unit, tinted red along u and green along v.
+float3 uv_checker(float2 uv) {
+    float2 cell = floor(uv * 8.0);
+    bool dark = (int(cell.x + cell.y) & 1) != 0;
+    float3 tint = float3(0.35 + 0.65 * frac(uv.x), 0.35 + 0.65 * frac(uv.y), 0.45);
+    return tint * (dark ? 0.45 : 1.0);
+}
+
+// The first texture the first closure reads (base, normal, metallic-roughness, occlusion, then
+// emissive), with its UV entry; NO_TEXTURE when it reads none.
+uint2 density_texture(uint4* r) {
+    if (r[7].x != NO_TEXTURE) { return uint2(r[7].x, r[8].x); }
+    if (r[7].z != NO_TEXTURE) { return uint2(r[7].z, r[8].z); }
+    if (r[7].y != NO_TEXTURE) { return uint2(r[7].y, r[8].y); }
+    if (r[7].w != NO_TEXTURE) { return uint2(r[7].w, r[8].w); }
+    return uint2(r[6].w, r[9].x);
+}
+
+// The UV a slot reads at the fragment, through the dominant axis when the slab projects.
+float2 density_uv(SlotUv s, Projection pr) {
+    if (!projected(pr)) { return transform_uv(s, s.set == 1 ? g_at.uv1 : g_at.uv0); }
+    float3 w = triplanar_weights(projection_normal(pr, g_at), pr.sharpness);
+    Projected c = triplanar_coords(projection_position(pr, g_at), pr.scale);
+    float2 uv = w.x >= w.y && w.x >= w.z ? c.x : (w.y >= w.z ? c.y : c.z);
+    return transform_uv(s, uv);
+}
+
+// The `texel_density` view: texels per metre of the first closure's first texture at mip 0
+// (√(texels × UV area / world area) over the pixel's footprint), as a heat colour on a log scale.
+float3 texel_density_color(uint4* rows) {
+    uint4* r = rows + 1 + rows[0].y;
+    uint2 t = density_texture(r);
+    if (t.x == NO_TEXTURE) { return float3(0.3); }
+    float2 uv = density_uv(slot_uv(rows, t.y), projection_of(r));
+    uint w;
+    uint h;
+    g_textures.tex[NonUniformResourceIndex(in_table(t.x))].GetDimensions(w, h);
+    float2 du = ddx(uv) * float2(w, h);
+    float2 dv = ddy(uv) * float2(w, h);
+    float texels = abs(du.x * dv.y - du.y * dv.x);
+    float area = length(cross(ddx(g_at.world), ddy(g_at.world)));
+    float density = sqrt(texels / max(area, 1e-12));
+    return heat(log2(max(density, 1e-6) / TEXEL_DENSITY_TARGET), -2.0, 0.0, 2.0);
+}
+
 // Blended materials output premultiplied color (the program premultiplies); the rest are opaque.
 float4 finish(bool blend, float3 color, float alpha) {
     return blend ? float4(color, alpha) : float4(color, 1.0);
@@ -1428,6 +1616,7 @@ float4 finish(bool blend, float3 color, float alpha) {
 float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     g_mip_bias = frame.temporal.z;
+    begin_surface(i, push.instances);
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
     uint count = min(rows[0].x, MAX_CLOSURES);
     uint flags = rows[0].z;
@@ -1435,24 +1624,26 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     float3 v = normalize(frame.eye.xyz - i.world);
     // The mask test comes first, from alphas alone: discarding after the closures are written to
     // `g_closures` miscompiles on Metal (every masked fragment is dropped).
-    if ((flags & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
+    if ((flags & FLAG_MASK) != 0 && program_alpha(rows, g_at) < asfloat(rows[0].w)) { discard; }
     uint mode = frame.debug.x;
     // The `hzb` view draws the HZB over everything at the end (`hzb_view_fs`); surfaces only need
     // their depth.
     if (mode == MODE_HZB) { return float4(0.0, 0.0, 0.0, 1.0); }
     if (mode == MODE_PREPASS_NORMALS) { return prepass_normal_view(frame, i.position.xy); }
     if ((mode >= MODE_SURFACE_CACHE && mode <= MODE_DISTANCE_FIELDS) || mode == MODE_RADIANCE_CACHE) { return gi_debug_view(frame, i.position.xy); }
+    if (mode == MODE_UV) { return float4(uv_checker(i.uv.xy) * facing_shade(i, front, v), 1.0); }
+    if (mode == MODE_TEXEL_DENSITY) { return float4(texel_density_color(rows) * facing_shade(i, front, v), 1.0); }
     // A one-slab material shaded lit (the common case) skips the interpreter; everything else
     // loads the shape's closures into `g_closures` and runs it.
     bool single = SHAPE_OPS == 1 && (flags & FLAG_UNLIT) == 0 && (mode == 0 || mode == 7 || mode == 8 || mode >= MODE_VSM_PAGES);
     Closure c0;
     if (single) {
-        c0 = load_closure(frame, rows + 2, i, front, v, false, closure_features(rows + 2, 0));
+        c0 = load_closure(frame, rows, rows + 2, i, front, v, false, closure_features(rows + 2, 0));
     } else {
         [ForceUnroll]
         for (uint c = 0; c < SHAPE_CLOSURES; c++) {
             uint4* r = rows + 1 + rows[0].y + c * CLOSURE_ROWS;
-            g_closures[c] = load_closure(frame, r, i, front, v, LAYERED, closure_features(r, c));
+            g_closures[c] = load_closure(frame, rows, r, i, front, v, LAYERED, closure_features(r, c));
         }
         c0 = g_closures[0];
     }
@@ -1463,13 +1654,13 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (mode == 6) { return float4(0.12, 0.06, 0.02, 1.0); } // added up per covering surface
     if (mode == MODE_VFX_OVERDRAW) { return float4(0.0); } // only particles count (M11 11.8.3)
-    if (mode == 4) { return float4(run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, false).color, 1.0); }
+    if (mode == 4) { return float4(run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, false).color, 1.0); }
     if (mode == MODE_GI_ONLY && (flags & FLAG_UNLIT) != 0) {
-        float coverage = program_alpha(rows, i.uv);
+        float coverage = program_alpha(rows, g_at);
         return finish(blend, fogged(frame, i.position, i.world, float3(0.0), blend ? coverage : 1.0), coverage);
     }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
-        Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, blend);
+        Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, blend);
         float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, blend ? surface.alpha : 1.0);
         return finish(blend, shown, surface.alpha);
     }
@@ -1492,13 +1683,13 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         float facing = saturate(dot(normalize(i.normal) * (front ? 1.0 : -1.0), v));
         return float4(lod_color(i.lod) * (0.55 + 0.45 * facing), 1.0);
     }
-    if (mode >= 10 && mode <= 13) { return float4(saturate(run(frame, rows, EVAL_VALUE, v, v, i.uv, mode, false).color), 1.0); }
+    if (mode >= 10 && mode <= 13) { return float4(saturate(run(frame, rows, EVAL_VALUE, v, v, g_at, mode, false).color), 1.0); }
 
     float3 geometric = normalize(i.normal) * (front ? 1.0 : -1.0);
     float3 to_sun = -normalize(frame.light_dir.xyz);
     float3 lit = float3(0.0);
     if (any(frame.light_radiance.rgb > 0.0)) {
-        float3 sun = single ? lit_single(frame, c0, v, to_sun, blend) : run(frame, rows, EVAL_LIGHT, v, to_sun, i.uv, 0, blend).color;
+        float3 sun = single ? lit_single(frame, c0, v, to_sun, blend) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, blend).color;
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
         lit = sun * frame.light_radiance.rgb * shadow;
@@ -1506,7 +1697,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     } else if (mode == MODE_SHADOW_MASK) {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
-    lit += single ? punctual_single(frame, i.position, i.world, geometric, c0, v, blend) : punctual(frame, i.position, i.world, geometric, rows, v, i.uv, blend);
+    lit += single ? punctual_single(frame, i.position, i.world, geometric, c0, v, blend) : punctual(frame, i.position, i.world, geometric, rows, v, g_at, blend);
     if (frame.gi.x != 0) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
@@ -1524,7 +1715,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (mode == MODE_SCREEN_GATHER) { return float4(g_gi_irradiance / 3.14159265, 1.0); }
     Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), blend)
-                                 : run(frame, rows, EVAL_AMBIENT, v, v, i.uv, 0, blend);
+                                 : run(frame, rows, EVAL_AMBIENT, v, v, g_at, 0, blend);
     if (mode == MODE_GI_ONLY) {
         float3 shown = fogged(frame, i.position, i.world, ambient_light.color, blend ? ambient_light.alpha : 1.0);
         return finish(blend, shown, ambient_light.alpha);
@@ -1592,17 +1783,18 @@ float4 gi_debug_view(Frame* frame, float2 px) {
 float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
-    Closure c = prepass_closure(frame, rows, 0, i, front);
+    Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
     return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
 }
 
 // Closure `k` of the material at `rows` for the prepass (masked fragments discarded).
-Closure prepass_closure(Frame* frame, uint4* rows, uint k, VsOut i, bool front) {
+Closure prepass_closure(Frame* frame, uint4* rows, uint k, VsOut i, bool front, uint instances) {
     g_mip_bias = frame.temporal.z;
-    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
+    begin_surface(i, instances);
+    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, g_at) < asfloat(rows[0].w)) { discard; }
     float3 v = normalize(frame.eye.xyz - i.world);
     uint4* r = rows + 1 + rows[0].y + k * CLOSURE_ROWS;
-    return load_closure(frame, r, i, front, v, false, closure_features(r, k));
+    return load_closure(frame, rows, r, i, front, v, false, closure_features(r, k));
 }
 
 // The prepass with its lobes target (M9 9.7c): the normals target as `prepass_normals_fs` writes
@@ -1615,13 +1807,13 @@ struct PrepassLobesOut { float4 normals : SV_Target0; float4 lobes : SV_Target1;
 PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
-    Closure c = prepass_closure(frame, rows, 0, i, front);
+    Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
     PrepassLobesOut o;
     o.normals = float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
     o.lobes = float4(0.0);
     if (has(c, FEATURE_HAZE)) { o.lobes.w = 1.0 + c.haze_roughness; }
     if (rows[0].x > 1) {
-        Closure b = prepass_closure(frame, rows, 1, i, front);
+        Closure b = prepass_closure(frame, rows, 1, i, front, push.instances);
         o.lobes.xyz = float3(gi_octa_encode(b.n), 1.0 + b.roughness);
         if (o.lobes.w == 0.0 && has(b, FEATURE_HAZE)) { o.lobes.w = -(1.0 + b.haze_roughness); }
     }
@@ -1638,15 +1830,16 @@ struct CaptureOut { float4 albedo : SV_Target0; float4 normal : SV_Target1; floa
 CaptureOut card_capture_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     g_mip_bias = frame.temporal.z;
+    begin_surface(i, push.instances);
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
-    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
+    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, g_at) < asfloat(rows[0].w)) { discard; }
     float3 v = normalize(frame.eye.xyz - i.world);
     [ForceUnroll]
     for (uint c = 0; c < SHAPE_CLOSURES; c++) {
         uint4* r = rows + 1 + rows[0].y + c * CLOSURE_ROWS;
-        g_closures[c] = load_closure(frame, r, i, front, v, LAYERED, closure_features(r, c));
+        g_closures[c] = load_closure(frame, rows, r, i, front, v, LAYERED, closure_features(r, c));
     }
-    Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, false);
+    Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, false);
     CaptureOut o;
     o.albedo = float4(surface.color, surface.alpha);
     o.normal = float4(gi_octa_encode(g_closures[0].n), 1.0 - i.position.z, 1.0);

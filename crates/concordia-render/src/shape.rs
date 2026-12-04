@@ -89,6 +89,7 @@ mod tests {
                 b: "dust".into(),
                 mix,
                 mix_texture: None,
+                mix_uv: Default::default(),
             },
         );
         m.root = "h".into();

@@ -34,6 +34,14 @@ pub fn document_json<T: Reflect>(text: &str) -> Result<serde_json::Value, SceneE
 
 /// Writes `value` as canonical RON: sorted fields and map keys, 4-space indent, trailing commas.
 pub fn write_document<T: Reflect>(value: &T) -> Result<String, SceneError> {
+    write_document_with(value, |_| {})
+}
+
+/// [`write_document`], letting `edit` change the JSON form first (to leave out default fields).
+pub fn write_document_with<T: Reflect>(
+    value: &T,
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> Result<String, SceneError> {
     let info = T::type_info();
     if let Some(pointer) = find_non_finite(value) {
         return Err(SceneError::NonFiniteValue {
@@ -41,10 +49,11 @@ pub fn write_document<T: Reflect>(value: &T) -> Result<String, SceneError> {
             pointer,
         });
     }
-    let json = serde_json::to_value(value).map_err(|e| SceneError::Parse {
+    let mut json = serde_json::to_value(value).map_err(|e| SceneError::Parse {
         line: 0,
         col: 0,
         message: format!("{}: {e}", info.name),
     })?;
+    edit(&mut json);
     Ok(crate::write::document(&json, info))
 }

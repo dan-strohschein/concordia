@@ -1787,6 +1787,7 @@ impl Renderer {
                         materials: mat_i,
                         material,
                         uvs: mesh.uvs,
+                        uv1s: mesh.uv1s,
                     });
                 }
                 draw
@@ -1851,6 +1852,7 @@ impl Renderer {
                 uvs: mesh.uvs,
                 joints: mesh.joints,
                 weights: mesh.weights,
+                uv1s: mesh.uv1s,
             };
             if capturing {
                 capture_sources[item] = Some(CaptureSource {
@@ -2585,7 +2587,7 @@ impl Renderer {
                         ]);
                         // A cut-out or blended caster's material follows (M10 10.3).
                         if let Some(m) = c.material {
-                            push.extend(words(&[m.materials, m.material, m.uvs]));
+                            push.extend(words(&[m.materials, m.material, m.uvs, m.uv1s]));
                         }
                         (push, c.kind())
                     })
@@ -3238,6 +3240,7 @@ impl Renderer {
                     normals: mesh.normals,
                     tangents: mesh.tangents,
                     uvs: mesh.uvs,
+                    uv1s: mesh.uv1s,
                 };
                 crate::frame::push_rows_u32(
                     &mut table,

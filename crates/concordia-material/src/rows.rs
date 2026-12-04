@@ -1,9 +1,15 @@
 //! Material programs as shader rows (ADR-0068; read by `shaders/material.slang`'s
 //! `closure_factors`, the renderer's `forward.slang` and the GPU path tracer): a header row (closures,
-//! ops, flags, mask cutoff), one row per op (kind, slab index or mix texture, parameter), then
-//! [`CLOSURE_ROWS`] rows per closure. Rows are `uint4`; floats are stored as their bits.
+//! ops, flags, mask cutoff), one row per op (kind, slab index or mix texture, parameter, mix UV
+//! entry), then [`CLOSURE_ROWS`] rows per closure, then the UV entries (M5 5.0): two rows per
+//! distinct non-default texture transform, `[m00, m01, m02, set]` and `[m10, m11, m12, 0]` with
+//! uv' = M · (u, v, 1). Slots name their entry by its row (from the material's first), or
+//! [`NO_UV`]. Rows are `uint4`; floats are stored as their bits.
 
-use concordia_assets::{AlphaMode, AssetRef, Material, MaterialNode, Slab};
+use concordia_assets::{
+    AlphaMode, AssetRef, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, TextureUv,
+    Triplanar, UvSet,
+};
 
 use crate::{ClosureBudget, MaterialProgram, Op};
 
@@ -39,7 +45,16 @@ pub const FEATURE_SUBSURFACE: u32 = 4;
 pub const FEATURE_THIN_FILM: u32 = 8;
 
 /// Rows per closure.
-pub const CLOSURE_ROWS: usize = 8;
+pub const CLOSURE_ROWS: usize = 10;
+
+/// A slot reading `uv0` untransformed (no UV entry).
+pub const NO_UV: u32 = u32::MAX;
+/// Triplanar flag: the slab projects its textures.
+pub const TRIPLANAR_ON: u32 = 1;
+/// Triplanar flag: in object space (else world).
+pub const TRIPLANAR_OBJECT: u32 = 2;
+/// Triplanar flag: reoriented normal blend (else whiteout).
+pub const TRIPLANAR_RNM: u32 = 4;
 /// The most ops a program may have (the shader's loop bound).
 pub const MAX_OPS: usize = 64;
 
@@ -65,11 +80,74 @@ pub fn material_rows(
     let (flags, cutoff) = flags(material);
     let mut rows = Vec::with_capacity(1 + ops + closures * CLOSURE_ROWS);
     rows.push([closures as u32, ops as u32, flags, cutoff.to_bits()]);
-    rows.extend(program.ops().iter().map(|op| op_row(op, &index)));
+    let mut uvs = UvEntries::new(1 + ops + closures * CLOSURE_ROWS);
+    rows.extend(program.ops().iter().map(|op| op_row(op, &index, &mut uvs)));
     for (_, slab) in program.slabs() {
-        rows.extend(closure_rows(slab, &index));
+        rows.extend(closure_rows(slab, &index, &mut uvs));
     }
+    rows.extend(uvs.rows);
     Ok(rows)
+}
+
+/// The distinct non-default UV transforms, as rows placed from `first`.
+struct UvEntries {
+    first: usize,
+    seen: Vec<TextureUv>,
+    rows: Vec<Row>,
+}
+
+impl UvEntries {
+    fn new(first: usize) -> Self {
+        Self {
+            first,
+            seen: Vec::new(),
+            rows: Vec::new(),
+        }
+    }
+
+    /// The row of `uv`'s entry (added on first use), or [`NO_UV`] for the default.
+    fn entry(&mut self, uv: &TextureUv) -> u32 {
+        if uv.is_default() {
+            return NO_UV;
+        }
+        let at = match self.seen.iter().position(|s| s == uv) {
+            Some(at) => at,
+            None => {
+                self.seen.push(*uv);
+                self.rows.extend(uv_rows(uv));
+                self.seen.len() - 1
+            }
+        };
+        (self.first + at * 2) as u32
+    }
+}
+
+/// A transform's two rows: the 2×3 matrix (`uv::uv_matrix`) and the set.
+fn uv_rows(uv: &TextureUv) -> [Row; 2] {
+    let [r0, r1] = crate::uv::uv_matrix(uv);
+    let set = match uv.set {
+        UvSet::Uv0 => 0,
+        UvSet::Uv1 => 1,
+    };
+    [
+        [r0[0].to_bits(), r0[1].to_bits(), r0[2].to_bits(), set],
+        [r1[0].to_bits(), r1[1].to_bits(), r1[2].to_bits(), 0],
+    ]
+}
+
+/// A slab's triplanar row words: flags, scale and sharpness (all 0 without projection).
+fn triplanar_words(triplanar: Option<&Triplanar>) -> [u32; 3] {
+    let Some(t) = triplanar else {
+        return [0; 3];
+    };
+    let mut flags = TRIPLANAR_ON;
+    if t.space == ProjectionSpace::Object {
+        flags |= TRIPLANAR_OBJECT;
+    }
+    if t.normal_blend == NormalBlend::Reoriented {
+        flags |= TRIPLANAR_RNM;
+    }
+    [flags, t.scale.to_bits(), t.sharpness.to_bits()]
 }
 
 /// Shader flags and the mask cutoff.
@@ -87,21 +165,33 @@ fn flags(material: &Material) -> (u32, f32) {
     (flags, cutoff)
 }
 
-fn op_row(op: &Op, texture: &dyn Fn(&Option<AssetRef>) -> u32) -> Row {
+fn op_row(op: &Op, texture: &dyn Fn(&Option<AssetRef>) -> u32, uvs: &mut UvEntries) -> Row {
     match op {
         Op::Slab(i) => [OP_SLAB, *i as u32, 0, 0],
         Op::Vertical => [OP_VERTICAL, 0, 0, 0],
-        Op::Horizontal { mix, mix_texture } => {
-            [OP_HORIZONTAL, texture(mix_texture), mix.to_bits(), 0]
-        }
+        Op::Horizontal {
+            mix,
+            mix_texture,
+            mix_uv,
+        } => [
+            OP_HORIZONTAL,
+            texture(mix_texture),
+            mix.to_bits(),
+            uvs.entry(mix_uv),
+        ],
         Op::Coverage { coverage } => [OP_COVERAGE, 0, coverage.to_bits(), 0],
     }
 }
 
 /// A slab's rows: base color; emission and metallic; transmittance and specular; roughness,
 /// normal scale, occlusion strength and features; haze and film; fuzz; mean free path and the
-/// emissive texture; the other four textures.
-fn closure_rows(slab: &Slab, texture: &dyn Fn(&Option<AssetRef>) -> u32) -> [Row; CLOSURE_ROWS] {
+/// emissive texture; the other four textures; their UV entries; the emissive UV entry and the
+/// triplanar flags, scale and sharpness.
+fn closure_rows(
+    slab: &Slab,
+    texture: &dyn Fn(&Option<AssetRef>) -> u32,
+    uvs: &mut UvEntries,
+) -> [Row; CLOSURE_ROWS] {
     let bits = |v: [f32; 4]| v.map(f32::to_bits);
     let e = slab.emissive.map(|c| c * slab.emissive_strength);
     let [t0, t1, t2] = slab.transmittance;
@@ -122,6 +212,7 @@ fn closure_rows(slab: &Slab, texture: &dyn Fn(&Option<AssetRef>) -> u32) -> [Row
     scalars[3] = features(slab);
     let mut mfp = bits([m0, m1, m2, 0.0]);
     mfp[3] = texture(&slab.emissive_texture);
+    let tri = triplanar_words(slab.triplanar.as_ref());
     [
         bits(slab.base_color),
         bits([e[0], e[1], e[2], slab.metallic]),
@@ -136,6 +227,13 @@ fn closure_rows(slab: &Slab, texture: &dyn Fn(&Option<AssetRef>) -> u32) -> [Row
             texture(&slab.normal_texture),
             texture(&slab.occlusion_texture),
         ],
+        [
+            uvs.entry(&slab.base_color_uv),
+            uvs.entry(&slab.metallic_roughness_uv),
+            uvs.entry(&slab.normal_uv),
+            uvs.entry(&slab.occlusion_uv),
+        ],
+        [uvs.entry(&slab.emissive_uv), tri[0], tri[1], tri[2]],
     ]
 }
 
@@ -317,6 +415,7 @@ mod tests {
                         b: "b".into(),
                         mix: 0.3,
                         mix_texture: Some(tex("white")),
+                        mix_uv: Default::default(),
                     },
                 ),
             ]),

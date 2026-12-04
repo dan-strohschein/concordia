@@ -2186,6 +2186,7 @@
   uvs: u32 — UV stream
   joints: u32 — Joint index stream (`uint4` per vertex; read only by skinned instances)
   weights: u32 — Joint weight stream (`float4` per vertex; read only by skinned instances)
+  uv1s: u32 — The second UV stream (the first again for a mesh without one; M5 5.0)
 @methods bytes
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/frame.rs
@@ -2620,6 +2621,7 @@
   normals: u32
   tangents: u32
   uvs: u32
+  uv1s: u32 — The second UV stream, or `uvs` again for a mesh without one (M5 5.0)
   joints: u32 — Joint indices (`uint4` per vertex), or [`NO_BUFFER`]
   weights: u32 — Joint weights (`float4` per vertex), or [`NO_BUFFER`]
   joint_count: u32 — Joints a palette must hold to skin it (the largest index plus one); 0 when unskinned
@@ -2947,6 +2949,7 @@
   normals: u32
   tangents: u32
   uvs: u32
+  uv1s: u32 — The second UV set (the first again without one; M5 5.0)
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/meshlet.rs
 @source_line 105
@@ -7933,6 +7936,8 @@
   | radiance_cache — Photon's radiance cache: the irradiance its probes hold at each surface (what a gather ray ending there reads),...
   | vfx_overdraw — How many particles cover each pixel (brighter: more), the scene left out (M11 11.8.3).
   | shadow_transmittance — The lit image in grey, tinted by what the transmittance layers let through to each pixel from the sun and the shadowed local lights (M10 10.8; tonemapped; `forward.slang` mode 32, `transmittance_seen`).
+  | uv — A checker in the first UV set (8 cells per unit, tinted by u and v; M5 5.0; `forward.slang` mode 33)
+  | texel_density — Texels per metre of each surface's first texture through its slot against 512: blue under, green on, red over, grey untextured (M5 5.0; mode 34)
 @methods shader_index, tonemapped, gi_view, shows_clear, draws_particles, counts_particles, draws_sky
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/view_mode.rs
@@ -9106,7 +9111,7 @@
 ---
 
 @fn mesh_row
-@purpose A mesh-table row (four `uint4`, mirrored by `meshlet.slang`'s `MESH_ROWS`): blob, positions, normals, tangents; UVs,...
+@purpose A mesh-table row (four `uint4`, mirrored by `meshlet.slang`'s `MESH_ROWS`): blob, positions, normals, tangents; UVs, meshlet count, triangles per meshlet, the second UVs (M5 5.0); the local box's lo and hi
 @sig (blob: u32, streams: Streams, info: MeshletInfo, (lo,hi): (Vec3, Vec3)) -> [[u32; 4]; 4]
 @source_file crates/concordia-render/src/meshlet.rs
 @source_line 115
@@ -12163,6 +12168,7 @@
   materials: u32 — Materials buffer
   material: u32 — The material's first row
   uvs: u32 — UV stream
+  uv1s: u32 — The second UV stream (M5 5.0)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/shadow_pass.rs
 @source_line 117
@@ -12176,6 +12182,7 @@
   materials: u32
   material: u32
   uvs: u32
+  uv1s: u32
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
 @source_file crates/concordia-render/src/shadow_pass.rs
 @source_line 159

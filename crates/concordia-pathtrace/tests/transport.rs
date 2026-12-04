@@ -610,6 +610,7 @@ fn gpu_and_cpu_agree_on_layered_materials() {
                 b: "cloth".into(),
                 mix: 0.35,
                 mix_texture: None,
+                mix_uv: Default::default(),
             },
         ),
         (

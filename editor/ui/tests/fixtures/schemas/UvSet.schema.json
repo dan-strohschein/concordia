@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Which of a mesh's UV sets a texture reads.",
+  "oneOf": [
+    {
+      "const": "Uv0",
+      "description": "The first set (`uv0`)."
+    },
+    {
+      "const": "Uv1",
+      "description": "The second set (`uv1`; meshes without one use `uv0`)."
+    }
+  ],
+  "title": "UvSet",
+  "x-concordia-type": "UvSet"
+}

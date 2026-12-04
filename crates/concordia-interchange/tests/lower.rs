@@ -822,10 +822,10 @@ fn nested_bodies_lower_as_roots_at_their_world_transform() {
     assert!(component(entity_named(&s, "Cart"), "Transform")["translation"][0] == 10.0);
 }
 
-/// Triplanar projection (since 1.2) is kept on the wire; until Substrate slabs carry it (M5 5.0)
-/// lowering reports that the textures read UVs instead.
+/// Triplanar projection (since 1.2) lowers to the slab's projection (M5 5.0); a scale that
+/// differs per axis becomes their mean, reported.
 #[test]
-fn triplanar_materials_are_reported_until_slabs_carry_it() {
+fn triplanar_materials_lower_to_the_slab_projection() {
     let mut d = doc();
     let mut model = pbr();
     model.triplanar = Some(IxTriplanar {
@@ -833,14 +833,36 @@ fn triplanar_materials_are_reported_until_slabs_carry_it() {
         scale: [0.5; 3],
         sharpness: 2.0,
     });
-    d.materials.push(material("mat:rock", Some(model)));
+    d.materials.push(material("mat:rock", Some(model.clone())));
+    model.triplanar = Some(IxTriplanar {
+        world_space: true,
+        scale: [1.0, 2.0, 3.0],
+        sharpness: 4.0,
+    });
+    d.materials.push(material("mat:wall", Some(model)));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
-    assert!(
+    assert_no_silent_drop(&d, &plan);
+    let slab = |name: &str| {
+        let path = format!("{DEST}/materials/{name}.material.ron");
+        let m = concordia_assets::read_material(text(&plan, &path))
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
+        let concordia_assets::MaterialNode::Slab(s) = &m.nodes["base"] else {
+            panic!("a slab")
+        };
+        s.triplanar.expect("projected")
+    };
+    let rock = slab("mat-rock");
+    assert_eq!(rock.space, concordia_assets::ProjectionSpace::Object);
+    assert_eq!((rock.scale, rock.sharpness), (0.5, 2.0));
+    let wall = slab("mat-wall");
+    assert_eq!(wall.space, concordia_assets::ProjectionSpace::World);
+    assert_eq!(wall.scale, 2.0);
+    let reported = |object: &str, feature: &str| {
         plan.report
             .entries
             .iter()
-            .any(|e| e.source_ref.object == "mat:rock"
-                && e.feature == "triplanar"
-                && e.severity == Severity::Approximated)
-    );
+            .any(|e| e.source_ref.object == object && e.feature == feature)
+    };
+    assert!(!reported("mat:rock", "triplanar") && !reported("mat:rock", "triplanar_scale"));
+    assert!(reported("mat:wall", "triplanar_scale"));
 }

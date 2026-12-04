@@ -21,7 +21,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - **Instance origins** (`IxNode.instance_of`, since 1.1): a format that flattens its own instances lists them on each node; lowering appends them to the record's `instance_of` after its prefab instances.
 - **Bodies are roots** (since 1.2): a node with a rigid body under another node is lifted to the root at its world transform (`lower/hoist.rs`); its children stay under it, `ProvenanceRecord.hoisted_from` keeps the source parent and an `Approximated` `hoisted_body` entry names it.
 - **Shapes** (since 1.2): `Cylinder` and `ConvexPoints` map directly; `Triangles` is a `TriMesh` on static and kinematic bodies and its hull on dynamic ones (`Approximated` `moving_mesh`). A mirroring basis flips triangle winding.
-- **Project settings** (since 1.2): `input` lowers to `<dest>/project.input.ron` (buttons; keys by UI Events `code`, chords, mouse buttons; gamepad and unknown keys `Dropped`; names made engine-safe) with a `NeedsAgent` entry to set `[input] map`; `ui` converts through `ui_root` (5.6's UI mapper uses it); a script's `singleton` goes onto its unit; `inventory` is returned sorted as `import.scan`'s `counts`.
+- **Project settings** (since 1.2): `input` lowers to `<dest>/project.input.ron` (buttons; keys by UI Events `code`, chords, mouse buttons; gamepad and unknown keys `Dropped`; names made engine-safe) with a `NeedsAgent` entry to set `[input] map`; `ui` converts through `ui_root` (5.6's UI mapper uses it); a script's `singleton` goes onto its unit; `IxPbr.triplanar` becomes the slab's `Triplanar` (mean scale if per-axis, `Approximated`); `inventory` is returned sorted as `import.scan`'s `counts`.
 - **Character bodies** lower to a `CharacterController` sized from their Y capsule collider (feet at the origin; another offset is `Approximated`); without one it's `NeedsAgent`.
 - **`lower` is pure**; only `apply` touches the project, through `concordia-command` with an actor.
 - **Versioning policy:** `schema_version` is `major.minor`. Minors are additive (new optional fields, new enum variants only with a new minor): a newer minor's unknown fields become `Info` entries; at the current minor they are errors; another major is `UnsupportedVersion`. A major bump needs a migration and a v1 fixture. Bump `CURRENT_MINOR` with each additive change and regenerate the schema.
@@ -49,7 +49,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - JSON Pointer, RFC 6901 (unknown-field paths).
 
 ## Status
-M5 step 5.1 (interchange v1 core); 5.4b: v1.2 (shapes, hoisted bodies, input map, UI scaling, singletons, model LOD setting, triplanar, inventory). Godot and Unreal formats land in 5.4 and 5.11; UV sets and texture transforms wait on 5.0 (reported as `Approximated` until then).
+M5 step 5.1 (interchange v1 core); 5.4b: v1.2 (shapes, hoisted bodies, input map, UI scaling, singletons, model LOD setting, triplanar, inventory). Godot and Unreal formats land in 5.4 and 5.11; Texture slots' UV sets and transforms are written to the slab's slot UVs since 5.0 (`lower::assets::slot_uv`); a set past 1 or a non-finite transform falls back to set 0 or the identity, reported `Approximated` (`uv_set`, `uv_transform`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

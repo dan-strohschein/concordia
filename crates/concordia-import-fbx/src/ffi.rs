@@ -31,6 +31,7 @@ pub(crate) struct Mesh {
     pub(crate) skin: Option<usize>,
     pub(crate) has_normals: bool,
     pub(crate) has_uvs: bool,
+    pub(crate) has_uv1: bool,
 }
 
 /// One skin cluster: the bone node and the geometry-to-bone (inverse bind) matrix.
@@ -195,6 +196,7 @@ impl<'a> Scene<'a> {
                     skin: index(m.skin),
                     has_normals: m.has_normals,
                     has_uvs: m.has_uvs,
+                    has_uv1: m.has_uv1,
                 })
             })
             .collect()

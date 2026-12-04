@@ -303,10 +303,23 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     }
 
     fn pbr(&mut self) -> IxPbr {
-        let uvs = [
+        let mut uvs = [
             self.uv("uv1_scale", "uv1_offset"),
             self.uv("uv2_scale", "uv2_offset"),
         ];
+        if self.flag("uv1_triplanar") {
+            // Godot projects `position * uv1_scale + uv1_offset`: the scale is the projection's.
+            uvs[0].scale = [1.0; 2];
+        }
+        if self.flag("uv2_triplanar") {
+            self.report(
+                Severity::Approximated,
+                "uv2_triplanar",
+                "uv2_triplanar",
+                "slabs project one way (UV1's); UV2 textures read the mesh's second UV set"
+                    .to_owned(),
+            );
+        }
         let albedo = self.color("albedo_color", [1.0; 4]);
         let mut pbr = IxPbr {
             base_color: linear(albedo),

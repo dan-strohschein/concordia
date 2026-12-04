@@ -1420,6 +1420,7 @@ fn multi_closure_material_is_downgraded_with_a_warning() {
                     b: "blue".into(),
                     mix: 0.25,
                     mix_texture: None,
+                    mix_uv: Default::default(),
                 },
             ),
         ]
