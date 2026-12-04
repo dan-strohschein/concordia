@@ -10,9 +10,10 @@
 #   just check full   a milestone: everything. Builds are memory-bound (an 18 GB Mac; one build at
 #                     CARGO_BUILD_JOBS=6 stays under the 10 GB cap per command), so two builds
 #                     never overlap: the fixtures and the workspace's test build come first; the
-#                     side lane (lint on target/lint, the Tauri clippy, deny on every lock) runs
-#                     with half the jobs while the workspace tests (the gates' results are
-#                     summarised from this run) and doc tests execute; the editor's tests last.
+#                     side lane (lint on target/lint, the UI's build then the Tauri clippy, deny
+#                     on every lock) runs with half the jobs while the workspace tests (the gates'
+#                     results are summarised from this run) and doc tests execute; the editor's
+#                     tests last.
 #
 # Logs and exit statuses go to target/check/; exits non-zero if any step failed. CHECK_EDITOR=0
 # skips the editor's tests in either mode.
@@ -33,11 +34,19 @@ step() {
     return "$status"
 }
 
+# The Tauri shell's clippy, with "$@" as extra environment. Tauri's build fails when its frontend
+# folder (editor/ui/dist, git-ignored) is missing, as in a fresh checkout or worktree, so the UI is
+# built first, as CI does.
+tauri_clippy() {
+    step ui sh -c 'cd editor/ui && pnpm install --frozen-lockfile --ignore-scripts && pnpm build' &&
+        step tauri env "$@" cargo clippy --manifest-path editor/src-tauri/Cargo.toml --all-targets -- -D warnings
+}
+
 # Beside the tests, with half the build jobs: its builds and the running tests share the memory.
 side() {
     local jobs=$(((CARGO_BUILD_JOBS + 1) / 2))
     step lint env CARGO_TARGET_DIR=target/lint CARGO_BUILD_JOBS="$jobs" just lint
-    step tauri env CARGO_BUILD_JOBS="$jobs" cargo clippy --manifest-path editor/src-tauri/Cargo.toml --all-targets -- -D warnings
+    tauri_clippy CARGO_BUILD_JOBS="$jobs"
     step deny sh -c 'just deny && cargo deny --manifest-path editor/src-tauri/Cargo.toml --config editor/src-tauri/deny.toml check'
 }
 
@@ -76,7 +85,7 @@ affected() {
         step doc cargo test --doc "${clippy[@]}"
     fi
     if [ "$(field tauri)" = true ]; then
-        step tauri cargo clippy --manifest-path editor/src-tauri/Cargo.toml --all-targets -- -D warnings
+        tauri_clippy
     fi
     if [ "$(field editor_e2e)" = true ] && [ "${CHECK_EDITOR:-1}" = 1 ]; then
         step editor just editor-test
