@@ -15,6 +15,7 @@ pub const LEVEL: &str = r#"[gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://models/crate.glb" id="1_crate"]
 [ext_resource type="Material" path="res://materials/wood.tres" id="2_wood"]
+[ext_resource type="AudioStream" path="res://sounds/hum.wav" id="3_hum"]
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(2, 4, 6)
@@ -25,6 +26,16 @@ radius = 0.75
 [sub_resource type="CapsuleShape3D" id="Pill"]
 radius = 0.4
 height = 1.8
+
+[sub_resource type="NavigationMesh" id="Walkable"]
+vertices = PackedVector3Array(-2, 0, -2, 2, 0, -2, 2, 0, 2, -2, 0, 2)
+polygons = [PackedInt32Array(3, 2, 1, 0)]
+
+[sub_resource type="ParticleProcessMaterial" id="Drift"]
+direction = Vector3(0, 1, 0)
+
+[sub_resource type="Environment" id="Haze"]
+fog_enabled = true
 
 [node name="Level" type="Node3D"]
 
@@ -99,10 +110,66 @@ collision_mask = 2
 
 [node name="Shape" type="CollisionShape3D" parent="Zone"]
 shape = SubResource("Box")
+
+[node name="Walkway" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("Walkable")
+
+[node name="Guide" type="NavigationAgent3D" parent="."]
+max_speed = 4.0
+
+[node name="Post" type="NavigationObstacle3D" parent="."]
+vertices = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1)
+affect_navigation_mesh = true
+avoidance_enabled = false
+
+[node name="Motes" type="GPUParticles3D" parent="."]
+process_material = SubResource("Drift")
+
+[node name="Embers" type="CPUParticles3D" parent="."]
+amount = 4
+
+[node name="Hum" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_hum")
+
+[node name="Ping" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("3_hum")
+
+[node name="Air" type="WorldEnvironment" parent="."]
+environment = SubResource("Haze")
+
+[node name="Hud" type="Control" parent="."]
+
+[node name="Title" type="Label" parent="Hud"]
+text = "Level"
+
+[node name="Go" type="Button" parent="Hud"]
+text = "Go"
+
+[node name="Logo" type="TextureRect" parent="Hud"]
+
+[node name="Tint" type="ColorRect" parent="Hud"]
+
+[node name="Frame" type="Panel" parent="Hud"]
+
+[node name="Bar" type="ProgressBar" parent="Hud"]
+value = 50.0
+
+[node name="Column" type="VBoxContainer" parent="Hud"]
+
+[node name="Line" type="HBoxContainer" parent="Hud"]
+
+[node name="Cells" type="GridContainer" parent="Hud"]
+columns = 3
+
+[node name="Inset" type="MarginContainer" parent="Hud"]
+
+[node name="Card" type="PanelContainer" parent="Hud"]
+
+[node name="Middle" type="CenterContainer" parent="Hud"]
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 14] = [
+const FIXTURES: [(&str, &str); 35] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -117,11 +184,33 @@ const FIXTURES: [(&str, &str); 14] = [
     ("Area3D", "Zone"),
     ("CollisionShape3D", "Ground/Shape"),
     ("CollisionShape3D", "Zone/Shape"),
+    ("NavigationRegion3D", "Walkway"),
+    ("NavigationAgent3D", "Guide"),
+    ("NavigationObstacle3D", "Post"),
+    ("GPUParticles3D", "Motes"),
+    ("CPUParticles3D", "Embers"),
+    ("AudioStreamPlayer", "Hum"),
+    ("AudioStreamPlayer3D", "Ping"),
+    ("WorldEnvironment", "Air"),
+    ("Control", "Hud"),
+    ("Label", "Hud/Title"),
+    ("Button", "Hud/Go"),
+    ("TextureRect", "Hud/Logo"),
+    ("ColorRect", "Hud/Tint"),
+    ("Panel", "Hud/Frame"),
+    ("ProgressBar", "Hud/Bar"),
+    ("VBoxContainer", "Hud/Column"),
+    ("HBoxContainer", "Hud/Line"),
+    ("GridContainer", "Hud/Cells"),
+    ("MarginContainer", "Hud/Inset"),
+    ("PanelContainer", "Hud/Card"),
+    ("CenterContainer", "Hud/Middle"),
 ];
 
 pub fn level_project() -> Project {
     let p = Project::new();
     p.cube_glb("models/crate.glb");
+    p.bytes("sounds/hum.wav", b"RIFF fixture");
     p.write("scenes/level.tscn", LEVEL);
     p
 }

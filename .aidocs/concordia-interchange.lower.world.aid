@@ -1,0 +1,467 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-interchange/lower/world
+@lang rust
+@version 0.0.0
+@purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment and data documents, lowered onto their...
+@depends [concordia-assets, concordia-audio, concordia-interchange, concordia-interchange/lower, concordia-nav, concordia-sparx, concordia-ui]
+@aid_version 0.2
+
+---
+
+@const audio::C
+@type ReportCategory
+@value ReportCategory::Audio
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 17
+
+---
+
+@const FAR
+@purpose The engine's largest spatial distance (what "no limit" becomes)
+@type f64
+@value 10_000.0
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 20
+
+---
+
+@const environment::C
+@type ReportCategory
+@value ReportCategory::Environment
+@source_file crates/concordia-interchange/src/lower/world/environment.rs
+@source_line 13
+
+---
+
+@const NITS_PER_ENERGY
+@purpose Nits per unit of unitless sky energy: a uniform sky of radiance L lights the ground with πL, and a unitless 1.0 is...
+@type f64
+@value UNITLESS_LUX / std::f64::consts::PI
+@source_file crates/concordia-interchange/src/lower/world/environment.rs
+@source_line 17
+
+---
+
+@const nav::C
+@type ReportCategory
+@value ReportCategory::Navigation
+@source_file crates/concordia-interchange/src/lower/world/nav.rs
+@source_line 12
+
+---
+
+@const ui::C
+@type ReportCategory
+@value ReportCategory::Ui
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 28
+
+---
+
+@const vfx::C
+@type ReportCategory
+@value ReportCategory::Effects
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 19
+
+---
+
+@const DEFAULT_MATERIAL
+@purpose The sprite material until materials carry over (5.4b).
+@type str
+@value "builtin:material/default"
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 22
+
+---
+
+@type Source
+@kind struct
+@purpose An `AudioSource`'s fields
+@fields
+  clip: IxId?
+  volume: f32
+  looping: bool
+  spatial: bool
+  autoplay: bool
+  bus: str?
+  pitch: f32
+  min_distance: f64?
+  max_distance: f64?
+  max_instances: u16?
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 23
+
+---
+
+@type ThemeRef
+@kind struct
+@purpose A lowered theme: its asset and the classes it styles
+@fields
+  id: AssetId
+  classes: set[str]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 31
+
+---
+
+@type UiScope
+@kind struct
+@purpose What an element inherits from its ancestors
+@fields
+  theme: IxId? — The nearest theme set on the element or an ancestor
+  parent_layout: IxUiLayout? — The parent element's layout, if the parent is an element
+@implements [Clone, Copy, Default]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 38
+
+---
+
+@fn audio::emitter
+@purpose An emitter and its cue
+@sig (s: Source, assets: Assets, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-interchange/lower.Assets.plain, concordia-interchange.IxId.as_str, concordia-interchange/lower.not_mapped, concordia-interchange/lower.entry, fixed, semitones, spatial, concordia-audio.Cue.default, concordia-audio.write_cue, concordia-interchange/lower.Ctx.generate, concordia-interchange/lower.named]
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 37
+
+---
+
+@fn fixed
+@sig (v: f32) -> Span
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 98
+
+---
+
+@fn semitones
+@purpose A playback-rate ratio in semitones, within the cue's ±24
+@sig (pitch: f32, at: SourceRef, ctx: Ctx) -> f32
+@calls [concordia-interchange/lower.Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 103
+
+---
+
+@fn spatial
+@sig (s: Source, at: SourceRef, ctx: Ctx) -> Spatial
+@calls [concordia-interchange/lower.Ctx.clamp, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 108
+
+---
+
+@fn buses
+@purpose The project's buses as `<dest>/audio/default_bus_layout.buses.ron`.
+@sig (buses: [IxAudioBus], ctx: Ctx) -> PlannedFile?
+@calls [concordia-interchange/lower.source, concordia-audio.write_buses, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/audio.rs
+@source_line 132
+
+---
+
+@fn data_docs
+@purpose Every data document
+@sig (docs: [IxDataDoc], ctx: Ctx) -> [PlannedFile]
+@calls [concordia-interchange/lower.unique_slugs, concordia-interchange/lower.Ctx.id, fields, concordia-assets.write_data_doc, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange/lower.source]
+@source_file crates/concordia-interchange/src/lower/world/data.rs
+@source_line 15
+
+---
+
+@fn fields
+@sig (f: dict[str, IxDataValue]) -> dict[str, DataValue]
+@calls [value]
+@source_file crates/concordia-interchange/src/lower/world/data.rs
+@source_line 47
+
+---
+
+@fn value
+@sig (v: IxDataValue) -> DataValue
+@calls [fields]
+@source_file crates/concordia-interchange/src/lower/world/data.rs
+@source_line 51
+
+---
+
+@fn environment
+@purpose Fog and the sky light, whichever the environment has
+@sig (e: IxEnvironment, assets: Assets, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-interchange/lower.named, fog, sky]
+@source_file crates/concordia-interchange/src/lower/world/environment.rs
+@source_line 20
+
+---
+
+@fn fog
+@sig (f: IxFog, at: SourceRef, ctx: Ctx) -> Fog
+@calls [concordia-interchange/lower.Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/world/environment.rs
+@source_line 36
+
+---
+
+@fn sky
+@purpose A panorama, or a white sky as bright as the ambient colour
+@sig (s: IxSky, assets: Assets, at: SourceRef, ctx: Ctx) -> Environment
+@calls [concordia-interchange/lower.Assets.plain, concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, luminance, concordia-interchange/lower.Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/world/environment.rs
+@source_line 52
+
+---
+
+@fn luminance
+@purpose Relative luminance of linear RGB (Rec. 709)
+@sig (c: [f64; 3]) -> f64
+@source_file crates/concordia-interchange/src/lower/world/environment.rs
+@source_line 102
+
+---
+
+@fn vec3
+@sig (v: [f64; 3]) -> Vec3
+@source_file crates/concordia-interchange/src/lower/world/nav.rs
+@source_line 14
+
+---
+
+@fn volume
+@purpose A build volume, plus a cost area over it when travel costs more than 1
+@sig (v: IxNavVolume, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [vec3, concordia-interchange/lower.Ctx.clamp, concordia-nav.NavMeshVolume.default, concordia-interchange/lower.named]
+@source_file crates/concordia-interchange/src/lower/world/nav.rs
+@source_line 19
+
+---
+
+@fn area
+@purpose A blocked or costed area
+@sig (a: IxNavArea, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-interchange/lower.Ctx.clamp, concordia-interchange/lower.named, vec3]
+@source_file crates/concordia-interchange/src/lower/world/nav.rs
+@source_line 50
+
+---
+
+@fn agent
+@purpose An agent without a target (scripts set it)
+@sig (a: IxNavAgent, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-interchange/lower.Ctx.clamp, concordia-interchange/lower.named]
+@source_file crates/concordia-interchange/src/lower/world/nav.rs
+@source_line 64
+
+---
+
+@fn themes
+@purpose Every theme as `<dest>/ui/<name>.theme.ron`.
+@sig (doc: IxDocument, ctx: Ctx) -> ([PlannedFile], dict[str, ThemeRef])
+@calls [concordia-interchange/lower.unique_slugs, concordia-interchange/lower.Ctx.id, concordia-ui.write_theme, theme, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange/lower.source]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 46
+
+---
+
+@fn theme
+@sig (t: IxUiTheme) -> Theme
+@calls [class]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 81
+
+---
+
+@fn class
+@sig (c: IxUiThemeClass) -> ThemeClass
+@calls [style]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 91
+
+---
+
+@fn rgba
+@sig (c: [f64; 4]) -> [f32; 4]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 101
+
+---
+
+@fn style
+@sig (s: IxUiStyle) -> UiStyle
+@calls [rgba]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 105
+
+---
+
+@fn element
+@purpose The components of one element
+@sig (e: IxUiElement, scope: UiScope, assets: Assets, themes: dict[str, ThemeRef], at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-interchange/lower.named, node, root, widget, style, themed]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 120
+
+---
+
+@fn root
+@sig (r: IxUiRoot) -> UiRoot
+@calls [concordia-ui.UiRoot.default]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 142
+
+---
+
+@fn edges
+@sig (v: [f64; 4]) -> Edges
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 162
+
+---
+
+@fn node
+@sig (e: IxUiElement, scope: UiScope) -> UiNode
+@calls [layout, edges, pointer, concordia-ui.UiNode.default, anchored]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 172
+
+---
+
+@fn anchored
+@sig (anchors: [f64; 4], offsets: [f64; 4], h: IxUiGrow, v: IxUiGrow) -> Anchored
+@calls [edges]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 212
+
+---
+
+@fn layout
+@sig (l: IxUiLayout) -> (Layout, [f32; 2])
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 227
+
+---
+
+@fn pointer
+@purpose Godot's pass (handle, then let the parent see it too) is the engine's Auto
+@sig (p: IxUiPointer) -> PointerFilter
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 259
+
+---
+
+@fn widget
+@sig (w: IxUiWidget, assets: Assets, at: SourceRef, ctx: Ctx) -> [Named]
+@calls [concordia-interchange/lower.named, text, concordia-interchange/lower.Assets.plain, concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange.ReportEntry.with_fallback, image_mode, concordia-ui.UiProgress.default]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 267
+
+---
+
+@fn text
+@sig (t: IxUiText) -> UiText
+@calls [concordia-ui.UiText.default]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 310
+
+---
+
+@fn image_mode
+@sig (m: IxUiImageMode) -> ImageMode
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 335
+
+---
+
+@fn themed
+@purpose The inherited theme, when it styles the element's class
+@sig (e: IxUiElement, scope: UiScope, themes: dict[str, ThemeRef], at: SourceRef, ctx: Ctx) -> UiThemed?
+@calls [concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/ui.rs
+@source_line 348
+
+---
+
+@fn particles
+@purpose A `VfxEffect` playing the generated effect
+@sig (p: IxParticles, name: str, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [vfx::emitter, concordia-sparx.write_effect, concordia-interchange/lower.Ctx.generate, concordia-interchange/lower.not_mapped, concordia-interchange/lower.entry, concordia-interchange/lower.Ctx.report, concordia-interchange.ReportEntry.with_fallback, concordia-interchange/lower.named]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 25
+
+---
+
+@fn vfx::emitter
+@sig (p: IxParticles, at: SourceRef, ctx: Ctx) -> Emitter
+@calls [report_curves, concordia-interchange/lower.Ctx.clamp, spawn, bounds, spawn_stack, update_stack]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 71
+
+---
+
+@fn spawn
+@purpose A one-shot, fully explosive emitter is one burst; anything else spawns at a rate (amount per lifetime), stopping...
+@sig (p: IxParticles, lifetime: f32, at: SourceRef, ctx: Ctx) -> ([SpawnRule], f32?)
+@calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, lit]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 105
+
+---
+
+@fn report_curves
+@purpose Curves the built-in start-to-end modules can't follow
+@sig (p: IxParticles, at: SourceRef, ctx: Ctx) -> None
+@calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 139
+
+---
+
+@fn bounds
+@sig (p: IxParticles) -> Bounds
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 160
+
+---
+
+@fn lit
+@sig (v: Value) -> ParamValue
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 169
+
+---
+
+@fn module
+@sig (name: str, args: [(str, Value)]) -> ModuleUse
+@calls [lit]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 173
+
+---
+
+@fn f3
+@sig (v: [f64; 3]) -> Value
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 183
+
+---
+
+@fn spawn_stack
+@sig (p: IxParticles, lifetime: f32) -> [ModuleUse]
+@calls [module, f3]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 187
+
+---
+
+@fn update_stack
+@sig (p: IxParticles) -> [ModuleUse]
+@calls [module, f3, colors]
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 234
+
+---
+
+@fn colors
+@purpose The colour at spawn and at death: the base colour times the ramp's ends
+@sig (p: IxParticles) -> ([f32; 4], [f32; 4])
+@source_file crates/concordia-interchange/src/lower/world/vfx.rs
+@source_line 259

@@ -140,6 +140,7 @@ impl IxFormat for GodotFormat {
             root: source,
             settings: &settings,
             library: &library,
+            ctx: &ctx,
         };
         for mapper in &self.projects {
             mapper.map(&project, &mut doc);

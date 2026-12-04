@@ -23,7 +23,10 @@ fn data_docs_round_trip_canonically() {
     };
     let d = doc(vec![
         ("grid", DataValue::Bytes("AAEC".into())),
-        ("items", DataValue::List(vec![DataValue::Text("gem".into())])),
+        (
+            "items",
+            DataValue::List(vec![DataValue::Text("gem".into())]),
+        ),
         ("best", DataValue::Object(nested)),
         ("icon", DataValue::File("textures/gem.png".into())),
         ("chance", DataValue::Float(0.25)),
@@ -42,9 +45,15 @@ fn invalid_data_docs_name_the_field() {
         Err(DataDocError::Field { at, .. }) => at,
         other => panic!("{other:?}"),
     };
-    assert_eq!(at(doc(vec![("grid", DataValue::Bytes("*".into()))])), "fields/grid");
     assert_eq!(
-        at(doc(vec![("x", DataValue::List(vec![DataValue::Float(f64::NAN)]))])),
+        at(doc(vec![("grid", DataValue::Bytes("*".into()))])),
+        "fields/grid"
+    );
+    assert_eq!(
+        at(doc(vec![(
+            "x",
+            DataValue::List(vec![DataValue::Float(f64::NAN)])
+        )])),
         "fields/x/0"
     );
     let blank = DataValue::Object(DataObject {

@@ -1,0 +1,192 @@
+//! Audio (D5): stream players → interchange audio sources (lowered to emitters and cues), and
+//! the project's `AudioBusLayout` → interchange buses.
+
+use std::collections::BTreeMap;
+
+use concordia_interchange::{
+    IxAsset, IxAssetKind, IxAudioBus, IxComponent, IxDocument, ReportCategory, ReportEntry,
+    Severity, SourceRef,
+};
+
+use super::res::Res;
+use crate::map::mappers::{boolean, float, int};
+use crate::map::project_mapper::{ProjectMapper, ProjectView};
+use crate::map::registry::NodeMapper;
+use crate::map::value::{file_id, number};
+use crate::map::view::{MappedNode, NodeView, Resolved};
+use crate::res_path::ResPath;
+use crate::text::GodotVariant;
+
+const C: ReportCategory = ReportCategory::Audio;
+
+/// Maps `AudioStreamPlayer` and `AudioStreamPlayer3D`.
+pub(crate) struct StreamPlayer;
+
+impl NodeMapper for StreamPlayer {
+    fn name(&self) -> &'static str {
+        "stream_player"
+    }
+
+    fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
+        let Some(clip) = stream(node, out) else {
+            return;
+        };
+        let spatial = node.ctx.is_a(node.type_name, "AudioStreamPlayer3D");
+        let volume_db = float(node, out, C, "volume_db", 0.0);
+        let bus = match node.get("bus").and_then(GodotVariant::as_str) {
+            Some(b) => b.to_owned(),
+            None => "Master".to_owned(),
+        };
+        let polyphony = int(node, out, C, "max_polyphony", 1).clamp(1, i64::from(u16::MAX));
+        let (min_distance, max_distance) = match spatial {
+            true => distances(node, out),
+            false => (None, None),
+        };
+        if node
+            .get("doppler_tracking")
+            .is_some_and(|v| v.as_int() != Some(0))
+        {
+            out.reject(C, "doppler_tracking", "the engine applies no Doppler shift");
+        }
+        let autoplay = boolean(node, out, C, "autoplay", false);
+        let pitch = float(node, out, C, "pitch_scale", 1.0).max(1e-3) as f32;
+        out.components.push(IxComponent::AudioSource {
+            clip: Some(clip),
+            volume: 10f64.powf(volume_db / 20.0) as f32,
+            looping: false,
+            spatial,
+            autoplay,
+            bus: Some(bus),
+            pitch,
+            min_distance,
+            max_distance,
+            max_instances: Some(polyphony as u16),
+        });
+    }
+}
+
+/// The stream's file, registered as an audio asset.
+fn stream(node: &NodeView<'_>, out: &mut MappedNode) -> Option<concordia_interchange::IxId> {
+    match node.resource("stream") {
+        Some(Resolved::External { path, .. }) => {
+            let id = file_id(&path);
+            out.assets.push(IxAsset {
+                id: id.clone(),
+                path: path.relative().to_owned(),
+                kind: IxAssetKind::Audio,
+            });
+            Some(id)
+        }
+        Some(Resolved::Internal { .. }) => {
+            out.reject(
+                C,
+                "stream",
+                "generated streams (playlists, randomizers, generators) have no engine sound; no \
+                 emitter is made",
+            );
+            None
+        }
+        None => {
+            out.reject(
+                C,
+                "stream",
+                "the player has no stream, so no emitter is made",
+            );
+            None
+        }
+    }
+}
+
+/// A 3D player's full-volume and silent distances (Godot's `unit_size` and `max_distance`).
+fn distances(node: &NodeView<'_>, out: &mut MappedNode) -> (Option<f64>, Option<f64>) {
+    let unit = float(node, out, C, "unit_size", 10.0);
+    let max = float(node, out, C, "max_distance", 0.0);
+    out.note(
+        Severity::Approximated,
+        C,
+        "attenuation_model",
+        "attenuation_model",
+        "Godot attenuates by its model from unit_size; the engine is full volume to \
+         min_distance and fades to max_distance",
+    );
+    (Some(unit), (max > 0.0).then_some(max))
+}
+
+/// Maps the project's bus layout (`audio/buses/default_bus_layout`).
+pub(crate) struct BusLayout;
+
+impl ProjectMapper for BusLayout {
+    fn name(&self) -> &'static str {
+        "bus_layout"
+    }
+
+    fn map(&self, project: &ProjectView<'_>, doc: &mut IxDocument) {
+        let path = project
+            .settings
+            .audio()
+            .ok()
+            .and_then(|a| a.default_bus_layout)
+            .or_else(|| ResPath::new("res://default_bus_layout.tres").ok());
+        let Some(path) = path else { return };
+        let Some(res) = Res::of_file(project.ctx, &path) else {
+            return;
+        };
+        let at = |key: &str| SourceRef {
+            file: file_id(&path).to_string(),
+            object: String::new(),
+            property_path: key.to_owned(),
+        };
+        let (buses, entries) = buses(&res, &at);
+        doc.audio_buses = buses;
+        doc.report.entries.extend(entries);
+    }
+}
+
+/// The buses in index order (bus 0 is the master).
+fn buses(res: &Res<'_>, at: &dyn Fn(&str) -> SourceRef) -> (Vec<IxAudioBus>, Vec<ReportEntry>) {
+    let mut by_index: BTreeMap<u32, IxAudioBus> = BTreeMap::new();
+    let mut entries = Vec::new();
+    let mut drop = |key: &str, why: &str| {
+        entries.push(ReportEntry::new(
+            Severity::Dropped,
+            C,
+            at(key),
+            key,
+            why.to_owned(),
+        ));
+    };
+    for p in res.properties {
+        let Some((index, field)) = p
+            .key
+            .strip_prefix("bus/")
+            .and_then(|rest| rest.split_once('/'))
+            .and_then(|(i, f)| Some((i.parse::<u32>().ok()?, f)))
+        else {
+            drop(&p.key, "not a bus setting");
+            continue;
+        };
+        let bus = by_index.entry(index).or_insert_with(|| IxAudioBus {
+            name: match index {
+                0 => "Master".to_owned(),
+                i => format!("Bus {i}"),
+            },
+            volume_db: 0.0,
+            mute: false,
+            send: (index > 0).then(|| "Master".to_owned()),
+        });
+        match (field, &p.value) {
+            ("name", v) => bus.name = v.as_str().unwrap_or(&bus.name).to_owned(),
+            ("volume_db", v) => bus.volume_db = number(v).unwrap_or(0.0),
+            ("mute", GodotVariant::Bool(b)) => bus.mute = *b,
+            ("send", v) if index > 0 => bus.send = v.as_str().map(str::to_owned),
+            ("solo", GodotVariant::Bool(false)) | ("bypass_fx", GodotVariant::Bool(false)) => {}
+            (f, _) if f.starts_with("effect/") && f.ends_with("/enabled") => {}
+            (f, _) if f.starts_with("effect/") => drop(
+                &p.key,
+                "the engine's buses carry no effects; the bus plays dry",
+            ),
+            _ => drop(&p.key, "this bus setting has no engine equivalent"),
+        }
+    }
+    (by_index.into_values().collect(), entries)
+}

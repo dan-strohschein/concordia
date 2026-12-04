@@ -29,10 +29,14 @@ pub fn registry() -> concordia_reflect::TypeRegistry {
 
 /// The text of planned file `path`.
 pub fn text<'p>(plan: &'p ImportPlan, path: &str) -> &'p str {
-    let file = plan.files.iter().find(|f| f.path == path).unwrap_or_else(|| {
-        let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
-        panic!("no planned file {path}; files: {paths:#?}")
-    });
+    let file = plan
+        .files
+        .iter()
+        .find(|f| f.path == path)
+        .unwrap_or_else(|| {
+            let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
+            panic!("no planned file {path}; files: {paths:#?}")
+        });
     match &file.content {
         PlannedContent::Text(t) | PlannedContent::TextIfAbsent(t) => t,
         PlannedContent::Copy(from) => panic!("{path} is a copy of {}", from.display()),

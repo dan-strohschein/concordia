@@ -18,6 +18,8 @@ use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::flatten::FlatNode;
 use super::light::{EngineLight, camera, light};
+use super::world::ui::{ThemeRef, UiScope};
+use super::world::{audio, environment, nav, ui, vfx};
 use crate::model::{
     IxBody, IxBodyKind, IxCollider, IxCombine, IxComponent, IxMeshRef, IxPhysicsMaterial, IxShape,
     IxShapeAxis, IxTrs,
@@ -30,6 +32,7 @@ pub(crate) struct Refs<'a, 'd> {
     pub assets: &'a Assets<'d>,
     pub materials: &'a BTreeMap<String, AssetId>,
     pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
+    pub themes: &'a BTreeMap<String, ThemeRef>,
 }
 
 /// Where the entities go: the container's id, the output file and the id kind.
@@ -39,9 +42,11 @@ pub(crate) struct Target<'a> {
     pub id_kind: &'a str,
 }
 
-type Named = (String, Box<dyn DynReflect>);
+/// An engine component by type name.
+pub(crate) type Named = (String, Box<dyn DynReflect>);
 
-fn named<T: Reflect + DynReflect>(value: T) -> Named {
+/// `value` under its type name.
+pub(crate) fn named<T: Reflect + DynReflect>(value: T) -> Named {
     (T::type_info().name.to_owned(), Box::new(value))
 }
 
@@ -57,6 +62,7 @@ pub(crate) fn entities(
         .filter_map(|n| Some((n.id.as_str(), entity_id(target, &n.id, ctx)?)))
         .collect();
     let cyclic = cyclic_parents(nodes);
+    let scopes = ui_scopes(nodes);
     let mut out = Vec::new();
     for n in nodes {
         let Some(&id) = ids.get(n.id.as_str()) else {
@@ -65,7 +71,8 @@ pub(crate) fn entities(
         let mut components = BTreeMap::new();
         let mut unmapped = n.unmapped.clone();
         node_components(n, target, &ids, &cyclic, &mut components, ctx);
-        component_list(n, target, refs, &mut components, &mut unmapped, ctx);
+        let scope = scopes.get(n.id.as_str()).copied().unwrap_or_default();
+        component_list(n, target, refs, scope, &mut components, &mut unmapped, ctx);
         ctx.records.push(ProvenanceRecord {
             source: format!("{}/{}", target.container, n.id),
             output: target.output.to_owned(),
@@ -85,6 +92,39 @@ pub(crate) fn entities(
 pub(crate) fn entity_id(target: &Target<'_>, id: &str, ctx: &Ctx<'_>) -> Option<EntityId> {
     ctx.id(target.id_kind, &format!("{}/{id}", target.container))
         .ok()
+}
+
+/// The UI element of a node, if it has one.
+fn ui_element(n: &FlatNode) -> Option<&crate::model::IxUiElement> {
+    n.node.components.iter().find_map(|c| match c {
+        IxComponent::Ui(u) => Some(u),
+        _ => None,
+    })
+}
+
+/// What each UI element inherits: the nearest theme up its chain and its parent's layout.
+fn ui_scopes(nodes: &[FlatNode]) -> BTreeMap<&str, UiScope<'_>> {
+    let by_id: BTreeMap<&str, &FlatNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let mut out = BTreeMap::new();
+    for n in nodes.iter().filter(|n| ui_element(n).is_some()) {
+        let parent = n.parent.as_deref().and_then(|p| by_id.get(p)).copied();
+        let mut theme = None;
+        let mut at = Some(n);
+        let mut seen = BTreeSet::new();
+        while let Some(m) = at.filter(|m| seen.insert(m.id.as_str())) {
+            theme = ui_element(m).and_then(|u| u.theme.as_ref());
+            if theme.is_some() {
+                break;
+            }
+            at = m.parent.as_deref().and_then(|p| by_id.get(p)).copied();
+        }
+        let scope = UiScope {
+            theme,
+            parent_layout: parent.and_then(ui_element).map(|u| &u.layout),
+        };
+        out.insert(n.id.as_str(), scope);
+    }
+    out
 }
 
 /// Nodes whose parent chain loops back to themselves.
@@ -196,12 +236,13 @@ fn transform(t: &IxTrs) -> Option<Transform> {
 }
 
 /// What happened to one source component.
-enum Lowered {
+pub(crate) enum Lowered {
     Mapped(Vec<Named>),
     Unmapped(Box<ReportEntry>),
 }
 
-fn not_mapped(entry: ReportEntry) -> Lowered {
+/// A component reported instead of mapped.
+pub(crate) fn not_mapped(entry: ReportEntry) -> Lowered {
     Lowered::Unmapped(Box::new(entry))
 }
 
@@ -209,6 +250,7 @@ fn component_list(
     n: &FlatNode,
     target: &Target<'_>,
     refs: &Refs<'_, '_>,
+    scope: UiScope<'_>,
     out: &mut BTreeMap<String, Box<dyn DynReflect>>,
     unmapped: &mut Vec<UnmappedItem>,
     ctx: &mut Ctx<'_>,
@@ -230,7 +272,7 @@ fn component_list(
             IxComponent::RigidBody(body) if body.kind == IxBodyKind::Character => {
                 character(capsule, n.node.layer, &at, ctx)
             }
-            other => component(other, n, refs, &at, ctx),
+            other => component(other, n, refs, scope, &at, ctx),
         };
         match lowered {
             Lowered::Mapped(named) => {
@@ -292,6 +334,7 @@ fn component(
     c: &IxComponent,
     n: &FlatNode,
     refs: &Refs<'_, '_>,
+    scope: UiScope<'_>,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
@@ -319,15 +362,40 @@ fn component(
         IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
         IxComponent::SkinnedMesh { .. } => later("SkinnedMesh", "M5 5.5 maps skins"),
         IxComponent::InstancedMesh { .. } => later("InstancedMesh", "M5 5.4 maps multimeshes"),
-        IxComponent::AudioSource { .. } => later("AudioSource", "M5 5.6 maps emitters and cues"),
+        IxComponent::AudioSource {
+            clip,
+            volume,
+            looping,
+            spatial,
+            autoplay,
+            bus,
+            pitch,
+            min_distance,
+            max_distance,
+            max_instances,
+        } => {
+            let source = audio::Source {
+                clip: clip.as_ref(),
+                volume: *volume,
+                looping: *looping,
+                spatial: *spatial,
+                autoplay: *autoplay,
+                bus: bus.as_deref(),
+                pitch: *pitch,
+                min_distance: *min_distance,
+                max_distance: *max_distance,
+                max_instances: *max_instances,
+            };
+            audio::emitter(&source, refs.assets, at, ctx)
+        }
         IxComponent::Animator(_) => later("Animator", "M5 5.5 maps animation"),
         IxComponent::Terrain(_) => later("Terrain", "M5 5.11 maps landscapes"),
-        IxComponent::NavVolume(_)
-        | IxComponent::NavArea(_)
-        | IxComponent::NavAgent(_)
-        | IxComponent::Ui(_)
-        | IxComponent::Particles(_)
-        | IxComponent::Environment(_) => later(c.kind(), "M5 5.6"),
+        IxComponent::NavVolume(v) => nav::volume(v, at, ctx),
+        IxComponent::NavArea(a) => nav::area(a, at, ctx),
+        IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
+        IxComponent::Ui(u) => ui::element(u, scope, refs.assets, refs.themes, at, ctx),
+        IxComponent::Particles(p) => vfx::particles(p, &n.node.name, at, ctx),
+        IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
         IxComponent::Script(s) => not_mapped(
             entry(
                 Severity::NeedsAgent,

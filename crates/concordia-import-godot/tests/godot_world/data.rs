@@ -54,7 +54,11 @@ fn script_class_resource_becomes_typed_data_doc() {
         "[gd_resource type=\"StandardMaterial3D\" format=3]\n\n[resource]\nalbedo_color = Color(1, 0, 0, 1)\n",
     );
     let doc = p.read();
-    assert_eq!(doc.data.len(), 1, "only script-class resources are data documents");
+    assert_eq!(
+        doc.data.len(),
+        1,
+        "only script-class resources are data documents"
+    );
     let loot = &doc.data[0];
     assert_eq!(loot.id.as_str(), "godot:res://data/loot.tres");
     assert_eq!(loot.type_name, "LootTable");
@@ -66,8 +70,14 @@ fn script_class_resource_becomes_typed_data_doc() {
             IxDataValue::Int(2)
         ])
     );
-    assert_eq!(loot.fields["walkable"], IxDataValue::Bytes("AAEBAA==".into()));
-    assert!(!loot.fields.contains_key("script"), "the script is the type");
+    assert_eq!(
+        loot.fields["walkable"],
+        IxDataValue::Bytes("AAEBAA==".into())
+    );
+    assert!(
+        !loot.fields.contains_key("script"),
+        "the script is the type"
+    );
 
     let plan = p.lower(&doc);
     let data = read_data_doc(text(&plan, &format!("{DEST}/data/loot.data.ron")))
@@ -93,7 +103,10 @@ fn script_class_resource_becomes_typed_data_doc() {
     let DataValue::Object(best) = &data.fields["best"] else {
         panic!("{:?}", data.fields["best"])
     };
-    assert_eq!(best.r#type, "ItemData", "a nested resource keeps its script's class");
+    assert_eq!(
+        best.r#type, "ItemData",
+        "a nested resource keeps its script's class"
+    );
     assert_eq!(best.fields["name"], DataValue::Text("gem".into()));
     assert_eq!(best.fields["weight"], DataValue::Float(1.5));
     assert_eq!(

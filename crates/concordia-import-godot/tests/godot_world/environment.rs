@@ -76,22 +76,45 @@ fn world_environment_fog_maps_and_glow_reported() {
     assert_eq!(sky.panorama, None);
     assert_eq!(sky.energy, 0.5);
     assert!(!sky.background, "a colour background is not the sky");
-    for feature in ["glow_enabled", "tonemap_mode", "adjustment_enabled", "ssao_enabled"] {
-        assert_reported(entries, "WorldEnvironment", &format!("environment/{feature}"), Severity::NeedsAgent);
+    for feature in [
+        "glow_enabled",
+        "tonemap_mode",
+        "adjustment_enabled",
+        "ssao_enabled",
+    ] {
+        assert_reported(
+            entries,
+            "WorldEnvironment",
+            &format!("environment/{feature}"),
+            Severity::NeedsAgent,
+        );
         let e = entries
             .iter()
             .find(|e| e.feature == format!("environment/{feature}"))
             .unwrap();
         assert!(e.message.contains("M16"), "{}", e.message);
     }
-    assert_reported(entries, "WorldEnvironment", "environment/fog_height_density", Severity::Approximated);
-    assert_reported(entries, "WorldEnvironment", "environment/background_color", Severity::Approximated);
+    assert_reported(
+        entries,
+        "WorldEnvironment",
+        "environment/fog_height_density",
+        Severity::Approximated,
+    );
+    assert_reported(
+        entries,
+        "WorldEnvironment",
+        "environment/background_color",
+        Severity::Approximated,
+    );
 
     let IxComponent::Environment(dusk) = component(node(grove, "Dusk"), "Environment") else {
         unreachable!()
     };
     let sky = dusk.sky.as_ref().unwrap();
-    assert_eq!(sky.panorama.as_ref().map(IxId::as_str), Some("godot:res://sky/dusk.hdr"));
+    assert_eq!(
+        sky.panorama.as_ref().map(IxId::as_str),
+        Some("godot:res://sky/dusk.hdr")
+    );
     assert_eq!(sky.energy, 2.0);
     assert!(sky.background);
     let fog = dusk.fog.as_ref().expect("volumetric fog maps");

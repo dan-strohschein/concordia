@@ -1,6 +1,16 @@
 //! World systems (M5 5.6): navigation, UI, audio, particles, the environment and data
 //! resources, mapped onto interchange 1.2.
 
+mod audio;
+mod data;
+mod environment;
+mod nav;
+mod particles;
+mod res;
+mod style;
+mod theme;
+mod ui;
+
 use std::sync::Arc;
 
 use super::project_mapper::ProjectMapper;
@@ -8,10 +18,28 @@ use super::registry::NodeMapper;
 
 /// The node mappers 5.6 registers.
 pub(crate) fn node_mappers() -> Vec<Arc<dyn NodeMapper>> {
-    Vec::new()
+    vec![
+        Arc::new(nav::NavRegion),
+        Arc::new(nav::NavObstacle),
+        Arc::new(nav::NavAgentMapper),
+        Arc::new(ui::Control),
+        Arc::new(ui::Label),
+        Arc::new(ui::Button),
+        Arc::new(ui::TextureRect),
+        Arc::new(ui::ColorRect),
+        Arc::new(ui::ProgressBar),
+        Arc::new(ui::Container),
+        Arc::new(audio::StreamPlayer),
+        Arc::new(particles::Particles),
+        Arc::new(environment::WorldEnvironment),
+    ]
 }
 
 /// The project mappers 5.6 registers.
 pub(crate) fn project_mappers() -> Vec<Arc<dyn ProjectMapper>> {
-    Vec::new()
+    vec![
+        Arc::new(audio::BusLayout),
+        Arc::new(theme::Themes),
+        Arc::new(data::DataResources),
+    ]
 }

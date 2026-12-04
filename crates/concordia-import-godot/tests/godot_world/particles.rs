@@ -149,16 +149,25 @@ fn gpu_particles_map_to_vfx_effect() {
     let e = effect.emitters.values().next().unwrap();
     assert_eq!(effect.emitters.len(), 1);
     assert_eq!(e.capacity, 16);
-    assert_eq!(e.sim_space, SimSpace::World, "Godot's local_coords is off by default");
+    assert_eq!(
+        e.sim_space,
+        SimSpace::World,
+        "Godot's local_coords is off by default"
+    );
     assert_eq!(e.bounds.min, [-1.0, -1.0, -1.0]);
     assert_eq!(e.bounds.max, [1.0, 1.5, 1.0]);
-    let [SpawnRule::Rate {
-        per_second: ParamValue::Lit(Value::F32(rate)),
-    }] = e.spawn.as_slice()
+    let [
+        SpawnRule::Rate {
+            per_second: ParamValue::Lit(Value::F32(rate)),
+        },
+    ] = e.spawn.as_slice()
     else {
         panic!("{:?}", e.spawn)
     };
-    assert!((rate - 16.0 / 1.2).abs() < 1e-4, "amount per lifetime: {rate}");
+    assert!(
+        (rate - 16.0 / 1.2).abs() < 1e-4,
+        "amount per lifetime: {rate}"
+    );
     let sphere = module(&e.spawn_stack, "spawn_sphere");
     assert_eq!(lit(sphere, "radius"), Value::F32(0.3));
     let life = module(&e.spawn_stack, "init_lifetime");
@@ -170,7 +179,10 @@ fn gpu_particles_map_to_vfx_effect() {
     assert_eq!(lit(cone, "slowest"), Value::F32(0.5));
     assert_eq!(lit(cone, "fastest"), Value::F32(1.0));
     let gravity = module(&e.update_stack, "gravity");
-    assert_eq!(lit(gravity, "acceleration"), Value::Float3([0.0, -1.0, 0.0]));
+    assert_eq!(
+        lit(gravity, "acceleration"),
+        Value::Float3([0.0, -1.0, 0.0])
+    );
     module(&e.update_stack, "drag");
     let color = module(&e.update_stack, "color_over_life");
     let Value::Float4(start) = lit(color, "start") else {
@@ -181,7 +193,10 @@ fn gpu_particles_map_to_vfx_effect() {
     };
     assert_eq!(start[3], 1.0);
     assert_eq!(end[3], 0.0, "the ramp fades out");
-    assert!(start[1] < 0.85, "Godot colours are sRGB; Sparx's are linear: {start:?}");
+    assert!(
+        start[1] < 0.85,
+        "Godot colours are sRGB; Sparx's are linear: {start:?}"
+    );
     let size = module(&e.update_stack, "size_over_life");
     let Value::Float2(size) = lit(size, "start") else {
         panic!()
@@ -219,7 +234,12 @@ fn unmapped_particle_params_reported() {
     ] {
         assert_reported(entries, "Odd", param, Severity::Dropped);
     }
-    assert_reported(entries, "Odd", "process_material/emission_shape", Severity::Approximated);
+    assert_reported(
+        entries,
+        "Odd",
+        "process_material/emission_shape",
+        Severity::Approximated,
+    );
     let fx = scene(&doc, "scenes/fx.tscn");
     let IxComponent::Unknown { raw, .. } = node(fx, "Odd")
         .components

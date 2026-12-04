@@ -1,0 +1,375 @@
+//! UI → `concordia-ui`: each element's box (`UiNode`, and `UiRoot` at the top), what it shows,
+//! its own look and the theme it inherits; themes → `.theme.ron`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use concordia_assets::AssetRef;
+use concordia_core::id::AssetId;
+use concordia_ui::{
+    Align, Anchored, Aspect, Background, Border, Direction, Edges, Flex, Grid, Grow, ImageMode,
+    Justify, Layout, Length, PointerFilter, Position, Stretch, TextAlign, TextRun, Theme,
+    ThemeClass, Track, UiButton, UiImage, UiNode, UiProgress, UiRoot, UiStyle, UiText, UiThemed,
+    VAlign, Wrap, write_theme,
+};
+
+use super::super::assets::Assets;
+use super::super::ctx::{Ctx, entry, source};
+use super::super::entity::{Lowered, Named, named};
+use super::super::names::unique_slugs;
+use super::super::{PlannedAsset, PlannedContent, PlannedFile};
+use crate::IxId;
+use crate::model::{
+    IxDocument, IxUiAspect, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement,
+    IxUiPointer, IxUiRoot, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme,
+    IxUiThemeClass, IxUiWidget,
+};
+use crate::report::{ReportCategory, Severity, SourceRef};
+
+const C: ReportCategory = ReportCategory::Ui;
+
+/// A lowered theme: its asset and the classes it styles.
+pub(crate) struct ThemeRef {
+    pub id: AssetId,
+    pub classes: BTreeSet<String>,
+}
+
+/// What an element inherits from its ancestors.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct UiScope<'d> {
+    /// The nearest theme set on the element or an ancestor.
+    pub theme: Option<&'d IxId>,
+    /// The parent element's layout, if the parent is an element.
+    pub parent_layout: Option<&'d IxUiLayout>,
+}
+
+/// Every theme as `<dest>/ui/<name>.theme.ron`.
+pub(crate) fn themes(
+    doc: &IxDocument,
+    ctx: &mut Ctx<'_>,
+) -> (Vec<PlannedFile>, BTreeMap<String, ThemeRef>) {
+    let names = unique_slugs(doc.ui_themes.iter().map(|t| t.name.as_str()));
+    let mut files = Vec::new();
+    let mut refs = BTreeMap::new();
+    for (t, name) in doc.ui_themes.iter().zip(names) {
+        let Ok(id) = ctx.id::<AssetId>("asset", t.id.as_str()) else {
+            continue;
+        };
+        let text = match write_theme(&theme(t)) {
+            Ok(text) => text,
+            Err(e) => {
+                ctx.report(entry(
+                    Severity::Blocked,
+                    C,
+                    source("", t.id.as_str(), ""),
+                    "theme",
+                    format!("the lowered theme is invalid ({e}); it is not written"),
+                ));
+                continue;
+            }
+        };
+        files.push(PlannedFile {
+            path: format!("{}/ui/{name}.theme.ron", ctx.opts.dest),
+            content: PlannedContent::Text(text),
+            asset: Some(PlannedAsset { id, settings: None }),
+        });
+        let classes = t.classes.keys().cloned().collect();
+        refs.insert(t.id.as_str().to_owned(), ThemeRef { id, classes });
+    }
+    (files, refs)
+}
+
+fn theme(t: &IxUiTheme) -> Theme {
+    Theme {
+        classes: t
+            .classes
+            .iter()
+            .map(|(k, c)| (k.clone(), class(c)))
+            .collect(),
+    }
+}
+
+fn class(c: &IxUiThemeClass) -> ThemeClass {
+    ThemeClass {
+        base: style(&c.base),
+        hover: style(&c.hover),
+        pressed: style(&c.pressed),
+        disabled: style(&c.disabled),
+        focused: style(&c.focused),
+    }
+}
+
+fn rgba(c: [f64; 4]) -> [f32; 4] {
+    c.map(|v| v.clamp(0.0, 1.0) as f32)
+}
+
+fn style(s: &IxUiStyle) -> UiStyle {
+    UiStyle {
+        background: s.background.map(|c| Background::Solid(rgba(c))),
+        border: s.border_width.map(|w| Border {
+            width: w.clamp(0.0, 1024.0) as f32,
+            color: rgba(s.border_color.unwrap_or([1.0; 4])),
+        }),
+        radius: s.radius.map(|r| r.map(|v| v.max(0.0) as f32)),
+        font_size: s.font_size.map(|v| v.clamp(1.0, 1024.0) as f32),
+        color: s.color.map(rgba),
+        ..UiStyle::default()
+    }
+}
+
+/// The components of one element.
+pub(crate) fn element(
+    e: &IxUiElement,
+    scope: UiScope<'_>,
+    assets: &Assets<'_>,
+    themes: &BTreeMap<String, ThemeRef>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let mut out: Vec<Named> = vec![named(node(e, scope))];
+    if let Some(r) = &e.root {
+        out.push(named(root(r)));
+    }
+    out.extend(widget(&e.widget, assets, at, ctx));
+    if let Some(s) = &e.style {
+        out.push(named(style(s)));
+    }
+    if let Some(t) = themed(e, scope, themes, at, ctx) {
+        out.push(named(t));
+    }
+    Lowered::Mapped(out)
+}
+
+fn root(r: &IxUiRoot) -> UiRoot {
+    UiRoot {
+        canvas: r
+            .canvas
+            .map(|v| v.clamp(1.0, f64::from(concordia_ui::MAX_CANVAS)) as f32),
+        stretch: match r.stretch {
+            true => Stretch::Scale,
+            false => Stretch::Disabled,
+        },
+        aspect: match r.aspect {
+            IxUiAspect::Ignore => Aspect::Ignore,
+            IxUiAspect::Keep => Aspect::Keep,
+            IxUiAspect::KeepWidth => Aspect::KeepWidth,
+            IxUiAspect::KeepHeight => Aspect::KeepHeight,
+            IxUiAspect::Expand => Aspect::Expand,
+        },
+        ..UiRoot::default()
+    }
+}
+
+fn edges(v: [f64; 4]) -> Edges {
+    let f = |x: f64| x as f32;
+    Edges {
+        left: f(v[0]),
+        top: f(v[1]),
+        right: f(v[2]),
+        bottom: f(v[3]),
+    }
+}
+
+fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
+    let (layout, gap) = layout(&e.layout);
+    let mut n = UiNode {
+        layout,
+        gap,
+        padding: edges(e.padding.map(|p| p.max(0.0))),
+        visible: e.visible,
+        clip: e.clip,
+        z: e.z,
+        pointer: pointer(e.pointer),
+        ..UiNode::default()
+    };
+    match &e.placement {
+        IxUiPlacement::Anchored {
+            anchors,
+            offsets,
+            grow_h,
+            grow_v,
+        } => n.position = Position::Anchored(anchored(*anchors, *offsets, *grow_h, *grow_v)),
+        IxUiPlacement::InFlow {
+            min_size,
+            expand_h,
+            expand_v,
+        } => {
+            let px = |v: f64| match v > 0.0 {
+                true => Length::Px(v as f32),
+                false => Length::Auto,
+            };
+            n.min_width = px(min_size[0]);
+            n.min_height = px(min_size[1]);
+            n.grow = match scope.parent_layout {
+                Some(IxUiLayout::Row { .. }) if *expand_h => 1.0,
+                Some(IxUiLayout::Column { .. }) if *expand_v => 1.0,
+                _ => 0.0,
+            };
+        }
+    }
+    n
+}
+
+fn anchored(anchors: [f64; 4], offsets: [f64; 4], h: IxUiGrow, v: IxUiGrow) -> Anchored {
+    let a = anchors.map(|x| x.clamp(0.0, 1.0));
+    let grow = |g: IxUiGrow| match g {
+        IxUiGrow::Begin => Grow::Begin,
+        IxUiGrow::End => Grow::End,
+        IxUiGrow::Both => Grow::Both,
+    };
+    Anchored {
+        anchors: edges([a[0], a[1], a[2].max(a[0]), a[3].max(a[1])]),
+        offsets: edges(offsets),
+        grow_h: grow(h),
+        grow_v: grow(v),
+    }
+}
+
+fn layout(l: &IxUiLayout) -> (Layout, [f32; 2]) {
+    let gap = |g: f64| g.max(0.0) as f32;
+    let flex = |direction| {
+        Layout::Flex(Flex {
+            direction,
+            ..Flex::default()
+        })
+    };
+    match l {
+        IxUiLayout::Free | IxUiLayout::Stack => (Layout::Stack, [0.0; 2]),
+        IxUiLayout::Row { gap: g } => (flex(Direction::Row), [gap(*g); 2]),
+        IxUiLayout::Column { gap: g } => (flex(Direction::Column), [gap(*g); 2]),
+        IxUiLayout::Grid { columns, gap: g } => {
+            let n = (*columns).clamp(1, concordia_ui::MAX_TRACKS as u32) as usize;
+            let grid = Grid {
+                columns: vec![Track::Auto; n],
+                ..Grid::default()
+            };
+            (Layout::Grid(grid), [gap(g[0]), gap(g[1])])
+        }
+        IxUiLayout::Center => (
+            Layout::Flex(Flex {
+                justify: Justify::Center,
+                align_items: Align::Center,
+                ..Flex::default()
+            }),
+            [0.0; 2],
+        ),
+    }
+}
+
+/// Godot's pass (handle, then let the parent see it too) is the engine's Auto.
+fn pointer(p: IxUiPointer) -> PointerFilter {
+    match p {
+        IxUiPointer::Stop => PointerFilter::Stop,
+        IxUiPointer::Ignore => PointerFilter::Ignore,
+        IxUiPointer::Pass => PointerFilter::Auto,
+    }
+}
+
+fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Vec<Named> {
+    match w {
+        IxUiWidget::None => Vec::new(),
+        IxUiWidget::Text(t) => vec![named(text(t))],
+        IxUiWidget::Button(t) => vec![named(UiButton::default()), named(text(t))],
+        IxUiWidget::Image { image, mode } => {
+            let Some(image) = image else {
+                return Vec::new();
+            };
+            let Some(id) = assets.plain(ctx, image.as_str()) else {
+                ctx.report(
+                    entry(
+                        Severity::Approximated,
+                        C,
+                        at.clone(),
+                        "image",
+                        format!("picture {image} is not an asset in the document"),
+                    )
+                    .with_fallback("an empty box"),
+                );
+                return Vec::new();
+            };
+            vec![named(UiImage {
+                image: AssetRef::Asset { id, sub: None },
+                region: None,
+                mode: image_mode(*mode),
+                tint: [1.0; 4],
+                flip_h: false,
+                flip_v: false,
+            })]
+        }
+        IxUiWidget::Progress { value, min, max } => {
+            let (lo, hi) = (min.min(*max) as f32, max.max(*min) as f32);
+            vec![named(UiProgress {
+                value: (*value as f32).clamp(lo, hi),
+                min: lo,
+                max: hi,
+                ..UiProgress::default()
+            })]
+        }
+    }
+}
+
+fn text(t: &IxUiText) -> UiText {
+    UiText {
+        runs: vec![TextRun {
+            text: t.text.clone(),
+            ..TextRun::default()
+        }],
+        align: match t.align {
+            IxUiTextAlign::Start => TextAlign::Start,
+            IxUiTextAlign::Center => TextAlign::Center,
+            IxUiTextAlign::End => TextAlign::End,
+            IxUiTextAlign::Justify => TextAlign::Justify,
+        },
+        valign: match t.valign {
+            IxUiTextVAlign::Top => VAlign::Top,
+            IxUiTextVAlign::Center => VAlign::Center,
+            IxUiTextVAlign::Bottom => VAlign::Bottom,
+        },
+        wrap: match t.wrap {
+            true => Wrap::Word,
+            false => Wrap::None,
+        },
+        ..UiText::default()
+    }
+}
+
+fn image_mode(m: IxUiImageMode) -> ImageMode {
+    match m {
+        IxUiImageMode::Scale => ImageMode::Scale,
+        IxUiImageMode::Tile => ImageMode::Tile,
+        IxUiImageMode::Keep => ImageMode::Keep,
+        IxUiImageMode::KeepCentered => ImageMode::KeepCentered,
+        IxUiImageMode::KeepAspect => ImageMode::KeepAspect,
+        IxUiImageMode::KeepAspectCentered => ImageMode::KeepAspectCentered,
+        IxUiImageMode::KeepAspectCovered => ImageMode::KeepAspectCovered,
+    }
+}
+
+/// The inherited theme, when it styles the element's class.
+fn themed(
+    e: &IxUiElement,
+    scope: UiScope<'_>,
+    themes: &BTreeMap<String, ThemeRef>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Option<UiThemed> {
+    let id = scope.theme?;
+    let Some(t) = themes.get(id.as_str()) else {
+        if e.theme.as_ref() == Some(id) {
+            ctx.report(entry(
+                Severity::Dropped,
+                C,
+                at.clone(),
+                "theme",
+                format!("theme {id} is not in the document; the engine's default look applies"),
+            ));
+        }
+        return None;
+    };
+    t.classes.contains(&e.class).then(|| UiThemed {
+        theme: AssetRef::Asset {
+            id: t.id,
+            sub: None,
+        },
+        class: e.class.clone(),
+    })
+}

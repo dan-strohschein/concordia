@@ -5,6 +5,7 @@ use std::path::Path;
 
 use concordia_interchange::IxDocument;
 
+use super::view::MapContext;
 use crate::instance::SceneLibrary;
 use crate::project::ProjectSettings;
 
@@ -16,6 +17,8 @@ pub struct ProjectView<'a> {
     pub settings: &'a ProjectSettings,
     /// Every parsed scene and resource file, and the uids.
     pub library: &'a SceneLibrary,
+    /// The mapping context scenes used (to follow references inside resource files).
+    pub ctx: &'a MapContext<'a>,
 }
 
 /// Adds what project files express to the document (problems become report entries).

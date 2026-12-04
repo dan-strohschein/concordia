@@ -30,7 +30,9 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(physics::Area),
         Arc::new(shape::CollisionShape),
     ];
-    own.into_iter().chain(super::world::node_mappers()).collect()
+    own.into_iter()
+        .chain(super::world::node_mappers())
+        .collect()
 }
 
 /// A number property, `default` when absent; a value of another type is rejected.

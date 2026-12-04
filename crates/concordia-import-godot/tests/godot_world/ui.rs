@@ -5,8 +5,8 @@
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 use concordia_ui::{
-    Anchored, Grow, Layout, Length, Position, UiImage, UiNode, UiProgress, UiRoot, UiStyle,
-    UiText, UiThemed,
+    Anchored, Grow, Layout, Length, Position, UiImage, UiNode, UiProgress, UiRoot, UiStyle, UiText,
+    UiThemed,
 };
 
 use crate::engine::*;
@@ -196,9 +196,18 @@ fn control_tree_maps_to_ui_widgets() {
     );
     assert_eq!(hud.pointer, IxUiPointer::Ignore);
     assert_eq!(hud.theme, Some(IxId::new("godot:res://ui/hud_theme.tres")));
-    assert!(ui(level, "HUD/Score").root.is_none(), "only the top is a root");
-    assert_eq!(ui(level, "HUD/Menu").layout, IxUiLayout::Column { gap: 8.0 });
-    assert_eq!(ui(level, "HUD/Menu/Row").layout, IxUiLayout::Row { gap: 4.0 });
+    assert!(
+        ui(level, "HUD/Score").root.is_none(),
+        "only the top is a root"
+    );
+    assert_eq!(
+        ui(level, "HUD/Menu").layout,
+        IxUiLayout::Column { gap: 8.0 }
+    );
+    assert_eq!(
+        ui(level, "HUD/Menu/Row").layout,
+        IxUiLayout::Row { gap: 4.0 }
+    );
     assert_eq!(
         ui(level, "HUD/Box/Margin/Grid").layout,
         IxUiLayout::Grid {

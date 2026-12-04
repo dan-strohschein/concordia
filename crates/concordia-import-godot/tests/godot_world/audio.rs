@@ -144,7 +144,10 @@ fn audio_players_become_emitters_with_cues() {
     else {
         unreachable!()
     };
-    assert_eq!(clip.as_ref().map(IxId::as_str), Some("godot:res://sounds/theme.wav"));
+    assert_eq!(
+        clip.as_ref().map(IxId::as_str),
+        Some("godot:res://sounds/theme.wav")
+    );
     assert!((f64::from(*volume) - 10f64.powf(-6.0 / 20.0)).abs() < 1e-6);
     assert!(!spatial && *autoplay);
     assert_eq!(bus.as_deref(), Some("Music"));
@@ -164,10 +167,9 @@ fn audio_players_become_emitters_with_cues() {
     assert_eq!((*min_distance, *max_distance), (Some(4.0), Some(30.0)));
     assert_eq!(*max_instances, Some(3));
     assert!(
-        doc.assets
-            .iter()
-            .any(|a| a.id.as_str() == "godot:res://sounds/chime.wav"
-                && a.kind == IxAssetKind::Audio)
+        doc.assets.iter().any(
+            |a| a.id.as_str() == "godot:res://sounds/chime.wav" && a.kind == IxAssetKind::Audio
+        )
     );
     assert_reported(&doc.report.entries, "Silent", "stream", Severity::Dropped);
 
@@ -195,5 +197,9 @@ fn audio_players_become_emitters_with_cues() {
     assert_eq!(cue.max_instances, Some(3));
     assert_eq!(cue.bus, "SFX");
     assert!(!has(entity(&s, "Silent"), "AudioEmitter"));
-    assert_eq!(paths_ending(&plan, ".cue.ron").len(), 2, "one cue per distinct player");
+    assert_eq!(
+        paths_ending(&plan, ".cue.ron").len(),
+        2,
+        "one cue per distinct player"
+    );
 }

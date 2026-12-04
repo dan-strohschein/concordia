@@ -87,10 +87,23 @@ fn nav_region_and_agent_map() {
         (0.4, 1.6, 0.3)
     );
     assert_eq!(v.agent_max_slope_deg, 40.0);
-    assert_eq!((v.cell_size, v.cell_height, v.edge_max_error), (0.2, 0.1, 1.0));
+    assert_eq!(
+        (v.cell_size, v.cell_height, v.edge_max_error),
+        (0.2, 0.1, 1.0)
+    );
     assert_eq!(v.travel_cost, 2.0);
-    assert_reported(entries, "Navigation", "navmesh_bounds", Severity::Approximated);
-    assert_reported(entries, "Navigation", "navigation_mesh", Severity::Approximated);
+    assert_reported(
+        entries,
+        "Navigation",
+        "navmesh_bounds",
+        Severity::Approximated,
+    );
+    assert_reported(
+        entries,
+        "Navigation",
+        "navigation_mesh",
+        Severity::Approximated,
+    );
     assert_reported(
         entries,
         "Navigation",
@@ -123,16 +136,21 @@ fn nav_region_and_agent_map() {
     let IxComponent::NavAgent(a) = component(walker, "NavAgent") else {
         unreachable!()
     };
+    assert_eq!((a.radius, a.height, a.max_speed), (0.4, 1.8, 3.0), "{a:?}");
     assert_eq!(
-        (a.radius, a.height, a.max_speed),
-        (0.4, 1.8, 3.0),
-        "{a:?}"
-    );
-    assert_eq!(
-        (a.path_desired_distance, a.target_desired_distance, a.path_max_distance),
+        (
+            a.path_desired_distance,
+            a.target_desired_distance,
+            a.path_max_distance
+        ),
         (0.5, 0.8, 4.0)
     );
-    assert_reported(entries, "Walker/Agent", "target_position", Severity::NeedsAgent);
+    assert_reported(
+        entries,
+        "Walker/Agent",
+        "target_position",
+        Severity::NeedsAgent,
+    );
     let IxComponent::NavAgent(lone) = component(node(level, "Lone"), "NavAgent") else {
         unreachable!()
     };
@@ -165,11 +183,17 @@ fn nav_region_and_agent_map() {
     let cost: NavArea = get(region, "NavArea");
     assert_eq!(cost.kind, NavAreaKind::Cost { cost: 2.0 });
     assert_eq!(cost.half_extents, volume.half_extents);
-    assert!(!has(entity(&s, "Defaults"), "NavArea"), "cost 1 needs no area");
+    assert!(
+        !has(entity(&s, "Defaults"), "NavArea"),
+        "cost 1 needs no area"
+    );
     let blocked: NavArea = get(entity(&s, "Rock"), "NavArea");
     assert_eq!(blocked.kind, NavAreaKind::Blocked);
     let agent: NavAgent = get(entity(&s, "Walker"), "NavAgent");
-    assert_eq!(agent.target, None, "Godot agents move only when a script asks");
+    assert_eq!(
+        agent.target, None,
+        "Godot agents move only when a script asks"
+    );
     assert_eq!((agent.radius, agent.max_speed), (0.4, 3.0));
     agent.validate(entity(&s, "Walker").id).unwrap();
     assert!(!has(entity(&s, "Agent"), "NavAgent"));

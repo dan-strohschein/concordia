@@ -10,6 +10,7 @@ mod flatten;
 mod light;
 mod material;
 mod names;
+mod world;
 
 use std::path::PathBuf;
 

@@ -28,6 +28,8 @@ M12 12.8 merged `EngineModule.documents_changed` (`concordia-api`) and `AssetsMo
 
 `concordia-assets` also gained `AssetSource::artifact` (M11 11.8.1; a default method, `AssetDb` overrides it): its source-trait claims should mention it. `concordia-core`, `concordia-graph`, `concordia-physics`, `concordia-rhi`, `concordia-script` and `concordia-ui` have no stale claims, and their Layer 1 is unchanged apart from `@code_version`.
 
+M5 5.6 (2026-12-03) merged the `data_doc.rs` entries (`DataDoc`, `DataValue`, `DataObject`, `DataDocError`, `read_data_doc`, `write_data_doc`, `DATA_DOC_VERSION`) into `concordia-assets` from Layer 1 by hand, without refreshing `.l1/`; `register_types` now registers `DataDoc` too.
+
 M12 12.6b merged by hand into `concordia-app` (`Manifest.rig`, `RigSection`) and `concordia-script` (`PROCESSORS` is 11 long; `script_writes_a_map_field_by_name`), without refreshing `.l1/`. Still to re-check in `concordia-app`: `Project::modules_for` (the rig module, its importer and its pose source) and `Project::load` (`rig_needs`). M12 12.10b changed `modules_for` again: `[anim]` takes the rig module's `ClipRig` (`AnimModule::with_clip_rig`) when `[rig]` is on, and the renderer gets the anim module's preview pose source before the rig's.
 
 ## Layer 1-only modules that changed most

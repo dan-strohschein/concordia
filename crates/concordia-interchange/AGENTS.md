@@ -6,7 +6,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 ## Public entry points
 - `IxDocument` (`model/`): the wire model; `from_json`, `from_ron`, `to_json`, `to_ron` (`load.rs`).
 - `normalize` (`normalize.rs`): one basis change to right-handed, +Y up, metres.
-- `lower(doc, &LowerOptions) -> ImportPlan` (`lower/`): flattening, materials, lights, physics, report, provenance.
+- `lower(doc, &LowerOptions) -> ImportPlan` (`lower/`): flattening, materials, lights, physics, report, provenance; `lower/world/` (1.2) lowers navigation, UI and themes, audio and buses, particles, the environment and data documents.
 - `apply(engine, ctx, &plan)` (`apply.rs`): one transaction; `plan_ops` gives the ops.
 - `ImportReport`, `ReportEntry`, `entry_key` (`report.rs`); `ImportProvenance` (`provenance.rs`).
 - `IxFormat` (`format.rs`): the trait source formats implement; `ImportModule` (`module.rs`): `import.scan`, `import.run`, `import.report`.
@@ -19,6 +19,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - **Determinism.** Same document and destination give byte-identical files: ids are UUIDv5 (ADR-0121), lists are sorted, RON is canonical. Re-import of an unchanged source commits nothing.
 - **Units are written once.** A unit file that exists is never overwritten (`PlannedContent::TextIfAbsent`), so translation progress survives re-import.
 - **Instance origins** (`IxNode.instance_of`, since 1.1): a format that flattens its own instances lists them on each node; lowering appends them to the record's `instance_of` after its prefab instances.
+- **World systems (1.2)** lower onto their engine crates and every output reads back through its own loader: `NavVolume`/`NavArea`/`NavAgent` → `concordia-nav` (a volume dearer than 1 also gets a cost `NavArea`; agents get no target); `Ui` → `UiNode`/`UiRoot`/widgets/`UiStyle`, and `UiThemed` when the nearest theme up the chain styles the element's class; `AudioSource` → `AudioEmitter` + a generated `audio/<clip>.cue.ron`; `Particles` → `VfxEffect` + a generated `vfx/<node>.vfx.ron` of Sparx built-ins; `Environment` → `Fog` and `Environment` (unitless sky energy × `UNITLESS_LUX`/π nits); `audio_buses` → `audio/default_bus_layout.buses.ron`; `ui_themes` → `ui/<name>.theme.ron`; `data` → `data/<name>.data.ron`. Generated documents with the same text are written once (`Ctx::generate`).
 - **Character bodies** lower to a `CharacterController` sized from their Y capsule collider (feet at the origin; another offset is `Approximated`); without one it's `NeedsAgent`.
 - **`lower` is pure**; only `apply` touches the project, through `concordia-command` with an actor.
 - **Versioning policy:** `schema_version` is `major.minor`. Minors are additive (new optional fields, new enum variants only with a new minor): a newer minor's unknown fields become `Info` entries; at the current minor they are errors; another major is `UnsupportedVersion`. A major bump needs a migration and a v1 fixture. Bump `CURRENT_MINOR` with each additive change and regenerate the schema.
@@ -41,12 +42,13 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 ## References
 - glTF 2.0 specification (Khronos, CC-BY 4.0): PBR metallic-roughness inputs, alpha modes, `KHR_materials_clearcoat`, `KHR_texture_transform`, `KHR_lights_punctual` units.
 - RFC 4122 / RFC 9562: UUIDv5 name-based ids.
+- Godot 4 class reference (stable 4.7) for the world types the 1.2 model generalises, and Unreal's public docs for their counterparts (NavMeshBoundsVolume, UMG anchors, Sound Cues, Niagara, Exponential Height Fog, Data Assets). No engine source.
 - Unreal Engine public documentation: "Coordinate System and Spaces" (left-handed, Z up, centimetres) and "Physical Lighting Units". No engine source.
 - Unity manual (public): left-handed, Y up, metres. Godot 4 documentation: right-handed, Y up, -Z forward, metres.
 - JSON Pointer, RFC 6901 (unknown-field paths).
 
 ## Status
-M5 step 5.1 (interchange v1 core). Godot and Unreal formats land in 5.4 and 5.11; Texture slots' UV sets and transforms are written to the slab's slot UVs since 5.0 (`lower::assets::slot_uv`); a set past 1 or a non-finite transform falls back to set 0 or the identity, reported `Approximated` (`uv_set`, `uv_transform`).
+M5 step 5.1 (interchange v1 core); 5.6 (1.2: world systems). Godot and Unreal formats land in 5.4 and 5.11; Texture slots' UV sets and transforms are written to the slab's slot UVs since 5.0 (`lower::assets::slot_uv`); a set past 1 or a non-finite transform falls back to set 0 or the identity, reported `Approximated` (`uv_set`, `uv_transform`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
