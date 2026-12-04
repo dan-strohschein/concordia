@@ -1,0 +1,43 @@
+[package]
+name = "concordia-translate"
+description = "Logic translation tools: GDScript structure, dependency graph, API maps, translation units, scaffolds and trace conversion (ADR-0123)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+concordia-api.workspace = true
+concordia-assert.workspace = true
+concordia-command.workspace = true
+concordia-import-godot.workspace = true
+concordia-interchange.workspace = true
+concordia-reflect.workspace = true
+concordia-replay.workspace = true
+concordia-scene.workspace = true
+concordia-translate-harness.workspace = true
+ignore = "0.4.34"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tree-sitter.workspace = true
+tree-sitter-gdscript.workspace = true
+
+[dev-dependencies]
+concordia-anim.workspace = true
+concordia-audio.workspace = true
+concordia-core.workspace = true
+concordia-input.workspace = true
+concordia-nav.workspace = true
+concordia-physics.workspace = true
+concordia-ui.workspace = true
+glam.workspace = true
+insta.workspace = true
+syn.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

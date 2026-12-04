@@ -1,0 +1,98 @@
+// GDScript idioms → Concordia translation rules (M5 5.7, ADR-0123). Translate behaviour, not
+// structure: plain data → structs and components, static pure classes → free functions.
+(
+    version: 1,
+    idioms: [
+        (
+            key: "signal",
+            godot: "signal x / x.emit(..) / x.connect(handler)",
+            rule: "A registered signal type; emitters send it with `command.signal`, handlers are processors that list it in `receives`.",
+            engine: [Wit("command.signal"), Wit("processor-desc.receives")],
+        ),
+        (
+            key: "await_timer",
+            godot: "await get_tree().create_timer(t).timeout",
+            rule: "Split the function at the await: store the deadline and the step in a component, and resume when `time` passes it.",
+            engine: [Wit("tick-context.time")],
+        ),
+        (
+            key: "await_signal",
+            godot: "await some_signal",
+            rule: "An explicit state machine: a state component waits, and the signal's processor moves it on.",
+            engine: [Wit("processor-desc.receives")],
+        ),
+        (
+            key: "onready",
+            godot: "@onready var x = $Path",
+            rule: "Resolve the node once when the entity starts (by `Name` under its children) and store the id in a component.",
+            engine: [Component("Name"), Component("Parent")],
+        ),
+        (
+            key: "export",
+            godot: "@export var x: T = default",
+            rule: "A reflected component field with the same default; keep the GDScript name (PascalCase too) so imported values bind.",
+            engine: [Wit("module-desc.components")],
+        ),
+        (
+            key: "group",
+            godot: "add_to_group / is_in_group / get_nodes_in_group",
+            rule: "Tags on the entity; queries select by tag.",
+            engine: [Component("Tags")],
+        ),
+        (
+            key: "autoload",
+            godot: "an autoload (a singleton node)",
+            rule: "An ECS resource or a singleton entity with its state as components; units are marked `singleton`.",
+            engine: [Wit("module-desc.components")],
+        ),
+        (
+            key: "queue_free",
+            godot: "queue_free()",
+            rule: "A despawn command (applies at the end of the phase).",
+            engine: [Wit("command.despawn")],
+        ),
+        (
+            key: "ready",
+            godot: "func _ready()",
+            rule: "Set-up runs once: a processor over entities without an `Initialized` marker that adds it, or values authored in the scene.",
+            engine: [Wit("command.insert")],
+        ),
+        (
+            key: "process",
+            godot: "func _process(delta)",
+            rule: "A `presentation`-phase processor; it never writes simulation state.",
+            engine: [Wit("phase.presentation")],
+        ),
+        (
+            key: "physics_process",
+            godot: "func _physics_process(delta)",
+            rule: "A `physics`-phase processor at the fixed step; `delta` is the tick context's `dt`.",
+            engine: [Wit("phase.physics"), Wit("tick-context.dt")],
+            example: Some("// GDScript: _tick += 1; var t := float(_tick) / Engine.physics_ticks_per_second\n// The tick context gives the step; keep counters as f64/i64 like GDScript's float/int.\nfn seconds(tick: i64, hz: f64) -> f64 {\n    tick as f64 / hz\n}\nassert_eq!(seconds(30, 60.0), 0.5);"),
+        ),
+        (
+            key: "time_scale",
+            godot: "Engine.time_scale = s",
+            rule: "The sim clock's time scale (`SimClock::time_scale`).",
+            engine: [Wit("tick-context.dt")],
+        ),
+        (
+            key: "tween",
+            godot: "create_tween().tween_property(node, prop, to, t)",
+            rule: "A `PropertyTween` on the entity's `Tweens` (concordia-anim's tween).",
+            engine: [Component("Tweens"), Component("PropertyTween")],
+        ),
+        (
+            key: "timer",
+            godot: "create_timer(t) / Timer nodes",
+            rule: "A deadline in a component, checked against the tick context's `time`.",
+            engine: [Wit("tick-context.time")],
+        ),
+        (
+            key: "numbers",
+            godot: "float / int / Vector3",
+            rule: "GDScript `float` and `int` are 64-bit: use `f64`/`i64` for gameplay numbers so oracle tolerances hold; `Vector3` is 32-bit (`Vec3`).",
+            engine: [Component("Transform")],
+        ),
+    ],
+)

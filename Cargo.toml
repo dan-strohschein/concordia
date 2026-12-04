@@ -44,6 +44,8 @@ concordia-import-gltf = { path = "crates/concordia-import-gltf" }
 concordia-import-godot = { path = "crates/concordia-import-godot" }
 concordia-import-model = { path = "crates/concordia-import-model" }
 concordia-interchange = { path = "crates/concordia-interchange" }
+concordia-translate = { path = "crates/concordia-translate" }
+concordia-translate-harness = { path = "crates/concordia-translate-harness" }
 concordia-input = { path = "crates/concordia-input" }
 concordia-terra = { path = "crates/concordia-terra" }
 concordia-ui = { path = "crates/concordia-ui" }
@@ -137,6 +139,9 @@ wasip2 = "2.0.1"
 wasmtime = { version = "=51.0.0", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "pooling-allocator", "parallel-compilation"] }
 wasmtime-wasi = "=51.0.0"
 toml = "1.2"
+# GDScript front end (M5 5.7, ADR-0123): both MIT, from crates.io.
+tree-sitter = "0.25"
+tree-sitter-gdscript = "6.1"
 
 # Disk (2026-11-27): debug builds keep file:line backtraces but no variable info, and dependencies
 # carry none. Set CARGO_PROFILE_DEV_DEBUG=true for a full-debug build when stepping in a debugger.

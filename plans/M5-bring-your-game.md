@@ -174,7 +174,7 @@ This section supersedes the outline below wherever they differ. It comes from re
   - `script_class_resource_becomes_typed_data_doc`
 - **5.7 `concordia-translate` and the GDScript tools:**
   - translation units and their statuses (D4)
-  - a GDScript front end: `tree-sitter` plus `tree-sitter-gdscript`, MIT, vendored in `third_party/`, licence verified in the step
+  - a GDScript front end: `tree-sitter` plus `tree-sitter-gdscript`, MIT, as crates.io dependencies (lead's decision, 2026-12-04; the licence is checked by `cargo deny`)
   - the structure output; the dependency graph and slice closure
   - `maps/godot-api.map.ron` and `idioms.ron`, checked against reflect and WIT
   - scaffolds: a Rust module skeleton, and one failing test per GDScript suite label

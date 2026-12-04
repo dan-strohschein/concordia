@@ -160,7 +160,24 @@ func _rng() -> Dictionary:
 	var floats := []
 	for i in 4:
 		floats.append(rng.randf())
-	return {"seed": RNG_SEED, "randi": ints, "randf": floats}
+	# M5 5.7: the ranged draws GodotRng mirrors (after the plain ones, which stay unchanged).
+	var int_ranges := []
+	for i in 6:
+		int_ranges.append(rng.randi_range(-10, 10))
+	var reversed := []
+	for i in 3:
+		reversed.append(rng.randi_range(5, -5))
+	var float_ranges := []
+	for i in 4:
+		float_ranges.append(rng.randf_range(-2.5, 7.5))
+	return {
+		"seed": RNG_SEED,
+		"randi": ints,
+		"randf": floats,
+		"randi_range": {"from": -10, "to": 10, "values": int_ranges},
+		"randi_range_reversed": {"from": 5, "to": -5, "values": reversed},
+		"randf_range": {"from": -2.5, "to": 7.5, "values": float_ranges},
+	}
 
 
 ## The navigation path from the player's start to the far side of the wall, on the grove's mesh.
