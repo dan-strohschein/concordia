@@ -30,7 +30,8 @@ impl Importer for FbxImporter {
         // 2 (2.4.1): `Skinned` on skinned renderers, bone names and the frame rate on clips.
         // 3 (2.4.4): clip events from the import settings.
         // 4 (M4 4.2): meshlets (`meshlets: auto | true | false`).
-        4
+        // 5 (M5 5.0): the second UV set; materials carry UV settings.
+        5
     }
 
     fn extensions(&self) -> &'static [&'static str] {

@@ -15,7 +15,8 @@ impl Importer for MaterialImporter {
     }
 
     fn version(&self) -> u32 {
-        2
+        // 3 (M5 5.0): texture slots' UV settings and triplanar projection.
+        3
     }
 
     fn extensions(&self) -> &'static [&'static str] {

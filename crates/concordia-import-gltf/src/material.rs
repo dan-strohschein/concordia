@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use concordia_assets::{
     AlphaMode, Artifact, AssetError, AssetKind, AssetRef, ImportOutput, Material, Slab, SubIds,
-    decode_image, encode,
+    TextureUv, UvSet, decode_image, encode,
 };
 use concordia_import_model::TextureUsage as Usage;
 
@@ -129,7 +129,67 @@ fn slab(
         emissive: m.emissive_factor(),
         emissive_strength: m.emissive_strength().unwrap_or(1.0),
         emissive_texture: texture(m.emissive_texture().map(|i| i.texture())),
+        base_color_uv: pbr
+            .base_color_texture()
+            .map_or_else(TextureUv::default, |i| info_uv(&i)),
+        metallic_roughness_uv: pbr
+            .metallic_roughness_texture()
+            .map_or_else(TextureUv::default, |i| info_uv(&i)),
+        normal_uv: m.normal_texture().map_or_else(TextureUv::default, |n| {
+            extension_uv(n.tex_coord(), n.extension_value(TRANSFORM))
+        }),
+        occlusion_uv: m.occlusion_texture().map_or_else(TextureUv::default, |o| {
+            extension_uv(o.tex_coord(), o.extension_value(TRANSFORM))
+        }),
+        emissive_uv: m
+            .emissive_texture()
+            .map_or_else(TextureUv::default, |i| info_uv(&i)),
         ..Slab::default()
+    }
+}
+
+/// The extension giving a texture's UV transform (and a `texCoord` override).
+const TRANSFORM: &str = "KHR_texture_transform";
+
+/// A texture info's UV set and transform.
+fn info_uv(info: &gltf::texture::Info<'_>) -> TextureUv {
+    match info.texture_transform() {
+        Some(t) => uv(
+            t.tex_coord().unwrap_or(info.tex_coord()),
+            t.offset(),
+            t.rotation(),
+            t.scale(),
+        ),
+        None => uv(info.tex_coord(), [0.0; 2], 0.0, [1.0; 2]),
+    }
+}
+
+/// The UV set and transform of a normal or occlusion texture (the crate leaves their extension
+/// untyped; an unreadable one is ignored like an unknown extension).
+fn extension_uv(tex_coord: u32, extension: Option<&serde_json::Value>) -> TextureUv {
+    use gltf::json::extensions::texture::TextureTransform;
+    match extension.and_then(|v| serde_json::from_value::<TextureTransform>(v.clone()).ok()) {
+        Some(t) => uv(
+            t.tex_coord.unwrap_or(tex_coord),
+            t.offset.0,
+            t.rotation.0,
+            t.scale.0,
+        ),
+        None => uv(tex_coord, [0.0; 2], 0.0, [1.0; 2]),
+    }
+}
+
+/// glTF's texCoord as a set (sets past the second read the first: meshes keep two) and transform.
+fn uv(tex_coord: u32, offset: [f32; 2], rotation: f32, scale: [f32; 2]) -> TextureUv {
+    TextureUv {
+        set: if tex_coord == 1 {
+            UvSet::Uv1
+        } else {
+            UvSet::Uv0
+        },
+        offset,
+        rotation,
+        scale,
     }
 }
 
