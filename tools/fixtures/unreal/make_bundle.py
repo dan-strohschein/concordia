@@ -87,6 +87,14 @@ def apply(trs, p):
     return tuple(r[i] + trs.translation[i] for i in range(3))
 
 
+def compose(parent, child):
+    """`child` (relative to `parent`) in `parent`'s space; `parent`'s scale must be uniform."""
+    if len(set(parent.scale)) != 1:
+        raise ValueError("compose needs a uniform parent scale, not %r" % (parent.scale,))
+    return Trs(apply(parent, child.translation), qmul(parent.rotation, child.rotation),
+               tuple(parent.scale[0] * v for v in child.scale))
+
+
 IDENTITY_Q = (0.0, 0.0, 0.0, 1.0)
 DOWN = quat((0.0, 1.0, 0.0), 90.0)  # +X (lights' forward) onto -Z
 
@@ -174,10 +182,12 @@ def actor(name, cls, transform, components, label=None, module="Engine", **kw):
                        components=sorted(components, key=lambda c: c.name), **kw)
 
 
-def mesh_actor(name, mesh, material, transform, **extra):
+def mesh_actor(name, mesh, material, transform, parent=None, **extra):
     comp = component("StaticMeshComponent0", "StaticMeshComponent", transform,
                      mesh_props(mesh, material, **extra))
-    return actor(name, "StaticMeshActor", transform, [comp])
+    record = actor(name, "StaticMeshActor", transform, [comp])
+    record.parent = actor_path(parent) if parent else None
+    return record
 
 
 def light_actor(name, cls, component_cls, transform, properties):
@@ -193,6 +203,9 @@ def actors(landscape):
                    collision_profile_name="BlockAll"),
         mesh_actor("Crate_1", MESHES["SM_Crate"], MATS["MI_Crate"], trs(300, -200, 50)),
         mesh_actor("Crate_2", MESHES["SM_Crate"], MATS["MI_Crate"], trs(450, -150, 50, yaw30)),
+        # Attached: its transform is relative to Crate_2 (a small crate on top, turned 30 degrees more).
+        mesh_actor("Crate_3", MESHES["SM_Crate"], MATS["MI_Crate"], trs(0, 0, 75, yaw30, (0.5, 0.5, 0.5)),
+                   parent="Crate_2"),
         mesh_actor("Pillar_1", MESHES["SM_Pillar"], MATS["MI_Door"], trs(-600, 600, 150)),
         mesh_actor("Orb_1", MESHES["SM_Orb"], MATS["M_Noise"], trs(-500, -500, 100)),
         mesh_actor("Marker_1", CUBE, BASIC_MATERIAL, trs(600, 600, 50, s=(0.5, 0.5, 0.5))),
@@ -322,26 +335,34 @@ def write_landscape(writer):
 
 def bounds(records, mesh_boxes, landscape_box):
     """World bounds of every actor with a primitive component, as the editor reports them."""
+    by_path = {r.path: r for r in records}
     out = []
     for record in records:
+        world = world_trs(record, by_path)
         points = []
         for comp in record.components:
             local = _local_box(comp, mesh_boxes)
             if local is None:
                 continue
-            chain = [comp.relative] if comp.attach_parent is None else [comp.relative, record.transform]
             for p in corners(*local):
-                for step in chain:
-                    p = apply(step, p)
-                points.append(p)
+                if comp.attach_parent is not None:
+                    p = apply(comp.relative, p)
+                points.append(apply(world, p))
         if record.extra.get("landscape"):
             points += corners(*landscape_box)
         if points:
             lo, hi = world_box(points)
             out.append(oracle.actor_entry(record.path, record.label,
                                           [(a + b) / 2 for a, b in zip(lo, hi)],
-                                          [(b - a) / 2 for a, b in zip(lo, hi)], record.transform))
+                                          [(b - a) / 2 for a, b in zip(lo, hi)], world))
     return out
+
+
+def world_trs(record, by_path):
+    """An actor's world transform: its own, composed with its attach parents'."""
+    if record.parent is None:
+        return record.transform
+    return compose(world_trs(by_path[record.parent], by_path), record.transform)
 
 
 def _local_box(comp, mesh_boxes):

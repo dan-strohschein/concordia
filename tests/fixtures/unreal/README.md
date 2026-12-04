@@ -7,7 +7,7 @@ with `just unreal-bundle`; `tests/fixtures/fixtures.lock.ron` (set `unreal-bundl
 the exporter or the generator changes without it.
 
 The level (`/Game/Courtyard`, Unreal space: cm, Z up, left-handed): a ground (complex-as-simple
-collision), two crates (`MI_Crate`, an instance of `M_Master` with a DirectX normal map), a
+collision), three crates (`MI_Crate`, an instance of `M_Master` with a DirectX normal map; `Crate_3` is attached to `Crate_2`), a
 three-crate simulated stack with the physical material `PM_Wood`, a pillar (capsule collision), an
 orb with the "complex" noise material `M_Noise` (its GLB carries the baked texture, as the glTF
 exporter writes it), an engine cube (`engine_ref:`), `BP_Door` (a trigger box whose overlap plays

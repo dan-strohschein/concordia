@@ -50,8 +50,8 @@
     {
       "kind": "level",
       "path": "levels/Courtyard.level.json",
-      "sha256": "412033ee95c57a41f65cfcf05b38a9dcf03a6b12816f2d4066822af6374ac025",
-      "size": 54715,
+      "sha256": "b4bb727be5a47cda00be452321f8e8316c8b1dcaac0cb2a1c55c06730b9d4a8d",
+      "size": 57515,
       "source": "/Game/Courtyard.Courtyard"
     },
     {
@@ -169,8 +169,8 @@
     {
       "kind": "oracle",
       "path": "oracle/bounds.json",
-      "sha256": "d84675651f099b402a107dcc67c7f563f0ebe9cd10efcdec6b48cdc806dc4a21",
-      "size": 7500,
+      "sha256": "928889f84be5859419129c58fb08fc75b44996f97b0385f47423642a7953f507",
+      "size": 8180,
       "source": "synthetic"
     },
     {

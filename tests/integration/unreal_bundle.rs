@@ -183,6 +183,17 @@ fn ixbundle_holds_the_synthetic_courtyard() {
         .find(|c| c.1 == "Actor" && c.2["blueprint"] == "/Game/BP_Door.BP_Door")
         .expect("a BP_Door actor");
     assert_eq!(door.0, "Door");
+    let doc = json("levels/Courtyard.level.json");
+    let attached = doc["scenes"][0]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "Crate_3")
+        .expect("an attached actor");
+    assert_eq!(
+        attached["parent"],
+        "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_2"
+    );
     let blueprint = json("blueprints/BP_Door.json");
     assert!(
         blueprint["timelines"]

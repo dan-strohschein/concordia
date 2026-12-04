@@ -104,6 +104,9 @@ class EnumBase:
     def __init__(self, name):
         self.name = name
 
+    def __str__(self):
+        return "<%s.%s: 0>" % (type(self).__name__, self.name)
+
 
 class LightUnits(EnumBase):
     pass
@@ -210,6 +213,26 @@ class ActorComponent(Object):
         return self._method("override_materials")
 
 
+class SceneComponent(ActorComponent):
+    CLASS = "/Script/Engine.SceneComponent"
+
+
+class CameraComponent(SceneComponent):
+    CLASS = "/Script/Engine.CameraComponent"
+
+
+class CineCameraComponent(CameraComponent):
+    CLASS = "/Script/CinematicCamera.CineCameraComponent"
+
+
+class PointLightComponent(SceneComponent):
+    CLASS = "/Script/Engine.PointLightComponent"
+
+
+class SoundCue(Object):
+    CLASS = "/Script/Engine.SoundCue"
+
+
 class Actor(Object):
     CLASS = "/Script/Engine.Actor"
 
@@ -237,6 +260,8 @@ class Actor(Object):
         return list(self._components)
 
     def get_actor_bounds(self, only_colliding_components, include_from_child_actors=False):
+        if only_colliding_components:
+            return self._props.get("_colliding_bounds", (Vector(), Vector()))
         return self._bounds
 
     def get_folder_path(self):
@@ -337,20 +362,27 @@ class MaterialEditingLibrary:
         return MaterialEditingLibrary._params(material, "switches")
 
     @staticmethod
+    def _defaults(material):
+        """A material's own values; an instance's defaults are its parent's."""
+        while "parent" in material._props:
+            material = material._props["parent"]
+        return material
+
+    @staticmethod
     def get_material_default_scalar_parameter_value(material, name):
-        return material._props["_scalars"][str(name)]
+        return MaterialEditingLibrary._defaults(material)._props["_scalars"][str(name)]
 
     @staticmethod
     def get_material_default_vector_parameter_value(material, name):
-        return material._props["_vectors"][str(name)]
+        return MaterialEditingLibrary._defaults(material)._props["_vectors"][str(name)]
 
     @staticmethod
     def get_material_default_texture_parameter_value(material, name):
-        return material._props["_textures"][str(name)]
+        return MaterialEditingLibrary._defaults(material)._props["_textures"][str(name)]
 
     @staticmethod
     def get_material_default_static_switch_parameter_value(material, name):
-        return material._props["_switches"][str(name)]
+        return MaterialEditingLibrary._defaults(material)._props["_switches"][str(name)]
 
     @staticmethod
     def get_material_instance_scalar_parameter_value(instance, name):

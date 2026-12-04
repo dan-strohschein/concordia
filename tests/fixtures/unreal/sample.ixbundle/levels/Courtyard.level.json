@@ -606,6 +606,92 @@
               "Unknown": {
                 "raw": {
                   "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Crate.SM_Crate",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.258819,
+                      0.965926
+                    ],
+                    "scale": [
+                      0.5,
+                      0.5,
+                      0.5
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      75.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_3",
+          "name": "Crate_3",
+          "parent": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_2",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.258819,
+              0.965926
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              75.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
                   "class": "/Script/Engine.DirectionalLight",
                   "folder": ""
                 },

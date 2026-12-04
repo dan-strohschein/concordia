@@ -36,7 +36,9 @@ def world():
     unreal.reset()
     tex = unreal.add_asset(unreal.Texture2D("/Game/Textures/T_Box.T_Box"))
     master = unreal.add_asset(unreal.Material(
-        "/Game/Materials/M_Base.M_Base", _dump={"expressions": [], "root": {}},
+        "/Game/Materials/M_Base.M_Base",
+        _dump={"expressions": [], "root": {},
+               "references": ["/Engine/EngineMaterials/Foo.Foo", "/Game/Missing/Gone.Gone"]},
         _scalars={"Roughness": 0.8}, _vectors={"Tint": unreal.LinearColor(1, 1, 1, 1)},
         _textures={"Tex": unreal.Texture2D("/Engine/EngineResources/DefaultTexture.DefaultTexture")},
         _switches={}))
@@ -44,8 +46,12 @@ def world():
         "/Game/Materials/MI_Box.MI_Box", parent=master,
         _scalars={"Roughness": 0.5}, _vectors={"Tint": unreal.LinearColor(1, 0, 0, 1)},
         _textures={"Tex": tex}, _switches={}))
+    unreal.add_asset(unreal.PhysicalMaterial("/Game/Physics/PM_Stone.PM_Stone", friction=0.7,
+                                             restitution=0.1))
     box = unreal.add_asset(unreal.StaticMesh(
         "/Game/Meshes/SM_Box.SM_Box", _dump={"collision_trace_flag": "CTF_USE_DEFAULT",
+                                            "phys_material": "/Game/Physics/PM_Stone.PM_Stone",
+                                            "references": ["/Game/Physics/PM_Stone.PM_Stone"],
                                             "boxes": [{"center": [0, 0, 0], "x": 100, "y": 100, "z": 100,
                                                        "rotation": [0, 0, 0, 1]}]}))
     cube = unreal.StaticMesh("/Engine/BasicShapes/Cube.Cube")
@@ -64,7 +70,30 @@ def world():
             root_component=comp,
             bounds=(unreal.Vector(x, 0, 50), unreal.Vector(50, 50, 50))))
 
-    mesh_actor("Box_1", box, [inst], 0)
+    box_actor = mesh_actor("Box_1", box, [inst], 0)
+    lid_path = _actor_path("Lid_1")
+    lid_root = unreal.ActorComponent(
+        lid_path + ".StaticMeshComponent0", "/Script/Engine.StaticMeshComponent",
+        static_mesh=box, override_materials=[inst],
+        relative_location=unreal.Vector(0, 0, 100),
+        relative_rotation=unreal.Rotator(quat=unreal.Quat(0, 0, 0.6, 0.8)),
+        relative_scale3d=unreal.Vector(0.5, 0.5, 0.5))
+    unreal.add_actor(unreal.Actor(
+        lid_path, "Lid_1", "/Script/Engine.StaticMeshActor", parent=box_actor,
+        transform=unreal.Transform(unreal.Vector(0, 0, 150), unreal.Quat(0, 0, 0.6, 0.8),
+                                   unreal.Vector(0.5, 0.5, 0.5)),
+        components=[lid_root], root_component=lid_root,
+        bounds=(unreal.Vector(0, 0, 150), unreal.Vector(25, 25, 25))))
+    ding = unreal.add_asset(unreal.SoundWave("/Game/Audio/S_Ding.S_Ding"))
+    cue = unreal.add_asset(unreal.SoundCue("/Game/Audio/SC_Mix.SC_Mix"))
+    for name, sound in (("Chime_1", ding), ("Cue_1", cue)):
+        path = _actor_path(name)
+        audio = unreal.ActorComponent(path + ".AudioComponent0", "/Script/Engine.AudioComponent",
+                                      sound=sound, relative_location=unreal.Vector(),
+                                      relative_rotation=unreal.Rotator(),
+                                      relative_scale3d=unreal.Vector(1, 1, 1))
+        unreal.add_actor(unreal.Actor(path, name, "/Script/Engine.AmbientSound",
+                                      components=[audio], root_component=audio))
     mesh_actor("Cube_1", cube, [unreal.Material("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")], 300)
     mesh_actor("Thing_1", plugin_mesh, (), 600)
     light_path = _actor_path("PointLight_1")
@@ -84,7 +113,7 @@ def world():
     leaf = _mesh_component(gate_path, "Leaf", box, [inst], parent=root)
     unreal.add_actor(unreal.Actor(gate_path, "Gate", "/Game/Blueprints/BP_Gate.BP_Gate_C",
                                   transform=unreal.Transform(unreal.Vector(0, 500, 0)),
-                                  components=[root, leaf], root_component=root, tags=[unreal.Name("door")],
+                                  components=[leaf, root], root_component=root, tags=[unreal.Name("door")],
                                   bounds=(unreal.Vector(0, 500, 50), unreal.Vector(50, 50, 50))))
     land_path = _actor_path("Landscape_1")
     land = unreal.add_actor(unreal.Actor(
