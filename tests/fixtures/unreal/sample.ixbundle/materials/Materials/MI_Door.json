@@ -1,0 +1,31 @@
+{
+  "graph": null,
+  "kind": "material_instance",
+  "object_path": "/Game/Materials/MI_Door.MI_Door",
+  "parameters": {
+    "scalars": {
+      "Roughness": 0.6
+    },
+    "static_switches": {},
+    "textures": {
+      "BaseColorTex": "engine_ref:/Engine/EngineResources/DefaultTexture.DefaultTexture",
+      "NormalTex": "engine_ref:/Engine/EngineMaterials/DefaultNormal.DefaultNormal"
+    },
+    "vectors": {
+      "Tint": [
+        0.35,
+        0.2,
+        0.1,
+        1.0
+      ]
+    }
+  },
+  "parent": "/Game/Materials/M_Master.M_Master",
+  "properties": {
+    "base_property_overrides_blend_mode": "BLEND_OPAQUE",
+    "base_property_overrides_override_blend_mode": false,
+    "base_property_overrides_override_two_sided": false,
+    "base_property_overrides_two_sided": false
+  },
+  "references": []
+}

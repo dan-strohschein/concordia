@@ -1941,6 +1941,7 @@ dependencies = [
  "concordia-ui",
  "glam",
  "insta",
+ "jsonschema",
  "lamplight-types",
  "libm",
  "png",

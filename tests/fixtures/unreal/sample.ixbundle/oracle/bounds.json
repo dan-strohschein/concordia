@@ -1,0 +1,396 @@
+{
+  "kind": "bounds",
+  "levels": [
+    {
+      "actors": [
+        {
+          "extent": [
+            150.0,
+            150.0,
+            129.999998
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.BP_Door_C_1",
+          "name": "Door",
+          "origin": [
+            0.0,
+            900.0,
+            129.999998
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              800.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            50.0,
+            50.0,
+            50.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_1",
+          "name": "Crate_1",
+          "origin": [
+            300.0,
+            -200.0,
+            50.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              300.0,
+              -200.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            68.30127,
+            68.30127,
+            50.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_2",
+          "name": "Crate_2",
+          "origin": [
+            450.0,
+            -150.0,
+            50.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.258819,
+              0.965926
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              450.0,
+              -150.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            34.150635,
+            34.150635,
+            25.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_3",
+          "name": "Crate_3",
+          "origin": [
+            450.0,
+            -150.0,
+            125.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.5,
+              0.866025
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "translation": [
+              450.0,
+              -150.0,
+              125.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            2000.0,
+            2000.0,
+            25.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Ground",
+          "name": "Ground",
+          "origin": [
+            0.0,
+            0.0,
+            -25.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              -25.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            3200.0,
+            3200.0,
+            200.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1",
+          "name": "Landscape_1",
+          "origin": [
+            5700.0,
+            0.0,
+            0.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              100.0,
+              100.0,
+              100.0
+            ],
+            "translation": [
+              2500.0,
+              -3200.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            25.0,
+            25.0,
+            25.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Marker_1",
+          "name": "Marker_1",
+          "origin": [
+            600.0,
+            600.0,
+            50.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "translation": [
+              600.0,
+              600.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            50.0,
+            50.0,
+            50.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Orb_1",
+          "name": "Orb_1",
+          "origin": [
+            -500.0,
+            -500.0,
+            100.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -500.0,
+              -500.0,
+              100.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            30.000001,
+            30.000001,
+            150.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Pillar_1",
+          "name": "Pillar_1",
+          "origin": [
+            -600.0,
+            600.0,
+            150.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -600.0,
+              600.0,
+              150.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            50.0,
+            50.0,
+            50.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Stack_1",
+          "name": "Stack_1",
+          "origin": [
+            -300.0,
+            300.0,
+            50.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -300.0,
+              300.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            50.0,
+            50.0,
+            50.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Stack_2",
+          "name": "Stack_2",
+          "origin": [
+            -300.0,
+            300.0,
+            150.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -300.0,
+              300.0,
+              150.0
+            ]
+          }
+        },
+        {
+          "extent": [
+            50.0,
+            50.0,
+            50.0
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Stack_3",
+          "name": "Stack_3",
+          "origin": [
+            -300.0,
+            300.0,
+            250.0
+          ],
+          "world_transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -300.0,
+              300.0,
+              250.0
+            ]
+          }
+        }
+      ],
+      "level": "Courtyard"
+    }
+  ],
+  "space": "unreal_world",
+  "units": "cm"
+}

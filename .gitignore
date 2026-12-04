@@ -17,3 +17,4 @@ __pycache__/
 
 # Cartograph/squire graph cache: rebuilt locally on first query
 .aidocs/cartograph.cache
+.pytest_cache/

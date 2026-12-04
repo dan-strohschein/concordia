@@ -1,0 +1,564 @@
+{
+  "components": [
+    {
+      "class": "/Script/Engine.SceneComponent",
+      "name": "DefaultSceneRoot",
+      "parent": null,
+      "properties": {},
+      "relative_transform": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "class": "/Script/Engine.StaticMeshComponent",
+      "name": "DoorMesh",
+      "parent": "DefaultSceneRoot",
+      "properties": {
+        "override_materials": [
+          "/Game/Materials/MI_Door.MI_Door"
+        ],
+        "static_mesh": "/Game/Meshes/SM_Door.SM_Door"
+      },
+      "relative_transform": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          100.0,
+          130.0
+        ]
+      }
+    },
+    {
+      "class": "/Script/Engine.BoxComponent",
+      "name": "Trigger",
+      "parent": "DefaultSceneRoot",
+      "properties": {
+        "box_extent": [
+          150.0,
+          150.0,
+          100.0
+        ],
+        "collision_profile_name": "Trigger"
+      },
+      "relative_transform": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          100.0,
+          100.0
+        ]
+      }
+    }
+  ],
+  "generated_class": "/Game/BP_Door.BP_Door_C",
+  "graphs": [
+    {
+      "kind": "ubergraph",
+      "name": "EventGraph",
+      "nodes": [
+        {
+          "class": "K2Node_ComponentBoundEvent",
+          "component": "Trigger",
+          "id": "K2Node_ComponentBoundEvent_0",
+          "member": {
+            "name": "OnComponentBeginOverlap",
+            "parent": "/Script/Engine.PrimitiveComponent"
+          },
+          "pins": [
+            {
+              "default": null,
+              "direction": "output",
+              "links": [
+                {
+                  "node": "K2Node_Timeline_0",
+                  "pin": "Play"
+                }
+              ],
+              "name": "then",
+              "type": {
+                "category": "exec",
+                "container": "none",
+                "object": null,
+                "sub_category": null
+              }
+            },
+            {
+              "default": null,
+              "direction": "output",
+              "links": [],
+              "name": "OtherActor",
+              "type": {
+                "category": "object",
+                "container": "none",
+                "object": "/Script/Engine.Actor",
+                "sub_category": null
+              }
+            }
+          ],
+          "position": [
+            0,
+            0
+          ]
+        },
+        {
+          "class": "K2Node_Timeline",
+          "id": "K2Node_Timeline_0",
+          "member": null,
+          "pins": [
+            {
+              "default": null,
+              "direction": "input",
+              "links": [
+                {
+                  "node": "K2Node_ComponentBoundEvent_0",
+                  "pin": "then"
+                }
+              ],
+              "name": "Play",
+              "type": {
+                "category": "exec",
+                "container": "none",
+                "object": null,
+                "sub_category": null
+              }
+            },
+            {
+              "default": null,
+              "direction": "output",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_2",
+                  "pin": "execute"
+                }
+              ],
+              "name": "Update",
+              "type": {
+                "category": "exec",
+                "container": "none",
+                "object": null,
+                "sub_category": null
+              }
+            },
+            {
+              "default": null,
+              "direction": "output",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_0",
+                  "pin": "Alpha"
+                }
+              ],
+              "name": "Alpha",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "float"
+              }
+            }
+          ],
+          "position": [
+            300,
+            0
+          ],
+          "timeline": "OpenTimeline"
+        },
+        {
+          "class": "K2Node_VariableGet",
+          "id": "K2Node_VariableGet_0",
+          "member": {
+            "name": "OpenAngle",
+            "parent": "self"
+          },
+          "pins": [
+            {
+              "default": null,
+              "direction": "output",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_0",
+                  "pin": "B"
+                }
+              ],
+              "name": "OpenAngle",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            }
+          ],
+          "position": [
+            600,
+            0
+          ]
+        },
+        {
+          "class": "K2Node_CallFunction",
+          "id": "K2Node_CallFunction_0",
+          "member": {
+            "name": "Lerp",
+            "parent": "/Script/Engine.KismetMathLibrary"
+          },
+          "pins": [
+            {
+              "default": "0.0",
+              "direction": "input",
+              "links": [],
+              "name": "A",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            },
+            {
+              "default": "0.0",
+              "direction": "input",
+              "links": [
+                {
+                  "node": "K2Node_VariableGet_0",
+                  "pin": "OpenAngle"
+                }
+              ],
+              "name": "B",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            },
+            {
+              "default": "0.0",
+              "direction": "input",
+              "links": [
+                {
+                  "node": "K2Node_Timeline_0",
+                  "pin": "Alpha"
+                }
+              ],
+              "name": "Alpha",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            },
+            {
+              "default": null,
+              "direction": "output",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_1",
+                  "pin": "Yaw"
+                }
+              ],
+              "name": "ReturnValue",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            }
+          ],
+          "position": [
+            900,
+            0
+          ]
+        },
+        {
+          "class": "K2Node_CallFunction",
+          "id": "K2Node_CallFunction_1",
+          "member": {
+            "name": "MakeRotator",
+            "parent": "/Script/Engine.KismetMathLibrary"
+          },
+          "pins": [
+            {
+              "default": "0.0",
+              "direction": "input",
+              "links": [],
+              "name": "Roll",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            },
+            {
+              "default": "0.0",
+              "direction": "input",
+              "links": [],
+              "name": "Pitch",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            },
+            {
+              "default": "0.0",
+              "direction": "input",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_0",
+                  "pin": "ReturnValue"
+                }
+              ],
+              "name": "Yaw",
+              "type": {
+                "category": "real",
+                "container": "none",
+                "object": null,
+                "sub_category": "double"
+              }
+            },
+            {
+              "default": null,
+              "direction": "output",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_2",
+                  "pin": "NewRotation"
+                }
+              ],
+              "name": "ReturnValue",
+              "type": {
+                "category": "struct",
+                "container": "none",
+                "object": "/Script/CoreUObject.Rotator",
+                "sub_category": null
+              }
+            }
+          ],
+          "position": [
+            1200,
+            0
+          ]
+        },
+        {
+          "class": "K2Node_VariableGet",
+          "id": "K2Node_VariableGet_1",
+          "member": {
+            "name": "DoorMesh",
+            "parent": "self"
+          },
+          "pins": [
+            {
+              "default": null,
+              "direction": "output",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_2",
+                  "pin": "self"
+                }
+              ],
+              "name": "DoorMesh",
+              "type": {
+                "category": "object",
+                "container": "none",
+                "object": "/Script/Engine.StaticMeshComponent",
+                "sub_category": null
+              }
+            }
+          ],
+          "position": [
+            1500,
+            0
+          ]
+        },
+        {
+          "class": "K2Node_CallFunction",
+          "id": "K2Node_CallFunction_2",
+          "member": {
+            "name": "K2_SetRelativeRotation",
+            "parent": "/Script/Engine.SceneComponent"
+          },
+          "pins": [
+            {
+              "default": null,
+              "direction": "input",
+              "links": [
+                {
+                  "node": "K2Node_Timeline_0",
+                  "pin": "Update"
+                }
+              ],
+              "name": "execute",
+              "type": {
+                "category": "exec",
+                "container": "none",
+                "object": null,
+                "sub_category": null
+              }
+            },
+            {
+              "default": null,
+              "direction": "output",
+              "links": [],
+              "name": "then",
+              "type": {
+                "category": "exec",
+                "container": "none",
+                "object": null,
+                "sub_category": null
+              }
+            },
+            {
+              "default": null,
+              "direction": "input",
+              "links": [
+                {
+                  "node": "K2Node_VariableGet_1",
+                  "pin": "DoorMesh"
+                }
+              ],
+              "name": "self",
+              "type": {
+                "category": "object",
+                "container": "none",
+                "object": "/Script/Engine.SceneComponent",
+                "sub_category": null
+              }
+            },
+            {
+              "default": "0, 0, 0",
+              "direction": "input",
+              "links": [
+                {
+                  "node": "K2Node_CallFunction_1",
+                  "pin": "ReturnValue"
+                }
+              ],
+              "name": "NewRotation",
+              "type": {
+                "category": "struct",
+                "container": "none",
+                "object": "/Script/CoreUObject.Rotator",
+                "sub_category": null
+              }
+            },
+            {
+              "default": "false",
+              "direction": "input",
+              "links": [],
+              "name": "bSweep",
+              "type": {
+                "category": "bool",
+                "container": "none",
+                "object": null,
+                "sub_category": null
+              }
+            },
+            {
+              "default": "false",
+              "direction": "input",
+              "links": [],
+              "name": "bTeleport",
+              "type": {
+                "category": "bool",
+                "container": "none",
+                "object": null,
+                "sub_category": null
+              }
+            }
+          ],
+          "position": [
+            1800,
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "kind": "blueprint",
+  "object_path": "/Game/BP_Door.BP_Door",
+  "parent_class": "/Script/Engine.Actor",
+  "references": [
+    "/Game/Materials/MI_Door.MI_Door",
+    "/Game/Meshes/SM_Door.SM_Door"
+  ],
+  "timelines": [
+    {
+      "auto_play": false,
+      "length": 1.0,
+      "loop": false,
+      "name": "OpenTimeline",
+      "tracks": [
+        {
+          "keys": [
+            {
+              "interp": "cubic",
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "interp": "cubic",
+              "time": 1.0,
+              "value": 1.0
+            }
+          ],
+          "kind": "float",
+          "name": "Alpha"
+        }
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "default": "90.0",
+      "flags": [
+        "instance_editable"
+      ],
+      "name": "OpenAngle",
+      "type": {
+        "category": "real",
+        "container": "none",
+        "object": null,
+        "sub_category": "double"
+      }
+    }
+  ]
+}

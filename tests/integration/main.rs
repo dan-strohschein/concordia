@@ -114,5 +114,6 @@ mod replay_m1_physics;
 mod repo_hygiene;
 mod rig_fixtures;
 mod snuffer_twin;
+mod unreal_bundle;
 mod vfx_effects;
 mod volume_light;

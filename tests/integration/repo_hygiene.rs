@@ -522,6 +522,8 @@ fn justfile_defines_required_recipes() {
         "bless",
         "ci",
         "new-crate",
+        // M5 5.10: the Python tool tests (the Unreal exporter against a stub `unreal`).
+        "test-tools",
     ];
     for name in required {
         assert!(recipes.contains(name), "justfile lacks recipe {name}");
@@ -594,6 +596,9 @@ fn ci_workflow_runs_the_fast_checks_on_every_pr() {
             "editor/src-tauri/deny.toml",
             "just wasm",
             "save-if",
+            // M5 5.10: the Python tool tests, with a pinned pytest.
+            "just test-tools",
+            "pytest==",
         ],
     );
     let ci = std::fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();

@@ -1,0 +1,153 @@
+{
+  "graph": {
+    "expressions": [
+      {
+        "class": "MaterialExpressionTextureSampleParameter2D",
+        "id": "MaterialExpressionTextureSampleParameter2D_0",
+        "inputs": {},
+        "outputs": [
+          "RGB",
+          "R",
+          "G",
+          "B",
+          "A",
+          "RGBA"
+        ],
+        "properties": {
+          "parameter_name": "BaseColorTex",
+          "sampler_type": "SAMPLERTYPE_COLOR",
+          "texture": "engine_ref:/Engine/EngineResources/DefaultTexture.DefaultTexture"
+        }
+      },
+      {
+        "class": "MaterialExpressionVectorParameter",
+        "id": "MaterialExpressionVectorParameter_0",
+        "inputs": {},
+        "outputs": [
+          "RGB",
+          "R",
+          "G",
+          "B",
+          "A"
+        ],
+        "properties": {
+          "default_value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "parameter_name": "Tint"
+        }
+      },
+      {
+        "class": "MaterialExpressionMultiply",
+        "id": "MaterialExpressionMultiply_0",
+        "inputs": {
+          "A": {
+            "expression": "MaterialExpressionTextureSampleParameter2D_0",
+            "output": 0
+          },
+          "B": {
+            "expression": "MaterialExpressionVectorParameter_0",
+            "output": 0
+          }
+        },
+        "outputs": [
+          "Output"
+        ],
+        "properties": {}
+      },
+      {
+        "class": "MaterialExpressionScalarParameter",
+        "id": "MaterialExpressionScalarParameter_0",
+        "inputs": {},
+        "outputs": [
+          "Output"
+        ],
+        "properties": {
+          "default_value": 0.5,
+          "parameter_name": "Roughness"
+        }
+      },
+      {
+        "class": "MaterialExpressionConstant",
+        "id": "MaterialExpressionConstant_0",
+        "inputs": {},
+        "outputs": [
+          "Output"
+        ],
+        "properties": {
+          "r": 0.0
+        }
+      },
+      {
+        "class": "MaterialExpressionTextureSampleParameter2D",
+        "id": "MaterialExpressionTextureSampleParameter2D_1",
+        "inputs": {},
+        "outputs": [
+          "RGB",
+          "R",
+          "G",
+          "B",
+          "A",
+          "RGBA"
+        ],
+        "properties": {
+          "parameter_name": "NormalTex",
+          "sampler_type": "SAMPLERTYPE_NORMAL",
+          "texture": "engine_ref:/Engine/EngineMaterials/DefaultNormal.DefaultNormal"
+        }
+      }
+    ],
+    "root": {
+      "BaseColor": {
+        "expression": "MaterialExpressionMultiply_0",
+        "output": 0
+      },
+      "Metallic": {
+        "expression": "MaterialExpressionConstant_0",
+        "output": 0
+      },
+      "Normal": {
+        "expression": "MaterialExpressionTextureSampleParameter2D_1",
+        "output": 0
+      },
+      "Roughness": {
+        "expression": "MaterialExpressionScalarParameter_0",
+        "output": 0
+      }
+    }
+  },
+  "kind": "material",
+  "object_path": "/Game/Materials/M_Master.M_Master",
+  "parameters": {
+    "scalars": {
+      "Roughness": 0.5
+    },
+    "static_switches": {},
+    "textures": {
+      "BaseColorTex": "engine_ref:/Engine/EngineResources/DefaultTexture.DefaultTexture",
+      "NormalTex": "engine_ref:/Engine/EngineMaterials/DefaultNormal.DefaultNormal"
+    },
+    "vectors": {
+      "Tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "parent": null,
+  "properties": {
+    "blend_mode": "BLEND_OPAQUE",
+    "opacity_mask_clip_value": 0.3333,
+    "shading_model": "MSM_DEFAULT_LIT",
+    "two_sided": false
+  },
+  "references": [
+    "engine_ref:/Engine/EngineMaterials/DefaultNormal.DefaultNormal",
+    "engine_ref:/Engine/EngineResources/DefaultTexture.DefaultTexture"
+  ]
+}
