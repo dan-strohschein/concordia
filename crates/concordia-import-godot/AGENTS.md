@@ -26,6 +26,10 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - Mapping never drops silently: an unmapped or unlisted type is an entity with an `Unknown` component (its properties as JSON, or `{"godot": text}`); properties no mapper reads go to an `Unknown` named `<Type>:properties`; a value a mapper can't use is a report entry plus that `Unknown`. On a scripted node the leftovers are the script's exported values instead.
 - Node ids are flattened node paths (root `.`); scene and asset ids are `godot:res://<path>`, so re-import is stable and ids don't depend on uids.
 - Instanced models (glb, gltf, fbx) are scenes synthesized from the importer's `ModelOutline` the way Godot's importer builds them (joints → one `Skeleton3D`, skinned meshes under it, clips → `AnimationPlayer`), so overrides into them flatten like any scene's.
+- `project.godot` (5.4b, `map/settings.rs`): input actions keep their names and order (keys by physical keycode, else keycode, as UI Events `code`), autoload scripts become units with `singleton` (scene autoloads are `NeedsAgent`), display stretch becomes `IxUiScaling` with Godot's defaults (1152×648, disabled, keep), `3d_physics` layer names and the tick go to physics settings; other layer families are `Dropped`.
+- Materials (5.4b, `map/material.rs`): every material the scenes use and every material `.tres`. Standard and ORM materials are PBR inputs (colours sRGB → linear, separate metallic and roughness images packed by swizzle, UV1/UV2 scale and offset as UV transforms, triplanar kept); every property not read is a `Dropped` entry. `ShaderMaterial` is a fallback guessed from uniform names, naming its shader and the uniforms it couldn't guess. Ids: `godot:res://file` or `godot:res://file::sub_id`; textures `<image id>#texture`.
+- Shapes: every Godot 3D shape maps (`CylinderShape3D`, `ConvexPolygonShape3D`, `ConcavePolygonShape3D` with faces flipped to counter-clockwise, `HeightMapShape3D` as triangles) or is approximated and reported (`WorldBoundaryShape3D` as a 2 km box, `SeparationRayShape3D` as a thin capsule). Shapes saved as `.tres` load like sub-resources (`MapContext::load`); binary `.res` don't.
+- A model's `.import` `[params]` (`map/import_params.rs`): `nodes/root_scale` is baked into the model's top nodes, `meshes/generate_lods` goes on the asset, a non-empty `_subresources` is `NeedsAgent`, and any other change from Godot 4.7's defaults is `Approximated`.
 - The table's mapped types and its mappers stay in step: `node_table_parses_and_every_mapper_is_registered`.
 
 ## How to test
@@ -44,10 +48,10 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 ## References
 - Godot docs (MIT, stable 4.7): "TSCN file format" and the class reference (`ProjectSettings`, `InputEventKey`, `ResourceUID`, `ResourceLoader`).
 - Measured output of the prebuilt Godot 4.7.2 binary on a scratch project (float, string, dictionary, `Object(...)` and `binds=` layouts; format 4 base64 byte arrays; `.uid` and `.import` files). No Godot source was read.
-- Mapping (5.4): the class reference for each mapped node (defaults: `Camera3D`, `Light3D`, `RigidBody3D` damp modes, `CollisionObject3D` layers), "Importing 3D scenes" for how a glb becomes a scene, and the sample's `scene_bounds` capture. No Godot source was read.
+- Mapping (5.4): the class reference for each mapped node (defaults: `Camera3D`, `Light3D`, `RigidBody3D` damp modes, `CollisionObject3D` layers), "Importing 3D scenes" for how a glb becomes a scene, and the sample's `scene_bounds` capture. 5.4b: the class reference for `ProjectSettings` (input, display, layer names), `InputEventKey`/`@GlobalScope` `Key` and `MouseButton`, `BaseMaterial3D`, `ORMMaterial3D`, `ShaderMaterial` and every `Shape3D`, and "Import configuration" for scene `.import` params. No Godot source was read.
 
 ## Status
-M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts). Next: 5.4b (project settings, `.import`, materials), 5.5 (animation), 5.6 (world systems).
+M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts), 5.4b (project settings, `.import` params, materials, every shape, the inventory `import.scan` counts). Next: 5.5 (animation), 5.6 (world systems).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -288,10 +288,13 @@
   physics: IxPhysicsSettings — Project physics settings
   scripts: [IxScriptRef] — Gameplay scripts, each a translation unit
   traces: [IxBehaviorTrace] — Behaviour traces recorded in the source editor (converted by `translate`, M5 5.7).
+  input: [IxInputAction] — Input actions and their bindings (since 1.2).
+  ui: IxUiScaling? — How UI canvases scale to the window (since 1.2).
+  inventory: [IxInventoryItem] — What the source holds, counted by type with how it maps (since 1.2; `import.scan`).
   report: ImportReport — What the format importer itself could not express (merged into the import report)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -305,7 +308,7 @@
   | Other(name: str) — Anything else (hand-written documents, other tools)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 65
+@source_line 75
 
 ---
 
@@ -316,9 +319,10 @@
   id: IxId — Source-stable id
   path: str — Path relative to the source root, `/`-separated (kept under the import's `assets/`)
   kind: IxAssetKind — What the file holds
+  generate_lods: bool? — Models: build level-of-detail clusters for its meshes (none: the engine's default; since 1.2).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 93
+@source_line 103
 
 ---
 
@@ -333,7 +337,7 @@
   | Other — Anything else, copied as is
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 104
+@source_line 118
 
 ---
 
@@ -345,7 +349,7 @@
   sub_path: str — The engine sub-asset path, e.g. "mesh/Body" (empty: the asset itself)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 120
+@source_line 134
 
 ---
 
@@ -475,6 +479,7 @@
   alpha_mode: IxAlphaMode — Alpha handling
   double_sided: bool — Render both faces
   unlit: bool — Ignore lighting
+  triplanar: IxTriplanar? — Project textures from three axes instead of reading UVs (since 1.2).
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
@@ -486,7 +491,20 @@
 @sig () -> IxPbr
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 98
+@source_line 113
+
+---
+
+@type IxTriplanar
+@kind struct
+@purpose Triplanar projection: textures tile in space along each axis, blended by the normal
+@fields
+  world_space: bool — Project in world space (else the object's)
+  scale: [f32; 3] — Texture repeats per unit along each axis
+  sharpness: f32 — Blend sharpness between the axes (higher is sharper)
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 99
 
 ---
 
@@ -498,7 +516,7 @@
   roughness: f32 — Coat roughness 0..1.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 124
+@source_line 140
 
 ---
 
@@ -511,7 +529,7 @@
   | Blend — Alpha-blended
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 133
+@source_line 149
 
 ---
 
@@ -525,7 +543,7 @@
   channels: ChannelMap — Swizzle and invert, e.g. a DirectX normal map's green
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 149
+@source_line 165
 
 ---
 
@@ -539,7 +557,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 166
+@source_line 182
 
 ---
 
@@ -547,7 +565,7 @@
 @sig () -> IxUvTransform
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 185
+@source_line 201
 
 ---
 
@@ -559,7 +577,7 @@
   nearest: IxPbr — The closest PBR inputs
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 193
+@source_line 209
 
 ---
 
@@ -586,6 +604,9 @@
   | Capsule(radius: f64, half_height: f64, axis: IxShapeAxis) — A capsule along a local axis
   | ConvexMesh(mesh: IxMeshRef) — The convex hull of a mesh
   | TriMesh(mesh: IxMeshRef) — A triangle mesh (static only)
+  | Cylinder(radius: f64, half_height: f64, axis: IxShapeAxis) — A cylinder along a local axis (since 1.2).
+  | ConvexPoints(points: [f64]) — The convex hull of points in the node's space (since 1.2).
+  | Triangles(vertices: [f64], indices: [u32]) — A triangle soup in the node's space, counter-clockwise seen from the front (since 1.2).
   | Heightfield(terrain: IxId) — A terrain's heightfield
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
@@ -602,7 +623,7 @@
   | Z — Z
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
-@source_line 67
+@source_line 88
 
 ---
 
@@ -618,7 +639,7 @@
   ccd: bool — Continuous collision detection
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
-@source_line 79
+@source_line 100
 
 ---
 
@@ -632,7 +653,7 @@
   | Character — A character controller (Godot `CharacterBody3D`, Unity `CharacterController`)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
-@source_line 105
+@source_line 126
 
 ---
 
@@ -647,7 +668,7 @@
   restitution_combine: IxCombine — How two restitutions combine
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
-@source_line 119
+@source_line 140
 
 ---
 
@@ -662,7 +683,7 @@
   | Multiply — The product
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
-@source_line 136
+@source_line 157
 
 ---
 
@@ -677,7 +698,147 @@
   fixed_timestep: f64? — Fixed step in seconds (none: the engine's)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
-@source_line 153
+@source_line 174
+
+---
+
+@type IxInputAction
+@kind struct
+@purpose A named input action and what drives it
+@fields
+  name: str — The action's name, as scripts use it
+  deadzone: f64? — Analog inputs below this strength don't count (none: the engine's)
+  bindings: [IxInputBinding] — Inputs that drive it (any of them)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 10
+
+---
+
+@type IxInputBinding
+@kind enum
+@purpose A device input
+@variants
+  | Key(code: str, modifiers: [IxModifier]) — A physical key, by its UI Events `code` name ("KeyW", "Digit1", "ArrowUp", "Space")
+  | MouseButton(button: IxMouseButton, modifiers: [IxModifier]) — A mouse button
+  | GamepadButton(button: u32) — A gamepad button, by its SDL game-controller index (A = 0)
+  | GamepadAxis(axis: u32, direction: f64) — A gamepad axis pushed one way, by its SDL game-controller index (left x = 0)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 22
+
+---
+
+@type IxModifier
+@kind enum
+@purpose A modifier key, either side
+@variants
+  | Shift — Shift
+  | Control — Control
+  | Alt — Alt / Option
+  | Super — Super / Command / Meta
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 55
+
+---
+
+@type IxMouseButton
+@kind enum
+@purpose A mouse button
+@variants
+  | Left — Primary
+  | Right — Secondary
+  | Middle — Wheel
+  | Back — Back side button
+  | Forward — Forward side button
+  | WheelUp — Wheel up one notch
+  | WheelDown — Wheel down one notch
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 68
+
+---
+
+@type IxUiScaling
+@kind struct
+@purpose How a UI designed at one size scales to the window
+@fields
+  canvas: [f64; 2] — The size the UI was designed at, in pixels
+  stretch: IxStretch — Whether it scales
+  aspect: IxAspect — How a scaled canvas keeps its shape
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 88
+
+---
+
+@type IxStretch
+@kind enum
+@purpose Whether a UI canvas scales with the window
+@variants
+  | Disabled — UI pixels are window pixels
+  | Scale — The canvas scales to the window
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 99
+
+---
+
+@type IxAspect
+@kind enum
+@purpose How a scaled canvas keeps its shape
+@variants
+  | Ignore — Stretched to fill
+  | Keep — Uniform, with bars
+  | KeepWidth — Uniform; taller windows show more height
+  | KeepHeight — Uniform; wider windows show more width
+  | Expand — Uniform; every window shows more, no bars
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 108
+
+---
+
+@type IxInventoryItem
+@kind struct
+@purpose How many of one source type there are, and how they map
+@fields
+  category: IxInventoryCategory — What kind of thing it is
+  source_type: str — The source's type name, e.g. "MeshInstance3D" or "StandardMaterial3D"
+  count: u32 — How many the source holds
+  status: IxMapStatus — How the type maps
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 124
+
+---
+
+@type IxInventoryCategory
+@kind enum
+@purpose What kind of thing an inventory item counts
+@variants
+  | Node — Scene nodes
+  | Resource — Resources (materials, shapes, textures, data)
+  | Script — Scripts
+  | Shader — Shaders
+  | Asset — Asset files
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 137
+
+---
+
+@type IxMapStatus
+@kind enum
+@purpose How a source type maps
+@variants
+  | Mapped — Fully
+  | Partial — In part; the rest is reported
+  | Unmapped — Not at all; reported
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/project.rs
+@source_line 152
 
 ---
 
@@ -809,6 +970,7 @@
   language: IxScriptLanguage — The source language
   source_path: str — Path relative to the source root
   field_values: dict[str, Value] — Exported field values set on this instance
+  singleton: str? — The global name it runs under when the project makes it a singleton (Godot autoloads; since 1.2).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
 @source_line 13
@@ -824,7 +986,7 @@
   | CSharp — C# (Unity, Godot .NET).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 27
+@source_line 31
 
 ---
 
@@ -838,7 +1000,7 @@
   frames: [IxTraceFrame] — Frames in tick order
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 39
+@source_line 43
 
 ---
 
@@ -851,7 +1013,7 @@
   samples: [IxTraceSample] — Sampled properties
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 54
+@source_line 58
 
 ---
 
@@ -864,7 +1026,7 @@
   value: Value — Its value
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 68
+@source_line 72
 
 ---
 
@@ -900,14 +1062,14 @@
 @fn material::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 93
+@source_line 108
 
 ---
 
 @fn physics::one
 @sig () -> f64
 @source_file crates/concordia-interchange/src/model/physics.rs
-@source_line 99
+@source_line 120
 
 ---
 

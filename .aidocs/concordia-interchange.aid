@@ -48,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 1
+@value 2
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -57,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.1"
+@value "1.2"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -337,7 +337,7 @@
 @calls [plan_for]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 126
+@source_line 128
 
 ---
 
@@ -361,6 +361,7 @@
   summary: PlanSummary — What the import would write
   files: [str] — The files it would write, project-relative
   report: ImportReport — The import report it would write
+  counts: [IxInventoryItem] — What the source holds, counted by category and type with how each maps
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
 @source_line 111
@@ -373,7 +374,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 142
+@source_line 145
 
 ---
 
@@ -382,7 +383,7 @@
 @calls [plan_for, apply, report_path]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 179
+@source_line 182
 
 ---
 
@@ -396,7 +397,7 @@
   actor: Actor? — Who is importing (attribution in the command log)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 147
+@source_line 150
 
 ---
 
@@ -411,7 +412,7 @@
   entries: ReportSummary — Entry counts by severity
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 160
+@source_line 163
 
 ---
 
@@ -421,7 +422,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 198
+@source_line 201
 
 ---
 
@@ -430,7 +431,7 @@
 @calls [concordia-interchange/lower.LowerOptions.new, report_path, concordia-api.Engine.read_text, module::invalid, concordia-scene.read_document]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 221
+@source_line 224
 
 ---
 
@@ -441,7 +442,7 @@
   dest: str — The import's project-relative folder
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 203
+@source_line 206
 
 ---
 
@@ -452,7 +453,7 @@
   report: ImportReport — The report
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 210
+@source_line 213
 
 ---
 
@@ -561,7 +562,7 @@
 @sig (self) -> str ! IxError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-interchange/src/provenance.rs
-@source_line 50
+@source_line 53
 
 ---
 
@@ -574,6 +575,7 @@
   entity: EntityId? — The entity it became, if any
   instance_of: [str] — The prefabs it was instanced from, outermost first
   unmapped: [UnmappedItem] — What did not map, with the report entry about it
+  hoisted_from: str? — The source parent of a body lowering lifted to the root (since 1.2).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/provenance.rs
 @source_line 23
@@ -589,7 +591,7 @@
   value: Value — The source data, as interchange JSON
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/provenance.rs
-@source_line 39
+@source_line 42
 
 ---
 
@@ -816,6 +818,7 @@
   language: IxScriptLanguage — The source language
   source: str — The script, relative to the source root
   status: UnitStatus — Where translation stands
+  singleton: str? — The global name the project runs it under, if it is a singleton (Godot autoloads)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/units.rs
 @source_line 46
@@ -828,7 +831,7 @@
 @methods unit
 @implements [Debug, Clone, Copy, Default, UnitWriter]
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 59
+@source_line 62
 
 ---
 
@@ -837,7 +840,7 @@
 @calls [unit_path, concordia-scene.write_document]
 @trait_impl UnitWriter
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 62
+@source_line 65
 
 ---
 
@@ -993,7 +996,7 @@
 @sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 165
+@source_line 166
 
 ---
 
@@ -1001,7 +1004,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 176
+@source_line 177
 
 ---
 
@@ -1009,7 +1012,7 @@
 @sig (path: Path, e: io.Error) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 180
+@source_line 181
 
 ---
 
@@ -1093,7 +1096,7 @@
 @fn report_path
 @sig (dest: str) -> str
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 236
+@source_line 239
 
 ---
 
@@ -1101,7 +1104,7 @@
 @sig (e: impl Display) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 240
+@source_line 243
 
 ---
 
@@ -1110,7 +1113,7 @@
 @sig (engine: Engine, format: str, source: str, dest: str) -> ImportPlan ! ApiError
 @calls [concordia-api.Engine.state, module::invalid, concordia-api.Engine.project, concordia-interchange/lower.LowerOptions.new, concordia-interchange/lower.lower]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 245
+@source_line 248
 
 ---
 
@@ -1176,7 +1179,7 @@
 @sig (b: Basis, terrain: IxTerrain) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 237
+@source_line 262
 
 ---
 
@@ -1185,7 +1188,7 @@
 @sig (b: Basis, o: IxOverride) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 246
+@source_line 271
 
 ---
 
@@ -1194,7 +1197,7 @@
 @sig (b: Basis, t: IxBehaviorTrace) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 251
+@source_line 276
 
 ---
 
@@ -1203,7 +1206,7 @@
 @sig (b: Basis, path: str, value: Value) -> None
 @calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 258
+@source_line 283
 
 ---
 
@@ -1248,4 +1251,4 @@
 @sig (id: str) -> str ! IxError
 @calls [concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 77
+@source_line 81

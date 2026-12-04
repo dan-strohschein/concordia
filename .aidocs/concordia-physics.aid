@@ -330,6 +330,7 @@
   | Cylinder(half_height: f32, radius: f32) — A Y-aligned cylinder
   | ConvexHull(points: [Vec3]) — The convex hull of points in body space (at least 4, not all in a plane; M8 8.0a).
   | Compound(parts: [[Vec3]]) — Several convex hulls as one body (a fractured piece's cluster; M8 8.0a).
+  | TriMesh(vertices: [Vec3], triangles: [[u32; 3]]) — A triangle mesh (imported concave shapes; M5 5.4b): static and kinematic bodies only, since it has no volume; empty, non-finite or out-of-range input rejects the body.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 
 ---

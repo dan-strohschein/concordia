@@ -33,6 +33,7 @@ Navigation (M2 phase 2.5, ADR-0077): navmeshes built with Recast from the static
 - Recast rules the tests rely on: the walkable surface of a floor is up to one `cell_height` above it (a span is at least one cell tall); a face exactly on a cell boundary belongs to one side only (fixtures put floor edges inside a cell); erosion keeps the cell diagonal to a blocked corner; contours are exact to the cell when `edge_max_error` < 0.7. Detour's A* runs over portal midpoints, so path shapes are pinned on single-tile fixtures.
 
 - Hull and compound colliders are sources through `concordia_physics::hull_triangles` (the physics hull), already wound outward per part. `outward` measures from the shape's origin, which only fits shapes centred on it (M8 8.0a).
+- Triangle-mesh colliders (`ColliderShape::TriMesh`, M5 5.4b) are sources as their own triangles; triangles with an index out of range are skipped.
 
 ## How to test
 `cargo nextest run -p concordia-nav` (`tests/build.rs`, `tests/query.rs`, `tests/api.rs`; `tests/agents.rs` on a rig without physics, where a test system moves each `Transform` by its velocity so ticks are hand-computable; `tests/agents_physics.rs` with Jolt characters; every expected value is derived in the files' headers). The guest test is `concordia-app`'s `tests/nav_guest.rs` (needs `just wasm`). The GPU golden of the debug layer is `concordia-app`'s `tests/nav.rs`; the MCP tools are `concordia-mcp`'s `tests/nav_tools.rs`.

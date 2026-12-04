@@ -35,6 +35,8 @@ M1 phase 1.7a (world, bodies, events, raycasts, state, characters exposed for 1.
 - Two new shapes: `CJ_SHAPE_CONVEX_HULL` and `CJ_SHAPE_COMPOUND` (static compound of hulls, `points` split by `part_ends`). Hulls with no volume are rejected.
 - `cj_convex_hull_triangles` returns a hull's faces, placed at its centre of mass, since Jolt keeps hulls around it.
 
+M5 5.4b: `CJ_SHAPE_MESH` (a `MeshShape`: `points` are the vertices, `part_ends` three indices a triangle); null for dynamic bodies; bindings regenerated.
+
 M8 8.0d: `cj_soft_body_add` (vertices, inverse masses, triangles, compliances; constraints from Jolt's `CreateConstraints`; degenerate faces rejected) and `cj_soft_body_positions`.
 
 M8 8.4b: `cj_body_add_impulse` (dynamic bodies only; non-finite input ignored) and `cj_body_set_active`; bindings regenerated.
