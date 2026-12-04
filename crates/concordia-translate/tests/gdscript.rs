@@ -327,3 +327,172 @@ fn corpus_every_gd_file_parses_without_error_nodes() {
         broken.join("\n")
     );
 }
+
+fn parse(source: &str) -> concordia_translate::gdscript::Structure {
+    let maps = Maps::builtin().unwrap();
+    concordia_translate::gdscript::structure(source, &maps.api).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The call at `member` (`Class.member` key ending), as (key, status, resolution).
+fn call_to(
+    s: &concordia_translate::gdscript::Structure,
+    member: &str,
+) -> (String, ApiStatus, Resolution) {
+    let c = s
+        .api_calls
+        .iter()
+        .find(|c| c.godot.ends_with(&format!(".{member}")))
+        .unwrap_or_else(|| panic!("no call to {member}: {:#?}", s.api_calls));
+    (c.godot.clone(), c.status, c.resolution)
+}
+
+/// How calls resolve, case by case: conversions aren't API calls, chains past one hop and
+/// unknown types aren't guessed, `self.` is the base class, signals' methods are `Signal`'s,
+/// generic types resolve as their base, and a member name on two classes is ambiguous.
+#[test]
+fn call_resolution_edge_cases() {
+    let s = parse(
+        "extends CharacterBody3D\n\
+         signal hit(amount: int)\n\
+         var agent: NavigationAgent3D\n\
+         var weapon: Weapon\n\
+         var list: Array[Node] = []\n\
+         func run(enemy, thing) -> void:\n\
+         \tvar f := float(3)\n\
+         \tenemy.agent.queue_free()\n\
+         \tself.move_and_slide()\n\
+         \thit.emit(3)\n\
+         \tweapon.roll()\n\
+         \tlist.size()\n\
+         \tthing.play()\n\
+         \tfrobnicate()\n",
+    );
+    assert!(
+        !s.api_calls.iter().any(|c| c.godot.ends_with(".float")),
+        "float() is a conversion: {:#?}",
+        s.api_calls
+    );
+    assert_eq!(
+        call_to(&s, "queue_free"),
+        (
+            "Node.queue_free".into(),
+            ApiStatus::Mapped,
+            Resolution::ByName
+        ),
+        "enemy.agent is enemy's, not this script's typed agent"
+    );
+    assert_eq!(call_to(&s, "move_and_slide").2, Resolution::SelfClass);
+    let emit = call_to(&s, "emit");
+    assert_eq!(
+        (emit.0.as_str(), emit.2),
+        ("Signal.emit", Resolution::Typed)
+    );
+    assert_eq!(
+        call_to(&s, "roll"),
+        (
+            "Weapon.roll".into(),
+            ApiStatus::Unresolved,
+            Resolution::Typed
+        ),
+        "a type the map doesn't know is unresolved, not an unmapped Godot API"
+    );
+    assert_eq!(
+        call_to(&s, "size").0,
+        "Array.size",
+        "Array[Node] is an Array"
+    );
+    assert_eq!(
+        call_to(&s, "play"),
+        ("?.play".into(), ApiStatus::Unresolved, Resolution::Unknown),
+        "play is AnimationPlayer's and AudioStreamPlayer3D's: ambiguous"
+    );
+    assert_eq!(
+        call_to(&s, "frobnicate"),
+        (
+            "CharacterBody3D.frobnicate".into(),
+            ApiStatus::Unmapped,
+            Resolution::SelfClass
+        ),
+        "a bare call in a script extending a Godot class is that class's API"
+    );
+}
+
+/// `Engine.time_scale *= ..` is a time-scale site; `ResourceLoader.load(..)` is a load reference
+/// only right after the class, and single-quoted paths count.
+#[test]
+fn time_scale_writes_and_load_references_at_their_positions() {
+    let s = parse(
+        "extends Node\n\
+         const A = preload('res://single.gd')\n\
+         func run(foo) -> void:\n\
+         \tEngine.time_scale *= 0.5\n\
+         \tvar r = ResourceLoader.load(\"res://data/a.tres\")\n\
+         \tvar n = foo.bar.load(\"res://not_a_reference.tres\")\n",
+    );
+    assert!(
+        s.sites
+            .iter()
+            .any(|x| x.kind == SiteKind::TimeScale && x.text.contains("*=")),
+        "{:#?}",
+        s.sites
+    );
+    let targets: Vec<(&ReferenceKind, &str)> = s
+        .references
+        .iter()
+        .map(|r| (&r.kind, r.target.as_str()))
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            (&ReferenceKind::Preload, "res://single.gd"),
+            (&ReferenceKind::Load, "res://data/a.tres")
+        ]
+    );
+}
+
+/// Parameters keep types and defaults in every form, and a comment between an annotation and
+/// its `var` doesn't drop the annotation.
+#[test]
+fn parameters_and_annotations_survive_defaults_and_comments() {
+    let s = parse(
+        "extends Node\n\
+         @export\n\
+         # Hit points.\n\
+         var hp: int = 3\n\
+         func hit(a: int, b: int = 2, c = 4, d := 1.5) -> void:\n\
+         \tpass\n",
+    );
+    let class = &s.classes[0];
+    let hp = class.variables.iter().find(|v| v.name == "hp").unwrap();
+    assert!(hp.export, "{hp:#?}");
+    let params: Vec<(&str, Option<&str>, Option<&str>)> = class.functions[0]
+        .params
+        .iter()
+        .map(|p| (p.name.as_str(), p.ty.as_deref(), p.default.as_deref()))
+        .collect();
+    assert_eq!(
+        params,
+        [
+            ("a", Some("int"), None),
+            ("b", Some("int"), Some("2")),
+            ("c", None, Some("4")),
+            ("d", None, Some("1.5")),
+        ]
+    );
+}
+
+/// Statements after a `test("label")` belong to that label, not to the set-up.
+#[test]
+fn suite_statements_after_a_label_stay_in_its_group() {
+    let groups = concordia_translate::gdscript::suite_groups(
+        "extends Node\nfunc run() -> void:\n\tvar x := 1\n\ttest('first')\n\tcheck(x == 1, \"a\")\n\ttest(\"second\")\n\tcheck(true, \"b\")\n",
+    )
+    .unwrap();
+    assert_eq!(groups.setup, ["var x := 1"]);
+    let labels: Vec<(&str, usize)> = groups
+        .groups
+        .iter()
+        .map(|g| (g.label.as_str(), g.lines.len()))
+        .collect();
+    assert_eq!(labels, [("first", 2), ("second", 2)]);
+}

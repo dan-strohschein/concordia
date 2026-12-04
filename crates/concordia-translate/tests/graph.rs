@@ -141,3 +141,23 @@ fn corpus_slice_closure_snapshot() {
         }
     }
 }
+
+/// A script naming its own class (`Thing.new()` in `thing.gd`) doesn't depend on itself.
+#[test]
+fn a_script_never_depends_on_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(
+        dir.path().join("thing.gd"),
+        "class_name Thing\nextends Node\n\nstatic func make() -> Thing:\n\treturn Thing.new()\n",
+    )
+    .unwrap();
+    let maps = concordia_translate::maps::Maps::builtin().unwrap();
+    let p = GodotProject::scan(dir.path(), &maps.api).unwrap();
+    assert_eq!(
+        p.global_classes().get("Thing").map(String::as_str),
+        Some("res://thing.gd")
+    );
+    let own: Vec<_> = p.graph().edges_from("res://thing.gd").collect();
+    assert!(own.is_empty(), "{own:#?}");
+}

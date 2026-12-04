@@ -4,8 +4,6 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use common::{ACTOR, Rig};
 use concordia_interchange::{IxScriptLanguage, IxScriptRef, UnitStatus, UnitWriter};
 use concordia_translate::unit::{TranslateUnits, TranslationUnit, UnitError, check_transition};
@@ -232,5 +230,56 @@ fn unit_verified_requires_green_oracle_and_parity() {
         err.message.contains("Ghost: not in the Godot baseline"),
         "{err:?}"
     );
-    let _ = Arc::new(());
+}
+
+/// Parity is "at least the baseline": exactly the baseline's count verifies.
+#[test]
+fn unit_verified_at_exactly_the_baseline_count() {
+    let mut rig = rig();
+    let baseline = concordia_translate::oracle::parse_runner_output(&common::mini_file(
+        "tests/runner_output.txt",
+    ))
+    .unwrap();
+    rig.write("port/oracle/baseline.ron", &baseline.to_ron().unwrap());
+    mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Translated", "oracle_suites": ["Weapon"], "actor": ACTOR}),
+    )
+    .unwrap();
+    results(
+        &rig,
+        "Weapon",
+        &[("plain_hits", 3, true), ("crits", 2, true)],
+    );
+    let out = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Verified", "actor": ACTOR}),
+    )
+    .unwrap_or_else(|e| panic!("5 assertions = the baseline's 5: {e:?}"));
+    assert_eq!(out["status"], "Verified");
+}
+
+/// Oracle suite names are plain names: empty, path-like and repeated ones are refused.
+#[test]
+fn unit_mark_refuses_bad_and_repeated_suite_names() {
+    let mut rig = rig();
+    for bad in [
+        json!([""]),
+        json!(["a/b"]),
+        json!([".hidden"]),
+        json!(["Weapon", "Weapon"]),
+    ] {
+        let err = mark(
+            &mut rig,
+            json!({"unit": "scripts/weapon.gd", "oracle_suites": bad, "actor": ACTOR}),
+        )
+        .unwrap_err();
+        assert!(err.message.contains("oracle suite"), "{bad}: {err:?}");
+    }
+    let ok = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "oracle_suites": ["Weapon", "Loot"], "actor": ACTOR}),
+    )
+    .unwrap();
+    assert_eq!(ok["oracle_suites"], json!(["Weapon", "Loot"]));
 }

@@ -197,6 +197,14 @@ fn wit_comments_declare_nothing() {
     assert!(w.contains("host.log"));
     assert!(!w.contains("host.phantom"), "a commented-out member");
     assert!(!w.contains("host.ghost"), "a trailing comment");
+    // A trailing comment after `{` must not hide the block it opens.
+    let w = WitWorld::parse(
+        "interface host {\n    record point { // a point\n        x: f32,\n    }\n    log: func();\n}\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(w.contains("point.x"), "{w:?}");
+    assert!(w.contains("host.log"), "{w:?}");
+    assert!(!w.contains("host.x"), "{w:?}");
 }
 
 #[test]

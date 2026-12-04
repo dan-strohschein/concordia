@@ -212,3 +212,32 @@ fn scaffold_names_split_camel_case() {
     .unwrap();
     assert!(suite.contains("fn rolls_crit_hits()"), "{suite}");
 }
+
+/// Static functions take no receiver and instance ones `&mut self`; static vars aren't fields;
+/// float constants keep a valid literal (`0.5`, `1e3`) and whole numbers stay `i64`.
+#[test]
+fn scaffold_module_receivers_statics_and_float_constants() {
+    let maps = concordia_translate::maps::Maps::builtin().unwrap();
+    let source = "class_name Gauge\nextends Node\n\
+                  const RATE = 0.5\nconst BIG = 1e3\nconst COUNT = 2\n\
+                  static var made := 0\nvar level: float = 0.0\n\
+                  static func create() -> int:\n\treturn 1\n\
+                  func fill(amount: float) -> void:\n\tlevel += amount\n";
+    let s = concordia_translate::gdscript::structure(source, &maps.api).unwrap();
+    let text = scaffold::module(&s, "res://scripts/gauge.gd").unwrap();
+    syn::parse_file(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
+    for want in [
+        "pub const RATE: f64 = 0.5;",
+        "pub const BIG: f64 = 1e3;",
+        "pub const COUNT: i64 = 2;",
+        "pub fn create() -> i64",
+        "pub fn fill(&mut self, amount: f64)",
+        "pub level: f64,",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    assert!(
+        !text.contains("pub made:"),
+        "a static var is not a field\n{text}"
+    );
+}

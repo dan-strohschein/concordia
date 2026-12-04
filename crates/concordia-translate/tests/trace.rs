@@ -226,3 +226,32 @@ fn trace_edges_are_kept_inside_the_trace_or_refused() {
         assert!(err.contains("kind"), "{not_trace}: {err}");
     }
 }
+
+/// A diff row reports the expectation's frame (Godot's), not the tick `assert.eval` decided at:
+/// the sidecar is what ties a row to the trace.
+#[test]
+fn translate_verify_rows_report_the_expected_frame() {
+    let mut rig = verify_rig();
+    rig.ok(
+        "translate.oracle",
+        json!({"trace": {"trace": "port/oracle/walk.trace.json", "bindings": "port/oracle/walk.bindings.ron", "name": "walk"}, "actor": ACTOR}),
+    );
+    let expected = rig.read("port/oracle/walk.expected.ron");
+    assert!(expected.contains("tick: 10,"), "{expected}");
+    rig.write(
+        "port/oracle/walk.expected.ron",
+        &expected.replace("tick: 10,", "tick: 9,"),
+    );
+    let out = rig.ok(
+        "translate.verify",
+        json!({"playtest": "port/oracle/walk.playtest.ron"}),
+    );
+    let ticks: Vec<u64> = out["assertions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["tick"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ticks.iter().filter(|t| **t == 9).count(), 3, "{out:#}");
+    assert!(!ticks.contains(&10), "{out:#}");
+}
