@@ -68,7 +68,8 @@ pub struct K2Entry {
     /// K2 pin → graph pin (exec pins included).
     #[serde(default)]
     pub pins: BTreeMap<String, K2Pin>,
-    /// K2 pins with no counterpart, dropped when unlinked (e.g. `bSweep`).
+    /// K2 inputs with no counterpart, dropped when unlinked (e.g. `bSweep`); other unlinked
+    /// inputs with a value set are listed for review.
     #[serde(default)]
     pub ignore: Vec<String>,
     /// What it does and how the graph node differs (from the Blueprint API reference).

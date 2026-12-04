@@ -510,7 +510,7 @@ _Not started._
   - Quaternion fields lower to four scalars.
   - Signals with entity fields compile, and their scalar fields are readable, so `on.ContactBegan` works.
 - **Units verified by playtests.** `TranslationUnit.playtests` is set with `translate.mark {"playtests": [...]}`. `Verified` needs every linked suite at parity and every linked playtest passing `assert.eval`. A Blueprint unit has only playtests.
-- **Unreal traces.** Bindings take `space: Unreal`; positions convert from cm and Z up. `rotation: true` converts a quaternion by the basis and asserts it per component with w ≥ 0. A trace with an `unreal` key is `unreal-trace:<version>`.
+- **Unreal traces.** Bindings take `space: Unreal`; positions convert from cm and Z up. `rotation: true` converts a quaternion by the basis and asserts it per component, either sign (see the review fixes). A trace with an `unreal` key is `unreal-trace:<version>`.
 - **BP_Door ported through the tools (`examples/unreal-sample-port`).** The steps were list → inspect → map → scaffold (2 placeholders, which fail `graph.check`) → the translated `graphs/BP_Door.graph.ron` → `translate.oracle` → mark → verify. The project also has a door scene, the converted replay/playtest/expected files, and the Verified unit.
 - **5.10 leftovers.** Done by a helper agent and reviewed by me:
   - `build_sample.py` and the shared `sample.py` layout;
@@ -519,6 +519,15 @@ _Not started._
   - `examples/unreal-sample` (project file and docs only);
   - pytest for all of these against the stub (`test_trace.py`, `test_pie.py`, `test_build_sample.py`).
   - Timeline keys now carry `arrive_tangent`/`leave_tangent` in the dump, the schema, the generator and import-unreal's `Key`.
+- **Review fixes (PR #365).**
+  - Unlinked pins: the skeleton honours `ignore`. An unlinked input in neither `pins` nor `ignore` with a value set goes to `review`, naming pin and value; a placeholder would throw away a correct node over one value. Static library calls and variable nodes ignore their hidden `self`.
+  - `MakeRotator` roll's scale is −π/180. Unreal's roll turns Z towards Y (head tilts clockwise looking forward), which is −roll about the engine's +Z since Unreal X is engine −Z. Derivation in the entry's note; `make_rotator_angles_turn_unreal_axes_as_unreal_does` checks roll, pitch, yaw and their order through `Basis`.
+  - Trace quaternions: q and −q both pass. Each component's assertion reads the anchor component (w when |w| ≥ ½, else the largest) and compares q when it is ≥ 0, −q when not. The example's `bp_door.playtest.ron`/`.expected.ron` were regenerated.
+  - `.aidocs`: `concordia-graph.aid` lists `named_id` and `PLACEHOLDER`; the import-unreal AID and the test comment say bundle 1.2 for tangents.
+  - An integer pin with a non-unit scale is left unset and reviewed, not truncated.
+  - A K2 pin named `source` keeps its link on a placeholder as `k2.source`; names starting `k2.` are escaped the same way.
+  - `translate.scaffold` refuses Blueprint and graph names with `/`, `\`, `..` or control characters, naming them.
+  - Tests: binary `blueprint_pins` (6 tests) and `a_rotation_matches_whichever_sign_the_engine_holds` in `trace`.
 - **5.11 leftovers.**
   - The exporter writes ISM/HISM `instances`. The synthetic bundle gained an ISM row (`CrateRow_1`) and its lock was refreshed.
   - Interchange expands `InstancedMesh` into child entities (`lower/instances.rs`).

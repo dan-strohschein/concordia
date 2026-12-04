@@ -58,7 +58,7 @@ fn blueprint_dump_parsed_into_graph_model() {
         (Some(0.0), Some(0.0)),
         "FRichCurveKey tangents, value per second"
     );
-    // Tangents are optional (dumps from before bundle 1.1 have none).
+    // Tangents are optional (dumps from before bundle 1.2 have none).
     let mut older: serde_json::Value = serde_json::from_str(&bp_door_text()).unwrap();
     for key in older["timelines"][0]["tracks"][0]["keys"]
         .as_array_mut()

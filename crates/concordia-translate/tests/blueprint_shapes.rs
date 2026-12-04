@@ -11,34 +11,7 @@ use concordia_translate::scaffold::{Skeleton, blueprint_skeletons};
 use serde_json::{Value, json};
 
 use common::Rig;
-
-/// A pin: `(name, direction, category, default, links as (node, pin))`.
-fn pin(
-    name: &str,
-    dir: &str,
-    category: &str,
-    default: Option<&str>,
-    links: &[(&str, &str)],
-) -> Value {
-    let sub = (category == "real").then_some("double");
-    json!({
-        "name": name,
-        "direction": dir,
-        "default": default,
-        "links": links.iter().map(|(n, p)| json!({"node": n, "pin": p})).collect::<Vec<_>>(),
-        "type": {"category": category, "container": "none", "object": null, "sub_category": sub},
-    })
-}
-
-fn node(class: &str, id: &str, member: Option<(&str, &str)>, pins: Vec<Value>, x: i64) -> Value {
-    json!({
-        "class": class,
-        "id": id,
-        "member": member.map(|(parent, name)| json!({"parent": parent, "name": name})),
-        "pins": pins,
-        "position": [x, 0],
-    })
-}
+use common::k2::{node, pin};
 
 const ACTOR: &str = "/Script/Engine.Actor";
 const MATH: &str = "/Script/Engine.KismetMathLibrary";

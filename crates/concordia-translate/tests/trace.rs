@@ -327,3 +327,54 @@ fn a_zero_rotation_is_unconverted_not_asserted() {
         "{reasons:?}"
     );
 }
+
+/// `translate.verify` on a scene whose "Door" holds rotation `held`, against an Unreal trace
+/// with the door at yaw 270°.
+fn verify_door_turn(held: glam::DQuat) -> serde_json::Value {
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let mut rig = Rig::with(vec![Arc::new(concordia_replay::ReplayModule::new())]);
+    rig.ok(
+        "entity.spawn",
+        json!({"components": {
+            "Name": "Door",
+            "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": held.to_array(), "scale": [1.0, 1.0, 1.0]},
+        }, "actor": ACTOR}),
+    );
+    rig.ok("scene.save", json!({"actor": ACTOR}));
+    // Unreal yaw 270° about Z: (0, 0, sin 135°, cos 135°).
+    rig.write(
+        "port/oracle/turn.trace.json",
+        &json!({"kind": "trace", "hz": 60, "frames": 3, "unreal": "5.4", "samples": [
+            {"frame": 2, "door": [0.0, 0.0, s, -s]},
+        ]})
+        .to_string(),
+    );
+    rig.write(
+        "port/oracle/turn.bindings.ron",
+        "(scene: \"scenes/main.scene.ron\", space: Unreal, properties: {\"door\": (select: Name(\"Door\"), field: \"Transform.rotation\", tolerance: 0.001, rotation: true)})",
+    );
+    rig.ok(
+        "translate.oracle",
+        json!({"trace": {"trace": "port/oracle/turn.trace.json", "bindings": "port/oracle/turn.bindings.ron", "name": "turn"}, "actor": ACTOR}),
+    );
+    rig.ok(
+        "translate.verify",
+        json!({"playtest": "port/oracle/turn.playtest.ron"}),
+    )
+}
+
+/// q and −q are one rotation (M5 5.12): an Unreal yaw past 180° gives the engine a quaternion
+/// with w < 0, and the converted playtest passes on it and on its negation, but not on another
+/// rotation.
+#[test]
+fn a_rotation_matches_whichever_sign_the_engine_holds() {
+    // Unreal yaw 270° is −270° about the engine's +Y: w = cos(−135°) < 0.
+    let engine = glam::DQuat::from_rotation_y(-1.5 * std::f64::consts::PI);
+    assert!(engine.w < 0.0, "{engine}");
+    for held in [engine, -engine] {
+        let out = verify_door_turn(held);
+        assert_eq!(out["ok"], true, "{held}: {out:#}");
+    }
+    let other = verify_door_turn(glam::DQuat::from_rotation_y(-0.5 * std::f64::consts::PI));
+    assert_eq!(other["ok"], false, "Unreal yaw 90° is not 270°: {other:#}");
+}

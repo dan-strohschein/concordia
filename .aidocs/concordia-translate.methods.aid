@@ -498,10 +498,19 @@
 
 @fn skeleton_files
 @purpose The skeleton files of `dump`, and what is left to translate or review
-@sig (dump: BlueprintDump) -> ([ScaffoldFile], [Placeholder], [Review]) ! ApiError
-@calls [concordia-translate/scaffold.blueprint_skeletons, k2_map, concordia-graph.write_graph]
+@sig (dump: BlueprintDump) -> TranslateScaffoldResult ! ApiError
+@calls [concordia-translate/scaffold.blueprint_skeletons, k2_map, file_part, concordia-graph.write_graph]
 @source_file crates/concordia-translate/src/methods/blueprint.rs
 @source_line 59
+
+---
+
+@fn file_part
+@purpose `name` if it can be part of a file name: not empty, no `/`, `\`, `..` or control characters
+@sig (what: str, name: str) -> str ! ApiError
+@calls [invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-translate/src/methods/blueprint.rs
+@source_line 85
 
 ---
 
@@ -509,7 +518,7 @@
 @purpose `blueprints/BP_Door.json` → `BP_Door`
 @sig (path: str) -> str
 @source_file crates/concordia-translate/src/methods/blueprint.rs
-@source_line 81
+@source_line 101
 
 ---
 
@@ -632,7 +641,7 @@
 @purpose `scripts/door.gd` → `door`
 @sig (path: str) -> str
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 398
+@source_line 393
 
 ---
 
@@ -659,7 +668,7 @@
 @sig (engine: Engine, ctx: CallCtx, unit: TranslationUnit, to: UnitStatus, reason: str?, actor: str) -> None ! ApiError
 @calls [concordia-translate.check_transition, invalid, concordia-api.ApiError.at, parity_problems]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 115
+@source_line 117
 
 ---
 

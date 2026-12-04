@@ -61,11 +61,13 @@ pub(super) fn skeleton_files(dump: &BlueprintDump) -> Result<TranslateScaffoldRe
     let mut files = Vec::new();
     let (mut placeholders, mut review) = (Vec::new(), Vec::new());
     let mut first_event = true;
+    let bp = file_part("Blueprint", &dump.name)?;
     for s in skeletons {
+        let name = file_part("graph", &s.name)?;
         let main = s.graph.kind == GraphKind::Event && std::mem::take(&mut first_event);
         let path = match main {
-            true => format!("graphs/{}.graph.ron", dump.name),
-            false => format!("graphs/{}_{}.graph.ron", dump.name, s.name),
+            true => format!("graphs/{bp}.graph.ron"),
+            false => format!("graphs/{bp}_{name}.graph.ron"),
         };
         let text = write_graph(&s.graph).map_err(invalid)?;
         files.push(ScaffoldFile { path, text });
@@ -77,6 +79,22 @@ pub(super) fn skeleton_files(dump: &BlueprintDump) -> Result<TranslateScaffoldRe
         placeholders,
         review,
     })
+}
+
+/// `name` if it can be part of a file name: not empty, no `/`, `\`, `..` or control characters.
+fn file_part<'n>(what: &str, name: &'n str) -> Result<&'n str, ApiError> {
+    let bad = name.trim().is_empty()
+        || name.contains(['/', '\\'])
+        || name.contains("..")
+        || name.chars().any(char::is_control);
+    match bad {
+        true => Err(invalid(format!(
+            "{what} name {name:?} can't be part of a file name (no `/`, `\\`, `..` or control \
+             characters): rename it in Unreal and export again"
+        ))
+        .at("/script")),
+        false => Ok(name),
+    }
 }
 
 /// `blueprints/BP_Door.json` → `BP_Door`.

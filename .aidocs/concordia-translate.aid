@@ -54,6 +54,14 @@
 
 ---
 
+@const AXES
+@type [str; 4]
+@value ["x", "y", "z", "w"]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 615
+
+---
+
 @type BlueprintDump
 @kind struct
 @purpose A parsed dump with each node's original JSON (placeholders carry it)
@@ -81,7 +89,7 @@
 @purpose The original JSON of node `node` in graph `graph`
 @sig (self, graph: str, node: str) -> Value?
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 44
+@source_line 47
 
 ---
 
@@ -89,7 +97,7 @@
 @purpose Whether `name` is one of the Blueprint's components
 @sig (self, name: str) -> bool
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 57
+@source_line 60
 
 ---
 
@@ -102,7 +110,7 @@
   parent: str? — The component it is attached to
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 78
+@source_line 81
 
 ---
 
@@ -116,7 +124,7 @@
   flags: [str] — e.g. `instance_editable`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 89
+@source_line 92
 
 ---
 
@@ -130,7 +138,7 @@
   component: str? — The component it is bound to, for component-bound events
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 102
+@source_line 105
 
 ---
 
@@ -145,7 +153,7 @@
   tracks: [str] — Track names and kinds (`Alpha: float`)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 115
+@source_line 118
 
 ---
 
@@ -157,7 +165,7 @@
   node: str — The node id
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 130
+@source_line 133
 
 ---
 
@@ -179,7 +187,7 @@
 @methods of
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 139
+@source_line 142
 
 ---
 
@@ -188,7 +196,7 @@
 @sig (dump: BlueprintDump) -> BlueprintModel
 @calls [components, blueprint::events, nodes]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 166
+@source_line 169
 
 ---
 
@@ -545,7 +553,7 @@
   field: str — `Component.field` (vectors get `.x`, `.y`, `.z`).
   tolerance: f64 — Allowed difference (0: exact)
   position: bool — A position, converted from the trace's space to engine space
-  rotation: bool — A rotation quaternion `[x, y, z, w]`, converted from the trace's space and asserted per component with w ≥ 0 (M5 5.12).
+  rotation: bool — A rotation quaternion `[x, y, z, w]`, converted from the trace's space and asserted per component, either sign...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/trace.rs
 @source_line 47
@@ -680,6 +688,17 @@
 
 ---
 
+@type Components
+@kind struct
+@purpose A sample's numbers by field suffix (`.x`…), and for a quaternion the suffix whose sign picks between q and −q
+@fields
+  values: [(str, f64)]
+  anchor: str?
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 572
+
+---
+
 @type UnitEvent
 @kind struct
 @purpose One status change
@@ -767,7 +786,7 @@
 @purpose `/Script/Engine.KismetMathLibrary` → `KismetMathLibrary`
 @sig (path: str) -> str
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 63
+@source_line 66
 
 ---
 
@@ -776,7 +795,7 @@
 @sig (node: Node) -> str
 @calls [short_class]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 69
+@source_line 72
 
 ---
 
@@ -785,14 +804,14 @@
 @sig (bp: Blueprint) -> [ComponentSummary]
 @calls [short_class]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 192
+@source_line 195
 
 ---
 
 @fn variable
 @sig (v: Variable) -> VariableSummary
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 223
+@source_line 226
 
 ---
 
@@ -800,14 +819,14 @@
 @sig (bp: Blueprint) -> [EventSummary]
 @calls [member_ref]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 235
+@source_line 238
 
 ---
 
 @fn timeline
 @sig (t: Timeline) -> TimelineSummary
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 253
+@source_line 256
 
 ---
 
@@ -815,7 +834,7 @@
 @sig (bp: Blueprint) -> dict[str, [NodeRef]]
 @calls [member_ref]
 @source_file crates/concordia-translate/src/blueprint.rs
-@source_line 267
+@source_line 270
 
 ---
 
@@ -953,7 +972,7 @@
 @fn frame_count
 @sig (trace: IxBehaviorTrace) -> u64
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 353
+@source_line 360
 
 ---
 
@@ -961,7 +980,7 @@
 @purpose The replay: the trace's inputs as press/hold and release/rest changes, no hashes (Godot recorded none; `assert.eval`...
 @sig (trace: IxBehaviorTrace, bindings: TraceBindings, ticks: u64) -> Replay ! TranslateError
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 366
+@source_line 373
 
 ---
 
@@ -970,7 +989,7 @@
 @sig (out: Converted, bindings: TraceBindings, tick: u64, value: Value, unbound: set[(str, str)]) -> None
 @calls [concordia-assert.event, concordia-assert.at, concordia-assert.after, concordia-assert.within]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 443
+@source_line 450
 
 ---
 
@@ -979,7 +998,7 @@
 @sig (out: Converted, key: str, (b,space): (PropertyBinding, TraceSpace), tick: u64, value: Value, unbound: set[(str, str)]) -> None
 @calls [flag, vector, lhs, concordia-assert.Expr.ge, concordia-assert.Pred.and, concordia-assert.Expr.le, concordia-assert.Expr.equals, concordia-assert.at]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 474
+@source_line 481
 
 ---
 
@@ -988,7 +1007,7 @@
 @sig (out: Converted, b: PropertyBinding, tick: u64, value: bool) -> None
 @calls [lhs, concordia-assert.at]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 532
+@source_line 554
 
 ---
 
@@ -997,16 +1016,24 @@
 @sig (b: PropertyBinding, field: str) -> Expr
 @calls [concordia-assert.any, Select.sel, concordia-assert.field]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 541
+@source_line 563
 
 ---
 
 @fn vector
 @purpose `[x, y(, z(, w))]` → (`.x`, x)…, positions and rotations moved from the trace's space to the engine's
-@sig (items: [Value], b: PropertyBinding, space: TraceSpace) -> [(str, f64)]?
-@calls [concordia-interchange.Basis.between, TraceSpace.coords]
+@sig (items: [Value], b: PropertyBinding, space: TraceSpace) -> Components?
+@calls [concordia-interchange.Basis.between, TraceSpace.coords, anchor_index]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 550
+@source_line 580
+
+---
+
+@fn anchor_index
+@purpose The component of unit quaternion `q` that decides its sign: w when |w| ≥ ½, else the largest (a unit quaternion...
+@sig (q: [f64; 4]) -> usize
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 619
 
 ---
 

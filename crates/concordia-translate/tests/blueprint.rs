@@ -184,6 +184,11 @@ fn blueprint_skeleton_transliterates_mapped_nodes() {
     assert_eq!(s.graph.variables[0].name, "OpenAngle");
     assert_eq!(s.graph.variables[0].ty, "f32");
     assert_eq!(s.graph.variables[0].default, Some(Literal::Float(90.0)));
+    assert!(
+        s.review.iter().all(|r| !r.note.contains("was dropped")),
+        "every unlinked BP_Door pin is mapped or ignored: {:#?}",
+        s.review
+    );
     insta::assert_snapshot!("bp_door_skeleton", write_graph(&s.graph).unwrap());
 }
 

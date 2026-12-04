@@ -6,7 +6,15 @@
 @purpose Text-first gameplay graphs (M4 4.9): the `.graph.ron` format, the node library built from what the engine exposes,...
 @depends [concordia-graph/ir, concordia-reflect, concordia-scene]
 @aid_version 0.2
-@code_version git:e6acf7e9
+
+---
+
+@const PLACEHOLDER
+@purpose The op of a placeholder for an untranslated source node (M5 5.12, `translate.scaffold`).
+@type str
+@value "translate.placeholder"
+@source_file crates/concordia-graph/src/library.rs
+@source_line 197
 
 ---
 
@@ -829,26 +837,34 @@
 
 ---
 
+@fn named_id
+@purpose A deterministic UUIDv7-shaped id for `name` (BLAKE3 of `name`, version and variant bits set): generated graphs (M5...
+@sig (name: str) -> str
+@source_file crates/concordia-graph/src/edit.rs
+@source_line 132
+
+---
+
 @fn apply_edits
 @purpose Applies `edits` in order; on any failure `graph` is unchanged
 @sig (graph: Graph, edits: [GraphEdit]) -> [str] ! EditError
 @calls [apply]
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 131
+@source_line 142
 
 ---
 
 @fn node
 @sig (g: Graph, id: str) -> Node ! str
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 142
+@source_line 153
 
 ---
 
 @fn exists
 @sig (g: Graph, id: str) -> None ! str
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 146
+@source_line 157
 
 ---
 
@@ -856,7 +872,7 @@
 @sig (g: Graph, edit: GraphEdit, added: [str]) -> None ! str
 @calls [v7, Node.new, exists, node]
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 153
+@source_line 164
 
 ---
 
@@ -985,7 +1001,7 @@
 @sig () -> [NodeDef]
 @calls [event, out, flow, req, pin, pure, behavior_nodes]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 196
+@source_line 199
 
 ---
 
@@ -994,7 +1010,7 @@
 @sig () -> [NodeDef]
 @calls [flow, req, pin]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 442
+@source_line 463
 
 ---
 
@@ -1003,7 +1019,7 @@
 @sig (info: GraphFnInfo) -> NodeDef
 @calls [req, PinType.of, out, pure, flow]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 546
+@source_line 567
 
 ---
 
@@ -1012,7 +1028,7 @@
 @sig (r: TypeRegistration) -> [NodeDef]
 @calls [concordia-reflect.TypeRegistration.info, pin, pure, out, flow, req, fields]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 572
+@source_line 593
 
 ---
 
@@ -1020,7 +1036,7 @@
 @purpose A signal field's pin: its name, or `field_<name>` where that is a fixed pin's name
 @sig (field: str) -> str
 @source_file crates/concordia-graph/src/library.rs
-@source_line 616
+@source_line 637
 
 ---
 
@@ -1029,7 +1045,7 @@
 @sig (r: TypeRegistration) -> [(str, PinType, str)]
 @calls [concordia-reflect.TypeRegistration.info, PinType.of]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 624
+@source_line 645
 
 ---
 
@@ -1038,7 +1054,7 @@
 @sig (r: TypeRegistration) -> [NodeDef]
 @calls [concordia-reflect.TypeRegistration.info, req, out, fields, field_pin, flow, event]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 635
+@source_line 656
 
 ---
 

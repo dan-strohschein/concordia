@@ -93,7 +93,7 @@
   kind: K2Kind — What the node is
   graph_node: str? — The graph node's op (`{member}` stands for the member name); none when unmapped
   pins: dict[str, K2Pin] — K2 pin → graph pin (exec pins included)
-  ignore: [str] — K2 pins with no counterpart, dropped when unlinked (e.g. `bSweep`)
+  ignore: [str] — K2 inputs with no counterpart, dropped when unlinked (e.g. `bSweep`); other unlinked inputs with a value set are...
   semantics: str — What it does and how the graph node differs (from the Blueprint API reference)
   coordinate_note: str — Units and axes: Unreal is cm, Z up, left-handed; the engine is m, Y up, right-handed
   confidence: Confidence — How faithful the transliteration is
@@ -112,7 +112,7 @@
 @methods builtin, parse, entry
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/maps/k2.rs
-@source_line 86
+@source_line 87
 
 ---
 
@@ -121,7 +121,7 @@
 @sig () -> K2Map ! TranslateError
 @calls [K2Map.parse]
 @source_file crates/concordia-translate/src/maps/k2.rs
-@source_line 95
+@source_line 96
 
 ---
 
@@ -130,7 +130,7 @@
 @sig (text: str) -> K2Map ! TranslateError
 @calls [concordia-scene.read_document]
 @source_file crates/concordia-translate/src/maps/k2.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -138,7 +138,7 @@
 @purpose The entry for `source`
 @sig (self, source: str) -> K2Entry?
 @source_file crates/concordia-translate/src/maps/k2.rs
-@source_line 108
+@source_line 109
 
 ---
 
@@ -367,7 +367,7 @@
 @sig (map: K2Map, library: NodeLibrary) -> [MapProblem]
 @calls [duplicates, k2::entry]
 @source_file crates/concordia-translate/src/maps/k2.rs
-@source_line 114
+@source_line 115
 
 ---
 
@@ -375,7 +375,7 @@
 @sig (e: K2Entry, library: NodeLibrary, out: [MapProblem]) -> None
 @calls [variable_op, concordia-graph.NodeLibrary.get, concordia-graph.NodeDef.input, concordia-graph.NodeDef.output]
 @source_file crates/concordia-translate/src/maps/k2.rs
-@source_line 123
+@source_line 124
 
 ---
 
@@ -383,7 +383,7 @@
 @purpose `var.get.{member}` → `get`; `var.set.{member}` → `set`
 @sig (op: str) -> str?
 @source_file crates/concordia-translate/src/maps/k2.rs
-@source_line 170
+@source_line 175
 
 ---
 

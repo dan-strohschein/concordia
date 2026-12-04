@@ -56,7 +56,7 @@ pub struct PropertyBinding {
     #[serde(default)]
     pub position: bool,
     /// A rotation quaternion `[x, y, z, w]`, converted from the trace's space and asserted per
-    /// component with w ≥ 0 (M5 5.12).
+    /// component, either sign matching (q and −q are one rotation; M5 5.12).
     #[serde(default)]
     pub rotation: bool,
 }
@@ -486,15 +486,18 @@ fn property(
     value: &serde_json::Value,
     unbound: &mut std::collections::BTreeSet<(String, String)>,
 ) {
-    let numbers: Vec<(String, f64)> = match value {
+    let numbers: Components = match value {
         serde_json::Value::Bool(v) => {
             flag(out, b, tick, *v);
             return;
         }
-        serde_json::Value::Number(n) => n
-            .as_f64()
-            .map(|v| vec![(String::new(), v)])
-            .unwrap_or_default(),
+        serde_json::Value::Number(n) => Components {
+            values: n
+                .as_f64()
+                .map(|v| vec![(String::new(), v)])
+                .unwrap_or_default(),
+            anchor: None,
+        },
         serde_json::Value::Array(items) => match vector(items, b, space) {
             Some(v) => v,
             None => {
@@ -514,14 +517,26 @@ fn property(
             return;
         }
     };
-    for (axis, v) in numbers {
+    let anchor = numbers
+        .anchor
+        .as_ref()
+        .map(|a| lhs(b, &format!("{}{a}", b.field)));
+    for (axis, v) in numbers.values {
         let field = format!("{}{axis}", b.field);
         let lhs = lhs(b, &field);
         let subject = lhs.to_string();
-        let pred = if b.tolerance > 0.0 {
-            lhs.clone().ge(v - b.tolerance).and(lhs.le(v + b.tolerance))
-        } else {
-            lhs.equals(v)
+        let near = |v: f64| match b.tolerance > 0.0 {
+            true => lhs
+                .clone()
+                .ge(v - b.tolerance)
+                .and(lhs.clone().le(v + b.tolerance)),
+            false => lhs.clone().equals(v),
+        };
+        // A quaternion is compared with the sign that makes its anchor component ≥ 0: q and
+        // −q are one rotation.
+        let pred = match &anchor {
+            Some(a) => (a.clone().ge(0.0).and(near(v))).or(a.clone().lt(0.0).and(near(-v + 0.0))),
+            None => near(v),
         };
         let assertion = builder::at(Dur::Ticks(tick), pred).to_string();
         out.expectations.assertions.push(Expectation {
@@ -552,38 +567,60 @@ fn lhs(b: &PropertyBinding, field: &str) -> Expr {
     }
 }
 
+/// A sample's numbers by field suffix (`.x`…), and for a quaternion the suffix whose sign
+/// picks between q and −q.
+struct Components {
+    values: Vec<(String, f64)>,
+    anchor: Option<String>,
+}
+
 /// `[x, y(, z(, w))]` → (`.x`, x)…, positions and rotations moved from the trace's space to
-/// the engine's.
+/// the engine's. A quaternion's sign is set so its largest component (w on a tie), the anchor,
+/// is positive; its magnitude is at least ½, so its sign tells q from −q.
 fn vector(
     items: &[serde_json::Value],
     b: &PropertyBinding,
     space: TraceSpace,
-) -> Option<Vec<(String, f64)>> {
+) -> Option<Components> {
     let v: Vec<f64> = items
         .iter()
         .map(serde_json::Value::as_f64)
         .collect::<Option<_>>()?;
     let basis = || Basis::between(&space.coords(), &IxCoordSys::ENGINE).ok();
+    let mut anchor = None;
     let v = match (v.as_slice(), b.position, b.rotation) {
         ([x, y, z, w], false, true) => {
             let len = (x * x + y * y + z * z + w * w).sqrt();
             if !(len.is_finite() && len > 1e-6) {
                 return None;
             }
-            // q and −q are one rotation: assert the one with w ≥ 0.
             let q = basis()?.rotation([*x, *y, *z, *w]);
-            let sign = if q[3] < 0.0 { -1.0 } else { 1.0 };
-            q.iter().map(|c| c * sign).collect()
+            let i = anchor_index(q);
+            anchor = Some(format!(".{}", AXES[i]));
+            let sign = if q[i] < 0.0 { -1.0 } else { 1.0 };
+            q.iter().map(|c| c * sign + 0.0).collect()
         }
         ([x, y, z], true, false) => basis()?.point([*x, *y, *z]).to_vec(),
         ([_, _] | [_, _, _], false, false) => v,
         _ => return None,
     };
-    Some(
-        ["x", "y", "z", "w"]
-            .iter()
-            .zip(v)
-            .map(|(a, n)| (format!(".{a}"), n))
-            .collect(),
-    )
+    let values = AXES
+        .iter()
+        .zip(v)
+        .map(|(a, n)| (format!(".{a}"), n))
+        .collect();
+    Some(Components { values, anchor })
+}
+
+const AXES: [&str; 4] = ["x", "y", "z", "w"];
+
+/// The component of unit quaternion `q` that decides its sign: w when |w| ≥ ½, else the
+/// largest (a unit quaternion always has one ≥ ½).
+fn anchor_index(q: [f64; 4]) -> usize {
+    if q[3].abs() >= 0.5 {
+        return 3;
+    }
+    (0..4)
+        .max_by(|&a, &b| q[a].abs().total_cmp(&q[b].abs()))
+        .unwrap_or(3)
 }

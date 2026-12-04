@@ -34,7 +34,8 @@ pub struct Placeholder {
     pub reason: String,
 }
 
-/// A transliterated node the agent should review (an `Approximate` map entry).
+/// A transliterated node the agent should review: an `Approximate` map entry, or a pin value
+/// the graph node has no place for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct Review {
     /// The Blueprint graph.
@@ -45,7 +46,7 @@ pub struct Review {
     pub source: String,
     /// Its map key.
     pub key: String,
-    /// What to check (the entry's coordinate note, else its semantics).
+    /// What to check (the entry's coordinate note, else its semantics, else the pin's problem).
     pub note: String,
 }
 
@@ -148,10 +149,11 @@ impl<'a> Skeletonizer<'a> {
         let mut node = Node::new(op);
         for pin in n.pins.iter().filter(|p| is_data_input(p)) {
             let Some(to) = target_pin(entry, n, &pin.name) else {
+                self.unlisted(n, entry, pin, op);
                 continue;
             };
             let scale = entry.pins.get(&pin_key(n, &pin.name)).and_then(|p| p.scale);
-            if let Some(input) = self.input(n, pin, scale) {
+            if let Some(input) = self.input(n, entry, pin, scale) {
                 node.inputs.insert(to, input);
             }
         }
@@ -160,15 +162,39 @@ impl<'a> Skeletonizer<'a> {
                 true => entry.semantics.clone(),
                 false => entry.coordinate_note.clone(),
             };
-            self.out.review.push(Review {
-                graph: self.graph.name.clone(),
-                node: self.id(&n.id),
-                source: n.id.clone(),
-                key: entry.source.clone(),
-                note,
-            });
+            self.review(n, entry, note);
         }
         node
+    }
+
+    /// An unlinked input with no graph pin: dropped when the entry ignores it or nothing is set
+    /// on it, else listed for review (its value would otherwise vanish).
+    fn unlisted(&mut self, n: &K2Node, entry: &K2Entry, pin: &Pin, op: &str) {
+        debug_assert!(
+            pin.links.is_empty(),
+            "linked unmapped pins make placeholders"
+        );
+        let ignored = entry.ignore.contains(&pin_key(n, &pin.name));
+        let value = pin.default.as_deref().map(str::trim).unwrap_or_default();
+        if ignored || value.is_empty() {
+            return;
+        }
+        let note = format!(
+            "`{}` = `{value}` has no pin on `{op}` and was dropped: carry it over by hand if it \
+             matters, or add it to the entry's `ignore`",
+            pin.name
+        );
+        self.review(n, entry, note);
+    }
+
+    fn review(&mut self, n: &K2Node, entry: &K2Entry, note: String) {
+        self.out.review.push(Review {
+            graph: self.graph.name.clone(),
+            node: self.id(&n.id),
+            source: n.id.clone(),
+            key: entry.source.clone(),
+            note,
+        });
     }
 
     fn placeholder(
@@ -184,14 +210,10 @@ impl<'a> Skeletonizer<'a> {
         let text =
             serde_json::to_string(raw).map_err(|e| TranslateError::Scaffold(e.to_string()))?;
         let mut node =
-            Node::new(PLACEHOLDER).with_input("source", Input::Value(Literal::Text(text)));
-        for pin in n
-            .pins
-            .iter()
-            .filter(|p| is_data_input(p) && p.name != "source")
-        {
+            Node::new(PLACEHOLDER).with_input(PAYLOAD, Input::Value(Literal::Text(text)));
+        for pin in n.pins.iter().filter(|p| is_data_input(p)) {
             if let Some(input) = self.link(pin) {
-                node.inputs.insert(pin.name.clone(), input);
+                node.inputs.insert(placeholder_input(&pin.name), input);
             }
         }
         self.out.placeholders.push(Placeholder {
@@ -205,7 +227,13 @@ impl<'a> Skeletonizer<'a> {
     }
 
     /// A data input: its link (through a scale node), else its default as a literal.
-    fn input(&mut self, n: &K2Node, pin: &Pin, scale: Option<f64>) -> Option<Input> {
+    fn input(
+        &mut self,
+        n: &K2Node,
+        entry: &K2Entry,
+        pin: &Pin,
+        scale: Option<f64>,
+    ) -> Option<Input> {
         match (self.link(pin), scale) {
             (Some(link), Some(s)) => {
                 let id = named_id(&format!("{}/scale/{}", self.id(&n.id), pin.name));
@@ -216,8 +244,23 @@ impl<'a> Skeletonizer<'a> {
                 Some(Input::Link(id, "out".into()))
             }
             (Some(link), None) => Some(link),
-            (None, _) => literal(&pin.pin_type, pin.default.as_deref()?, scale.unwrap_or(1.0))
-                .map(Input::Value),
+            (None, _) => {
+                let value = literal(&pin.pin_type, pin.default.as_deref()?)?;
+                match (value, scale) {
+                    // `+ 0.0` keeps a flipped zero `0.0`, not `-0.0`.
+                    (Literal::Float(v), Some(s)) => Some(Input::Value(Literal::Float(v * s + 0.0))),
+                    (Literal::Int(i), Some(s)) if s != 1.0 => {
+                        let note = format!(
+                            "integer `{}` = {i} has scale {s} in the map, which an integer \
+                             can't take: set the input by hand",
+                            pin.name
+                        );
+                        self.review(n, entry, note);
+                        None
+                    }
+                    (value, _) => Some(Input::Value(value)),
+                }
+            }
         }
     }
 
@@ -283,10 +326,7 @@ impl<'a> Skeletonizer<'a> {
                 Some(Variable {
                     name: v.name.clone(),
                     ty: ty.to_owned(),
-                    default: v
-                        .default
-                        .as_deref()
-                        .and_then(|d| literal(&v.pin_type, d, 1.0)),
+                    default: v.default.as_deref().and_then(|d| literal(&v.pin_type, d)),
                 })
             })
             .collect()
@@ -379,15 +419,27 @@ fn graph_type(t: &PinType) -> Option<&'static str> {
     }
 }
 
-/// Unreal's default text as a literal of the pin's graph type (numbers times `scale`).
-fn literal(t: &PinType, text: &str, scale: f64) -> Option<Literal> {
+/// The placeholder's input holding the source node's JSON.
+const PAYLOAD: &str = "source";
+
+/// The placeholder input for K2 pin `pin`: its own name, with `k2.` in front of names that
+/// would take the payload's (`source`) or another escaped pin's.
+fn placeholder_input(pin: &str) -> String {
+    match pin == PAYLOAD || pin.starts_with("k2.") {
+        true => format!("k2.{pin}"),
+        false => pin.to_owned(),
+    }
+}
+
+/// Unreal's default text as a literal of the pin's graph type.
+fn literal(t: &PinType, text: &str) -> Option<Literal> {
     let text = text.trim();
     match graph_type(t)? {
         "f32" => text
             .parse::<f64>()
             .ok()
             .filter(|v| v.is_finite())
-            .map(|v| Literal::Float(v * scale)),
+            .map(Literal::Float),
         "bool" => match text {
             "true" => Some(Literal::Bool(true)),
             "false" => Some(Literal::Bool(false)),

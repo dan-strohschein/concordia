@@ -4,7 +4,7 @@
 @purpose Text-first gameplay graphs (M4 4.9): the `.graph.ron` format, the node library built from what the engine exposes,...
 @depends [concordia-graph/ir, concordia-reflect, concordia-scene]
 @aid_version 0.2
-@code_version git:e6acf7e9
+@code_version git:739cb2eb
 @aid_status draft
 @aid_generated_by layer2-generator
 @global_state none (no `static`s in the documented files)
@@ -409,12 +409,19 @@
 @sig () -> str
 @source_file crates/concordia-graph/src/edit.rs
 ---
+@fn named_id
+@purpose A deterministic UUIDv7-shaped id for `name`: the first 16 bytes of BLAKE3(name) with the version nibble set to 7 and the RFC 4122 variant bits, so v7() and write_graph accept it. Generated graphs (M5 5.12's Blueprint skeletons) keep their ids across runs [src: crates/concordia-graph/src/edit.rs:130-140]
+@sig (name: str) -> str
+@source_file crates/concordia-graph/src/edit.rs
+@source_line 132
+@post Same `name` ⇒ same id; carries no timestamp, so ids don't sort by creation time [src: crates/concordia-graph/src/edit.rs:133-139]
+---
 @fn apply_edits
 @purpose Applies `edits` in order; on any failure `graph` is unchanged. Works on a clone and swaps it in only on full success, then sorts exec links. Returns the ids of nodes added [src: crates/concordia-graph/src/edit.rs:130-140]
 @sig (graph: Graph, edits: [GraphEdit]) -> [str] ! EditError
 @calls [apply]
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 131
+@source_line 142
 @errors EditError{index, message} from the first failing edit [from: apply] [src: crates/concordia-graph/src/edit.rs:135]
 @post Returned ids include nodes added and later removed in the same batch [src: crates/concordia-graph/src/edit.rs:168] [src: crates/concordia-graph/src/edit.rs:174-176]
 @complexity Clones the whole graph per call [src: crates/concordia-graph/src/edit.rs:132]
@@ -422,20 +429,20 @@
 @fn node
 @sig (g: Graph, id: str) -> Node ! str
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 142
+@source_line 153
 @purpose Mutable node lookup; Err("no node …") if absent [src: crates/concordia-graph/src/edit.rs:142-144]
 ---
 @fn exists
 @sig (g: Graph, id: str) -> None ! str
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 146
+@source_line 157
 @purpose Existence check; Err("no node …") if absent [src: crates/concordia-graph/src/edit.rs:146-151]
 ---
 @fn apply
 @sig (g: Graph, edit: GraphEdit, added: [str]) -> None ! str
 @calls [v7, Node.new, exists, node]
 @source_file crates/concordia-graph/src/edit.rs
-@source_line 153
+@source_line 164
 @purpose Applies one edit to the working copy
 @errors AddNode: id not v7, id already exists, blank op [src: crates/concordia-graph/src/edit.rs:157-163]; SetPosition/RemoveNode/Connect/Disconnect/ConnectExec/SetValue: missing node [src: crates/concordia-graph/src/edit.rs:171] [src: crates/concordia-graph/src/edit.rs:175] [src: crates/concordia-graph/src/edit.rs:190-191] [src: crates/concordia-graph/src/edit.rs:196] [src: crates/concordia-graph/src/edit.rs:204-205] [src: crates/concordia-graph/src/edit.rs:229]; DisconnectExec: link absent [src: crates/concordia-graph/src/edit.rs:220-222]; SetVariable: blank name [src: crates/concordia-graph/src/edit.rs:234-236]; RemoveVariable: unknown name [src: crates/concordia-graph/src/edit.rs:250-252]
 @post Not checked: op exists in the library, pin names exist, types match, self-links/cycles, variable type parses. Disconnect of an unset pin succeeds silently; ConnectExec of an existing link is a no-op [src: crates/concordia-graph/src/edit.rs:196] [src: crates/concordia-graph/src/edit.rs:207-209]
@@ -622,6 +629,13 @@
 @calls [Graph.validate_ids, concordia-scene.write_document, Graph.normalized]
 @errors GraphError::InvalidId [from: Graph.validate_ids]; GraphError::Parse wraps write_document failures [src: crates/concordia-graph/src/format.rs:203-205]
 ---
+@const PLACEHOLDER
+@purpose The op of a placeholder for an untranslated source node (M5 5.12, `translate.scaffold`). Its `source` input holds the source node's JSON; checking never accepts it and reports one `Code::placeholder` diagnostic per node naming the source class and id [src: crates/concordia-graph/src/library.rs:196-197] [src: crates/concordia-graph/src/check/resolve.rs:35-36] [src: crates/concordia-graph/src/check/resolve.rs:83-111]
+@type str
+@value "translate.placeholder"
+@source_file crates/concordia-graph/src/library.rs
+@source_line 197
+---
 @type PinDef
 @kind struct
 @purpose A typed data pin of a node
@@ -770,7 +784,7 @@
 ---
 @fn core_nodes
 @source_file crates/concordia-graph/src/library.rs
-@source_line 196
+@source_line 199
 @sig () -> [NodeDef]
 @calls [event, out, flow, req, pin, pure, behavior_nodes]
 @purpose The built-in node set: events (`event.on_tick`, `behavior.root`), flow (branch, sequence, for_each, gate, query.each), entity.self, math (generic Numeric arithmetic, Scalar min/max/compare/clamp/abs), logic, conversions, `graph.input`/`graph.output` (dynamic), behavior core, `utility.curve`, plus behavior_nodes [src: crates/concordia-graph/src/library.rs:196-438]
@@ -780,7 +794,7 @@
 @sig () -> [NodeDef]
 @calls [flow, req, pin]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 442
+@source_line 463
 @post Composites have exactly four child exec outputs `child0`–`child3`; decorators one `child`; tasks none. Parameters are String/F32/I32 constant inputs (e.g. `weights` and `options` are comma-separated text) [src: crates/concordia-graph/src/library.rs:444-454] [src: crates/concordia-graph/src/library.rs:461-463] [src: crates/concordia-graph/src/library.rs:531-540]
 ---
 @fn from_fn
@@ -788,24 +802,24 @@
 @sig (info: GraphFnInfo) -> NodeDef
 @calls [req, PinType.of, out, pure, flow]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 546
+@source_line 567
 ---
 @fn component_nodes
 @purpose `get.<C>`, `set.<C>` and a getter and a setter per struct field (`get.<C>.<field>`, `set.<C>.<field>`); every node has an optional `entity` input defaulting to the graph's entity; category defaults to "Components" [src: crates/concordia-graph/src/library.rs:572-613]
 @sig (r: TypeRegistration) -> [NodeDef]
 @calls [concordia-reflect.TypeRegistration.info, pin, pure, out, flow, req, fields]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 572
+@source_line 593
 ---
 @fn field_pin
 @purpose A signal field's pin: its name, or `field_<name>` where that is a fixed pin's name (`target`, `entity`, `signal`), avoiding collisions with raise./on. fixed pins [src: crates/concordia-graph/src/library.rs:616-621] [src: crates/concordia-graph/src/library.rs:640-641]
 @sig (field: str) -> str
 @source_file crates/concordia-graph/src/library.rs
-@source_line 616
+@source_line 637
 ---
 @fn fields
 @source_file crates/concordia-graph/src/library.rs
-@source_line 624
+@source_line 645
 @purpose A struct's fields: (name, pin type, docs); none for other shapes
 @sig (r: TypeRegistration) -> [(str, PinType, str)]
 @calls [concordia-reflect.TypeRegistration.info, PinType.of]
@@ -813,7 +827,7 @@
 @fn signal_nodes
 @calls [concordia-reflect.TypeRegistration.info, req, out, fields, field_pin, flow, event]
 @source_file crates/concordia-graph/src/library.rs
-@source_line 635
+@source_line 656
 @purpose `raise.<S>` (required `target` + one required input per field; delivered next tick) and `on.<S>` (event with outputs `entity`, `signal` and one per field); category defaults to "Signals" [src: crates/concordia-graph/src/library.rs:635-663]
 @sig (r: TypeRegistration) -> [NodeDef]
 ---
