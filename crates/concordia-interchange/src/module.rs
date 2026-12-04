@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::apply::apply;
 use crate::format::{InterchangeFormat, IxFormat};
 use crate::license::{
-    Implications, LicenseDeclarations, LicenseReport, LicenseScan, LicenseSubject,
-    LicenseSummary, build_report,
+    Implications, LicenseDeclarations, LicenseReport, LicenseScan, LicenseSubject, LicenseSummary,
+    build_report,
 };
 use crate::lower::{ImportPlan, LowerOptions, PlanSummary, lower, source_label};
 use crate::model::IxDocument;
@@ -137,7 +137,13 @@ impl Method for ImportScan {
         _: &CallCtx,
         p: ImportScanParams,
     ) -> Result<ImportScanResult, ApiError> {
-        let plan = plan_for(engine, &p.format, &p.source, &p.dest, &CacheOptIn::default())?;
+        let plan = plan_for(
+            engine,
+            &p.format,
+            &p.source,
+            &p.dest,
+            &CacheOptIn::default(),
+        )?;
         Ok(ImportScanResult {
             summary: plan.summary.clone(),
             files: plan.files.iter().map(|f| f.path.clone()).collect(),

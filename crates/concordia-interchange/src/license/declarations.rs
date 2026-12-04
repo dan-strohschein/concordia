@@ -46,7 +46,11 @@ impl LicenseDeclarations {
                 )));
             }
         }
-        if parsed.fab_cache.as_deref().is_some_and(|c| c.trim().is_empty()) {
+        if parsed
+            .fab_cache
+            .as_deref()
+            .is_some_and(|c| c.trim().is_empty())
+        {
             return Err(invalid("fab_cache is empty".into()));
         }
         Ok(parsed)

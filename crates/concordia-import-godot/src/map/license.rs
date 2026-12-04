@@ -99,7 +99,11 @@ fn license_files(folder: &Path) -> Vec<String> {
 
 /// `LICENSE`, `LICENSE.md`, `licence.txt`, `COPYING`, `LICENSE-MIT`; not `license_notes.gd`.
 fn is_license_file(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
     LICENSE_STEMS
         .iter()
         .any(|s| stem == *s || stem.strip_prefix(s).is_some_and(|r| r.starts_with('-')))
@@ -127,8 +131,12 @@ fn plugin_cfg(folder: &Path, name: &str) -> Option<Evidence> {
         kind: EvidenceKind::PluginConfig,
         detail: format!(
             "res://addons/{name}/plugin.cfg: name {title:?}, author {}, version {} (plugin.cfg names no licence)",
-            author.as_deref().map_or("not given".into(), |a| format!("{a:?}")),
-            version.as_deref().map_or("not given".into(), |v| format!("{v:?}")),
+            author
+                .as_deref()
+                .map_or("not given".into(), |a| format!("{a:?}")),
+            version
+                .as_deref()
+                .map_or("not given".into(), |v| format!("{v:?}")),
         ),
         confidence: Confidence::Low,
         suggests: LicenseOrigin::GodotAssetLibrary {
@@ -176,7 +184,14 @@ mod tests {
 
     #[test]
     fn license_file_names() {
-        for yes in ["LICENSE", "license.md", "Licence.txt", "COPYING", "LICENSE-MIT", "UNLICENSE"] {
+        for yes in [
+            "LICENSE",
+            "license.md",
+            "Licence.txt",
+            "COPYING",
+            "LICENSE-MIT",
+            "UNLICENSE",
+        ] {
             assert!(is_license_file(yes), "{yes}");
         }
         for no in ["license_notes.gd", "LICENSES", "README.md", "mylicense", ""] {

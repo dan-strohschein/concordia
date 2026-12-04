@@ -562,8 +562,7 @@ fn import_run_writes_the_license_report_beside_the_import_report() {
     assert_eq!(run["licenses"]["entries"], 2, "{run}");
     let tree = rig.tree();
     let ron = std::str::from_utf8(&tree["imported/level1/license-report.ron"]).unwrap();
-    let report: concordia_interchange::LicenseReport =
-        concordia_scene::read_document(ron).unwrap();
+    let report: concordia_interchange::LicenseReport = concordia_scene::read_document(ron).unwrap();
     let origins: Vec<(&str, &str)> = report
         .entries
         .iter()

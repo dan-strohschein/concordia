@@ -106,7 +106,10 @@ impl Implication {
             .iter()
             .find(|l| !l.url.starts_with("https://") || l.title.trim().is_empty())
         {
-            return Err(format!("link {:?} needs a title and an https:// url", l.url));
+            return Err(format!(
+                "link {:?} needs a title and an https:// url",
+                l.url
+            ));
         }
         Ok(())
     }

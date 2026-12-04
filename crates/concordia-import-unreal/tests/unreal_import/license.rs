@@ -61,10 +61,9 @@ fn engine_content_reference_always_listed_as_unreal_engine_content() {
         assert_eq!(f.evidence.suggests, LicenseOrigin::UnrealEngineContent);
     }
     // Even when the user declares a licence over it, it is shown as engine content.
-    let declared = LicenseDeclarations::parse(
-        "[[declare]]\npath = \"/Engine/\"\nlicense = \"mine\"\n",
-    )
-    .unwrap();
+    let declared =
+        LicenseDeclarations::parse("[[declare]]\npath = \"/Engine/\"\nlicense = \"mine\"\n")
+            .unwrap();
     let doc = sample();
     let subject = LicenseSubject {
         importer: "unreal",
@@ -107,10 +106,16 @@ fn epic_sample_path_pattern_flagged() {
     let flagged = of_kind(&found, EvidenceKind::PathPattern);
     assert_eq!(flagged.len(), 1, "{found:#?}");
     let f = flagged[0];
-    assert_eq!(f.subject, "unreal:/Game/StarterContent/Props/SM_Chair.SM_Chair");
+    assert_eq!(
+        f.subject,
+        "unreal:/Game/StarterContent/Props/SM_Chair.SM_Chair"
+    );
     assert_eq!(f.evidence.confidence, Confidence::Medium);
     assert_eq!(f.evidence.suggests, LicenseOrigin::EpicSampleOrStarter);
-    assert!(f.evidence.detail.contains("/Game/StarterContent/"), "{f:#?}");
+    assert!(
+        f.evidence.detail.contains("/Game/StarterContent/"),
+        "{f:#?}"
+    );
 }
 
 #[test]
@@ -131,7 +136,13 @@ fn asset_tags_that_name_a_store_are_listed() {
             m["asset_tags"][0]["tags"] = serde_json::json!({"Kind": "prefab fabric"});
         });
     });
-    assert!(of_kind(&evidence(bundle.path(), &LicenseScan::default()), EvidenceKind::AssetTag).is_empty());
+    assert!(
+        of_kind(
+            &evidence(bundle.path(), &LicenseScan::default()),
+            EvidenceKind::AssetTag
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -180,7 +191,10 @@ fn fingerprint(root: &Path) -> BTreeMap<PathBuf, (bool, u64, std::time::SystemTi
                 stack.push(path.clone());
                 String::new()
             };
-            out.insert(path, (meta.is_dir(), meta.len(), meta.modified().unwrap(), hash));
+            out.insert(
+                path,
+                (meta.is_dir(), meta.len(), meta.modified().unwrap(), hash),
+            );
         }
     }
     out
@@ -195,7 +209,11 @@ fn cache_scan_is_read_only() {
     for _ in 0..2 {
         evidence(&sample_root(), &opted_in(cache.path()));
     }
-    assert_eq!(fingerprint(cache.path()), before, "nothing added, changed or removed");
+    assert_eq!(
+        fingerprint(cache.path()),
+        before,
+        "nothing added, changed or removed"
+    );
     assert_eq!(
         std::fs::metadata(cache.path()).unwrap().modified().unwrap(),
         root_mtime

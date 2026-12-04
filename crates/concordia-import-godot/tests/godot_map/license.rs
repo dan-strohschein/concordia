@@ -3,11 +3,11 @@
 
 use std::path::Path;
 
+use concordia_interchange::IxFormat;
 use concordia_interchange::license::{
     Confidence, EvidenceKind, LicenseDeclarations, LicenseFinding, LicenseOrigin, LicenseScan,
     LicenseSubject, build_report,
 };
-use concordia_interchange::IxFormat;
 
 use crate::support::{Project, format};
 
@@ -32,7 +32,11 @@ fn godot_addon_license_file_is_medium_confidence() {
     p.write("addons/trees/LICENSE.md", MIT);
     p.write("addons/trees/tree.gd", "extends Node3D\n");
     let found = evidence(p.path());
-    let f = about(&found, "godot:res://addons/trees/", EvidenceKind::LicenseFile);
+    let f = about(
+        &found,
+        "godot:res://addons/trees/",
+        EvidenceKind::LicenseFile,
+    );
     assert_eq!(f.evidence.confidence, Confidence::Medium);
     assert_eq!(
         f.evidence.suggests,
@@ -55,9 +59,8 @@ fn godot_addon_license_file_is_medium_confidence() {
     about(&found, "godot:res://addons/a/", EvidenceKind::LicenseFile);
     about(&found, "godot:res://addons/b/", EvidenceKind::LicenseFile);
     assert!(
-        !found
-            .iter()
-            .any(|f| f.subject == "godot:res://addons/c/" && f.evidence.kind == EvidenceKind::LicenseFile),
+        !found.iter().any(|f| f.subject == "godot:res://addons/c/"
+            && f.evidence.kind == EvidenceKind::LicenseFile),
         "{found:#?}"
     );
 }
@@ -68,7 +71,11 @@ fn folder_heuristic_is_low_confidence() {
     p.write("addons/bare_tools/tool.gd", "extends Node\n");
     p.write("addons/README.md", "not an addon folder\n");
     let found = evidence(p.path());
-    let f = about(&found, "godot:res://addons/bare_tools/", EvidenceKind::FolderName);
+    let f = about(
+        &found,
+        "godot:res://addons/bare_tools/",
+        EvidenceKind::FolderName,
+    );
     assert_eq!(f.evidence.confidence, Confidence::Low);
     assert_eq!(
         f.evidence.suggests,
@@ -90,7 +97,11 @@ fn plugin_cfg_metadata_is_listed_as_low_confidence_asset_library() {
         "[plugin]\n\nname=\"Tree Tools\"\ndescription=\"Trees\"\nauthor=\"Someone\"\nversion=\"1.2\"\nscript=\"plugin.gd\"\n",
     );
     let found = evidence(p.path());
-    let f = about(&found, "godot:res://addons/trees/", EvidenceKind::PluginConfig);
+    let f = about(
+        &found,
+        "godot:res://addons/trees/",
+        EvidenceKind::PluginConfig,
+    );
     assert_eq!(f.evidence.confidence, Confidence::Low);
     assert_eq!(
         f.evidence.suggests,
@@ -105,7 +116,9 @@ fn plugin_cfg_metadata_is_listed_as_low_confidence_asset_library() {
     p.write("addons/broken/plugin.cfg", "[plugin\nname=");
     let found = evidence(p.path());
     assert!(
-        !found.iter().any(|f| f.evidence.kind == EvidenceKind::PluginConfig),
+        !found
+            .iter()
+            .any(|f| f.evidence.kind == EvidenceKind::PluginConfig),
         "{found:#?}"
     );
 }
@@ -118,10 +131,17 @@ fn project_credit_settings_are_listed() {
         "config_version=5\n\n[application]\n\nconfig/name=\"Fixture\"\nconfig/credits=\"Rocks by A. Person (CC-BY-4.0)\"\n",
     );
     let found = evidence(p.path());
-    let f = about(&found, "godot:res://project.godot", EvidenceKind::ProjectSetting);
+    let f = about(
+        &found,
+        "godot:res://project.godot",
+        EvidenceKind::ProjectSetting,
+    );
     assert_eq!(f.evidence.confidence, Confidence::Low);
     assert_eq!(f.evidence.suggests, LicenseOrigin::Unknown);
-    assert!(f.evidence.detail.contains("application/config/credits"), "{f:#?}");
+    assert!(
+        f.evidence.detail.contains("application/config/credits"),
+        "{f:#?}"
+    );
     assert!(f.evidence.detail.contains("CC-BY-4.0"), "{f:#?}");
 }
 
@@ -135,8 +155,7 @@ fn license_report_matches_snapshot() {
         source: "Godot sample",
         assets: &doc.assets,
     };
-    let report =
-        build_report(subject, evidence(&root), &LicenseDeclarations::default()).unwrap();
+    let report = build_report(subject, evidence(&root), &LicenseDeclarations::default()).unwrap();
     let addon = report
         .entries
         .iter()

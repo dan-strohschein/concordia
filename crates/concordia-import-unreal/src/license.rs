@@ -126,7 +126,9 @@ fn names_a_store(text: &str) -> bool {
     let mut words = Vec::new();
     let mut word = String::new();
     for c in text.chars() {
-        if !c.is_alphanumeric() || (c.is_uppercase() && word.chars().last().is_some_and(char::is_lowercase)) {
+        if !c.is_alphanumeric()
+            || (c.is_uppercase() && word.chars().last().is_some_and(char::is_lowercase))
+        {
             words.push(std::mem::take(&mut word));
         }
         if c.is_alphanumeric() {
@@ -226,7 +228,10 @@ mod tests {
             package_of(root, Path::new("/c/Content/Map.umap")),
             Some(("/Game/Map".into(), "(cache root)".into()))
         );
-        assert_eq!(package_of(root, Path::new("/c/Pack/data/Content/a.txt")), None);
+        assert_eq!(
+            package_of(root, Path::new("/c/Pack/data/Content/a.txt")),
+            None
+        );
         assert_eq!(package_of(root, Path::new("/c/Pack/SM_A.uasset")), None);
     }
 }

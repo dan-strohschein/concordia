@@ -270,3 +270,86 @@ fn import_unreal_sample_bundle() {
         assert!(project.path().join(file).is_file(), "{file}\n{out}");
     }
 }
+
+/// Waits for `child`, failing if it takes longer than `limit` (it would be blocked on stdin).
+fn wait_unblocked(
+    mut child: std::process::Child,
+    limit: std::time::Duration,
+) -> std::process::Output {
+    let start = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > limit {
+            child.kill().unwrap();
+            panic!("the import waited on stdin for more than {limit:?}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    child.wait_with_output().unwrap()
+}
+
+/// M5 5.13: an import prints a licence summary and never waits on it; `--require-license-ack`
+/// pauses for a "yes" on stdin, and anything else stops before writing.
+#[test]
+fn import_never_blocks_on_license_without_ack_flag() {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/unreal/sample.ixbundle");
+    let spawn = |dest: &str, ack: bool| {
+        let mut cmd = common::concordia();
+        cmd.args(["import", "unreal", sample.to_str().unwrap(), "--dest", dest])
+            .args(["--project", project.path().to_str().unwrap()])
+            .current_dir(project.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if ack {
+            cmd.arg("--require-license-ack");
+        }
+        cmd.spawn().unwrap()
+    };
+    let limit = std::time::Duration::from_secs(120);
+    // Stdin stays open and silent: the import must finish anyway.
+    let child = spawn("imported/a", false);
+    let output = wait_unblocked(child, limit);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains("imported/a/license-report.md"), "{out}");
+    assert!(out.contains("unreal_engine_content 4"), "{out}");
+    assert!(out.contains("not legal advice"), "{out}");
+    assert!(
+        project
+            .path()
+            .join("imported/a/license-report.ron")
+            .is_file()
+    );
+    // With the flag, anything but "yes" stops before anything is written.
+    let mut child = spawn("imported/b", true);
+    child.stdin.take().unwrap().write_all(b"no\n").unwrap();
+    let output = wait_unblocked(child, limit);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("not acknowledged"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stdout(&output).contains("unreal_engine_content 4"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(!project.path().join("imported/b").exists());
+    // "yes" imports.
+    let mut child = spawn("imported/c", true);
+    child.stdin.take().unwrap().write_all(b"yes\n").unwrap();
+    let output = wait_unblocked(child, limit);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        project
+            .path()
+            .join("imported/c/license-report.md")
+            .is_file()
+    );
+}

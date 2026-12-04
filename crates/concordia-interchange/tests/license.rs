@@ -86,9 +86,7 @@ fn names_and_types(schema: &Value, names: &mut Vec<String>, types: &mut Vec<Stri
                 names_and_types(value, names, types);
             }
         }
-        Value::Array(items) => items
-            .iter()
-            .for_each(|v| names_and_types(v, names, types)),
+        Value::Array(items) => items.iter().for_each(|v| names_and_types(v, names, types)),
         _ => {}
     }
 }
@@ -102,7 +100,14 @@ fn license_report_schema_has_no_verdict_fields() {
     for schema in &schemas {
         names_and_types(schema, &mut names, &mut types);
     }
-    for seen in ["evidence", "confidence", "suggests", "questions", "UserDeclared", "High"] {
+    for seen in [
+        "evidence",
+        "confidence",
+        "suggests",
+        "questions",
+        "UserDeclared",
+        "High",
+    ] {
         assert!(
             names.iter().any(|n| n == seen),
             "the walk sees {seen}: {names:?}"
@@ -130,7 +135,11 @@ fn license_report_schema_has_no_verdict_fields() {
 #[test]
 fn implications_are_questions_and_links_that_say_not_legal_advice() {
     let table = Implications::standard().unwrap();
-    assert!(table.notice.contains("not legal advice"), "{}", table.notice);
+    assert!(
+        table.notice.contains("not legal advice"),
+        "{}",
+        table.notice
+    );
     for family in LicenseOrigin::FAMILIES {
         let entry = table
             .family(family)
@@ -153,11 +162,7 @@ fn implications_are_questions_and_links_that_say_not_legal_advice() {
     assert_ne!(statement, IMPLICATIONS_RON);
     let err = Implications::parse(&statement).unwrap_err();
     assert!(err.to_string().contains("not a question"), "{err}");
-    let no_notice = IMPLICATIONS_RON.replacen(
-        "Not legal advice: no evidence",
-        "No evidence",
-        1,
-    );
+    let no_notice = IMPLICATIONS_RON.replacen("Not legal advice: no evidence", "No evidence", 1);
     assert!(Implications::parse(&no_notice).is_err());
 }
 
@@ -265,8 +270,7 @@ fn assets_without_evidence_are_listed_unknown_and_folders_cover_their_files() {
         "godot:res://addons/trees/",
         evidence(EvidenceKind::LicenseFile, Confidence::Medium, addon()),
     )];
-    let report =
-        build_report(subject(&assets), findings, &LicenseDeclarations::default()).unwrap();
+    let report = build_report(subject(&assets), findings, &LicenseDeclarations::default()).unwrap();
     let listed: Vec<(&str, &str)> = report
         .entries
         .iter()

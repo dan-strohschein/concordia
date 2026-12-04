@@ -72,10 +72,7 @@ fn declare(subjects: &mut BTreeMap<String, Vec<Evidence>>, d: &LicenseDeclaratio
         }
     }
     if !exact {
-        subjects
-            .entry(d.path.clone())
-            .or_default()
-            .push(evidence);
+        subjects.entry(d.path.clone()).or_default().push(evidence);
     }
 }
 
