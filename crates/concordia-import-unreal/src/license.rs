@@ -218,6 +218,22 @@ mod tests {
     }
 
     #[test]
+    fn every_sample_folder_is_flagged_and_only_at_the_start() {
+        let objects: BTreeSet<String> = EPIC_SAMPLE_FOLDERS
+            .iter()
+            .map(|f| format!("{f}A.A"))
+            .chain(["/Game/Archive/Game/StarterContent/B.B".to_owned()])
+            .collect();
+        let mut out = Vec::new();
+        sample_paths(&objects, &mut out);
+        let flagged: BTreeSet<&str> = out.iter().map(|f| f.subject.as_str()).collect();
+        assert_eq!(flagged.len(), EPIC_SAMPLE_FOLDERS.len(), "{flagged:#?}");
+        for f in EPIC_SAMPLE_FOLDERS {
+            assert!(flagged.contains(format!("unreal:{f}A.A").as_str()), "{f}");
+        }
+    }
+
+    #[test]
     fn cached_packages_map_to_game_paths() {
         let root = Path::new("/c");
         assert_eq!(

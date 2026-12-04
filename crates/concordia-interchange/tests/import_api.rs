@@ -590,3 +590,25 @@ fn import_run_writes_the_license_report_beside_the_import_report() {
     rig.ok("txn.undo", json!({"actor": ACTOR}));
     assert_eq!(rig.tree(), before, "undo removes the licence report too");
 }
+
+/// `import.run` passes the cache opt-in to the format (M5 5.13): no cache without it.
+#[test]
+fn import_run_offers_the_cache_only_when_opted_in() {
+    let recorder = Arc::new(Recorder::default());
+    let mut rig = Rig::with_module(ImportModule::new().with_format(recorder.clone()));
+    std::fs::create_dir_all(rig.project.path().join("cache")).unwrap();
+    let source = rig.source.path().to_string_lossy().into_owned();
+    let mut run = |extra: Value| {
+        let mut p = json!({"format": "recorder", "source": source, "dest": DEST, "actor": ACTOR});
+        p.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        rig.ok("import.run", p)
+    };
+    run(json!({}));
+    run(json!({"scan_fab_cache": true, "fab_cache": "cache"}));
+    assert_eq!(
+        *recorder.offered.lock().unwrap(),
+        [None, Some(rig.project.path().join("cache"))]
+    );
+}

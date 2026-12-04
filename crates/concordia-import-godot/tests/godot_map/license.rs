@@ -170,3 +170,41 @@ fn license_report_matches_snapshot() {
     );
     insta::assert_snapshot!(report.to_ron().unwrap());
 }
+
+#[test]
+fn quoted_line_hidden_folders_and_licence_settings() {
+    let p = Project::new();
+    p.write("addons/trees/LICENSE", "\n   \nZlib License\n");
+    p.write("addons/.trash/LICENSE", "MIT\n");
+    p.write(
+        "project.godot",
+        "config_version=5\n\n[application]\n\nconfig/name=\"Fixture\"\nconfig/license_note=\"Music: CC-BY-4.0\"\n",
+    );
+    let found = evidence(p.path());
+    let f = about(
+        &found,
+        "godot:res://addons/trees/",
+        EvidenceKind::LicenseFile,
+    );
+    assert!(
+        f.evidence.detail.ends_with("first line \"Zlib License\""),
+        "blank lines are skipped: {}",
+        f.evidence.detail
+    );
+    assert!(
+        !found.iter().any(|f| f.subject.contains(".trash")),
+        "hidden folders are not addons: {found:#?}"
+    );
+    let setting = about(
+        &found,
+        "godot:res://project.godot",
+        EvidenceKind::ProjectSetting,
+    );
+    assert!(
+        setting
+            .evidence
+            .detail
+            .contains("application/config/license_note"),
+        "{setting:#?}"
+    );
+}

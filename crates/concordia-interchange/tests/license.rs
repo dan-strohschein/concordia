@@ -4,12 +4,11 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use concordia_api::{Engine, EngineConfig};
 use concordia_interchange::license::*;
-use concordia_interchange::{IxAsset, IxAssetKind, IxDocument, IxError, IxFormat, IxId};
+use concordia_interchange::{IxAsset, IxAssetKind, IxId};
 use serde_json::{Value, json};
 
 /// Words that would make a field or variant a verdict.
@@ -243,6 +242,11 @@ fn user_declaration_overrides_display_but_keeps_evidence() {
         ],
         "every fact is kept, strongest first"
     );
+    assert_eq!(
+        e.evidence[0].confidence,
+        Confidence::High,
+        "the user's own statement"
+    );
     assert!(e.evidence[0].detail.contains("not checked"), "{e:#?}");
     assert!(e.evidence[0].detail.contains("from my own drive"), "{e:#?}");
     assert_eq!(e.implications, ["user_declared", "godot_addon"]);
@@ -310,6 +314,7 @@ fn declarations_file_is_validated() {
         "[[declare]]\npath = \"a/\"\nlicense = \" \"\n",
         "[[declare]]\npath = \"a/\"\nlicense = \"MIT\"\nverdict = \"x\"\n",
         "fab_cache = \"\"\n",
+        "fab_cache = \"  \"\n",
         "not toml at all [",
     ] {
         let err = LicenseDeclarations::parse(bad).unwrap_err();
@@ -325,35 +330,6 @@ fn declarations_file_is_validated() {
     );
 }
 
-/// A format that records which caches it was offered.
-#[derive(Default)]
-struct Recorder {
-    offered: Mutex<Vec<Option<PathBuf>>>,
-}
-
-impl IxFormat for Recorder {
-    fn name(&self) -> &'static str {
-        "recorder"
-    }
-
-    fn describe(&self) -> &'static str {
-        "records licence scans"
-    }
-
-    fn read(&self, _: &Path) -> Result<IxDocument, IxError> {
-        Ok(common::doc())
-    }
-
-    fn license_evidence(
-        &self,
-        _: &Path,
-        scan: &LicenseScan,
-    ) -> Result<Vec<LicenseFinding>, IxError> {
-        self.offered.lock().unwrap().push(scan.fab_cache.clone());
-        Ok(Vec::new())
-    }
-}
-
 #[test]
 fn caches_are_offered_to_formats_only_on_opt_in() {
     let project = tempfile::tempdir().unwrap();
@@ -366,7 +342,7 @@ fn caches_are_offered_to_formats_only_on_opt_in() {
         "fab_cache = \"cache\"\n",
     )
     .unwrap();
-    let recorder = Arc::new(Recorder::default());
+    let recorder = Arc::new(common::Recorder::default());
     let mut config = EngineConfig::new(project.path());
     config.modules = vec![Arc::new(
         concordia_interchange::ImportModule::new().with_format(recorder.clone()),
@@ -388,4 +364,91 @@ fn caches_are_offered_to_formats_only_on_opt_in() {
         [None, Some(cache)],
         "configured but not opted in: no cache; opted in: the configured one"
     );
+}
+
+#[test]
+fn findings_without_a_subject_are_refused_and_repeats_are_listed_once() {
+    let blank = vec![finding(
+        "  ",
+        evidence(EvidenceKind::LicenseFile, Confidence::Medium, addon()),
+    )];
+    let err = build_report(subject(&[]), blank, &LicenseDeclarations::default()).unwrap_err();
+    assert!(err.to_string().contains("no subject"), "{err}");
+    let same = evidence(EvidenceKind::LicenseFile, Confidence::Medium, addon());
+    let twice = vec![
+        finding("godot:res://addons/trees/", same.clone()),
+        finding("godot:res://addons/trees/", same),
+    ];
+    let report = build_report(subject(&[]), twice, &LicenseDeclarations::default()).unwrap();
+    assert_eq!(report.entries[0].evidence.len(), 1, "{report:#?}");
+}
+
+#[test]
+fn a_table_without_the_notices_every_family_or_https_links_is_refused() {
+    let cases = [
+        (
+            IMPLICATIONS_RON.replacen(
+                "It is not legal advice and decides nothing",
+                "It decides nothing",
+                1,
+            ),
+            "not legal advice",
+        ),
+        (
+            IMPLICATIONS_RON.replacen("\"godot_asset_library\":", "\"godot_plugin\":", 1),
+            "godot_asset_library",
+        ),
+        (
+            IMPLICATIONS_RON.replacen(
+                "url: \"https://spdx.org/licenses/\"",
+                "url: \"http://spdx.org/licenses/\"",
+                1,
+            ),
+            "https://",
+        ),
+    ];
+    for (text, why) in cases {
+        assert_ne!(text, IMPLICATIONS_RON, "the case edits the table: {why}");
+        let err = Implications::parse(&text).unwrap_err();
+        assert!(err.to_string().contains(why), "{why}: {err}");
+    }
+}
+
+#[test]
+fn markdown_has_a_section_per_entry_with_evidence_and_only_the_named_families_questions() {
+    let assets = [asset("godot:res://textures/rock.png", "textures/rock.png")];
+    let findings = vec![finding(
+        "godot:res://addons/trees/",
+        evidence(EvidenceKind::LicenseFile, Confidence::Medium, addon()),
+    )];
+    let report = build_report(subject(&assets), findings, &LicenseDeclarations::default()).unwrap();
+    let md = to_markdown(&report, Implications::standard().unwrap());
+    assert!(md.contains("\n## `godot:res://addons/trees/`\n"), "{md}");
+    assert!(!md.contains("## `godot:res://textures/rock.png`"), "{md}");
+    let unknown = md
+        .split("## Content with no evidence")
+        .nth(1)
+        .expect("the no-evidence list");
+    assert!(
+        unknown.contains("- `godot:res://textures/rock.png`"),
+        "{md}"
+    );
+    assert!(
+        !unknown
+            .split("## Questions")
+            .next()
+            .unwrap()
+            .contains("addons/trees"),
+        "{md}"
+    );
+    for named in ["### godot_addon", "### unknown"] {
+        assert!(md.contains(named), "{named}: {md}");
+    }
+    for other in [
+        "### fab_or_marketplace",
+        "### user_declared",
+        "### unreal_engine_content",
+    ] {
+        assert!(!md.contains(other), "{other} is not named: {md}");
+    }
 }

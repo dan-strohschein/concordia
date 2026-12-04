@@ -326,21 +326,33 @@ fn import_never_blocks_on_license_without_ack_flag() {
             .is_file()
     );
     // With the flag, anything but "yes" stops before anything is written.
-    let mut child = spawn("imported/b", true);
-    child.stdin.take().unwrap().write_all(b"no\n").unwrap();
-    let output = wait_unblocked(child, limit);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("not acknowledged"),
-        "{}",
-        stderr(&output)
-    );
-    assert!(
-        stdout(&output).contains("unreal_engine_content 4"),
-        "{}",
-        stdout(&output)
-    );
-    assert!(!project.path().join("imported/b").exists());
+    for answer in ["no\n", "", "\n", "y\n", "yes please\n"] {
+        let mut child = spawn("imported/b", true);
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(answer.as_bytes())
+            .unwrap();
+        let output = wait_unblocked(child, limit);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{answer:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("not acknowledged"),
+            "{answer:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stdout(&output).contains("unreal_engine_content 4"),
+            "{}",
+            stdout(&output)
+        );
+        assert!(!project.path().join("imported/b").exists(), "{answer:?}");
+    }
     // "yes" imports.
     let mut child = spawn("imported/c", true);
     child.stdin.take().unwrap().write_all(b"yes\n").unwrap();
@@ -351,5 +363,99 @@ fn import_never_blocks_on_license_without_ack_flag() {
             .path()
             .join("imported/c/license-report.md")
             .is_file()
+    );
+}
+
+/// M5 5.13: `--scan-fab-cache` and `--fab-cache` reach `import.licenses` and `import.run`; the
+/// cache path alone is refused (the scan is opt-in).
+#[test]
+fn fab_cache_flags_reach_the_import() {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    // A synthetic cache of our own bytes whose package path matches the sample's crate.
+    let cache = tempfile::tempdir().unwrap();
+    let uasset = cache
+        .path()
+        .join("SyntheticPack/data/Content/Meshes/SM_Crate.uasset");
+    std::fs::create_dir_all(uasset.parent().unwrap()).unwrap();
+    std::fs::write(&uasset, "synthetic fixture bytes\n").unwrap();
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/unreal/sample.ixbundle");
+    let project_arg = project.path().to_string_lossy().into_owned();
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let args = |dest: &str, extra: &[&str]| -> Vec<String> {
+        let base = ["import", "unreal", sample.to_str().unwrap(), "--dest", dest];
+        let tail = ["--project", project_arg.as_str()];
+        base.iter()
+            .chain(tail.iter())
+            .chain(extra.iter())
+            .map(|s| (*s).to_owned())
+            .collect()
+    };
+    let import = |dest: &str, extra: &[&str]| {
+        let a = args(dest, extra);
+        let a: Vec<&str> = a.iter().map(String::as_str).collect();
+        run(&a, project.path())
+    };
+    let report = |dest: &str| {
+        std::fs::read_to_string(project.path().join(dest).join("license-report.ron")).unwrap()
+    };
+    // Opted in: the crate's cache match is in the written report.
+    let output = import(
+        "imported/scan",
+        &["--scan-fab-cache", "--fab-cache", &cache_arg],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        report("imported/scan").contains("CacheMatch"),
+        "{}",
+        report("imported/scan")
+    );
+    // Not opted in: no cache evidence.
+    let output = import("imported/plain", &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(!report("imported/plain").contains("CacheMatch"));
+    // The path without the flag is refused, and nothing is written.
+    let output = import("imported/refused", &["--fab-cache", &cache_arg]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("scan_fab_cache"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        !project
+            .path()
+            .join("imported/refused/license-report.ron")
+            .exists()
+    );
+    // The acknowledgement shows the opted-in report before importing.
+    let a = args(
+        "imported/ack",
+        &[
+            "--require-license-ack",
+            "--scan-fab-cache",
+            "--fab-cache",
+            &cache_arg,
+        ],
+    );
+    let mut child = common::concordia()
+        .args(&a)
+        .current_dir(project.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"yes\n").unwrap();
+    let output = wait_unblocked(child, std::time::Duration::from_secs(120));
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    let shown = out.lines().next().unwrap_or_default();
+    assert!(
+        shown.contains("fab_or_marketplace 2"),
+        "the cache match is shown: {out}"
     );
 }

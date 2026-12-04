@@ -106,9 +106,9 @@ fn entry(asset: String, mut evidence: Vec<Evidence>) -> LicenseEntry {
     });
     evidence.dedup();
     let kind = |k: EvidenceKind| evidence.iter().find(|e| e.kind == k);
-    // Engine references are facts about the source, so they show over declarations.
+    // Engine references are facts about the source, so they show over declarations;
+    // a declaration (High, first kind) otherwise sorts first.
     let origin = kind(EvidenceKind::EngineReference)
-        .or_else(|| kind(EvidenceKind::UserDeclaration))
         .or_else(|| evidence.first())
         .map_or(LicenseOrigin::Unknown, |e| e.suggests.clone());
     let implications = LicenseOrigin::FAMILIES

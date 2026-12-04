@@ -234,3 +234,32 @@ fn license_report_matches_snapshot() {
     let report = build_report(subject, found, &LicenseDeclarations::default()).unwrap();
     insta::assert_snapshot!(report.to_ron().unwrap());
 }
+
+/// Skipped and tagged objects are checked against the sample folders too.
+#[test]
+fn skipped_and_tagged_objects_are_matched() {
+    let bundle = edited(|root| {
+        edit_json(root, "bundle.json", |m| {
+            m["skipped"] = serde_json::json!([{
+                "object_path": "/Game/StarterContent/Audio/Fire.Fire",
+                "reason": "not exported in this test"
+            }]);
+            m["asset_tags"] = serde_json::json!([{
+                "object_path": "/Game/LevelPrototyping/Meshes/SM_Ramp.SM_Ramp",
+                "tags": {"Author": "someone"}
+            }]);
+        });
+    });
+    let found = evidence(bundle.path(), &LicenseScan::default());
+    let subjects: Vec<&str> = of_kind(&found, EvidenceKind::PathPattern)
+        .iter()
+        .map(|f| f.subject.as_str())
+        .collect();
+    assert_eq!(
+        subjects,
+        [
+            "unreal:/Game/LevelPrototyping/Meshes/SM_Ramp.SM_Ramp",
+            "unreal:/Game/StarterContent/Audio/Fire.Fire",
+        ]
+    );
+}
