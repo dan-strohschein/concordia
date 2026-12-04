@@ -127,6 +127,7 @@ fn a_mix_texture_scales_the_mix() {
                 b: "b".into(),
                 mix: 0.8,
                 mix_texture: tex("a0"),
+                mix_uv: Default::default(),
             },
         ),
     ];
@@ -135,7 +136,8 @@ fn a_mix_texture_scales_the_mix() {
         p.ops().last(),
         Some(&Op::Horizontal {
             mix: 0.8 * 0.25,
-            mix_texture: None
+            mix_texture: None,
+            mix_uv: Default::default(),
         })
     );
 }
@@ -180,6 +182,7 @@ fn only_textures_textured_applies_count_as_sampled() {
                     b: "b".into(),
                     mix: 0.5,
                     mix_texture: tex("a0"),
+                    mix_uv: Default::default(),
                 },
             ),
         ],

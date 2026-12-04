@@ -57,6 +57,7 @@ fn four() -> Material {
                     b: "rust".into(),
                     mix: 0.5,
                     mix_texture: None,
+                    mix_uv: Default::default(),
                 },
             ),
             (
@@ -66,6 +67,7 @@ fn four() -> Material {
                     b: "spots".into(),
                     mix: 0.3,
                     mix_texture: None,
+                    mix_uv: Default::default(),
                 },
             ),
         ]
@@ -222,6 +224,7 @@ fn merging_slabs_with_different_textures_reports_the_dropped_one() {
                     b: "b".into(),
                     mix: 0.7,
                     mix_texture: tex(3),
+                    mix_uv: Default::default(),
                 },
             ),
         ]
@@ -252,4 +255,73 @@ fn an_invalid_material_is_refused() {
     let mut m = four();
     m.root = "ghost".into();
     assert!(fit_budget(&m, budget(2)).is_err());
+}
+
+#[test]
+fn a_merge_keeps_each_kept_textures_uv_settings_and_the_heavier_projection() {
+    use concordia_assets::{TextureUv, Triplanar, UvSet};
+    let tex = |n: u8| {
+        Some(
+            format!("asset:0193a1f4-0000-7000-8000-0000000000{n:02}")
+                .parse()
+                .unwrap(),
+        )
+    };
+    let uv1 = TextureUv {
+        set: UvSet::Uv1,
+        scale: [2.0, 2.0],
+        ..TextureUv::default()
+    };
+    let a = Slab {
+        normal_texture: tex(1),
+        normal_uv: uv1,
+        triplanar: Some(Triplanar::default()),
+        ..slab(0.5, 0.5, 0.5, 0.5)
+    };
+    let b = Slab {
+        base_color_texture: tex(2),
+        base_color_uv: uv1,
+        ..slab(0.2, 0.2, 0.2, 0.5)
+    };
+    let mix = |t: f32| Material {
+        nodes: [
+            ("a".to_owned(), MaterialNode::Slab(a.clone())),
+            ("b".to_owned(), MaterialNode::Slab(b.clone())),
+            (
+                "h".to_owned(),
+                MaterialNode::Horizontal {
+                    a: "a".into(),
+                    b: "b".into(),
+                    mix: t,
+                    mix_texture: None,
+                    mix_uv: Default::default(),
+                },
+            ),
+        ]
+        .into(),
+        root: "h".to_owned(),
+        ..Material::default()
+    };
+    let (fitted, report) = fit_budget(&mix(0.7), budget(1)).unwrap();
+    let MaterialNode::Slab(s) = &fitted.nodes["h"] else {
+        panic!()
+    };
+    assert_eq!(
+        (s.base_color_texture.clone(), s.base_color_uv),
+        (tex(2), uv1)
+    );
+    assert_eq!(s.normal_texture, None, "b weighs more and has none");
+    assert_eq!(s.normal_uv, TextureUv::default());
+    assert_eq!(s.triplanar, None);
+    assert!(
+        report.merges[0].dropped.contains(&"a.triplanar".to_owned()),
+        "{:?}",
+        report.merges[0].dropped
+    );
+    let (fitted, _) = fit_budget(&mix(0.3), budget(1)).unwrap();
+    let MaterialNode::Slab(s) = &fitted.nodes["h"] else {
+        panic!()
+    };
+    assert_eq!((s.normal_texture.clone(), s.normal_uv), (tex(1), uv1));
+    assert_eq!(s.triplanar, Some(Triplanar::default()));
 }

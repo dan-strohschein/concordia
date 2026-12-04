@@ -338,6 +338,7 @@ fn a_mix_texture_mixes_per_point() {
                         b: "b".into(),
                         mix: 1.0,
                         mix_texture: Some(tex_ref(1)),
+                        mix_uv: Default::default(),
                     },
                 ),
             ]
@@ -496,6 +497,7 @@ fn gpu_and_cpu_agree_on_textured_materials() {
                     b: "rough".into(),
                     mix: 0.9,
                     mix_texture: Some(tex_ref(1)),
+                    mix_uv: Default::default(),
                 },
             ),
         ]

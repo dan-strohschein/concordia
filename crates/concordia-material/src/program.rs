@@ -1,7 +1,9 @@
 //! Materials compiled into postfix closure programs: each `Slab` op is one closure, and the
 //! operators combine results on a small stack. The GPU interprets the same program.
 
-use concordia_assets::{AlphaMode, AssetRef, Material, MaterialError, MaterialNode, Slab};
+use concordia_assets::{
+    AlphaMode, AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
+};
 use concordia_core::math::Vec3;
 
 use crate::bsdf::{eval_slab, slab_transmittance};
@@ -19,6 +21,8 @@ pub enum Op {
         mix: f32,
         /// Per-pixel mix (R), multiplied by `mix` on the GPU.
         mix_texture: Option<AssetRef>,
+        /// The UV set and transform `mix_texture` is read with.
+        mix_uv: TextureUv,
     },
     /// Pop x; push x covering `coverage` of the surface.
     Coverage {
@@ -33,6 +37,17 @@ pub struct MaterialProgram {
     slabs: Vec<(String, Slab)>,
     ops: Vec<Op>,
     blend: bool,
+}
+
+/// A texture as a slot reads it: the texture, the slot's UV settings and its slab's projection.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextureSlot<'a> {
+    /// The texture.
+    pub texture: &'a AssetRef,
+    /// The slot's UV set and transform.
+    pub uv: TextureUv,
+    /// The slab's triplanar projection, if any (never for a mix texture).
+    pub triplanar: Option<Triplanar>,
 }
 
 /// The result of shading one point.
@@ -80,12 +95,14 @@ impl MaterialProgram {
                 b,
                 mix,
                 mix_texture,
+                mix_uv,
             } => {
                 self.emit(material, a);
                 self.emit(material, b);
                 self.ops.push(Op::Horizontal {
                     mix: *mix,
                     mix_texture: mix_texture.clone(),
+                    mix_uv: *mix_uv,
                 });
             }
             MaterialNode::Coverage { node, coverage } => {
@@ -116,25 +133,52 @@ impl MaterialProgram {
     /// does (`texel` gives a texture's linear RGBA at the shaded point; None leaves the factor).
     /// Normal and occlusion textures are left in place for the caller.
     pub fn textured(&self, texel: &dyn Fn(&AssetRef) -> Option<[f32; 4]>) -> Self {
-        let sample = |t: &mut Option<AssetRef>| t.take().and_then(|r| texel(&r));
+        self.textured_with(&|slot| texel(slot.texture))
+    }
+
+    /// [`Self::textured`], with each texture's slot: its UV settings and the slab's projection
+    /// (M5 5.0), so the caller reads it where the renderer does (`uv::sample_slot`).
+    pub fn textured_with(&self, texel: &dyn Fn(&TextureSlot) -> Option<[f32; 4]>) -> Self {
+        let read = |t: &mut Option<AssetRef>, uv: TextureUv, triplanar: Option<Triplanar>| {
+            t.take().and_then(|texture| {
+                texel(&TextureSlot {
+                    texture: &texture,
+                    uv,
+                    triplanar,
+                })
+            })
+        };
         let mut out = self.clone();
         for (_, slab) in &mut out.slabs {
-            if let Some([r, g, b, a]) = sample(&mut slab.base_color_texture) {
+            let projection = slab.triplanar;
+            if let Some([r, g, b, a]) =
+                read(&mut slab.base_color_texture, slab.base_color_uv, projection)
+            {
                 let c = &mut slab.base_color;
                 *c = [c[0] * r, c[1] * g, c[2] * b, c[3] * a];
             }
-            if let Some([r, g, b, _]) = sample(&mut slab.emissive_texture) {
+            if let Some([r, g, b, _]) =
+                read(&mut slab.emissive_texture, slab.emissive_uv, projection)
+            {
                 let e = &mut slab.emissive;
                 *e = [e[0] * r, e[1] * g, e[2] * b];
             }
-            if let Some([_, g, b, _]) = sample(&mut slab.metallic_roughness_texture) {
+            if let Some([_, g, b, _]) = read(
+                &mut slab.metallic_roughness_texture,
+                slab.metallic_roughness_uv,
+                projection,
+            ) {
                 slab.metallic = (slab.metallic * b).clamp(0.0, 1.0);
                 slab.roughness = (slab.roughness * g).clamp(0.0, 1.0);
             }
         }
         for op in &mut out.ops {
-            if let Op::Horizontal { mix, mix_texture } = op
-                && let Some([r, ..]) = sample(mix_texture)
+            if let Op::Horizontal {
+                mix,
+                mix_texture,
+                mix_uv,
+            } = op
+                && let Some([r, ..]) = read(mix_texture, *mix_uv, None)
             {
                 *mix *= r;
             }

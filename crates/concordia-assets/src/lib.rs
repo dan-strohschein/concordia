@@ -55,8 +55,9 @@ pub use importer::{
 };
 pub use key::{PLATFORM, import_key};
 pub use material::{
-    Fuzz, Haze, Material, MaterialError, MaterialFormat, MaterialNode, SURFACE, Slab, Subsurface,
-    ThinFilm, read_material, read_material_with_format, write_material,
+    Fuzz, Haze, Material, MaterialError, MaterialFormat, MaterialNode, NormalBlend,
+    ProjectionSpace, SURFACE, Slab, Subsurface, TextureUv, ThinFilm, Triplanar, UvSet,
+    read_material, read_material_with_format, write_material,
 };
 pub use material_importer::MaterialImporter;
 pub use material_method::{

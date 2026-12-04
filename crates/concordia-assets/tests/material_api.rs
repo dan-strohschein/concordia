@@ -446,3 +446,44 @@ fn reimported_documents_are_published_with_the_actor_that_changed_each() {
         ]
     );
 }
+
+#[test]
+fn material_get_and_set_carry_uv_settings_and_triplanar() {
+    let mut fx = Fixture::new(None);
+    fx.write(PATH, CAR_PAINT);
+    let mut edited = fx.ok("material.get", json!({"path": PATH}))["material"].clone();
+    assert_eq!(
+        edited["nodes"]["base"]["Slab"]["base_color_uv"],
+        json!({"set": "Uv0", "offset": [0.0, 0.0], "rotation": 0.0, "scale": [1.0, 1.0]}),
+        "get shows every slot's UV settings"
+    );
+    edited["nodes"]["base"]["Slab"]["base_color_uv"] = json!({"set": "Uv1", "scale": [2.0, 2.0]});
+    edited["nodes"]["base"]["Slab"]["triplanar"] =
+        json!({"space": "Object", "sharpness": 4.0, "normal_blend": "Reoriented"});
+    fx.ok(
+        "material.set",
+        json!({"path": PATH, "material": edited, "actor": "agent:t"}),
+    );
+    let text = fx.read(PATH);
+    assert!(
+        text.contains("set: Uv1") && text.contains("space: Object"),
+        "{text}"
+    );
+    let got = fx.ok("material.get", json!({"path": PATH}))["material"].clone();
+    let base = &got["nodes"]["base"]["Slab"];
+    assert_eq!(base["base_color_uv"]["scale"], json!([2.0, 2.0]));
+    assert_eq!(
+        base["triplanar"]["scale"],
+        json!(1.0),
+        "unset fields default"
+    );
+
+    edited["nodes"]["base"]["Slab"]["base_color_uv"]["offset"] = json!([1.0e39, 0.0]);
+    let err = fx
+        .call(
+            "material.set",
+            json!({"path": PATH, "material": edited, "actor": "agent:t"}),
+        )
+        .unwrap_err();
+    assert_eq!(err.code(), -32602, "{err:?}");
+}

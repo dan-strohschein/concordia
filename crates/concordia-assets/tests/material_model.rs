@@ -142,6 +142,12 @@ fn m1_text_keeps_every_m1_field() {
         fuzz: None,
         subsurface: None,
         thin_film: None,
+        base_color_uv: Default::default(),
+        metallic_roughness_uv: Default::default(),
+        normal_uv: Default::default(),
+        occlusion_uv: Default::default(),
+        emissive_uv: Default::default(),
+        triplanar: None,
     };
     assert_eq!(s, expected);
 }

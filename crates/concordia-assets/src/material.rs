@@ -53,6 +53,9 @@ pub enum MaterialNode {
         mix: f32,
         /// Per-pixel mix (R, linear), multiplied by `mix`.
         mix_texture: Option<AssetRef>,
+        /// The UV set and transform `mix_texture` is read with.
+        #[serde(default)]
+        mix_uv: TextureUv,
     },
     /// `node` covers only `coverage` of the surface; the rest shows what is below.
     Coverage {
@@ -113,6 +116,143 @@ pub struct Slab {
     pub subsurface: Option<Subsurface>,
     /// An interference film on the interface.
     pub thin_film: Option<ThinFilm>,
+    /// The UV set and transform `base_color_texture` is read with.
+    pub base_color_uv: TextureUv,
+    /// The UV set and transform `metallic_roughness_texture` is read with.
+    pub metallic_roughness_uv: TextureUv,
+    /// The UV set and transform `normal_texture` is read with.
+    pub normal_uv: TextureUv,
+    /// The UV set and transform `occlusion_texture` is read with.
+    pub occlusion_uv: TextureUv,
+    /// The UV set and transform `emissive_texture` is read with.
+    pub emissive_uv: TextureUv,
+    /// Project the slab's textures along the three axes instead of reading a UV set.
+    pub triplanar: Option<Triplanar>,
+}
+
+/// Which of a mesh's UV sets a texture reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum UvSet {
+    /// The first set (`uv0`).
+    #[default]
+    Uv0,
+    /// The second set (`uv1`; meshes without one use `uv0`).
+    Uv1,
+}
+
+/// How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and
+/// scale (uv' = T(offset) · R(rotation) · S(scale) · uv).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct TextureUv {
+    /// The UV set read.
+    pub set: UvSet,
+    /// Added last, in UV units.
+    pub offset: [f32; 2],
+    /// Counter-clockwise rotation about the UV origin, in radians.
+    pub rotation: f32,
+    /// Applied first, per axis.
+    pub scale: [f32; 2],
+}
+
+/// The space triplanar projection works in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum ProjectionSpace {
+    /// World positions and normals: textures stay put as the object moves.
+    #[default]
+    World,
+    /// The object's own positions and normals: textures move with it.
+    Object,
+}
+
+/// How triplanar normal maps are combined with the surface normal per axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum NormalBlend {
+    /// Whiteout blend (cheap).
+    #[default]
+    Whiteout,
+    /// Reoriented normal mapping (RNM).
+    Reoriented,
+}
+
+/// Triplanar projection: each texture is read along the three axes and blended by the normal.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct Triplanar {
+    /// World or object space.
+    pub space: ProjectionSpace,
+    /// Texture repeats per metre (before each slot's transform).
+    #[reflect(range(min = 0.0001, max = 10000.0))]
+    pub scale: f32,
+    /// Blend exponent on the normal's components (higher is a sharper change of axis).
+    #[reflect(range(min = 0.0, max = 64.0))]
+    pub sharpness: f32,
+    /// How normal maps are blended.
+    pub normal_blend: NormalBlend,
+}
+
+impl Default for TextureUv {
+    fn default() -> Self {
+        Self {
+            set: UvSet::Uv0,
+            offset: [0.0; 2],
+            rotation: 0.0,
+            scale: [1.0; 2],
+        }
+    }
+}
+
+impl Default for Triplanar {
+    fn default() -> Self {
+        Self {
+            space: ProjectionSpace::World,
+            scale: 1.0,
+            sharpness: 1.0,
+            normal_blend: NormalBlend::Whiteout,
+        }
+    }
+}
+
+impl TextureUv {
+    /// Whether this is set 0 with the identity transform.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn check_ranges(&self, field: &str) -> Result<(), MaterialError> {
+        all_in_range(&format!("{field}.offset"), &self.offset, f32::MIN, f32::MAX)?;
+        in_range(
+            &format!("{field}.rotation"),
+            self.rotation,
+            f32::MIN,
+            f32::MAX,
+        )?;
+        all_in_range(&format!("{field}.scale"), &self.scale, f32::MIN, f32::MAX)
+    }
+}
+
+impl Triplanar {
+    /// The smallest projection scale.
+    pub const MIN_SCALE: f32 = 1.0e-4;
+    /// The largest projection scale.
+    pub const MAX_SCALE: f32 = 1.0e4;
+    /// The largest blend sharpness.
+    pub const MAX_SHARPNESS: f32 = 64.0;
+
+    fn check_ranges(&self, field: &str) -> Result<(), MaterialError> {
+        in_range(
+            &format!("{field}.scale"),
+            self.scale,
+            Self::MIN_SCALE,
+            Self::MAX_SCALE,
+        )?;
+        in_range(
+            &format!("{field}.sharpness"),
+            self.sharpness,
+            0.0,
+            Self::MAX_SHARPNESS,
+        )
+    }
 }
 
 /// Haze: a second specular lobe sharing the slab's F0.
@@ -267,6 +407,12 @@ impl Default for Slab {
             fuzz: None,
             subsurface: None,
             thin_film: None,
+            base_color_uv: TextureUv::default(),
+            metallic_roughness_uv: TextureUv::default(),
+            normal_uv: TextureUv::default(),
+            occlusion_uv: TextureUv::default(),
+            emissive_uv: TextureUv::default(),
+            triplanar: None,
         }
     }
 }
@@ -393,7 +539,10 @@ impl MaterialNode {
         match self {
             Self::Slab(slab) => slab.check_ranges(name),
             Self::Vertical { .. } => Ok(()),
-            Self::Horizontal { mix, .. } => in_range(&format!("{name}.mix"), *mix, 0.0, 1.0),
+            Self::Horizontal { mix, mix_uv, .. } => {
+                in_range(&format!("{name}.mix"), *mix, 0.0, 1.0)?;
+                mix_uv.check_ranges(&format!("{name}.mix_uv"))
+            }
             Self::Coverage { coverage, .. } => {
                 in_range(&format!("{name}.coverage"), *coverage, 0.0, 1.0)
             }
@@ -448,7 +597,24 @@ impl Slab {
             )?;
             in_range(&field("thin_film.ior"), t.ior, 1.0, 3.0)?;
         }
+        for (slot, uv) in self.uv_slots() {
+            uv.check_ranges(&field(slot))?;
+        }
+        if let Some(t) = &self.triplanar {
+            t.check_ranges(&field("triplanar"))?;
+        }
         Ok(())
+    }
+
+    /// Each texture slot's UV settings, by field name.
+    pub fn uv_slots(&self) -> [(&'static str, &TextureUv); 5] {
+        [
+            ("base_color_uv", &self.base_color_uv),
+            ("metallic_roughness_uv", &self.metallic_roughness_uv),
+            ("normal_uv", &self.normal_uv),
+            ("occlusion_uv", &self.occlusion_uv),
+            ("emissive_uv", &self.emissive_uv),
+        ]
     }
 }
 
@@ -513,8 +679,54 @@ pub fn read_material_with_format(text: &str) -> Result<(Material, MaterialFormat
     Ok(read)
 }
 
-/// Writes a material as canonical `.material.ron` text.
+/// Writes a material as canonical `.material.ron` text (default UV settings are left out).
 pub fn write_material(material: &Material) -> Result<String, MaterialError> {
     material.validate()?;
-    concordia_scene::write_document(material).map_err(|e| MaterialError::Parse(e.to_string()))
+    concordia_scene::write_document_with(material, omit_uv_defaults)
+        .map_err(|e| MaterialError::Parse(e.to_string()))
+}
+
+/// The UV fields of a node's JSON (a slab's slots or a mix's).
+const UV_FIELDS: [&str; 6] = [
+    "base_color_uv",
+    "metallic_roughness_uv",
+    "normal_uv",
+    "occlusion_uv",
+    "emissive_uv",
+    "mix_uv",
+];
+
+/// Removes default UV settings from a material's JSON, so files written before them don't change.
+fn omit_uv_defaults(json: &mut serde_json::Value) {
+    let Some(nodes) = json.get_mut("nodes").and_then(|n| n.as_object_mut()) else {
+        return;
+    };
+    for node in nodes
+        .values_mut()
+        .filter_map(serde_json::Value::as_object_mut)
+    {
+        for fields in node
+            .values_mut()
+            .filter_map(serde_json::Value::as_object_mut)
+        {
+            omit_node_defaults(fields);
+        }
+    }
+}
+
+/// Drops a node's default UV slots and absent triplanar, and each slot's default fields.
+fn omit_node_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
+    let defaults = serde_json::to_value(TextureUv::default()).unwrap_or_default();
+    for name in UV_FIELDS {
+        let Some(slot) = fields.get_mut(name).and_then(|s| s.as_object_mut()) else {
+            continue;
+        };
+        slot.retain(|key, value| defaults.get(key) != Some(value));
+        if slot.is_empty() {
+            fields.remove(name);
+        }
+    }
+    if fields.get("triplanar") == Some(&serde_json::Value::Null) {
+        fields.remove("triplanar");
+    }
 }
