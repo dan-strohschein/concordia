@@ -182,3 +182,18 @@ fn invalid(message: String) -> ApiError {
 fn io_error(path: &Path, e: std::io::Error) -> ApiError {
     ApiError::new(ApiErrorKind::SceneIo, format!("{}: {e}", path.display()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn planned_bytes_are_written_as_they_are() {
+        let file = PlannedFile {
+            path: "imported/terrain/chunk_0_0.glb".into(),
+            content: PlannedContent::Bytes(vec![b'g', b'l', b'T', b'F', 0, 1]),
+            asset: None,
+        };
+        assert_eq!(content(&file).unwrap(), b"glTF\0\x01");
+    }
+}

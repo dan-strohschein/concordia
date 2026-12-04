@@ -225,3 +225,26 @@ fn normalize_converts_gravity_and_trace_transforms() {
         "not spatial: unchanged"
     );
 }
+
+#[test]
+fn a_terrain_without_axes_gets_the_sources_flat_axes_in_engine_space() {
+    let mut d = one_node_doc(IxCoordSys::UNREAL, IxTrs::IDENTITY);
+    d.scenes[0].nodes[0]
+        .components
+        .push(IxComponent::Terrain(IxTerrain {
+            heightmap: id("h"),
+            size: [100.0, 100.0],
+            height_scale: 1.0,
+            layers: Vec::new(),
+            holes: None,
+            grid: None,
+            height_base: 0.0,
+            axes: None,
+        }));
+    let out = normalize(d).unwrap();
+    let IxComponent::Terrain(t) = &out.scenes[0].nodes[0].components[0] else {
+        panic!()
+    };
+    // Unreal's X and Y (cm, Z up) are the engine's −Z and X.
+    assert_eq!(t.axes, Some([Axis::NegZ, Axis::PosX]));
+}

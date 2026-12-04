@@ -294,6 +294,15 @@ impl Built {
         out
     }
 
+    /// The tangents' bitangent sign (MikkTSpace's): V runs along the second axis, so it flips
+    /// with the winding.
+    fn handedness(&self) -> f32 {
+        match self.flip {
+            true => 1.0,
+            false => -1.0,
+        }
+    }
+
     /// Chunk meshes, `CHUNK` quads a side, with UVs over the whole terrain.
     fn chunks(&self) -> Vec<(u32, u32, MeshData)> {
         let (qx, qz) = (self.columns - 1, self.rows - 1);
@@ -321,7 +330,7 @@ impl Built {
                 mesh.positions.push(self.positions[k].map(|v| v as f32));
                 mesh.normals.push(n.as_vec3().to_array());
                 mesh.tangents
-                    .push([t.x as f32, t.y as f32, t.z as f32, 1.0]);
+                    .push([t.x as f32, t.y as f32, t.z as f32, self.handedness()]);
                 mesh.uv0.push([
                     i as f32 / (self.columns - 1) as f32,
                     j as f32 / (self.rows - 1) as f32,
@@ -600,4 +609,117 @@ fn layer_slab(
         (slab.normal_texture, slab.normal_uv) = (Some(t), uv);
     }
     slab
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Axis, IxTerrainGrid};
+
+    /// A 70 × 40 grid (69 × 39 quads: 3 × 2 chunks, the last ones short) of rolling heights.
+    fn rolling(axes: [Axis; 2]) -> Built {
+        let (columns, rows) = (70u32, 40u32);
+        let t = IxTerrain {
+            heightmap: IxId::new("h"),
+            size: [138.0, 39.0],
+            height_scale: 10.0,
+            layers: Vec::new(),
+            holes: None,
+            grid: Some(IxTerrainGrid { columns, rows }),
+            height_base: 0.0,
+            axes: Some(axes),
+        };
+        let heights = (0..rows)
+            .flat_map(|j| (0..columns).map(move |i| (i, j)))
+            .map(|(i, j)| 3.0 * (f64::from(i) * 0.3).sin() + 2.0 * (f64::from(j) * 0.2).cos())
+            .collect();
+        let g = Grid {
+            columns,
+            rows,
+            heights,
+            weights: Vec::new(),
+        };
+        Built::new(&t, &g)
+    }
+
+    fn up(p: [DVec3; 3]) -> f64 {
+        (p[1] - p[0]).cross(p[2] - p[0]).y
+    }
+
+    #[test]
+    fn triangles_and_normals_face_up_whichever_way_the_axes_turn() {
+        // X then Z turns clockwise seen from above (+Y); Z then X counter-clockwise.
+        for axes in [[Axis::PosX, Axis::PosZ], [Axis::PosZ, Axis::PosX]] {
+            let b = rolling(axes);
+            let p = |i: u32| DVec3::from(b.positions[i as usize]);
+            assert_eq!(b.triangles.len(), 2 * 69 * 39);
+            for t in &b.triangles {
+                assert!(
+                    up(t.map(p)) > 0.0,
+                    "{axes:?}: {t:?} winds clockwise from above"
+                );
+            }
+            assert!(b.normals.iter().all(|n| n.y > 0.0), "{axes:?}");
+            let chunks = b.chunks();
+            assert_eq!(chunks.len(), 6);
+            for (cx, cz, mesh) in &chunks {
+                let q = |i: u32| DVec3::from(mesh.positions[i as usize].map(f64::from));
+                for t in mesh.indices.as_chunks::<3>().0 {
+                    assert!(up(t.map(q)) > 0.0, "{axes:?} chunk {cx},{cz}");
+                }
+                assert!(mesh.normals.iter().all(|n| n[1] > 0.0));
+            }
+        }
+    }
+
+    #[test]
+    fn chunks_share_their_seams_and_cover_the_grid() {
+        let b = rolling([Axis::PosX, Axis::PosZ]);
+        let chunks = b.chunks();
+        let mesh = |cx: u32, cz: u32| &chunks.iter().find(|c| (c.0, c.1) == (cx, cz)).unwrap().2;
+        // Widths 33, 33, 6 vertices; heights 33, 8.
+        let width = |cx: u32| if cx < 2 { 33 } else { 6 };
+        let height = |cz: u32| if cz < 1 { 33 } else { 8 };
+        for cz in 0..2 {
+            for cx in 0..3 {
+                let m = mesh(cx, cz);
+                assert_eq!(m.positions.len(), width(cx) * height(cz), "{cx},{cz}");
+                assert_eq!(m.indices.len(), 6 * (width(cx) - 1) * (height(cz) - 1));
+            }
+        }
+        // The last column of chunk (0, 0) is the first of chunk (1, 0), row by row.
+        let (a, c) = (mesh(0, 0), mesh(1, 0));
+        for j in 0..33 {
+            assert_eq!(a.positions[j * 33 + 32], c.positions[j * 33]);
+            assert_eq!(a.normals[j * 33 + 32], c.normals[j * 33]);
+        }
+        // The last row of chunk (2, 0) is the first of chunk (2, 1).
+        let (a, c) = (mesh(2, 0), mesh(2, 1));
+        for i in 0..6 {
+            assert_eq!(a.positions[32 * 6 + i], c.positions[i]);
+        }
+        // UVs run over the whole terrain.
+        assert_eq!(mesh(2, 1).uv0.last(), Some(&[1.0, 1.0]));
+    }
+
+    #[test]
+    fn chunk_tangents_match_mikktspace() {
+        for axes in [[Axis::PosX, Axis::PosZ], [Axis::PosZ, Axis::PosX]] {
+            for (cx, cz, mesh) in rolling(axes).chunks() {
+                let mut mikk = mesh.clone();
+                concordia_import_model::generate_tangents(&mut mikk).unwrap();
+                for (k, (t, m)) in mesh.tangents.iter().zip(&mikk.tangents).enumerate() {
+                    assert_eq!(
+                        t[3], m[3],
+                        "{axes:?} chunk {cx},{cz} vertex {k}: handedness"
+                    );
+                    let dot: f32 = (0..3).map(|i| t[i] * m[i]).sum();
+                    assert!(
+                        dot > 0.9,
+                        "{axes:?} chunk {cx},{cz} vertex {k}: {t:?} vs {m:?}"
+                    );
+                }
+            }
+        }
+    }
 }

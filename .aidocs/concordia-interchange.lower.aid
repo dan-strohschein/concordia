@@ -638,7 +638,7 @@
   tangent: DVec3
   triangles: [u32]
   flip: bool
-@methods new, quads, chunks, chunk
+@methods new, quads, handedness, chunks, chunk
 @source_file crates/concordia-interchange/src/lower/terrain.rs
 @source_line 224
 
@@ -660,20 +660,28 @@
 
 ---
 
+@fn Built.handedness
+@purpose The tangents' bitangent sign (MikkTSpace's): V runs along the second axis, so it flips with the winding
+@sig (self) -> f32
+@source_file crates/concordia-interchange/src/lower/terrain.rs
+@source_line 299
+
+---
+
 @fn Built.chunks
 @purpose Chunk meshes, `CHUNK` quads a side, with UVs over the whole terrain
 @sig (self) -> [(u32, u32, MeshData)]
 @calls [Built.chunk]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 298
+@source_line 307
 
 ---
 
 @fn Built.chunk
 @sig (self, is: Range[u32], js: Range[u32]) -> MeshData
-@calls [Built.quads, concordia-assets.MeshData.compute_aabb]
+@calls [Built.handedness, Built.quads, concordia-assets.MeshData.compute_aabb]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 313
+@source_line 322
 
 ---
 
@@ -1357,7 +1365,7 @@
 @sig (gen_id: str, path: str, mesh: MeshData, assets: Assets, ctx: Ctx) -> PlannedFile ! str
 @calls [concordia-assets.MeshData.validate, concordia-gen/glb.write_glb, Ctx.id, Assets.add_generated]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 339
+@source_line 348
 
 ---
 
@@ -1366,7 +1374,7 @@
 @sig (node: str, gen_id: str, cx: u32, cz: u32, material: IxId) -> IxNode
 @calls [concordia-interchange.IxId.new]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 360
+@source_line 369
 
 ---
 
@@ -1375,7 +1383,7 @@
 @sig (t: IxTerrain, g: Grid, at: SourceRef, ctx: Ctx) -> ([IxTerrainLayer], [bytes])
 @calls [Ctx.report, entry]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 385
+@source_line 394
 
 ---
 
@@ -1384,7 +1392,7 @@
 @sig (pending: [Pending], assets: Assets, ids: dict[str, AssetRef], ctx: Ctx) -> [PlannedFile]
 @calls [source, mix_file, Ctx.report, entry, splat_material, Ctx.id, concordia-interchange.IxId.as_str, concordia-assets.write_material]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 430
+@source_line 439
 
 ---
 
@@ -1393,7 +1401,7 @@
 @sig (p: Pending, k: usize, mix: bytes, ctx: Ctx) -> (PlannedFile, (AssetRef, TextureUv)) ! str
 @calls [concordia-gen.png, Ctx.id]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 494
+@source_line 503
 
 ---
 
@@ -1402,7 +1410,7 @@
 @sig (p: Pending, mixes: [(AssetRef, TextureUv)?], assets: Assets, ctx: Ctx) -> Material
 @calls [layer_slab, concordia-assets.Slab.default, concordia-assets.Material.default]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 528
+@source_line 537
 
 ---
 
@@ -1411,7 +1419,7 @@
 @sig (p: Pending, k: usize, layer: IxTerrainLayer, assets: Assets, ctx: Ctx) -> Slab
 @calls [concordia-assets.Slab.default, source, Assets.texture, slot_uv]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 570
+@source_line 579
 
 ---
 

@@ -1030,3 +1030,126 @@ fn builtin_meshes_and_model_materials_lower_to_asset_refs() {
         "a model's own material writes no file"
     );
 }
+
+/// A 40 × 35 grid (2 × 2 chunks) with Unreal's height encoding at unit scale (32768 is zero,
+/// 128 steps a unit) and three textured layers.
+fn encoded_terrain(dir: &Path) -> IxDocument {
+    let (columns, rows) = (40u32, 35u32);
+    let samples: Vec<u16> = (0..columns * rows)
+        .map(|p| match p % 4 {
+            0 => 0,
+            1 => 32768,
+            2 => 65535,
+            _ => (p * 37 % 65536) as u16,
+        })
+        .collect();
+    let heights: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    std::fs::write(dir.join("h.r16"), heights).unwrap();
+    let count = (columns * rows) as usize;
+    for (name, w) in [("a", 255u8), ("b", 128), ("c", 64)] {
+        std::fs::write(dir.join(format!("{name}.r8")), vec![w; count]).unwrap();
+    }
+    let mut d = doc();
+    for (asset, path, kind) in [
+        ("h", "h.r16", IxAssetKind::Other),
+        ("a", "a.r8", IxAssetKind::Other),
+        ("b", "b.r8", IxAssetKind::Other),
+        ("c", "c.r8", IxAssetKind::Other),
+        ("img", "grass.png", IxAssetKind::Image),
+    ] {
+        d.assets.push(IxAsset {
+            id: id(asset),
+            path: path.into(),
+            kind,
+            generate_lods: None,
+        });
+    }
+    d.textures.push(IxTexture {
+        id: id("grass"),
+        asset: id("img"),
+    });
+    let layer = |w: &str| IxTerrainLayer {
+        albedo: Some(texture_ref("grass")),
+        normal: None,
+        weightmap: Some(id(w)),
+        tile_size: [2.0, 17.0],
+    };
+    let terrain = IxComponent::Terrain(IxTerrain {
+        heightmap: id("h"),
+        size: [78.0, 34.0],
+        height_scale: 32767.0 / 128.0,
+        layers: vec![layer("a"), layer("b"), layer("c")],
+        holes: None,
+        grid: Some(IxTerrainGrid { columns, rows }),
+        height_base: -256.0,
+        axes: None,
+    });
+    d.scenes
+        .push(scene("s", vec![with(node("land", None), terrain)]));
+    d
+}
+
+#[test]
+fn raw_grid_heights_and_splat_match_hand_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = encoded_terrain(dir.path());
+    let plan = lower(&d, &opts(DEST, dir.path())).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let scene = read_scene(&plan, &format!("{DEST}/scenes/s.scene.ron"));
+    let collider = component(entity_named(&scene, "land"), "Collider");
+    let vertices = collider["shape"]["TriMesh"]["vertices"].as_array().unwrap();
+    assert_eq!(vertices.len(), 40 * 35);
+    // Sample s is (s − 32768) / 128 units high.
+    for (p, expected) in [
+        (0, -256.0),
+        (1, 0.0),
+        (2, 32767.0 / 128.0),
+        (7, (7 * 37 - 32768) as f64 / 128.0),
+    ] {
+        let y = vertices[p][1].as_f64().unwrap();
+        assert!((y - expected).abs() < 1e-3, "vertex {p}: {y} vs {expected}");
+    }
+    let chunks = plan
+        .files
+        .iter()
+        .filter(|f| f.path.contains("/terrain/land/chunk_"))
+        .count();
+    assert_eq!(chunks, 4, "39 × 34 quads in 32-quad chunks");
+
+    let splat = concordia_assets::read_material(text(
+        &plan,
+        &format!("{DEST}/terrain/land.terrain_splat4.material.ron"),
+    ))
+    .unwrap();
+    assert_eq!(splat.root, "blend_2");
+    let horizontal = |name: &str| match &splat.nodes[name] {
+        concordia_assets::MaterialNode::Horizontal { a, b, mix_uv, .. } => {
+            (a.clone(), b.clone(), *mix_uv)
+        }
+        other => panic!("{name}: {other:?}"),
+    };
+    // Each layer goes over the blend of the ones below it.
+    let (a, b, uv) = horizontal("blend_1");
+    assert_eq!((a.as_str(), b.as_str()), ("layer_0", "layer_1"));
+    // Texel centres on the vertices: scale (n − 1) / n, offset half a texel.
+    assert_eq!(uv.offset, [0.5 / 40.0, 0.5 / 35.0]);
+    assert_eq!(uv.scale, [39.0 / 40.0, 34.0 / 35.0]);
+    let (a, b, _) = horizontal("blend_2");
+    assert_eq!((a.as_str(), b.as_str()), ("blend_1", "layer_2"));
+    // A layer's albedo repeats size / tile_size times.
+    let concordia_assets::MaterialNode::Slab(slab) = &splat.nodes["layer_0"] else {
+        panic!()
+    };
+    assert!(slab.base_color_texture.is_some());
+    assert_eq!(slab.base_color_uv.scale, [39.0, 2.0]);
+    // Mix maps are data, not colour.
+    let mix = plan
+        .files
+        .iter()
+        .find(|f| f.path == format!("{DEST}/terrain/land/mix_1.png"))
+        .expect("the mix map");
+    assert_eq!(
+        mix.asset.as_ref().unwrap().settings,
+        Some(serde_json::to_value(concordia_import_model::TextureUsage::Data.settings()).unwrap())
+    );
+}
