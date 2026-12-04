@@ -29,6 +29,8 @@ concordia-cluster.workspace = true
 concordia-gen.workspace = true
 # src/anim_oracle.rs (M13 13.0): the oracle cases' .glb imported as the engine imports it.
 concordia-import-gltf.workspace = true
+# src/godot_oracle.rs (M5 5.3): the Godot sample's scenes read with 5.2's tscn reader.
+concordia-import-godot.workspace = true
 concordia-import-model.workspace = true
 # src/rig_fixtures.rs (M12 12.0a): the gate characters, in f64 scalar maths and libm so their
 # bytes are the same on every platform.

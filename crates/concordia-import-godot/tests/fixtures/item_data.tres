@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3 uid="uid://ditem0data0res1"]
+
+[ext_resource type="Script" uid="uid://bscript0item0dt" path="res://items/item_data.gd" id="1_itm"]
+[ext_resource type="Texture2D" path="res://items/icon.png" id="2_ico"]
+
+[sub_resource type="Curve" id="Curve_w1"]
+_data = [Vector2(0, 0), 0.0, 1.0, 0, 0, Vector2(1, 1), 1.0, 0.0, 0, 0]
+point_count = 2
+
+[resource]
+script = ExtResource("1_itm")
+display_name = "Lantern Oil"
+icon = ExtResource("2_ico")
+weight = 0.25
+stack = 12
+falloff = SubResource("Curve_w1")
+tags = Array[StringName]([&"fuel", &"light"])

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use concordia_import_godot::ResourceDocument;
 use serde::Deserialize;
 
 use crate::godot_sample::{MANIFEST, Manifest};
@@ -90,29 +91,19 @@ fn audit_file(sample: &Path, file: &str, listed: &BTreeMap<&str, &str>) -> Optio
         .then(|| format!("{file} is binary but not made by concordia-gen ({source})"))
 }
 
-/// Node paths (relative to the scene root, `.` for the root) declared in a `.tscn`'s text.
+/// Node paths (relative to the scene root, `.` for the root) declared in a `.tscn`'s text,
+/// read with `concordia-import-godot`'s document reader (M5 5.2).
 pub fn tscn_node_paths(text: &str) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
-    for (n, line) in text.lines().enumerate() {
-        let Some(header) = line.strip_prefix("[node ") else {
-            continue;
-        };
-        let name = attribute(header, "name")
-            .ok_or_else(|| format!("line {}: a [node] without a name", n + 1))?;
-        out.push(match attribute(header, "parent").as_deref() {
+    let doc = ResourceDocument::parse(text).map_err(|e| e.to_string())?;
+    Ok(doc
+        .nodes
+        .iter()
+        .map(|node| match node.parent.as_deref() {
             None => ".".to_owned(),
-            Some(".") => name,
-            Some(parent) => format!("{parent}/{name}"),
-        });
-    }
-    Ok(out)
-}
-
-/// A quoted `key="value"` in a section header.
-fn attribute(header: &str, key: &str) -> Option<String> {
-    let start = header.find(&format!("{key}=\""))? + key.len() + 2;
-    let end = header[start..].find('"')? + start;
-    Some(header[start..end].to_owned())
+            Some(".") => node.name.clone(),
+            Some(parent) => format!("{parent}/{}", node.name),
+        })
+        .collect())
 }
 
 /// `GODOT_BIN`, else the toolchain's prebuilt Godot 4.7; `None` when it isn't there.

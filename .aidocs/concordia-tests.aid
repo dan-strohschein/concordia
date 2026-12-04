@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Shared helpers for Concordia's cross-crate and gate tests
-@depends [concordia-anim, concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-rig, concordia-rig/engine, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit, concordia-tests/anim_oracle]
+@depends [concordia-anim, concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-import-godot, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-rig, concordia-rig/engine, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit, concordia-tests/anim_oracle]
 @env
   CARGO: str — read by ensure_built, build, test
   CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project, sparx::project
@@ -234,7 +234,7 @@
 @type [str; 2]
 @value [".import", ".uid"]
 @source_file tests/src/godot_oracle.rs
-@source_line 14
+@source_line 15
 
 ---
 
@@ -243,7 +243,7 @@
 @type [str; 3]
 @value ["scene_bounds", "probe", "trace"]
 @source_file tests/src/godot_oracle.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -1505,7 +1505,7 @@
   aabb: [f64; 6]? — Its world AABB (position, size), for `VisualInstance3D`s
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 160
+@source_line 151
 
 ---
 
@@ -1518,7 +1518,7 @@
   scenes: dict[str, dict[str, CapturedNode]] — Scene `res://` path → node path → node
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 172
+@source_line 163
 
 ---
 
@@ -1537,7 +1537,7 @@
   anim_state: str — The character's locomotion state (`idle` or `walk`)
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 184
+@source_line 175
 
 ---
 
@@ -1553,7 +1553,7 @@
   samples: [TraceSample] — The samples, by frame
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 208
+@source_line 199
 
 ---
 
@@ -3273,14 +3273,14 @@
 @sig (sample: Path) -> [str] ! str
 @calls [godot_oracle::walk]
 @source_file tests/src/godot_oracle.rs
-@source_line 20
+@source_line 21
 
 ---
 
 @fn godot_oracle::walk
 @sig (root: Path, dir: Path, out: [str]) -> None ! str
 @source_file tests/src/godot_oracle.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -3289,7 +3289,7 @@
 @sig (sample: Path) -> [str] ! str
 @calls [Manifest.read, sample_files, audit_file]
 @source_file tests/src/godot_oracle.rs
-@source_line 50
+@source_line 51
 
 ---
 
@@ -3297,24 +3297,16 @@
 @purpose One file's problem, if any
 @sig (sample: Path, file: str, listed: dict[str, str]) -> str?
 @source_file tests/src/godot_oracle.rs
-@source_line 75
+@source_line 76
 
 ---
 
 @fn tscn_node_paths
-@purpose Node paths (relative to the scene root, `.` for the root) declared in a `.tscn`'s text
+@purpose Node paths (relative to the scene root, `.` for the root) declared in a `.tscn`'s text, read with...
 @sig (text: str) -> [str] ! str
-@calls [attribute]
+@calls [concordia-import-godot.ResourceDocument.parse]
 @source_file tests/src/godot_oracle.rs
-@source_line 94
-
----
-
-@fn attribute
-@purpose A quoted `key="value"` in a section header
-@sig (header: str, key: str) -> str?
-@source_file tests/src/godot_oracle.rs
-@source_line 112
+@source_line 96
 
 ---
 
@@ -3323,7 +3315,7 @@
 @sig () -> PathBuf?
 @calls [repo_root]
 @source_file tests/src/godot_oracle.rs
-@source_line 119
+@source_line 110
 
 ---
 
@@ -3331,7 +3323,7 @@
 @purpose `Ok` when `kind` is one of [`CAPTURES`], else an error naming them (checked before Godot runs)
 @sig (kind: str) -> None ! str
 @source_file tests/src/godot_oracle.rs
-@source_line 128
+@source_line 119
 
 ---
 
@@ -3340,7 +3332,7 @@
 @sig (godot: Path, sample: Path, out: Path, kind: str) -> None ! str
 @calls [check_capture_kind, repo_root]
 @source_file tests/src/godot_oracle.rs
-@source_line 136
+@source_line 127
 
 ---
 

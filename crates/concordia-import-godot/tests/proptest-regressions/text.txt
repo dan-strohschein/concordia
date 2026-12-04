@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 28d7dfc29dac1d067395d3bd6923aa4504550f123e62ecd7ba324c29e986884a # shrinks to value = Nil, v4 = false
+cc 6f132c297956d3557dec0f81c94886980cf21c86771d596bddd49db59ad2da67 # shrinks to value = Array([Array([PackedFloat32Array([-0.0])])]), v4 = false

@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://bmain0scene0fx"]
+
+[ext_resource type="Script" uid="uid://bscript0door0f" path="res://old/door.gd" id="1_scr"]
+[ext_resource type="PackedScene" uid="uid://bcrate0glb0imprt" path="res://models/crate.glb" id="2_crt"]
+[ext_resource type="PackedScene" uid="uid://bdoor0moved0sc" path="res://door.tscn" id="3_dor"]
+[ext_resource type="Resource" path="res://items/item.tres" id="4_itm"]
+[ext_resource type="Resource" uid="uid://bunknown0uid0x" path="res://items/item.tres" id="5_unk"]
+
+[node name="Main" type="Node3D" unique_id=20]
+script = ExtResource("1_scr")
+item = ExtResource("4_itm")
+fallback = ExtResource("5_unk")
+
+[node name="Crate" parent="." unique_id=21 instance=ExtResource("2_crt")]
+
+[node name="Door" parent="." unique_id=22 instance=ExtResource("3_dor")]

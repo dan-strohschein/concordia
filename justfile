@@ -124,6 +124,11 @@ godot-sample:
     cargo run -q -p concordia-tests --bin godot_sample_build -- lock \
         --editor "Godot $("$godot" --version | tail -n 1)" --date "$(date -u +%F)"
 
+# Parses every tscn, tres, project.godot, .import and .uid file of the private reference port
+# (M5 5.2). Needs CONCORDIA_PORT_SRC; fails, never skips, without it.
+corpus:
+    cargo nextest run -p concordia-import-godot --run-ignored ignored-only -E 'test(corpus_parses_every_tscn_tres_and_project_godot)'
+
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
 

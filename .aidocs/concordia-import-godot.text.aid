@@ -1,0 +1,1138 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/text
+@lang rust
+@version 0.0.0
+@purpose The text layer: a lexer and recursive-descent parser for Godot 4 text resources
+@aid_version 0.2
+
+---
+
+@const MAX_DEPTH
+@purpose How deep arrays, dictionaries and objects may nest
+@type usize
+@value 128
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 12
+
+---
+
+@type TextDocument
+@kind struct
+@purpose A parsed Godot text file: keys before the first section, then the sections
+@fields
+  preamble: [Property] — Keys before the first section (e.g. `config_version` in `project.godot`).
+  sections: [Section] — The sections, in source order
+@methods section
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 7
+
+---
+
+@fn TextDocument.section
+@purpose The first section named `name`
+@sig (self, name: str) -> Section?
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 73
+
+---
+
+@type Section
+@kind struct
+@purpose A `[tag attr=value ...]` section and the `key = value` lines under it
+@fields
+  tag: Tag — The section's tag
+  properties: [Property] — The lines under the tag, in source order
+  span: Span — From the `[` to the end of the last line.
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 16
+
+---
+
+@type Tag
+@kind struct
+@purpose A section header: its name and attributes
+@fields
+  name: str — The name, e.g. `node`, `ext_resource`, `input`
+  attributes: [Property] — The `attr=value` pairs, in source order
+  span: Span — From `[` to `]`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 27
+
+---
+
+@type Property
+@kind struct
+@purpose One `key = value` line or tag attribute
+@fields
+  key: str — The key
+  value: GodotVariant — The value
+  span: Span — From the key to the end of the value
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 38
+
+---
+
+@type ParseError
+@kind struct
+@purpose A parse or model error, with the span of the text that caused it
+@fields
+  kind: ParseErrorKind — What went wrong
+  span: Span — Where
+@methods new
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-import-godot/src/text/error.rs
+@source_line 8
+
+---
+
+@fn ParseError.new
+@purpose An error of `kind` at `span`
+@sig (kind: ParseErrorKind, span: Span) -> ParseError
+@source_file crates/concordia-import-godot/src/text/error.rs
+@source_line 101
+
+---
+
+@type ParseErrorKind
+@kind enum
+@purpose What went wrong while reading a Godot text file
+@variants
+  | UnexpectedChar(char) — A character no token starts with
+  | UnterminatedString — A string with no closing quote
+  | InvalidEscape(str) — A backslash escape Godot does not define
+  | InvalidNumber(str) — A number that does not parse or does not fit its type
+  | Expected(expected: str, found: str) — A different token than the grammar allows here
+  | UnknownIdentifier(str) — An identifier that is not a known constructor or keyword
+  | WrongArity(name: str, expected: usize, found: usize) — A constructor with the wrong number of arguments
+  | TooDeep(usize) — Nesting deeper than the parser allows
+  | InvalidBase64(str) — A format-4 `PackedByteArray` whose base64 does not decode
+  | UnsupportedFormat(i64) — A file format version this crate does not read
+  | UnexpectedSection(str) — A section this kind of file does not have
+  | MissingAttribute(section: str, attribute: str) — A section is missing a required attribute
+  | WrongType(name: str, expected: str, found: str) — An attribute or setting holds the wrong kind of value
+  | DuplicateId(str) — The same resource id is declared twice
+  | UndeclaredReference(str) — A reference to an id that is not declared (above it, for sub-resources)
+  | InvalidTree(str) — A scene whose node tree is malformed
+  | InvalidResPath(str) — A malformed `res://` path
+  | InvalidUid(str) — A malformed `uid://` reference
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-import-godot/src/text/error.rs
+@source_line 17
+
+---
+
+@type Token
+@kind enum
+@purpose One token of a Godot text value or tag
+@variants
+  | LBracket
+  | RBracket
+  | LBrace
+  | RBrace
+  | LParen
+  | RParen
+  | Comma
+  | Colon
+  | Equal
+  | Ident(str) — An identifier, or `-inf`
+  | Number(str) — A number's text; the parser decides int or float
+  | Str(str) — A string, escapes decoded
+  | StringName(str) — `&"..."`.
+  | NodePathLit(str) — `@"..."`, a legacy node path literal
+  | Eof
+@methods describe
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 7
+
+---
+
+@fn Token.describe
+@purpose A short description for error messages
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 32
+
+---
+
+@type LineItem
+@kind enum
+@purpose What starts the next line-level item of a document
+@variants
+  | Key(str, Span) — `key =`, with the key's span
+  | Section(Span) — A `[` that opens a section tag.
+  | Eof
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 55
+
+---
+
+@type Lexer
+@kind struct
+@purpose A cursor over the source text
+@fields
+  src: str
+  pos: usize
+@methods new, peek_char, bump, error_here, skip_trivia, next_token, prefixed_string, ident_tail, number, string_body, escape, hex_digits, unicode_escape, line_item, bare_key, expect_equal, tag_name, next_is
+@implements [Debug, Clone]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 65
+
+---
+
+@fn Lexer.new
+@sig (src: str) -> Lexer
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 71
+
+---
+
+@fn Lexer.peek_char
+@sig (self) -> char?
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 75
+
+---
+
+@fn Lexer.bump
+@sig (mut self) -> char?
+@calls [Lexer.peek_char]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 79
+
+---
+
+@fn Lexer.error_here
+@sig (self, kind: ParseErrorKind, start: usize) -> ParseError
+@calls [ParseError.new, Span.new]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 85
+
+---
+
+@fn Lexer.skip_trivia
+@purpose Skips whitespace and `;` or `#` comments
+@sig (mut self) -> None
+@calls [Lexer.peek_char, Lexer.bump]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 90
+
+---
+
+@fn Lexer.next_token
+@purpose The next token and its span
+@sig (mut self) -> (Token, Span) ! ParseError
+@calls [Lexer.skip_trivia, Lexer.bump, Span.new, Lexer.string_body, Lexer.prefixed_string, Lexer.peek_char, Lexer.ident_tail, Lexer.number, Lexer.error_here]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 105
+
+---
+
+@fn Lexer.prefixed_string
+@sig (mut self, prefix: char, start: usize) -> Token ! ParseError
+@calls [Lexer.peek_char, Lexer.error_here, Lexer.bump, Lexer.string_body]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 134
+
+---
+
+@fn Lexer.ident_tail
+@sig (mut self, start: usize) -> str
+@calls [Lexer.peek_char, Lexer.bump]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 147
+
+---
+
+@fn Lexer.number
+@sig (mut self, start: usize) -> Token ! ParseError
+@calls [Lexer.peek_char, Lexer.bump, Lexer.error_here]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 157
+
+---
+
+@fn Lexer.string_body
+@purpose Reads a string body after its opening quote, decoding escapes
+@sig (mut self, start: usize) -> str ! ParseError
+@calls [Lexer.bump, Lexer.error_here, Lexer.escape]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 177
+
+---
+
+@fn Lexer.escape
+@sig (mut self) -> char ! ParseError
+@calls [Lexer.bump, Lexer.error_here, Lexer.unicode_escape]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 191
+
+---
+
+@fn Lexer.hex_digits
+@sig (mut self, at: usize, count: usize) -> u32 ! ParseError
+@calls [Lexer.bump, Lexer.error_here]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 213
+
+---
+
+@fn Lexer.unicode_escape
+@sig (mut self, at: usize, count: usize) -> char ! ParseError
+@calls [Lexer.hex_digits, Lexer.error_here]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 226
+
+---
+
+@fn Lexer.line_item
+@purpose The next line-level item: a `key =`, a section `[`, or the end.
+@sig (mut self) -> LineItem ! ParseError
+@calls [Lexer.skip_trivia, Lexer.peek_char, Lexer.bump, Span.new, Lexer.string_body, Lexer.expect_equal, Lexer.bare_key]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 242
+
+---
+
+@fn Lexer.bare_key
+@sig (mut self, start: usize) -> LineItem ! ParseError
+@calls [Lexer.peek_char, Lexer.bump, Span.new, ParseError.new]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 262
+
+---
+
+@fn Lexer.expect_equal
+@sig (mut self) -> None ! ParseError
+@calls [Lexer.next_token, ParseError.new, Token.describe]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 288
+
+---
+
+@fn Lexer.tag_name
+@purpose The raw name of a section tag, read up to whitespace or `]`
+@sig (mut self) -> (str, Span) ! ParseError
+@calls [Lexer.peek_char, Lexer.bump, ParseError.new, Span.new]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 304
+
+---
+
+@fn Lexer.next_is
+@purpose True when the next significant character is `c`
+@sig (mut self, c: char) -> bool
+@calls [Lexer.skip_trivia, Lexer.peek_char]
+@source_file crates/concordia-import-godot/src/text/lexer.rs
+@source_line 331
+
+---
+
+@type Format
+@kind enum
+@purpose A Godot 4 text-resource format version; it decides how `PackedByteArray` is written
+@variants
+  | V3 — `format=3` (Godot 4.0+): packed byte arrays inline
+  | V4 — `format=4` (Godot 4.3+): packed byte arrays as base64
+@methods from_number, number
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord]
+@source_file crates/concordia-import-godot/src/text/mod.rs
+@source_line 24
+
+---
+
+@fn Format.from_number
+@purpose The format for a header's `format=` number
+@sig (n: i64) -> Format?
+@source_file crates/concordia-import-godot/src/text/mod.rs
+@source_line 34
+
+---
+
+@fn Format.number
+@purpose The header's `format=` number
+@sig (self) -> u8
+@source_file crates/concordia-import-godot/src/text/mod.rs
+@source_line 44
+
+---
+
+@type Num
+@kind enum
+@purpose A parsed number with the span it came from
+@variants
+  | Int(i64)
+  | Float(f64)
+@implements [Clone, Copy]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 89
+
+---
+
+@type Parser
+@kind struct
+@fields
+  lexer: Lexer
+  peeked: (Token, Span)?
+  depth: usize
+  last_end: usize — The end of the last token taken
+@methods new, next, peek, expect, section, property_value, enter, leave, value, value_from, nested, array_body, dictionary_body, identifier, constructor, empty_args, string_arg, numbers, strings, byte_array, packed_numbers, type_spec, typed_array, typed_dictionary, object
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 94
+
+---
+
+@fn Parser.new
+@sig (src: str) -> Parser
+@calls [Lexer.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 103
+
+---
+
+@fn Parser.next
+@sig (mut self) -> (Token, Span) ! ParseError
+@calls [Lexer.next_token]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 112
+
+---
+
+@fn Parser.peek
+@sig (mut self) -> Token ! ParseError
+@calls [Lexer.next_token]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 121
+
+---
+
+@fn Parser.expect
+@sig (mut self, want: Token, what: str) -> Span ! ParseError
+@calls [Parser.next, expected]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 128
+
+---
+
+@fn Parser.section
+@sig (mut self, open: Span) -> Section ! ParseError
+@calls [Lexer.tag_name, Lexer.next_is, Parser.next, expected, Parser.expect, Parser.property_value, Span.to]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 137
+
+---
+
+@fn Parser.property_value
+@sig (mut self, key: str, key_span: Span) -> Property ! ParseError
+@calls [Parser.value, Span.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 164
+
+---
+
+@fn Parser.enter
+@sig (mut self, span: Span) -> None ! ParseError
+@calls [ParseError.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 174
+
+---
+
+@fn Parser.leave
+@sig (mut self) -> None
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 183
+
+---
+
+@fn Parser.value
+@sig (mut self) -> GodotVariant ! ParseError
+@calls [Parser.next, Parser.value_from]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 188
+
+---
+
+@fn Parser.value_from
+@sig (mut self, token: Token, span: Span) -> GodotVariant ! ParseError
+@calls [number, Parser.nested, Parser.identifier, expected]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 193
+
+---
+
+@fn Parser.nested
+@sig [T](mut self, span: Span, body: fn(Parser) -> Result[T, ParseError]) -> T ! ParseError
+@calls [Parser.enter, Parser.leave]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 211
+
+---
+
+@fn Parser.array_body
+@purpose Items up to `]`, after the `[`
+@sig (mut self, open: Span) -> [GodotVariant] ! ParseError
+@calls [Parser.next, expected, Span.to, Parser.value_from]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 223
+
+---
+
+@fn Parser.dictionary_body
+@purpose Entries up to `}`, after the `{`
+@sig (mut self, open: Span) -> [(GodotVariant, GodotVariant)] ! ParseError
+@calls [Parser.next, expected, Span.to, Parser.value_from, Parser.expect, Parser.value]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 242
+
+---
+
+@fn Parser.identifier
+@sig (mut self, name: str, span: Span) -> GodotVariant ! ParseError
+@calls [keyword, Parser.peek, Parser.typed_array, Parser.typed_dictionary, Parser.expect, ParseError.new, Parser.constructor]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 265
+
+---
+
+@fn Parser.constructor
+@sig (mut self, name: str, start: Span) -> GodotVariant ! ParseError
+@calls [math_arity, Parser.numbers, math, Parser.string_arg, Parser.empty_args, Parser.nested, Parser.strings, Parser.byte_array, Parser.packed_numbers, ParseError.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 282
+
+---
+
+@fn Parser.empty_args
+@sig (mut self, start: Span) -> None ! ParseError
+@calls [Parser.expect, Span.to]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 311
+
+---
+
+@fn Parser.string_arg
+@sig (mut self, start: Span) -> (str, Span) ! ParseError
+@calls [Parser.next, expected, Parser.expect, Span.to]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 317
+
+---
+
+@fn Parser.numbers
+@purpose Comma-separated numbers up to `)`, with the constructor's whole span
+@sig (mut self, start: Span) -> ([(Num, Span)], Span) ! ParseError
+@calls [Parser.next, Span.to, component, keyword, expected]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 327
+
+---
+
+@fn Parser.strings
+@sig (mut self, start: Span) -> [str] ! ParseError
+@calls [Parser.next, expected, Span.to]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 350
+
+---
+
+@fn Parser.byte_array
+@sig (mut self, start: Span) -> GodotVariant ! ParseError
+@calls [Parser.peek, Parser.string_arg, ParseError.new, Parser.numbers, int_in]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 368
+
+---
+
+@fn Parser.packed_numbers
+@sig (mut self, name: str, start: Span) -> GodotVariant ! ParseError
+@calls [Parser.numbers, packed]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 384
+
+---
+
+@fn Parser.type_spec
+@sig (mut self) -> TypeSpec ! ParseError
+@calls [Parser.next, expected, Parser.expect, Parser.string_arg]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 389
+
+---
+
+@fn Parser.typed_array
+@sig (mut self, start: Span) -> GodotVariant ! ParseError
+@calls [Parser.expect, Parser.type_spec, Parser.nested]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 408
+
+---
+
+@fn Parser.typed_dictionary
+@sig (mut self, start: Span) -> GodotVariant ! ParseError
+@calls [Parser.expect, Parser.type_spec, Parser.nested]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 419
+
+---
+
+@fn Parser.object
+@purpose `Object(Class, "key": value, ...)`, after the `(`.
+@sig (mut self, start: Span) -> GodotVariant ! ParseError
+@calls [Parser.next, expected, Span.to, Parser.expect, Parser.value]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 437
+
+---
+
+@type Span
+@kind struct
+@purpose A half-open byte range `start..end` into the source text
+@fields
+  start: usize — The first byte
+  end: usize — One past the last byte
+@methods new, to, line_col, fmt
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord, Display]
+@source_file crates/concordia-import-godot/src/text/span.rs
+@source_line 5
+
+---
+
+@fn Span.new
+@purpose The span `start..end`; `end` is raised to `start` if it is smaller
+@sig (start: usize, end: usize) -> Span
+@source_file crates/concordia-import-godot/src/text/span.rs
+@source_line 24
+
+---
+
+@fn Span.to
+@purpose The smallest span covering both
+@sig (self, other: Span) -> Span
+@calls [Span.new]
+@source_file crates/concordia-import-godot/src/text/span.rs
+@source_line 33
+
+---
+
+@fn Span.line_col
+@purpose Where the span starts in `source`; offsets past the end clamp to it
+@sig (self, source: str) -> LineCol
+@source_file crates/concordia-import-godot/src/text/span.rs
+@source_line 39
+
+---
+
+@fn Span.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-import-godot/src/text/span.rs
+@source_line 55
+
+---
+
+@type LineCol
+@kind struct
+@purpose A 1-based line and column (in characters)
+@fields
+  line: usize — The line, from 1
+  column: usize — The column, from 1, counted in characters
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/text/span.rs
+@source_line 14
+
+---
+
+@type GodotVariant
+@kind enum
+@purpose A Godot `Variant` literal as written in tscn, tres, `project.godot` and `.import` files
+@variants
+  | Nil — `null`
+  | Bool(bool) — `true` or `false`
+  | Int(i64) — A 64-bit integer
+  | Float(f64) — A 64-bit float, including `inf`, `-inf` and `nan`
+  | String(str) — A quoted string
+  | StringName(str) — `&"name"`
+  | NodePath(str) — `NodePath("A/B:property")`
+  | Vector2([f64; 2]) — `Vector2(x, y)`
+  | Vector2i([i32; 2]) — `Vector2i(x, y)`
+  | Vector3([f64; 3]) — `Vector3(x, y, z)`
+  | Vector3i([i32; 3]) — `Vector3i(x, y, z)`
+  | Vector4([f64; 4]) — `Vector4(x, y, z, w)`
+  | Vector4i([i32; 4]) — `Vector4i(x, y, z, w)`
+  | Rect2([f64; 4]) — `Rect2(x, y, width, height)`
+  | Rect2i([i32; 4]) — `Rect2i(x, y, width, height)`
+  | Plane([f64; 4]) — `Plane(a, b, c, d)`
+  | Quaternion([f64; 4]) — `Quaternion(x, y, z, w)`
+  | Aabb([f64; 6]) — `AABB(x, y, z, size_x, size_y, size_z)`
+  | Basis([f64; 9]) — `Basis(...)`: the x, y and z columns, row by row as Godot writes them
+  | Transform2D([f64; 6]) — `Transform2D(...)`: x axis, y axis, origin
+  | Transform3D([f64; 12]) — `Transform3D(...)`: the basis (nine values) then the origin
+  | Projection([f64; 16]) — `Projection(...)`: four columns of four
+  | Color([f64; 4]) — `Color(r, g, b, a)`
+  | Rid — `RID()`: never serializable, always empty
+  | Callable — `Callable()`: never serializable, always empty
+  | Signal — `Signal()`: never serializable, always empty
+  | Array([GodotVariant]) — `[a, b, ...]`.
+  | TypedArray(element: TypeSpec, items: [GodotVariant]) — `Array[T]([a, b, ...])`.
+  | Dictionary([(GodotVariant, GodotVariant)]) — `{ key: value, ... }`, in source order
+  | TypedDictionary(key: TypeSpec, value: TypeSpec, entries: [(GodotVariant, GodotVariant)]) — `Dictionary[K, V]({ ... })`
+  | Object(class: str, properties: [(str, GodotVariant)]) — `Object(Class, "property": value, ...)`, as `project.godot` writes input events
+  | Resource(ResourceRef) — `ExtResource("id")` or `SubResource("id")`
+  | PackedByteArray(bytes) — `PackedByteArray(...)`: inline in format 3, base64 in format 4
+  | PackedInt32Array([i32]) — `PackedInt32Array(...)`.
+  | PackedInt64Array([i64]) — `PackedInt64Array(...)`.
+  | PackedFloat32Array([f32]) — `PackedFloat32Array(...)`.
+  | PackedFloat64Array([f64]) — `PackedFloat64Array(...)`.
+  | PackedStringArray([str]) — `PackedStringArray(...)`.
+  | PackedVector2Array([f64]) — `PackedVector2Array(...)`.
+  | PackedVector3Array([f64]) — `PackedVector3Array(...)`.
+  | PackedVector4Array([f64]) — `PackedVector4Array(...)`.
+  | PackedColorArray([f64]) — `PackedColorArray(...)`.
+@methods as_str, as_int, as_float, as_bool, as_array, as_dictionary, as_resource, get, type_name, constructor_name, visit
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 5
+
+---
+
+@fn GodotVariant.as_str
+@purpose The string of a `String` or `StringName`
+@sig (self) -> str?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 130
+
+---
+
+@fn GodotVariant.as_int
+@purpose The value of an `Int`
+@sig (self) -> i64?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 139
+
+---
+
+@fn GodotVariant.as_float
+@purpose The value of a `Float`, or of an `Int` widened
+@sig (self) -> f64?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 149
+
+---
+
+@fn GodotVariant.as_bool
+@purpose The value of a `Bool`
+@sig (self) -> bool?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 159
+
+---
+
+@fn GodotVariant.as_array
+@purpose The items of an `Array` or `TypedArray`
+@sig (self) -> [GodotVariant]?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 168
+
+---
+
+@fn GodotVariant.as_dictionary
+@purpose The entries of a `Dictionary` or `TypedDictionary`
+@sig (self) -> [(GodotVariant, GodotVariant)]?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 177
+
+---
+
+@fn GodotVariant.as_resource
+@purpose The reference of an `ExtResource` or `SubResource`
+@sig (self) -> ResourceRef?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 186
+
+---
+
+@fn GodotVariant.get
+@purpose The value under a string key of a dictionary, or a property of an `Object`
+@sig (self, key: str) -> GodotVariant?
+@calls [GodotVariant.as_dictionary, GodotVariant.as_str]
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 195
+
+---
+
+@fn GodotVariant.type_name
+@purpose The Godot type name, as `typeof` would name it
+@sig (self) -> str
+@calls [GodotVariant.constructor_name]
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 213
+
+---
+
+@fn GodotVariant.constructor_name
+@purpose The constructor name of a math or packed-array literal
+@sig (self) -> str?
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 230
+
+---
+
+@fn GodotVariant.visit
+@purpose Calls `visit` on this value and every value nested inside it, depth first
+@sig (self, visit: fn(GodotVariant) -> None) -> None
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 266
+
+---
+
+@type ResourceRef
+@kind enum
+@purpose A reference to a resource declared in the same file
+@variants
+  | External(str) — `ExtResource("id")`: an `[ext_resource]` of this file
+  | Internal(str) — `SubResource("id")`: a `[sub_resource]` of this file
+@methods fmt
+@implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Display]
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 111
+
+---
+
+@fn ResourceRef.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 285
+
+---
+
+@type TypeSpec
+@kind enum
+@purpose The element, key or value type of a typed array or dictionary
+@variants
+  | Named(str) — A built-in or class name, e.g. `int`, `Color`, `Node`
+  | Script(ResourceRef) — A script type, e.g. `ExtResource("2_abc")`
+@implements [Debug, Clone, PartialEq, Eq, Hash]
+@source_file crates/concordia-import-godot/src/text/variant.rs
+@source_line 120
+
+---
+
+@trait PropertyList
+@purpose Lookup by key over a list of properties; the last of duplicate keys wins, as in Godot
+@requires
+  fn entry(self, key: str) -> Property?
+@provided
+  fn value(self, key: str) -> GodotVariant?
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 48
+
+---
+
+@fn PropertyList.entry
+@purpose The property named `key`
+@sig (self, key: str) -> Property?
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 50
+
+---
+
+@fn PropertyList.value
+@purpose The value of the property named `key`
+@sig (self, key: str) -> GodotVariant?
+@calls [PropertyList.entry]
+@source_file crates/concordia-import-godot/src/text/document.rs
+@source_line 53
+
+---
+
+@fn emit_variant
+@purpose The Godot text for `value`, writing packed byte arrays as `format` does
+@sig (value: GodotVariant, format: Format) -> str
+@calls [write_variant]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 11
+
+---
+
+@fn write_variant
+@sig (out: str, value: GodotVariant, format: Format) -> None
+@calls [push_display, real, push_quoted, write_array, write_type, write_dictionary, write_object, write_resource, write_bytes, separator, write_numeric]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 17
+
+---
+
+@fn write_numeric
+@purpose Math types and numeric packed arrays: `Name(c, c, ...)`.
+@sig (out: str, value: GodotVariant) -> None
+@calls [GodotVariant.constructor_name, ints, reals, real32]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 72
+
+---
+
+@fn ints
+@sig [T: Display](values: [T]) -> [str]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 103
+
+---
+
+@fn reals
+@sig (values: [f64]) -> [str]
+@calls [real]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 107
+
+---
+
+@fn push_display
+@sig (out: str, value: impl Display) -> None
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 111
+
+---
+
+@fn separator
+@sig (out: str, index: usize) -> None
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 115
+
+---
+
+@fn write_array
+@sig (out: str, items: [GodotVariant], format: Format) -> None
+@calls [separator, write_variant]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 121
+
+---
+
+@fn write_dictionary
+@sig (out: str, entries: [(GodotVariant, GodotVariant)], format: Format) -> None
+@calls [write_variant]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 130
+
+---
+
+@fn write_object
+@purpose `Object(Class,"key":value,...)` and a newline, as Godot writes it
+@sig (out: str, class: str, properties: [(str, GodotVariant)], format: Format) -> None
+@calls [push_quoted, write_variant]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 148
+
+---
+
+@fn write_resource
+@sig (out: str, r: ResourceRef) -> None
+@calls [push_quoted]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 165
+
+---
+
+@fn write_type
+@sig (out: str, spec: TypeSpec) -> None
+@calls [write_resource]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 175
+
+---
+
+@fn write_bytes
+@sig (out: str, bytes: bytes, format: Format) -> None
+@calls [push_quoted, ints]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 182
+
+---
+
+@fn push_quoted
+@purpose A quoted string, escaping `\` and `"` as Godot does (other characters stay raw)
+@sig (out: str, s: str) -> None
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 198
+
+---
+
+@fn real
+@purpose A float as Godot writes it: shortest round-trip digits; `standalone` floats keep a `.0`.
+@sig (f: f64, standalone: bool) -> str
+@calls [special, layout]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 210
+
+---
+
+@fn real32
+@sig (f: f32) -> str
+@calls [special, layout]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 214
+
+---
+
+@fn special
+@sig (f: f64) -> str?
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 218
+
+---
+
+@fn layout
+@purpose Lays out Rust's shortest `{:e}` text (`-1.5e-7`) positionally or as `1.5e-07`.
+@sig (sci: str, standalone: bool) -> str
+@calls [positional]
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 229
+
+---
+
+@fn positional
+@purpose `digits` (d.ddd) times 10^`exp`, written without an exponent
+@sig (digits: str, exp: i32) -> str
+@source_file crates/concordia-import-godot/src/text/emit.rs
+@source_line 253
+
+---
+
+@fn parse_variant
+@purpose Parses one value that makes up the whole of `src`
+@sig (src: str) -> GodotVariant ! ParseError
+@calls [Parser.new, Parser.value, Parser.next, expected]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 15
+
+---
+
+@fn parse_document
+@purpose Parses a whole Godot text file into its sections
+@sig (src: str) -> TextDocument ! ParseError
+@calls [Parser.new, Lexer.line_item, Parser.section, Parser.property_value, Span.to]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 27
+
+---
+
+@fn expected
+@sig (what: str, found: Token, span: Span) -> ParseError
+@calls [ParseError.new, Token.describe]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 54
+
+---
+
+@fn math_arity
+@purpose Number of components of each fixed-size math constructor
+@sig (name: str) -> (str, usize, bool)?
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 65
+
+---
+
+@fn keyword
+@purpose The constant an identifier names, if it is a keyword
+@sig (name: str) -> GodotVariant?
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 461
+
+---
+
+@fn number
+@purpose A number token's value: an int unless it has a `.` or an exponent
+@sig (text: str, span: Span) -> Num ! ParseError
+@calls [ParseError.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 474
+
+---
+
+@fn component
+@purpose A number inside a constructor, where `-0` keeps its sign as a float
+@sig (text: str, span: Span) -> Num ! ParseError
+@calls [number]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 491
+
+---
+
+@fn int_in
+@purpose `n` as an integer type `T`, rejecting floats and out-of-range values
+@sig [T: TryFrom[i64]](n: Num, span: Span) -> T ! ParseError
+@calls [ParseError.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 499
+
+---
+
+@fn as_f64
+@sig (n: Num) -> f64
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 514
+
+---
+
+@fn as_f32
+@purpose `as_f64` for f32 arrays, parsing from the float's own value
+@sig (n: Num) -> f32
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 523
+
+---
+
+@fn wrong_arity
+@sig (name: str, expected: usize, found: usize, span: Span) -> ParseError
+@calls [ParseError.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 530
+
+---
+
+@fn floats
+@sig [const N: usize](nums: [(Num, Span)]) -> [f64; N]
+@calls [as_f64]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 541
+
+---
+
+@fn int32s
+@sig [const N: usize](nums: [(Num, Span)]) -> [i32; N] ! ParseError
+@calls [int_in]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 546
+
+---
+
+@fn math
+@sig (name: str, arity: usize, int: bool, nums: [(Num, Span)], span: Span) -> GodotVariant ! ParseError
+@calls [wrong_arity, int32s, floats]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 555
+
+---
+
+@fn vectors
+@purpose Chunks `nums` into `N`-component vectors
+@sig [const N: usize](name: str, nums: [(Num, Span)], span: Span) -> [f64] ! ParseError
+@calls [wrong_arity, floats]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 591
+
+---
+
+@fn packed
+@sig (name: str, nums: [(Num, Span)], span: Span) -> GodotVariant ! ParseError
+@calls [int_in, as_f32, as_f64, vectors, ParseError.new]
+@source_file crates/concordia-import-godot/src/text/parser.rs
+@source_line 607

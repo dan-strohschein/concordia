@@ -41,6 +41,7 @@ concordia-graph-script = { path = "crates/concordia-graph-script" }
 concordia-core = { path = "crates/concordia-core" }
 concordia-import-fbx = { path = "crates/concordia-import-fbx" }
 concordia-import-gltf = { path = "crates/concordia-import-gltf" }
+concordia-import-godot = { path = "crates/concordia-import-godot" }
 concordia-import-model = { path = "crates/concordia-import-model" }
 concordia-input = { path = "crates/concordia-input" }
 concordia-terra = { path = "crates/concordia-terra" }
