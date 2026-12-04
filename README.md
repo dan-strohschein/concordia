@@ -150,7 +150,9 @@ rigs: rebuilt clean-room from public papers and talks.
   simulation or presentation-only; **in-engine keyframing** (`.clip.ron` keyed control curves,
   previews, auto-key on gizmo drags), baking to plain skeleton clips, and a mirrored pose library.
 - **Navigation:** Recast/Detour navmeshes, click-to-move, crowds with avoidance and LOD, and lane traffic.
-- **Import:** glTF and FBX today, with Unity, Unreal and Godot importers on the roadmap.
+- **Bring your game:** glTF and FBX import, Godot 4 projects, and Unreal 5.4+ levels through an
+  exporter plugin. Agents translate GDScript to Rust and Blueprints to gameplay graphs, checked
+  against the source engine's own results. Unity import is planned (M17).
 - **Runtime AI without an LLM:** behavior trees, utility scoring and perception (sight, hearing,
   damage, memory), deterministic and replayable, with an optional, sandboxed LLM planning hook.
 - **Sparx GPU particles:** effects as declarative text (`.vfx.ron`) whose emitters stack small Slang
@@ -234,6 +236,13 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   avoidance, lane traffic.
 - **Audio:** an own mixer, buses, spatial emitters and cues; **UI:** in-game controls and text.
 - **Import:** glTF and FBX models and textures, procedural content generators.
+- **Bring your game (M5):** `concordia import godot <project>` and `concordia import unreal <bundle>`
+  (`import.scan`, `import.run`, `import.report`, `import.licenses`) map scenes, materials, physics,
+  animation, navigation, UI, audio, particles and environment as one undoable transaction, with an
+  import report, a provenance sidecar and a licence report that informs and never decides. The
+  `translate.*` tools take GDScript to Rust and Blueprints to gameplay graphs, one verified
+  translation unit at a time. Guides: [`porting-from-godot.md`](docs/guides/porting-from-godot.md)
+  and [`importing-from-unreal.md`](docs/guides/importing-from-unreal.md).
 
 </details>
 
@@ -375,7 +384,7 @@ more than Concordia can. Here is where we are going differently.
   every change made by every agent can be diffed, reviewed and rolled back.
 - **You want high-end results without high-end lock-in.** The roadmap aims at Unreal-class geometry,
   lighting, shadows, particles and destruction, all in the open.
-- **You're bringing a game with you.** Importers for Unity, Unreal and Godot content are planned, and
+- **You're bringing a game with you.** Godot and Unreal content imports today (Unity is planned), and
   agents translate the logic, verified with tests and replays.
 
 ---
@@ -544,6 +553,8 @@ the scene"*, and watch it happen live in the editor.
 > `just doctor` warns you about it.
 
 The agent guide to the Engine API is at [`docs/guides/agents-engine-api.md`](docs/guides/agents-engine-api.md).
+Bringing a game? See [`docs/guides/porting-from-godot.md`](docs/guides/porting-from-godot.md) and
+[`docs/guides/importing-from-unreal.md`](docs/guides/importing-from-unreal.md).
 
 ---
 

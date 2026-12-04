@@ -6,7 +6,7 @@
 @purpose Height and volumetric fog (M9 9.8a2): a froxel volume over the camera's view, lit by the sun and the clustered...
 @depends [concordia-api, concordia-render, concordia-render-types, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
-@code_version git:f15ef954
+@code_version git:e8cf1318
 
 ---
 
@@ -209,7 +209,7 @@
 @fn FogVolume.prepare
 @purpose This frame's volume for `job` seen by `camera`, its parameter block uploaded with `up`; None when it holds neither...
 @sig (mut self, (device,compiler): (dyn Device, dyn ShaderCompiler), up: Uploads, settings: FogSettings, job: VolumeJob, camera: FroxelCamera) -> FogFrame? ! RenderError
-@calls [FogSettings.validate, concordia-render-types.Fog.default, concordia-render-types.Fog.validate, FogVolume.kernels, FogVolume.textures, FogVolume.light, param_rows, concordia-render.Uploads.buffer, concordia-rhi.Device.buffer_index]
+@calls [concordia-rhi.Device.caps, FogSettings.validate, concordia-render-types.Fog.default, concordia-render-types.Fog.validate, FogVolume.kernels, FogVolume.textures, FogVolume.light, param_rows, concordia-render.Uploads.buffer, concordia-rhi.Device.buffer_index]
 @source_file crates/concordia-render/src/fog/volume.rs
 @source_line 76
 
@@ -219,7 +219,7 @@
 @sig (mut self, device: dyn Device, compiler: dyn ShaderCompiler) -> [Pipeline; 3] ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 136
+@source_line 137
 
 ---
 
@@ -227,7 +227,7 @@
 @sig (mut self, device: dyn Device, grid: [u32; 3]) -> Textures ! RenderError
 @calls [FogVolume.regrid, Textures.new, desc]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 155
+@source_line 156
 
 ---
 
@@ -235,7 +235,7 @@
 @sig (mut self, device: dyn Device, grid: [u32; 3]) -> Textures ! RenderError
 @calls [FogVolume.regrid, Textures.new, light_desc]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 166
+@source_line 167
 
 ---
 
@@ -244,7 +244,7 @@
 @sig (mut self, device: dyn Device, grid: [u32; 3]) -> None ! RenderError
 @calls [concordia-rhi.Device.wait_idle, FogVolume.release]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 181
+@source_line 182
 
 ---
 
@@ -253,7 +253,7 @@
 @sig (mut self, device: dyn Device) -> None
 @calls [concordia-rhi.Device.destroy_texture]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 192
+@source_line 193
 
 ---
 
@@ -274,7 +274,7 @@
 @sig [const N: usize](device: dyn Device, grid: [u32; 3], descs: [TextureDesc; N]) -> Textures ! RenderError
 @calls [concordia-rhi.Device.create_texture, concordia-rhi.Device.texture_index]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 204
+@source_line 205
 
 ---
 
@@ -309,7 +309,7 @@
 @purpose Whether it integrates fog (the frame block's `fog.x`).
 @sig (self) -> bool
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 245
+@source_line 246
 
 ---
 
@@ -317,7 +317,7 @@
 @purpose Whether it holds the lighting volume (the frame block's `fog.y`).
 @sig (self) -> bool
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 250
+@source_line 251
 
 ---
 
@@ -326,7 +326,7 @@
 @sig (self, graph: RenderGraph, frame: u32, sampled: [GraphTexture]) -> [GraphTexture]
 @calls [concordia-render/graph.RenderGraph.import_texture, light_desc, add_compute, desc]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 257
+@source_line 258
 
 ---
 
@@ -359,7 +359,7 @@
 @sig (grid: [u32; 3], label: str) -> TextureDesc
 @calls [desc]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 225
+@source_line 226
 
 ---
 
@@ -367,7 +367,7 @@
 @sig (grid: [u32; 3], label: str) -> TextureDesc
 @calls [concordia-rhi.TextureDesc.default]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 229
+@source_line 230
 
 ---
 
@@ -376,4 +376,4 @@
 @sig (graph: RenderGraph, name: str, reads: [GraphTexture], write: GraphTexture, commands: [Command]) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded]
 @source_file crates/concordia-render/src/fog/volume.rs
-@source_line 333
+@source_line 334

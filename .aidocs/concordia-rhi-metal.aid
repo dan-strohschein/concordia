@@ -738,7 +738,7 @@
 @fields
   (alias): ProtocolObject[dyn MTLCommandBuffer]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -747,7 +747,16 @@
 @fields
   (alias): ProtocolObject[dyn MTLComputeCommandEncoder]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 26
+@source_line 27
+
+---
+
+@type ComputeState
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLComputePipelineState]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 28
 
 ---
 
@@ -756,7 +765,7 @@
 @fields
   (alias): ProtocolObject[dyn MTLRenderCommandEncoder]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 27
+@source_line 29
 
 ---
 
@@ -765,7 +774,7 @@
 @fields
   (alias): ProtocolObject[dyn MTLBlitCommandEncoder]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 28
+@source_line 30
 
 ---
 
@@ -778,14 +787,14 @@
   | Blit(Retained[BlitEncoder])
 @methods end
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 30
+@source_line 32
 
 ---
 
 @fn Encoder.end
 @sig (mut self) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 38
+@source_line 40
 
 ---
 
@@ -796,15 +805,16 @@
   cb: Retained[CommandBuffer]
   encoder: Encoder
   push: bytes
+  compute_pipeline: (Retained[ComputeState], MTLSize)? — The bound compute pipeline, re-set on each new compute encoder (barriers end encoders)
   timer: TimerPlan?
   pass_size: [NonZeroU32; 2]? — The open render pass's target size (width, height)
   bound: Bound — What kind of pipeline the open render pass has bound
   mesh_stages: bool — The device has object and mesh stages (their tables and push constants are bound)
   depth_resolve_min: bool — The device resolves depth with the min filter
   max_render_extent: u32 — `RhiCaps::max_render_extent`, checked against attachment-less passes
-@methods command, blit, compute, begin_pass, set_pipeline, apply_push, vertex_bound, draw_mesh_tasks, draw, draw_indexed, draw_indirect, pass_size, set_viewport, set_scissor, copy_texture, temporal_scale, dispatch, dispatch_indirect
+@methods command, blit, bound_compute, compute, begin_pass, set_pipeline, apply_push, vertex_bound, draw_mesh_tasks, draw, draw_indexed, draw_indirect, pass_size, set_viewport, set_scissor, copy_texture, temporal_scale, dispatch, dispatch_indirect
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 48
+@source_line 50
 
 ---
 
@@ -812,7 +822,7 @@
 @sig (mut self, command: Command) -> None ! RhiError
 @calls [Encoder.end, TimerPlan.begin, TimerPlan.end, Recorder.begin_pass, Recorder.temporal_scale, Recorder.set_pipeline, Recorder.apply_push, Recorder.vertex_bound, Recorder.draw, Recorder.draw_indexed, Recorder.dispatch, Recorder.draw_mesh_tasks, Recorder.dispatch_indirect, buffer, Recorder.blit, texture, Recorder.draw_indirect, Recorder.set_viewport, Recorder.set_scissor, Recorder.copy_texture]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 127
+@source_line 132
 
 ---
 
@@ -820,7 +830,16 @@
 @sig (mut self) -> Retained[BlitEncoder]
 @calls [Encoder.end]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 258
+@source_line 263
+
+---
+
+@fn Recorder.bound_compute
+@purpose The compute encoder for a dispatch, reopened with the bound pipeline after a barrier
+@sig (mut self, what: str) -> (Retained[ComputeEncoder], MTLSize) ! RhiError
+@calls [concordia-rhi.RhiError.invalid, Recorder.compute]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 278
 
 ---
 
@@ -828,7 +847,7 @@
 @sig (mut self) -> (Retained[ComputeEncoder], MTLSize)
 @calls [Encoder.end, Table.raw, bindless_resources, Recorder.apply_push]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 272
+@source_line 297
 
 ---
 
@@ -836,7 +855,7 @@
 @sig (mut self, desc: RenderPassDesc) -> None ! RhiError
 @calls [Encoder.end, encode::texture_entry, concordia-rhi.render_extent, texture, load_action, concordia-rhi.depth_resolve, TimerPlan.attach_render, concordia-rhi.RhiError.invalid, Table.raw, bindless_resources, Recorder.apply_push]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 306
+@source_line 337
 
 ---
 
@@ -844,14 +863,14 @@
 @sig (mut self, pipeline: Pipeline) -> None ! RhiError
 @calls [concordia-rhi.Slots.get, set_render_state, concordia-rhi.RhiError.invalid, Recorder.compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 417
+@source_line 448
 
 ---
 
 @fn Recorder.apply_push
 @sig (self) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 465
+@source_line 497
 
 ---
 
@@ -860,7 +879,7 @@
 @sig (self) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 491
+@source_line 523
 
 ---
 
@@ -869,14 +888,14 @@
 @sig (self, groups: [u32; 3]) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 503
+@source_line 535
 
 ---
 
 @fn Recorder.draw
 @sig (self, vertices: Range[u32], instances: Range[u32]) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 525
+@source_line 557
 
 ---
 
@@ -884,7 +903,7 @@
 @sig (self, indices: Buffer, offset: u64, count: u32, instances: Range[u32]) -> None ! RhiError
 @calls [buffer]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 540
+@source_line 572
 
 ---
 
@@ -893,7 +912,7 @@
 @sig (self, indices: Buffer?, args: Buffer, offset: u64) -> None ! RhiError
 @calls [encode::buffer_entry, concordia-rhi.indirect_args, buffer]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 567
+@source_line 599
 
 ---
 
@@ -901,7 +920,7 @@
 @sig (self) -> [NonZeroU32; 2] ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 608
+@source_line 640
 
 ---
 
@@ -910,7 +929,7 @@
 @sig (self, viewport: Viewport) -> None ! RhiError
 @calls [concordia-rhi.viewport_in, Recorder.pass_size]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 614
+@source_line 646
 
 ---
 
@@ -918,7 +937,7 @@
 @sig (self, rect: Rect) -> None ! RhiError
 @calls [concordia-rhi.scissor_in, Recorder.pass_size]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 629
+@source_line 661
 
 ---
 
@@ -927,7 +946,7 @@
 @sig (mut self, (src,from): (Texture, TextureOrigin), (dst,to): (Texture, TextureOrigin), extent: [NonZeroU32; 3]) -> None ! RhiError
 @calls [encode::texture_entry, concordia-rhi.texture_copy, Recorder.blit]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 643
+@source_line 675
 
 ---
 
@@ -936,23 +955,23 @@
 @sig (mut self, scale: TemporalScale) -> None ! RhiError
 @calls [concordia-rhi.Slots.get, encode::texture_entry, concordia-rhi.temporal_scale, check_usage, Encoder.end, encode]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 684
+@source_line 716
 
 ---
 
 @fn Recorder.dispatch
 @sig (mut self, groups: [u32; 3]) -> None ! RhiError
-@calls [concordia-rhi.RhiError.invalid]
+@calls [Recorder.bound_compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 723
+@source_line 755
 
 ---
 
 @fn Recorder.dispatch_indirect
 @sig (mut self, args: Buffer, offset: u64) -> None ! RhiError
-@calls [buffer, concordia-rhi.RhiError.invalid]
+@calls [buffer, Recorder.bound_compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 739
+@source_line 766
 
 ---
 
@@ -965,7 +984,7 @@
   | Mesh(object: MTLSize, mesh: MTLSize)
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 68
+@source_line 72
 
 ---
 
@@ -976,7 +995,7 @@
   cb: Retained[CommandBuffer]
   timer: TimerPlan?
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 75
+@source_line 79
 
 ---
 
@@ -1200,7 +1219,7 @@
   encoders: [(TimerScope, usize, usize)] — (scope, first sample index, sample count) per timed encoder, in order
   open: TimerScope?
   scopes: [TimerScope]
-@methods for_list, begin, end, reserve, attach_render, compute_pass, blit_pass, resolve, samples
+@methods for_list, begin, end, reserve, attach_render, compute_pass, blit_pass, resolve, scope_ticks, samples
 @source_file crates/concordia-rhi-metal/src/timing.rs
 @source_line 60
 
@@ -1211,7 +1230,7 @@
 @sig (device: MtlDevice, list: CommandList, enabled: bool) -> TimerPlan?
 @calls [encoders_upper_bound, timestamp_counter_set]
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 71
+@source_line 78
 
 ---
 
@@ -1219,7 +1238,7 @@
 @purpose Opens `scope`: encoders until [`TimerPlan::end`] are sampled for it
 @sig (mut self, scope: TimerScope) -> None
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 98
+@source_line 105
 
 ---
 
@@ -1227,7 +1246,7 @@
 @purpose Closes the open scope
 @sig (mut self) -> None
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 104
+@source_line 111
 
 ---
 
@@ -1235,7 +1254,7 @@
 @purpose Reserves `count` samples for a new encoder in the open scope
 @sig (mut self, count: usize) -> usize?
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 109
+@source_line 116
 
 ---
 
@@ -1244,7 +1263,7 @@
 @sig (mut self, rp: MTLRenderPassDescriptor) -> None
 @calls [TimerPlan.reserve]
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 120
+@source_line 127
 
 ---
 
@@ -1253,7 +1272,7 @@
 @sig (mut self) -> Retained[MTLComputePassDescriptor]?
 @calls [TimerPlan.reserve]
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 134
+@source_line 141
 
 ---
 
@@ -1262,16 +1281,25 @@
 @sig (mut self) -> Retained[MTLBlitPassDescriptor]?
 @calls [TimerPlan.reserve]
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 148
+@source_line 155
 
 ---
 
 @fn TimerPlan.resolve
 @purpose Each scope's interval, once the command buffer has completed
 @sig (self, device: MtlDevice, since: Calibration) -> [ScopeTime]
-@calls [TimerPlan.samples, Calibration.ns_per_tick, Calibration.sample, valid]
+@calls [TimerPlan.samples, Calibration.ns_per_tick, Calibration.sample, valid, TimerPlan.scope_ticks]
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 162
+@source_line 169
+
+---
+
+@fn TimerPlan.scope_ticks
+@purpose `scope`'s first and last valid samples; `Empty` when it encoded no work (it took no GPU time, as on devices that...
+@sig (self, scope: TimerScope, ticks: [u64]) -> ScopeTicks
+@calls [valid]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 198
 
 ---
 
@@ -1279,7 +1307,19 @@
 @purpose The first `count` resolved samples (error values where none was written)
 @sig (self, count: usize) -> [u64]
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 193
+@source_line 217
+
+---
+
+@type ScopeTicks
+@kind enum
+@purpose What a scope's samples say about its interval
+@variants
+  | Empty
+  | Unknown
+  | Span(u64, u64)
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 70
 
 ---
 
@@ -1496,14 +1536,14 @@
 @sig (inner: Inner, submit: Submit, timed: bool, caps: RhiCaps) -> Recorded ! RhiError
 @calls [as_event, event, TimerPlan.for_list, Recorder.command, Encoder.end]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 82
+@source_line 86
 
 ---
 
 @fn load_action
 @sig (load: LoadOp) -> (MTLLoadAction, ClearValue?)
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 759
+@source_line 781
 
 ---
 
@@ -1511,7 +1551,7 @@
 @sig (inner: Inner, handle: Buffer) -> MtlBuffer ! RhiError
 @calls [encode::buffer_entry]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 767
+@source_line 789
 
 ---
 
@@ -1519,7 +1559,7 @@
 @sig (inner: Inner, handle: Buffer) -> BufferEntry ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 771
+@source_line 793
 
 ---
 
@@ -1528,7 +1568,7 @@
 @sig (inner: Inner, handle: Texture, mip: u32) -> (MtlTexture, MTLSize) ! RhiError
 @calls [encode::texture_entry, concordia-rhi.RhiError.invalid, concordia-rhi.TextureDesc.mip_extent]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 783
+@source_line 805
 
 ---
 
@@ -1536,7 +1576,7 @@
 @sig (inner: Inner, handle: Texture) -> TextureEntry ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 800
+@source_line 822
 
 ---
 
@@ -1544,7 +1584,7 @@
 @sig (inner: Inner, timeline: Timeline) -> MtlEvent ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 811
+@source_line 833
 
 ---
 
@@ -1553,7 +1593,7 @@
 @sig (inner: Inner) -> impl Iterator[Item=ProtocolObject[dyn MTLResource]]
 @calls [concordia-rhi.Slots.values]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 824
+@source_line 846
 
 ---
 
@@ -1561,7 +1601,7 @@
 @purpose Binds a render pipeline with its depth state and culling
 @sig (e: RenderEncoder, state: ProtocolObject[dyn MTLRenderPipelineState], depth: ProtocolObject[dyn MTLDepthStencilState]?, cull: MTLCullMode) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 845
+@source_line 867
 
 ---
 
@@ -1744,7 +1784,7 @@
 @purpose A sample the GPU wrote (not the error value, and not zero, which Apple writes for stages that didn't run)
 @sig (tick: u64) -> bool
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 220
+@source_line 244
 
 ---
 
@@ -1752,4 +1792,4 @@
 @purpose How many encoders `list` can open inside timer scopes, at most
 @sig (list: CommandList) -> usize
 @source_file crates/concordia-rhi-metal/src/timing.rs
-@source_line 225
+@source_line 249

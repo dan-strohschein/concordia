@@ -5,7 +5,7 @@ Raw FFI to ufbx (FBX and OBJ loading) through Concordia's flat C shim (`shim/con
 
 ## Public entry points
 - `UFBX_VERSION`
-- The shim's C API (`src/bindings.rs`, hand-written): `cu_load` / `cu_free`, `cu_settings_get`, `cu_node_*`, `cu_mesh_*` (triangulated corners per material part), `cu_skin_*` (clusters with geometry-to-bone matrices, per-vertex weights largest first), `cu_material_get` (ufbx's PBR values and texture file indices), `cu_texture_file_get`, `cu_stack_*` and `cu_bake_*` (stacks baked to linear keys), and the `cu_*` plain structs
+- The shim's C API (`src/bindings.rs`, hand-written): `cu_load` / `cu_free`, `cu_settings_get`, `cu_node_*`, `cu_mesh_*` (triangulated corners per material part; `cu_mesh.has_uv1` and `cu_corner.uv1` carry the second UV set, M5 5.0), `cu_skin_*` (clusters with geometry-to-bone matrices, per-vertex weights largest first), `cu_material_get` (ufbx's PBR values and texture file indices), `cu_texture_file_get`, `cu_stack_*` and `cu_bake_*` (stacks baked to linear keys), and the `cu_*` plain structs
 
 ## Invariants
 - ufbx is pinned at v0.23.1 (`third_party/ufbx/VENDOR.md`) and unmodified; the build never downloads. Compiled as C11 (thread-safe scene refcounts).
@@ -29,7 +29,7 @@ Raw FFI to ufbx (FBX and OBJ loading) through Concordia's flat C shim (`shim/con
 - ufbx (MIT or Unlicense), vendored; its header documentation (ufbx.github.io). No Autodesk FBX SDK or other non-open source was consulted.
 
 ## Status
-M2 phase 2.3d.
+M2 phase 2.3d. M5 5.0: the second UV set.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

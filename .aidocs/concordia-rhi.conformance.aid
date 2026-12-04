@@ -439,12 +439,21 @@
 
 ---
 
+@fn compute_pipeline_stays_bound_across_a_barrier
+@purpose A bound compute pipeline stays bound across a barrier: set once, dispatch, barrier, dispatch
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload, compute, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, concordia-rhi.Device.buffer_index, concordia-rhi.compute_barrier, run, util::words, download]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 141
+
+---
+
 @fn destroyed_pipeline_outlives_in_flight_work
 @purpose A pipeline destroyed while submitted work uses it lives until that work is done (deferred, like buffers); its handle...
 @sig (device: dyn Device, h: Harness) -> None
 @calls [upload, compute, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, concordia-rhi.Device.buffer_index, concordia-rhi.Device.submit, concordia-rhi.Device.destroy_pipeline, concordia-rhi.Device.wait_idle, util::words, download]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 142
+@source_line 169
 
 ---
 
@@ -453,7 +462,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [upload, compute, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, run, util::words, download]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 191
+@source_line 218
 
 ---
 
@@ -462,7 +471,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [target, cases::draw, vertices, read_texture, pixel, GoldenCheck.check]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 209
+@source_line 236
 
 ---
 
@@ -471,7 +480,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, run, read_texture, pixel]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 236
+@source_line 263
 
 ---
 
@@ -480,7 +489,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [graphics, concordia-rhi.Device.create_texture, texture_desc, triangle, target, upload, vertices, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 252
+@source_line 279
 
 ---
 
@@ -489,7 +498,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [target, cases::draw, vertices, triangle, read_texture, GoldenCheck.check]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 315
+@source_line 342
 
 ---
 
@@ -498,7 +507,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [concordia-rhi.Device.create_texture, texture_desc, concordia-rhi.Device.texture_index, compute, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, pass, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 342
+@source_line 369
 
 ---
 
@@ -507,7 +516,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [texture_desc, concordia-rhi.Device.texture_heap_footprint, concordia-rhi.Device.create_heap, concordia-rhi.Device.create_placed_texture, buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, run, concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 399
+@source_line 426
 
 ---
 
@@ -516,7 +525,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [concordia-rhi.Device.create_timeline, concordia-rhi.CommandList.new, concordia-rhi.Device.submit, concordia-rhi.Device.wait_timeline, concordia-rhi.Device.timeline_value]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 475
+@source_line 502
 
 ---
 
@@ -525,7 +534,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [concordia-rhi.Device.create_timeline, target, buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, concordia-rhi.Device.submit, concordia-rhi.Device.wait_timeline, concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 502
+@source_line 529
 
 ---
 
@@ -534,7 +543,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [concordia-rhi.Device.caps, concordia-rhi.Device.create_compute_pipeline]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 553
+@source_line 580
 
 ---
 
@@ -543,7 +552,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [texture_desc, concordia-rhi.Device.create_texture, buffer, concordia-rhi.Device.buffer_index, concordia-rhi.Device.destroy_buffer, concordia-rhi.Device.read_buffer, concordia-rhi.Device.create_heap, concordia-rhi.Device.destroy_heap, concordia-rhi.Device.create_placed_texture, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.Device.submit]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 581
+@source_line 608
 
 ---
 
@@ -552,7 +561,7 @@
 @sig (device: dyn Device) -> u32
 @calls [concordia-rhi.Device.create_texture, texture_desc, buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.texture_index]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 635
+@source_line 662
 
 ---
 
@@ -561,7 +570,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [concordia-rhi.Device.create_texture, texture_desc, concordia-rhi.Device.texture_index, concordia-rhi.Device.destroy_texture, concordia-rhi.Device.wait_idle, concordia-rhi.Device.caps, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 664
+@source_line 691
 
 ---
 
@@ -570,7 +579,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [black_white_texture, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, util::push, concordia-rhi.StaticSampler.index, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 702
+@source_line 729
 
 ---
 
@@ -579,7 +588,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [graphics_blended, target, upload, vertices, triangle, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 762
+@source_line 789
 
 ---
 
@@ -588,7 +597,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 797
+@source_line 824
 
 ---
 
@@ -597,7 +606,16 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [target, upload, compute, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle, util::words, download, concordia-rhi.Device.caps, concordia-rhi.TimestampGranularity.times_passes]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 828
+@source_line 855
+
+---
+
+@fn empty_timer_scope_is_reported
+@purpose A timer scope that records no GPU work (only a barrier) still reports once, in order, with a finite, non-negative...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload, compute, util::push, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.compute_barrier, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle, concordia-rhi.Device.caps, concordia-rhi.TimestampGranularity.times_passes]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 925
 
 ---
 
@@ -606,7 +624,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [vertices, concordia-rhi.Device.create_graphics_pipeline, ShaderProvider.shader, target, upload, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, run, read_texture, pixel]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 898
+@source_line 979
 
 ---
 

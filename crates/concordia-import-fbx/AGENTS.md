@@ -4,7 +4,7 @@
 The FBX importer (`.fbx`, through `ufbx-sys`): meshes, materials (one `Slab` each, as glTF), textures, the node hierarchy as a prefab, skins and animation stacks as clips. Its output uses the glTF importer's asset types and sub-asset paths; everything format-neutral comes from `concordia-import-model`.
 
 ## Public entry points
-- `FbxImporter` (an `concordia_assets::Importer`, name `fbx`, version 1)
+- `FbxImporter` (an `concordia_assets::Importer`, name `fbx`; version history in Status)
 - `FbxImporter` as `concordia_import_model::OutlineReader` (M5 5.4a): the node tree, skin joints and animation stacks, named as the import names them
 
 ## Invariants
@@ -34,7 +34,7 @@ The FBX importer (`.fbx`, through `ufbx-sys`): meshes, materials (one `Slab` eac
 - ufbx's `ufbx_mesh::uv_sets` documentation for the second UV set (M5 5.0); the two-UV fixture is hand-written ASCII FBX 7.4 from ufbx's documented node layout.
 
 ## Status
-M2 phase 2.3d; version 2 in 2.4.1 (`Skinned`, bone names, `frame_rate`); version 3 in 2.4.4 (clip events from the sidecar's `clip_events`, through `concordia_import_model::ModelSettings`). Lights, cameras and blend shapes are not imported yet; Godot `.fbx.import` mapping is M5.
+M2 phase 2.3d; version 2 in 2.4.1 (`Skinned`, bone names, `frame_rate`); version 3 in 2.4.4 (clip events from the sidecar's `clip_events`, through `concordia_import_model::ModelSettings`); version 4 in M4 4.2 (meshlets); version 5 in M5 5.0 (the second UV set, `ufbx-sys`'s `has_uv1`/`uv1`; per-texture UV sets and transforms aren't mapped yet). M5 5.4a: the outline reader. Lights, cameras and blend shapes are not imported yet; Godot `.import` params are mapped by `concordia-import-godot` (5.4b).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

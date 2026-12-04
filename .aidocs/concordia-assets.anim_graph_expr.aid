@@ -553,6 +553,7 @@
   fn int(self, name: str) -> i32?
   fn bool(self, name: str) -> bool?
   fn fired(self, name: str) -> bool
+@implementors [GraphParams]
 @source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
 @source_line 4
 

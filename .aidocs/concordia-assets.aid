@@ -337,6 +337,15 @@
 
 ---
 
+@fn omit_node_defaults
+@purpose Drops a node's default UV slots and absent triplanar, and each slot's default fields: per `UV_FIELDS` slot, keys equal to `TextureUv::default()`'s are removed and an emptied slot goes; `triplanar: null` goes (M5 5.0) [src: crates/concordia-assets/src/material.rs:717-733]
+@sig (fields: Map[str, Value]) -> None
+@calls [TextureUv.default]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 718
+
+---
+
 @fn omit_uv_defaults
 @purpose Removes default UV settings from a material's JSON, so files written before them don't change: default slots, empty slot objects and `triplanar: null` (artifacts stay postcard with every field; `write_material` passes it to `concordia_scene::write_document_with`)
 @sig (json: Value) -> None
@@ -1101,11 +1110,11 @@
 ---
 
 @const V2_ONLY
-@purpose The version 2 fields a version 1 file may not use: fade_in_curve, fade_out_curve, break_loop_at_end, trigger_time, auto_advance and the one-shot request and autorestart fields (M13 13.2) [src: crates/concordia-assets/src/anim_graph_migrate.rs:12-25]. reject_v2 turns one into an error asking for `version: 2`
-@type [str; 11]
-@value ["fade_in_curve", "fade_out_curve", "break_loop_at_end", "trigger_time", "auto_advance", "abort", "fade_out_request", "abort_on_reset", "autorestart", "autorestart_delay", "autorestart_random_delay"]
+@purpose The version 2 fields a version 1 file may not use: fade_in_curve, fade_out_curve, break_loop_at_end, trigger_time, auto_advance and the one-shot request and autorestart fields (M13 13.2), `expression`, `max_transitions_per_tick`, `mix` and the one-shot's `reference` (M5 5.5) [src: crates/concordia-assets/src/anim_graph_migrate.rs:12-30]. reject_v2 turns one into an error asking for `version: 2`
+@type [str; 15]
+@value ["fade_in_curve", "fade_out_curve", "break_loop_at_end", "trigger_time", "auto_advance", "abort", "fade_out_request", "abort_on_reset", "autorestart", "autorestart_delay", "autorestart_random_delay", "expression", "max_transitions_per_tick", "mix", "reference"]
 @source_file crates/concordia-assets/src/anim_graph_migrate.rs
-@source_line 13
+@source_line 14
 
 ---
 
@@ -1717,6 +1726,7 @@
 @purpose The list of (sub-path, kind) pairs, postcard-encoded under the import key itself. load_artifact reads it to learn an artifact's kind and whether a sub-path exists [src: crates/concordia-assets/src/db.rs:318-325] [src: crates/concordia-assets/src/db.rs:398-406]
 @fields
   artifacts: [(str, AssetKind)]
+  sub_paths: [str] — Every sub-path the importer gave an id, so a cache hit can name the same sub-assets (M5 5.1; filled at import [src: crates/concordia-assets/src/db.rs:392], read by `cached_sub_ids`)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 53
@@ -1743,16 +1753,21 @@
   ddc: Ddc
   ids: dyn IdSource + Send
   importers: [Arc[dyn Importer]]
+  gated: [(str, str)] — Extensions whose importers a disabled project module would bring, with that module
   records: dict[AssetId, Record]
   generations: dict[AssetId, u64]
   keys: dict[AssetId, DdcKey] — Each asset's import key as of its last import (sources are not re-hashed per load)
   memory: ArtifactMemory — Small artifacts already read, by asset and sub-asset
   setting_defaults: dict[str, Value] — The project's values for import settings importers declare as `null`
   derived_meshes: dict[AssetRef, MeshData] — Meshes made at runtime from other derived data (`insert_derived_mesh`)
-@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, subs_and_settings, list, meshlet_stats, mesh, material, texture
+  dependencies: dict[AssetId, [AssetId]] — The imported assets each asset's import read, as of its last import or check
+  importing: [PathBuf] — Sources being imported, innermost last (a dependency cycle is refused, not followed)
+  revision: u64 — Bumped by every import attempt (see [`AssetDb::revision`])
+  changes: dyn FileChanges? — Where reported file changes come from, when the project is watched
+@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, artifact, mesh, material, texture
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
-@source_line 64
+@source_line 66
 @thread_safety Every load takes &mut self, because it fills `keys` and the artifact memory. Sharing an AssetDb needs one owner or an external lock [src: crates/concordia-assets/src/db.rs:370-373] [src: crates/concordia-assets/src/db.rs:393] [src: crates/concordia-assets/src/db.rs:409]. Not Clone [src: crates/concordia-assets/src/db.rs:63-64]
 
 ---
@@ -1774,6 +1789,16 @@
 @source_line 160
 @pre `root` must exist and be readable, since scan read_dir's it [src: crates/concordia-assets/src/db.rs:203-205]
 @errors AssetError::Io or AssetError::Sidecar [from: AssetDb.scan]. One unreadable directory or malformed sidecar anywhere in the project fails the whole database [src: crates/concordia-assets/src/db.rs:159] [src: crates/concordia-assets/src/db.rs:205] [src: crates/concordia-assets/src/db.rs:217]
+
+---
+
+@fn AssetDb.gate_extensions
+@purpose Names `module` (e.g. `[vfx]`) as what imports `extensions` while it is off, so a file of one is refused with the module to enable rather than "no importer" (M5 5.6) [src: crates/concordia-assets/src/db.rs:221-227]
+@sig (mut self, extensions: [str], module: str) -> None
+@source_file crates/concordia-assets/src/db.rs
+@source_line 224
+@post `importer_for` checks registered importers first; only a name no importer takes and whose extension is gated gives `AssetError::ModuleOff { path, extension, module }` [src: crates/concordia-assets/src/db.rs:425-436]
+@related AssetsModule.with_gated_importers
 
 ---
 
@@ -3231,8 +3256,9 @@
   root: PathBuf
   importers: [Arc[dyn Importer]]
   setting_defaults: [(str, Value)]
+  gated: [([str], str)] — Extensions of importers a disabled module brings, with that module (`with_gated_importers`); passed to `AssetDb::gate_extensions` in engine_state [src: crates/concordia-assets/src/module.rs:149-151]
   watch: WatchFactory? — Starts the project's file watcher (`with_watch`); drained by `poll`
-@methods fmt, new, with_importer, with_watch, with_gated_importers, with_setting_default, name, register_types, methods, poll, poll_interval, engine_state
+@methods fmt, new, with_importer, with_watch, with_gated_importers, with_setting_default, name, register_types, methods, poll, documents_changed, poll_interval, engine_state
 @implements [Clone, Debug, EngineModule]
 @source_file crates/concordia-assets/src/module.rs
 @source_line 18
@@ -3264,6 +3290,16 @@
 @source_file crates/concordia-assets/src/module.rs
 @source_line 55
 @post Importers are registered in the order added when engine_state runs, so the last one added wins a shared extension [src: crates/concordia-assets/src/module.rs:45-48] [src: crates/concordia-assets/src/module.rs:84-86] [src: crates/concordia-assets/src/db.rs:196-198]
+
+---
+
+@fn AssetsModule.with_gated_importers
+@purpose Files `importers` would import name `module` (e.g. `[vfx]`) while it is off (see `AssetDb::gate_extensions`): records every extension of `importers` with `module`; engine_state hands them to the database [src: crates/concordia-assets/src/module.rs:69-77] [src: crates/concordia-assets/src/module.rs:149-151]
+@sig (self, module: str, importers: [Arc[dyn Importer]]) -> AssetsModule
+@calls [Importer.extensions]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 71
+@note concordia-app calls it for `[vfx]` and `[anim]` when those sections are absent (`Project::gate_off_module_importers`) [src: crates/concordia-app/src/project.rs:289-297]
 
 ---
 
@@ -4072,6 +4108,15 @@
 @calls [ChannelMap.is_identity]
 @source_file crates/concordia-assets/src/image_importer.rs
 @source_line 81
+
+---
+
+@fn cached_sub_ids
+@purpose The sub-asset ids of a cache hit: the sidecar's, plus the importer's (`SubIds::id`, name-based) for any sub-path in `ImportIndex.sub_paths` the sidecar lacks, e.g. a copy of cached bytes or a sidecar with a chosen id (M5 5.1) [src: crates/concordia-assets/src/db.rs:906-914]
+@sig (sidecar: Sidecar, index: ImportIndex) -> dict[str, AssetId]
+@calls [SubIds.new, SubIds.id, SubIds.into_map]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 908
 
 ---
 

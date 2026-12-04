@@ -10,7 +10,7 @@
   fs::write_temp_beside::COUNTER: AtomicU64 (Relaxed) — process-wide counter that makes temp file names unique [src: crates/concordia-core/src/fs.rs:36-37]
   tracing global default subscriber — installed once per process by init [src: crates/concordia-core/src/log.rs:77-82]
 @aid_version 0.2
-@code_version git:a00fd300
+@code_version git:e8cf1318
 @aid_status draft
 @aid_generated_by layer2-generator
 

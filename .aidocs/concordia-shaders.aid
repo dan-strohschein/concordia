@@ -9,7 +9,7 @@
   CARGO_MANIFEST_DIR: str — read by builtin_dir, SlangToolchain.locate
   SLANG_DIR: str — read by SlangToolchain.locate
 @aid_version 0.2
-@code_version git:fc50f2aa
+@code_version git:e8cf1318
 
 ---
 
@@ -567,7 +567,7 @@
 @requires
   fn compile(self, request: CompileRequest) -> ShaderModule ! ShaderError
   fn version(self) -> str
-@implementors [CachedCompiler, SlangcCompiler]
+@implementors [CompilerRef, CachedCompiler, SlangcCompiler]
 @source_file crates/concordia-shaders/src/lib.rs
 @source_line 31
 

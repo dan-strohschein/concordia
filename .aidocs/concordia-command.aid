@@ -282,7 +282,7 @@
 @methods new, file, read, write, read_bytes, write_bytes, put_blob, get_blob, blobs
 @implements [Debug, Clone, Documents]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 66
+@source_line 67
 
 ---
 
@@ -290,7 +290,7 @@
 @purpose Documents under `root`
 @sig (root: impl Into[PathBuf]) -> ProjectDocuments
 @source_file crates/concordia-command/src/documents.rs
-@source_line 72
+@source_line 73
 
 ---
 
@@ -298,7 +298,7 @@
 @sig (self, path: str) -> PathBuf ! str
 @calls [check_document_path]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 76
+@source_line 77
 
 ---
 
@@ -307,7 +307,7 @@
 @calls [ProjectDocuments.file]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -316,7 +316,7 @@
 @calls [ProjectDocuments.file, documents::remove]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 92
+@source_line 93
 
 ---
 
@@ -325,7 +325,7 @@
 @calls [ProjectDocuments.file]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 106
+@source_line 107
 
 ---
 
@@ -334,7 +334,7 @@
 @calls [ProjectDocuments.file, documents::remove]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 115
+@source_line 116
 
 ---
 
@@ -343,7 +343,7 @@
 @calls [bytes_hash, ProjectDocuments.blobs, concordia-core.Ddc.put, ddc_key]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 129
+@source_line 130
 
 ---
 
@@ -352,7 +352,7 @@
 @calls [ProjectDocuments.blobs, concordia-core.Ddc.get, ddc_key]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 137
+@source_line 138
 
 ---
 
@@ -361,7 +361,7 @@
 @sig (self) -> Ddc
 @calls [concordia-core.Ddc.new]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 144
+@source_line 145
 
 ---
 
@@ -375,7 +375,7 @@
 @methods read, write, read_bytes, write_bytes, put_blob, get_blob
 @implements [Debug, Default, Documents]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 159
+@source_line 160
 
 ---
 
@@ -384,7 +384,7 @@
 @calls [check_document_path]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 166
+@source_line 167
 
 ---
 
@@ -393,7 +393,7 @@
 @calls [check_document_path]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 176
+@source_line 177
 
 ---
 
@@ -402,7 +402,7 @@
 @calls [check_document_path, locked]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 186
+@source_line 187
 
 ---
 
@@ -411,7 +411,7 @@
 @calls [check_document_path, locked]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 191
+@source_line 192
 
 ---
 
@@ -420,7 +420,7 @@
 @calls [bytes_hash, locked]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 201
+@source_line 202
 
 ---
 
@@ -429,7 +429,7 @@
 @calls [ddc_key, locked]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 207
+@source_line 208
 
 ---
 
@@ -1260,7 +1260,7 @@
 @purpose BLAKE3 of `text`, as hex (how conflicts name texts)
 @sig (text: str) -> str
 @source_file crates/concordia-command/src/documents.rs
-@source_line 43
+@source_line 44
 
 ---
 
@@ -1268,7 +1268,7 @@
 @purpose Checks a document path: relative, `/`-separated, no `..`, not empty
 @sig (path: str) -> None ! str
 @source_file crates/concordia-command/src/documents.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -1276,14 +1276,14 @@
 @purpose Removes a file; absent is fine
 @sig (file: Path) -> None ! io.Error
 @source_file crates/concordia-command/src/documents.rs
-@source_line 150
+@source_line 151
 
 ---
 
 @fn locked
 @sig [T](m: Mutex[T]) -> MutexGuard[T]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 213
+@source_line 214
 
 ---
 
