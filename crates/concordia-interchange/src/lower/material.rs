@@ -147,6 +147,24 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
             .with_fallback("opaque"),
         );
     }
+    if let Some(t) = &pbr.triplanar {
+        ctx.report(
+            entry(
+                Severity::Approximated,
+                ReportCategory::Material,
+                source("", id, "triplanar"),
+                "triplanar",
+                format!(
+                    "triplanar projection ({} space, scale {:?}, sharpness {}) is not on Substrate \
+                     slabs yet (M5 5.0); the textures read the mesh's UVs",
+                    if t.world_space { "world" } else { "object" },
+                    t.scale,
+                    t.sharpness
+                ),
+            )
+            .with_fallback("mesh UVs"),
+        );
+    }
     let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
     let mut nodes = BTreeMap::from([("base".to_owned(), MaterialNode::Slab(base))]);
     let root = match &pbr.clearcoat {

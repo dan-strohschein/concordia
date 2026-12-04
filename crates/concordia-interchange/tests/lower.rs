@@ -607,6 +607,7 @@ fn door(unit_id: &str) -> IxScriptRef {
         language: IxScriptLanguage::GdScript,
         source_path: "scripts/door.gd".into(),
         field_values: Default::default(),
+        singleton: None,
     }
 }
 
@@ -633,4 +634,168 @@ fn unit_stubs_name_their_source_script() {
     let stub: UnitStub = concordia_scene::read_document(&file.text).unwrap();
     assert_eq!(stub.id, "doors/main");
     assert_eq!(stub.source, "scripts/door.gd");
+}
+
+fn body(kind: IxBodyKind) -> IxComponent {
+    IxComponent::RigidBody(IxBody {
+        kind,
+        mass: None,
+        linear_damping: 0.0,
+        angular_damping: 0.0,
+        gravity_scale: 1.0,
+        ccd: false,
+    })
+}
+
+fn shaped(shape: IxShape) -> IxComponent {
+    IxComponent::Collider(IxCollider {
+        shape,
+        offset: [0.0; 3],
+        is_sensor: false,
+        material: None,
+    })
+}
+
+fn quad() -> IxShape {
+    IxShape::Triangles {
+        vertices: vec![
+            [-1.0, 0.0, -1.0],
+            [1.0, 0.0, -1.0],
+            [1.0, 0.0, 1.0],
+            [-1.0, 0.0, 1.0],
+        ],
+        indices: vec![[0, 2, 1], [0, 3, 2]],
+    }
+}
+
+/// Cylinders, point hulls and triangle soups (since 1.2) become the engine's shapes; a moving
+/// body can't have a mesh, so its triangles become their hull, reported.
+#[test]
+fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
+    let mut d = doc();
+    let corners: Vec<[f64; 3]> = (0..8)
+        .map(|i| [(i & 1) as f64, ((i >> 1) & 1) as f64, ((i >> 2) & 1) as f64])
+        .collect();
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            with(
+                with(node("Post", None), body(IxBodyKind::Static)),
+                shaped(IxShape::Cylinder {
+                    radius: 0.5,
+                    half_height: 2.0,
+                    axis: IxShapeAxis::Y,
+                }),
+            ),
+            with(
+                with(node("Log", None), body(IxBodyKind::Static)),
+                shaped(IxShape::Cylinder {
+                    radius: 0.5,
+                    half_height: 2.0,
+                    axis: IxShapeAxis::X,
+                }),
+            ),
+            with(
+                with(node("Rock", None), body(IxBodyKind::Dynamic)),
+                shaped(IxShape::ConvexPoints {
+                    points: corners.clone(),
+                }),
+            ),
+            with(with(node("Floor", None), body(IxBodyKind::Static)), shaped(quad())),
+            with(with(node("Raft", None), body(IxBodyKind::Dynamic)), shaped(quad())),
+        ],
+    ));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let shape = |name: &str| component(entity_named(&s, name), "Collider")["shape"].clone();
+    assert_eq!(
+        shape("Post"),
+        json!({"Cylinder": {"half_height": 2.0, "radius": 0.5}})
+    );
+    assert_eq!(shape("Rock")["ConvexHull"]["points"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        shape("Floor"),
+        json!({"TriMesh": {
+            "vertices": [[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]],
+            "triangles": [[0, 2, 1], [0, 3, 2]]
+        }})
+    );
+    assert_eq!(shape("Raft")["ConvexHull"]["points"].as_array().unwrap().len(), 4);
+    let reported = |object: &str, feature: &str| {
+        plan.report.entries.iter().any(|e| {
+            e.source_ref.object == object
+                && e.feature == feature
+                && e.severity == Severity::Approximated
+        })
+    };
+    assert!(reported("Log", "cylinder_axis"));
+    assert!(reported("Raft", "moving_mesh"));
+    assert!(!reported("Floor", "moving_mesh"));
+}
+
+/// Bodies are root entities in the engine (it simulates them in world space): a nested body is
+/// lifted to the root at its world transform, its own children stay under it, and the source
+/// parent is kept in provenance with a report entry naming it.
+#[test]
+fn nested_bodies_lower_as_roots_at_their_world_transform() {
+    let mut d = doc();
+    let mut cart = at(node("Cart", None), [10.0, 0.0, 0.0]);
+    cart.transform.rotation = [0.0, std::f64::consts::FRAC_1_SQRT_2, 0.0, std::f64::consts::FRAC_1_SQRT_2];
+    cart.transform.scale = [2.0, 2.0, 2.0];
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            cart,
+            with(
+                with(at(node("Box", Some("Cart")), [1.0, 0.0, 0.0]), body(IxBodyKind::Dynamic)),
+                shaped(IxShape::Sphere { radius: 0.5 }),
+            ),
+            at(node("Lid", Some("Box")), [0.0, 1.0, 0.0]),
+        ],
+    ));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let boxed = entity_named(&s, "Box");
+    assert!(!boxed.components.contains_key("Parent"), "the body is a root");
+    let t = component(boxed, "Transform");
+    let close = |a: &serde_json::Value, b: [f64; 3]| {
+        (0..3).all(|i| (a[i].as_f64().unwrap() - b[i]).abs() < 1e-5)
+    };
+    assert!(close(&t["translation"], [10.0, 0.0, -2.0]), "{t}");
+    assert!(close(&t["scale"], [2.0, 2.0, 2.0]), "{t}");
+    assert!((t["rotation"][1].as_f64().unwrap().abs() - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+    let lid = entity_named(&s, "Lid");
+    assert_eq!(component(lid, "Parent"), json!(boxed.id), "its children stay under it");
+    let record = plan
+        .provenance
+        .records
+        .iter()
+        .find(|r| r.source == "godot:level/Box")
+        .unwrap();
+    assert_eq!(record.hoisted_from.as_deref(), Some("Cart"));
+    assert!(plan.report.entries.iter().any(|e| e.source_ref.object == "Box"
+        && e.feature == "hoisted_body"
+        && e.severity == Severity::Approximated
+        && e.message.contains("Cart")));
+    assert!(component(entity_named(&s, "Cart"), "Transform")["translation"][0] == 10.0);
+}
+
+/// Triplanar projection (since 1.2) is kept on the wire; until Substrate slabs carry it (M5 5.0)
+/// lowering reports that the textures read UVs instead.
+#[test]
+fn triplanar_materials_are_reported_until_slabs_carry_it() {
+    let mut d = doc();
+    let mut model = pbr();
+    model.triplanar = Some(IxTriplanar {
+        world_space: false,
+        scale: [0.5; 3],
+        sharpness: 2.0,
+    });
+    d.materials.push(material("mat:rock", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert!(plan.report.entries.iter().any(|e| e.source_ref.object == "mat:rock"
+        && e.feature == "triplanar"
+        && e.severity == Severity::Approximated));
 }

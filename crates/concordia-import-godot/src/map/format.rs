@@ -331,6 +331,9 @@ fn document(
         },
         scripts,
         traces: Vec::new(),
+        input: Vec::new(),
+        ui: None,
+        inventory: Vec::new(),
         report,
     }
 }

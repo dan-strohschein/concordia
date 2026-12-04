@@ -230,6 +230,31 @@ fn collider_shape(b: &Basis, collider: &mut IxCollider) {
             *half_height = b.length(*half_height);
             *axis = b.shape_axis(*axis);
         }
+        IxShape::Cylinder {
+            radius,
+            half_height,
+            axis,
+        } => {
+            *radius = b.length(*radius);
+            *half_height = b.length(*half_height);
+            *axis = b.shape_axis(*axis);
+        }
+        IxShape::ConvexPoints { points } => {
+            for p in points.iter_mut() {
+                *p = b.point(*p);
+            }
+        }
+        IxShape::Triangles { vertices, indices } => {
+            for v in vertices.iter_mut() {
+                *v = b.point(*v);
+            }
+            // A mirroring basis turns counter-clockwise into clockwise.
+            if b.axes.determinant() < 0.0 {
+                for t in indices.iter_mut() {
+                    t.swap(1, 2);
+                }
+            }
+        }
         IxShape::ConvexMesh { .. } | IxShape::TriMesh { .. } | IxShape::Heightfield { .. } => {}
     }
 }
