@@ -1,6 +1,6 @@
 //! What a mapper sees of one node, and what it hands back.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{IxAsset, IxComponent, IxTrs, ReportCategory, Severity};
 
@@ -9,7 +9,7 @@ use super::table::NodeTable;
 use crate::document::{ResourceDocument, SubResource};
 use crate::instance::{FlatProperty, SceneLibrary};
 use crate::res_path::ResPath;
-use crate::text::{GodotVariant, ResourceRef};
+use crate::text::{GodotVariant, Property, PropertyList, ResourceRef};
 
 /// What mappers may consult besides the node: the files its values refer to, the table and
 /// project defaults.
@@ -20,6 +20,8 @@ pub struct MapContext<'a> {
     pub library: &'a SceneLibrary,
     /// Model files (glTF, FBX) read as scenes.
     pub models: &'a BTreeSet<ResPath>,
+    /// Every resource file (`.tres`) of the project.
+    pub resources: &'a BTreeMap<ResPath, ResourceDocument>,
     /// The node table.
     pub table: &'a NodeTable,
     /// Project physics defaults.
@@ -44,7 +46,39 @@ impl Default for PhysicsDefaults {
     }
 }
 
-impl MapContext<'_> {
+impl<'a> MapContext<'a> {
+    /// The parsed file at `path`: a scene, model scene or resource.
+    pub fn document(&self, path: &ResPath) -> Option<&'a ResourceDocument> {
+        self.library
+            .scenes
+            .get(path)
+            .or_else(|| self.resources.get(path))
+    }
+
+    /// The resource `resolved` names, with its properties: a resource file's main resource or a
+    /// sub-resource.
+    pub fn load(&self, resolved: &Resolved<'a>) -> Option<ResourceView<'a>> {
+        match resolved {
+            Resolved::External { path, .. } => {
+                let (file, doc) = self.resources.get_key_value(path)?;
+                Some(ResourceView {
+                    file,
+                    doc,
+                    sub_id: None,
+                    type_name: doc.header.resource_type.as_deref()?,
+                    properties: &doc.resource.as_ref()?.properties,
+                })
+            }
+            Resolved::Internal { file, resource } => Some(ResourceView {
+                file,
+                doc: self.document(file)?,
+                sub_id: Some(&resource.id),
+                type_name: &resource.type_name,
+                properties: &resource.properties,
+            }),
+        }
+    }
+
     /// Whether `godot_type` is `base` or derives from it, by the table.
     pub fn is_a(&self, godot_type: &str, base: &str) -> bool {
         self.table
@@ -70,6 +104,45 @@ pub enum Resolved<'a> {
         /// The resource.
         resource: &'a SubResource,
     },
+}
+
+/// A resource's own properties, and the file that declares it (for its references).
+#[derive(Debug, Clone, Copy)]
+pub struct ResourceView<'a> {
+    /// The file.
+    pub file: &'a ResPath,
+    /// The file, parsed.
+    pub doc: &'a ResourceDocument,
+    /// The sub-resource id (none: the file's main resource).
+    pub sub_id: Option<&'a str>,
+    /// The resource class.
+    pub type_name: &'a str,
+    /// Its properties, in source order.
+    pub properties: &'a [Property],
+}
+
+impl<'a> ResourceView<'a> {
+    /// The value of `key` (the last if repeated).
+    pub fn get(&self, key: &str) -> Option<&'a GodotVariant> {
+        self.properties.value(key)
+    }
+
+    /// The resource `key` names, if it is a reference that resolves.
+    pub fn resource(&self, key: &str, ctx: &MapContext<'a>) -> Option<Resolved<'a>> {
+        match self.get(key)? {
+            GodotVariant::Resource(r) => resolve(self.doc, self.file, r, ctx),
+            _ => None,
+        }
+    }
+
+    /// Its interchange id: `godot:res://file` or `godot:res://file::sub_id`.
+    pub fn id(&self) -> concordia_interchange::IxId {
+        let file = super::value::file_id(self.file);
+        match self.sub_id {
+            Some(sub) => concordia_interchange::IxId::new(format!("{file}::{sub}")),
+            None => file,
+        }
+    }
 }
 
 /// One flattened node, as a mapper sees it.
@@ -110,7 +183,7 @@ impl<'a> NodeView<'a> {
 }
 
 /// `r` as written in `doc` (the file at `file`).
-fn resolve<'a>(
+pub(crate) fn resolve<'a>(
     doc: &'a ResourceDocument,
     file: &'a ResPath,
     r: &ResourceRef,

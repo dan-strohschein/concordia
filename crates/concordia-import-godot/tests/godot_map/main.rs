@@ -1,9 +1,12 @@
 //! concordia-import-godot integration tests: Godot projects mapped onto interchange v1
-//! (M5 5.4a). Every fixture project is written by the tests themselves.
+//! (M5 5.4a and 5.4b). Every fixture project is written by the tests themselves.
 
 mod edges;
 mod instances;
+mod materials;
 mod nodes;
 mod scripts;
+mod settings;
+mod shapes;
 mod support;
 mod table;

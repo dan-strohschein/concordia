@@ -1,0 +1,249 @@
+//! Materials (M5 5.4b): `StandardMaterial3D` and `ORMMaterial3D` become Substrate slabs,
+//! `ShaderMaterial` a stand-in naming its shader, and model `.import` params become settings.
+
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+
+use crate::support::*;
+
+const SCENE: &str = r#"[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/crate.glb" id="1_crate"]
+[ext_resource type="Material" path="res://materials/painted.tres" id="2_painted"]
+[ext_resource type="Material" path="res://materials/toon.tres" id="3_toon"]
+[ext_resource type="Texture2D" path="res://textures/grain.png" id="4_grain"]
+
+[sub_resource type="ORMMaterial3D" id="ORM_moss"]
+resource_name = "moss"
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+orm_texture = ExtResource("4_grain")
+
+[node name="Level" type="Node3D"]
+
+[node name="Painted" parent="." instance=ExtResource("1_crate")]
+
+[node name="mesh" parent="Painted" index="0"]
+surface_material_override/0 = ExtResource("2_painted")
+
+[node name="Toon" parent="." instance=ExtResource("1_crate")]
+
+[node name="mesh" parent="Toon" index="0"]
+surface_material_override/0 = ExtResource("3_toon")
+
+[node name="Moss" parent="." instance=ExtResource("1_crate")]
+
+[node name="mesh" parent="Moss" index="0"]
+material_override = SubResource("ORM_moss")
+"#;
+
+const PAINTED: &str = r#"[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/grain.png" id="1_grain"]
+[ext_resource type="Texture2D" path="res://textures/bumps.png" id="2_bumps"]
+[ext_resource type="Texture2D" path="res://textures/glow.png" id="3_glow"]
+
+[resource]
+resource_name = "painted"
+transparency = 2
+alpha_scissor_threshold = 0.3
+cull_mode = 2
+albedo_color = Color(1, 0.5, 0.25, 0.8)
+albedo_texture = ExtResource("1_grain")
+metallic = 0.4
+metallic_texture = ExtResource("1_grain")
+metallic_texture_channel = 2
+roughness = 0.6
+roughness_texture = ExtResource("1_grain")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_scale = 0.5
+normal_texture = ExtResource("2_bumps")
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_energy_multiplier = 2.0
+emission_texture = ExtResource("3_glow")
+emission_on_uv2 = true
+ao_enabled = true
+ao_texture = ExtResource("1_grain")
+ao_texture_channel = 0
+uv1_scale = Vector3(2, 3, 1)
+uv1_offset = Vector3(0.5, 0.25, 0)
+uv2_scale = Vector3(4, 4, 1)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 2.0
+rim_enabled = true
+"#;
+
+const TOON: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/toon.gdshader" id="1_toon"]
+[ext_resource type="Texture2D" path="res://textures/grain.png" id="2_grain"]
+
+[resource]
+shader = ExtResource("1_toon")
+shader_parameter/base_color = Color(1, 0, 0, 1)
+shader_parameter/albedo_texture = ExtResource("2_grain")
+shader_parameter/roughness = 0.3
+shader_parameter/bands = 3
+"#;
+
+/// A 1×1 PNG.
+fn png() -> Vec<u8> {
+    let mut out = Vec::new();
+    image::RgbaImage::from_pixel(1, 1, image::Rgba([200, 100, 50, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+fn project() -> Project {
+    let p = Project::new();
+    p.cube_glb("models/crate.glb");
+    for t in ["grain", "bumps", "glow"] {
+        p.bytes(&format!("textures/{t}.png"), &png());
+    }
+    p.write("materials/painted.tres", PAINTED);
+    p.write("materials/toon.tres", TOON);
+    p.write("shaders/toon.gdshader", "shader_type spatial;\nuniform vec4 base_color : source_color;\n");
+    p.write("scenes/level.tscn", SCENE);
+    p
+}
+
+fn material<'d>(doc: &'d IxDocument, id: &str) -> &'d IxMaterial {
+    doc.materials
+        .iter()
+        .find(|m| m.id.as_str() == id)
+        .unwrap_or_else(|| {
+            let ids: Vec<&str> = doc.materials.iter().map(|m| m.id.as_str()).collect();
+            panic!("no material {id}: {ids:?}")
+        })
+}
+
+fn texture_path<'d>(doc: &'d IxDocument, r: &Option<IxTextureRef>) -> &'d str {
+    let r = r.as_ref().expect("a texture");
+    let t = doc.textures.iter().find(|t| t.id == r.texture).unwrap();
+    &doc.assets.iter().find(|a| a.id == t.asset).unwrap().path
+}
+
+#[test]
+fn standard_material_maps_to_substrate() {
+    let p = project();
+    let doc = p.read();
+    let m = material(&doc, "godot:res://materials/painted.tres");
+    assert_eq!(m.name, "painted");
+    assert_eq!(m.source_shader, "StandardMaterial3D");
+    let pbr = m.model.as_ref().expect("PBR inputs");
+    let linear_half = srgb(0.5);
+    assert!((pbr.base_color[1] - linear_half).abs() < 1e-4, "{:?}", pbr.base_color);
+    assert!((pbr.base_color[3] - 0.8).abs() < 1e-6, "alpha stays linear");
+    assert_eq!(pbr.alpha_mode, IxAlphaMode::Mask { cutoff: 0.3 });
+    assert!(pbr.double_sided);
+    assert_eq!((pbr.metallic, pbr.roughness), (0.4, 0.6));
+    assert_eq!(texture_path(&doc, &pbr.base_color_texture), "textures/grain.png");
+    let mr = pbr.metallic_roughness_texture.as_ref().unwrap();
+    use concordia_assets::ChannelSource as C;
+    assert_eq!(mr.channels.swizzle[2], C::B, "metal from blue");
+    assert_eq!(mr.channels.swizzle[1], C::G, "roughness from green");
+    assert_eq!(pbr.normal_scale, 0.5);
+    assert_eq!(texture_path(&doc, &pbr.normal_texture), "textures/bumps.png");
+    assert_eq!(pbr.emissive, [1.0; 3]);
+    assert_eq!(pbr.emissive_strength, 2.0);
+    assert_eq!(pbr.emissive_texture.as_ref().unwrap().uv_set, 1);
+    assert_eq!(
+        pbr.emissive_texture.as_ref().unwrap().transform.scale,
+        [4.0, 4.0]
+    );
+    assert_eq!(texture_path(&doc, &pbr.occlusion_texture), "textures/grain.png");
+    let uv1 = pbr.base_color_texture.as_ref().unwrap().transform;
+    assert_eq!((uv1.offset, uv1.scale), ([0.5, 0.25], [2.0, 3.0]));
+    let tri = pbr.triplanar.expect("triplanar");
+    assert_eq!((tri.world_space, tri.sharpness), (false, 2.0));
+    assert!(entries(&doc.report.entries, m.id.as_str())
+        .iter()
+        .any(|e| e.source_ref.property_path == "rim_enabled" && e.severity == Severity::Dropped));
+
+    let moss = material(&doc, "godot:res://scenes/level.tscn::ORM_moss");
+    assert_eq!(moss.source_shader, "ORMMaterial3D");
+    let orm = moss.model.as_ref().unwrap();
+    assert_eq!(texture_path(&doc, &orm.metallic_roughness_texture), "textures/grain.png");
+    assert_eq!(texture_path(&doc, &orm.occlusion_texture), "textures/grain.png");
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let slab = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("painted.material.ron"))
+        .unwrap_or_else(|| {
+            let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
+            panic!("no slab: {paths:?}")
+        });
+    let concordia_interchange::lower::PlannedContent::Text(text) = &slab.content else {
+        panic!("text")
+    };
+    insta::assert_snapshot!("painted_slab", text);
+}
+
+#[test]
+fn shader_material_becomes_stand_in_needs_agent() {
+    let p = project();
+    let doc = p.read();
+    let m = material(&doc, "godot:res://materials/toon.tres");
+    assert!(m.model.is_none());
+    assert_eq!(m.source_shader, "ShaderMaterial:res://shaders/toon.gdshader");
+    let fallback = m.fallback.as_ref().expect("a stand-in");
+    assert!(fallback.reason.contains("res://shaders/toon.gdshader"), "{}", fallback.reason);
+    assert!(fallback.reason.contains("bands"), "unguessed uniforms are named: {}", fallback.reason);
+    assert_eq!(fallback.nearest.base_color, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(fallback.nearest.roughness, 0.3);
+    assert_eq!(
+        texture_path(&doc, &fallback.nearest.base_color_texture),
+        "textures/grain.png"
+    );
+    let plan = p.lower(&doc);
+    let needs = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == m.id.as_str() && e.severity == Severity::NeedsAgent)
+        .expect("NeedsAgent");
+    assert!(needs.message.contains("toon.gdshader"), "{}", needs.message);
+}
+
+#[test]
+fn model_import_params_become_model_settings() {
+    let p = project();
+    p.write(
+        "models/crate.glb.import",
+        "[remap]\n\nimporter=\"scene\"\n\n[params]\n\nnodes/root_scale=2.0\nmeshes/generate_lods=false\nmeshes/light_baking=2\nanimation/fps=30\n_subresources={\n\"materials\": {}\n}\n",
+    );
+    let doc = p.read();
+    let crate_asset = doc
+        .assets
+        .iter()
+        .find(|a| a.path == "models/crate.glb")
+        .unwrap();
+    assert_eq!(crate_asset.generate_lods, Some(false));
+    let mesh = node(scene(&doc, "scenes/level.tscn"), "Painted/mesh");
+    assert_eq!(mesh.transform.scale, [2.0; 3], "root_scale is baked under the root");
+    let about = entries(&doc.report.entries, "res://models/crate.glb.import");
+    let sev = |prop: &str| {
+        about
+            .iter()
+            .find(|e| e.source_ref.property_path == prop)
+            .unwrap_or_else(|| panic!("no {prop}: {about:#?}"))
+            .severity
+    };
+    assert_eq!(sev("meshes/light_baking"), Severity::Approximated);
+    assert_eq!(sev("_subresources"), Severity::NeedsAgent);
+    assert!(about.iter().all(|e| e.source_ref.property_path != "animation/fps"), "defaults are quiet");
+}
+
+/// The sRGB transfer function, inverted.
+fn srgb(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}

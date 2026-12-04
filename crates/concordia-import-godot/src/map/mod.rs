@@ -3,8 +3,12 @@
 //! import format.
 
 mod format;
+mod import_params;
+mod inventory;
 mod mappers;
+mod material;
 mod model_scene;
+mod settings;
 mod physics_layers;
 pub mod registry;
 mod scene;
