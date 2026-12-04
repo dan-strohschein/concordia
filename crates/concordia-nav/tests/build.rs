@@ -702,3 +702,30 @@ fn hull_and_compound_colliders_are_navmesh_sources() {
         "the hull carves the floor"
     );
 }
+
+/// A static triangle-mesh floor (M5 5.4b, Godot's concave shapes) is a navmesh source: it walks
+/// like the box floor of the same size.
+#[test]
+fn triangle_mesh_floors_are_navmesh_sources() {
+    let half = 10.1;
+    let mut level = Level::new();
+    level.standard_volume(12.0);
+    level.body(
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        BodyKind::Static,
+        Collider::new(ColliderShape::TriMesh {
+            vertices: vec![
+                Vec3::new(-half, 0.0, -half),
+                Vec3::new(half, 0.0, -half),
+                Vec3::new(half, 0.0, half),
+                Vec3::new(-half, 0.0, half),
+            ],
+            triangles: vec![[0, 2, 1], [0, 3, 2]],
+        }),
+    );
+    let mesh = ground_area(&level.build());
+    let boxed = ground_area(&floor(10.0).build());
+    assert!(mesh > 1.0, "the mesh floor gives a navmesh: {mesh}");
+    assert!((mesh - boxed).abs() < 0.05 * boxed, "mesh {mesh}, box {boxed}");
+}

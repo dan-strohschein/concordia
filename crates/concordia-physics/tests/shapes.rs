@@ -93,3 +93,62 @@ fn hull_triangles_are_the_colliders_faces() {
     );
     assert!(hull_triangles(&[Vec3::ZERO, Vec3::X, Vec3::Z, Vec3::ONE.with_y(0.0)]).is_err());
 }
+
+/// A 4 × 4 m floor as two triangles at `y`, wound to face up.
+fn floor_mesh(y: f32) -> ColliderShape {
+    ColliderShape::TriMesh {
+        vertices: vec![
+            Vec3::new(-2.0, y, -2.0),
+            Vec3::new(2.0, y, -2.0),
+            Vec3::new(2.0, y, 2.0),
+            Vec3::new(-2.0, y, 2.0),
+        ],
+        triangles: vec![[0, 2, 1], [0, 3, 2]],
+    }
+}
+
+/// A triangle mesh (M5 5.4b, Godot's concave shapes) holds what falls on it when static.
+#[test]
+fn a_static_triangle_mesh_holds_a_falling_body() {
+    let mut sim = Sim::new();
+    sim.spawn(Vec3::ZERO, RigidBody::fixed(), Collider::new(floor_mesh(0.0)));
+    let ball = sim.spawn(
+        Vec3::new(0.0, 2.0, 0.0),
+        RigidBody::dynamic(),
+        Collider::new(ColliderShape::Sphere { radius: 0.5 }),
+    );
+    sim.step(240);
+    let y = sim.pos(ball).y;
+    assert!((y - 0.5).abs() < 0.05, "the ball rests on the mesh: {y}");
+}
+
+/// Meshes have no volume, so a dynamic one is refused, as are bad indices and empty meshes.
+#[test]
+fn dynamic_and_malformed_triangle_meshes_are_rejected() {
+    let ColliderShape::TriMesh { vertices, .. } = floor_mesh(0.0) else {
+        unreachable!()
+    };
+    let mut sim = Sim::new();
+    let bad = [
+        (RigidBody::dynamic(), floor_mesh(0.0)),
+        (
+            RigidBody::fixed(),
+            ColliderShape::TriMesh {
+                vertices: vertices.clone(),
+                triangles: vec![[0, 1, 9]],
+            },
+        ),
+        (
+            RigidBody::fixed(),
+            ColliderShape::TriMesh {
+                vertices,
+                triangles: vec![],
+            },
+        ),
+    ]
+    .map(|(body, shape)| sim.spawn(Vec3::ZERO, body, Collider::new(shape)));
+    let report = sim.physics.tick(&mut sim.world, DT).unwrap();
+    let rejected: Vec<_> = report.rejected.iter().map(|(id, _)| *id).collect();
+    assert!(bad.iter().all(|id| rejected.contains(id)), "{report:?}");
+    assert_eq!(sim.physics.body_count(), 0);
+}

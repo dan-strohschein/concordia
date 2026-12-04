@@ -114,6 +114,13 @@ pub enum ColliderShape {
         /// Each part's points, in body space.
         parts: Vec<Vec<Vec3>>,
     },
+    /// A triangle mesh in body space (static or kinematic bodies only: it has no volume; M5 5.4b).
+    TriMesh {
+        /// The vertices.
+        vertices: Vec<Vec3>,
+        /// Vertex indices, three per triangle, counter-clockwise seen from the front.
+        triangles: Vec<[u32; 3]>,
+    },
 }
 
 /// The shape a rigid body collides with. `Transform.scale` does not scale it.

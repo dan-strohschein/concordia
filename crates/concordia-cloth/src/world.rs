@@ -74,6 +74,8 @@ pub fn primitives(body: &NearbyBody) -> Result<Vec<Primitive>, ClothError> {
             .iter()
             .map(|part| hull(&pose, offset, part))
             .collect::<Result<_, _>>()?,
+        // Cloth collides with convex primitives; a triangle mesh has none.
+        ColliderShape::TriMesh { .. } => Vec::new(),
     })
 }
 
