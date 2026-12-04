@@ -6,6 +6,7 @@
 @purpose `.poselib.ron` (12.12): named poses of a rig's controls, checked against the rig, blended in by a weight and...
 @depends [concordia-rig, concordia-rig/program, concordia-rig/unit, concordia-rig/validate]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

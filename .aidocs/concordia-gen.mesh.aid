@@ -6,7 +6,7 @@
 @purpose The `mesh` provider: primitives, sweeps, heightfields and signed-distance shapes, as GLB
 @depends [concordia-assets, concordia-gen, concordia-gen/glb, concordia-reflect, concordia-sdf]
 @aid_version 0.2
-@code_version git:e8cf1318
+@code_version git:843e1a68
 
 ---
 
@@ -94,9 +94,9 @@
 @kind struct
 @purpose Vertices and triangles, before they become [`MeshData`]
 @fields
-  positions: [f32]
-  normals: [f32]
-  uvs: [f32]
+  positions: [[f32; 3]]
+  normals: [[f32; 3]]
+  uvs: [[f32; 2]]
   indices: [u32]
 @methods vertex, triangle, wound_triangles, quad, finish
 @implements [Debug, Default]
@@ -158,8 +158,8 @@
   | Capsule(radius: f32, height: f32, segments: u32, rings: u32) — A cylinder capped by hemispheres, along Y
   | Cylinder(radius: f32, height: f32, segments: u32) — A capped cylinder along Y
   | Torus(major: f32, minor: f32, segments: u32, sides: u32) — A torus around Y
-  | Extrude(profile: [f32], depth: f32) — A closed counter-clockwise polygon in XY, extruded along +Z with caps
-  | Lathe(profile: [f32], segments: u32) — A profile of (radius, y) points revolved around Y; ends on the axis close the solid
+  | Extrude(profile: [[f32; 2]], depth: f32) — A closed counter-clockwise polygon in XY, extruded along +Z with caps
+  | Lathe(profile: [[f32; 2]], segments: u32) — A profile of (radius, y) points revolved around Y; ends on the axis close the solid
   | Heightfield(size: [f32; 2], cells: [u32; 2], amplitude: f32, frequency: f32) — A seeded rolling ground on XZ
   | Sdf(shapes: [SdfShape], smooth: f32, cell: f32) — Shapes joined by a (smooth) union, meshed by surface nets
   | Rock(size: [f32; 3], detail: u32, roughness: f32, strata: f32, lumps: u32) — A seeded rock (M4 4.4c): lumps smooth-unioned, displaced by 3D noise, with ledges and a flat base, meshed by surface...
@@ -285,7 +285,7 @@
   positions: [Vec3]
   normals: [Vec3]
   tangents: [Vec3]
-  uvs: [f32]
+  uvs: [[f32; 2]]
 @source_file crates/concordia-gen/src/mesh/panel.rs
 @source_line 179
 
@@ -900,6 +900,6 @@
 
 @fn ear_clip
 @purpose Ear clipping of a counter-clockwise simple polygon into triangles (indices into it)
-@sig (poly: [[f32; 2]]) -> [usize]?
+@sig (poly: [[f32; 2]]) -> [[usize; 3]]?
 @source_file crates/concordia-gen/src/mesh/sweep.rs
 @source_line 234

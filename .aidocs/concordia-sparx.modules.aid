@@ -1,0 +1,191 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sparx/modules
+@lang slang
+@version 0.0.0
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@fn collide_depth
+@purpose Bounces particles off last frame's depth (the `scene_depth` interface): a particle that lies behind the depth surface at its pixel, by at most `thickness`, is pushed back onto the surface along its normal; if it is still moving in, its n...
+@sig (r: CollideDepthReads, inout w: CollideDepthWrites, p: CollideDepthParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/collide_depth.slang
+@source_line 6
+
+---
+
+@fn collide_plane
+@purpose Bounces particles off the plane through `origin` facing `normal`: a particle behind it is pushed back onto it, and if it is still moving in, its normal speed reflects scaled by `restitution` and its tangential speed loses `friction`.
+@sig (r: CollidePlaneReads, inout w: CollidePlaneWrites, p: CollidePlaneParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/collide_plane.slang
+@source_line 4
+
+---
+
+@fn collide_sdf
+@purpose Bounces particles off the scene's global distance field (the `scene_sdf` interface), on screen or off: a particle closer to a surface than `radius` is pushed out along the field's gradient; if it is still moving in, its normal speed refl...
+@sig (r: CollideSdfReads, inout w: CollideSdfWrites, p: CollideSdfParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/collide_sdf.slang
+@source_line 5
+
+---
+
+@fn color_over_life
+@purpose Blends each particle's colour from `start` to `end` over its normalized age.
+@sig (r: ColorOverLifeReads, inout w: ColorOverLifeWrites, p: ColorOverLifeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/color_over_life.slang
+@source_line 2
+
+---
+
+@fn curl_noise_force
+@purpose Curl noise (Bridson, Hourihan and Nordenstam, SIGGRAPH 2007): the flow is the curl of a vector potential, so it is divergence-free and particles swirl without bunching up.
+@sig (r: CurlNoiseForceReads, inout w: CurlNoiseForceWrites, p: CurlNoiseForceParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/curl_noise_force.slang
+@source_line 5
+
+---
+
+@fn drag
+@purpose Slows every particle exponentially; exact for any frame time.
+@sig (r: DragReads, inout w: DragWrites, p: DragParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/drag.slang
+@source_line 2
+
+---
+
+@fn flipbook_frame
+@purpose Picks each particle's flipbook frame: looping at `rate` frames per second, or once over its life when `rate` is 0 (the last frame holds at the end).
+@sig (r: FlipbookFrameReads, inout w: FlipbookFrameWrites, p: FlipbookFrameParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/flipbook_frame.slang
+@source_line 3
+
+---
+
+@fn gravity
+@purpose Accelerates every particle by a constant acceleration (explicit Euler).
+@sig (r: GravityReads, inout w: GravityWrites, p: GravityParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/gravity.slang
+@source_line 2
+
+---
+
+@fn inherit_motion
+@purpose Adds a rigid body's velocity at each new particle's spawn point, `linear + angular × position` (the body's centre at the emitter's origin), to the velocity the stack wrote.
+@sig (r: InheritMotionReads, inout w: InheritMotionWrites, p: InheritMotionParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/inherit_motion.slang
+@source_line 4
+
+---
+
+@fn inherit_velocity
+@purpose Adds `factor` times the emitter's velocity (from the `transform` interface: this tick's and last tick's transforms) to each new particle, in the emitter's space like every spawn module.
+@sig (r: InheritVelocityReads, inout w: InheritVelocityWrites, p: InheritVelocityParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/inherit_velocity.slang
+@source_line 3
+
+---
+
+@fn init_lifetime
+@purpose Gives each new particle a lifetime drawn uniformly between `shortest` and `longest`.
+@sig (r: InitLifetimeReads, inout w: InitLifetimeWrites, p: InitLifetimeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_lifetime.slang
+@source_line 2
+
+---
+
+@fn init_rotation
+@purpose Gives each new particle a rotation drawn uniformly between `smallest` and `largest`, wrapped into [0, 2 pi) as `rotate` keeps it.
+@sig (r: InitRotationReads, inout w: InitRotationWrites, p: InitRotationParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_rotation.slang
+@source_line 3
+
+---
+
+@fn init_velocity_cone
+@purpose Gives each new particle a velocity uniformly distributed over the spherical cap of half-angle `angle` around `direction`, at a speed between `slowest` and `fastest`.
+@sig (r: InitVelocityConeReads, inout w: InitVelocityConeWrites, p: InitVelocityConeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_velocity_cone.slang
+@source_line 4
+
+---
+
+@fn kill_by_age
+@purpose Kills each particle once its age reaches its lifetime; it never revives one.
+@sig (r: KillByAgeReads, inout w: KillByAgeWrites, p: KillByAgeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/kill_by_age.slang
+@source_line 2
+
+---
+
+@fn kill_in_box
+@purpose Kills particles inside the box (outside it when `invert` is 1); it never revives one.
+@sig (r: KillInBoxReads, inout w: KillInBoxWrites, p: KillInBoxParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/kill_in_box.slang
+@source_line 2
+
+---
+
+@fn point_attractor
+@purpose Accelerates particles towards `target` by `strength`, fading linearly to nothing at `radius` (0: no limit).
+@sig (r: PointAttractorReads, inout w: PointAttractorWrites, p: PointAttractorParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/point_attractor.slang
+@source_line 3
+
+---
+
+@fn rotate
+@purpose Spins each particle's rotation by `rate`, wrapped into [0, 2 pi) to keep its precision.
+@sig (r: RotateReads, inout w: RotateWrites, p: RotateParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/rotate.slang
+@source_line 2
+
+---
+
+@fn size_over_life
+@purpose Blends each particle's size from `start` to `end` over its normalized age.
+@sig (r: SizeOverLifeReads, inout w: SizeOverLifeWrites, p: SizeOverLifeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/size_over_life.slang
+@source_line 2
+
+---
+
+@fn spawn_box
+@purpose Places each new particle uniformly inside an axis-aligned box of half-size `extent`.
+@sig (r: SpawnBoxReads, inout w: SpawnBoxWrites, p: SpawnBoxParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/spawn_box.slang
+@source_line 2
+
+---
+
+@fn spawn_cone
+@purpose Places each new particle uniformly inside a cone opening along +Y: the height goes as the cube root (volume grows with its cube), the radius at that height as the square root (a uniform disk).
+@sig (r: SpawnConeReads, inout w: SpawnConeWrites, p: SpawnConeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/spawn_cone.slang
+@source_line 3
+
+---
+
+@fn spawn_point
+@purpose Places each new particle at one point.
+@sig (r: SpawnPointReads, inout w: SpawnPointWrites, p: SpawnPointParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/spawn_point.slang
+@source_line 2
+
+---
+
+@fn spawn_sphere
+@purpose Places each new particle uniformly inside a sphere (random direction, cube-root radius).
+@sig (r: SpawnSphereReads, inout w: SpawnSphereWrites, p: SpawnSphereParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/spawn_sphere.slang
+@source_line 2
+
+---
+
+@fn vortex_force
+@purpose Spins particles around the line through `center` along `axis` (right-hand rule), and pulls them towards it by `pull`.
+@sig (r: VortexForceReads, inout w: VortexForceWrites, p: VortexForceParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/vortex_force.slang
+@source_line 3

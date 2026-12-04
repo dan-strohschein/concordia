@@ -8,6 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -503,11 +504,11 @@
 @kind struct
 @purpose An [`Accel`] in the GPU layout; upload each buffer and pass their bindless indices
 @fields
-  nodes: [u32] — Every tree's nodes (mesh trees, then the instance tree), 2 rows each: `[min, first]`, `[max, count]` (floats as bits)
+  nodes: [[u32; 4]] — Every tree's nodes (mesh trees, then the instance tree), 2 rows each: `[min, first]`, `[max, count]` (floats as bits)
   order: [u32] — Every tree's leaf order, concatenated
-  tris: [u32] — Every mesh's triangles, 3 rows each (corners, floats as bits)
-  meshes: [u32] — Per mesh: `[first node, first triangle, first order entry, 0]`
-  instances: [u32] — Per instance, [`INSTANCE_ROWS`] rows
+  tris: [[u32; 4]] — Every mesh's triangles, 3 rows each (corners, floats as bits)
+  meshes: [[u32; 4]] — Per mesh: `[first node, first triangle, first order entry, 0]`
+  instances: [[u32; 4]] — Per instance, [`INSTANCE_ROWS`] rows
   tlas_node: u32 — The instance tree's first node ([`NO_TLAS`] when empty)
   tlas_order: u32 — The instance tree's first order entry
 @methods pack, push_tree, tree_rows
@@ -536,7 +537,7 @@
 
 @fn GpuBvh.tree_rows
 @purpose One standalone tree's node rows, in [`GpuBvh::nodes`]' layout (`bvh.slang`'s `bvh_point_walk` reads them with the...
-@sig (tree: Tree) -> [u32]
+@sig (tree: Tree) -> [[u32; 4]]
 @calls [node_rows, Tree.nodes]
 @source_file crates/concordia-bvh/src/gpu.rs
 @source_line 69

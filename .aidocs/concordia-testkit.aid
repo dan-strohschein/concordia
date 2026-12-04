@@ -12,6 +12,7 @@
   CONCORDIA_GOLDEN_KEEP: str — read by Golden.from_env_at
   DISPLAY: str — read by vulkan_test_surface
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

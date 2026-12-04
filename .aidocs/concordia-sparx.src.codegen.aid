@@ -1,0 +1,153 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sparx/src/codegen
+@lang slang
+@version 0.0.0
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const SPARX_ARGUMENT_STREAM
+@purpose `Random` module arguments draw from their own streams: argument k (in the descriptor's parameter order), component c, draws stream SPARX_ARGUMENT_STREAM + 4k + c.
+@type uint
+@value 0x80000000u
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 42
+
+---
+
+@type SparxCtx
+@kind struct
+@purpose What a module sees besides its structs: the step, the emitter's age, the RNG key, and where its data interfaces' records are (the dispatch's interface buffer and the instance).
+@fields
+  dt: float
+  emitter_age: float
+  seed: uint2
+  id: uint
+  module: uint
+  tick: uint
+  interfaces: uint
+  instance: uint
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 5
+
+---
+
+@fn sparx_pcg
+@purpose The PCG hash of one word (Jarzynski and Olano, JCGT 2020, `pcg_hash`).
+@sig (v: uint) -> uint
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 18
+
+---
+
+@fn sparx_random
+@purpose A uniform float in [0, 1): the PCG hash chained over (seed low, seed high, id, module, tick, stream), each word xored into the previous hash, top 24 bits kept.
+@sig (ctx: SparxCtx, stream: uint) -> float
+@calls [sparx_pcg]
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 28
+
+---
+
+@fn sparx_argument_random
+@sig (ctx: SparxCtx, stream: uint) -> float
+@calls [sparx_random]
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 44
+
+---
+
+@fn sparx_argument_between
+@purpose A uniform integer between lo and hi, both included.
+@sig (ctx: SparxCtx, stream: uint, lo: uint, hi: uint) -> uint
+@sig (ctx: SparxCtx, stream: uint, lo: int, hi: int) -> int
+@calls [sparx_argument_random]
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 51
+
+---
+
+@fn sparx_get_uint
+@purpose Pool access by byte address (`sparx_<name>_address`) through a bindless buffer pointer.
+@sig (p: *uint, a: uint) -> uint
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 66
+
+---
+
+@fn sparx_get_int
+@sig (p: *uint, a: uint) -> int
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 67
+
+---
+
+@fn sparx_get_float
+@sig (p: *uint, a: uint) -> float
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 68
+
+---
+
+@fn sparx_get_float2
+@sig (p: *uint, a: uint) -> float2
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 69
+
+---
+
+@fn sparx_get_float3
+@sig (p: *uint, a: uint) -> float3
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 70
+
+---
+
+@fn sparx_get_float4
+@sig (p: *uint, a: uint) -> float4
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 71
+
+---
+
+@fn sparx_set_uint
+@sig (p: *uint, a: uint, v: uint) -> None
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 72
+
+---
+
+@fn sparx_set_int
+@sig (p: *uint, a: uint, v: int) -> None
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 73
+
+---
+
+@fn sparx_set_float
+@sig (p: *uint, a: uint, v: float) -> None
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 74
+
+---
+
+@fn sparx_set_float2
+@sig (p: *uint, a: uint, v: float2) -> None
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 75
+
+---
+
+@fn sparx_set_float3
+@sig (p: *uint, a: uint, v: float3) -> None
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 76
+
+---
+
+@fn sparx_set_float4
+@sig (p: *uint, a: uint, v: float4) -> None
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 77

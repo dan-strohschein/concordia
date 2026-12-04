@@ -4,8 +4,9 @@
 @lang rust
 @version 0.0.0
 @purpose Sparx on the GPU (M11; ADR-0240, ADR-0241)
-@depends [concordia-core, concordia-material, concordia-render, concordia-render/graph, concordia-render/vsm, concordia-rhi, concordia-shaders, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-sparx/interface]
+@depends [concordia-core, concordia-material, concordia-render, concordia-render/graph, concordia-render/shaders, concordia-render/vsm, concordia-rhi, concordia-shaders, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-sparx/interface]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -519,7 +520,7 @@
 @fn SpritePipelines.mesh
 @purpose The pipeline drawing mesh particles (opaque: depth tested and written, back faces culled, every target written); in...
 @sig (mut self, device: dyn Device, compiler: dyn ShaderCompiler, counts: bool, samples: SampleCount) -> Pipeline ! RenderError
-@calls [concordia-rhi.SampleCount.get, SpritePipelines.get, concordia-render.compile, concordia-shaders.ShaderModule.source, concordia-rhi.Device.create_graphics_pipeline, concordia-rhi.ColorWrites.only]
+@calls [concordia-rhi.SampleCount.get, SpritePipelines.get, concordia-render.compile, concordia-shaders.ShaderModule.source, concordia-rhi.Device.create_graphics_pipeline, concordia-rhi.ColorWrites.only, concordia-render/shaders.sparx_mesh_vs]
 @source_file crates/concordia-render/src/sparx/draw.rs
 @source_line 361
 

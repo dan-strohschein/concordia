@@ -6,7 +6,7 @@
 @purpose Lamplight's rules module, `lamplight` (M2 phase 2.10c.1): the lamplighter walks and lights lamps, lamps burn oil and...
 @depends [concordia-script-guest, lamplight-types]
 @aid_version 0.2
-@code_version git:3d483a93
+@code_version git:843e1a68
 
 ---
 

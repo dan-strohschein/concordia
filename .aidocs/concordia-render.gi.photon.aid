@@ -4,8 +4,9 @@
 @lang rust
 @version 0.0.0
 @purpose Photon (M9, ADR-0200): the GI technique's GPU side
-@depends [concordia-bvh, concordia-material, concordia-photon, concordia-render, concordia-render/gi, concordia-render/graph, concordia-rhi, concordia-sdf]
+@depends [concordia-bvh, concordia-material, concordia-photon, concordia-render, concordia-render/gi, concordia-render/graph, concordia-render/shaders, concordia-rhi, concordia-sdf]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -318,7 +319,7 @@
 
 @fn CardLighting.new
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: CardLightSettings) -> CardLighting ! RenderError
-@calls [concordia-render.compute_pipeline]
+@calls [concordia-render.compute_pipeline, concordia-render/shaders.card_light, concordia-render/shaders.card_gather]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
 @source_line 85
 
@@ -428,7 +429,7 @@
 @fn GpuClipmap.new
 @purpose A clipmap with `settings` and its level textures and pipeline
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: ClipmapSettings) -> GpuClipmap ! RenderError
-@calls [concordia-photon.Clipmap.new, concordia-rhi.Device.create_texture, concordia-rhi.TextureDesc.default, concordia-rhi.Device.texture_index, concordia-render.compute_pipeline]
+@calls [concordia-photon.Clipmap.new, concordia-rhi.Device.create_texture, concordia-rhi.TextureDesc.default, concordia-rhi.Device.texture_index, concordia-render.compute_pipeline, concordia-render/shaders.clipmap_compose]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
 @source_line 59
 
@@ -499,7 +500,7 @@
 
 @fn GpuClipmap.far_rows
 @purpose The far field's rows: the instances whose bounds reach past the coarsest level, with that level's rows (M9 9.8b2).
-@sig (self, instances: [ClipInstance]) -> [u32]
+@sig (self, instances: [ClipInstance]) -> [[u32; 4]]
 @calls [concordia-photon.Clipmap.level_bounds, GpuClipmap.world_bounds, GpuClipmap.instance_rows]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
 @source_line 234
@@ -705,7 +706,7 @@
 
 @fn Gather.new
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: GatherSettings) -> Gather ! RenderError
-@calls [concordia-render.compute_pipeline, concordia-render/gi.Slot.gpu]
+@calls [concordia-render.compute_pipeline, concordia-render/gi.Slot.gpu, concordia-render/shaders.gather_rays, concordia-render/shaders.gather_resolve, concordia-render/shaders.gather_filter]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
 @source_line 196
 
@@ -869,7 +870,7 @@
 
 @fn RadianceCache.table_rows
 @purpose The lookup table over the cascades' parameter blocks
-@sig (self) -> [u32] ! RenderError
+@sig (self) -> [[u32; 4]] ! RenderError
 @calls [concordia-render/gi.ProbeVolume.params_index, table_rows]
 @source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
 @source_line 140
@@ -1000,7 +1001,7 @@
 @fields
   atlas: bytes — The atlas's texels (R8, x fastest), `side · 8` per axis
   tables: [u32] — Every level's brick table: an atlas slot, or the empty markers
-  records: [u32] — Four uint4 rows per level (`sdf.slang`'s `SdfField`)
+  records: [[u32; 4]] — Four uint4 rows per level (`sdf.slang`'s `SdfField`)
   levels: [PackedLevel] — One per level, in record order
   bricks: u32 — Atlas slots used
 @implements [Debug, Clone]
@@ -1463,7 +1464,7 @@
 
 @fn SurfaceCache.read
 @purpose `target`'s texels in `rect`, row by row, as floats (tests and tools)
-@sig (self, device: dyn Device, target: CacheTarget, rect: Rect) -> [f32] ! RenderError
+@sig (self, device: dyn Device, target: CacheTarget, rect: Rect) -> [[f32; 4]] ! RenderError
 @calls [read_rgba, SurfaceCache.texture, CacheTarget.format]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
 @source_line 593
@@ -1859,7 +1860,7 @@
 
 @fn ScreenView.rows
 @purpose Its rows (`trace_screen.slang`): world → clip, clip → world, then size, depth and thickness
-@sig (self) -> [u32]
+@sig (self) -> [[u32; 4]]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
 @source_line 158
 
@@ -1894,7 +1895,7 @@
 
 @fn SdfTracer.new
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> SdfTracer ! RenderError
-@calls [concordia-render.compute_pipeline]
+@calls [concordia-render.compute_pipeline, concordia-render/shaders.trace_sdf]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
 @source_line 202
 
@@ -1932,7 +1933,7 @@
 @fn HardwareTracer.new
 @purpose The tracer, on a device with ray queries (an error otherwise)
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> HardwareTracer ! RenderError
-@calls [concordia-rhi.Device.caps, concordia-render.compute_pipeline_with]
+@calls [concordia-rhi.Device.caps, concordia-render.compute_pipeline_with, concordia-render/shaders.trace_hw]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
 @source_line 240
 
@@ -1971,7 +1972,7 @@
 
 @fn ScreenTracer.new
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> ScreenTracer ! RenderError
-@calls [concordia-render.compute_pipeline]
+@calls [concordia-render.compute_pipeline, concordia-render/shaders.trace_screen]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
 @source_line 295
 
@@ -2044,7 +2045,7 @@
 
 @fn ViewPass.new
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> ViewPass ! RenderError
-@calls [concordia-render.compute_pipeline]
+@calls [concordia-render.compute_pipeline, concordia-render/shaders.gi_view]
 @source_file crates/concordia-render/src/gi/photon/view.rs
 @source_line 45
 
@@ -2193,7 +2194,7 @@
 
 @fn hierarchy_rows
 @purpose The hierarchy over the instances' bounds (`rows`, two per instance): its leaf order packed four words to a row, then...
-@sig (rows: [[u32; 4]]) -> [u32]
+@sig (rows: [[u32; 4]]) -> [[u32; 4]]
 @calls [concordia-bvh.Tree.build, concordia-bvh.Tree.order, concordia-bvh.GpuBvh.tree_rows]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
 @source_line 101
@@ -2210,7 +2211,7 @@
 
 @fn rows_of
 @purpose One card's rows
-@sig (c: CachedCard, instance: u32) -> [u32]
+@sig (c: CachedCard, instance: u32) -> [[u32; 4]]
 @calls [matrix_rows, concordia-photon.Card.normal]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
 @source_line 131
@@ -2259,7 +2260,7 @@
 
 @fn screen_rows
 @purpose The parameter rows Photon's screen passes share (`gi_screen.slang`): clip → world (0-3), the eye and `voxel` (4),...
-@sig (screen: GiScreen, voxel: f32, target: (u32, u32), own: [u32; 3]) -> [u32]
+@sig (screen: GiScreen, voxel: f32, target: (u32, u32), own: [u32; 3]) -> [[u32; 4]]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
 @source_line 411
 
@@ -2275,7 +2276,7 @@
 
 @fn table_rows
 @purpose A lookup table `radiance_cache.slang` reads: (cascade count, `reach`), then each cascade's parameter block, finest first
-@sig (reach: f32, params: [u32]) -> [u32]
+@sig (reach: f32, params: [u32]) -> [[u32; 4]]
 @source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
 @source_line 160
 
@@ -2325,7 +2326,7 @@
 
 @fn read_rgba
 @purpose Every texel of `texture` (`size`, `Rgba8Unorm` or `Rgba16Float`) as floats, row by row (tests and tools)
-@sig (device: dyn Device, texture: Texture, (w,h): (u32, u32), format: Format) -> [f32] ! RenderError
+@sig (device: dyn Device, texture: Texture, (w,h): (u32, u32), format: Format) -> [[f32; 4]] ! RenderError
 @calls [concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.submit_and_wait, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
 @source_line 613

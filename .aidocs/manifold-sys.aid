@@ -5,7 +5,7 @@
 @version 0.0.0
 @purpose Raw FFI to vendored Manifold v3.5.5 (built with `cc`, M8 8.1a, ADR-0180) and a checked wrapper, [`safe`], so callers...
 @aid_version 0.2
-@code_version git:ec95ad3e
+@code_version git:843e1a68
 
 ---
 
@@ -87,8 +87,8 @@
 @kind struct
 @purpose A closed triangle mesh
 @fields
-  positions: [f32] — Vertex positions
-  triangles: [u32] — Triangles, counter-clockwise seen from outside
+  positions: [[f32; 3]] — Vertex positions
+  triangles: [[u32; 3]] — Triangles, counter-clockwise seen from outside
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/manifold-sys/src/safe.rs
 @source_line 8
@@ -111,8 +111,8 @@
 @kind struct
 @purpose A clipped piece
 @fields
-  positions: [f32] — Vertex positions
-  triangles: [u32] — Triangles
+  positions: [[f32; 3]] — Vertex positions
+  triangles: [[u32; 3]] — Triangles
   interior: [bool] — Per triangle: it lies on a cut (an interior face)
   volume: f64 — Its volume
 @implements [Debug, Clone, Default, PartialEq]

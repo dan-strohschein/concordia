@@ -6,6 +6,7 @@
 @purpose Logic translation tools (M5 5.7, ADR-0123): the engine serves agents structure, never translations
 @depends [concordia-api, concordia-assert, concordia-import-godot, concordia-import-unreal, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/methods, concordia-translate/scaffold]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

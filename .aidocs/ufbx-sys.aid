@@ -5,6 +5,7 @@
 @version 0.0.0
 @purpose Raw FFI to vendored ufbx v0.23.1 through Concordia's flat C shim (built with `cc`)
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

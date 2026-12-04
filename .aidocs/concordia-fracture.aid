@@ -6,7 +6,7 @@
 @purpose Fracture authoring (M8 8.1, ADR-0180): a closed mesh cut into pieces by a seeded pattern of convex cells, each...
 @depends [concordia-api, concordia-assets, concordia-core, concordia-scene, manifold-sys]
 @aid_version 0.2
-@code_version git:0a0d6b19
+@code_version git:843e1a68
 
 ---
 
@@ -126,8 +126,8 @@
 @purpose One piece of a fractured mesh: closed, manifold and not empty
 @fields
   cell: u32 — The index of the pattern cell it came from
-  positions: [f32] — Vertex positions
-  triangles: [u32] — Triangles, counter-clockwise seen from outside
+  positions: [[f32; 3]] — Vertex positions
+  triangles: [[u32; 3]] — Triangles, counter-clockwise seen from outside
   materials: [Slot] — Each triangle's material
   volume: f64 — Its volume
 @methods centre_of_mass, collider, interior_uvs
@@ -156,7 +156,7 @@
 
 @fn Piece.interior_uvs
 @purpose UVs for each triangle's corners: interior faces get a planar projection in world space, `metres_per_tile` metres to...
-@sig (self, metres_per_tile: f32) -> [[f32] ! FractureError
+@sig (self, metres_per_tile: f32) -> [[[f32; 2]; 3]] ! FractureError
 @calls [basis]
 @source_file crates/concordia-fracture/src/piece.rs
 @source_line 65
@@ -721,7 +721,7 @@
 ---
 
 @fn uniform
-@sig (b: Bounds, n: u32, rng: SimRng) -> [f32]
+@sig (b: Bounds, n: u32, rng: SimRng) -> [[f32; 3]]
 @calls [point_in]
 @source_file crates/concordia-fracture/src/pattern.rs
 @source_line 131
@@ -737,7 +737,7 @@
 ---
 
 @fn clustered
-@sig (b: Bounds, clusters: u32, per: u32, spread: f32, rng: SimRng) -> [f32]
+@sig (b: Bounds, clusters: u32, per: u32, spread: f32, rng: SimRng) -> [[f32; 3]]
 @calls [Bounds.size, point_in, concordia-core.SimRng.next_f32]
 @source_file crates/concordia-fracture/src/pattern.rs
 @source_line 140
@@ -745,7 +745,7 @@
 ---
 
 @fn radial
-@sig (b: Bounds, impact: [f32; 3], n: u32, falloff: f32, rng: SimRng) -> [f32]
+@sig (b: Bounds, impact: [f32; 3], n: u32, falloff: f32, rng: SimRng) -> [[f32; 3]]
 @calls [Bounds.radius, direction, concordia-core.SimRng.next_f32]
 @source_file crates/concordia-fracture/src/pattern.rs
 @source_line 152
@@ -763,7 +763,7 @@
 
 @fn voronoi
 @purpose One Voronoi cell per distinct site: the bisector planes against every other site
-@sig (sites: [f32]) -> [Cell]
+@sig (sites: [[f32; 3]]) -> [Cell]
 @calls [bisector]
 @source_file crates/concordia-fracture/src/pattern.rs
 @source_line 176
@@ -942,7 +942,7 @@
 ---
 
 @fn ccw
-@sig (p: [f64]) -> [f64]
+@sig (p: [[f64; 2]]) -> [[f64; 2]]
 @calls [area_signed]
 @source_file crates/concordia-fracture/src/structure.rs
 @source_line 334
@@ -951,7 +951,7 @@
 
 @fn clip_polygon
 @purpose Sutherland–Hodgman: `subject` clipped by the convex, counter-clockwise `clip`
-@sig (subject: [f64], clip: [[f64; 2]]) -> [f64]
+@sig (subject: [[f64; 2]], clip: [[f64; 2]]) -> [[f64; 2]]
 @source_file crates/concordia-fracture/src/structure.rs
 @source_line 342
 

@@ -6,7 +6,7 @@
 @purpose The native script module C ABI (ADR-0061): one versioned function table a module library exports, and the guest-side...
 @depends [concordia-script-protocol]
 @aid_version 0.2
-@code_version git:3cacc58a
+@code_version git:843e1a68
 
 ---
 

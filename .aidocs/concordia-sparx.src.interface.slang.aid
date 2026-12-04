@@ -1,0 +1,302 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sparx/src/interface/slang
+@lang slang
+@version 0.0.0
+@depends [concordia-render/shaders]
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const sparx_curve_slot
+@purpose `curve`: 1D curves and gradients baked to 256-entry float4 LUTs, sampled with linear filtering.
+@type uint
+@value SPARX_INTERFACE_SLOT
+@source_file crates/concordia-sparx/src/interface/slang/curve.slang
+@source_line 4
+
+---
+
+@const SPARX_CURVE_LUT
+@type uint
+@value 256u
+@source_file crates/concordia-sparx/src/interface/slang/curve.slang
+@source_line 5
+
+---
+
+@const sparx_game_params_slot
+@purpose `game_params`: the instance's effect parameters this frame, as resolved from their defaults, `VfxEffect.params` overrides and `Bind("Component/field")` bindings read during extraction.
+@type uint
+@value SPARX_INTERFACE_SLOT
+@source_file crates/concordia-sparx/src/interface/slang/game_params.slang
+@source_line 4
+
+---
+
+@const sparx_depth_slot
+@purpose `scene_depth`: last frame's depth (a 2D texture, depth in `r`) and view-projection.
+@type uint
+@value SPARX_INTERFACE_SLOT
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 4
+
+---
+
+@const sparx_sdf_slot
+@type uint
+@value SPARX_INTERFACE_SLOT
+@source_file crates/concordia-sparx/src/interface/slang/scene_sdf.slang
+@source_line 6
+
+---
+
+@const SPARX_SDF_FAR
+@type float
+@value 1.0e9
+@source_file crates/concordia-sparx/src/interface/slang/scene_sdf.slang
+@source_line 7
+
+---
+
+@const sparx_texture_slot
+@purpose `texture`: 2D texture assets through the bindless table (flipbooks, spawn masks).
+@type uint
+@value SPARX_INTERFACE_SLOT
+@source_file crates/concordia-sparx/src/interface/slang/texture.slang
+@source_line 4
+
+---
+
+@const sparx_transform_slot
+@purpose `transform`: the effect entity's world transform this tick and last tick, and entities passed as `Entity` parameters.
+@type uint
+@value SPARX_INTERFACE_SLOT
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 3
+
+---
+
+@fn sparx_curve
+@sig (ctx: SparxCtx, curve: uint, t: float) -> float4
+@source_file crates/concordia-sparx/src/interface/slang/curve.slang
+@source_line 7
+
+---
+
+@fn sparx_curve_at_age
+@purpose A curve over the particle's normalized age (0 while its lifetime is 0).
+@sig (ctx: SparxCtx, curve: uint, age: float, lifetime: float) -> float4
+@calls [sparx_curve]
+@source_file crates/concordia-sparx/src/interface/slang/curve.slang
+@source_line 23
+
+---
+
+@fn sparx_game_param_bits
+@purpose Parameter `index`'s words (zero for an index out of range).
+@sig (ctx: SparxCtx, index: uint) -> uint4
+@source_file crates/concordia-sparx/src/interface/slang/game_params.slang
+@source_line 7
+
+---
+
+@fn sparx_game_param
+@purpose Parameter `index` as floats (`F32` in `x`, `Float2`–`Float4` in the first components).
+@sig (ctx: SparxCtx, index: uint) -> float4
+@calls [sparx_game_param_bits]
+@source_file crates/concordia-sparx/src/interface/slang/game_params.slang
+@source_line 19
+
+---
+
+@fn sparx_depth_row
+@sig (r: *uint, at: uint) -> float4
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 6
+
+---
+
+@fn sparx_depth_mul
+@sig (r: *uint, at: uint, q: float4) -> float4
+@calls [sparx_depth_row]
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 11
+
+---
+
+@fn sparx_depth_size
+@sig (ctx: SparxCtx) -> uint2
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 17
+
+---
+
+@fn sparx_depth_camera
+@sig (ctx: SparxCtx) -> float3
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 23
+
+---
+
+@fn sparx_depth_project
+@purpose Projects `p`: its texture coordinates (y down) and depth; false behind the camera or off screen.
+@sig (ctx: SparxCtx, p: float3, out uv: float2, out z: float) -> bool
+@calls [sparx_depth_mul]
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 30
+
+---
+
+@fn sparx_depth_texel
+@purpose The texel holding `uv` (clamped to the image).
+@sig (ctx: SparxCtx, uv: float2) -> uint2
+@calls [sparx_depth_size]
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 47
+
+---
+
+@fn sparx_depth_at
+@purpose The stored depth of texel `px`.
+@sig (ctx: SparxCtx, px: uint2) -> float
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 54
+
+---
+
+@fn sparx_depth_world
+@purpose The world point at texture coordinates `uv` and depth `z`.
+@sig (ctx: SparxCtx, uv: float2, z: float) -> float3
+@calls [sparx_depth_mul]
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 61
+
+---
+
+@fn sparx_depth_surface
+@purpose The world point the depth stores at texel `px`'s centre.
+@sig (ctx: SparxCtx, px: uint2) -> float3
+@calls [sparx_depth_size, sparx_depth_world, sparx_depth_at]
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 69
+
+---
+
+@fn sparx_depth_normal
+@purpose The surface normal at texel `px`, from its neighbours, facing the camera.
+@sig (ctx: SparxCtx, px: uint2) -> float3
+@calls [sparx_depth_size, sparx_depth_surface, sparx_depth_camera]
+@source_file crates/concordia-sparx/src/interface/slang/scene_depth.slang
+@source_line 76
+
+---
+
+@fn sparx_sdf_distance
+@sig (ctx: SparxCtx, p: float3) -> float
+@calls [concordia-render/shaders.clip_distance_at]
+@source_file crates/concordia-sparx/src/interface/slang/scene_sdf.slang
+@source_line 9
+
+---
+
+@fn sparx_sdf_gradient
+@sig (ctx: SparxCtx, p: float3) -> float3
+@calls [concordia-render/shaders.clip_normal]
+@source_file crates/concordia-sparx/src/interface/slang/scene_sdf.slang
+@source_line 15
+
+---
+
+@fn sparx_texture_sample
+@purpose Texture `texture` at `uv`, bilinear, repeating (zero for a slot out of range).
+@sig (ctx: SparxCtx, texture: uint, uv: float2) -> float4
+@source_file crates/concordia-sparx/src/interface/slang/texture.slang
+@source_line 7
+
+---
+
+@fn sparx_transform_apply
+@sig (r: *uint, at: uint, p: float3) -> float3
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 5
+
+---
+
+@fn sparx_transform_origin
+@sig (r: *uint, at: uint) -> float3
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 14
+
+---
+
+@fn sparx_transform_point
+@sig (ctx: SparxCtx, p: float3) -> float3
+@calls [sparx_transform_apply]
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 19
+
+---
+
+@fn sparx_transform_previous_point
+@sig (ctx: SparxCtx, p: float3) -> float3
+@calls [sparx_transform_apply]
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 24
+
+---
+
+@fn sparx_transform_linear
+@purpose The linear part (rotation and scale) of rows `at` applied to a direction.
+@sig (r: *uint, at: uint, v: float3) -> float3
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 30
+
+---
+
+@fn sparx_transform_vector
+@sig (ctx: SparxCtx, v: float3) -> float3
+@calls [sparx_transform_linear]
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 38
+
+---
+
+@fn sparx_transform_local_vector
+@purpose The inverse of the linear part (its adjugate over its determinant; zero when singular).
+@sig (ctx: SparxCtx, v: float3) -> float3
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 44
+
+---
+
+@fn sparx_transform_position
+@sig (ctx: SparxCtx) -> float3
+@calls [sparx_transform_origin]
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 59
+
+---
+
+@fn sparx_transform_previous_position
+@sig (ctx: SparxCtx) -> float3
+@calls [sparx_transform_origin]
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 64
+
+---
+
+@fn sparx_transform_velocity
+@sig (ctx: SparxCtx) -> float3
+@calls [sparx_transform_origin]
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 69
+
+---
+
+@fn sparx_transform_entity_position
+@sig (ctx: SparxCtx, index: uint) -> float3
+@calls [sparx_transform_origin]
+@source_file crates/concordia-sparx/src/interface/slang/transform.slang
+@source_line 80

@@ -6,7 +6,7 @@
 @purpose The audio guest module (`aud`, M2 phase 2.7a.2): a WASM guest that plays a cue
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:a1121c29
+@code_version git:843e1a68
 
 ---
 

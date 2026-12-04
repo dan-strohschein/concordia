@@ -6,7 +6,7 @@
 @purpose Runtime AI without an LLM (M4 4.12): a typed blackboard, event-driven behavior trees in a flat array, and utility...
 @depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-nav, concordia-physics, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:3d483a93
+@code_version git:843e1a68
 
 ---
 
@@ -1521,7 +1521,7 @@
   | Polynomial(exponent: f32, slope: f32, x_shift: f32, y_shift: f32) — `slope · (x − x_shift)^exponent + y_shift`, with `x − x_shift` clamped to [0, 1]
   | Logistic(steepness: f32, midpoint: f32) — `1 / (1 + e^(−steepness · (x − midpoint)))`
   | Logit(scale: f32) — `0.5 + scale · ln(x / (1 − x))`, x kept inside (0, 1)
-  | Piecewise(points: [f32]) — Straight lines through `[x, y]` points (sorted by x), flat beyond the ends
+  | Piecewise(points: [[f32; 2]]) — Straight lines through `[x, y]` points (sorted by x), flat beyond the ends
 @methods eval
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-ai/src/utility.rs

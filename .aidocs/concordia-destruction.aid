@@ -6,6 +6,7 @@
 @purpose Destruction at runtime (M8 8.3): a fractured breakable is one Jolt body until impacts strain its bonds past their...
 @depends [concordia-api, concordia-assets, concordia-cloth, concordia-core, concordia-fracture, concordia-physics, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

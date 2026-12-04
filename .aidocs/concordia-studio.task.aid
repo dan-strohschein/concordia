@@ -6,7 +6,7 @@
 @purpose The task board: `studio/tasks/<id>-<slug>.task.md`, its state machine, gates and journal
 @depends [concordia-command, concordia-core, concordia-studio]
 @aid_version 0.2
-@code_version git:66a89d0f
+@code_version git:843e1a68
 
 ---
 

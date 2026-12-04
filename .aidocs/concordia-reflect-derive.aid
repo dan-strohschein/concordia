@@ -5,7 +5,7 @@
 @version 0.0.0
 @purpose `#[derive(Reflect)]` for Concordia: generates a `TypeInfo` from a type's shape and doc comments
 @aid_version 0.2
-@code_version git:a44de056
+@code_version git:843e1a68
 
 ---
 

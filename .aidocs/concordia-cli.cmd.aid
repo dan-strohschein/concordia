@@ -8,6 +8,7 @@
 @env
   CLAUDE_PROJECT_DIR: str — read by hook
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

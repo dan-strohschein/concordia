@@ -6,6 +6,7 @@
 @purpose Data interfaces (ADR-0243): small typed hooks from particle modules into the world
 @depends [concordia-core, concordia-reflect, concordia-sparx/codegen, concordia-terra]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -159,7 +160,7 @@
 @purpose A curve baked to [`CURVE_LUT_SIZE`] `float4` entries at `t = i / 255`
 @fields
   key: CurveKey — The content key
-  entries: [f32] — The entries
+  entries: [[f32; 4]] — The entries
 @methods bytes, from_bytes, sample
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/interface/curve.rs
@@ -1117,7 +1118,7 @@
 @fields
   width: u32 — Width in texels
   height: u32 — Height in texels
-  texels: [f32] — RGBA texels, row-major from the top
+  texels: [[f32; 4]] — RGBA texels, row-major from the top
 @methods sample
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/interface/texture.rs

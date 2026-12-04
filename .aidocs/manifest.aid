@@ -89,6 +89,12 @@
 
 ---
 
+@package concordia-bvh.shaders
+@aid_file concordia-bvh.shaders.aid
+@layer skeleton
+
+---
+
 @package concordia-cli
 @aid_file concordia-cli.aid
 @layer skeleton
@@ -103,6 +109,12 @@
 
 @package concordia-cloth
 @aid_file concordia-cloth.aid
+@layer skeleton
+
+---
+
+@package concordia-cloth.shaders
+@aid_file concordia-cloth.shaders.aid
 @layer skeleton
 
 ---
@@ -281,6 +293,12 @@
 
 ---
 
+@package concordia-material.shaders
+@aid_file concordia-material.shaders.aid
+@layer skeleton
+
+---
+
 @package concordia-mcp
 @aid_file concordia-mcp.aid
 @layer skeleton
@@ -295,6 +313,12 @@
 
 @package concordia-pathtrace
 @aid_file concordia-pathtrace.aid
+@layer skeleton
+
+---
+
+@package concordia-pathtrace.shaders
+@aid_file concordia-pathtrace.shaders.aid
 @layer skeleton
 
 ---
@@ -383,6 +407,12 @@
 
 ---
 
+@package concordia-render.shaders
+@aid_file concordia-render.shaders.aid
+@layer skeleton
+
+---
+
 @package concordia-render.sparx
 @aid_file concordia-render.sparx.aid
 @layer skeleton
@@ -431,9 +461,21 @@
 
 ---
 
+@package concordia-rhi-vulkan.src.spike
+@aid_file concordia-rhi-vulkan.src.spike.aid
+@layer skeleton
+
+---
+
 @package concordia-rhi
 @aid_file concordia-rhi.aid
 @layer l2
+
+---
+
+@package concordia-rhi.conformance-slang
+@aid_file concordia-rhi.conformance-slang.aid
+@layer skeleton
 
 ---
 
@@ -587,6 +629,12 @@
 
 ---
 
+@package concordia-shaders.shaders
+@aid_file concordia-shaders.shaders.aid
+@layer skeleton
+
+---
+
 @package concordia-sparx
 @aid_file concordia-sparx.aid
 @layer skeleton
@@ -611,8 +659,26 @@
 
 ---
 
+@package concordia-sparx.modules
+@aid_file concordia-sparx.modules.aid
+@layer skeleton
+
+---
+
 @package concordia-sparx.reference
 @aid_file concordia-sparx.reference.aid
+@layer skeleton
+
+---
+
+@package concordia-sparx.src.codegen
+@aid_file concordia-sparx.src.codegen.aid
+@layer skeleton
+
+---
+
+@package concordia-sparx.src.interface.slang
+@aid_file concordia-sparx.src.interface.slang.aid
 @layer skeleton
 
 ---

@@ -6,6 +6,7 @@
 @purpose `concordia-mcp`: the Concordia MCP server on stdio
 @depends [concordia-api, concordia-app, concordia-command, concordia-core, concordia-reflect, concordia-studio]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

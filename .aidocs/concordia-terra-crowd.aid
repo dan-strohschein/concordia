@@ -6,7 +6,7 @@
 @purpose Concordia crowds (M2 phase 2.5c, ADR-0077): `NavAgent`s with a `CrowdAgent` steered together by Terra processors in...
 @depends [concordia-api, concordia-nav, concordia-scene, concordia-terra, concordia-terra-crowd/traffic, concordia-terra-sim, concordia-terra/query]
 @aid_version 0.2
-@code_version git:a44de056
+@code_version git:843e1a68
 
 ---
 
@@ -598,7 +598,7 @@
 
 @fn pattern
 @purpose `sampleVelocityAdaptive`'s pattern: zero, then `rings` rings of `divs` unit-scaled samples aligned to `desired`,...
-@sig (desired: Vec3, divs: u8, rings: u8) -> [f32]
+@sig (desired: Vec3, divs: u8, rings: u8) -> [[f32; 2]]
 @calls [turns, normalize2]
 @source_file crates/concordia-terra-crowd/src/avoid.rs
 @source_line 161

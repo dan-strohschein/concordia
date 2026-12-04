@@ -6,6 +6,7 @@
 @purpose Godot projects mapped onto interchange v1 (M5 5.4a): the node table and its mappers, instanced scenes and models...
 @depends [concordia-import-godot, concordia-import-godot/map/mappers, concordia-import-godot/map/world, concordia-import-godot/text, concordia-import-model, concordia-interchange, concordia-interchange/model, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -1452,7 +1453,7 @@
 
 @fn layer_pairs
 @purpose The colliding layer pairs (engine indices, `[low, high]`, sorted) and entries about what could not carry over
-@sig (objects: [(SourceRef, CollisionBits)]) -> ([u32], [ReportEntry])
+@sig (objects: [(SourceRef, CollisionBits)]) -> ([[u32; 2]], [ReportEntry])
 @calls [entry, with_path]
 @source_file crates/concordia-import-godot/src/map/physics_layers.rs
 @source_line 19

@@ -6,7 +6,7 @@
 @purpose The nav guest module (`navg`, M2 phase 2.5b.1): a WASM guest that drives an engine component and hears engine...
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:574b6a62
+@code_version git:843e1a68
 
 ---
 

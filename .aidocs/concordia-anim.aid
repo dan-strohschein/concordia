@@ -6,6 +6,7 @@
 @purpose Concordia animation (M2 phase 2.4, ADR-0074): skeletons from imported skins, a hashed `Pose` per character, clips...
 @depends [concordia-anim/clip_text, concordia-api, concordia-api/methods, concordia-assets, concordia-assets/anim_graph_expr, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -405,9 +406,9 @@
 @kind struct
 @purpose One bone's sampled local transform; an empty list leaves that part at rest
 @fields
-  translation: [f32] — Translations, one per frame
-  rotation: [f32] — Rotations (quaternions `x, y, z, w`), one per frame
-  scale: [f32] — Scales, one per frame
+  translation: [[f32; 3]] — Translations, one per frame
+  rotation: [[f32; 4]] — Rotations (quaternions `x, y, z, w`), one per frame
+  scale: [[f32; 3]] — Scales, one per frame
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/clip_text.rs
 @source_line 70

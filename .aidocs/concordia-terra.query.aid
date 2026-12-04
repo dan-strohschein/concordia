@@ -6,7 +6,7 @@
 @purpose Typed queries over archetypes, sequential and parallel
 @depends [concordia-core, concordia-reflect, concordia-terra, concordia-terra/storage]
 @aid_version 0.2
-@code_version git:084072a8
+@code_version git:843e1a68
 
 ---
 

@@ -6,7 +6,7 @@
 @purpose Mesh signed distance fields (M9 9.1, ADR-0201): sparse narrow-band bricks built offline from a mesh, deterministic...
 @depends [concordia-bvh, concordia-core]
 @aid_version 0.2
-@code_version git:2f326131
+@code_version git:843e1a68
 
 ---
 

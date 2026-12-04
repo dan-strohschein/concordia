@@ -6,6 +6,7 @@
 @purpose Concordia commands: every edit-world mutation is an attributed, atomic transaction with undo/redo, recorded in an...
 @depends [concordia-core, concordia-reflect, concordia-terra]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

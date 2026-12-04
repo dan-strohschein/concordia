@@ -6,6 +6,7 @@
 @purpose The mappers 5.4 ships, and the typed property readers they share
 @depends [concordia-import-godot/map, concordia-import-godot/map/anim, concordia-import-godot/map/world, concordia-interchange]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

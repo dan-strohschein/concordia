@@ -6,6 +6,7 @@
 @purpose The scripts engine module (M2 phase 2.6d, ADR-0061/0062): a project's gameplay modules, configured by `[scripts]` in...
 @depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-graph-script, concordia-graph/ir, concordia-script, concordia-script-guest, concordia-script-native, concordia-script-wasm, concordia-terra, concordia-terra-sim]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

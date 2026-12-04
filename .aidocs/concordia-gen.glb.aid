@@ -6,6 +6,7 @@
 @purpose A minimal glTF 2.0 binary (GLB) writer: one mesh, one node, positions, normals, uvs (and tangents, joints and...
 @depends [concordia-gen]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

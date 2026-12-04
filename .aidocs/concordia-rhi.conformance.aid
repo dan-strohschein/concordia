@@ -8,6 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -1222,7 +1223,7 @@
 
 @fn read_output
 @purpose The output's RGBA texels
-@sig (device: dyn Device, output: Texture) -> [f32]
+@sig (device: dyn Device, output: Texture) -> [[f32; 4]]
 @calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.read_buffer, half]
 @source_file crates/concordia-rhi/src/conformance/temporal.rs
 @source_line 146

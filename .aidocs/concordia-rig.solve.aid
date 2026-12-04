@@ -6,6 +6,7 @@
 @purpose Pure solver functions: IK (two-bone, FABRIK, CCD) and orientation (aim, look-at, swing-twist limits)
 @depends [concordia-anim, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

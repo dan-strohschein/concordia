@@ -6,6 +6,7 @@
 @purpose The M0 methods and the helpers they share
 @depends [concordia-api, concordia-command, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim, concordia-terra/storage]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

@@ -1,0 +1,232 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-cloth/shaders
+@lang slang
+@version 0.0.0
+@depends [concordia-shaders/shaders]
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const SKINNED
+@type uint
+@value 0
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 9
+
+---
+
+@const BOUNDED
+@type uint
+@value 1
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 10
+
+---
+
+@const EPSILON
+@type float
+@value 1.1920929e-7
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 11
+
+---
+
+@const TINY
+@purpose Below this a length counts as zero (src/collide.rs's TINY).
+@type float
+@value 1e-7
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 13
+
+---
+
+@const CONVEX
+@type uint
+@value 1
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 14
+
+---
+
+@type PredictPush
+@kind struct
+@fields
+  x: uint
+  v: uint
+  w: uint
+  from: uint
+  to: uint
+  target: uint
+  predicted: uint
+  count: uint
+  accel: uint
+  keep: uint
+  f: float
+  h: float
+  max_speed: float
+  gx: float
+  gy: float
+  gz: float
+  wx: float
+  wy: float
+  wz: float
+  blend: float
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 22
+
+---
+
+@type LinkPush
+@kind struct
+@fields
+  links: uint
+  p: uint
+  w: uint
+  first: uint
+  count: uint
+  compliance: float
+  loose: float
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 54
+
+---
+
+@type TetherPush
+@kind struct
+@fields
+  tethers: uint
+  p: uint
+  w: uint
+  target: uint
+  first: uint
+  count: uint
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 80
+
+---
+
+@type FinishPush
+@kind struct
+@fields
+  predicted: uint
+  x: uint
+  v: uint
+  target: uint
+  limits: uint
+  count: uint
+  colliders: uint
+  collider_count: uint
+  planes: uint
+  normals: uint
+  h: float
+  thickness: float
+  friction: float
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 99
+
+---
+
+@fn rows
+@sig (buffer: uint) -> *float4
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 16
+
+---
+
+@fn len3
+@sig (v: float3) -> float
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 18
+
+---
+
+@fn dot3
+@sig (a: float3, b: float3) -> float
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 20
+
+---
+
+@fn predict
+@purpose The skin interpolated to this substep; free vertices fall under gravity and the forces (`accel`), take up the wind, are damped at their own rate (`keep`, speed clamped); skinned ones go to the skin.
+@sig (dtid: uint3, uniform push: PredictPush) -> None
+@calls [concordia-shaders/shaders.dispatch_index, rows]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics dtid: SV_DispatchThreadID
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 34
+
+---
+
+@fn project_links
+@purpose One colour of distance constraints (stretch or bending): links are `[a, b, rest, looseness]`, skipped below 0 (stiffness 0); a link's compliance is the solver's plus `loose` × looseness.
+@sig (dtid: uint3, uniform push: LinkPush) -> None
+@calls [concordia-shaders/shaders.dispatch_index, rows, len3]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics dtid: SV_DispatchThreadID
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 60
+
+---
+
+@fn project_tethers
+@purpose One colour of tethers (`[vertex, anchor, length, 0]`): one-sided, to the anchor's skin.
+@sig (dtid: uint3, uniform push: TetherPush) -> None
+@calls [concordia-shaders/shaders.dispatch_index, rows, len3]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics dtid: SV_DispatchThreadID
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 85
+
+---
+
+@fn sphere_contact
+@purpose A sphere's signed distance from `p` and its outward normal (`fallback` at the centre).
+@sig (p: float3, centre: float3, r: float, fallback: float3, out n: float3) -> float
+@calls [len3]
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 106
+
+---
+
+@fn contact
+@purpose Collider `i`'s signed distance from `p` and its outward normal (src/collide.rs, operation for operation).
+@sig (colliders: uint, planes: uint, i: uint, p: float3, out n: float3) -> float
+@calls [rows, dot3, sphere_contact, len3]
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 116
+
+---
+
+@fn collide
+@purpose Pushes `p` (at `from` when the substep began) out to the thickness from each collider in turn, taking friction off its sliding (src/collide.rs's `collide`).
+@sig (push: FinishPush, p: float3, from: float3) -> float3
+@calls [contact, dot3, len3]
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 153
+
+---
+
+@fn backstop
+@purpose `p` pushed out of the sphere of `radius` centred `behind` + `radius` behind the skin `s` along `normal` (src/solver.rs's `backstop`).
+@sig (p: float3, s: float3, normal: float3, behind: float, radius: float) -> float3
+@calls [len3]
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 170
+
+---
+
+@fn finish
+@purpose The backstop and max distance (`limits` are `[distance, kind, behind, radius]`), then the colliders (not for skinned vertices), then velocities from the move.
+@sig (dtid: uint3, uniform push: FinishPush) -> None
+@calls [concordia-shaders/shaders.dispatch_index, rows, backstop, len3, collide]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics dtid: SV_DispatchThreadID
+@source_file crates/concordia-cloth/shaders/cloth.slang
+@source_line 183

@@ -6,6 +6,7 @@
 @purpose Template code generation: one emitter to one Spawn and one Update kernel (ADR-0240 item 5)
 @depends [concordia-core, concordia-sparx, concordia-sparx/interface]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

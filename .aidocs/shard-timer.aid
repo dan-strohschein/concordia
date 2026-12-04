@@ -6,6 +6,7 @@
 @purpose The M11 sample's shard burst timer (`examples/m11-sparx`, the gate's shard burst scene): every `every` seconds of...
 @depends [concordia-script-guest]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

@@ -6,7 +6,7 @@
 @purpose Lane traffic (M2 phase 2.5d, ADR-0079): lanes and junctions as scene entities (N6), vehicles following them with the...
 @depends [concordia-scene, concordia-terra, concordia-terra-crowd, concordia-terra-sim, concordia-terra/query]
 @aid_version 0.2
-@code_version git:a44de056
+@code_version git:843e1a68
 
 ---
 

@@ -6,7 +6,7 @@
 @purpose The WASM script backend (ADR-0062): gameplay modules as WebAssembly components of the WIT world...
 @depends [concordia-core, concordia-script, concordia-script-protocol]
 @aid_version 0.2
-@code_version git:2c3fe4b5
+@code_version git:843e1a68
 
 ---
 

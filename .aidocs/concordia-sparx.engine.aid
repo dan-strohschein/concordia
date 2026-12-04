@@ -6,6 +6,7 @@
 @purpose The `vfx` engine module (`[vfx]` in `concordia.toml`; M11 11.5, ADR-0242): the `VfxEffect` component, the `VfxBurst`...
 @depends [concordia-api, concordia-api/methods, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/interface, concordia-terra, concordia-terra/query]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

@@ -6,6 +6,7 @@
 @purpose The graph IR (M4 4.10a, J3): typed scalar SSA in data order
 @depends [concordia-graph, concordia-graph/check, concordia-reflect, concordia-reflect/wire]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

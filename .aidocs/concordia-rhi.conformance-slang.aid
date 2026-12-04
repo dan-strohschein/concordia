@@ -1,0 +1,495 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rhi/conformance-slang
+@lang slang
+@version 0.0.0
+@depends [concordia-shaders/shaders]
+@global_state
+  s_payload: Payload — groupshared (mesh.slang:14)
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const WIDTH
+@type float
+@value 256.0
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 12
+
+---
+
+@type Push
+@kind struct
+@fields
+  accel: uint
+  out: uint
+@source_file crates/concordia-rhi/conformance/accel.slang
+@source_line 6
+
+---
+
+@type MaxPush
+@kind struct
+@fields
+  vertices: uint
+  out: uint
+  side: uint
+  pad: uint
+  origin: float2
+@source_file crates/concordia-rhi/conformance/attachmentless.slang
+@source_line 5
+
+---
+
+@type attachmentless::VsOut
+@kind struct
+@fields
+  position: float4
+@source_file crates/concordia-rhi/conformance/attachmentless.slang
+@source_line 6
+
+---
+
+@type ReadDepthPush
+@kind struct
+@fields
+  source: uint
+  out: uint
+  size: uint
+@source_file crates/concordia-rhi/conformance/depth.slang
+@source_line 4
+
+---
+
+@type FillPush
+@kind struct
+@fields
+  out: uint
+  count: uint
+@source_file crates/concordia-rhi/conformance/fill.slang
+@source_line 4
+
+---
+
+@type IndirectPush
+@kind struct
+@fields
+  vertices: uint
+  step: float
+  args: uint
+  count: uint
+  instances: uint
+  pad0: uint
+  pad1: uint
+  pad2: uint
+@source_file crates/concordia-rhi/conformance/indirect.slang
+@source_line 6
+
+---
+
+@type indirect::VsOut
+@kind struct
+@fields
+  position: float4
+  color: float4
+@source_file crates/concordia-rhi/conformance/indirect.slang
+@source_line 7
+
+---
+
+@type MeshPush
+@kind struct
+@fields
+  values: uint
+  count: uint
+  depth: float
+  pad: uint
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 8
+
+---
+
+@type MeshVertex
+@kind struct
+@fields
+  position: float4
+  value: uint2
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 9
+
+---
+
+@type Payload
+@kind struct
+@fields
+  entries: [uint2; 32]
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 10
+
+---
+
+@type SamplePush
+@kind struct
+@fields
+  source: uint
+@source_file crates/concordia-rhi/conformance/sample_texture.slang
+@source_line 4
+
+---
+
+@type sample_texture::VsOut
+@kind struct
+@fields
+  position: float4
+@source_file crates/concordia-rhi/conformance/sample_texture.slang
+@source_line 5
+
+---
+
+@type SamplerPush
+@kind struct
+@fields
+  source: uint
+  sampler: uint
+  u: float
+  v: float
+@source_file crates/concordia-rhi/conformance/sample_texture.slang
+@source_line 20
+
+---
+
+@type SumPush
+@kind struct
+@fields
+  src: uint
+  dst: uint
+  count: uint
+@source_file crates/concordia-rhi/conformance/sum.slang
+@source_line 4
+
+---
+
+@type TargetsPush
+@kind struct
+@fields
+  first: float4
+  second: float4
+@source_file crates/concordia-rhi/conformance/targets.slang
+@source_line 6
+
+---
+
+@type targets::VsOut
+@kind struct
+@fields
+  position: float4
+@source_file crates/concordia-rhi/conformance/targets.slang
+@source_line 7
+
+---
+
+@type Two
+@kind struct
+@fields
+  first: float4
+  second: float4
+@source_file crates/concordia-rhi/conformance/targets.slang
+@source_line 8
+
+---
+
+@type TrianglePush
+@kind struct
+@fields
+  vertices: uint
+  pad0: uint
+  pad1: uint
+  pad2: uint
+  tint: float4
+@source_file crates/concordia-rhi/conformance/triangle.slang
+@source_line 4
+
+---
+
+@type triangle::VsOut
+@kind struct
+@fields
+  position: float4
+  color: float4
+@source_file crates/concordia-rhi/conformance/triangle.slang
+@source_line 5
+
+---
+
+@type VolumePush
+@kind struct
+@fields
+  volume: uint
+  out: uint
+  side: uint
+  pad: uint
+@source_file crates/concordia-rhi/conformance/volume.slang
+@source_line 4
+
+---
+
+@type WritePush
+@kind struct
+@fields
+  target: uint
+  pad0: uint
+  pad1: uint
+  pad2: uint
+  value: float4
+@source_file crates/concordia-rhi/conformance/write_texture.slang
+@source_line 4
+
+---
+
+@fn accel
+@sig (id: uint3, uniform push: Push) -> None
+@shader_stage compute
+@numthreads 4, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/accel.slang
+@source_line 10
+
+---
+
+@fn attachmentless::vs
+@sig (vid: uint, uniform push: MaxPush) -> VsOut
+@shader_stage vertex
+@semantics vid: SV_VertexID
+@source_file crates/concordia-rhi/conformance/attachmentless.slang
+@source_line 9
+
+---
+
+@fn attachmentless::fs
+@sig (i: VsOut, uniform push: MaxPush) -> None
+@shader_stage fragment
+@source_file crates/concordia-rhi/conformance/attachmentless.slang
+@source_line 17
+
+---
+
+@fn read_depth
+@sig (id: uint3, uniform push: ReadDepthPush) -> None
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/depth.slang
+@source_line 8
+
+---
+
+@fn fill
+@sig (id: uint3, uniform push: FillPush) -> None
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/fill.slang
+@source_line 8
+
+---
+
+@fn indirect::vs
+@sig (vid: uint, iid: uint, uniform push: IndirectPush) -> VsOut
+@shader_stage vertex
+@semantics vid: SV_VertexID, iid: SV_InstanceID
+@source_file crates/concordia-rhi/conformance/indirect.slang
+@source_line 10
+
+---
+
+@fn indirect::fs
+@sig (i: VsOut) -> float4
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-rhi/conformance/indirect.slang
+@source_line 19
+
+---
+
+@fn write_args
+@sig (id: uint3, uniform push: IndirectPush) -> None
+@shader_stage compute
+@numthreads 1, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/indirect.slang
+@source_line 23
+
+---
+
+@fn make
+@sig (x: float, y: float, depth: float, value: uint2) -> MeshVertex
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 16
+
+---
+
+@fn ms_half
+@sig (lane: uint, uniform push: MeshPush, out indices triangles: [uint3; 128], out vertices vertices: [MeshVertex; 128]) -> None
+@calls [make]
+@shader_stage mesh
+@numthreads 4, 1, 1
+@attributes [outputtopology(triangle)]
+@semantics lane: SV_GroupThreadID
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 26
+
+---
+
+@fn object_main
+@sig (lane: uint, group: uint, uniform push: MeshPush) -> None
+@shader_stage amplification
+@numthreads 32, 1, 1
+@semantics lane: SV_GroupThreadID, group: SV_GroupID
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 38
+
+---
+
+@fn ms_column
+@sig (lane: uint, group: uint, payload payload: Payload, out indices triangles: [uint3; 2], out vertices vertices: [MeshVertex; 4]) -> None
+@calls [make]
+@shader_stage mesh
+@numthreads 4, 1, 1
+@attributes [outputtopology(triangle)]
+@semantics lane: SV_GroupThreadID, group: SV_GroupID
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 50
+
+---
+
+@fn mesh::fs
+@sig (i: MeshVertex) -> float4
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-rhi/conformance/mesh.slang
+@source_line 63
+
+---
+
+@fn fullscreen
+@sig (vid: uint) -> VsOut
+@shader_stage vertex
+@semantics vid: SV_VertexID
+@source_file crates/concordia-rhi/conformance/sample_texture.slang
+@source_line 8
+
+---
+
+@fn sample_texture
+@sig (i: VsOut, uniform push: SamplePush) -> float4
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-rhi/conformance/sample_texture.slang
+@source_line 16
+
+---
+
+@fn sample_with_sampler
+@sig (i: VsOut, uniform push: SamplerPush) -> float4
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-rhi/conformance/sample_texture.slang
+@source_line 23
+
+---
+
+@fn sum
+@sig (id: uint3, uniform push: SumPush) -> None
+@shader_stage compute
+@numthreads 1, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/sum.slang
+@source_line 8
+
+---
+
+@fn targets::vs
+@sig (vid: uint) -> VsOut
+@shader_stage vertex
+@semantics vid: SV_VertexID
+@source_file crates/concordia-rhi/conformance/targets.slang
+@source_line 11
+
+---
+
+@fn fs_two
+@sig (i: VsOut, uniform push: TargetsPush) -> Two
+@shader_stage fragment
+@source_file crates/concordia-rhi/conformance/targets.slang
+@source_line 18
+
+---
+
+@fn fs_rg
+@sig (i: VsOut, uniform push: TargetsPush) -> float2
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-rhi/conformance/targets.slang
+@source_line 26
+
+---
+
+@fn triangle::vs
+@sig (vid: uint, uniform push: TrianglePush) -> VsOut
+@shader_stage vertex
+@semantics vid: SV_VertexID
+@source_file crates/concordia-rhi/conformance/triangle.slang
+@source_line 8
+
+---
+
+@fn triangle::fs
+@sig (i: VsOut) -> float4
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-rhi/conformance/triangle.slang
+@source_line 17
+
+---
+
+@fn sample_volume
+@purpose Samples the volume's centre with the linear clamp sampler and stores the float4.
+@sig (id: uint3, uniform push: VolumePush) -> None
+@shader_stage compute
+@numthreads 1, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/volume.slang
+@source_line 9
+
+---
+
+@fn write_volume
+@purpose Writes x + 10 y + 100 z into every texel of a `side`³ storage volume.
+@sig (id: uint3, uniform push: VolumePush) -> None
+@shader_stage compute
+@numthreads 4, 4, 4
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/volume.slang
+@source_line 19
+
+---
+
+@fn read_volume
+@purpose Reads every texel of a `side`³ volume back (a later dispatch) into a buffer of floats.
+@sig (id: uint3, uniform push: VolumePush) -> None
+@shader_stage compute
+@numthreads 4, 4, 4
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/volume.slang
+@source_line 27
+
+---
+
+@fn write_texture
+@sig (id: uint3, uniform push: WritePush) -> None
+@shader_stage compute
+@numthreads 1, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-rhi/conformance/write_texture.slang
+@source_line 8

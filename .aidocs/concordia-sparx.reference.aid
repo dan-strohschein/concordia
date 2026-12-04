@@ -6,6 +6,7 @@
 @purpose The CPU reference: a test oracle for the GPU simulation, never a runtime path (ADR-0240)
 @depends [concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-sparx/interface]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
