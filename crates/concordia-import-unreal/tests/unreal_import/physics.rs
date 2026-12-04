@@ -60,7 +60,10 @@ fn simple_collision_shapes_mapped_from_body_setup() {
             half_extents: [150.0, 150.0, 100.0]
         }
     );
-    assert!(trigger.is_sensor, "QUERY_ONLY collision only detects overlaps");
+    assert!(
+        trigger.is_sensor,
+        "QUERY_ONLY collision only detects overlaps"
+    );
 }
 
 #[test]
@@ -71,7 +74,12 @@ fn complex_as_simple_becomes_trimesh() {
         panic!("{ground:?}")
     };
     assert!(!indices.is_empty());
-    assert!(indices.iter().flatten().all(|&i| (i as usize) < vertices.len()));
+    assert!(
+        indices
+            .iter()
+            .flatten()
+            .all(|&i| (i as usize) < vertices.len())
+    );
     // In Unreal space (cm): the 40 m × 40 m × 50 cm slab.
     let max = |k: usize| vertices.iter().map(|v| v[k]).fold(f64::MIN, f64::max);
     let min = |k: usize| vertices.iter().map(|v| v[k]).fold(f64::MAX, f64::min);
@@ -134,7 +142,12 @@ fn simulated_physics_body_mapped_with_physical_material() {
         })
     });
     let doc = read(dir.path());
-    let pm = doc.physics.materials.iter().find(|m| m.id.as_str() == wood).unwrap();
+    let pm = doc
+        .physics
+        .materials
+        .iter()
+        .find(|m| m.id.as_str() == wood)
+        .unwrap();
     assert_eq!(pm.friction_combine, IxCombine::Minimum);
 }
 
@@ -143,19 +156,34 @@ fn collision_profile_maps_to_layers() {
     let doc = sample();
     assert_eq!(
         doc.physics.layer_names[..6],
-        ["WorldStatic", "WorldDynamic", "Pawn", "PhysicsBody", "Vehicle", "Destructible"]
+        [
+            "WorldStatic",
+            "WorldDynamic",
+            "Pawn",
+            "PhysicsBody",
+            "Vehicle",
+            "Destructible"
+        ]
     );
-    assert_eq!(node(&doc, "Crate_1").layer, Some(0), "BlockAll is WorldStatic");
+    assert_eq!(
+        node(&doc, "Crate_1").layer,
+        Some(0),
+        "BlockAll is WorldStatic"
+    );
     assert_eq!(
         node(&doc, "BP_Door_C_1/Trigger").layer,
         Some(1),
         "Trigger is WorldDynamic"
     );
-    for (profile, layer) in [("PhysicsActor", Some(3)), ("Pawn", Some(2)), ("MyProfile", Some(0))] {
+    for (profile, layer) in [
+        ("PhysicsActor", Some(3)),
+        ("Pawn", Some(2)),
+        ("MyProfile", Some(0)),
+    ] {
         let dir = edited(|root| {
             edit_json(root, LEVEL_FILE, |level| {
-                level_node(level, "Crate_1")["components"][1]["Unknown"]["raw"]["properties"]
-                    ["collision_profile_name"] = Value::from(profile);
+                level_node(level, "Crate_1")["components"][1]["Unknown"]["raw"]["properties"]["collision_profile_name"] =
+                    Value::from(profile);
             })
         });
         let doc = read(dir.path());
@@ -171,8 +199,8 @@ fn collision_profile_maps_to_layers() {
     // No collision: no collider.
     let dir = edited(|root| {
         edit_json(root, LEVEL_FILE, |level| {
-            let p = &mut level_node(level, "Crate_1")["components"][1]["Unknown"]["raw"]
-                ["properties"];
+            let p =
+                &mut level_node(level, "Crate_1")["components"][1]["Unknown"]["raw"]["properties"];
             p["collision_profile_name"] = Value::from("NoCollision");
             p["collision_enabled"] = Value::from("NO_COLLISION");
         })

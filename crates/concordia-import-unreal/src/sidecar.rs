@@ -227,7 +227,10 @@ pub struct TextureInfo {
 impl TextureInfo {
     /// Whether Unreal treats it as a (DirectX) normal map.
     pub fn is_normal_map(&self) -> bool {
-        self.properties.get("compression_settings").and_then(Value::as_str) == Some("TC_NORMALMAP")
+        self.properties
+            .get("compression_settings")
+            .and_then(Value::as_str)
+            == Some("TC_NORMALMAP")
     }
 }
 

@@ -12,6 +12,7 @@ mod input;
 mod light;
 mod material;
 mod names;
+mod terrain;
 mod ui;
 
 use std::path::PathBuf;
@@ -110,6 +111,8 @@ pub enum PlannedContent {
     Copy(PathBuf),
     /// Text written only if the file doesn't exist yet (translation units: agents own them).
     TextIfAbsent(String),
+    /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.3).
+    Bytes(Vec<u8>),
 }
 
 /// A planned asset's sidecar values.
@@ -191,5 +194,5 @@ impl ImportPlan {
 /// Lowers `doc` (normalized first) into the files an import writes.
 pub fn lower(doc: &IxDocument, opts: &LowerOptions) -> Result<ImportPlan, IxError> {
     let doc = crate::normalize::normalize(doc.clone())?;
-    document::lower_document(&doc, opts)
+    document::lower_document(doc, opts)
 }

@@ -69,6 +69,7 @@ fn content(file: &PlannedFile) -> Result<Vec<u8>, ApiError> {
         PlannedContent::Text(text) | PlannedContent::TextIfAbsent(text) => {
             Ok(text.clone().into_bytes())
         }
+        PlannedContent::Bytes(bytes) => Ok(bytes.clone()),
         PlannedContent::Copy(from) => std::fs::read(from).map_err(|e| {
             invalid(format!(
                 "can't read source file {} for {}: {e}",

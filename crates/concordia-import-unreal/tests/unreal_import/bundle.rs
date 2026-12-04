@@ -55,10 +55,9 @@ fn bundle_level_actors_imported_with_stable_ids() {
     let scene = &doc.scenes[0];
     assert_eq!(scene.id.as_str(), LEVEL);
     assert_eq!(scene.name, "Courtyard");
-    let level: Value = serde_json::from_str(
-        &std::fs::read_to_string(sample_root().join(LEVEL_FILE)).unwrap(),
-    )
-    .unwrap();
+    let level: Value =
+        serde_json::from_str(&std::fs::read_to_string(sample_root().join(LEVEL_FILE)).unwrap())
+            .unwrap();
     for actor in level["scenes"][0]["nodes"].as_array().unwrap() {
         let id = actor["id"].as_str().unwrap();
         let n = scene
@@ -231,11 +230,17 @@ fn sample_asset_path(id: &str) -> String {
 }
 
 /// The engine-space bounds of an actor's own nodes (its components, not attached actors).
-fn actor_bounds(doc: &IxDocument, world: &BTreeMap<String, DAffine3>, id: &str) -> Option<(DVec3, DVec3)> {
+fn actor_bounds(
+    doc: &IxDocument,
+    world: &BTreeMap<String, DAffine3>,
+    id: &str,
+) -> Option<(DVec3, DVec3)> {
     let mut b = None;
     let own = |n: &&IxNode| {
         let s = n.id.as_str();
-        s == id || s.strip_prefix(id).is_some_and(|r| r.starts_with('/') || r.starts_with('#'))
+        s == id
+            || s.strip_prefix(id)
+                .is_some_and(|r| r.starts_with('/') || r.starts_with('#'))
     };
     for n in doc.scenes[0].nodes.iter().filter(own) {
         let xf = world[n.id.as_str()];
@@ -312,11 +317,16 @@ fn engine_content_reference_maps_to_default_and_reports() {
     let doc = sample();
     let marker = node(&doc, "Marker_1");
     let (mesh, materials) = find(marker, |c| match c {
-        IxComponent::MeshRenderer { mesh, materials, .. } => Some((mesh, materials)),
+        IxComponent::MeshRenderer {
+            mesh, materials, ..
+        } => Some((mesh, materials)),
         _ => None,
     });
     assert_eq!(mesh.asset.as_str(), "builtin:mesh/cube");
-    assert!(materials.is_empty(), "the engine's default material is used");
+    assert!(
+        materials.is_empty(),
+        "the engine's default material is used"
+    );
     let refs = entries(&doc, "engine_ref");
     for path in [
         "/Engine/BasicShapes/Cube.Cube",
@@ -348,15 +358,15 @@ fn unreal_import_report_has_no_silent_drops() {
     let doc = sample();
     let plan = lowered(&doc, &sample_root());
     assert_no_silent_drop(&doc, &plan);
-    let unknown_actor = doc.scenes[0].nodes.iter().flat_map(|n| &n.components).any(
-        |c| matches!(c, IxComponent::Unknown { source_type, .. } if source_type == "Actor"),
-    );
+    let unknown_actor =
+        doc.scenes[0].nodes.iter().flat_map(|n| &n.components).any(
+            |c| matches!(c, IxComponent::Unknown { source_type, .. } if source_type == "Actor"),
+        );
     assert!(!unknown_actor, "actor records are read, not passed through");
     // Every Unreal component is a node or the actor node: none is lost before lowering.
-    let level: Value = serde_json::from_str(
-        &std::fs::read_to_string(sample_root().join(LEVEL_FILE)).unwrap(),
-    )
-    .unwrap();
+    let level: Value =
+        serde_json::from_str(&std::fs::read_to_string(sample_root().join(LEVEL_FILE)).unwrap())
+            .unwrap();
     for actor in level["scenes"][0]["nodes"].as_array().unwrap() {
         let id = actor["id"].as_str().unwrap();
         for c in actor["components"].as_array().unwrap().iter().skip(1) {

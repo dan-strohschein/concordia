@@ -29,7 +29,7 @@ pub use lower::{
 };
 pub use model::*;
 pub use module::{ImportModule, ImportReportMethod, ImportRun, ImportScan};
-pub use normalize::{Basis, normalize};
+pub use normalize::{Basis, default_terrain_axes, normalize};
 pub use provenance::{ImportProvenance, ProvenanceRecord};
 pub use report::{
     AgentHint, ImportReport, ReportCategory, ReportEntry, ReportSummary, Severity, SourceRef,

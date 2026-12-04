@@ -9,6 +9,7 @@ pub mod error;
 pub mod format;
 pub mod sidecar;
 
+mod component;
 mod engine_ref;
 mod glb;
 mod landscape;

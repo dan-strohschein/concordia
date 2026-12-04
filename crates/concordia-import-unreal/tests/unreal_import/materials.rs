@@ -62,7 +62,10 @@ fn material_graph_component_mask_selects_channel() {
             mask["r"] = Value::from(true);
         })
     });
-    assert_eq!(roughness_channel(&read(dir.path())), (ChannelSource::R, true));
+    assert_eq!(
+        roughness_channel(&read(dir.path())),
+        (ChannelSource::R, true)
+    );
 }
 
 #[test]
@@ -85,7 +88,10 @@ fn material_graph_multiply_constant_becomes_factor() {
     assert!(pbr.base_color_texture.is_some());
     // A vector parameter multiplies the same way (M_Master's tint, through MI_Door).
     let door = material(&doc, "unreal:/Game/Materials/MI_Door.MI_Door");
-    assert_eq!(door.model.as_ref().unwrap().base_color, [0.35, 0.2, 0.1, 1.0]);
+    assert_eq!(
+        door.model.as_ref().unwrap().base_color,
+        [0.35, 0.2, 0.1, 1.0]
+    );
 }
 
 #[test]
@@ -109,8 +115,8 @@ fn unmappable_material_falls_back_needs_agent() {
     // The pillar's GLB has no baked material, so M_Noise there can only fall back.
     let dir = edited(|root| {
         edit_json(root, LEVEL_FILE, |level| {
-            let p = &mut level_node(level, "Pillar_1")["components"][1]["Unknown"]["raw"]
-                ["properties"];
+            let p =
+                &mut level_node(level, "Pillar_1")["components"][1]["Unknown"]["raw"]["properties"];
             p["override_materials"] = json!(["/Game/Materials/M_Noise.M_Noise"]);
             p["materials"] = json!(["/Game/Materials/M_Noise.M_Noise"]);
         })
@@ -119,7 +125,10 @@ fn unmappable_material_falls_back_needs_agent() {
     let m = mesh_material(&doc, "Pillar_1#glb");
     assert!(m.model.is_none() && m.from_model.is_none());
     let fallback = m.fallback.as_ref().expect("a fallback");
-    assert!(fallback.reason.contains("MaterialExpressionNoise"), "{fallback:?}");
+    assert!(
+        fallback.reason.contains("MaterialExpressionNoise"),
+        "{fallback:?}"
+    );
     assert!(
         entries(&doc, "material_graph")
             .iter()
@@ -138,8 +147,19 @@ fn ue_normal_map_green_inverted() {
     assert_eq!(normal.channels.invert, [false, true, false, false]);
     assert_eq!(
         normal.channels.swizzle,
-        [ChannelSource::R, ChannelSource::G, ChannelSource::B, ChannelSource::A]
+        [
+            ChannelSource::R,
+            ChannelSource::G,
+            ChannelSource::B,
+            ChannelSource::A
+        ]
     );
     // Colour textures are untouched.
-    assert!(pbr.base_color_texture.as_ref().unwrap().channels.is_identity());
+    assert!(
+        pbr.base_color_texture
+            .as_ref()
+            .unwrap()
+            .channels
+            .is_identity()
+    );
 }

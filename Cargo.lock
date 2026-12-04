@@ -757,6 +757,7 @@ dependencies = [
  "concordia-import-gltf",
  "concordia-import-godot",
  "concordia-import-model",
+ "concordia-import-unreal",
  "concordia-input",
  "concordia-interchange",
  "concordia-nav",

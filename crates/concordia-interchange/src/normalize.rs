@@ -5,7 +5,7 @@ use glam::{DMat3, DMat4, DQuat, DVec3};
 
 use crate::error::IxError;
 use crate::model::{
-    IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxLightKind,
+    Axis, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxLightKind,
     IxNode, IxOverride, IxProjection, IxShape, IxShapeAxis, IxTerrain, IxTrs,
 };
 
@@ -108,6 +108,21 @@ impl Basis {
         }
     }
 
+    /// A signed axis.
+    pub fn axis(&self, axis: Axis) -> Axis {
+        let v = self.axes * DVec3::from_array(axis.vector());
+        let i = v.abs().max_position();
+        let positive = v[i] > 0.0;
+        match (i, positive) {
+            (0, true) => Axis::PosX,
+            (0, false) => Axis::NegX,
+            (1, true) => Axis::PosY,
+            (1, false) => Axis::NegY,
+            (_, true) => Axis::PosZ,
+            (_, false) => Axis::NegZ,
+        }
+    }
+
     fn is_identity(&self) -> bool {
         self.axes == DMat3::IDENTITY && self.scale == 1.0
     }
@@ -123,6 +138,10 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
         return Ok(doc);
     }
     let mut doc = doc;
+    let flat = default_terrain_axes(&doc.coordinate_system);
+    for terrain in terrains(&mut doc) {
+        terrain.axes.get_or_insert(flat);
+    }
     for scene in &mut doc.scenes {
         scene.nodes.iter_mut().for_each(|n| node(&b, n));
     }
@@ -140,6 +159,34 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
     doc.traces.iter_mut().for_each(|t| trace(&b, t));
     doc.coordinate_system = IxCoordSys::ENGINE;
     Ok(doc)
+}
+
+/// A terrain's default grid axes: the system's two axes other than up, in X, Y, Z order.
+pub fn default_terrain_axes(sys: &IxCoordSys) -> [Axis; 2] {
+    let up = DVec3::from_array(sys.up.vector()).abs();
+    let mut flat = [Axis::PosX, Axis::PosY, Axis::PosZ]
+        .into_iter()
+        .filter(|a| DVec3::from_array(a.vector()).dot(up) == 0.0);
+    match (flat.next(), flat.next()) {
+        (Some(a), Some(b)) => [a, b],
+        _ => [Axis::PosX, Axis::PosZ],
+    }
+}
+
+/// Every terrain component in the document's scenes and prefabs.
+fn terrains(doc: &mut IxDocument) -> impl Iterator<Item = &mut IxTerrain> {
+    let scenes = doc.scenes.iter_mut().flat_map(|s| s.nodes.iter_mut());
+    let prefabs = doc
+        .prefabs
+        .iter_mut()
+        .flat_map(|p| p.nodes.iter_mut().chain(p.added_nodes.iter_mut()));
+    scenes
+        .chain(prefabs)
+        .flat_map(|n| n.components.iter_mut())
+        .filter_map(|c| match c {
+            IxComponent::Terrain(t) => Some(t),
+            _ => None,
+        })
 }
 
 /// Rotations must be non-zero and finite (they are normalized, not trusted).
@@ -262,6 +309,8 @@ fn collider_shape(b: &Basis, collider: &mut IxCollider) {
 fn terrain_lengths(b: &Basis, terrain: &mut IxTerrain) {
     terrain.size = terrain.size.map(|l| b.length(l));
     terrain.height_scale = b.length(terrain.height_scale);
+    terrain.height_base = b.length(terrain.height_base);
+    terrain.axes = terrain.axes.map(|axes| axes.map(|a| b.axis(a)));
     for layer in &mut terrain.layers {
         layer.tile_size = layer.tile_size.map(|l| b.length(l));
     }

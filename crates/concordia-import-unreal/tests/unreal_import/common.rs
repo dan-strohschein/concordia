@@ -133,7 +133,11 @@ pub fn entries<'d>(doc: &'d IxDocument, feature: &str) -> Vec<&'d ReportEntry> {
 }
 
 pub fn lowered(doc: &IxDocument, root: &Path) -> concordia_interchange::ImportPlan {
-    lower(doc, &LowerOptions::new("imported/unreal", root, "unreal").unwrap()).unwrap()
+    lower(
+        doc,
+        &LowerOptions::new("imported/unreal", root, "unreal").unwrap(),
+    )
+    .unwrap()
 }
 
 pub fn close(a: f64, b: f64, tol: f64) -> bool {

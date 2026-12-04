@@ -886,3 +886,144 @@ fn triplanar_materials_lower_to_the_slab_projection() {
     assert!(!reported("mat:edge", "clamped"));
     assert!(reported("mat:past", "clamped"));
 }
+
+/// A 3 × 3 raw grid terrain (since 1.3) in a document of its own: heights 0..2 along +X.
+fn grid_terrain(dir: &Path) -> IxDocument {
+    let heights: Vec<u8> = (0..9u16)
+        .flat_map(|i| ((i % 3) * 32767).to_le_bytes())
+        .collect();
+    std::fs::write(dir.join("h.r16"), heights).unwrap();
+    std::fs::write(dir.join("a.r8"), [255u8; 9]).unwrap();
+    std::fs::write(dir.join("b.r8"), [0, 255, 255, 0, 255, 255, 0, 255, 255]).unwrap();
+    let mut d = doc();
+    for (asset, path) in [("h", "h.r16"), ("a", "a.r8"), ("b", "b.r8")] {
+        d.assets.push(IxAsset {
+            id: id(asset),
+            path: path.into(),
+            kind: IxAssetKind::Other,
+            generate_lods: None,
+        });
+    }
+    let layer = |w: &str| IxTerrainLayer {
+        albedo: None,
+        normal: None,
+        weightmap: Some(id(w)),
+        tile_size: [1.0, 1.0],
+    };
+    let terrain = IxComponent::Terrain(IxTerrain {
+        heightmap: id("h"),
+        size: [4.0, 4.0],
+        height_scale: 2.0,
+        layers: vec![layer("a"), layer("b")],
+        holes: None,
+        grid: Some(IxTerrainGrid {
+            columns: 3,
+            rows: 3,
+        }),
+        height_base: 0.0,
+        axes: None,
+    });
+    d.scenes
+        .push(scene("s", vec![with(node("land", None), terrain)]));
+    d
+}
+
+#[test]
+fn raw_grid_terrain_lowers_to_trimesh_chunks_and_splat() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = grid_terrain(dir.path());
+    let plan = lower(&d, &opts(DEST, dir.path())).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    assert!(
+        !plan.files.iter().any(|f| f.path.ends_with(".r16") || f.path.ends_with(".r8")),
+        "raw maps are read into the terrain, not copied"
+    );
+    let scene = read_scene(&plan, &format!("{DEST}/scenes/s.scene.ron"));
+    let collider = component(entity_named(&scene, "land"), "Collider");
+    let vertices = collider["shape"]["TriMesh"]["vertices"].as_array().unwrap();
+    assert_eq!(vertices.len(), 9);
+    // Column 2 of row 0 is at x 4, height 2 (a full 16-bit sample is the height scale).
+    let v = vertices[2].as_array().unwrap();
+    assert!(
+        (v[0].as_f64().unwrap() - 4.0).abs() < 1e-4 && (v[1].as_f64().unwrap() - 2.0).abs() < 1e-3
+    );
+    let chunk = entity_named(&scene, "terrain_chunk_0_0");
+    assert!(
+        component(chunk, "MeshRenderer")["mesh"]
+            .to_string()
+            .contains("mesh/mesh/0")
+    );
+    let glb = plan
+        .files
+        .iter()
+        .find(|f| f.path == format!("{DEST}/terrain/land/chunk_0_0.glb"))
+        .expect("the chunk mesh");
+    assert!(matches!(&glb.content, lower::PlannedContent::Bytes(b) if b.starts_with(b"glTF")));
+    let splat = concordia_assets::read_material(text(
+        &plan,
+        &format!("{DEST}/terrain/land.terrain_splat4.material.ron"),
+    ))
+    .unwrap();
+    let concordia_assets::MaterialNode::Horizontal { mix_texture, .. } = &splat.nodes[&splat.root]
+    else {
+        panic!("two layers blend: {splat:?}")
+    };
+    assert!(mix_texture.is_some());
+    // Layer b's cumulative mix: b / (a + b) = 0.5 where it is painted.
+    let mix = plan
+        .files
+        .iter()
+        .find(|f| f.path == format!("{DEST}/terrain/land/mix_1.png"))
+        .expect("the mix map");
+    let lower::PlannedContent::Bytes(png) = &mix.content else {
+        panic!()
+    };
+    let img = image::load_from_memory(png).unwrap().to_rgba8();
+    assert_eq!((img.get_pixel(0, 0)[0], img.get_pixel(1, 0)[0]), (0, 128));
+}
+
+#[test]
+fn builtin_meshes_and_model_materials_lower_to_asset_refs() {
+    let mut d = doc();
+    d.assets.push(IxAsset {
+        id: id("model"),
+        path: "m.glb".into(),
+        kind: IxAssetKind::Model,
+        generate_lods: None,
+    });
+    d.materials.push(IxMaterial {
+        from_model: Some(IxMeshRef {
+            asset: id("model"),
+            sub_path: "material/Baked".into(),
+        }),
+        ..material("baked", None)
+    });
+    let renderer = |mesh: &str, material: &str| IxComponent::MeshRenderer {
+        mesh: IxMeshRef {
+            asset: id(mesh),
+            sub_path: String::new(),
+        },
+        materials: vec![id(material)],
+        cast_shadows: true,
+    };
+    d.scenes.push(scene(
+        "s",
+        vec![
+            with(node("cube", None), renderer("builtin:mesh/cube", "none")),
+            with(node("orb", None), renderer("model", "baked")),
+        ],
+    ));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let scene = read_scene(&plan, &format!("{DEST}/scenes/s.scene.ron"));
+    let cube = component(entity_named(&scene, "cube"), "MeshRenderer");
+    // Asset references write in their string form.
+    assert_eq!(cube["mesh"], json!("builtin:mesh/cube"));
+    let orb = component(entity_named(&scene, "orb"), "MeshRenderer");
+    let material = orb["material"].as_str().unwrap_or_default();
+    assert!(material.ends_with("#material/Baked"), "{orb}");
+    assert!(
+        !plan.files.iter().any(|f| f.path.contains("materials/")),
+        "a model's own material writes no file"
+    );
+}

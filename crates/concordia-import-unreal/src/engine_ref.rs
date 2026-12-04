@@ -23,9 +23,10 @@ pub(crate) fn mesh(path: &str) -> Option<(&'static str, Option<IxShape>)> {
                 half_extents: [50.0; 3],
             }),
         )),
-        "/Engine/BasicShapes/Sphere.Sphere" => {
-            Some(("builtin:mesh/sphere", Some(IxShape::Sphere { radius: 50.0 })))
-        }
+        "/Engine/BasicShapes/Sphere.Sphere" => Some((
+            "builtin:mesh/sphere",
+            Some(IxShape::Sphere { radius: 50.0 }),
+        )),
         "/Engine/BasicShapes/Plane.Plane" => Some(("builtin:mesh/plane", None)),
         _ => None,
     }

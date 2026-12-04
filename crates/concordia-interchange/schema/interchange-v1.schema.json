@@ -1637,6 +1637,17 @@
           ],
           "description": "What to use when the source can't be expressed (custom shaders)."
         },
+        "from_model": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxMeshRef"
+            }
+          ],
+          "description": "A material a model asset carries (its importer's `material/<name>` sub-asset), used\ninstead of `model` and `fallback`, e.g. one the source's exporter baked (since 1.3)."
+        },
         "id": {
           "$ref": "#/$defs/IxId",
           "description": "Source-stable id."
@@ -2913,6 +2924,37 @@
       "additionalProperties": false,
       "description": "A heightmap terrain (lengths in document units).",
       "properties": {
+        "axes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/Axis"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          ],
+          "description": "The axes columns and rows run along (since 1.3; none: the document's two axes other than\nup, in X, Y, Z order)."
+        },
+        "grid": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTerrainGrid"
+            }
+          ],
+          "description": "Raw sample grids instead of PNGs (since 1.3): the heightmap is little-endian `u16` and\nweightmaps are `u8`, row-major, `columns` samples per row."
+        },
+        "height_base": {
+          "description": "Height at the heightmap's minimum (since 1.3).",
+          "type": "number"
+        },
         "height_scale": {
           "description": "Height at the heightmap's maximum.",
           "type": "number"
@@ -2957,6 +2999,31 @@
       "title": "IxTerrain",
       "type": "object",
       "x-concordia-type": "IxTerrain"
+    },
+    "IxTerrainGrid": {
+      "additionalProperties": false,
+      "description": "The size of a raw terrain grid (since 1.3).",
+      "properties": {
+        "columns": {
+          "description": "Samples per row (along the first axis).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rows": {
+          "description": "Rows (along the second axis).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "title": "IxTerrainGrid",
+      "type": "object",
+      "x-concordia-type": "IxTerrainGrid"
     },
     "IxTerrainLayer": {
       "additionalProperties": false,
@@ -3613,6 +3680,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.2",
+  "x-concordia-schema-version": "1.3",
   "x-concordia-type": "IxDocument"
 }

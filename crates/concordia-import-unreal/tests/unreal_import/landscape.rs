@@ -11,17 +11,30 @@ fn landscape_heightmap_imported_as_terrain_matching_oracle_bounds() {
     let doc = sample();
     let land = node(&doc, "Landscape_1");
     assert_eq!(land.transform.translation, [2500.0, -3200.0, 0.0]);
-    assert_eq!(land.transform.scale, [1.0; 3], "the scale is baked into the terrain");
+    assert_eq!(
+        land.transform.scale, [1.0; 3],
+        "the scale is baked into the terrain"
+    );
     let t = find(land, |c| match c {
         IxComponent::Terrain(t) => Some(t),
         _ => None,
     });
-    assert_eq!(t.grid, Some(IxTerrainGrid { columns: 65, rows: 65 }));
+    assert_eq!(
+        t.grid,
+        Some(IxTerrainGrid {
+            columns: 65,
+            rows: 65
+        })
+    );
     assert_eq!(t.size, [6400.0, 6400.0]);
     assert_eq!(t.axes, Some([Axis::PosX, Axis::PosY]));
     assert!(close(t.height_base, -25600.0, 1e-9));
     assert!(close(t.height_scale, 32767.0 / 128.0 * 100.0, 1e-9));
-    let names: Vec<_> = t.layers.iter().map(|l| l.weightmap.as_ref().unwrap().as_str()).collect();
+    let names: Vec<_> = t
+        .layers
+        .iter()
+        .map(|l| l.weightmap.as_ref().unwrap().as_str())
+        .collect();
     assert_eq!(
         names,
         [
@@ -54,18 +67,17 @@ fn landscape_heightmap_imported_as_terrain_matching_oracle_bounds() {
     let PlannedContent::Text(text) = &splat.content else {
         panic!()
     };
-    assert!(text.contains("Horizontal") && text.contains("mix_texture"), "{text}");
+    assert!(
+        text.contains("Horizontal") && text.contains("mix_texture"),
+        "{text}"
+    );
     let covered = plan.coverage.iter().any(|c| {
         c.source.object.ends_with("Landscape_1")
             && c.outcome == concordia_interchange::CoverageOutcome::Mapped
     });
     assert!(covered, "the terrain is mapped, not reported");
     assert!(
-        !plan
-            .report
-            .entries
-            .iter()
-            .any(|e| e.feature == "Terrain"),
+        !plan.report.entries.iter().any(|e| e.feature == "Terrain"),
         "{:#?}",
         plan.report.entries
     );

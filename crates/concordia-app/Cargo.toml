@@ -17,6 +17,7 @@ concordia-assets.workspace = true
 concordia-import-fbx.workspace = true
 concordia-import-gltf.workspace = true
 concordia-import-godot.workspace = true
+concordia-import-unreal.workspace = true
 concordia-import-model.workspace = true
 concordia-interchange.workspace = true
 concordia-core.workspace = true

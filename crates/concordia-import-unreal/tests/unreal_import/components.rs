@@ -37,12 +37,17 @@ fn static_mesh_component_draws_its_glb_turned_into_unreal_axes() {
     let q = mesh_node.transform.rotation;
     assert!(close(q[2].abs(), 1.0, 1e-9), "{q:?}");
     let (mesh, materials) = find(mesh_node, |c| match c {
-        IxComponent::MeshRenderer { mesh, materials, .. } => Some((mesh, materials)),
+        IxComponent::MeshRenderer {
+            mesh, materials, ..
+        } => Some((mesh, materials)),
         _ => None,
     });
     assert_eq!(mesh.asset.as_str(), "unreal:/Game/Meshes/SM_Crate.SM_Crate");
     assert_eq!(mesh.sub_path, "mesh/mesh/0");
-    assert_eq!(materials[0].as_str(), "unreal:/Game/Materials/MI_Crate.MI_Crate");
+    assert_eq!(
+        materials[0].as_str(),
+        "unreal:/Game/Materials/MI_Crate.MI_Crate"
+    );
 }
 
 #[test]
@@ -57,9 +62,7 @@ fn instanced_static_mesh_becomes_instanced_mesh_component() {
                 let raw = &mut crate1["components"][1]["Unknown"];
                 raw["source_type"] = Value::from(class);
                 raw["raw"]["class"] = Value::from(format!("/Script/Engine.{class}"));
-                let trs = |x: f64| {
-                    json!({"translation": [x, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]})
-                };
+                let trs = |x: f64| json!({"translation": [x, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]});
                 raw["raw"]["properties"]["instances"] = json!([trs(0.0), trs(100.0)]);
             })
         });
@@ -74,7 +77,10 @@ fn instanced_static_mesh_becomes_instanced_mesh_component() {
         assert_eq!(mesh.asset.as_str(), "unreal:/Game/Meshes/SM_Crate.SM_Crate");
         assert_eq!(instances.len(), 2, "{class}");
         // Instances are relative to the component; the glb node's half turn is undone.
-        assert!(close(instances[1].translation[0], -100.0, 1e-9), "{instances:?}");
+        assert!(
+            close(instances[1].translation[0], -100.0, 1e-9),
+            "{instances:?}"
+        );
         assert!(
             !mesh_node
                 .components
@@ -107,7 +113,12 @@ fn ue_light_units_converted() {
     assert_eq!(sun.intensity.value, 10.0);
     assert_eq!(sun.intensity.unit, IxLightUnit::Lux);
     let want = [255.0, 244.0, 214.0].map(srgb);
-    assert!(sun.color.iter().zip(want).all(|(a, b)| close(f64::from(*a), b, 1e-6)));
+    assert!(
+        sun.color
+            .iter()
+            .zip(want)
+            .all(|(a, b)| close(f64::from(*a), b, 1e-6))
+    );
     assert!(sun.shadows);
 
     let point = light(&doc, "PointLight_1");
@@ -150,8 +161,7 @@ fn ue_light_units_converted() {
     ] {
         let dir = edited(|root| {
             edit_json(root, LEVEL_FILE, |level| {
-                let p = &mut level_node(level, "PointLight_1")["components"][1]["Unknown"]["raw"]
-                    ["properties"];
+                let p = &mut level_node(level, "PointLight_1")["components"][1]["Unknown"]["raw"]["properties"];
                 p["intensity_units"] = Value::from(units);
                 p["intensity"] = Value::from(value);
             })
@@ -159,7 +169,10 @@ fn ue_light_units_converted() {
         let doc = read(dir.path());
         let point = light(&doc, "PointLight_1");
         assert_eq!(point.intensity.unit, IxLightUnit::Candela, "{units}");
-        assert!(close(point.intensity.value, want, 1e-9), "{units}: {point:?}");
+        assert!(
+            close(point.intensity.value, want, 1e-9),
+            "{units}: {point:?}"
+        );
     }
 
     // The sky light is not a light: it is the environment's (or reported until it maps).
@@ -175,10 +188,13 @@ fn ue_light_units_converted() {
 #[test]
 fn cine_camera_filmback_to_fov() {
     let doc = sample();
-    let cam: &IxCamera = find(node(&doc, "CineCameraActor_1/CameraComponent"), |c| match c {
-        IxComponent::Camera(c) => Some(c),
-        _ => None,
-    });
+    let cam: &IxCamera = find(
+        node(&doc, "CineCameraActor_1/CameraComponent"),
+        |c| match c {
+            IxComponent::Camera(c) => Some(c),
+            _ => None,
+        },
+    );
     let IxProjection::Perspective { fov_y, near, far } = cam.projection else {
         panic!("{cam:?}")
     };
@@ -197,10 +213,13 @@ fn cine_camera_filmback_to_fov() {
         })
     });
     let doc = read(dir.path());
-    let cam: &IxCamera = find(node(&doc, "CineCameraActor_1/CameraComponent"), |c| match c {
-        IxComponent::Camera(c) => Some(c),
-        _ => None,
-    });
+    let cam: &IxCamera = find(
+        node(&doc, "CineCameraActor_1/CameraComponent"),
+        |c| match c {
+            IxComponent::Camera(c) => Some(c),
+            _ => None,
+        },
+    );
     let IxProjection::Perspective { fov_y, .. } = cam.projection else {
         panic!("{cam:?}")
     };
@@ -231,7 +250,8 @@ fn sound_cue_reported_needs_agent() {
                 ["sound"] = Value::from(cue);
         });
         edit_json(root, "bundle.json", |m| {
-            m["skipped"] = json!([{"object_path": cue, "reason": "no exporter for class SoundCue"}]);
+            m["skipped"] =
+                json!([{"object_path": cue, "reason": "no exporter for class SoundCue"}]);
         });
     });
     let doc = read(dir.path());

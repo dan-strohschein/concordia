@@ -17,6 +17,7 @@ concordia-api.workspace = true
 concordia-assets.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
+concordia-gen.workspace = true
 concordia-import-model.workspace = true
 concordia-input.workspace = true
 concordia-physics.workspace = true
@@ -31,7 +32,6 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-concordia-gen.workspace = true
 concordia-import-gltf.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 proptest.workspace = true

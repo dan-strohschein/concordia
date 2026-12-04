@@ -19,21 +19,38 @@ fn blueprint_dump_parsed_into_graph_model() {
     assert_eq!(bp.variables[0].name, "OpenAngle");
     assert_eq!(bp.variables[0].default.as_deref(), Some("90.0"));
     let graph = &bp.graphs[0];
-    assert_eq!((graph.kind, graph.name.as_str()), (GraphKind::Ubergraph, "EventGraph"));
+    assert_eq!(
+        (graph.kind, graph.name.as_str()),
+        (GraphKind::Ubergraph, "EventGraph")
+    );
     assert_eq!(graph.nodes.len(), 7);
-    let event = bp.node("EventGraph", "K2Node_ComponentBoundEvent_0").unwrap();
-    assert_eq!(event.member.as_ref().unwrap().name, "OnComponentBeginOverlap");
+    let event = bp
+        .node("EventGraph", "K2Node_ComponentBoundEvent_0")
+        .unwrap();
+    assert_eq!(
+        event.member.as_ref().unwrap().name,
+        "OnComponentBeginOverlap"
+    );
     assert_eq!(event.extra["component"], "Trigger");
     let then = &event.pins[0];
-    assert_eq!((then.name.as_str(), then.direction), ("then", PinDirection::Output));
+    assert_eq!(
+        (then.name.as_str(), then.direction),
+        ("then", PinDirection::Output)
+    );
     assert_eq!(then.pin_type.category, "exec");
     assert_eq!(then.links[0].node, "K2Node_Timeline_0");
     let set = bp.node("EventGraph", "K2Node_CallFunction_2").unwrap();
     assert_eq!(set.member.as_ref().unwrap().name, "K2_SetRelativeRotation");
     let rotation = set.pins.iter().find(|p| p.name == "NewRotation").unwrap();
-    assert_eq!(rotation.pin_type.object.as_deref(), Some("/Script/CoreUObject.Rotator"));
+    assert_eq!(
+        rotation.pin_type.object.as_deref(),
+        Some("/Script/CoreUObject.Rotator")
+    );
     let timeline = &bp.timelines[0];
-    assert_eq!((timeline.name.as_str(), timeline.length), ("OpenTimeline", 1.0));
+    assert_eq!(
+        (timeline.name.as_str(), timeline.length),
+        ("OpenTimeline", 1.0)
+    );
     assert_eq!(timeline.tracks[0].keys.len(), 2);
 
     // A link that doesn't link back is refused.

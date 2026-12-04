@@ -4,7 +4,8 @@
 use concordia_interchange::{Basis, IxCoordSys, IxTrs};
 use glam::{DMat3, DMat4, DQuat, DVec3};
 
-/// How the exporter's glTF coordinates relate to the document's: `glb = scale · axes · unreal`.
+/// How the exporter's glTF coordinates relate to the document's: `glb = scale · axes · unreal`
+/// (glTF lengths are metres, ADR-0124).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct GlbAxes {
     /// A signed permutation.
@@ -14,15 +15,16 @@ pub(crate) struct GlbAxes {
 }
 
 impl GlbAxes {
-    /// Reads `glb_from_unreal` (rows); it must be a uniformly scaled signed permutation.
-    pub fn from_rows(rows: &[[f64; 3]; 3]) -> Result<Self, String> {
+    /// Reads `glb_from_unreal` (rows, the axis map; glTF is in metres, the document in `sys`).
+    pub fn from_rows(rows: &[[f64; 3]; 3], sys: &IxCoordSys) -> Result<Self, String> {
         let m = DMat3::from_cols_array_2d(rows).transpose();
-        let scale = m.x_axis.length();
-        let axes = m * (1.0 / scale);
+        let length = m.x_axis.length();
+        let axes = m * (1.0 / length);
+        let scale = length * sys.meters_per_unit;
         let orthonormal = (axes.transpose() * axes).abs_diff_eq(DMat3::IDENTITY, 1e-9);
         let uniform = [m.y_axis, m.z_axis]
             .iter()
-            .all(|c| (c.length() - scale).abs() <= 1e-9 * scale);
+            .all(|c| (c.length() - length).abs() <= 1e-9 * length);
         match scale.is_finite() && scale > 0.0 && orthonormal && uniform {
             true => Ok(Self { axes, scale }),
             false => Err(format!(
@@ -101,7 +103,9 @@ fn collect(
                 gltf::buffer::Source::Uri(_) => None,
             });
             let base = out.0.len() as u32;
-            let positions = reader.read_positions().ok_or("a primitive has no positions")?;
+            let positions = reader
+                .read_positions()
+                .ok_or("a primitive has no positions")?;
             let count = positions.len() as u32;
             out.0.extend(positions.map(|p| {
                 let v = world.transform_point3(DVec3::from(p.map(f64::from)));
@@ -135,13 +139,19 @@ mod tests {
 
     #[test]
     fn the_declared_axes_need_a_half_turn_about_up() {
-        let rows = [[0.0, -0.01, 0.0], [0.0, 0.0, 0.01], [0.01, 0.0, 0.0]];
-        let axes = GlbAxes::from_rows(&rows).unwrap();
+        let rows = [[0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]];
+        let axes = GlbAxes::from_rows(&rows, &IxCoordSys::UNREAL).unwrap();
         let c = axes.correction(&IxCoordSys::UNREAL).unwrap();
         let q = DQuat::from_array(c.rotation);
         assert!((q * DVec3::X + DVec3::X).length() < 1e-9);
         assert!((q * DVec3::Z - DVec3::Z).length() < 1e-9);
         assert!(c.scale.iter().all(|s| (s - 1.0).abs() < 1e-12));
-        assert!(GlbAxes::from_rows(&[[1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]).is_err());
+        assert!(
+            GlbAxes::from_rows(
+                &[[1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                &IxCoordSys::UNREAL
+            )
+            .is_err()
+        );
     }
 }
