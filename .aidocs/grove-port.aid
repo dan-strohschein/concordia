@@ -1,0 +1,479 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module grove-port
+@lang rust
+@version 0.0.0
+@purpose The Godot sample's GDScripts translated with the 5.7 workflow (M5 5.8), as the native module `grove`: [`pickup`],...
+@depends [concordia-script-guest]
+@aid_version 0.2
+
+---
+
+@type Door
+@kind struct
+@purpose GDScript class `Door` (res://scripts/door.gd:1).
+@fields
+  hinge: EntityId? — `@export var hinge: Node3D` (res://scripts/door.gd:6).
+  trigger: EntityId? — `@export var trigger: Area3D` (res://scripts/door.gd:7).
+  open_yaw_degrees: f64 — `@export var open_yaw_degrees: float = -100.0` (res://scripts/door.gd:8).
+  speed_degrees_per_second: f64 — `@export var speed_degrees_per_second: float = 90.0` (res://scripts/door.gd:9).
+  is_open: bool — `var is_open: bool = false` (res://scripts/door.gd:11).
+  yaw: f64 — The hinge's `rotation.y` in radians (its rest pose is unrotated)
+@methods default, physics_process, on_body_entered
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
+@source_line 16
+
+---
+
+@fn Door.default
+@sig () -> Door
+@trait_impl Default
+@source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
+@source_line 32
+
+---
+
+@fn Door.physics_process
+@purpose GDScript `func _physics_process` (res://scripts/door.gd:18): whether the hinge moved
+@sig (mut self, delta: f64) -> bool
+@calls [deg_to_rad, move_toward]
+@source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
+@source_line 54
+
+---
+
+@fn Door.on_body_entered
+@purpose GDScript `func _on_body_entered` (res://scripts/door.gd:25): `Some` when it opens now
+@sig (mut self) -> Opened?
+@source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
+@source_line 67
+
+---
+
+@type Opened
+@kind struct
+@purpose Signal `opened` (res://scripts/door.gd:4), on the door
+@fields
+  open: bool — The door's new state (always true)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
+@source_line 47
+
+---
+
+@type Transform
+@kind struct
+@purpose The engine's `Transform`
+@fields
+  translation: Vec3 — Position
+  rotation: Quat — Orientation
+  scale: Vec3 — Scale
+@methods default, yawed
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 13
+
+---
+
+@fn Transform.default
+@sig () -> Transform
+@calls [Transform.yawed]
+@trait_impl Default
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 23
+
+---
+
+@fn Transform.yawed
+@purpose An unscaled transform at `at`, turned `yaw` radians about +y (Godot's `rotation.y`).
+@sig (at: Vec3, yaw: f64) -> Transform
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 30
+
+---
+
+@type ActionValue
+@kind enum
+@purpose The engine's `ActionValue`
+@variants
+  | Button(bool) — Button state
+  | Axis1d(f32) — One axis
+  | Axis2d(Vec2) — Two axes
+  | Ray(origin: Vec3, direction: Vec3) — A ray
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 48
+
+---
+
+@type ActionState
+@kind struct
+@purpose The engine's `ActionState`
+@fields
+  pressed: bool — Held at the end of the tick
+  just_pressed: bool — Pressed during the tick
+  just_released: bool — Released during the tick
+  value: ActionValue — The value
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 67
+
+---
+
+@type InputActions
+@kind struct
+@purpose The engine's `InputActions`
+@fields
+  watch: [str] — Watched action names
+  states: dict[str, ActionState] — Their states this tick
+@methods pressed
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 81
+
+---
+
+@fn InputActions.pressed
+@purpose Whether `action` is held (Godot's `Input.is_action_pressed`).
+@sig (self, action: str) -> bool
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 90
+
+---
+
+@type CharacterMotion
+@kind struct
+@purpose The engine's `CharacterMotion`
+@fields
+  velocity: Vec3 — Meters per second
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 98
+
+---
+
+@type Mobility
+@kind enum
+@purpose The engine's `Mobility`
+@variants
+  | Auto — Watches it move
+  | Static — Moves once
+  | Movable — Moves often
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 106
+
+---
+
+@type MeshRenderer
+@kind struct
+@purpose The engine's `MeshRenderer` (only ever removed: Godot's `hide()`)
+@fields
+  mesh: str — The mesh (an asset reference)
+  material: str — The material (an asset reference)
+  cast_shadows: bool — Casts shadows
+  mobility: Mobility — The shadow cache hint
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 119
+
+---
+
+@type AudioEmitter
+@kind struct
+@purpose The engine's `AudioEmitter`
+@fields
+  cue: str — The cue (an asset reference)
+  playing: bool — Sounding: a one-shot cue plays each time this turns true
+  volume_db: f32 — Extra volume in decibels
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 133
+
+---
+
+@type ContactBegan
+@kind struct
+@purpose The engine's `ContactBegan` signal
+@fields
+  other: EntityId — The other entity
+  sensor: bool — One of them is a sensor
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/engine.rs
+@source_line 145
+
+---
+
+@type GameState
+@kind struct
+@purpose GDScript class `GameState` (res://scripts/game_state.gd:1).
+@fields
+  score: i64 — `var score: int = 0` (res://scripts/game_state.gd:6).
+@methods add_score
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/game_state.rs
+@source_line 11
+
+---
+
+@fn GameState.add_score
+@purpose GDScript `func add_score` (res://scripts/game_state.gd:10): the announced new score
+@sig (mut self, amount: i64) -> ScoreChanged
+@source_file examples/godot-sample-port/scripts/grove-port/src/game_state.rs
+@source_line 34
+
+---
+
+@type AddScore
+@kind struct
+@purpose Signal (to the `GameState` entity): `GameState.add_score(amount)`.
+@fields
+  amount: i64 — Points to add
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/game_state.rs
+@source_line 19
+
+---
+
+@type ScoreChanged
+@kind struct
+@purpose Signal `score_changed(score)` (res://scripts/game_state.gd:4), on the `GameState` entity
+@fields
+  score: i64 — The new score
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/game_state.rs
+@source_line 27
+
+---
+
+@type GroveModule
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file examples/godot-sample-port/scripts/grove-port/src/lib.rs
+@source_line 25
+
+---
+
+@fn GroveModule.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.after, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.receives]
+@trait_impl Module
+@source_file examples/godot-sample-port/scripts/grove-port/src/lib.rs
+@source_line 28
+
+---
+
+@fn GroveModule.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [mover::run, pickup::run, door::run, game_state::run, sound::run]
+@trait_impl Module
+@source_file examples/godot-sample-port/scripts/grove-port/src/lib.rs
+@source_line 77
+
+---
+
+@type Mover
+@kind struct
+@purpose GDScript class `Mover` (res://scripts/mover.gd:1).
+@fields
+  input_path: str — `@export_file var input_path: String` (res://scripts/mover.gd:5): kept for the record; the replay carries its presses
+  speed: f64 — `@export var speed: float = 4.0` (res://scripts/mover.gd:6).
+  animation_tree: EntityId? — `@export var animation_tree: AnimationTree` (res://scripts/mover.gd:7).
+  moving: bool — Whether it moved this tick (`_animate`'s argument)
+@methods default, physics_process, read_events
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/godot-sample-port/scripts/grove-port/src/mover.rs
+@source_line 19
+
+---
+
+@fn Mover.default
+@sig () -> Mover
+@trait_impl Default
+@source_file examples/godot-sample-port/scripts/grove-port/src/mover.rs
+@source_line 32
+
+---
+
+@fn Mover.physics_process
+@purpose GDScript `func _physics_process` (res://scripts/mover.gd:20): the horizontal velocity for `input` (from [`get_vector`])
+@sig (mut self, input: [f64; 2]) -> [f64; 2]
+@source_file examples/godot-sample-port/scripts/grove-port/src/mover.rs
+@source_line 66
+
+---
+
+@fn Mover.read_events
+@purpose GDScript `func _read_events` (res://scripts/mover.gd:42): `<tick> <action> press|release` lines by tick; `#` starts...
+@sig (text: str) -> dict[i64, [InputEvent]]
+@source_file examples/godot-sample-port/scripts/grove-port/src/mover.rs
+@source_line 73
+
+---
+
+@type InputEvent
+@kind alias
+@purpose One scripted input: the action and whether it is pressed
+@fields
+  (alias): (str, bool)
+@source_file examples/godot-sample-port/scripts/grove-port/src/mover.rs
+@source_line 43
+
+---
+
+@type Pickup
+@kind struct
+@purpose GDScript class `Pickup` (res://scripts/pickup.gd:1).
+@fields
+  score_value: i64 — `@export var score_value: int = 1` (res://scripts/pickup.gd:6).
+  bob_height: f64 — `@export var bob_height: float = 0.15` (res://scripts/pickup.gd:7).
+  bob_hz: f64 — `@export var bob_hz: float = 0.5` (res://scripts/pickup.gd:8).
+  spin_degrees_per_second: f64 — `@export var spin_degrees_per_second: float = 90.0` (res://scripts/pickup.gd:9).
+  loot: str? — `@export var loot: LootTable` (res://scripts/pickup.gd:10): unused by the script
+  active: bool — `var active: bool = true` (res://scripts/pickup.gd:12).
+  tick: i64 — `var _tick: int = 0` (res://scripts/pickup.gd:13).
+  yaw: f64 — The gem's `rotation.y` in radians
+  gem: EntityId? — `$Gem` (res://scripts/pickup.gd:15).
+  gem_mesh: EntityId? — `$Gem`'s mesh, hidden on collection
+  sound: EntityId? — `$Sound` (res://scripts/pickup.gd:16).
+  game_state: EntityId? — The `GameState` autoload
+@methods default, physics_process, on_body_entered
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 21
+
+---
+
+@fn Pickup.default
+@sig () -> Pickup
+@trait_impl Default
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 49
+
+---
+
+@fn Pickup.physics_process
+@purpose GDScript `func _physics_process` (res://scripts/pickup.gd:23) at `ticks_per_second`: the gem's bob height, or `None`...
+@sig (mut self, ticks_per_second: f64) -> f64?
+@calls [wrapf, deg_to_rad]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 78
+
+---
+
+@fn Pickup.on_body_entered
+@purpose GDScript `func _on_body_entered` (res://scripts/pickup.gd:32): `Some` when collected now
+@sig (mut self) -> Collected?
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 90
+
+---
+
+@type Collected
+@kind struct
+@purpose Signal `collected` (res://scripts/pickup.gd:4), on the pickup
+@fields
+  score_value: i64 — The points it gave
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 70
+
+---
+
+@type Play
+@kind struct
+@purpose Signal (to an `AudioEmitter` entity): play its cue
+@fields
+  from_start: bool — Restart a cue that is already playing (Godot's `play()` always does)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/sound.rs
+@source_line 13
+
+---
+
+@fn door::run
+@purpose `grove.door`: opens on a contact delivered to its trigger, then swings the hinge
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.insert, Transform.yawed, concordia-script-guest.RunCtx.write]
+@source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
+@source_line 77
+
+---
+
+@fn game_state::run
+@purpose `grove.game_state`: applies each delivered `AddScore` in raise order and announces it
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, GameState.add_score, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
+@source_file examples/godot-sample-port/scripts/grove-port/src/game_state.rs
+@source_line 41
+
+---
+
+@fn deg_to_rad
+@purpose `deg_to_rad(deg)`
+@sig (deg: f64) -> f64
+@source_file examples/godot-sample-port/scripts/grove-port/src/godot.rs
+@source_line 5
+
+---
+
+@fn move_toward
+@purpose `move_toward(from, to, delta)`: `from` moved toward `to` by at most `delta`
+@sig (from: f64, to: f64, delta: f64) -> f64
+@source_file examples/godot-sample-port/scripts/grove-port/src/godot.rs
+@source_line 10
+
+---
+
+@fn wrapf
+@purpose `wrapf(value, min, max)`: `value` wrapped into `[min, max)`; `min` when the range is empty
+@sig (value: f64, min: f64, max: f64) -> f64
+@source_file examples/godot-sample-port/scripts/grove-port/src/godot.rs
+@source_line 19
+
+---
+
+@fn get_vector
+@purpose `Input.get_vector("move_left", "move_right", "move_forward", "move_back")` for held buttons: x right, y back, its...
+@sig (pressed: fn(str) -> bool) -> [f64; 2]
+@source_file examples/godot-sample-port/scripts/grove-port/src/mover.rs
+@source_line 47
+
+---
+
+@fn mover::run
+@purpose `grove.mover`: sets each mover's `CharacterMotion` from its held move actions
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, get_vector, concordia-script-guest.RunCtx.write]
+@source_file examples/godot-sample-port/scripts/grove-port/src/mover.rs
+@source_line 97
+
+---
+
+@fn pickup::run
+@purpose `grove.pickup`: collects on a contact delivered to the pickup, else bobs and spins the gem
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, collect, concordia-script-guest.RunCtx.insert, Transform.yawed, concordia-script-guest.RunCtx.write]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 102
+
+---
+
+@fn collect
+@purpose The collection's effects: score, hide the gem, play the sound, announce it
+@sig (ctx: RunCtx, id: EntityId, pickup: Pickup, collected: Collected) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.remove]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 124
+
+---
+
+@fn sound::run
+@purpose `grove.sound`: sets `playing` on each emitter a `Play` was delivered to
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file examples/godot-sample-port/scripts/grove-port/src/sound.rs
+@source_line 19

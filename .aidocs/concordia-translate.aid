@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Logic translation tools (M5 5.7, ADR-0123): the engine serves agents structure, never translations
-@depends [concordia-api, concordia-assert, concordia-import-godot, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/scaffold]
+@depends [concordia-api, concordia-assert, concordia-import-godot, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/methods, concordia-translate/scaffold]
 @aid_version 0.2
 
 ---
@@ -535,6 +535,7 @@
   singleton: str? — The global name it runs under, if a singleton (Godot autoloads)
   oracle_suites: [str] — The oracle suites that verify it
   history: [UnitEvent] — Status changes, oldest first
+  binding: ScriptBinding? — The component the translation became and its entity fields; an import attaches it to every node carrying the script...
 @methods read, to_ron
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/unit.rs
@@ -547,7 +548,7 @@
 @sig (text: str) -> TranslationUnit ! TranslateError
 @calls [concordia-scene.read_document, TranslateError.document]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 52
+@source_line 56
 
 ---
 
@@ -556,7 +557,7 @@
 @sig (self) -> str ! TranslateError
 @calls [concordia-scene.write_document, TranslateError.document]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 57
+@source_line 61
 
 ---
 
@@ -569,17 +570,17 @@
   | ReopenForward(from: UnitStatus, to: UnitStatus) — A reason was given for a forward move
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 64
+@source_line 68
 
 ---
 
 @type TranslateUnits
 @kind struct
 @purpose Writes [`TranslationUnit`]s for an import (`ImportModule::with_units`)
-@methods unit
+@methods unit, binding
 @implements [Debug, Clone, Copy, Default, UnitWriter]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 119
+@source_line 123
 
 ---
 
@@ -588,7 +589,16 @@
 @calls [concordia-interchange.unit_path, TranslationUnit.to_ron]
 @trait_impl UnitWriter
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 122
+@source_line 126
+
+---
+
+@fn TranslateUnits.binding
+@sig (self, text: str) -> ScriptBinding? ! IxError
+@calls [TranslationUnit.read, concordia-translate/methods.check_binding]
+@trait_impl UnitWriter
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 142
 
 ---
 
@@ -780,7 +790,7 @@
 @sig (from: UnitStatus, to: UnitStatus, reason: str?) -> None ! UnitError
 @calls [rank]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 90
+@source_line 94
 
 ---
 
@@ -788,4 +798,4 @@
 @purpose A status's place in `untranslated → scaffolded → translated → verified`
 @sig (s: UnitStatus) -> u8
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 108
+@source_line 112

@@ -755,6 +755,12 @@
 
 ---
 
+@package grove-port
+@aid_file grove-port.aid
+@layer skeleton
+
+---
+
 @package lamplight-fog
 @aid_file lamplight-fog.aid
 @layer skeleton

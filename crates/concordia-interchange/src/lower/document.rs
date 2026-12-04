@@ -156,6 +156,14 @@ fn scenes(
 
 /// Document parts interchange v1 carries but does not lower yet: each is reported.
 fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
+    // A unit bound to a registered component is attached where it is used (`lower::script`).
+    let bound: std::collections::BTreeSet<String> = ctx
+        .opts
+        .scripts
+        .iter()
+        .filter(|(_, a)| a.builder.is_some())
+        .map(|(unit, _)| unit.clone())
+        .collect();
     let mut later = |category, object: &str, feature: &str, step: &str| {
         let at = source("", object, "");
         ctx.report(entry(
@@ -183,7 +191,11 @@ fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
             "Unity import (M17); graphs travel as anim_graphs",
         );
     }
-    for s in &doc.scripts {
+    for s in doc
+        .scripts
+        .iter()
+        .filter(|s| !bound.contains(s.unit_id.as_str()))
+    {
         later(
             ReportCategory::Script,
             &s.unit_id,

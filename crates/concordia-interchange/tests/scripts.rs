@@ -211,6 +211,17 @@ fn bound_scripts_lower_to_their_component_with_values_and_entities() {
         "{}",
         missing.message
     );
+    let still_work: Vec<&str> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "script" && e.severity == Severity::NeedsAgent)
+        .map(|e| e.source_ref.object.as_str())
+        .collect();
+    assert!(
+        still_work.is_empty(),
+        "bound units are not reported as untranslated: {still_work:?}"
+    );
     // Deterministic: a second lowering is identical.
     assert_eq!(plan, lower(&level(), &o).unwrap());
 }
@@ -275,5 +286,12 @@ fn unbound_scripts_stay_translation_work() {
             .any(|e| e.source_ref.object == "door"
                 && e.feature == "Script"
                 && e.severity == Severity::NeedsAgent)
+    );
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.object == "scripts/door.gd" && e.feature == "script"),
+        "an unbound unit is still reported as work"
     );
 }
