@@ -339,6 +339,12 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Also:** measure on the M3 Pro (the reference) and decide whether CPU budgets get a budget-file format (`BudgetFile` is GPU-only today).
 - **Done when:** every M12 rig bar is met on both machines and its known gap is removed.
 
+### Phase 7.0j: Test robustness found by M13's milestone-end check (2026-12-03)
+- **Why:** M13's gate met every bar, so it adds no performance gaps. Its `just check full` run found two robustness problems outside M13.
+- **The M9 gate shares a journal:** `tests/gates/m9_quality.rs` and `m9_fallbacks.rs` open `examples/m9-photon` in place, and the journal under its git-ignored `.concordia/journal/` keeps their commits (actor `tool:m9-gate`). A killed or overlapping run left a truncated line, and every later run failed with "journal line 11 is corrupt". Moving the file aside fixed it (16 of 16 pass). The tests should open a temporary copy of the scene, as other gates do.
+- **The editor e2e tests time out cold:** on Vulkan, all 27 Playwright tests failed with `capture.screenshot timed out after 10000 ms` (`editor/ui/src/api/client.ts:106`), because the first shader compile takes about 11 s. Warm the shader cache before the suite, or give the first capture a longer timeout; measure the cold compile itself as a perf item.
+- **Done when:** both suites pass from a cold start and after a killed run.
+
 ### Phase 7.1: Processors, access declarations & parallel scheduling (moved to M2 phase 2.0)
 - **Tests first:** `conflicting_processors_never_run_concurrently`; `independent_processors_run_in_parallel`; `declared_order_constraints_are_respected`; `schedule_cycle_is_an_error_naming_the_cycle`; `world_hash_identical_for_1_and_8_threads_with_parallel_processors`.
 - **Notes:** processors declare reads/writes (components, resources); the scheduler builds a conflict graph per phase and runs a deterministic topological order; results never depend on thread timing.
