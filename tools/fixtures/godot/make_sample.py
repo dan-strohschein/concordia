@@ -48,6 +48,22 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+# An editor plugin of our own (M5 5.13): the licence report's Godot addon evidence (its own MIT
+# LICENSE file and plugin.cfg metadata). It isn't enabled, so the game never loads it.
+ADDON_PLUGIN_CFG = """[plugin]
+
+name="Grove Tools"
+description="An editor plugin of Concordia's M5 Godot sample (MIT)."
+author="The Concordia authors"
+version="1.0.0"
+script="plugin.gd"
+"""
+
+ADDON_PLUGIN_GD = """@tool
+extends EditorPlugin
+## Grove Tools: an empty editor plugin; the licence report lists its addon folder.
+"""
+
 README = """# Godot sample: Grove
 
 A tiny Godot 4.7 level, our own MIT work, that Concordia's M5 importer is tested on (ADR-0126).
@@ -73,6 +89,8 @@ the gem (score 1) and opens the door.
 - `scripts/`: typed GDScript: `game_state.gd` (the `GameState` autoload), `pickup.gd`,
   `mover.gd`, `door.gd`, `loot_table.gd`.
 - `project.godot`: an input map, the autoload, layer names, Jolt physics at a fixed 60 Hz.
+- `addons/grove_tools/`: an editor plugin of our own (not enabled) with its own MIT `LICENSE` and
+  a `plugin.cfg`, the licence report's addon evidence (M5 5.13).
 
 ## Godot defaults that differ from Unreal's (by design; the importer writes them explicitly)
 - Axes and units: Godot is +Y up, right-handed, forward is −Z, 1 unit = 1 m. Unreal is +Z up,
@@ -733,6 +751,9 @@ def text_files():
         ".gitignore": GITIGNORE,
         "LICENSE": LICENSE,
         "README.md": README,
+        "addons/grove_tools/LICENSE": LICENSE,
+        "addons/grove_tools/plugin.cfg": ADDON_PLUGIN_CFG,
+        "addons/grove_tools/plugin.gd": ADDON_PLUGIN_GD,
         "project.godot": project_godot(),
         "default_bus_layout.tres": bus_layout(),
         "data/loot.tres": loot_resource(),

@@ -13,6 +13,18 @@
             source: "make_sample.py",
         ),
         (
+            path: "addons/grove_tools/LICENSE",
+            source: "make_sample.py",
+        ),
+        (
+            path: "addons/grove_tools/plugin.cfg",
+            source: "make_sample.py",
+        ),
+        (
+            path: "addons/grove_tools/plugin.gd",
+            source: "make_sample.py",
+        ),
+        (
             path: "assets/boulder.glb",
             source: "concordia-gen mesh {\"Sphere\":{\"radius\":0.8,\"rings\":8,\"segments\":16}}",
         ),

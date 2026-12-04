@@ -4,6 +4,7 @@
 mod anim;
 mod edges;
 mod instances;
+mod license;
 mod materials;
 mod nodes;
 mod scripts;
