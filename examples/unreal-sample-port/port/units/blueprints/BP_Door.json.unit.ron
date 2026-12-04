@@ -1,0 +1,26 @@
+TranslationUnit(
+    history: [
+        (
+            actor: "agent:porter#1",
+            from: Untranslated,
+            to: Scaffolded,
+        ),
+        (
+            actor: "agent:porter#1",
+            from: Scaffolded,
+            to: Translated,
+        ),
+        (
+            actor: "agent:porter#1",
+            from: Translated,
+            to: Verified,
+        ),
+    ],
+    id: "blueprints/BP_Door.json",
+    language: Blueprint,
+    playtests: [
+        "port/oracle/bp_door.playtest.ron",
+    ],
+    source: "blueprints/BP_Door.json",
+    status: Verified,
+)

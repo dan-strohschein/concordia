@@ -39,6 +39,9 @@ pub enum TranslateError {
     /// Runner output or results are malformed.
     #[error("oracle: {0}")]
     Oracle(String),
+    /// A Blueprint dump is malformed.
+    #[error("blueprint: {0}")]
+    Blueprint(String),
     /// A trace or its bindings are malformed.
     #[error("trace: {0}")]
     Trace(String),

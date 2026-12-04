@@ -3,9 +3,14 @@
 
 use std::path::Path;
 
-use concordia_core::math::Vec3;
+use std::collections::BTreeMap;
+
+use concordia_core::id::EntityId;
+use concordia_core::math::{Quat, Vec3};
 use concordia_graph::runtime::{Entry, Image};
-use concordia_graph::{Code, Graph, NodeLibrary, compile_event, read_graph};
+use concordia_graph::{
+    Code, ExecLink, Graph, GraphKind, Input, Literal, Node, NodeLibrary, compile_event, read_graph,
+};
 use concordia_reflect::{Reflect, TypeRegistry, wire};
 use serde::{Deserialize, Serialize};
 
@@ -33,18 +38,58 @@ struct Damaged {
     amount: f32,
 }
 
+/// An orientation.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+struct Pose {
+    /// Unit quaternion.
+    rotation: Quat,
+}
+
+/// Signal: started touching `other` (an entity field, as the physics contact signals carry).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(signal)]
+struct Touched {
+    /// The other entity.
+    other: EntityId,
+    /// One of them is a sensor.
+    sensor: bool,
+}
+
 fn registry() -> TypeRegistry {
     let mut reg = TypeRegistry::new();
     reg.register::<Health>().unwrap();
     reg.register::<Mover>().unwrap();
     reg.register::<Damaged>().unwrap();
+    reg.register::<Pose>().unwrap();
+    reg.register::<Touched>().unwrap();
     reg
 }
 
 fn library(reg: &TypeRegistry) -> NodeLibrary {
     NodeLibrary::build(reg, |r| {
-        ["Health", "Mover", "Damaged"].contains(&r.info().name)
+        ["Health", "Mover", "Damaged", "Pose", "Touched"].contains(&r.info().name)
     })
+}
+
+fn nid(n: u32) -> String {
+    format!("0193b0f2-0000-7000-8000-{n:012x}")
+}
+
+/// An Event graph from numbered nodes and exec links between them.
+fn event_graph(nodes: Vec<(u32, Node)>, exec: &[(u32, &str, u32, &str)]) -> Graph {
+    Graph {
+        id: nid(999),
+        kind: GraphKind::Event,
+        version: 1,
+        signature: Default::default(),
+        variables: vec![],
+        nodes: nodes.into_iter().map(|(n, node)| (nid(n), node)).collect(),
+        exec: exec
+            .iter()
+            .map(|(a, ap, b, bp)| ExecLink(nid(*a), (*ap).into(), nid(*b), (*bp).into()))
+            .collect(),
+        layout: BTreeMap::new(),
+    }
 }
 
 fn example(name: &str) -> Graph {
@@ -257,6 +302,118 @@ fn unsupported_event_nodes_are_located() {
     );
 }
 
+/// A signal with an entity field (as `ContactBegan`) compiles: its scalar fields read as pins;
+/// only reading the entity field itself is unsupported (M5 5.12: BP_Door's overlap).
+#[test]
+fn a_signal_with_an_entity_field_reads_its_scalar_fields() {
+    let reg = registry();
+    let lib = library(&reg);
+    let graph = event_graph(
+        vec![
+            (1, Node::new("on.Touched")),
+            (
+                2,
+                Node::new("branch").with_input("cond", Input::Link(nid(1), "sensor".into())),
+            ),
+            (
+                3,
+                Node::new("set.Health.value")
+                    .with_input("value", Input::Value(Literal::Float(1.0))),
+            ),
+        ],
+        &[(1, "out", 2, "in"), (2, "true", 3, "in")],
+    );
+    let module = compile_event("touch", &graph, &lib, &reg).unwrap();
+    let p = &module.processors[0];
+    assert_eq!(p.entry, Entry::Signal("Touched".into()));
+    let health = column(&[Health::default(), Health::default()]);
+    let other: EntityId = "0193b0f2-0000-7000-8000-000000000042".parse().unwrap();
+    let payload = column(&[
+        Touched {
+            other,
+            sensor: false,
+        },
+        Touched {
+            other,
+            sensor: true,
+        },
+    ]);
+    let mut image = Image::signals(
+        p,
+        &[Some(0), Some(1)],
+        &payload,
+        &slots(p, &[("Health", health)], 2),
+    )
+    .unwrap();
+    let compiled = run_wasm(&p.wasm(), &image);
+    p.interpret(&mut image).unwrap();
+    assert_eq!(image.bytes, compiled, "interpreted and compiled agree");
+    let values: Vec<f32> = rows::<Health>(image.column(p, "Health").unwrap())
+        .iter()
+        .map(|h| h.value)
+        .collect();
+    assert_eq!(values, [0.0, 1.0], "only the sensor contact sets the value");
+
+    let mut uses_other = graph.clone();
+    uses_other.nodes.insert(
+        nid(4),
+        Node::new("set.Health.value")
+            .with_input("entity", Input::Link(nid(1), "other".into()))
+            .with_input("value", Input::Value(Literal::Float(2.0))),
+    );
+    uses_other
+        .exec
+        .push(ExecLink(nid(2), "false".into(), nid(4), "in".into()));
+    let errors = compile_event("touch", &uses_other, &lib, &reg).unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .all(|d| d.code == Code::unsupported_node && d.node_id == Some(nid(4))),
+        "only the node using the entity field is refused: {errors:?}"
+    );
+}
+
+/// `quat.from_euler` feeds a quaternion field: the rotation set from yaw only is glam's
+/// `from_rotation_y`, and the compiled program agrees with the interpreter.
+#[test]
+fn a_quaternion_field_is_set_from_euler_angles() {
+    let reg = registry();
+    let graph = event_graph(
+        vec![
+            (1, Node::new("event.on_tick")),
+            (
+                2,
+                Node::new("set.Pose.rotation")
+                    .with_input("value", Input::Link(nid(3), "out".into())),
+            ),
+            (
+                3,
+                Node::new("quat.from_euler")
+                    .with_input("yaw", Input::Value(Literal::Float(0.5)))
+                    .with_input("pitch", Input::Value(Literal::Float(0.0)))
+                    .with_input("roll", Input::Value(Literal::Float(0.0))),
+            ),
+        ],
+        &[(1, "out", 2, "in")],
+    );
+    let module = compile_event("turn", &graph, &library(&reg), &reg).unwrap();
+    let p = &module.processors[0];
+    let pose = column(&[Pose {
+        rotation: Quat::IDENTITY,
+    }]);
+    let mut image = Image::tick(p, 1, 1.0 / 60.0, &slots(p, &[("Pose", pose)], 1)).unwrap();
+    let compiled = run_wasm(&p.wasm(), &image);
+    p.interpret(&mut image).unwrap();
+    assert_eq!(image.bytes, compiled, "interpreted and compiled agree");
+    let after: Vec<Pose> = rows(image.column(p, "Pose").unwrap());
+    let want = Quat::from_rotation_y(0.5);
+    assert!(
+        after[0].rotation.abs_diff_eq(want, 1e-6),
+        "{:?} vs {want:?}",
+        after[0].rotation
+    );
+}
+
 /// Runs `wasm`'s `run` on a copy of `image` in its own memory and returns the memory's image part.
 fn run_wasm(wasm: &[u8], image: &Image) -> Vec<u8> {
     let mut config = wasmtime::Config::new();
@@ -409,5 +566,35 @@ fn graph_trace_reports_executed_nodes_in_order() {
             )
         )
         .unwrap()
+    );
+}
+
+/// A signal with an entity field has no whole `signal` output (M5 5.12): only its scalar fields
+/// are wired, so a graph storing the whole signal is refused at that node.
+#[test]
+fn a_signal_with_an_entity_field_has_no_whole_signal_output() {
+    let reg = registry();
+    let lib = library(&reg);
+    let mut graph = event_graph(
+        vec![
+            (1, Node::new("on.Touched")),
+            (
+                2,
+                Node::new("var.set.last").with_input("value", Input::Link(nid(1), "signal".into())),
+            ),
+        ],
+        &[(1, "out", 2, "in")],
+    );
+    graph.variables = vec![concordia_graph::Variable {
+        name: "last".into(),
+        ty: "Touched".into(),
+        default: None,
+    }];
+    let errors = compile_event("touch", &graph, &lib, &reg).unwrap_err();
+    assert!(
+        errors.iter().any(|d| d.code == Code::unsupported_node
+            && d.node_id == Some(nid(2))
+            && d.pin.as_deref() == Some("value")),
+        "the store has no whole signal to read: {errors:?}"
     );
 }

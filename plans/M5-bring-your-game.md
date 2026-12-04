@@ -584,7 +584,86 @@ Until then, the private gate is a known gap (D14), and its run is on the pre-rel
 **Known gaps:** none against a bar (no quality or performance bars in this step). Open: the exporter writes no ISM instance transforms (5.10 follow-up); interchange's `InstancedMesh` and `SkinnedMesh` lowering are later steps; Unreal's glTF exporter's axes against the declared map stay a pre-release check (5.10).
 
 #### 5.12
-_Not started._
+**Built (2026-12-04):**
+- **Blueprints in `concordia-translate`.**
+  - `blueprint::{BlueprintDump, BlueprintModel}` (model version 1) is built over 5.11's `concordia_import_unreal::Blueprint`. It covers components (parents first), variables, events, function and macro graphs, timelines, and nodes keyed by member reference.
+  - `maps/unreal-k2.map.ron` has 46 entries: every BP_Door node, plus flow, math, vector, rotator and actor/scene-component nodes. Each entry has `source, kind, graph_node, pins (with scale), ignore, semantics, coordinate_note, confidence`.
+  - `maps::validate_k2` checks every `graph_node` and pin against the engine's graph library.
+  - `scaffold::blueprint_skeletons` transliterates each Blueprint graph to a `.graph.ron` deterministically. Ids come from the new `concordia_graph::named_id`.
+  - `translate.inspect`/`map`/`scaffold` serve all of this. Inspect returns `blueprint`, `map` takes `k2`, and scaffold returns the graph files plus `placeholders` and `review`.
+- **Graphs (committed first, 688cdad9).**
+  - `translate.placeholder` holds the source node's JSON and fails checking with `Code::placeholder`, one diagnostic each.
+  - `quat.from_euler` is deterministic polynomial sin/cos; the interpreter and WASM agree bit for bit, and it matches glam's YXZ within 1e-5.
+  - Quaternion fields lower to four scalars.
+  - Signals with entity fields compile, and their scalar fields are readable, so `on.ContactBegan` works.
+- **Units verified by playtests.** `TranslationUnit.playtests` is set with `translate.mark {"playtests": [...]}`. `Verified` needs every linked suite at parity and every linked playtest passing `assert.eval`. A Blueprint unit has only playtests.
+- **Unreal traces.** Bindings take `space: Unreal`; positions convert from cm and Z up. `rotation: true` converts a quaternion by the basis and asserts it per component, either sign (see the review fixes). A trace with an `unreal` key is `unreal-trace:<version>`.
+- **BP_Door ported through the tools (`examples/unreal-sample-port`).** The steps were list → inspect → map → scaffold (2 placeholders, which fail `graph.check`) → the translated `graphs/BP_Door.graph.ron` → `translate.oracle` → mark → verify. The project also has a door scene, the converted replay/playtest/expected files, and the Verified unit.
+- **5.10 leftovers.** Done by a helper agent and reviewed by me:
+  - `build_sample.py` and the shared `sample.py` layout;
+  - `just export-fixtures unreal`;
+  - the PIE recorder `pie.py`, built on the pure `trace.py`, which writes 5.3's trace JSON plus an `unreal` key;
+  - `examples/unreal-sample` (project file and docs only);
+  - pytest for all of these against the stub (`test_trace.py`, `test_pie.py`, `test_build_sample.py`).
+  - Timeline keys now carry `arrive_tangent`/`leave_tangent` in the dump, the schema, the generator and import-unreal's `Key`.
+- **Review fixes (PR #365).**
+  - Unlinked pins: the skeleton honours `ignore`. An unlinked input in neither `pins` nor `ignore` with a value set goes to `review`, naming pin and value; a placeholder would throw away a correct node over one value. Static library calls and variable nodes ignore their hidden `self`.
+  - `MakeRotator` roll's scale is −π/180. Unreal's roll turns Z towards Y (head tilts clockwise looking forward), which is −roll about the engine's +Z since Unreal X is engine −Z. Derivation in the entry's note; `make_rotator_angles_turn_unreal_axes_as_unreal_does` checks roll, pitch, yaw and their order through `Basis`.
+  - Trace quaternions: q and −q both pass. Each component's assertion reads the anchor component (w when |w| ≥ ½, else the largest) and compares q when it is ≥ 0, −q when not. The example's `bp_door.playtest.ron`/`.expected.ron` were regenerated.
+  - `.aidocs`: `concordia-graph.aid` lists `named_id` and `PLACEHOLDER`; the import-unreal AID and the test comment say bundle 1.2 for tangents.
+  - An integer pin with a non-unit scale is left unset and reviewed, not truncated.
+  - A K2 pin named `source` keeps its link on a placeholder as `k2.source`; names starting `k2.` are escaped the same way.
+  - `translate.scaffold` refuses Blueprint and graph names with `/`, `\`, `..` or control characters, naming them.
+  - Tests: binary `blueprint_pins` (6 tests) and `a_rotation_matches_whichever_sign_the_engine_holds` in `trace`.
+- **5.11 leftovers.**
+  - The exporter writes ISM/HISM `instances`. The synthetic bundle gained an ISM row (`CrateRow_1`) and its lock was refreshed.
+  - Interchange expands `InstancedMesh` into child entities (`lower/instances.rs`).
+- **Tests.**
+  - `cargo nextest run -p concordia-translate -E 'binary(blueprint) | binary(maps) | binary(trace)'`: the step's `blueprint_skeleton_transliterates_mapped_nodes`, `unmapped_k2_node_becomes_placeholder_with_source_payload`, `graph_with_placeholders_fails_compile_listing_them` and `k2_map_targets_resolve_in_graph_node_registry`, plus `blueprint_model_summarises_events_variables_components_and_timelines`, `blueprint_skeleton_is_deterministic_and_canonical`, `translate_methods_serve_a_blueprint`, `a_blueprint_unit_is_verified_by_its_linked_playtests`, `k2_map_validation_reports_unknown_ops_pins_and_duplicates` and `unreal_trace_locations_and_rotations_convert_to_engine_space`.
+  - `cargo nextest run -p concordia-graph -E 'test(placeholders_fail_checking_one_diagnostic_each) | test(quat_from_euler_matches_glam_and_compiles_identically) | test(a_signal_with_an_entity_field_reads_its_scalar_fields) | test(a_quaternion_field_is_set_from_euler_angles) | test(named_ids_are_stable_v7_and_distinct)'`.
+  - `cargo nextest run -p concordia-interchange --test lower -E 'test(instanced_mesh_lowers_to_one_child_entity_per_instance)'`.
+  - `cargo nextest run -p concordia-tests --test integration -E 'test(/^unreal_port::/)'`: the step's `committed_bp_door_graph_passes_replay`, plus `unreal_port_bp_door_through_the_translate_tools` and `unreal_port_trace_is_the_bundles_oracle`.
+  - The helper's tests: `just test-tools` (113), `sample_instanced_mesh_maps_with_its_exported_instances`, and `ixbundle_holds_bp_door_trace`.
+
+**Decisions:**
+- **The oracle is synthetic until the Mac records the PIE trace.** `oracle/BP_Door.trace.json` is computed from the documented semantics:
+  - A mover sphere crosses the trigger. Begin-overlap happens on frame U = 65, the end of the first tick where it overlaps.
+  - From frame U the timeline's position is (f − U)/60.
+  - The track is two cubic keys with flat tangents: s²(3 − 2s).
+  - SetRelativeRotation yaws the door by lerp(0, 90, alpha).
+
+  The real PIE trace replaces it on the Mac (pre-release list, "Build the Unreal sample in the real editor"). If the door then misses by more than ±0.5°, that is a translation bug to fix in the graph, not in the oracle.
+- **The graph runs on the door's entity, with the trigger's box moved onto it** (offset (0, −0.3, 0)). Compiled graphs reach only their own entity (backlog "Graphs beyond their own entity"). The DoorMesh-reference placeholder becomes the graph's own entity.
+- **The timeline becomes `Playing`, `Time` and `Dt` variables.**
+  - `event.on_tick` stores `Dt`; while `Playing` it sets `Time = min(Time + dt, 1)`, then yaws the door from the re-read `Time`.
+  - Measured: a `var.get` after a `var.set` in one processor reads the new value. Reusing the `min` node gave the next tick's angle, which was 0.6° off.
+- **Begin-overlap catches up two ticks.** The handler sets `Time = 2·Dt` when not yet playing. Measured in the engine:
+  - `ContactBegan` reaches the graph two ticks after the frame whose movement made the overlap. The step sees the moved transform a tick later, and ADR-0069 delivers the signal the tick after the step.
+  - The on-tick processor runs before the signal's processor in a tick.
+
+  Worst yaw difference over 150 ticks: 0.293°, on the delivery tick, whose rotation is set on the next tick. Every other tick is exact to 1e-4°. Before the catch-up the door was 2.25° late.
+- **Coordinate conversion in the map, not the graph runtime.** MakeRotator's Yaw is scaled by −π/180 (Unreal yaw about Z is −yaw about the engine's +Y) through an inserted `math.mul`. Pitch and roll are +π/180 (own knowledge, untested; noted in the entry). MakeVector and BreakVector swap axes as locations.
+- **Placeholders keep the K2 pin names on their links**, so the agent sees where the timeline's `Alpha` and the `DoorMesh` reference went.
+- **No interchange version bump.** Instanced meshes needed no model change. Lowering adds child nodes `<node>#instance/<k>` (named `<node>_instance_<k>`) drawing the mesh, reported `Approximated` `instanced_mesh`. With no instances, it stays `NeedsAgent`. The engine has no instanced-mesh component; the renderer batches equal meshes. Since the schema didn't change, there were no JSON Schema regenerations.
+- **Bundle layout 1.2, after 5.13's 1.1.** Both steps were built on bundle 1.0 and each called its additive change 1.1. 5.13 merged first, so its `asset_tags` keep 1.1; this step's ISM `instances`, timeline key tangents and `oracle/*.trace.json` are 1.2 (`manifest.BUNDLE_VERSION`, the schema's "Since 1.2" notes, `test_manifest`). The synthetic bundle carries both and was regenerated with `just unreal-bundle` when `main` was merged in.
+- **One skill, extended.** `concordia-port-gdscript` gained an "Unreal Blueprints" section rather than a new skill, so the roster and role budgets are unchanged. The human guide is `docs/guides/porting-from-unreal.md`.
+- **From my own knowledge, not checked against a public doc:**
+  - cubic timeline keys are Hermite, so two flat keys give smoothstep;
+  - `FRotator(0, yaw, 0).Quaternion()` is (0, 0, sin(yaw/2), cos(yaw/2));
+  - the sign conventions of MakeRotator's pitch and roll;
+  - the helper's Python API names, listed in `tools/unreal-exporter/AGENTS.md`.
+
+  Everything else is from Unreal's public Blueprint API reference, "Timelines" and "Coordinate System and Spaces".
+- **TDD.** Some red runs were muddied: builds raced my edits.
+  - The red run of the Blueprint and K2 tests failed to compile instead of failing.
+  - `named_ids_are_stable_v7_and_distinct` and the Unreal trace test were written alongside their code.
+  - The instanced-mesh, playtest-verification and skeleton-snapshot tests were seen failing for the right reason.
+
+**Known gaps:**
+- Yaw differs by 0.293° on the overlap's delivery tick (bar ±0.5°; the tick after is exact).
+- The oracle is synthetic (pre-release list).
+- Graphs can't reach other entities, so the trigger's collider is moved by hand. An automated port of BP_Door through `import.run` would need that.
+- `bundle.rs` doesn't validate trace files against the bundle schema yet.
 
 #### 5.13
 **Built (2026-12-04):** the licence report (ADR-0125's As built). `concordia_interchange::license`: `LicenseReport` (layout 1.0) with entries `{key, asset, origin, evidence, implications}`, origins `UserDeclared { license }`, `FabOrMarketplace { hint }`, `EpicSampleOrStarter`, `UnrealEngineContent`, `GodotAddon { name, license_file }`, `GodotAssetLibrary { name, author, version }`, `Unknown`; `Evidence { kind, detail, confidence, suggests }`; `build_report`, `to_markdown`, `LicenseDeclarations` (`<project>/import/licenses.toml`) and the implications table `crates/concordia-interchange/data/license-implications.ron` (questions and links only, each family "Not legal advice"). `IxFormat::license_evidence` (default none) is how formats add evidence: Godot (`map/license.rs`: addon folders Low, licence files Medium, `plugin.cfg` Low, `project.godot` credit settings Low) and Unreal (`license.rs`: `engine_refs` High, Epic template and starter folders Medium, store-naming metadata tags Medium, opt-in Fab cache path matches Medium). `import.licenses` (MCP `import_licenses`, read-only); `import.run` writes `license-report.ron` and `.md` in its transaction and returns `license_report` and `licenses`; `concordia import` prints a licence line, `--require-license-ack` waits for "yes", `--scan-fab-cache [--fab-cache <dir>]` opts in. The exporter writes `asset_tags` (bundle 1.1; `EditorAssetLibrary.get_metadata_tag_values`) and the synthetic bundle tags `SM_Pillar`; the Godot sample gains `addons/grove_tools/` (our own MIT `LICENSE`, `plugin.cfg`, an empty `plugin.gd`; not enabled; the oracle captures are unchanged). Tests: `cargo nextest run -p concordia-interchange --test license` (`license_report_schema_has_no_verdict_fields`, `user_declaration_overrides_display_but_keeps_evidence`, `implications_are_questions_and_links_that_say_not_legal_advice`, `assets_without_evidence_are_listed_unknown_and_folders_cover_their_files`, `declarations_file_is_validated`, `caches_are_offered_to_formats_only_on_opt_in`) and `--test import_api -E 'test(import_run_writes_the_license_report_beside_the_import_report)'`; `cargo nextest run -p concordia-import-godot --test godot_map -E 'test(/^license::/)'` (`godot_addon_license_file_is_medium_confidence`, `folder_heuristic_is_low_confidence`, `plugin_cfg_metadata_is_listed_as_low_confidence_asset_library`, `project_credit_settings_are_listed`, `license_report_matches_snapshot`) and unit `map::license::tests::license_file_names`; `cargo nextest run -p concordia-import-unreal -E 'test(/^license::/)'` (`engine_content_reference_always_listed_as_unreal_engine_content`, `epic_sample_path_pattern_flagged`, `asset_tags_that_name_a_store_are_listed`, `fab_cache_match_requires_opt_in`, `cache_scan_is_read_only`, `license_report_matches_snapshot`, units `store_words_are_whole_words`, `cached_packages_map_to_game_paths`); `cargo nextest run -p concordia-cli --test cli_import -E 'test(import_never_blocks_on_license_without_ack_flag)'`; `just test-tools` (`test_manifest_lists_asset_tags_sorted_and_validated`, `test_asset_metadata_tags_reach_the_manifest`).

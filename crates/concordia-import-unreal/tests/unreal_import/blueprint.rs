@@ -52,6 +52,25 @@ fn blueprint_dump_parsed_into_graph_model() {
         ("OpenTimeline", 1.0)
     );
     assert_eq!(timeline.tracks[0].keys.len(), 2);
+    let key = &timeline.tracks[0].keys[1];
+    assert_eq!(
+        (key.arrive_tangent, key.leave_tangent),
+        (Some(0.0), Some(0.0)),
+        "FRichCurveKey tangents, value per second"
+    );
+    // Tangents are optional (dumps from before bundle 1.2 have none).
+    let mut older: serde_json::Value = serde_json::from_str(&bp_door_text()).unwrap();
+    for key in older["timelines"][0]["tracks"][0]["keys"]
+        .as_array_mut()
+        .unwrap()
+    {
+        let key = key.as_object_mut().unwrap();
+        key.remove("arrive_tangent");
+        key.remove("leave_tangent");
+    }
+    let older = Blueprint::from_json(&older.to_string()).unwrap();
+    assert_eq!(older.timelines[0].tracks[0].keys[0].arrive_tangent, None);
+    assert_eq!(older.timelines[0].tracks[0].keys[0].leave_tangent, None);
 
     // A link that doesn't link back is refused.
     let broken = bp_door_text().replacen("\"pin\": \"Play\"", "\"pin\": \"Stop\"", 1);

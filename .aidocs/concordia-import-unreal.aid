@@ -177,7 +177,7 @@
 @sig (text: str) -> Blueprint ! UnrealError
 @calls [Blueprint.from_value]
 @source_file crates/concordia-import-unreal/src/blueprint.rs
-@source_line 206
+@source_line 212
 
 ---
 
@@ -186,7 +186,7 @@
 @sig (path: str, value: Value) -> Blueprint ! UnrealError
 @calls [validate, Blueprint.check_links]
 @source_file crates/concordia-import-unreal/src/blueprint.rs
-@source_line 216
+@source_line 222
 
 ---
 
@@ -194,7 +194,7 @@
 @purpose The node `id` of graph `graph`
 @sig (self, graph: str, id: str) -> Node?
 @source_file crates/concordia-import-unreal/src/blueprint.rs
-@source_line 227
+@source_line 233
 
 ---
 
@@ -202,7 +202,7 @@
 @purpose Every link names an existing pin that links back
 @sig (self) -> None ! UnrealError
 @source_file crates/concordia-import-unreal/src/blueprint.rs
-@source_line 237
+@source_line 243
 
 ---
 
@@ -377,6 +377,8 @@
   time: f64 — Seconds
   value: Value — The value (a number, or an array for vectors and colours)
   interp: str — e.g. `cubic`, `linear`, `constant`
+  arrive_tangent: f64? — Arriving slope in value per second (`FRichCurveKey::ArriveTangent`); absent before bundle 1.2.
+  leave_tangent: f64? — Leaving slope in value per second (`FRichCurveKey::LeaveTangent`); absent before bundle 1.2.
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/blueprint.rs
 @source_line 195

@@ -127,6 +127,17 @@ pub fn fresh_id() -> String {
     uuid::Uuid::now_v7().hyphenated().to_string()
 }
 
+/// A deterministic UUIDv7-shaped id for `name` (BLAKE3 of `name`, version and variant bits set):
+/// generated graphs (M5 5.12's skeletons) keep their ids across runs.
+pub fn named_id(name: &str) -> String {
+    let hash = blake3::hash(name.as_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&hash.as_bytes()[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x70;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    uuid::Uuid::from_bytes(bytes).hyphenated().to_string()
+}
+
 /// Applies `edits` in order; on any failure `graph` is unchanged. Returns the added nodes' ids.
 pub fn apply_edits(graph: &mut Graph, edits: &[GraphEdit]) -> Result<Vec<String>, EditError> {
     let mut g = graph.clone();

@@ -8,7 +8,7 @@
       }
     }
   ],
-  "bundle_version": "1.1",
+  "bundle_version": "1.2",
   "coordinate_system": {
     "forward": "PosX",
     "handedness": "Left",
@@ -31,8 +31,8 @@
     {
       "kind": "blueprint",
       "path": "blueprints/BP_Door.json",
-      "sha256": "213ecfd47a69f65bcd2818df10091386a23a8b45036d5ff8ae9bd1a02a54bdc3",
-      "size": 14154,
+      "sha256": "c5baec64b7c248140f0abd2921c0560a0ac054636f6e1d9ba62e99829947e8f7",
+      "size": 14300,
       "source": "/Game/BP_Door.BP_Door"
     },
     {
@@ -59,8 +59,8 @@
     {
       "kind": "level",
       "path": "levels/Courtyard.level.json",
-      "sha256": "b4bb727be5a47cda00be452321f8e8316c8b1dcaac0cb2a1c55c06730b9d4a8d",
-      "size": 57515,
+      "sha256": "b493b20b3b7470ea24ae144dfdc1baad45524929a934447c02b80d8d140c043f",
+      "size": 62501,
       "source": "/Game/Courtyard.Courtyard"
     },
     {
@@ -176,10 +176,17 @@
       "source": "/Game/Meshes/SM_Pillar.SM_Pillar"
     },
     {
+      "kind": "trace",
+      "path": "oracle/BP_Door.trace.json",
+      "sha256": "a27986f9a5cd5076926a0b6f83ce37ba7c5b0ee2b07e7611fafb3494932e5708",
+      "size": 4360,
+      "source": "/Game/BP_Door.BP_Door"
+    },
+    {
       "kind": "oracle",
       "path": "oracle/bounds.json",
-      "sha256": "928889f84be5859419129c58fb08fc75b44996f97b0385f47423642a7953f507",
-      "size": 8180,
+      "sha256": "91cbab5d091501ff813961cac33351ded180ee16bf79ceab35dce9a70a51317f",
+      "size": 8857,
       "source": "synthetic"
     },
     {

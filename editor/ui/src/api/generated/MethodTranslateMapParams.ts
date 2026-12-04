@@ -18,6 +18,10 @@ export interface MethodTranslateMapParams {
    */
   idiom?: null | string;
   /**
+   * A Blueprint node: `Class::Member`, or a node class (`K2Node_Timeline`).
+   */
+  k2?: null | string;
+  /**
    * Only entries with this status.
    */
   status?: null | ApiStatus;

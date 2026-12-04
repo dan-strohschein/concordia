@@ -1,6 +1,8 @@
 //! Shared fixtures: the mini project and the Godot sample.
 #![allow(dead_code)]
 
+pub mod k2;
+
 use std::path::{Path, PathBuf};
 
 /// The mini project (`tests/fixtures/mini`).

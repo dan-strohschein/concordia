@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::library::{flow, out, pure, req};
-use crate::{Graph, Node, NodeDef, NodeLibrary, PinDecl, PinDef, PinType};
+use crate::{Graph, Input, Literal, Node, NodeDef, NodeLibrary, PinDecl, PinDef, PinType};
 
 use super::{Code, Diagnostic};
 
@@ -32,6 +32,9 @@ fn resolve_node(
     node: &Node,
 ) -> Result<NodeDef, Diagnostic> {
     let op = node.op.as_str();
+    if op == crate::PLACEHOLDER {
+        return Err(placeholder(id, node));
+    }
     if let Some(name) = op.strip_prefix("var.get.") {
         return variable(graph, id, op, name).map(|ty| {
             pure(
@@ -75,6 +78,36 @@ fn resolve_node(
         }),
         _ => Ok(def.clone()),
     }
+}
+
+/// A placeholder never checks: it names the source node (its `source` JSON) to translate.
+fn placeholder(id: &str, node: &Node) -> Diagnostic {
+    let source = match node.inputs.get("source") {
+        Some(Input::Value(Literal::Text(t))) => t.as_str(),
+        _ => "",
+    };
+    let json: serde_json::Value = serde_json::from_str(source).unwrap_or_default();
+    let field = |k: &str| {
+        json.get(k)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("?")
+    };
+    let member = json
+        .get("member")
+        .and_then(|m| m.get("name"))
+        .and_then(serde_json::Value::as_str)
+        .map(|m| format!(" ({m})"))
+        .unwrap_or_default();
+    Diagnostic::at(
+        Code::placeholder,
+        Some(id),
+        None,
+        format!(
+            "untranslated `{}` `{}`{member}: replace this placeholder with engine nodes",
+            field("class"),
+            field("id")
+        ),
+    )
 }
 
 /// The declared type of variable `name`.

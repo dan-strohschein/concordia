@@ -1,0 +1,26 @@
+# Concordia project manifest.
+[project]
+name = "unreal-sample-port"
+
+[scene]
+main = "scenes/door.scene.ron"
+
+[sim]
+rate_hz = 60
+seed = 5
+
+[physics]
+gravity = [0.0, -9.81, 0.0]
+
+[assets]
+
+[render]
+
+# Replays and playtests: the oracle's (port/oracle).
+[replay]
+
+# BP_Door, translated from the Unreal sample's Blueprint (M5 5.12): an Event graph on the door.
+[scripts]
+[[scripts.module]]
+kind = "graph"
+path = "graphs/BP_Door.graph.ron"

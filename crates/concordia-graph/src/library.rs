@@ -193,6 +193,9 @@ fn event(op: &str, category: &str, docs: &str, exec_out: &[&str], outputs: Vec<P
     }
 }
 
+/// The op of a placeholder for an untranslated source node (M5 5.12, `translate.scaffold`).
+pub const PLACEHOLDER: &str = "translate.placeholder";
+
 fn core_nodes() -> Vec<NodeDef> {
     use PinType::*;
     let num = || Generic(GenericKind::Numeric);
@@ -325,6 +328,24 @@ fn core_nodes() -> Vec<NodeDef> {
             vec![req("v", Vec3)],
             vec![out("x", F32), out("y", F32), out("z", F32)],
         ),
+        pure(
+            "quat.from_euler",
+            "Rotation",
+            "A rotation by `yaw` about +Y, then `pitch` about +X, then `roll` about +Z (radians).",
+            vec![req("yaw", F32), req("pitch", F32), req("roll", F32)],
+            vec![out("out", Quat)],
+        ),
+        NodeDef {
+            dynamic: true,
+            pure: false,
+            ..pure(
+                PLACEHOLDER,
+                "Translate",
+                "An untranslated source node (its JSON in `source`): fails checking until replaced.",
+                vec![req("source", String)],
+                vec![],
+            )
+        },
         NodeDef {
             dynamic: true,
             ..pure(

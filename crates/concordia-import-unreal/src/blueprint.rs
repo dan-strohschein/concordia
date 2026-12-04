@@ -199,6 +199,12 @@ pub struct Key {
     pub value: Value,
     /// e.g. `cubic`, `linear`, `constant`.
     pub interp: String,
+    /// Arriving slope in value per second (`FRichCurveKey::ArriveTangent`); absent before bundle 1.2.
+    #[serde(default)]
+    pub arrive_tangent: Option<f64>,
+    /// Leaving slope in value per second (`FRichCurveKey::LeaveTangent`); absent before bundle 1.2.
+    #[serde(default)]
+    pub leave_tangent: Option<f64>,
 }
 
 impl Blueprint {

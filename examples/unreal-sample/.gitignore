@@ -1,0 +1,9 @@
+# Everything here but the project file and its docs is made by `just export-fixtures unreal`
+# (build_sample.py) or by the editor; no .uasset is committed (M5 plan D15).
+/Plugins/
+/Content/
+/Config/
+/Saved/
+/Intermediate/
+/Binaries/
+/DerivedDataCache/

@@ -81,7 +81,7 @@ pub(super) fn scalars(ty: &PinType) -> Option<Vec<ScalarTy>> {
         PinType::F32 => vec![F32],
         PinType::Vec2 => vec![F32; 2],
         PinType::Vec3 => vec![F32; 3],
-        PinType::Vec4 => vec![F32; 4],
+        PinType::Vec4 | PinType::Quat => vec![F32; 4],
         _ => return None,
     })
 }
@@ -427,6 +427,7 @@ impl<S: Sources> Lower<'_, S> {
             }
             "vector.normalize" => normalize(b, &i("v")),
             "utility.curve" => return self.curve(id, s("x")),
+            "quat.from_euler" => quat_from_euler(b, s("yaw"), s("pitch"), s("roll")),
             other => {
                 return self.unsupported(
                     Some(id),
@@ -472,6 +473,108 @@ impl<S: Sources> Lower<'_, S> {
         };
         Some(Outputs::from([("out".into(), vec![v])]))
     }
+}
+
+/// The quaternion `[x, y, z, w]` of yaw (about +Y), then pitch (+X), then roll (+Z): qY·qX·qZ.
+fn quat_from_euler(b: &mut Builder, yaw: ValueId, pitch: ValueId, roll: ValueId) -> Vec<ValueId> {
+    let half = |b: &mut Builder, a: ValueId| {
+        let h = b.f32(0.5);
+        let x = b.bin(BinOp::Mul, ScalarTy::F32, a, h);
+        sin_cos(b, x)
+    };
+    let (sy, cy) = half(b, yaw);
+    let (sx, cx) = half(b, pitch);
+    let (sz, cz) = half(b, roll);
+    let mut mul3 = |p: ValueId, q: ValueId, r: ValueId| {
+        let pq = b.bin(BinOp::Mul, ScalarTy::F32, p, q);
+        b.bin(BinOp::Mul, ScalarTy::F32, pq, r)
+    };
+    let terms = [
+        (mul3(cy, sx, cz), mul3(sy, cx, sz)),
+        (mul3(sy, cx, cz), mul3(cy, sx, sz)),
+        (mul3(cy, cx, sz), mul3(sy, sx, cz)),
+        (mul3(cy, cx, cz), mul3(sy, sx, sz)),
+    ];
+    let ops = [BinOp::Add, BinOp::Sub, BinOp::Sub, BinOp::Add];
+    terms
+        .into_iter()
+        .zip(ops)
+        .map(|((p, q), op)| b.bin(op, ScalarTy::F32, p, q))
+        .collect()
+}
+
+/// (sin x, cos x) in f32 from scalar instructions only (so the interpreter and WASM agree):
+/// Cody–Waite reduction by π/2 and minimax polynomials on [−π/4, π/4] (Cephes `sinf`/`cosf`).
+fn sin_cos(b: &mut Builder, x: ValueId) -> (ValueId, ValueId) {
+    use ScalarTy::{F32, I32};
+    let two_over_pi = b.f32(std::f32::consts::FRAC_2_PI);
+    let t = b.bin(BinOp::Mul, F32, x, two_over_pi);
+    let zero = b.f32(0.0);
+    let negative = b.bin(BinOp::Lt, F32, t, zero);
+    let (down, up) = (b.f32(-0.5), b.f32(0.5));
+    let half = b.select(F32, negative, down, up);
+    let rounded = b.bin(BinOp::Add, F32, t, half);
+    let k = b.un(UnOp::I32FromF32, F32, rounded);
+    let kf = b.un(UnOp::F32FromI32, I32, k);
+    let mut r = x;
+    for part in [1.570_312_5_f32, 4.837_513e-4, 7.549_79e-8] {
+        let c = b.f32(part);
+        let m = b.bin(BinOp::Mul, F32, kf, c);
+        r = b.bin(BinOp::Sub, F32, r, m);
+    }
+    let (s, c) = (sin_poly(b, r), cos_poly(b, r));
+    let bit = |b: &mut Builder, v: ValueId, m: i32| {
+        let mask = b.konst(Scalar::I32(m));
+        let set = b.bin(BinOp::And, I32, v, mask);
+        let none = b.konst(Scalar::I32(0));
+        b.bin(BinOp::Ne, I32, set, none)
+    };
+    let odd = bit(b, k, 1);
+    let sin_neg = bit(b, k, 2);
+    let one = b.konst(Scalar::I32(1));
+    let k1 = b.bin(BinOp::Add, I32, k, one);
+    let cos_neg = bit(b, k1, 2);
+    let sin_abs = b.select(F32, odd, c, s);
+    let cos_abs = b.select(F32, odd, s, c);
+    let signed = |b: &mut Builder, v: ValueId, neg: ValueId| {
+        let n = b.un(UnOp::Neg, F32, v);
+        b.select(F32, neg, n, v)
+    };
+    (signed(b, sin_abs, sin_neg), signed(b, cos_abs, cos_neg))
+}
+
+/// a₀ + z·(a₁ + z·(a₂ + …)), Horner form.
+fn horner(b: &mut Builder, z: ValueId, coefficients: &[f32]) -> ValueId {
+    let (last, rest) = coefficients.split_last().expect("at least one coefficient");
+    let mut acc = b.f32(*last);
+    for &c in rest.iter().rev() {
+        let m = b.bin(BinOp::Mul, ScalarTy::F32, acc, z);
+        let k = b.f32(c);
+        acc = b.bin(BinOp::Add, ScalarTy::F32, m, k);
+    }
+    acc
+}
+
+/// sin r for |r| ≤ π/4: r + r·z·P(z), z = r².
+fn sin_poly(b: &mut Builder, r: ValueId) -> ValueId {
+    let z = b.bin(BinOp::Mul, ScalarTy::F32, r, r);
+    let p = horner(b, z, &[-1.666_665_5e-1, 8.332_161e-3, -1.951_529_6e-4]);
+    let rz = b.bin(BinOp::Mul, ScalarTy::F32, r, z);
+    let t = b.bin(BinOp::Mul, ScalarTy::F32, rz, p);
+    b.bin(BinOp::Add, ScalarTy::F32, r, t)
+}
+
+/// cos r for |r| ≤ π/4: 1 − z/2 + z²·Q(z), z = r².
+fn cos_poly(b: &mut Builder, r: ValueId) -> ValueId {
+    let z = b.bin(BinOp::Mul, ScalarTy::F32, r, r);
+    let q = horner(b, z, &[4.166_664_6e-2, -1.388_731_6e-3, 2.443_315_7e-5]);
+    let zz = b.bin(BinOp::Mul, ScalarTy::F32, z, z);
+    let t = b.bin(BinOp::Mul, ScalarTy::F32, zz, q);
+    let half = b.f32(0.5);
+    let hz = b.bin(BinOp::Mul, ScalarTy::F32, half, z);
+    let one = b.f32(1.0);
+    let a = b.bin(BinOp::Sub, ScalarTy::F32, one, hz);
+    b.bin(BinOp::Add, ScalarTy::F32, a, t)
 }
 
 /// v × (1/|v|) where that is finite and positive, else zero (as `normalize_or_zero`).

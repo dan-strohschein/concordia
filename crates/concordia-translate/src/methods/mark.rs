@@ -1,4 +1,5 @@
-//! `translate.mark`: change a unit's status or oracle suites, by an actor, as an undoable edit.
+//! `translate.mark`: change a unit's status, oracle suites or playtests, by an actor, as an
+//! undoable edit.
 
 use concordia_api::{ApiError, CallCtx, Engine, Method};
 use concordia_command::Actor;
@@ -10,7 +11,7 @@ use super::files::{invalid, read_unit, unit_path};
 use super::verify::parity_problems;
 use crate::unit::{TranslationUnit, UnitEvent, check_transition};
 
-/// Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason) or its linked oracle suites. Verified needs every linked suite green with at least the Godot baseline's assertions. Logged with the actor; undoable.
+/// Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason), its linked oracle suites or its linked playtests. Verified needs every linked suite green with at least the Godot baseline's assertions and every linked playtest passing (assert.eval). Logged with the actor; undoable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateMark;
 
@@ -28,6 +29,8 @@ pub struct TranslateMarkParams {
     pub oracle_suites: Option<Vec<String>>,
     /// The component the translation became and its entity fields by node path (replaces the binding); import.run attaches it to every node with the script.
     pub binding: Option<ScriptBinding>,
+    /// The playtests that verify the unit (project-relative `.playtest.ron`; replaces the list).
+    pub playtests: Option<Vec<String>>,
     /// Who is changing it.
     pub actor: Option<Actor>,
 }
@@ -43,6 +46,8 @@ pub struct TranslateMarkResult {
     pub oracle_suites: Vec<String>,
     /// Its binding now.
     pub binding: Option<ScriptBinding>,
+    /// Its playtests now.
+    pub playtests: Vec<String>,
     /// Status changes recorded.
     pub history: u32,
 }
@@ -59,8 +64,14 @@ impl Method for TranslateMark {
         p: TranslateMarkParams,
     ) -> Result<TranslateMarkResult, ApiError> {
         let actor = ctx.actor()?.to_string();
-        if p.status.is_none() && p.oracle_suites.is_none() && p.binding.is_none() {
-            return Err(invalid("give a status, oracle_suites or a binding").at("/status"));
+        if p.status.is_none()
+            && p.oracle_suites.is_none()
+            && p.binding.is_none()
+            && p.playtests.is_none()
+        {
+            return Err(
+                invalid("give a status, oracle_suites, playtests or a binding").at("/status"),
+            );
         }
         let mut unit = read_unit(engine, &p.unit)?;
         if let Some(suites) = p.oracle_suites {
@@ -69,8 +80,11 @@ impl Method for TranslateMark {
         if let Some(binding) = p.binding {
             unit.binding = Some(checked_binding(binding)?);
         }
+        if let Some(playtests) = p.playtests {
+            unit.playtests = checked_playtests(playtests)?;
+        }
         if let Some(to) = p.status {
-            transition(engine, &mut unit, to, p.reason, actor)?;
+            transition(engine, ctx, &mut unit, to, p.reason, actor)?;
         }
         let text = unit.to_ron().map_err(invalid)?;
         engine.write_text(ctx, Self::NAME, &unit_path(&unit.id)?, ".unit.ron", &text)?;
@@ -79,6 +93,7 @@ impl Method for TranslateMark {
             status: unit.status,
             oracle_suites: unit.oracle_suites.clone(),
             binding: unit.binding.clone(),
+            playtests: unit.playtests.clone(),
             history: u32::try_from(unit.history.len()).unwrap_or(u32::MAX),
         })
     }
@@ -130,9 +145,24 @@ pub(crate) fn check_binding(binding: &ScriptBinding) -> Result<(), String> {
     }
 }
 
+/// Playtest paths: project-relative `.playtest.ron` documents, no duplicates.
+fn checked_playtests(playtests: Vec<String>) -> Result<Vec<String>, ApiError> {
+    for (i, p) in playtests.iter().enumerate() {
+        let at = format!("/playtests/{i}");
+        concordia_command::check_document_path(p).map_err(|e| invalid(e).at(at.clone()))?;
+        if !p.ends_with(".playtest.ron") || playtests[..i].contains(p) {
+            return Err(
+                invalid(format!("playtest {p:?} is not a .playtest.ron or repeated")).at(at),
+            );
+        }
+    }
+    Ok(playtests)
+}
+
 /// Moves `unit` to `to` (verified only at parity) and records it.
 fn transition(
-    engine: &Engine,
+    engine: &mut Engine,
+    ctx: &CallCtx,
     unit: &mut TranslationUnit,
     to: UnitStatus,
     reason: Option<String>,
@@ -140,7 +170,7 @@ fn transition(
 ) -> Result<(), ApiError> {
     check_transition(unit.status, to, reason.as_deref()).map_err(|e| invalid(e).at("/status"))?;
     if to == UnitStatus::Verified {
-        let problems = parity_problems(engine, unit)?;
+        let problems = parity_problems(engine, ctx, unit)?;
         if !problems.is_empty() {
             return Err(invalid(format!(
                 "{} can't be verified: {}",

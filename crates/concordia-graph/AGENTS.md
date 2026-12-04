@@ -7,7 +7,8 @@ Text-first gameplay graphs (M4 4.9, D6): the `.graph.ron` format, the node libra
 - Format: `Graph`, `GraphKind`, `Node`, `Input`, `Literal`, `ExecLink`, `Signature`, `PinDecl`, `Variable`; `read_graph`, `write_graph` (canonical through `concordia-scene`), `Graph::semantic_hash`, `Graph::normalized`.
 - Library: `NodeLibrary::core()` (built-in nodes and `fns::graph_fns()`), `NodeLibrary::build(registry, is_component)` (plus `get.`/`set.` per component and field, `raise.`/`on.` per signal), `NodeDef`, `PinDef`, `PinType`, `GenericKind`.
 - Checker: `check(graph, library) -> Report` (`diagnostics`, `pin_type`), `Diagnostic`, `Code`.
-- Edits (4.10c): `GraphEdit`, `apply_edits` (all or nothing), `new_graph`, `fresh_id`. Traces: `runtime::Program::trace_job` → `JobTrace { executed, pins }` (the unoptimized function).
+- Edits (4.10c): `GraphEdit`, `apply_edits` (all or nothing), `new_graph`, `fresh_id`, `named_id` (a stable v7-shaped id from a name, for generated graphs, M5 5.12).
+- `PLACEHOLDER` (`translate.placeholder`, M5 5.12): a node standing for an untranslated source node; checking reports `Code::placeholder` for each. Traces: `runtime::Program::trace_job` → `JobTrace { executed, pins }` (the unoptimized function).
 - Compiler (4.10a): `compile_function(graph, library) -> CompiledFunction { ir, wasm, params, results }`; `ir::{Function, Inst, Scalar, ScalarTy, UnOp, BinOp}`; `Function::eval` is the interpreter.
 
 ## Invariants
@@ -34,10 +35,10 @@ Text-first gameplay graphs (M4 4.9, D6): the `.graph.ron` format, the node libra
 - Don't let the WASM emitter and the interpreter disagree: every IR change gets a cross-check test.
 
 ## References
-Unreal's public Blueprint documentation for UX expectations only (no code). Type checking follows the usual bidirectional approach (annotated signatures and variables, inference inward). Cytron et al. 1991 (SSA form) for the IR; the WebAssembly core specification (numeric semantics) for the interpreter and emitter. No engine source consulted.
+Unreal's public Blueprint documentation for UX expectations only (no code). `quat.from_euler` (M5 5.12): the Y-then-X-then-Z order matches glam's `EulerRot::YXZ`; its sin and cos are Cody–Waite reduction by π/2 and Cephes-style minimax polynomials (Moshier's public single-precision coefficients), so the interpreter and WASM agree bit for bit. Type checking follows the usual bidirectional approach (annotated signatures and variables, inference inward). Cytron et al. 1991 (SSA form) for the IR; the WebAssembly core specification (numeric semantics) for the interpreter and emitter. No engine source consulted.
 
 ## Status
-M4 4.9: format, library and checker done. 4.10a: IR, interpreter and the WASM emitter for pure Function graphs. Running graphs as script modules, hot reload and MCP authoring are 4.10b–c.
+M4 4.9: format, library and checker done. 4.10a: IR, interpreter and the WASM emitter for pure Function graphs. Running graphs as script modules, hot reload and MCP authoring are 4.10b–c. M5 5.12: placeholders, `quat.from_euler`, quaternion fields, and signals with entity fields (their scalar fields are readable).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

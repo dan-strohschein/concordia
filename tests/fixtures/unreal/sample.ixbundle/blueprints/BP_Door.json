@@ -530,12 +530,16 @@
         {
           "keys": [
             {
+              "arrive_tangent": 0.0,
               "interp": "cubic",
+              "leave_tangent": 0.0,
               "time": 0.0,
               "value": 0.0
             },
             {
+              "arrive_tangent": 0.0,
               "interp": "cubic",
+              "leave_tangent": 0.0,
               "time": 1.0,
               "value": 1.0
             }

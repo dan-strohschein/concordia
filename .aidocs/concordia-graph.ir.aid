@@ -6,7 +6,6 @@
 @purpose The graph IR (M4 4.10a, J3): typed scalar SSA in data order
 @depends [concordia-graph, concordia-graph/check, concordia-reflect, concordia-reflect/wire]
 @aid_version 0.2
-@code_version git:cf1cb932
 
 ---
 
@@ -257,11 +256,11 @@
 ---
 
 @fn EventSources.signal_fields
-@purpose The entry's signal payload fields: (pin, offset-shifted scalars)
-@sig (self, signal: str) -> (TypeInfo, [(str, Scalars)])?
+@purpose The signal's payload fields: (pin, offset-shifted scalars); `None` where a field isn't scalars (an entity), so it...
+@sig (self, signal: str) -> (TypeInfo, [(str, Scalars?)])?
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info, concordia-reflect/wire.field_offsets, slots, concordia-graph.field_pin]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 354
+@source_line 356
 
 ---
 
@@ -269,7 +268,7 @@
 @sig (mut self, b: Builder, id: str, op: str) -> Outputs ! Diagnostic
 @calls [unsupported, EventSources.param, EventSources.signal_fields]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 369
+@source_line 372
 
 ---
 
@@ -278,7 +277,7 @@
 @calls [EventSources.entry_outputs, EventSources.field, EventSources.whole, is_self, unsupported, EventSources.target, EventSources.slot]
 @trait_impl Sources
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 435
+@source_line 442
 
 ---
 
@@ -287,7 +286,7 @@
 @calls [EventSources.info, slots, concordia-graph.Kind.scalar]
 @trait_impl Sources
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 483
+@source_line 490
 
 ---
 
@@ -567,7 +566,7 @@
 @fn Lower.lower_op
 @purpose The op itself, on lowered inputs
 @sig (mut self, id: str, op: str, sty: ScalarTy, ins: dict[str, [ValueId]]) -> Outputs?
-@calls [Builder.zip, Builder.bin, Builder.clamp, Builder.un, Builder.saturate, Builder.length, Builder.dot, normalize, Lower.curve, Lower.unsupported]
+@calls [Builder.zip, Builder.bin, Builder.clamp, Builder.un, Builder.saturate, Builder.length, Builder.dot, normalize, Lower.curve, quat_from_euler, Lower.unsupported]
 @source_file crates/concordia-graph/src/ir/lower.rs
 @source_line 365
 
@@ -578,7 +577,7 @@
 @sig (mut self, id: str, x: ValueId) -> Outputs?
 @calls [Lower.unsupported, Builder.saturate, Builder.bin, Builder.f32]
 @source_file crates/concordia-graph/src/ir/lower.rs
-@source_line 442
+@source_line 443
 
 ---
 
@@ -907,7 +906,7 @@
 @purpose Whether an `entity`/`target` input names the graph's own entity (absent means it does)
 @sig (graph: Graph, input: Input?) -> bool
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 422
+@source_line 429
 
 ---
 
@@ -916,7 +915,7 @@
 @sig (l: Lower[EventSources], entry: str) -> None?
 @calls [Builder.konst, walk]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 493
+@source_line 500
 
 ---
 
@@ -925,7 +924,7 @@
 @sig (l: Lower[EventSources], from: str, pin: str, pred: ValueId, stack: [str]) -> None?
 @calls [Lower.unsupported, statement]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 499
+@source_line 506
 
 ---
 
@@ -934,7 +933,7 @@
 @sig (l: Lower[EventSources], id: str, pin: str, ty: PinType) -> [ValueId]?
 @calls [Lower.value_of]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 524
+@source_line 531
 
 ---
 
@@ -942,7 +941,7 @@
 @sig (l: Lower[EventSources], a: ValueId, b: ValueId) -> ValueId
 @calls [Builder.bin]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 534
+@source_line 541
 
 ---
 
@@ -950,7 +949,7 @@
 @sig (l: Lower[EventSources], id: str, pred: ValueId, stack: [str]) -> None?
 @calls [input, and, Builder.un, walk, set, raise, Lower.unsupported]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 538
+@source_line 545
 
 ---
 
@@ -959,14 +958,14 @@
 @sig (l: Lower[EventSources], id: str, op: str, pred: ValueId) -> None?
 @calls [is_self, Lower.unsupported, concordia-graph.PinType.of, field_type, input]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 581
+@source_line 588
 
 ---
 
 @fn field_type
 @sig (info: TypeInfo, field: usize) -> TypeRef?
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 630
+@source_line 637
 
 ---
 
@@ -975,7 +974,7 @@
 @sig (l: Lower[EventSources], id: str, signal: str, pred: ValueId) -> None?
 @calls [is_self, Lower.unsupported, concordia-reflect/wire.layout, concordia-reflect/wire.Layout.stride, input, concordia-graph.PinType.of]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 638
+@source_line 645
 
 ---
 
@@ -984,7 +983,7 @@
 @sig (l: Lower[EventSources], name: str, entry: Entry, index: usize) -> Program
 @calls [concordia-reflect/wire.layout, Builder.finish, optimize]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 680
+@source_line 698
 
 ---
 
@@ -1005,12 +1004,57 @@
 
 ---
 
+@fn quat_from_euler
+@purpose The quaternion `[x, y, z, w]` of yaw (about +Y), then pitch (+X), then roll (+Z): qY·qX·qZ
+@sig (b: Builder, yaw: ValueId, pitch: ValueId, roll: ValueId) -> [ValueId]
+@calls [Builder.f32, Builder.bin, sin_cos]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 479
+
+---
+
+@fn sin_cos
+@purpose (sin x, cos x) in f32 from scalar instructions only (so the interpreter and WASM agree): Cody–Waite reduction by π/2...
+@sig (b: Builder, x: ValueId) -> (ValueId, ValueId)
+@calls [Builder.f32, Builder.bin, Builder.select, Builder.un, sin_poly, cos_poly, Builder.konst]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 508
+
+---
+
+@fn horner
+@purpose a₀ + z·(a₁ + z·(a₂ + …)), Horner form
+@sig (b: Builder, z: ValueId, coefficients: [f32]) -> ValueId
+@calls [Builder.f32, Builder.bin]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 547
+
+---
+
+@fn sin_poly
+@purpose sin r for |r| ≤ π/4: r + r·z·P(z), z = r²
+@sig (b: Builder, r: ValueId) -> ValueId
+@calls [Builder.bin, horner]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 559
+
+---
+
+@fn cos_poly
+@purpose cos r for |r| ≤ π/4: 1 − z/2 + z²·Q(z), z = r²
+@sig (b: Builder, r: ValueId) -> ValueId
+@calls [Builder.bin, horner, Builder.f32]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 568
+
+---
+
 @fn normalize
 @purpose v × (1/|v|) where that is finite and positive, else zero (as `normalize_or_zero`)
 @sig (b: Builder, v: [ValueId]) -> [ValueId]
 @calls [Builder.length, Builder.f32, Builder.bin, Builder.un, Builder.select]
 @source_file crates/concordia-graph/src/ir/lower.rs
-@source_line 478
+@source_line 581
 
 ---
 

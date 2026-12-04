@@ -255,3 +255,126 @@ fn translate_verify_rows_report_the_expected_frame() {
     assert_eq!(ticks.iter().filter(|t| **t == 9).count(), 3, "{out:#}");
     assert!(!ticks.contains(&10), "{out:#}");
 }
+
+/// An Unreal trace (M5 5.12): bindings in Unreal space convert locations (cm, Z up, left-handed)
+/// and rotation quaternions into engine space, a quaternion asserted per component.
+#[test]
+fn unreal_trace_locations_and_rotations_convert_to_engine_space() {
+    // Yaw 90° in Unreal (about Z, X towards Y) is −90° about the engine's +Y.
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let json = format!(
+        r#"{{"kind": "trace", "hz": 60, "frames": 3, "unreal": {{"map": "/Game/Sample"}},
+            "samples": [{{"frame": 2, "door": [0.0, 0.0, {s}, {s}], "pawn": [100.0, 200.0, 50.0]}}]}}"#
+    );
+    let trace = read_godot_trace(&json, None).unwrap();
+    assert!(trace.id.0.starts_with("unreal-trace:"), "{}", trace.id.0);
+    let bindings = TraceBindings::read(
+        r#"(scene: "scenes/door.scene.ron", space: Unreal, properties: {
+            "door": (select: Name("DoorMesh"), field: "Transform.rotation", tolerance: 0.001, rotation: true),
+            "pawn": (select: Name("Pawn"), field: "Transform.translation", tolerance: 0.01, position: true),
+        })"#,
+    )
+    .unwrap();
+    let out = convert(&trace, &bindings, "r.replay.ron").unwrap();
+    let expected: Vec<(String, f64)> = out
+        .expectations
+        .assertions
+        .iter()
+        .map(|e| (e.subject.clone(), e.expected))
+        .collect();
+    let near = |subject: &str, v: f64| {
+        expected
+            .iter()
+            .any(|(s, e)| s.ends_with(subject) && (e - v).abs() < 1e-9)
+    };
+    for (subject, v) in [
+        ("rotation.x", 0.0),
+        ("rotation.y", -s),
+        ("rotation.z", 0.0),
+        ("rotation.w", s),
+        ("translation.x", 2.0),
+        ("translation.y", 0.5),
+        ("translation.z", -1.0),
+    ] {
+        assert!(near(subject, v), "{subject} = {v} in {expected:#?}");
+    }
+    assert!(out.unconverted.is_empty(), "{:?}", out.unconverted);
+}
+
+/// A rotation that isn't a usable quaternion (all zeros) converts to no assertion, and says why.
+#[test]
+fn a_zero_rotation_is_unconverted_not_asserted() {
+    let json = r#"{"kind": "trace", "hz": 60, "frames": 3, "unreal": "5.4",
+        "samples": [{"frame": 1, "door": [0.0, 0.0, 0.0, 0.0]}]}"#;
+    let trace = read_godot_trace(json, None).unwrap();
+    let bindings = TraceBindings::read(
+        r#"(scene: "s.scene.ron", space: Unreal, properties: {
+            "door": (select: Name("DoorMesh"), field: "Transform.rotation", tolerance: 0.001, rotation: true),
+        })"#,
+    )
+    .unwrap();
+    let out = convert(&trace, &bindings, "r.replay.ron").unwrap();
+    assert!(
+        out.playtest.assertions.is_empty(),
+        "{:?}",
+        out.playtest.assertions
+    );
+    let reasons: Vec<String> = out.unconverted.iter().map(|u| format!("{u:?}")).collect();
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r.contains("door") && r.contains("quaternion")),
+        "{reasons:?}"
+    );
+}
+
+/// `translate.verify` on a scene whose "Door" holds rotation `held`, against an Unreal trace
+/// with the door at yaw 270°.
+fn verify_door_turn(held: glam::DQuat) -> serde_json::Value {
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let mut rig = Rig::with(vec![Arc::new(concordia_replay::ReplayModule::new())]);
+    rig.ok(
+        "entity.spawn",
+        json!({"components": {
+            "Name": "Door",
+            "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": held.to_array(), "scale": [1.0, 1.0, 1.0]},
+        }, "actor": ACTOR}),
+    );
+    rig.ok("scene.save", json!({"actor": ACTOR}));
+    // Unreal yaw 270° about Z: (0, 0, sin 135°, cos 135°).
+    rig.write(
+        "port/oracle/turn.trace.json",
+        &json!({"kind": "trace", "hz": 60, "frames": 3, "unreal": "5.4", "samples": [
+            {"frame": 2, "door": [0.0, 0.0, s, -s]},
+        ]})
+        .to_string(),
+    );
+    rig.write(
+        "port/oracle/turn.bindings.ron",
+        "(scene: \"scenes/main.scene.ron\", space: Unreal, properties: {\"door\": (select: Name(\"Door\"), field: \"Transform.rotation\", tolerance: 0.001, rotation: true)})",
+    );
+    rig.ok(
+        "translate.oracle",
+        json!({"trace": {"trace": "port/oracle/turn.trace.json", "bindings": "port/oracle/turn.bindings.ron", "name": "turn"}, "actor": ACTOR}),
+    );
+    rig.ok(
+        "translate.verify",
+        json!({"playtest": "port/oracle/turn.playtest.ron"}),
+    )
+}
+
+/// q and −q are one rotation (M5 5.12): an Unreal yaw past 180° gives the engine a quaternion
+/// with w < 0, and the converted playtest passes on it and on its negation, but not on another
+/// rotation.
+#[test]
+fn a_rotation_matches_whichever_sign_the_engine_holds() {
+    // Unreal yaw 270° is −270° about the engine's +Y: w = cos(−135°) < 0.
+    let engine = glam::DQuat::from_rotation_y(-1.5 * std::f64::consts::PI);
+    assert!(engine.w < 0.0, "{engine}");
+    for held in [engine, -engine] {
+        let out = verify_door_turn(held);
+        assert_eq!(out["ok"], true, "{held}: {out:#}");
+    }
+    let other = verify_door_turn(glam::DQuat::from_rotation_y(-0.5 * std::f64::consts::PI));
+    assert_eq!(other["ok"], false, "Unreal yaw 90° is not 270°: {other:#}");
+}

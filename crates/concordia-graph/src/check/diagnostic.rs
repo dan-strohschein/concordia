@@ -33,6 +33,8 @@ pub enum Code {
     exec_mismatch,
     /// A node or type the compiler can't lower yet (M4 4.10).
     unsupported_node,
+    /// A `translate.placeholder` still stands for an untranslated source node (M5 5.12).
+    placeholder,
 }
 
 /// One problem, located.

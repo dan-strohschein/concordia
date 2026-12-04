@@ -78,6 +78,7 @@ fn ixbundle_fixture_validates_against_schema() {
         "mesh_info",
         "physical_material",
         "texture_info",
+        "trace",
     ];
     assert_eq!(
         kinds,
@@ -170,9 +171,19 @@ fn ixbundle_holds_the_synthetic_courtyard() {
         "BoxComponent",
         "AudioComponent",
         "ExponentialHeightFogComponent",
+        "InstancedStaticMeshComponent",
     ] {
         assert!(types.contains(want), "no {want} in {types:?}");
     }
+    let row = comps
+        .iter()
+        .find(|c| c.1 == "InstancedStaticMeshComponent")
+        .unwrap();
+    assert_eq!(
+        row.2["properties"]["instances"].as_array().map(Vec::len),
+        Some(4),
+        "the exporter writes instance transforms (5.12)"
+    );
     let simulated = comps
         .iter()
         .filter(|c| c.2["properties"]["simulate_physics"] == true)
@@ -229,13 +240,44 @@ fn ixbundle_holds_the_synthetic_courtyard() {
         .map(|a| a["name"].as_str().unwrap())
         .collect();
     for (actor, kind, _) in &comps {
-        if kind == "StaticMeshComponent" {
+        if kind == "StaticMeshComponent" || kind == "InstancedStaticMeshComponent" {
             assert!(
                 measured.contains(actor.as_str()),
                 "{actor} has no oracle bounds"
             );
         }
     }
+}
+
+/// BP_Door's trace (5.12): the Godot trace's shape marked `unreal`, the overlap on one frame.
+#[test]
+fn ixbundle_holds_bp_door_trace() {
+    let trace = json("oracle/BP_Door.trace.json");
+    assert_eq!(trace["kind"], "trace");
+    assert_eq!(trace["hz"], 60);
+    assert_eq!(trace["frames"], 150);
+    assert!(trace["unreal"].is_string() && trace.get("godot").is_none());
+    let samples = trace["samples"].as_array().unwrap();
+    let overlaps: Vec<u64> = samples
+        .iter()
+        .filter(|s| s["events"] == serde_json::json!(["overlap"]))
+        .map(|s| s["frame"].as_u64().unwrap())
+        .collect();
+    assert_eq!(overlaps, [65]);
+    let last = samples.last().unwrap();
+    assert_eq!(last["frame"], 150);
+    let half = std::f64::consts::FRAC_PI_4;
+    let door: Vec<f64> = last["door"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    let want = [0.0, 0.0, half.sin(), half.cos()];
+    assert!(
+        door.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6),
+        "the door ends open by 90 degrees: {door:?}"
+    );
 }
 
 #[test]

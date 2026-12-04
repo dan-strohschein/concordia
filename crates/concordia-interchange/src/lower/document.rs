@@ -11,6 +11,7 @@ use super::entity::{Refs, Target, entities, entity_id};
 use super::flatten::Flattener;
 use super::hoist::hoist_bodies;
 use super::input::input_map;
+use super::instances;
 use super::material::lower_materials;
 use super::names::unique_slugs;
 use super::terrain::{expand, materials as terrain_materials};
@@ -35,6 +36,7 @@ pub(crate) fn lower_document(
     let source = doc.clone();
     let mut assets = Assets::new(&source, &mut ctx);
     let terrains = expand(&mut doc, &mut assets, &mut ctx);
+    instances::expand(&mut doc, &mut ctx);
     let doc = &doc;
     let mut materials = lower_materials(doc, &mut assets, &mut ctx);
     let terrain_files =
