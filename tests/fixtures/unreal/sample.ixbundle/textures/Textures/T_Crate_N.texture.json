@@ -1,0 +1,13 @@
+{
+  "image": "textures/Textures/T_Crate_N.png",
+  "kind": "texture_info",
+  "object_path": "/Game/Textures/T_Crate_N.T_Crate_N",
+  "properties": {
+    "address_x": "TA_WRAP",
+    "address_y": "TA_WRAP",
+    "compression_settings": "TC_NORMALMAP",
+    "filter": "TF_DEFAULT",
+    "lod_group": "TEXTUREGROUP_WORLD_NORMAL_MAP",
+    "srgb": false
+  }
+}

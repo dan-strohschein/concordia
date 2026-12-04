@@ -1,0 +1,30 @@
+{
+  "body_setup": {
+    "boxes": [],
+    "collision_trace_flag": "CTF_USE_DEFAULT",
+    "convex": [],
+    "phys_material": null,
+    "spheres": [],
+    "sphyls": [
+      {
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "length": 240.0,
+        "radius": 30.0,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    ]
+  },
+  "glb": "meshes/Meshes/SM_Pillar.glb",
+  "kind": "mesh_info",
+  "object_path": "/Game/Meshes/SM_Pillar.SM_Pillar",
+  "references": []
+}

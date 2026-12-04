@@ -1,0 +1,1777 @@
+{
+  "assets": [
+    {
+      "id": "unreal:/Game/Audio/S_Chime.S_Chime",
+      "kind": "Audio",
+      "path": "sounds/Audio/S_Chime.wav"
+    },
+    {
+      "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1:heightmap",
+      "kind": "Other",
+      "path": "landscapes/Courtyard/Landscape_1.height.r16"
+    },
+    {
+      "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1:weightmap:Dirt",
+      "kind": "Other",
+      "path": "landscapes/Courtyard/Landscape_1.Dirt.weight.r8"
+    },
+    {
+      "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1:weightmap:Grass",
+      "kind": "Other",
+      "path": "landscapes/Courtyard/Landscape_1.Grass.weight.r8"
+    },
+    {
+      "id": "unreal:/Game/Meshes/SM_Crate.SM_Crate",
+      "kind": "Model",
+      "path": "meshes/Meshes/SM_Crate.glb"
+    },
+    {
+      "id": "unreal:/Game/Meshes/SM_Door.SM_Door",
+      "kind": "Model",
+      "path": "meshes/Meshes/SM_Door.glb"
+    },
+    {
+      "id": "unreal:/Game/Meshes/SM_Ground.SM_Ground",
+      "kind": "Model",
+      "path": "meshes/Meshes/SM_Ground.glb"
+    },
+    {
+      "id": "unreal:/Game/Meshes/SM_Orb.SM_Orb",
+      "kind": "Model",
+      "path": "meshes/Meshes/SM_Orb.glb"
+    },
+    {
+      "id": "unreal:/Game/Meshes/SM_Pillar.SM_Pillar",
+      "kind": "Model",
+      "path": "meshes/Meshes/SM_Pillar.glb"
+    },
+    {
+      "id": "unreal:/Game/Textures/T_Crate_D.T_Crate_D",
+      "kind": "Image",
+      "path": "textures/Textures/T_Crate_D.png"
+    },
+    {
+      "id": "unreal:/Game/Textures/T_Crate_N.T_Crate_N",
+      "kind": "Image",
+      "path": "textures/Textures/T_Crate_N.png"
+    },
+    {
+      "id": "unreal:/Game/Textures/T_Dirt_D.T_Dirt_D",
+      "kind": "Image",
+      "path": "textures/Textures/T_Dirt_D.png"
+    },
+    {
+      "id": "unreal:/Game/Textures/T_Ground_D.T_Ground_D",
+      "kind": "Image",
+      "path": "textures/Textures/T_Ground_D.png"
+    }
+  ],
+  "coordinate_system": {
+    "forward": "PosX",
+    "handedness": "Left",
+    "meters_per_unit": 0.01,
+    "up": "PosZ"
+  },
+  "scenes": [
+    {
+      "id": "unreal:/Game/Courtyard.Courtyard",
+      "name": "Courtyard",
+      "nodes": [
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.AmbientSound",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.AudioComponent",
+                  "name": "AudioComponent0",
+                  "properties": {
+                    "attenuation_settings": null,
+                    "auto_activate": true,
+                    "hidden_in_game": false,
+                    "mobility": "STATIC",
+                    "override_attenuation": false,
+                    "pitch_multiplier": 1.0,
+                    "sound": "/Game/Audio/S_Chime.S_Chime",
+                    "visible": true,
+                    "volume_multiplier": 0.8
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      100.0
+                    ]
+                  }
+                },
+                "source_type": "AudioComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.AmbientSound_1",
+          "name": "AmbientSound_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              100.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": "/Game/BP_Door.BP_Door",
+                  "class": "/Game/BP_Door.BP_Door_C",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.SceneComponent",
+                  "name": "DefaultSceneRoot",
+                  "properties": {
+                    "hidden_in_game": false,
+                    "mobility": "STATIC",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      800.0,
+                      0.0
+                    ]
+                  }
+                },
+                "source_type": "SceneComponent"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": "DefaultSceneRoot",
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "DoorMesh",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Door.MI_Door"
+                    ],
+                    "mobility": "MOVABLE",
+                    "override_materials": [
+                      "/Game/Materials/MI_Door.MI_Door"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Door.SM_Door",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      100.0,
+                      130.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": "DefaultSceneRoot",
+                  "class": "/Script/Engine.BoxComponent",
+                  "name": "Trigger",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "box_extent": [
+                      150.0,
+                      150.0,
+                      100.0
+                    ],
+                    "cast_shadow": false,
+                    "collision_enabled": "QUERY_ONLY",
+                    "collision_profile_name": "Trigger",
+                    "hidden_in_game": false,
+                    "mobility": "STATIC",
+                    "simulate_physics": false,
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      100.0,
+                      100.0
+                    ]
+                  }
+                },
+                "source_type": "BoxComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.BP_Door_C_1",
+          "name": "Door",
+          "tags": [
+            "door"
+          ],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              800.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/CinematicCamera.CineCameraActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": "SceneComponent",
+                  "class": "/Script/CinematicCamera.CineCameraComponent",
+                  "name": "CameraComponent",
+                  "properties": {
+                    "aspect_ratio": 1.777778,
+                    "constrain_aspect_ratio": false,
+                    "current_aperture": 2.8,
+                    "current_focal_length": 35.0,
+                    "field_of_view": 37.84,
+                    "filmback_sensor_height": 13.365,
+                    "filmback_sensor_width": 23.76,
+                    "focus_settings_manual_focus_distance": 800.0,
+                    "hidden_in_game": false,
+                    "mobility": "MOVABLE",
+                    "ortho_width": 512.0,
+                    "projection_mode": "PERSPECTIVE",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                },
+                "source_type": "CineCameraComponent"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.SceneComponent",
+                  "name": "SceneComponent",
+                  "properties": {
+                    "hidden_in_game": false,
+                    "mobility": "STATIC",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.087156,
+                      0.0,
+                      0.996195
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      -800.0,
+                      0.0,
+                      250.0
+                    ]
+                  }
+                },
+                "source_type": "SceneComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.CineCameraActor_1",
+          "name": "CineCameraActor_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.087156,
+              0.0,
+              0.996195
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -800.0,
+              0.0,
+              250.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Crate.SM_Crate",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      300.0,
+                      -200.0,
+                      50.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_1",
+          "name": "Crate_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              300.0,
+              -200.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Crate.SM_Crate",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.258819,
+                      0.965926
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      450.0,
+                      -150.0,
+                      50.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Crate_2",
+          "name": "Crate_2",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.258819,
+              0.965926
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              450.0,
+              -150.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.DirectionalLight",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.DirectionalLightComponent",
+                  "name": "LightComponent0",
+                  "properties": {
+                    "affects_world": true,
+                    "atmosphere_sun_light": true,
+                    "cast_shadows": true,
+                    "hidden_in_game": false,
+                    "indirect_lighting_intensity": 1.0,
+                    "intensity": 10.0,
+                    "light_color": [
+                      255,
+                      244,
+                      214,
+                      255
+                    ],
+                    "mobility": "MOVABLE",
+                    "temperature": 6500.0,
+                    "use_temperature": false,
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      -0.109382,
+                      0.408218,
+                      0.23457,
+                      0.875426
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      1000.0
+                    ]
+                  }
+                },
+                "source_type": "DirectionalLightComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.DirectionalLight_1",
+          "name": "DirectionalLight_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              -0.109382,
+              0.408218,
+              0.23457,
+              0.875426
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              1000.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.ExponentialHeightFog",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.ExponentialHeightFogComponent",
+                  "name": "HeightFogComponent0",
+                  "properties": {
+                    "enable_volumetric_fog": false,
+                    "fog_density": 0.02,
+                    "fog_height_falloff": 0.2,
+                    "fog_inscattering_luminance": [
+                      0.447,
+                      0.638,
+                      1.0,
+                      1.0
+                    ],
+                    "fog_max_opacity": 1.0,
+                    "hidden_in_game": false,
+                    "mobility": "STATIC",
+                    "start_distance": 0.0,
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      200.0
+                    ]
+                  }
+                },
+                "source_type": "ExponentialHeightFogComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.ExponentialHeightFog_1",
+          "name": "ExponentialHeightFog_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              200.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/M_Ground.M_Ground"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "/Game/Materials/M_Ground.M_Ground"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Ground.SM_Ground",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      -25.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Ground",
+          "name": "Ground",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              -25.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Landscape.Landscape",
+                  "folder": "",
+                  "landscape": {
+                    "height_format": "r16le",
+                    "height_per_unit": 128,
+                    "height_zero": 32768,
+                    "heightmap": "landscapes/Courtyard/Landscape_1.height.r16",
+                    "layers": [
+                      {
+                        "format": "r8",
+                        "name": "Grass",
+                        "weightmap": "landscapes/Courtyard/Landscape_1.Grass.weight.r8"
+                      },
+                      {
+                        "format": "r8",
+                        "name": "Dirt",
+                        "weightmap": "landscapes/Courtyard/Landscape_1.Dirt.weight.r8"
+                      }
+                    ],
+                    "material": "/Game/Materials/M_Landscape.M_Landscape",
+                    "quads": [
+                      64,
+                      64
+                    ],
+                    "references": [
+                      "/Game/Materials/M_Landscape.M_Landscape"
+                    ],
+                    "resolution": [
+                      65,
+                      65
+                    ]
+                  }
+                },
+                "source_type": "Actor"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1",
+          "name": "Landscape_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              100.0,
+              100.0,
+              100.0
+            ],
+            "translation": [
+              2500.0,
+              -3200.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "engine_ref:/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "engine_ref:/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "engine_ref:/Engine/BasicShapes/Cube.Cube",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      0.5,
+                      0.5,
+                      0.5
+                    ],
+                    "translation": [
+                      600.0,
+                      600.0,
+                      50.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Marker_1",
+          "name": "Marker_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "translation": [
+              600.0,
+              600.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/M_Noise.M_Noise"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "/Game/Materials/M_Noise.M_Noise"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Orb.SM_Orb",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      -500.0,
+                      -500.0,
+                      100.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Orb_1",
+          "name": "Orb_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -500.0,
+              -500.0,
+              100.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Door.MI_Door"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "/Game/Materials/MI_Door.MI_Door"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Pillar.SM_Pillar",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      -600.0,
+                      600.0,
+                      150.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Pillar_1",
+          "name": "Pillar_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -600.0,
+              600.0,
+              150.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.PointLight",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.PointLightComponent",
+                  "name": "LightComponent0",
+                  "properties": {
+                    "affects_world": true,
+                    "attenuation_radius": 1000.0,
+                    "cast_shadows": true,
+                    "hidden_in_game": false,
+                    "indirect_lighting_intensity": 1.0,
+                    "intensity": 8.0,
+                    "intensity_units": "CANDELAS",
+                    "light_color": [
+                      255,
+                      200,
+                      150,
+                      255
+                    ],
+                    "light_falloff_exponent": 8.0,
+                    "mobility": "MOVABLE",
+                    "soft_source_radius": 0.0,
+                    "source_length": 0.0,
+                    "source_radius": 0.0,
+                    "temperature": 6500.0,
+                    "use_inverse_squared_falloff": true,
+                    "use_temperature": false,
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      300.0
+                    ]
+                  }
+                },
+                "source_type": "PointLightComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.PointLight_1",
+          "name": "PointLight_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              300.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.RectLight",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.RectLightComponent",
+                  "name": "LightComponent0",
+                  "properties": {
+                    "affects_world": true,
+                    "attenuation_radius": 1000.0,
+                    "barn_door_angle": 88.0,
+                    "barn_door_length": 20.0,
+                    "cast_shadows": true,
+                    "hidden_in_game": false,
+                    "indirect_lighting_intensity": 1.0,
+                    "intensity": 15.0,
+                    "intensity_units": "UNITLESS",
+                    "light_color": [
+                      200,
+                      220,
+                      255,
+                      255
+                    ],
+                    "mobility": "MOVABLE",
+                    "source_height": 50.0,
+                    "source_width": 100.0,
+                    "temperature": 6500.0,
+                    "use_temperature": false,
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.707107,
+                      0.0,
+                      0.707107
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      200.0,
+                      600.0,
+                      300.0
+                    ]
+                  }
+                },
+                "source_type": "RectLightComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.RectLight_1",
+          "name": "RectLight_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.707107,
+              0.0,
+              0.707107
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              200.0,
+              600.0,
+              300.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.SkyLight",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.SkyLightComponent",
+                  "name": "LightComponent0",
+                  "properties": {
+                    "affects_world": true,
+                    "cast_shadows": true,
+                    "cubemap": null,
+                    "hidden_in_game": false,
+                    "indirect_lighting_intensity": 1.0,
+                    "intensity": 1.0,
+                    "light_color": [
+                      255,
+                      255,
+                      255,
+                      255
+                    ],
+                    "mobility": "STATIONARY",
+                    "real_time_capture": false,
+                    "source_type": "SLS_CAPTURED_SCENE",
+                    "temperature": 6500.0,
+                    "use_temperature": false,
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      0.0,
+                      0.0,
+                      500.0
+                    ]
+                  }
+                },
+                "source_type": "SkyLightComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.SkyLight_1",
+          "name": "SkyLight_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              500.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.SpotLight",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.SpotLightComponent",
+                  "name": "LightComponent0",
+                  "properties": {
+                    "affects_world": true,
+                    "attenuation_radius": 1500.0,
+                    "cast_shadows": true,
+                    "hidden_in_game": false,
+                    "indirect_lighting_intensity": 1.0,
+                    "inner_cone_angle": 20.0,
+                    "intensity": 1200.0,
+                    "intensity_units": "LUMENS",
+                    "light_color": [
+                      255,
+                      255,
+                      255,
+                      255
+                    ],
+                    "light_falloff_exponent": 8.0,
+                    "mobility": "MOVABLE",
+                    "outer_cone_angle": 40.0,
+                    "soft_source_radius": 0.0,
+                    "source_length": 0.0,
+                    "source_radius": 0.0,
+                    "temperature": 6500.0,
+                    "use_inverse_squared_falloff": true,
+                    "use_temperature": false,
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.707107,
+                      0.0,
+                      0.707107
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      -200.0,
+                      200.0,
+                      400.0
+                    ]
+                  }
+                },
+                "source_type": "SpotLightComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.SpotLight_1",
+          "name": "SpotLight_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.707107,
+              0.0,
+              0.707107
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -200.0,
+              200.0,
+              400.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 20.0,
+                    "body_instance_override_mass": true,
+                    "body_instance_phys_material_override": "/Game/Physics/PM_Wood.PM_Wood",
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "mobility": "MOVABLE",
+                    "override_materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "simulate_physics": true,
+                    "static_mesh": "/Game/Meshes/SM_Crate.SM_Crate",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      -300.0,
+                      300.0,
+                      50.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Stack_1",
+          "name": "Stack_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -300.0,
+              300.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 20.0,
+                    "body_instance_override_mass": true,
+                    "body_instance_phys_material_override": "/Game/Physics/PM_Wood.PM_Wood",
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "mobility": "MOVABLE",
+                    "override_materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "simulate_physics": true,
+                    "static_mesh": "/Game/Meshes/SM_Crate.SM_Crate",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      -300.0,
+                      300.0,
+                      150.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Stack_2",
+          "name": "Stack_2",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -300.0,
+              300.0,
+              150.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
+                  "class": "/Script/Engine.StaticMeshActor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.StaticMeshComponent",
+                  "name": "StaticMeshComponent0",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 20.0,
+                    "body_instance_override_mass": true,
+                    "body_instance_phys_material_override": "/Game/Physics/PM_Wood.PM_Wood",
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "mobility": "MOVABLE",
+                    "override_materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "simulate_physics": true,
+                    "static_mesh": "/Game/Meshes/SM_Crate.SM_Crate",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      -300.0,
+                      300.0,
+                      250.0
+                    ]
+                  }
+                },
+                "source_type": "StaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Stack_3",
+          "name": "Stack_3",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              -300.0,
+              300.0,
+              250.0
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "schema_version": "1.0",
+  "source": {
+    "Unreal": {
+      "engine_version": "5.4"
+    }
+  }
+}

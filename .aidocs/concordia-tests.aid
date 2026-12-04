@@ -221,11 +221,11 @@
 ---
 
 @const SKIPPED_DIRS
-@purpose Folder names never hashed: editor caches (Godot's `.godot/` import cache is git-ignored)
-@type [str; 1]
-@value [".godot"]
+@purpose Folder names never hashed: caches (Godot's `.godot/` import cache, Python's bytecode and pytest's cache), all...
+@type [str; 3]
+@value [".godot", "__pycache__", ".pytest_cache"]
 @source_file tests/src/fixtures_lock.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -252,7 +252,7 @@
 @type str
 @value "examples/godot-sample"
 @source_file tests/src/godot_sample.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -261,7 +261,7 @@
 @type str
 @value "GENERATED.ron"
 @source_file tests/src/godot_sample.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -270,24 +270,24 @@
 @type str
 @value "tests/fixtures/godot/oracle"
 @source_file tests/src/godot_sample.rs
-@source_line 22
+@source_line 23
 
 ---
 
-@const REGENERATE
+@const godot_sample::REGENERATE
 @purpose The command that regenerates the sample and its captures
 @type str
 @value "just godot-sample"
 @source_file tests/src/godot_sample.rs
-@source_line 24
+@source_line 25
 
 ---
 
-@const LOCK_SETS
+@const godot_sample::LOCK_SETS
 @purpose The lock's sets: the sample (from the generator) and its captures (from the sample and harness)
 @type [SetSpec; 2]
 @source_file tests/src/godot_sample.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -296,7 +296,7 @@
 @type str
 @value "assets/mannequin.glb"
 @source_file tests/src/godot_sample.rs
-@source_line 161
+@source_line 145
 
 ---
 
@@ -966,6 +966,77 @@
 
 ---
 
+@const BUNDLE
+@purpose The bundle, relative to the repository root
+@type str
+@value "tests/fixtures/unreal/sample.ixbundle"
+@source_file tests/src/unreal_bundle.rs
+@source_line 16
+
+---
+
+@const PLUGIN
+@purpose The exporter plugin, relative to the repository root
+@type str
+@value "tools/unreal-exporter/ConcordiaExporter"
+@source_file tests/src/unreal_bundle.rs
+@source_line 18
+
+---
+
+@const BUNDLE_SCHEMA
+@purpose The bundle's JSON Schema (everything but the level documents), relative to the repository root
+@type str
+@value "tools/unreal-exporter/schema/ixbundle-v1.schema.json"
+@source_file tests/src/unreal_bundle.rs
+@source_line 20
+
+---
+
+@const INTERCHANGE_SCHEMA
+@purpose Interchange v1's JSON Schema (the level documents), relative to the repository root
+@type str
+@value "crates/concordia-interchange/schema/interchange-v1.schema.json"
+@source_file tests/src/unreal_bundle.rs
+@source_line 22
+
+---
+
+@const unreal_bundle::REGENERATE
+@purpose The command that regenerates the bundle and its lock entry
+@type str
+@value "just unreal-bundle"
+@source_file tests/src/unreal_bundle.rs
+@source_line 25
+
+---
+
+@const EDITOR
+@purpose What made the bundle, as the lock records it
+@type str
+@value "none (synthetic: tools/fixtures/unreal/make_bundle.py)"
+@source_file tests/src/unreal_bundle.rs
+@source_line 27
+
+---
+
+@const unreal_bundle::LOCK_SETS
+@purpose The lock's set: the bundle, from the exporter's sources and the generator
+@type [SetSpec; 1]
+@source_file tests/src/unreal_bundle.rs
+@source_line 30
+
+---
+
+@const ORB
+@purpose The orb's mesh with the texture the glTF exporter bakes for its noise material
+@type str
+@value "SM_Orb.glb"
+@source_file tests/src/unreal_bundle.rs
+@source_line 132
+
+---
+
 @type OracleOutput
 @kind enum
 @purpose What Godot measured for a case (`<case>.json`).
@@ -1427,7 +1498,7 @@
   outputs: [str] — Repository-relative files and folders it writes
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file tests/src/fixtures_lock.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -1444,7 +1515,7 @@
   date: str — When it was last regenerated with a change (YYYY-MM-DD)
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file tests/src/fixtures_lock.rs
-@source_line 35
+@source_line 36
 
 ---
 
@@ -1456,7 +1527,7 @@
 @methods read, write, refresh, drift
 @implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file tests/src/fixtures_lock.rs
-@source_line 55
+@source_line 56
 
 ---
 
@@ -1465,7 +1536,7 @@
 @sig (root: Path) -> FixturesLock ! str
 @calls [concordia-scene.read_document]
 @source_file tests/src/fixtures_lock.rs
-@source_line 62
+@source_line 63
 
 ---
 
@@ -1474,7 +1545,7 @@
 @sig (self, root: Path) -> None ! str
 @calls [concordia-scene.write_document]
 @source_file tests/src/fixtures_lock.rs
-@source_line 72
+@source_line 73
 
 ---
 
@@ -1483,7 +1554,7 @@
 @sig (mut self, root: Path, spec: SetSpec, editor: str, date: str) -> None ! str
 @calls [check_date, owned, tree_sha256, same_content]
 @source_file tests/src/fixtures_lock.rs
-@source_line 82
+@source_line 83
 
 ---
 
@@ -1492,7 +1563,33 @@
 @sig (self, root: Path, spec: SetSpec) -> [str]
 @calls [owned, tree_sha256]
 @source_file tests/src/fixtures_lock.rs
-@source_line 109
+@source_line 110
+
+---
+
+@type GenAsset
+@kind struct
+@purpose One asset to generate: where it goes, the provider, the request and the seed
+@fields
+  path: str — Path relative to the output folder
+  provider: str — The provider (`mesh`, `texture` or `sfx`)
+  request: Value — The provider's request
+  seed: u64 — The seed
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/gen_assets.rs
+@source_line 14
+
+---
+
+@type GeneratedFile
+@kind struct
+@purpose One generated file: where it is and what made it (its licence provenance)
+@fields
+  path: str — Path relative to the output folder
+  source: str — What made it (a generator script, or `concordia-gen <provider> <request>`)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file tests/src/gen_assets.rs
+@source_line 28
 
 ---
 
@@ -1557,18 +1654,6 @@
 
 ---
 
-@type GeneratedFile
-@kind struct
-@purpose One generated file: where it is and what made it (its licence provenance)
-@fields
-  path: str — Path relative to the sample
-  source: str — What made it (`make_sample.py`, or `concordia-gen <provider>`)
-@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
-@source_file tests/src/godot_sample.rs
-@source_line 60
-
----
-
 @type Manifest
 @kind struct
 @purpose `GENERATED.ron`: every file the generator wrote (Godot's sidecars aside)
@@ -1579,7 +1664,7 @@
 @methods read
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file tests/src/godot_sample.rs
-@source_line 70
+@source_line 62
 
 ---
 
@@ -1588,20 +1673,7 @@
 @sig (sample: Path) -> Manifest ! str
 @calls [concordia-scene.read_document]
 @source_file tests/src/godot_sample.rs
-@source_line 81
-
----
-
-@type Asset
-@kind struct
-@purpose One binary asset: its path in the sample, the provider, the request and the seed
-@fields
-  path: str
-  provider: str
-  request: Value
-  seed: u64
-@source_file tests/src/godot_sample.rs
-@source_line 89
+@source_line 73
 
 ---
 
@@ -3217,9 +3289,9 @@
 @fn tree_sha256
 @purpose SHA-256 over `paths` (files, or folders walked recursively) under `root`: one line per file, sorted by path,...
 @sig (root: Path, paths: [str]) -> str ! str
-@calls [collect, file_line, hex]
+@calls [fixtures_lock::collect, file_line, hex]
 @source_file tests/src/fixtures_lock.rs
-@source_line 134
+@source_line 135
 
 ---
 
@@ -3228,43 +3300,60 @@
 @sig (root: Path, file: Path) -> str ! str
 @calls [hex]
 @source_file tests/src/fixtures_lock.rs
-@source_line 156
+@source_line 157
 
 ---
 
-@fn collect
+@fn fixtures_lock::collect
 @purpose Every file at or under `path`, skipping editor caches
 @sig (path: Path, out: [PathBuf]) -> None ! str
 @source_file tests/src/fixtures_lock.rs
-@source_line 173
+@source_line 174
 
 ---
 
 @fn same_content
 @sig (a: FixtureSet, b: FixtureSet) -> bool
 @source_file tests/src/fixtures_lock.rs
-@source_line 190
+@source_line 191
 
 ---
 
 @fn check_date
 @sig (date: str) -> None ! str
 @source_file tests/src/fixtures_lock.rs
-@source_line 200
+@source_line 201
 
 ---
 
 @fn owned
 @sig (paths: [str]) -> [str]
 @source_file tests/src/fixtures_lock.rs
-@source_line 216
+@source_line 217
 
 ---
 
 @fn hex
 @sig (bytes: bytes) -> str
 @source_file tests/src/fixtures_lock.rs
-@source_line 220
+@source_line 221
+
+---
+
+@fn write_provider_assets
+@purpose Generates `assets` under `dir`; one entry per file, in the order given
+@sig (dir: Path, assets: [GenAsset]) -> [GeneratedFile] ! str
+@calls [concordia-gen.ProviderRegistry.procedural, concordia-gen.ProviderRegistry.get, concordia-gen.GenContext.new, write_file]
+@source_file tests/src/gen_assets.rs
+@source_line 36
+
+---
+
+@fn write_file
+@purpose Writes `bytes` to `dir/relative`, creating its folder
+@sig (dir: Path, relative: str, bytes: bytes) -> None ! str
+@source_file tests/src/gen_assets.rs
+@source_line 59
 
 ---
 
@@ -3336,29 +3425,29 @@
 
 ---
 
-@fn root
+@fn godot_sample::root
 @purpose The sample's root
 @sig () -> PathBuf
 @calls [repo_root]
 @source_file tests/src/godot_sample.rs
-@source_line 53
+@source_line 55
 
 ---
 
-@fn assets
+@fn godot_sample::assets
 @purpose The sample's `concordia-gen` assets: meshes, textures and sounds (the mannequin aside)
-@sig () -> [Asset]
+@sig () -> [GenAsset]
 @source_file tests/src/godot_sample.rs
-@source_line 97
+@source_line 81
 
 ---
 
-@fn write_assets
+@fn godot_sample::write_assets
 @purpose Writes every binary asset under `sample`; the manifest entries for them, sorted by path
 @sig (sample: Path) -> [GeneratedFile] ! str
-@calls [concordia-gen.ProviderRegistry.procedural, assets, concordia-gen.ProviderRegistry.get, concordia-gen.GenContext.new, write, character_glb]
+@calls [write_provider_assets, godot_sample::assets, write_file, character_glb]
 @source_file tests/src/godot_sample.rs
-@source_line 164
+@source_line 148
 
 ---
 
@@ -3367,14 +3456,7 @@
 @sig () -> bytes ! str
 @calls [mannequin, Character.skin, Character.mesh, concordia-gen/glb.write_glb_model]
 @source_file tests/src/godot_sample.rs
-@source_line 193
-
----
-
-@fn write
-@sig (sample: Path, relative: str, bytes: bytes) -> None ! str
-@source_file tests/src/godot_sample.rs
-@source_line 209
+@source_line 163
 
 ---
 
@@ -3399,7 +3481,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 31
+@source_line 33
 
 ---
 
@@ -3408,7 +3490,7 @@
 @sig () -> bool
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/lib.rs
-@source_line 42
+@source_line 44
 
 ---
 
@@ -3417,7 +3499,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 58
+@source_line 60
 
 ---
 
@@ -3426,7 +3508,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 65
+@source_line 67
 
 ---
 
@@ -3435,7 +3517,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 71
+@source_line 73
 
 ---
 
@@ -3444,7 +3526,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 87
+@source_line 89
 
 ---
 
@@ -3452,7 +3534,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 96
+@source_line 98
 
 ---
 
@@ -3460,7 +3542,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 115
+@source_line 117
 
 ---
 
@@ -3469,7 +3551,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 130
+@source_line 132
 
 ---
 
@@ -3478,7 +3560,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 142
+@source_line 144
 
 ---
 
@@ -3487,7 +3569,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 153
+@source_line 155
 
 ---
 
@@ -4783,3 +4865,70 @@
 @calls [pre_tool_use, decision, input_as, hook]
 @source_file tests/src/studio_gate.rs
 @source_line 256
+
+---
+
+@fn unreal_bundle::root
+@purpose The bundle's root
+@sig () -> PathBuf
+@calls [repo_root]
+@source_file tests/src/unreal_bundle.rs
+@source_line 45
+
+---
+
+@fn files
+@purpose Every file under `dir`, relative and `/`-separated, sorted
+@sig (dir: Path) -> [str] ! str
+@calls [unreal_bundle::collect]
+@source_file tests/src/unreal_bundle.rs
+@source_line 50
+
+---
+
+@fn unreal_bundle::collect
+@sig (root: Path, dir: Path, out: [str]) -> None ! str
+@source_file tests/src/unreal_bundle.rs
+@source_line 57
+
+---
+
+@fn unreal_bundle::assets
+@purpose The provider-made assets, named by their Unreal asset name (the generator places them)
+@sig () -> [GenAsset]
+@source_file tests/src/unreal_bundle.rs
+@source_line 76
+
+---
+
+@fn orb_texture_request
+@purpose What the orb's baked base colour is made from
+@sig () -> Value
+@source_file tests/src/unreal_bundle.rs
+@source_line 134
+
+---
+
+@fn unreal_bundle::write_assets
+@purpose Writes every binary asset under `dir`; their manifest entries, sorted by path
+@sig (dir: Path) -> [GeneratedFile] ! str
+@calls [write_provider_assets, unreal_bundle::assets, write_file, orb_glb, orb_texture_request]
+@source_file tests/src/unreal_bundle.rs
+@source_line 140
+
+---
+
+@fn orb_glb
+@purpose A sphere with an embedded base-colour texture, as the glTF exporter writes a baked material
+@sig () -> bytes ! str
+@calls [concordia-gen/mesh.build, baked_texture, concordia-gen/glb.write_glb_model, concordia-gen/glb.GlbModel.mesh]
+@source_file tests/src/unreal_bundle.rs
+@source_line 156
+
+---
+
+@fn baked_texture
+@sig () -> GlbTexture ! str
+@calls [concordia-gen.ProviderRegistry.procedural, concordia-gen.ProviderRegistry.get, orb_texture_request, concordia-gen.GenContext.new]
+@source_file tests/src/unreal_bundle.rs
+@source_line 171

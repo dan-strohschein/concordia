@@ -13,8 +13,9 @@ use sha2::{Digest, Sha256};
 /// The lock file, relative to the repository root.
 pub const LOCK: &str = "tests/fixtures/fixtures.lock.ron";
 
-/// Folder names never hashed: editor caches (Godot's `.godot/` import cache is git-ignored).
-const SKIPPED_DIRS: [&str; 1] = [".godot"];
+/// Folder names never hashed: caches (Godot's `.godot/` import cache, Python's bytecode and
+/// pytest's cache), all git-ignored.
+const SKIPPED_DIRS: [&str; 3] = [".godot", "__pycache__", ".pytest_cache"];
 
 /// What a fixture set is made from and makes, as the code that generates it declares it.
 #[derive(Debug, Clone, PartialEq, Eq)]

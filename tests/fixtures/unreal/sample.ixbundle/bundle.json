@@ -1,0 +1,275 @@
+{
+  "bundle_version": "1.0",
+  "coordinate_system": {
+    "forward": "PosX",
+    "handedness": "Left",
+    "meters_per_unit": 0.01,
+    "up": "PosZ"
+  },
+  "engine_refs": [
+    "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial",
+    "/Engine/BasicShapes/Cube.Cube",
+    "/Engine/EngineMaterials/DefaultNormal.DefaultNormal",
+    "/Engine/EngineResources/DefaultTexture.DefaultTexture"
+  ],
+  "engine_version": "5.4",
+  "exporter": {
+    "mode": "synthetic",
+    "name": "ConcordiaExporter",
+    "version": "0.1.0"
+  },
+  "files": [
+    {
+      "kind": "blueprint",
+      "path": "blueprints/BP_Door.json",
+      "sha256": "213ecfd47a69f65bcd2818df10091386a23a8b45036d5ff8ae9bd1a02a54bdc3",
+      "size": 14154,
+      "source": "/Game/BP_Door.BP_Door"
+    },
+    {
+      "kind": "landscape",
+      "path": "landscapes/Courtyard/Landscape_1.Dirt.weight.r8",
+      "sha256": "33c3787e58ad03b49f33a2cff82715a1837410c4a0eb2b9f4588840ebe9c367b",
+      "size": 4225,
+      "source": "/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1"
+    },
+    {
+      "kind": "landscape",
+      "path": "landscapes/Courtyard/Landscape_1.Grass.weight.r8",
+      "sha256": "051e72add18c3224a2577a966b272f6fecc089cd72712085ca59189cf1047723",
+      "size": 4225,
+      "source": "/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1"
+    },
+    {
+      "kind": "landscape",
+      "path": "landscapes/Courtyard/Landscape_1.height.r16",
+      "sha256": "1bdfc1c5c7598854fd492ac3f5a7e9efffb0d874759749eb7693639826db1185",
+      "size": 8450,
+      "source": "/Game/Courtyard.Courtyard:PersistentLevel.Landscape_1"
+    },
+    {
+      "kind": "level",
+      "path": "levels/Courtyard.level.json",
+      "sha256": "412033ee95c57a41f65cfcf05b38a9dcf03a6b12816f2d4066822af6374ac025",
+      "size": 54715,
+      "source": "/Game/Courtyard.Courtyard"
+    },
+    {
+      "kind": "material_instance",
+      "path": "materials/Materials/MI_Crate.json",
+      "sha256": "f5e7539e90becebcc16e86467bb265bc430c0ca6797481b950d7a2c6b517a6d1",
+      "size": 753,
+      "source": "/Game/Materials/MI_Crate.MI_Crate"
+    },
+    {
+      "kind": "material_instance",
+      "path": "materials/Materials/MI_Door.json",
+      "sha256": "9b0eb65ac12320b08c8d4e8996e4b78aedd1c26b65f9f5722877d6b74490d00e",
+      "size": 810,
+      "source": "/Game/Materials/MI_Door.MI_Door"
+    },
+    {
+      "kind": "material",
+      "path": "materials/Materials/M_Ground.json",
+      "sha256": "6f43c522d8014572aa0bfbd083ed3d1f7dd34adc20d7bbdcf41a7f8011db4311",
+      "size": 2693,
+      "source": "/Game/Materials/M_Ground.M_Ground"
+    },
+    {
+      "kind": "material",
+      "path": "materials/Materials/M_Landscape.json",
+      "sha256": "9573482ebd752821b8106c28c98cb7e8dbaedfce230a4610b8860f53050f271b",
+      "size": 2638,
+      "source": "/Game/Materials/M_Landscape.M_Landscape"
+    },
+    {
+      "kind": "material",
+      "path": "materials/Materials/M_Master.json",
+      "sha256": "58c82ba9d44ca54bb572ed787ed95e1023b29ec6f1611873d6f4a6b5ca70ed5d",
+      "size": 3749,
+      "source": "/Game/Materials/M_Master.M_Master"
+    },
+    {
+      "kind": "material",
+      "path": "materials/Materials/M_Noise.json",
+      "sha256": "fdebaf4aaa4c8b5f93f78fa406a85b15a0a073dd675d83666e605f728b2cecab",
+      "size": 3081,
+      "source": "/Game/Materials/M_Noise.M_Noise"
+    },
+    {
+      "kind": "static_mesh",
+      "path": "meshes/Meshes/SM_Crate.glb",
+      "sha256": "e86fcf07972b21e6e890578788dd286f476bf88e03dcb624f97636da10e280d2",
+      "size": 2312,
+      "source": "/Game/Meshes/SM_Crate.SM_Crate"
+    },
+    {
+      "kind": "mesh_info",
+      "path": "meshes/Meshes/SM_Crate.mesh.json",
+      "sha256": "1043e1b716a06541c445421be29dbc92b6735c137a9f69f82e60cff263d95cfa",
+      "size": 551,
+      "source": "/Game/Meshes/SM_Crate.SM_Crate"
+    },
+    {
+      "kind": "static_mesh",
+      "path": "meshes/Meshes/SM_Door.glb",
+      "sha256": "7a1a5f1550ffc8597baab11ba4d5be7803e3eefcedea9cbc38a732f62e8597da",
+      "size": 2376,
+      "source": "/Game/Meshes/SM_Door.SM_Door"
+    },
+    {
+      "kind": "mesh_info",
+      "path": "meshes/Meshes/SM_Door.mesh.json",
+      "sha256": "9f5849d2972a04e28b69e6a3c7c1aa20e6a77881a27648794f2516136f1c908c",
+      "size": 547,
+      "source": "/Game/Meshes/SM_Door.SM_Door"
+    },
+    {
+      "kind": "static_mesh",
+      "path": "meshes/Meshes/SM_Ground.glb",
+      "sha256": "84eba060650caa6585c9c09f31af5737e7092413fc9a8cfe28f6f2d2a133d7a2",
+      "size": 2320,
+      "source": "/Game/Meshes/SM_Ground.SM_Ground"
+    },
+    {
+      "kind": "mesh_info",
+      "path": "meshes/Meshes/SM_Ground.mesh.json",
+      "sha256": "4cf8a1b3b81c4d1d443fdd57177f790452663430332b02215e1f3c5e2f684958",
+      "size": 317,
+      "source": "/Game/Meshes/SM_Ground.SM_Ground"
+    },
+    {
+      "kind": "static_mesh",
+      "path": "meshes/Meshes/SM_Orb.glb",
+      "sha256": "058eecc37aee8f9bde76c217f93795633e7e135653068a3b25e7f1ba9a212e5f",
+      "size": 13384,
+      "source": "/Game/Meshes/SM_Orb.SM_Orb"
+    },
+    {
+      "kind": "mesh_info",
+      "path": "meshes/Meshes/SM_Orb.mesh.json",
+      "sha256": "1ca82ff7e9540c35236fab363c4f3cdcc08b7e151a4273ebf74e96f344ceec6b",
+      "size": 417,
+      "source": "/Game/Meshes/SM_Orb.SM_Orb"
+    },
+    {
+      "kind": "static_mesh",
+      "path": "meshes/Meshes/SM_Pillar.glb",
+      "sha256": "0da9abb79e7c56fccd655aae0c5dbf3d9a4f5ca029357d168c3eeb9fb52b9010",
+      "size": 4984,
+      "source": "/Game/Meshes/SM_Pillar.SM_Pillar"
+    },
+    {
+      "kind": "mesh_info",
+      "path": "meshes/Meshes/SM_Pillar.mesh.json",
+      "sha256": "97e80fce9f5513e6e182d2fdc13bc3f47f8990ec57fa3a42eeae63f75dfea070",
+      "size": 543,
+      "source": "/Game/Meshes/SM_Pillar.SM_Pillar"
+    },
+    {
+      "kind": "oracle",
+      "path": "oracle/bounds.json",
+      "sha256": "d84675651f099b402a107dcc67c7f563f0ebe9cd10efcdec6b48cdc806dc4a21",
+      "size": 7500,
+      "source": "synthetic"
+    },
+    {
+      "kind": "physical_material",
+      "path": "physics/Physics/PM_Wood.json",
+      "sha256": "1aaa90bcadd1f091e917b016c934477c4adaab6b9496a34f0ff1a9dccc56299e",
+      "size": 375,
+      "source": "/Game/Physics/PM_Wood.PM_Wood"
+    },
+    {
+      "kind": "sound",
+      "path": "sounds/Audio/S_Chime.wav",
+      "sha256": "7c9ef5034c63588fdd257b8033f5c438edf8fc9d60682c46f74544b802dc20e5",
+      "size": 17324,
+      "source": "/Game/Audio/S_Chime.S_Chime"
+    },
+    {
+      "kind": "texture",
+      "path": "textures/Textures/T_Crate_D.png",
+      "sha256": "0ec78bebeffd7e3b842193185699493ad5e3982f1422f05e0beb28fdcff63dfb",
+      "size": 208,
+      "source": "/Game/Textures/T_Crate_D.T_Crate_D"
+    },
+    {
+      "kind": "texture_info",
+      "path": "textures/Textures/T_Crate_D.texture.json",
+      "sha256": "10f51cacc7a763c06c50be9deedc2532b8bc8acf336e45bb3b36ba87599f05e5",
+      "size": 335,
+      "source": "/Game/Textures/T_Crate_D.T_Crate_D"
+    },
+    {
+      "kind": "texture",
+      "path": "textures/Textures/T_Crate_N.png",
+      "sha256": "1e405ba83b740c0b6bd7f2041e0bf8dd5e57a6dc17503f02966187961e6072fc",
+      "size": 93,
+      "source": "/Game/Textures/T_Crate_N.T_Crate_N"
+    },
+    {
+      "kind": "texture_info",
+      "path": "textures/Textures/T_Crate_N.texture.json",
+      "sha256": "a9fcb2a4aabdcdec1c63cf1848e41d5cd861caa4c61c15dda0c0f7b55497f746",
+      "size": 349,
+      "source": "/Game/Textures/T_Crate_N.T_Crate_N"
+    },
+    {
+      "kind": "texture",
+      "path": "textures/Textures/T_Dirt_D.png",
+      "sha256": "7b1adc24590b50766a0ade601984289d09e1c45cf9554c88acfd79aa135725f4",
+      "size": 4618,
+      "source": "/Game/Textures/T_Dirt_D.T_Dirt_D"
+    },
+    {
+      "kind": "texture_info",
+      "path": "textures/Textures/T_Dirt_D.texture.json",
+      "sha256": "7a8eb41c0e6ab2fdeacc733dc611f4c846dc492a419a9b35c598b4e3ecb42cd3",
+      "size": 332,
+      "source": "/Game/Textures/T_Dirt_D.T_Dirt_D"
+    },
+    {
+      "kind": "texture",
+      "path": "textures/Textures/T_Ground_D.png",
+      "sha256": "f60e3afb27a92b5f8b7b0ec02949442fd25875971a523fc60b80bf64966d53f3",
+      "size": 13065,
+      "source": "/Game/Textures/T_Ground_D.T_Ground_D"
+    },
+    {
+      "kind": "texture_info",
+      "path": "textures/Textures/T_Ground_D.texture.json",
+      "sha256": "c35db5043a830d27a0b6716c017d474d68b2ed520a8d2dabb928ca193a4667fc",
+      "size": 338,
+      "source": "/Game/Textures/T_Ground_D.T_Ground_D"
+    }
+  ],
+  "format": "concordia-ixbundle",
+  "glb_from_unreal": [
+    [
+      0,
+      -1,
+      0
+    ],
+    [
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      0,
+      0
+    ]
+  ],
+  "interchange_version": "1.0",
+  "levels": [
+    {
+      "file": "levels/Courtyard.level.json",
+      "name": "Courtyard",
+      "object_path": "/Game/Courtyard.Courtyard"
+    }
+  ],
+  "project": "ConcordiaUnrealSample",
+  "skipped": []
+}

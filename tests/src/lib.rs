@@ -6,6 +6,7 @@ pub mod bins;
 pub mod canyon;
 pub mod caped;
 pub mod fixtures_lock;
+pub mod gen_assets;
 pub mod godot_oracle;
 pub mod godot_sample;
 pub mod known_gap;
@@ -23,6 +24,7 @@ pub mod scene_build;
 pub mod shadow_gate;
 pub mod sparx;
 pub mod studio_gate;
+pub mod unreal_bundle;
 
 use std::path::PathBuf;
 use std::process::Command;

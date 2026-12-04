@@ -1,0 +1,23 @@
+{
+  "body_setup": {
+    "boxes": [],
+    "collision_trace_flag": "CTF_USE_DEFAULT",
+    "convex": [],
+    "phys_material": null,
+    "spheres": [
+      {
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 50.0
+      }
+    ],
+    "sphyls": []
+  },
+  "glb": "meshes/Meshes/SM_Orb.glb",
+  "kind": "mesh_info",
+  "object_path": "/Game/Meshes/SM_Orb.SM_Orb",
+  "references": []
+}

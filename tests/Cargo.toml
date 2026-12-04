@@ -82,6 +82,8 @@ concordia-ui.workspace = true
 concordia-script-guest.workspace = true
 concordia-scripting.workspace = true
 insta.workspace = true
+# unreal_bundle (M5 5.10): the synthetic bundle's JSON against its schemas.
+jsonschema.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 regex.workspace = true
@@ -121,6 +123,10 @@ path = "tools/rig_build.rs"
 [[bin]]
 name = "godot_sample_build"
 path = "tools/godot_sample_build.rs"
+
+[[bin]]
+name = "unreal_bundle_build"
+path = "tools/unreal_bundle_build.rs"
 
 # One binary for the integration tests and milestone gates (2026-11-27): each test binary links
 # the whole engine (about 200 MB). Test names start with their file's module (`m0_headless_mcp::`),

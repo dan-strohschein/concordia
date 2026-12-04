@@ -1,0 +1,31 @@
+{
+  "body_setup": {
+    "boxes": [
+      {
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "x": 100.0,
+        "y": 100.0,
+        "z": 100.0
+      }
+    ],
+    "collision_trace_flag": "CTF_USE_DEFAULT",
+    "convex": [],
+    "phys_material": null,
+    "spheres": [],
+    "sphyls": []
+  },
+  "glb": "meshes/Meshes/SM_Crate.glb",
+  "kind": "mesh_info",
+  "object_path": "/Game/Meshes/SM_Crate.SM_Crate",
+  "references": []
+}
