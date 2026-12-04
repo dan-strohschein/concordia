@@ -158,11 +158,16 @@ impl NodeMapper for LookAt {
                 .unwrap_or(1),
             aim,
         );
+        // Godot's limit is the whole span, centred on the rest direction (measured, 4.7: π/2
+        // turns 45° each way); the unit's is the angle either side.
         let limit = match node.get("use_angle_limitation") {
-            Some(GodotVariant::Bool(true)) => node
-                .get("primary_limit_angle")
-                .and_then(number)
-                .map_or(180.0, f64::to_degrees),
+            Some(GodotVariant::Bool(true)) => {
+                node.get("primary_limit_angle")
+                    .and_then(number)
+                    .unwrap_or(std::f64::consts::TAU)
+                    .to_degrees()
+                    / 2.0
+            }
             _ => 180.0,
         };
         for (key, why) in [
@@ -188,7 +193,7 @@ impl NodeMapper for LookAt {
         }
         let unit = Unit::LookAt {
             chain: vec![bone],
-            weights: vec![1.0],
+            weights: vec![influence(node)],
             target: Input::Control(TARGET.to_owned()),
             aim_axis: aim,
             up_axis: up,
@@ -235,8 +240,11 @@ impl Skeleton {
         let mut at = self.bones.iter().position(|b| b.name == tip)?;
         let mut chain = vec![self.bones[at].name.clone()];
         while self.bones[at].name != root {
-            at = self.bones[at].parent?;
+            at = self.bones[at].parent.filter(|p| *p < self.bones.len())?;
             chain.push(self.bones[at].name.clone());
+            if chain.len() > self.bones.len() {
+                return None;
+            }
         }
         chain.reverse();
         (chain.len() >= 2).then_some(chain)
@@ -303,7 +311,8 @@ fn bones(skeleton: &NodeView<'_>) -> Vec<Bone> {
             .get(&format!("bones/{i}/parent"))
             .and_then(GodotVariant::as_int)
             .and_then(|p| usize::try_from(p).ok())
-            .filter(|p| *p < i);
+            // Godot allows a parent after its child (measured, 4.7), never the bone itself.
+            .filter(|p| *p != i);
         out.push(Bone {
             name: name.to_owned(),
             parent,

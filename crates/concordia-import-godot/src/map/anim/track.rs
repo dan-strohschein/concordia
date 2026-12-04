@@ -205,6 +205,10 @@ fn keys(value: Option<&GodotVariant>, part: Part) -> Option<(Vec<f64>, Vec<Vec<f
     {
         return None;
     }
+    let zero_rotation = |key: &[f64]| key[2..].iter().map(|c| c * c).sum::<f64>() < 1e-12;
+    if part == Part::Rotation && flat.chunks(stride).any(zero_rotation) {
+        return None;
+    }
     let mut times = Vec::new();
     let mut values = Vec::new();
     for key in flat.chunks(stride) {
@@ -253,10 +257,7 @@ fn value_at(k: &Keys, t: f64) -> Vec<f64> {
     }
     let s = (t - t0) / (t1 - t0);
     match k.part {
-        Part::Rotation => {
-            let q = |v: &[f64]| DQuat::from_xyzw(v[0], v[1], v[2], v[3]).normalize();
-            q(a).slerp(q(b), s).to_array().to_vec()
-        }
+        Part::Rotation => unit(a).slerp(unit(b), s).to_array().to_vec(),
         _ => a.iter().zip(b).map(|(x, y)| x + (y - x) * s).collect(),
     }
 }
@@ -265,6 +266,11 @@ fn vec3(v: Vec<f64>) -> [f64; 3] {
     [v[0], v[1], v[2]]
 }
 
+/// A unit quaternion (Godot requires normalized keys; unnormalized ones are normalized).
 fn quat(v: Vec<f64>) -> [f64; 4] {
-    [v[0], v[1], v[2], v[3]]
+    unit(&v).to_array()
+}
+
+fn unit(v: &[f64]) -> DQuat {
+    DQuat::from_xyzw(v[0], v[1], v[2], v[3]).normalize()
 }

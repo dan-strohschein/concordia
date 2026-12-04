@@ -10,7 +10,7 @@ use concordia_import_godot::map::anim::{ParameterAction, parameter_action};
 use concordia_import_godot::text::GodotVariant;
 use concordia_interchange::lower::PlannedContent;
 use concordia_interchange::{ImportPlan, IxDocument, IxFormat, ReportEntry, Severity};
-use concordia_rig::format::Unit;
+use concordia_rig::format::{Axis, ControlValue, Input, Unit, Value};
 
 use crate::support::Project;
 
@@ -288,12 +288,17 @@ _data = {
 
 /// The tree plays the scene's own player (`Moves`), whose library is [`LIBRARY`].
 fn library_project(subs: &str) -> Project {
+    library_project_with(subs, LIBRARY)
+}
+
+/// [`library_project`] with the library `library`.
+fn library_project_with(subs: &str, library: &str) -> Project {
     let player = r#"
 [node name="Moves" type="AnimationPlayer" parent="."]
 libraries = {&"": ExtResource("2_lib")}
 "#;
     let p = project(subs, "", player);
-    p.write("anims/moves.tres", LIBRARY);
+    p.write("anims/moves.tres", library);
     let scene = std::fs::read_to_string(p.path().join("scenes/main.tscn")).unwrap();
     let scene = scene
         .replace(
@@ -655,12 +660,13 @@ forward_axis = 4
     }
 }
 
-/// A skinned arm: `shoulder` → `elbow` → `hand`, with a clip `wave`.
+/// A skinned arm: `shoulder` → `elbow` → `hand`, a second root `prop`, and a clip `wave`.
 fn arm_glb(p: &Project, rel: &str) {
     let skin = GlbSkin::with_rest_inverse_binds(vec![
         GlbJoint::new("shoulder", None, [0.0, 1.0, 0.0]),
         GlbJoint::new("elbow", Some(0), [0.5, 0.0, 0.0]),
         GlbJoint::new("hand", Some(1), [0.5, 0.0, 0.0]),
+        GlbJoint::new("prop", None, [0.0, 0.0, 1.0]),
     ])
     .unwrap();
     let mut mesh = concordia_assets::shapes::cube([1.0, 0.2, 0.2]);
@@ -684,4 +690,733 @@ fn arm_glb(p: &Project, rel: &str) {
         base_color: None,
     };
     p.bytes(rel, &write_glb_model(&model).unwrap());
+}
+
+// ---- M5 5.5 mutants: every expected value is Godot 4.7's (class reference, or measured with
+// the prebuilt 4.7.2 binary where the reference is silent; noted "measured").
+
+/// One position track on `tip` (x carries the value) or a rotation track, as Godot saves it.
+const TRACKS: &str = r#"[gd_resource type="AnimationLibrary" format=3]
+
+[sub_resource type="Animation" id="Animation_default"]
+resource_name = "default"
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 4, 0, 0)
+
+[sub_resource type="Animation" id="Animation_nearest"]
+resource_name = "nearest"
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/interp = 0
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 4, 0, 0)
+
+[sub_resource type="Animation" id="Animation_long"]
+resource_name = "long"
+length = 2.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 2, 1, 4, 0, 0)
+
+[sub_resource type="Animation" id="Animation_fine"]
+resource_name = "fine"
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 0.01, 1, 1, 0, 0, 1, 1, 1, 0, 0)
+
+[sub_resource type="Animation" id="Animation_looped"]
+resource_name = "looped"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 4, 0, 0)
+
+[sub_resource type="Animation" id="Animation_pingpong"]
+resource_name = "pingpong"
+length = 1.0
+loop_mode = 2
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 4, 0, 0)
+
+[sub_resource type="Animation" id="Animation_toggled"]
+resource_name = "toggled"
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/enabled = true
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 4, 0, 0)
+tracks/1/type = "position_3d"
+tracks/1/path = NodePath("Hero/Skeleton3D:base")
+tracks/1/enabled = false
+tracks/1/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 4, 0, 0)
+
+[sub_resource type="Animation" id="Animation_turn"]
+resource_name = "turn"
+length = 1.0
+tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 2, 1, 1, 0, 1.4142135, 0, 1.4142135)
+
+[sub_resource type="Animation" id="Animation_cubic"]
+resource_name = "cubic"
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/interp = 2
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 0.5, 1, 2, 0, 0, 1, 1, 0, 0, 0)
+
+[sub_resource type="Animation" id="Animation_stacked"]
+resource_name = "stacked"
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Hero/Skeleton3D:tip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 0.5, 1, 1, 0, 0, 0.5, 1, 5, 0, 0, 1, 1, 5, 0, 0)
+
+[resource]
+_data = {
+&"default": SubResource("Animation_default"),
+&"nearest": SubResource("Animation_nearest"),
+&"long": SubResource("Animation_long"),
+&"fine": SubResource("Animation_fine"),
+&"looped": SubResource("Animation_looped"),
+&"pingpong": SubResource("Animation_pingpong"),
+&"toggled": SubResource("Animation_toggled"),
+&"turn": SubResource("Animation_turn"),
+&"cubic": SubResource("Animation_cubic"),
+&"stacked": SubResource("Animation_stacked")
+}
+"#;
+
+/// The sampled clip `name` of a document read from a [`TRACKS`] project.
+fn sampled_clip<'d>(doc: &'d IxDocument, name: &str) -> &'d concordia_interchange::IxSampledClip {
+    doc.animations
+        .iter()
+        .find(|a| a.name == name)
+        .and_then(|a| a.sampled.as_ref())
+        .unwrap_or_else(|| panic!("{name} is sampled: {:?}", doc.report.entries))
+}
+
+/// `tip`'s sampled x at `frame` of clip `name`.
+fn tip_x(doc: &IxDocument, name: &str, frame: usize) -> f64 {
+    sampled_clip(doc, name).bones["tip"].translation[frame][0]
+}
+
+fn close(a: f64, b: f64, what: &str) {
+    assert!((a - b).abs() < 1e-5, "{what}: {a} vs {b}");
+}
+
+/// Track sampling as Godot's `Animation` interpolates (measured, 4.7): linear by default (a new
+/// track's interpolation is LINEAR), `length` defaulting to 1 s, nearest holding the key before,
+/// rotations slerped between normalized keys, a later key at the same time winning, the rate the
+/// first that puts every key on a frame; cubic is sampled linearly (reported).
+#[test]
+fn tracks_sample_as_godot_interpolates() {
+    let subs = one_shot("").replace("&\"wave\"", "&\"looped\"");
+    let doc = library_project_with(&subs, TRACKS).read();
+    let default = sampled_clip(&doc, "default");
+    assert_eq!(
+        (default.rate, default.frames),
+        (30, 30),
+        "length defaults to 1 s"
+    );
+    close(
+        tip_x(&doc, "default", 15),
+        2.0,
+        "linear by default, halfway",
+    );
+    close(
+        tip_x(&doc, "nearest", 22),
+        0.0,
+        "nearest holds the key before (Godot: 0 at 0.75 s)",
+    );
+    close(
+        tip_x(&doc, "long", 15),
+        1.0,
+        "0.5 s of a 2 s segment is a quarter of the way",
+    );
+    assert_eq!(
+        sampled_clip(&doc, "fine").rate,
+        100,
+        "a key at 0.01 s fits 100/s, not 30/s"
+    );
+    close(tip_x(&doc, "fine", 1), 1.0, "the 0.01 s key is on frame 1");
+    close(
+        tip_x(&doc, "stacked", 15),
+        5.0,
+        "the later key at a time wins (Godot: 5 at 0.5 s)",
+    );
+    close(
+        tip_x(&doc, "stacked", 6),
+        0.4,
+        "before the stacked keys, the first segment",
+    );
+    close(tip_x(&doc, "cubic", 6), 0.8, "cubic is sampled linearly");
+
+    let turn = &sampled_clip(&doc, "turn").bones["tip"].rotation;
+    let half = 4.5f64.to_radians();
+    for (got, want) in turn[3].iter().zip([0.0, half.sin(), 0.0, half.cos()]) {
+        close(
+            *got,
+            want,
+            "unnormalized keys slerp as unit ones: 9° at 0.1 s",
+        );
+    }
+    for q in [turn[0], turn[30]] {
+        let len = q.iter().map(|c| c * c).sum::<f64>().sqrt();
+        close(len, 1.0, "every sampled rotation is a unit quaternion");
+    }
+
+    let looping = |name: &str| {
+        doc.animations
+            .iter()
+            .find(|a| a.name == name)
+            .unwrap()
+            .looping
+    };
+    assert!(!looping("default"), "LOOP_NONE is Godot's default");
+    assert!(looping("looped"), "LOOP_LINEAR loops");
+    assert!(
+        looping("pingpong"),
+        "LOOP_PINGPONG loops (forward, reported)"
+    );
+    let entries = &doc.report.entries;
+    let ping = reported(entries, "loop_mode");
+    assert!(
+        ping.len() == 1 && ping[0].severity == Severity::Approximated,
+        "{ping:?}"
+    );
+    let toggled = sampled_clip(&doc, "toggled");
+    assert!(toggled.bones.contains_key("tip"));
+    assert!(
+        !toggled.bones.contains_key("base"),
+        "a disabled track is skipped"
+    );
+    let track = reported(entries, "track");
+    assert!(
+        track
+            .iter()
+            .any(|e| e.severity == Severity::Info && e.message.contains("disabled")),
+        "{track:?}"
+    );
+    assert!(
+        track
+            .iter()
+            .any(|e| e.severity == Severity::Approximated && e.message.contains("cubic")),
+        "{track:?}"
+    );
+    let AnimNode::Clip { looping, .. } = &graph(&doc).nodes["clip"] else {
+        panic!("clip is a clip")
+    };
+    assert!(*looping, "a clip node loops as its animation does");
+}
+
+/// A curve's domain maps onto 0..1 from `min_domain`; an empty domain is refused (linear,
+/// reported).
+#[test]
+fn fade_curve_domains_normalize_from_min() {
+    let curve = |domain: &str| {
+        let settings = r#"fadein_time = 0.4
+fadein_curve = SubResource("c")"#;
+        let subs = format!(
+            r#"[sub_resource type="Curve" id="c"]
+{domain}
+_data = [Vector2(1, 0), 0.0, 0.0, 0, 0, Vector2(2, 0.5), 0.0, 0.0, 0, 0, Vector2(3, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+{}"#,
+            one_shot(settings)
+        );
+        let doc = project(&subs, "", "").read();
+        let AnimNode::OneShot { fade_in_curve, .. } = &graph(&doc).nodes["shot"] else {
+            unreachable!()
+        };
+        (
+            fade_in_curve.clone(),
+            reported(&doc.report.entries, "fadein_curve").len(),
+        )
+    };
+    let (c, reports) = curve("min_domain = 1.0\nmax_domain = 3.0");
+    let FadeCurve::Curve(points) = c else {
+        panic!("{c:?}")
+    };
+    let xs: Vec<f32> = points.iter().map(|p| p.x).collect();
+    assert_eq!(xs, [0.0, 0.5, 1.0]);
+    assert_eq!(reports, 0);
+    let (c, reports) = curve("min_domain = 1.0\nmax_domain = 1.0");
+    assert_eq!((c, reports), (FadeCurve::Linear, 1), "an empty domain");
+}
+
+/// Blend-tree nodes with nothing stored take Godot's defaults (measured, 4.7): time scale 1,
+/// seek request −1 with explicit elapse, blend amount 0, no filter unless `filter_enabled`,
+/// transition inputs that reset, no transition to self; Add3 plays its `in` input (port 1);
+/// only the output's port 0 plays; a negative fade is none; a pending `transition_request`
+/// selects its input; a clip feeding two inputs is copied as `<name>-2`.
+#[test]
+fn blend_tree_nodes_take_godot_defaults() {
+    let subs = format!(
+        r#"{CLIPS}
+[sub_resource type="AnimationNodeAnimation" id="c"]
+animation = &"wave"
+
+[sub_resource type="AnimationNodeAnimation" id="d"]
+animation = &"wave"
+
+[sub_resource type="AnimationNodeAnimation" id="e"]
+animation = &"wave"
+
+[sub_resource type="AnimationNodeTransition" id="tr"]
+input_0/name = "first"
+input_1/name = "second"
+
+[sub_resource type="AnimationNodeAdd3" id="add3"]
+
+[sub_resource type="AnimationNodeBlend2" id="blend"]
+filters = ["Skeleton3D:tip"]
+
+[sub_resource type="AnimationNodeOneShot" id="shot"]
+fadein_time = -1.0
+
+[sub_resource type="AnimationNodeTimeScale" id="scale"]
+
+[sub_resource type="AnimationNodeTimeSeek" id="seek"]
+
+[sub_resource type="AnimationNodeBlendTree" id="root"]
+nodes/a/node = SubResource("a")
+nodes/b/node = SubResource("b")
+nodes/c/node = SubResource("c")
+nodes/d/node = SubResource("d")
+nodes/e/node = SubResource("e")
+nodes/tr/node = SubResource("tr")
+nodes/add3/node = SubResource("add3")
+nodes/blend/node = SubResource("blend")
+nodes/shot/node = SubResource("shot")
+nodes/scale/node = SubResource("scale")
+nodes/seek/node = SubResource("seek")
+node_connections = [&"tr", 0, &"a", &"tr", 1, &"b", &"add3", 0, &"c", &"add3", 1, &"tr", &"add3", 2, &"d", &"blend", 0, &"add3", &"blend", 1, &"c", &"shot", 0, &"blend", &"shot", 1, &"e", &"scale", 0, &"shot", &"seek", 0, &"scale", &"output", 1, &"e", &"output", 0, &"seek"]
+"#
+    );
+    let doc = project(&subs, "parameters/tr/transition_request = \"second\"", "").read();
+    let g = graph(&doc);
+    assert_eq!(g.root, "seek", "the output's port 0");
+    let AnimNode::TimeSeek {
+        seek_request,
+        explicit_elapse,
+        ..
+    } = &g.nodes["seek"]
+    else {
+        panic!("{:?}", g.nodes["seek"])
+    };
+    assert_eq!(g.parameters[seek_request], Parameter::Float(-1.0));
+    assert!(*explicit_elapse);
+    let AnimNode::TimeScale { scale, .. } = &g.nodes["scale"] else {
+        unreachable!()
+    };
+    assert_eq!(g.parameters[scale], Parameter::Float(1.0));
+    let AnimNode::OneShot { fade_in, .. } = &g.nodes["shot"] else {
+        unreachable!()
+    };
+    assert_eq!(*fade_in, 0.0, "a negative fade is none");
+    let AnimNode::Blend2 {
+        a,
+        b,
+        amount,
+        filter,
+        ..
+    } = &g.nodes["blend"]
+    else {
+        unreachable!()
+    };
+    assert_eq!(g.parameters[amount], Parameter::Float(0.0));
+    assert!(filter.is_empty(), "filters apply only with filter_enabled");
+    assert_eq!(a, "tr", "Add3 plays its `in` input");
+    assert_eq!(b, "c-2", "the second use of c is a copy");
+    let AnimNode::Transition {
+        inputs,
+        select,
+        allow_transition_to_self,
+        ..
+    } = &g.nodes["tr"]
+    else {
+        unreachable!()
+    };
+    assert_eq!(inputs.len(), 2, "input_<i>/name counts from 0");
+    assert!(inputs.iter().all(|i| i.reset), "inputs reset by default");
+    assert!(!allow_transition_to_self);
+    assert_eq!(
+        g.parameters[select],
+        Parameter::Int(1),
+        "the pending request selects"
+    );
+}
+
+/// A filter is a set of bones; an out-of-range parameter value falls back to Godot's default.
+#[test]
+fn filters_are_sets_and_unusable_values_take_defaults() {
+    let subs = format!(
+        r#"{CLIPS}
+[sub_resource type="AnimationNodeBlend2" id="blend"]
+filter_enabled = true
+filters = ["Skeleton3D:tip", "Skeleton3D:tip", "Skeleton3D:base"]
+
+[sub_resource type="AnimationNodeBlendTree" id="root"]
+nodes/a/node = SubResource("a")
+nodes/b/node = SubResource("b")
+nodes/blend/node = SubResource("blend")
+node_connections = [&"blend", 0, &"a", &"blend", 1, &"b", &"output", 0, &"blend"]
+"#
+    );
+    let doc = project(&subs, "parameters/blend/blend_amount = 1e+300", "").read();
+    let g = graph(&doc);
+    let AnimNode::Blend2 { amount, filter, .. } = &g.nodes["blend"] else {
+        unreachable!()
+    };
+    assert_eq!(filter, &["base".to_owned(), "tip".to_owned()]);
+    assert_eq!(
+        g.parameters[amount],
+        Parameter::Float(0.0),
+        "1e300 has no f32"
+    );
+}
+
+/// State machines: Godot starts with the last transition from Start (measured, 4.7); with none
+/// it plays nothing, so the first state in file order stands in (reported); a condition is false
+/// until set; only `AtEnd` waits for the state's end; a root machine is not reported.
+#[test]
+fn machines_start_and_advance_as_godot_does() {
+    let machine = |transitions: &str| {
+        format!(
+            r#"{CLIPS}
+[sub_resource type="AnimationNodeStateMachineTransition" id="auto"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="t"]
+switch_mode = 1
+advance_condition = &"go"
+
+[sub_resource type="AnimationNodeStateMachine" id="root"]
+states/b/node = SubResource("b")
+states/a/node = SubResource("a")
+transitions = [{transitions}]
+"#
+        )
+    };
+    let doc = project(
+        &machine(r#""Start", "a", SubResource("auto"), "Start", "b", SubResource("auto"), "b", "a", SubResource("t")"#),
+        "",
+        "",
+    )
+    .read();
+    let g = graph(&doc);
+    let AnimNode::StateMachine {
+        start, transitions, ..
+    } = &g.nodes["root"]
+    else {
+        unreachable!()
+    };
+    assert_eq!(start, "b", "the last Start transition");
+    assert_eq!(transitions[0].trigger_time, None, "Sync switches at once");
+    let condition = transitions[0].condition.as_deref().unwrap();
+    assert_eq!(g.parameters[condition], Parameter::Bool(false));
+    let e = &doc.report.entries;
+    assert!(
+        reported(e, "unmapped:state_machine_type").is_empty(),
+        "{e:?}"
+    );
+    assert!(reported(e, "start").is_empty());
+
+    let doc = project(&machine(r#""b", "a", SubResource("t")"#), "", "").read();
+    let AnimNode::StateMachine { start, .. } = &graph(&doc).nodes["root"] else {
+        unreachable!()
+    };
+    assert_eq!(start, "b", "the first state in the file");
+    assert_eq!(reported(&doc.report.entries, "start").len(), 1);
+}
+
+/// Parameter names keep `_`, drop empty segments; set values keep their fractions.
+#[test]
+fn parameter_names_and_actions_keep_godot_values() {
+    use concordia_import_godot::map::anim::parameter_name;
+    assert_eq!(
+        parameter_name("parameters/lean_x/blend_amount"),
+        "lean_x-blend_amount"
+    );
+    assert_eq!(parameter_name("parameters/a//b"), "a-b");
+    assert_eq!(parameter_name("parameters/"), "root");
+    assert_eq!(
+        parameter_action("parameters/lean/blend_amount", &GodotVariant::Float(0.75)),
+        Some(ParameterAction::Float("lean-blend_amount".into(), 0.75))
+    );
+}
+
+/// Advance expressions read the tree itself when no base node is set (Godot's default `.`),
+/// keep an int base value an int, and guess bool first when both types check.
+#[test]
+fn expressions_type_from_the_base_node() {
+    let machine = |expr: &str| {
+        format!(
+            "{CLIPS}\n[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"t\"]\nadvance_mode = 2\nadvance_expression = \"{expr}\"\n\n{MACHINE}"
+        )
+    };
+    let doc = project(
+        &machine("moving and count > 2"),
+        "moving = true\ncount = 3",
+        "",
+    )
+    .read();
+    let g = graph(&doc);
+    assert_eq!(
+        g.parameters["moving"],
+        Parameter::Bool(true),
+        "read from the tree"
+    );
+    assert_eq!(g.parameters["count"], Parameter::Int(3));
+
+    let doc = project(&machine("p == q"), "", "").read();
+    let g = graph(&doc);
+    assert_eq!(g.parameters["p"], Parameter::Bool(false), "bool first");
+    assert_eq!(g.parameters["q"], Parameter::Bool(false));
+}
+
+/// Godot's tree processes in idle frames by default (measured, 4.7); only the physics mode
+/// matches the engine's fixed step, so the others are reported.
+#[test]
+fn tree_callback_mode_defaults_to_idle() {
+    let subs = format!(
+        "{CLIPS}\n[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"t\"]\n\n{MACHINE}"
+    );
+    let count = |params: &str| {
+        let doc = project(&subs, params, "").read();
+        reported(&doc.report.entries, "callback_mode_process").len()
+    };
+    assert_eq!(count(""), 1, "idle by default");
+    assert_eq!(count("callback_mode_process = 1"), 1);
+    assert_eq!(count("callback_mode_process = 0"), 0, "physics");
+}
+
+/// SkeletonIK3D and LookAtModifier3D settings at Godot's defaults and units (class reference;
+/// measured, 4.7): min distance 0.01 and 10 iterations, influence over the deprecated
+/// interpolation and within its 0..1 range, the tip's basis followed unless
+/// `override_tip_basis` is off, the pole the mid bone without a magnet; the look-at's forward
+/// axis +Z, BoneAxis order (+X, −X, +Y, −Y, +Z, −Z), its limit the whole span in radians (π/2
+/// turns 45° each way) and only with `use_angle_limitation`.
+#[test]
+fn modifier_settings_take_godot_defaults_and_units() {
+    let p = Project::new();
+    arm_glb(&p, "models/arm.glb");
+    p.write(
+        "scenes/main.tscn",
+        r#"[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/arm.glb" id="1_arm"]
+
+[node name="Root" type="Node3D"]
+
+[node name="Arm" parent="." instance=ExtResource("1_arm")]
+
+[node name="Plain" type="SkeletonIK3D" parent="Arm/Skeleton3D"]
+root_bone = &"shoulder"
+tip_bone = &"hand"
+override_tip_basis = false
+influence = 0.25
+interpolation = 0.75
+
+[node name="Loose" type="SkeletonIK3D" parent="Arm/Skeleton3D"]
+root_bone = &"elbow"
+tip_bone = &"hand"
+influence = 1.5
+
+[node name="Clamped" type="SkeletonIK3D" parent="Arm/Skeleton3D"]
+root_bone = &"elbow"
+tip_bone = &"hand"
+max_iterations = 0
+min_distance = 0.0
+
+[node name="Apart" type="SkeletonIK3D" parent="Arm/Skeleton3D"]
+root_bone = &"shoulder"
+tip_bone = &"prop"
+
+[node name="LookDefault" type="LookAtModifier3D" parent="Arm/Skeleton3D"]
+bone_name = "hand"
+
+[node name="LookX" type="LookAtModifier3D" parent="Arm/Skeleton3D"]
+bone_name = "hand"
+forward_axis = 1
+primary_rotation_axis = 2
+use_angle_limitation = true
+primary_limit_angle = 1.5707964
+
+[node name="LookZ" type="LookAtModifier3D" parent="Arm/Skeleton3D"]
+bone_name = "hand"
+forward_axis = 5
+primary_rotation_axis = 2
+influence = 0.5
+primary_limit_angle = 1.0
+
+[node name="LookWide" type="LookAtModifier3D" parent="Arm/Skeleton3D"]
+bone_name = "hand"
+use_angle_limitation = true
+primary_limit_angle = 5.0
+"#,
+    );
+    let doc = p.read();
+    let rig = |name: &str| {
+        &doc.rigs
+            .iter()
+            .find(|r| r.id.as_str().ends_with(&format!("/{name}")))
+            .unwrap_or_else(|| panic!("no rig {name}: {:?}", doc.report.entries))
+            .rig
+    };
+    let lit = |v: f32| Input::Lit(Value::F32(v));
+    let Unit::TwoBoneIk { pole, weight, .. } = &rig("Plain").units["solve"] else {
+        panic!("{:?}", rig("Plain").units)
+    };
+    assert_eq!(
+        pole,
+        &Input::Bone("elbow".into()),
+        "no magnet: the mid bone"
+    );
+    assert_eq!(weight, &lit(0.25), "influence wins over interpolation");
+    assert_eq!(rig("Plain").controls["target"].value, ControlValue::Vec3);
+    let Unit::FabrikIk {
+        tolerance,
+        max_iterations,
+        weight,
+        ..
+    } = &rig("Loose").units["solve"]
+    else {
+        unreachable!()
+    };
+    assert_eq!((*tolerance, *max_iterations), (0.01, 10));
+    assert_eq!(weight, &lit(1.0), "influence stays in 0..1");
+    assert_eq!(
+        rig("Loose").controls["target"].value,
+        ControlValue::Transform
+    );
+    let Unit::FabrikIk {
+        tolerance,
+        max_iterations,
+        ..
+    } = &rig("Clamped").units["solve"]
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (*tolerance, *max_iterations),
+        (1e-6, 1),
+        "the engine's least"
+    );
+    assert!(
+        !doc.rigs.iter().any(|r| r.id.as_str().ends_with("/Apart")),
+        "prop is a second root (parent −1), not below shoulder"
+    );
+
+    let look = |name: &str| match &rig(name).units["solve"] {
+        Unit::LookAt {
+            weights,
+            aim_axis,
+            up_axis,
+            limit_deg: Input::Lit(Value::F32(limit)),
+            ..
+        } => (weights.clone(), *aim_axis, *up_axis, *limit),
+        other => panic!("{other:?}"),
+    };
+    let check = |name: &str, want: (Vec<f32>, Axis, Axis, f32), why: &str| {
+        let got = look(name);
+        assert_eq!(
+            (&got.0, got.1, got.2),
+            (&want.0, want.1, want.2),
+            "{name}: {why}"
+        );
+        assert!(
+            (got.3 - want.3).abs() < 1e-3,
+            "{name}'s limit {} vs {}",
+            got.3,
+            want.3
+        );
+    };
+    check(
+        "LookDefault",
+        (vec![1.0], Axis::PosZ, Axis::PosY, 180.0),
+        "defaults",
+    );
+    check(
+        "LookX",
+        (vec![1.0], Axis::NegX, Axis::PosZ, 45.0),
+        "−X, up Z, π/2 span",
+    );
+    check(
+        "LookZ",
+        (vec![0.5], Axis::NegZ, Axis::PosY, 180.0),
+        "Z along the aim falls back to Y; no limit without use_angle_limitation",
+    );
+    check(
+        "LookWide",
+        (vec![1.0], Axis::PosZ, Axis::PosY, 5f32.to_degrees() / 2.0),
+        "a 5 rad span",
+    );
+}
+
+/// Godot lets a bone's parent come after it (measured, 4.7): a skeleton saved that way chains.
+#[test]
+fn bone_parents_may_follow_their_children() {
+    let p = Project::new();
+    arm_glb(&p, "models/arm.glb");
+    p.write(
+        "scenes/main.tscn",
+        r#"[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/arm.glb" id="1_arm"]
+
+[node name="Root" type="Node3D"]
+
+[node name="Arm" parent="." instance=ExtResource("1_arm")]
+
+[node name="Skeleton3D" parent="Arm"]
+bones/0/name = "hand"
+bones/0/parent = 1
+bones/1/name = "elbow"
+bones/1/parent = 2
+bones/2/name = "shoulder"
+bones/2/parent = -1
+
+[node name="Reach" type="SkeletonIK3D" parent="Arm/Skeleton3D"]
+root_bone = &"shoulder"
+tip_bone = &"hand"
+"#,
+    );
+    let doc = p.read();
+    let [r] = doc.rigs.as_slice() else {
+        panic!("{:?}", doc.report.entries)
+    };
+    assert!(
+        matches!(&r.rig.units["solve"], Unit::TwoBoneIk { root, mid, tip, .. } if (root.as_str(), mid.as_str(), tip.as_str()) == ("shoulder", "elbow", "hand")),
+        "{:?}",
+        r.rig.units
+    );
+}
+
+/// Godot's scene importer loops a model clip whose name begins or ends with `loop` or `cycle`
+/// ("Importing 3D scenes").
+#[test]
+fn model_clips_loop_by_name() {
+    use concordia_import_godot::map::anim::looping_by_name;
+    assert!(looping_by_name("walk_loop"), "ends with the token");
+    assert!(looping_by_name("cycle_run"), "begins with it");
+    assert!(!looping_by_name("walk"));
+}
+
+/// A `NodePath` from a node, as Godot's `get_node` resolves it inside the scene: `..` climbs,
+/// climbing to the root is `.`, and absolute paths or paths above the root leave the scene.
+#[test]
+fn node_paths_resolve_inside_the_scene() {
+    use concordia_import_godot::map::view::relative_path;
+    assert_eq!(relative_path("A/B", "../C").as_deref(), Some("A/C"));
+    assert_eq!(relative_path("A", "..").as_deref(), Some("."), "the root");
+    assert_eq!(relative_path("A", "../.."), None, "above the root");
+    assert_eq!(relative_path(".", "/root/Main/A"), None, "absolute");
+    assert_eq!(relative_path(".", "A/B:position").as_deref(), Some("A/B"));
 }

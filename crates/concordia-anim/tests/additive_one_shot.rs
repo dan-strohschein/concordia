@@ -214,8 +214,11 @@ struct Run {
 
 impl Run {
     fn new(graph: &AnimGraph) -> Self {
+        Self::with_clips(graph, clips())
+    }
+
+    fn with_clips(graph: &AnimGraph, clips: BTreeMap<AssetRef, ClipData>) -> Self {
         let skeleton = skeleton();
-        let clips = clips();
         let bound = BoundGraph::bind(graph, &skeleton, &mut |c| {
             BoundClip::bind(&clips[c], &skeleton)
         })
@@ -437,6 +440,21 @@ fn additive_reference_clip_replaces_the_rest_pose_where_it_has_tracks() {
         Vec3::new(4.0, 3.75, 12.0),
     );
     assert_bone(&run.pose.bones[0], &full, "the hip against its rest");
+
+    // Only the reference's first frame counts (Godot reads RESET at time 0): a reference that
+    // moves on to (0, 1, 1.25) by 1 s gives the same arm.
+    let mut library = clips();
+    let reset = library.get_mut(&clip_ref("reset")).unwrap();
+    reset.channels[0].values = vec![0.0, 1.0, 0.25, 0.0, 1.0, 1.25];
+    let mut moving = Run::with_clips(&graph, library);
+    moving.tick();
+    moving.fire().tick();
+    moving.tick();
+    assert_bone(
+        &moving.pose.bones[1],
+        &tr(Vec3::new(0.2, 1.0, 0.25), Quat::IDENTITY, Vec3::ONE),
+        "the arm against the reference's first frame",
+    );
 
     // A reference only means something to an additive one-shot.
     if let Some(AnimNode::OneShot { mix, .. }) = graph.nodes.get_mut("root") {

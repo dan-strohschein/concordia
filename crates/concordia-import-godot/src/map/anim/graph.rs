@@ -410,7 +410,8 @@ impl<'a, 'v> Builder<'a, 'v> {
             self.note(Severity::NeedsAgent, name, "unmapped:allow_transition_to_self", format!("{name} lets travel restart the current state; travel to the current state does nothing in the engine"));
         }
         let mut states = BTreeMap::new();
-        for state in state_names(res) {
+        let order = state_names(res);
+        for state in order.iter().cloned() {
             let Some(node) = res.resource(&format!("states/{state}/node")) else {
                 continue;
             };
@@ -427,7 +428,8 @@ impl<'a, 'v> Builder<'a, 'v> {
         let mut start = None;
         for (from, to, t) in machine_transitions(res) {
             if from == START {
-                start.get_or_insert(to);
+                // Godot starts with the last transition from Start (measured, 4.7).
+                start = Some(to);
                 continue;
             }
             if from == END || to == END {
@@ -447,9 +449,9 @@ impl<'a, 'v> Builder<'a, 'v> {
                 Severity::Approximated,
                 name,
                 "start",
-                format!("{name} has no transition from Start; it starts in its first state"),
+                format!("{name} has no transition from Start (Godot plays nothing); it starts in its first state"),
             );
-            states.keys().next().cloned()
+            order.iter().find(|s| states.contains_key(*s)).cloned()
         })?;
         let count = u32::try_from(states.len()).unwrap_or(u32::MAX);
         Some(AnimNode::StateMachine {

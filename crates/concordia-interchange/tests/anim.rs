@@ -165,10 +165,8 @@ fn graphs_naming_missing_clips_are_blocked_not_written() {
     assert_eq!(e.severity, Severity::Blocked);
 }
 
-#[test]
-fn rigs_lower_onto_their_models_skin() {
-    let mut d = doc();
-    model_clip(&mut d);
+/// A look-at rig on bone `arm` of `hero`'s skin, its weights `weights` (one per bone is valid).
+fn look_rig(weights: Vec<f32>) -> IxRig {
     use concordia_rig::format::{Axis, Input, Rig, Unit, Value};
     let rig = Rig {
         version: concordia_rig::format::FORMAT_VERSION,
@@ -179,7 +177,7 @@ fn rigs_lower_onto_their_models_skin() {
             "solve".to_owned(),
             Unit::LookAt {
                 chain: vec!["arm".into()],
-                weights: vec![1.0],
+                weights,
                 target: Input::Lit(Value::Vec3(concordia_core::math::Vec3::Z)),
                 aim_axis: Axis::PosZ,
                 up_axis: Axis::PosY,
@@ -191,7 +189,7 @@ fn rigs_lower_onto_their_models_skin() {
         backward: Vec::new(),
         symmetry: None,
     };
-    d.rigs.push(IxRig {
+    IxRig {
         id: id("rig:look"),
         name: "look".into(),
         skin: IxMeshRef {
@@ -199,13 +197,125 @@ fn rigs_lower_onto_their_models_skin() {
             sub_path: "skin/0".into(),
         },
         rig,
-    });
+    }
+}
+
+#[test]
+fn rigs_lower_onto_their_models_skin() {
+    let mut d = doc();
+    model_clip(&mut d);
+    d.rigs.push(look_rig(vec![1.0]));
     let plan = lowered(&d);
     let written = concordia_rig::read_rig(text(&plan, "imported/anim/anim/look.rig.ron")).unwrap();
     let AssetRef::Asset { sub, .. } = &written.skeleton else {
         panic!("{}", written.skeleton)
     };
     assert_eq!(sub.as_deref(), Some("skin/0"));
+}
+
+/// An invalid rig is reported, not written.
+#[test]
+fn invalid_rigs_are_blocked_not_written() {
+    let mut d = doc();
+    model_clip(&mut d);
+    d.rigs.push(look_rig(vec![1.0, 1.0]));
+    let plan = lowered(&d);
+    assert!(!plan.files.iter().any(|f| f.path.ends_with(".rig.ron")));
+    let e = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == "rig:look")
+        .expect("reported");
+    assert_eq!(e.severity, Severity::Blocked, "{}", e.message);
+}
+
+/// Rotations and scales are written as sampled, then converted like translations.
+#[test]
+fn sampled_rotation_and_scale_lower_and_normalize() {
+    let turned = |mut a: IxAnimation| {
+        let bone = a.sampled.as_mut().unwrap().bones.get_mut("arm").unwrap();
+        let q = std::f64::consts::FRAC_1_SQRT_2;
+        bone.rotation = vec![[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, q, q]];
+        bone.scale = vec![[1.0, 2.0, 3.0], [1.0, 2.0, 3.0]];
+        a
+    };
+    let mut d = doc();
+    d.animations.push(turned(sampled("nod")));
+    let plan = lowered(&d);
+    let clip = concordia_anim::read_clip(text(&plan, "imported/anim/anim/nod.clip.ron")).unwrap();
+    assert_eq!(clip.bones["arm"].scale[1], [1.0, 2.0, 3.0]);
+    assert_eq!(clip.bones["arm"].rotation.len(), 2);
+
+    let mut d = doc();
+    d.coordinate_system = IxCoordSys::UNREAL;
+    d.animations.push(turned(sampled("nod")));
+    let n = normalize(d).unwrap();
+    let bone = &n.animations[0].sampled.as_ref().unwrap().bones["arm"];
+    let b = Basis::between(&IxCoordSys::UNREAL, &IxCoordSys::ENGINE).unwrap();
+    let q = std::f64::consts::FRAC_1_SQRT_2;
+    assert_eq!(bone.rotation[1], b.rotation([0.0, 0.0, q, q]));
+    assert_ne!(
+        bone.rotation[1],
+        [0.0, 0.0, q, q],
+        "Z up turns become Y up turns"
+    );
+    assert_eq!(bone.scale[1], b.sizes([1.0, 2.0, 3.0]));
+    assert_ne!(bone.scale[1], [1.0, 2.0, 3.0], "axes permute");
+}
+
+/// Normalizing from other axes reports that rigs keep the source's.
+#[test]
+fn normalize_reports_rigs_stay_in_source_axes() {
+    let mut d = doc();
+    d.coordinate_system = IxCoordSys::UNREAL;
+    model_clip(&mut d);
+    d.rigs.push(look_rig(vec![1.0]));
+    let n = normalize(d).unwrap();
+    let e: Vec<_> = n
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.source_ref.object == "rig:look" && e.feature == "coordinate_system")
+        .collect();
+    assert_eq!(e.len(), 1, "{:?}", n.report.entries);
+}
+
+/// An additive one-shot's reference resolves like its clips.
+#[test]
+fn one_shot_references_resolve_to_clip_assets() {
+    let mut d = doc();
+    d.animations.extend([sampled("nod"), sampled("RESET")]);
+    let graph = read_animgraph(
+        r#"(
+            version: 2,
+            parameters: {"fire": Trigger},
+            nodes: {
+                "base": Clip(clip: "builtin:animation/0"),
+                "wave": Clip(clip: "builtin:animation/0", looping: false),
+                "shot": OneShot(base: "base", shot: "wave", request: "fire", mix: Add,
+                    reference: Some("builtin:animation/1")),
+            },
+            root: "shot",
+        )"#,
+    )
+    .unwrap();
+    d.anim_graphs.push(IxAnimGraph {
+        id: id("graph:shot"),
+        name: "shot".into(),
+        graph,
+        animations: vec![id("clip:nod"), id("clip:RESET")],
+    });
+    let plan = lowered(&d);
+    let g = read_animgraph(text(&plan, "imported/anim/anim/shot.animgraph.ron")).unwrap();
+    let AnimNode::OneShot {
+        reference: Some(AssetRef::Asset { sub, .. }),
+        ..
+    } = &g.nodes["shot"]
+    else {
+        panic!("{:?}", g.nodes["shot"])
+    };
+    assert_eq!(sub.as_deref(), Some("clip/RESET"));
 }
 
 #[test]

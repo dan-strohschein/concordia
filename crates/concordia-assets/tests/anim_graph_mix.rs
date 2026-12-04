@@ -95,4 +95,8 @@ fn additive_reference_reads_validates_and_is_version_2_only() {
 
     let e = read_animgraph(&text("", &reference)).unwrap_err();
     assert!(e.to_string().contains("version: 2"), "{e}");
+
+    // Without `mix`, version 1 still refuses it by name.
+    let e = read_animgraph(&text("", &blend)).unwrap_err().to_string();
+    assert!(e.contains("`reference` is a version 2 field"), "{e}");
 }

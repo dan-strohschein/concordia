@@ -114,6 +114,10 @@ fn graph_name(node: &NodeView<'_>) -> String {
     super::join(std::iter::once(scene.as_str()).chain(node.path.split('/')))
 }
 
+/// `AnimationMixer.AnimationCallbackModeProcess`: physics, and idle (Godot's default).
+const CALLBACK_PHYSICS: i64 = 0;
+const CALLBACK_IDLE: i64 = 1;
+
 /// Tree settings with no graph equivalent.
 fn report_settings(node: &NodeView<'_>, out: &mut MappedNode) {
     if node.get("active") == Some(&GodotVariant::Bool(false)) {
@@ -128,7 +132,8 @@ fn report_settings(node: &NodeView<'_>, out: &mut MappedNode) {
     if node
         .get("callback_mode_process")
         .and_then(GodotVariant::as_int)
-        .is_some_and(|m| m != 0)
+        .unwrap_or(CALLBACK_IDLE)
+        != CALLBACK_PHYSICS
     {
         out.note(
             Severity::Approximated,
