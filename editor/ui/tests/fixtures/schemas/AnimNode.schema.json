@@ -473,6 +473,19 @@
               "$ref": "#/$defs/MixMode",
               "description": "Blend the shot over the base, or add its offset from the rest pose (version 2)."
             },
+            "reference": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                }
+              ],
+              "description": "`Add` only: a clip whose first frame replaces the rest pose as the offset's reference,\nbone by bone where it has tracks (Godot's `RESET` animation; none: the rest pose)."
+            },
             "request": {
               "description": "A trigger parameter that fires the shot.",
               "type": "string"
