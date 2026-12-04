@@ -149,7 +149,7 @@
 @sig (self, root: Path, files: [PathBuf], library: SceneLibrary, report: [ReportEntry]) -> set[ResPath]
 @calls [GodotFormat.reader_for, concordia-import-godot.ResPath.from_fs, concordia-import-model.OutlineReader.outline, blocked, concordia-import-godot.ResourceDocument.parse, model_scene]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 142
+@source_line 146
 
 ---
 
@@ -157,7 +157,7 @@
 @sig (self, file: Path) -> Arc[dyn OutlineReader]?
 @calls [concordia-import-model.OutlineReader.outline_extensions]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 172
+@source_line 188
 
 ---
 
@@ -168,7 +168,7 @@
   | Node(index: usize, path: str) — A model node at `path`
   | Skeleton(path: str) — The skeleton holding the joints
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 125
+@source_line 137
 
 ---
 
@@ -249,7 +249,7 @@
   mapped: bool — Whether the type maps at all (else every property is reported)
 @methods for_node, reads
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 170
+@source_line 168
 
 ---
 
@@ -257,7 +257,7 @@
 @sig (view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> Plan
 @calls [NodeTable.chain, NodeView.get, entry, MapperRegistry.get]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 178
+@source_line 176
 
 ---
 
@@ -265,7 +265,7 @@
 @sig (self, key: str) -> bool
 @calls [names_property]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 230
+@source_line 237
 
 ---
 
@@ -357,7 +357,7 @@
 @sig (self) -> None ! TableError
 @calls [NodeTable.chain]
 @source_file crates/concordia-import-godot/src/map/table.rs
-@source_line 117
+@source_line 120
 
 ---
 
@@ -365,7 +365,7 @@
 @purpose The entry for `godot_type`
 @sig (self, godot_type: str) -> NodeEntry?
 @source_file crates/concordia-import-godot/src/map/table.rs
-@source_line 131
+@source_line 134
 
 ---
 
@@ -374,7 +374,7 @@
 @sig (self, godot_type: str) -> [NodeEntry] ! TableError
 @calls [NodeTable.get]
 @source_file crates/concordia-import-godot/src/map/table.rs
-@source_line 136
+@source_line 139
 
 ---
 
@@ -498,7 +498,7 @@
   mask: u32 — `collision_mask`
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-import-godot/src/map/view.rs
-@source_line 141
+@source_line 137
 
 ---
 
@@ -513,7 +513,7 @@
   message: str — What happened
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-import-godot/src/map/view.rs
-@source_line 150
+@source_line 146
 
 ---
 
@@ -532,7 +532,7 @@
 @methods note, reject
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-import-godot/src/map/view.rs
-@source_line 165
+@source_line 161
 
 ---
 
@@ -540,7 +540,7 @@
 @purpose Reports something about `property`
 @sig (mut self, severity: Severity, category: ReportCategory, property: str, feature: str, message: impl Into[str]) -> None
 @source_file crates/concordia-import-godot/src/map/view.rs
-@source_line 186
+@source_line 182
 
 ---
 
@@ -549,7 +549,7 @@
 @sig (mut self, category: ReportCategory, property: str, message: impl Into[str]) -> None
 @calls [MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/view.rs
-@source_line 204
+@source_line 200
 
 ---
 
@@ -585,7 +585,7 @@
 @sig (source: Path) -> ProjectSettings ! IxError
 @calls [concordia-import-godot.ProjectSettings.parse]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 180
+@source_line 196
 
 ---
 
@@ -593,7 +593,7 @@
 @sig (source: Path, report: [ReportEntry]) -> UidIndex ! IxError
 @calls [concordia-import-godot.UidIndex.scan, concordia-import-godot.ResPath.from_fs, entry]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 192
+@source_line 208
 
 ---
 
@@ -602,7 +602,7 @@
 @sig (root: Path, files: [PathBuf], library: SceneLibrary, report: [ReportEntry]) -> [ResPath]
 @calls [concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResourceDocument.parse, blocked]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 216
+@source_line 232
 
 ---
 
@@ -610,7 +610,7 @@
 @sig (settings: ProjectSettings) -> PhysicsDefaults
 @calls [concordia-import-godot.ProjectSettings.get, PhysicsDefaults.default]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 241
+@source_line 266
 
 ---
 
@@ -619,7 +619,7 @@
 @sig (settings: ProjectSettings) -> str
 @calls [concordia-import-godot.ProjectSettings.get]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 255
+@source_line 280
 
 ---
 
@@ -627,7 +627,7 @@
 @sig (settings: ProjectSettings, scenes: [IxScene], extras: SceneExtras, entries: [ReportEntry]) -> IxDocument
 @calls [layer_pairs, concordia-interchange.ImportReport.default, concordia-interchange.ImportReport.push, concordia-interchange.ImportReport.finish, engine_version]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 266
+@source_line 294
 
 ---
 
@@ -635,7 +635,7 @@
 @sig (path: ResPath, feature: str, message: impl Into[str]) -> ReportEntry
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 310
+@source_line 338
 
 ---
 
@@ -653,7 +653,7 @@
 @sig (text: str, outline: ModelOutline) -> None
 @calls [mesh_id, concordia-import-godot/text.emit_variant]
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 40
+@source_line 44
 
 ---
 
@@ -661,7 +661,7 @@
 @purpose `mesh/<name>/<part>` → `mesh/<name>`
 @sig (part: str) -> str
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 67
+@source_line 74
 
 ---
 
@@ -669,7 +669,7 @@
 @sig (text: str, path: str, node: ModelNode) -> None
 @calls [write_header, transform, mesh_id]
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 71
+@source_line 80
 
 ---
 
@@ -677,7 +677,7 @@
 @sig (text: str, path: str, kind: str) -> None
 @calls [write_header]
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 88
+@source_line 97
 
 ---
 
@@ -685,7 +685,7 @@
 @purpose `[node name=... type=... parent=...]` for the node at `path` (never the root)
 @sig (text: str, path: str, kind: str) -> None
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 94
+@source_line 103
 
 ---
 
@@ -694,7 +694,7 @@
 @sig (node: ModelNode) -> str
 @calls [concordia-import-godot/text.emit_variant]
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 100
+@source_line 112
 
 ---
 
@@ -702,7 +702,7 @@
 @purpose Rounds away float noise from f32 → f64 (Godot stores 32-bit floats)
 @sig (v: f64) -> f64
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 113
+@source_line 125
 
 ---
 
@@ -710,7 +710,7 @@
 @purpose A name Godot accepts: `.`, `:`, `@`, `/`, `"` and `%` become `_`
 @sig (name: str) -> str
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 118
+@source_line 130
 
 ---
 
@@ -719,14 +719,14 @@
 @sig (outline: ModelOutline) -> [Entry]
 @calls [join, node_name]
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 134
+@source_line 146
 
 ---
 
 @fn join
 @sig (parent: str, name: str) -> str
 @source_file crates/concordia-import-godot/src/map/model_scene.rs
-@source_line 214
+@source_line 246
 
 ---
 
@@ -742,14 +742,14 @@
 @fn with_path
 @sig (at: SourceRef, property: str) -> SourceRef
 @source_file crates/concordia-import-godot/src/map/physics_layers.rs
-@source_line 59
+@source_line 65
 
 ---
 
 @fn map_scene
 @purpose Maps `flat` (the scene at `path`)
 @sig (path: ResPath, flat: FlatScene, ctx: MapContext, mappers: MapperRegistry, extras: SceneExtras) -> IxScene
-@calls [file_id, type_of, parent_path, map_node, entry, add_instance_origins, report_leftovers, stem]
+@calls [file_id, type_of, parent_path, map_node, add_instance_origins, report_leftovers, stem]
 @source_file crates/concordia-import-godot/src/map/scene.rs
 @source_line 33
 
@@ -759,14 +759,14 @@
 @purpose The node's Godot class (`Node` when the scene doesn't say)
 @sig (n: FlatNode) -> str
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 90
+@source_line 82
 
 ---
 
 @fn parent_path
 @sig (path: str) -> str?
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 94
+@source_line 86
 
 ---
 
@@ -775,7 +775,7 @@
 @sig (n: FlatNode, view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> (IxNode, [IxComponent])
 @calls [Plan.for_node, NodeMapper.map, entry, Plan.reads, script, raw_json, concordia-interchange.IxId.new, parent_path, layer]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 102
+@source_line 94
 
 ---
 
@@ -784,7 +784,7 @@
 @sig (view: NodeView, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> IxScriptRef?
 @calls [NodeView.get, NodeView.resource, entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 236
+@source_line 243
 
 ---
 
@@ -793,7 +793,7 @@
 @sig (bits: CollisionBits, at: dyn fn(str) -> SourceRef, extras: SceneExtras) -> u32?
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 282
+@source_line 289
 
 ---
 
@@ -802,7 +802,7 @@
 @sig (flat: FlatScene, nodes: [IxNode]) -> None
 @calls [within, parent_path, file_id]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 317
+@source_line 328
 
 ---
 
@@ -810,7 +810,7 @@
 @purpose Whether `path` is `root` or below it
 @sig (path: str, root: str) -> bool
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 350
+@source_line 369
 
 ---
 
@@ -819,7 +819,7 @@
 @sig (id: IxId, flat: FlatScene, extras: SceneExtras) -> None
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 355
+@source_line 374
 
 ---
 
@@ -828,7 +828,7 @@
 @sig (path: ResPath) -> str
 @calls [concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 389
+@source_line 414
 
 ---
 
@@ -836,7 +836,7 @@
 @sig (severity: Severity, category: ReportCategory, at: SourceRef, feature: str, message: impl Into[str]) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 394
+@source_line 425
 
 ---
 
@@ -844,7 +844,7 @@
 @purpose Whether `key` is named by `property_map` (a pattern ending in `*` matches any suffix)
 @sig (property_map: dict[str, str], key: str) -> bool
 @source_file crates/concordia-import-godot/src/map/table.rs
-@source_line 158
+@source_line 164
 
 ---
 

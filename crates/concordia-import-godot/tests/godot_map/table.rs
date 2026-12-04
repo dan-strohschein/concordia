@@ -38,6 +38,12 @@ fn node_table_parses_and_every_mapper_is_registered() {
             );
         }
     }
+    let dup = "(version: 1, nodes: [(godot_type: \"A\", components: [], property_map: {}, status: Mapped, notes: \"\"), (godot_type: \"A\", components: [], property_map: {}, status: Mapped, notes: \"\")])";
+    assert!(
+        matches!(NodeTable::parse(dup), Err(TableError::Duplicate(t)) if t == "A"),
+        "{:?}",
+        NodeTable::parse(dup)
+    );
     for broken in [
         "(version: 1, nodes: [(godot_type: \"A\", inherits: Some(\"B\"), components: [], property_map: {}, status: Mapped, notes: \"\")])",
         "(version: 1, nodes: [(godot_type: \"A\", components: [], property_map: {}, status: Mapped, notes: \"\"), (godot_type: \"A\", components: [], property_map: {}, status: Mapped, notes: \"\")])",
@@ -115,5 +121,42 @@ fn later_steps_add_types_and_mappers_without_editing_the_mapper_code() {
             source_type: "Beacon3D:properties".into(),
             raw: json!({"hue": 1})
         }
+    );
+}
+
+/// An added entry for a listed type replaces it: the type then maps the new way.
+#[test]
+fn added_entries_replace_listed_types() {
+    let p = Project::new();
+    p.write(
+        "scenes/c.tscn",
+        "[gd_scene format=3]\n\n[node name=\"C\" type=\"Camera3D\"]\nfov = 50.0\n",
+    );
+    let f = format()
+        .with_entries([NodeEntry {
+            godot_type: "Camera3D".into(),
+            inherits: Some("Node3D".into()),
+            abstract_class: false,
+            mapper: None,
+            components: vec![],
+            target: MapTarget::Node,
+            property_map: Default::default(),
+            status: MapStatus::Unmapped,
+            notes: "moved to a later step".into(),
+        }])
+        .unwrap();
+    let cameras = f
+        .table()
+        .nodes
+        .iter()
+        .filter(|e| e.godot_type == "Camera3D");
+    assert_eq!(cameras.count(), 1);
+    let doc = f.read(p.path()).unwrap();
+    assert_eq!(
+        node(scene(&doc, "scenes/c.tscn"), ".").components,
+        [IxComponent::Unknown {
+            source_type: "Camera3D".into(),
+            raw: json!({"fov": 50.0})
+        }]
     );
 }

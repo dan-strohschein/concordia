@@ -118,7 +118,7 @@ impl NodeTable {
     }
 
     fn check(&self) -> Result<(), TableError> {
-        let mut seen = BTreeSet::new();
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
         for e in &self.nodes {
             if !seen.insert(e.godot_type.as_str()) {
                 return Err(TableError::Duplicate(e.godot_type.clone()));

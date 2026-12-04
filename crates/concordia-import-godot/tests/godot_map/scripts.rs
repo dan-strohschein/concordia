@@ -22,6 +22,10 @@ label = "front"
 [node name="Door2" type="Node3D" parent="."]
 script = ExtResource("1_door")
 
+[node name="Odd" type="FancyThing" parent="."]
+script = ExtResource("1_door")
+level = 2
+
 [connection signal="opened" from="Door" to="Door2" method="_on_opened"]
 "#;
 
@@ -102,5 +106,21 @@ fn script_references_become_translation_units() {
             &"translate_inspect".to_owned(),
             &json!({"unit": "scripts/door.gd"})
         ))
+    );
+}
+
+/// On a type the table doesn't map, the script is still a Script component, and its reference
+/// isn't repeated among the unknown properties.
+#[test]
+fn scripts_on_unmapped_types_are_kept_once() {
+    let doc = doors().read();
+    let odd = node(scene(&doc, "scenes/doors.tscn"), "Odd");
+    assert_eq!(kinds(odd), ["Script", "Unknown"]);
+    assert_eq!(
+        component(odd, "Unknown"),
+        &IxComponent::Unknown {
+            source_type: "FancyThing".into(),
+            raw: json!({"level": 2}),
+        }
     );
 }

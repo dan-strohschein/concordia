@@ -445,3 +445,43 @@ fn unit_ids_that_leave_the_project_are_refused() {
         .unwrap_err();
     assert!(err.to_string().contains("../evil"), "{err}");
 }
+
+/// A unit writer that refuses every script.
+#[derive(Debug)]
+struct RefusingUnits;
+
+impl UnitWriter for RefusingUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        Err(IxError::Invalid {
+            at: format!("unit {}", script.unit_id),
+            problem: "no translator for this script".into(),
+        })
+    }
+}
+
+/// The registered writer decides what `import.scan` lists, and its failure stops the import
+/// before anything is written.
+#[test]
+fn a_registered_unit_writer_is_used_by_scan_and_its_errors_stop_the_run() {
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(CustomUnits)));
+    add_script(&rig);
+    let p = rig.params();
+    let scan = rig.ok("import.scan", p);
+    let files: Vec<&str> = scan["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(files.contains(&"port/custom/scripts/door.gd.txt"), "{scan}");
+    assert!(!files.contains(&UNIT), "{scan}");
+
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(RefusingUnits)));
+    add_script(&rig);
+    let before = rig.tree();
+    let mut p = rig.params();
+    p["actor"] = ACTOR.into();
+    let err = rig.call("import.run", p).unwrap_err();
+    assert!(err.to_string().contains("no translator"), "{err}");
+    assert_eq!(rig.tree(), before, "nothing is written");
+}

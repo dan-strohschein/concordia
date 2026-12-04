@@ -1,6 +1,10 @@
 //! Instanced scenes and models: overrides merged by 5.2's flatten, the result flattened into
 //! one scene with each node's instance origins in provenance (D3); ids stay stable.
 
+use std::sync::Arc;
+
+use concordia_import_godot::map::GodotFormat;
+use concordia_import_model::{MeshPart, ModelNode, ModelOutline, ModelTree, OutlineReader};
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 use serde_json::json;
@@ -195,4 +199,91 @@ fn reimport_is_idempotent_and_ids_are_stable() {
     p.write("scenes/level.tscn", &edited);
     let c = p.read();
     assert_eq!(id(&p.lower(&c)), expected);
+}
+
+/// A hand-made model outline, read from `.fake` files.
+struct FakeModels;
+
+fn fake_node(name: &str, children: Vec<usize>, skin: Option<&str>) -> ModelNode {
+    ModelNode {
+        name: name.to_owned(),
+        transform: Default::default(),
+        children,
+        parts: vec![MeshPart {
+            mesh: format!("mesh/{name}/0"),
+            material: None,
+            skin: skin.map(str::to_owned),
+        }],
+    }
+}
+
+impl OutlineReader for FakeModels {
+    fn outline_extensions(&self) -> &'static [&'static str] {
+        &["fake"]
+    }
+
+    fn outline(&self, _bytes: &[u8]) -> Result<ModelOutline, String> {
+        Ok(ModelOutline {
+            tree: ModelTree {
+                nodes: vec![
+                    fake_node("Arm", vec![2], None),
+                    fake_node("Base", vec![], None),
+                    // Skinned, but the model has no joints: it stays where the file puts it.
+                    fake_node("Hand", vec![], Some("skin/0")),
+                ],
+                roots: vec![0, 1],
+            },
+            joints: Default::default(),
+            clips: Vec::new(),
+        })
+    }
+}
+
+/// A model's nodes keep the file's root order, and only joints move skinned meshes.
+#[test]
+fn model_nodes_keep_file_order_and_unjointed_skins_stay_put() {
+    let p = Project::new();
+    p.bytes("models/rig.fake", b"any");
+    p.write(
+        "scenes/rig.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://models/rig.fake\" id=\"1\"]\n\n[node name=\"Stage\" type=\"Node3D\"]\n\n[node name=\"Rig\" parent=\".\" instance=ExtResource(\"1\")]\n",
+    );
+    let doc = GodotFormat::new(vec![Arc::new(FakeModels)])
+        .unwrap()
+        .read(p.path())
+        .unwrap();
+    let paths: Vec<&str> = scene(&doc, "scenes/rig.tscn")
+        .nodes
+        .iter()
+        .map(|n| n.id.as_str())
+        .collect();
+    assert_eq!(paths, [".", "Rig", "Rig/Arm", "Rig/Arm/Hand", "Rig/Base"]);
+}
+
+/// A node's origins come from the instances above it only: `Gem10` (an instance of the base
+/// scene) is not under `Gem1`, though its name starts the same.
+#[test]
+fn instance_origins_follow_ancestors_not_name_prefixes() {
+    let p = Project::new();
+    add_grove(&p);
+    p.write(
+        "scenes/base.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://scenes/pickup.tscn\" id=\"1\"]\n\n[node name=\"Base\" type=\"Node3D\"]\n\n[node name=\"Gem1\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"Extra\" type=\"Node3D\" parent=\"Gem1\"]\n",
+    );
+    p.write(
+        "scenes/derived.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://scenes/base.tscn\" id=\"1\"]\n\n[node name=\"Derived\" instance=ExtResource(\"1\")]\n\n[node name=\"Gem10\" parent=\".\" instance=ExtResource(\"1\")]\n",
+    );
+    let doc = p.read();
+    let derived = scene(&doc, "scenes/derived.tscn");
+    let base = "godot:res://scenes/base.tscn";
+    assert_eq!(
+        node(derived, "Gem1/Extra").instance_of,
+        [base],
+        "Extra is the base scene's, added beside the pickup's nodes"
+    );
+    assert_eq!(
+        node(derived, "Gem1/Shape").instance_of,
+        [base, "godot:res://scenes/pickup.tscn"]
+    );
 }

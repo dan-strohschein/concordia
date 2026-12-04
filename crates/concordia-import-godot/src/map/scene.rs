@@ -44,7 +44,7 @@ pub(crate) fn map_scene(
         .map(|n| (n.path.as_str(), type_of(n)))
         .collect();
     let mut nodes: Vec<IxNode> = Vec::new();
-    let mut index = BTreeMap::new();
+    let mut index: BTreeMap<&str, usize> = BTreeMap::new();
     for n in &flat.nodes {
         let parent = parent_path(&n.path);
         let view = NodeView {
@@ -60,22 +60,11 @@ pub(crate) fn map_scene(
             property_path: property.to_owned(),
         };
         let (node, parent_components) = map_node(n, &view, mappers, extras, &at);
-        match (
-            parent.and_then(|p| index.get(p).copied()),
-            parent_components.is_empty(),
-        ) {
-            (_, true) => {}
-            (Some(p), false) => {
-                let parent_node: &mut IxNode = &mut nodes[p];
-                parent_node.components.extend(parent_components);
-            }
-            (None, false) => extras.entries.push(entry(
-                Severity::Dropped,
-                ReportCategory::Physics,
-                at(""),
-                "orphan_shape",
-                "a collision shape at the scene root has no body to add its collider to",
-            )),
+        match parent.and_then(|p| index.get(p).copied()) {
+            Some(p) => nodes[p].components.extend(parent_components),
+            // Only shapes under a body or area give their parent components, and a parent
+            // always precedes its children.
+            None => debug_assert!(parent_components.is_empty(), "{}: no parent", n.path),
         }
         index.insert(n.path.as_str(), nodes.len());
         nodes.push(node);

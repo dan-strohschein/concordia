@@ -282,7 +282,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/mappers/shape.rs
-@source_line 13
+@source_line 15
 
 ---
 
@@ -290,7 +290,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/mappers/shape.rs
-@source_line 16
+@source_line 18
 
 ---
 
@@ -299,7 +299,7 @@
 @calls [boolean, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map.MapContext.is_a, shape, offset]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/mappers/shape.rs
-@source_line 20
+@source_line 22
 
 ---
 
@@ -343,7 +343,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxId?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-interchange.IxId.new, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 145
+@source_line 151
 
 ---
 
@@ -351,7 +351,7 @@
 @sig (node: NodeView, out: MappedNode) -> bool
 @calls [int, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 162
+@source_line 170
 
 ---
 
@@ -377,7 +377,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: i64) -> i64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 53
+@source_line 57
 
 ---
 
@@ -386,7 +386,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: bool) -> bool
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 71
+@source_line 79
 
 ---
 
@@ -412,7 +412,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxShape?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MappedNode.reject, geometry]
 @source_file crates/concordia-import-godot/src/map/mappers/shape.rs
-@source_line 49
+@source_line 52
 
 ---
 
@@ -420,7 +420,7 @@
 @purpose Box, sphere and capsule resources, with Godot's defaults
 @sig (resource: SubResource) -> IxShape?
 @source_file crates/concordia-import-godot/src/map/mappers/shape.rs
-@source_line 78
+@source_line 88
 
 ---
 
@@ -429,4 +429,4 @@
 @sig (node: NodeView, out: MappedNode) -> [f64; 3]
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.trs, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/shape.rs
-@source_line 109
+@source_line 125
