@@ -115,13 +115,19 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxMeshRef> {
 /// The material ids: `material_override`, else the surface overrides in surface order.
 fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
     if node.get("material_override").is_some() {
-        return material(node, out, "material_override").into_iter().collect();
+        return material(node, out, "material_override")
+            .into_iter()
+            .collect();
     }
     let mut surfaces: Vec<(usize, &str)> = node
         .properties
         .iter()
         .filter_map(|p| {
-            let i = p.key.strip_prefix("surface_material_override/")?.parse().ok()?;
+            let i = p
+                .key
+                .strip_prefix("surface_material_override/")?
+                .parse()
+                .ok()?;
             Some((i, p.key.as_str()))
         })
         .collect();
@@ -145,14 +151,16 @@ fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
 fn material(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
     match node.resource(key) {
         Some(Resolved::External { path, .. }) => Some(file_id(&path)),
-        Some(Resolved::Internal { file, resource }) => Some(IxId::new(format!(
-            "{}::{}",
-            file_id(file),
-            resource.id
-        ))),
+        Some(Resolved::Internal { file, resource }) => {
+            Some(IxId::new(format!("{}::{}", file_id(file), resource.id)))
+        }
         None => {
             if !matches!(node.get(key), Some(GodotVariant::Nil) | None) {
-                out.reject(ReportCategory::Material, key, format!("{key} names no material"));
+                out.reject(
+                    ReportCategory::Material,
+                    key,
+                    format!("{key} names no material"),
+                );
             }
             None
         }
@@ -168,7 +176,13 @@ fn cast_shadows(node: &NodeView<'_>, out: &mut MappedNode) -> bool {
         _ => None,
     };
     if let Some(message) = note {
-        out.note(Severity::Approximated, c, "cast_shadow", "cast_shadow", message);
+        out.note(
+            Severity::Approximated,
+            c,
+            "cast_shadow",
+            "cast_shadow",
+            message,
+        );
     }
     mode != SHADOWS_OFF
 }

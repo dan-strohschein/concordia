@@ -27,7 +27,10 @@ script = ExtResource("1_door")
 
 fn doors() -> Project {
     let p = Project::new();
-    p.write("scripts/door.gd", "extends Node3D\n@export var speed := 1.0\n");
+    p.write(
+        "scripts/door.gd",
+        "extends Node3D\n@export var speed := 1.0\n",
+    );
     p.write("scenes/doors.tscn", DOORS);
     p
 }
@@ -39,7 +42,11 @@ fn script_references_become_translation_units() {
     let doors_scene = scene(&doc, "scenes/doors.tscn");
     let door = node(doors_scene, "Door");
     assert_eq!(door.transform.translation, [2.0, 0.0, 0.0]);
-    assert_eq!(kinds(door), ["Script"], "exported values are the script's, not unknowns");
+    assert_eq!(
+        kinds(door),
+        ["Script"],
+        "exported values are the script's, not unknowns"
+    );
     let IxComponent::Script(s) = component(door, "Script") else {
         unreachable!()
     };
@@ -91,6 +98,9 @@ fn script_references_become_translation_units() {
     assert_eq!(entry.severity, Severity::NeedsAgent);
     assert_eq!(
         entry.agent_hint.as_ref().map(|h| (&h.tool, &h.args)),
-        Some((&"translate_inspect".to_owned(), &json!({"unit": "scripts/door.gd"})))
+        Some((
+            &"translate_inspect".to_owned(),
+            &json!({"unit": "scripts/door.gd"})
+        ))
     );
 }

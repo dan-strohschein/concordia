@@ -132,7 +132,11 @@ impl GodotFormat {
                 Some(map_scene(path, &flat, &scene_ctx, &self.mappers, extras))
             }
             Err(e) => {
-                extras.entries.push(blocked(path, "scene", format!("{e}; the scene is not imported")));
+                extras.entries.push(blocked(
+                    path,
+                    "scene",
+                    format!("{e}; the scene is not imported"),
+                ));
                 None
             }
         }
@@ -148,13 +152,21 @@ impl GodotFormat {
     ) -> BTreeSet<ResPath> {
         let mut models = BTreeSet::new();
         for file in files {
-            let Some(reader) = self.reader_for(file) else { continue };
-            let Some(path) = ResPath::from_fs(root, file) else { continue };
+            let Some(reader) = self.reader_for(file) else {
+                continue;
+            };
+            let Some(path) = ResPath::from_fs(root, file) else {
+                continue;
+            };
             let outline = std::fs::read(file)
                 .map_err(|e| e.to_string())
                 .and_then(|bytes| reader.outline(&bytes));
             let outline = outline.unwrap_or_else(|e| {
-                report.push(blocked(&path, "model", format!("{e}; instances of it are empty")));
+                report.push(blocked(
+                    &path,
+                    "model",
+                    format!("{e}; instances of it are empty"),
+                ));
                 Default::default()
             });
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
@@ -163,7 +175,11 @@ impl GodotFormat {
                     library.scenes.insert(path.clone(), doc);
                     models.insert(path);
                 }
-                Err(e) => report.push(blocked(&path, "model", format!("its node names don't form a scene: {e}"))),
+                Err(e) => report.push(blocked(
+                    &path,
+                    "model",
+                    format!("its node names don't form a scene: {e}"),
+                )),
             }
         }
         models
@@ -220,8 +236,13 @@ fn read_scenes(
     report: &mut Vec<ReportEntry>,
 ) -> Vec<ResPath> {
     let mut out = Vec::new();
-    for file in files.iter().filter(|f| f.extension().is_some_and(|e| e == "tscn")) {
-        let Some(path) = ResPath::from_fs(root, file) else { continue };
+    for file in files
+        .iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "tscn"))
+    {
+        let Some(path) = ResPath::from_fs(root, file) else {
+            continue;
+        };
         let parsed = std::fs::read_to_string(file)
             .map_err(|e| e.to_string())
             .and_then(|t| ResourceDocument::parse(&t).map_err(|e| e.to_string()));
@@ -231,7 +252,11 @@ fn read_scenes(
                 out.push(path);
             }
             Ok(_) => report.push(blocked(&path, "scene", "a .tscn that is not a scene")),
-            Err(e) => report.push(blocked(&path, "scene", format!("{e}; the scene is not imported"))),
+            Err(e) => report.push(blocked(
+                &path,
+                "scene",
+                format!("{e}; the scene is not imported"),
+            )),
         }
     }
     out.sort();
@@ -253,7 +278,10 @@ fn physics_defaults(settings: &ProjectSettings) -> PhysicsDefaults {
 
 /// The engine version the project was saved for (`config/features`), e.g. "4.7".
 fn engine_version(settings: &ProjectSettings) -> String {
-    match settings.get("application/config/features").map(|p| &p.value) {
+    match settings
+        .get("application/config/features")
+        .map(|p| &p.value)
+    {
         Some(GodotVariant::PackedStringArray(features)) => features
             .iter()
             .find(|f| f.starts_with(|c: char| c.is_ascii_digit()))

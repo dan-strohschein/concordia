@@ -21,7 +21,11 @@ pub(crate) const PLAYER: &str = "AnimationPlayer";
 pub(crate) fn model_scene(root_name: &str, outline: &ModelOutline) -> String {
     let mut text = String::from("[gd_scene format=3]\n\n");
     write_meshes(&mut text, outline);
-    let _ = writeln!(text, "[node name={:?} type=\"Node3D\"]\n", node_name(root_name));
+    let _ = writeln!(
+        text,
+        "[node name={:?} type=\"Node3D\"]\n",
+        node_name(root_name)
+    );
     for entry in layout(outline) {
         match entry {
             Entry::Node { index, path } => {
@@ -40,7 +44,10 @@ pub(crate) fn model_scene(root_name: &str, outline: &ModelOutline) -> String {
 fn write_meshes(text: &mut String, outline: &ModelOutline) {
     let mut meshes: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for part in outline.tree.nodes.iter().flat_map(|n| &n.parts) {
-        meshes.entry(mesh_id(&part.mesh)).or_default().push(part.mesh.clone());
+        meshes
+            .entry(mesh_id(&part.mesh))
+            .or_default()
+            .push(part.mesh.clone());
     }
     for (id, parts) in meshes {
         let mut unique = parts;
@@ -65,7 +72,9 @@ fn write_meshes(text: &mut String, outline: &ModelOutline) {
 
 /// `mesh/<name>/<part>` → `mesh/<name>`.
 fn mesh_id(part: &str) -> String {
-    part.rsplit_once('/').map_or(part, |(mesh, _)| mesh).to_owned()
+    part.rsplit_once('/')
+        .map_or(part, |(mesh, _)| mesh)
+        .to_owned()
 }
 
 fn write_node(text: &mut String, path: &str, node: &ModelNode) {
@@ -93,7 +102,10 @@ fn write_typed(text: &mut String, path: &str, kind: &str) {
 /// `[node name=... type=... parent=...]` for the node at `path` (never the root).
 fn write_header(text: &mut String, path: &str, kind: &str) {
     let (parent, name) = path.rsplit_once('/').unwrap_or((".", path));
-    let _ = writeln!(text, "[node name={name:?} type=\"{kind}\" parent={parent:?}]");
+    let _ = writeln!(
+        text,
+        "[node name={name:?} type=\"{kind}\" parent={parent:?}]"
+    );
 }
 
 /// A node's local transform as Godot text (basis rows, then origin).
@@ -160,13 +172,23 @@ fn layout(outline: &ModelOutline) -> Vec<Entry> {
     }
     let mut deferred = Vec::new();
     let mut seen = BTreeSet::new();
-    let mut stack: Vec<(usize, String)> = tree.roots.iter().rev().map(|&r| (r, ".".to_owned())).collect();
+    let mut stack: Vec<(usize, String)> = tree
+        .roots
+        .iter()
+        .rev()
+        .map(|&r| (r, ".".to_owned()))
+        .collect();
     while let Some((i, parent)) = stack.pop() {
         if i >= tree.nodes.len() || !seen.insert(i) {
             continue;
         }
         let children = |here: &str| -> Vec<(usize, String)> {
-            tree.nodes[i].children.iter().rev().map(|&c| (c, here.to_owned())).collect()
+            tree.nodes[i]
+                .children
+                .iter()
+                .rev()
+                .map(|&c| (c, here.to_owned()))
+                .collect()
         };
         if joints.contains(&i) {
             for (c, _) in children("") {
@@ -196,7 +218,11 @@ fn layout(outline: &ModelOutline) -> Vec<Entry> {
         stack.extend(children(&path));
     }
     let under = skeleton.unwrap_or_else(|| ".".to_owned());
-    let mut stack: Vec<(usize, String)> = deferred.into_iter().rev().map(|i| (i, under.clone())).collect();
+    let mut stack: Vec<(usize, String)> = deferred
+        .into_iter()
+        .rev()
+        .map(|i| (i, under.clone()))
+        .collect();
     while let Some((i, parent)) = stack.pop() {
         if i >= tree.nodes.len() || !seen.insert(i) {
             continue;
@@ -206,7 +232,13 @@ fn layout(outline: &ModelOutline) -> Vec<Entry> {
             index: i,
             path: path.clone(),
         });
-        stack.extend(tree.nodes[i].children.iter().rev().map(|&c| (c, path.clone())));
+        stack.extend(
+            tree.nodes[i]
+                .children
+                .iter()
+                .rev()
+                .map(|&c| (c, path.clone())),
+        );
     }
     out
 }

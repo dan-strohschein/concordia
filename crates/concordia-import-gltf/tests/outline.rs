@@ -50,7 +50,11 @@ fn gltf_outline_matches_the_imported_prefab_skin_and_clips() {
         skin.joint_names.iter().collect::<BTreeSet<_>>(),
         "joints are the skin's"
     );
-    assert_eq!(outline.clips, ["Survey", "Walk", "Run"], "clips in file order");
+    assert_eq!(
+        outline.clips,
+        ["Survey", "Walk", "Run"],
+        "clips in file order"
+    );
     assert_eq!(GltfImporter.outline_extensions(), ["gltf", "glb"]);
 }
 

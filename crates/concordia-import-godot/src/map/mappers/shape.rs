@@ -1,6 +1,8 @@
 //! `CollisionShape3D` → a collider on its parent body, offset by the shape node's position.
 
-use concordia_interchange::{IxCollider, IxComponent, IxShape, IxShapeAxis, ReportCategory, Severity};
+use concordia_interchange::{
+    IxCollider, IxComponent, IxShape, IxShapeAxis, ReportCategory, Severity,
+};
 
 use super::boolean;
 use crate::document::SubResource;
@@ -36,12 +38,13 @@ impl NodeMapper for CollisionShape {
             return;
         };
         let offset = offset(node, out);
-        out.parent_components.push(IxComponent::Collider(IxCollider {
-            shape,
-            offset,
-            is_sensor: node.ctx.is_a(parent, "Area3D"),
-            material: None,
-        }));
+        out.parent_components
+            .push(IxComponent::Collider(IxCollider {
+                shape,
+                offset,
+                is_sensor: node.ctx.is_a(parent, "Area3D"),
+                material: None,
+            }));
     }
 }
 
@@ -55,7 +58,11 @@ fn shape(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxShape> {
             return None;
         }
         Some(Resolved::External { path, .. }) => {
-            out.reject(c, "shape", format!("shapes saved as files ({path}) are not read yet"));
+            out.reject(
+                c,
+                "shape",
+                format!("shapes saved as files ({path}) are not read yet"),
+            );
             return None;
         }
         None => {
@@ -68,7 +75,10 @@ fn shape(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxShape> {
         out.reject(
             c,
             "shape",
-            format!("{} has no interchange equivalent (boxes, spheres and capsules map)", resource.type_name),
+            format!(
+                "{} has no interchange equivalent (boxes, spheres and capsules map)",
+                resource.type_name
+            ),
         );
     }
     geometry
@@ -76,7 +86,13 @@ fn shape(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxShape> {
 
 /// Box, sphere and capsule resources, with Godot's defaults.
 fn geometry(resource: &SubResource) -> Option<IxShape> {
-    let get = |key: &str| resource.properties.iter().find(|p| p.key == key).map(|p| &p.value);
+    let get = |key: &str| {
+        resource
+            .properties
+            .iter()
+            .find(|p| p.key == key)
+            .map(|p| &p.value)
+    };
     let num = |key: &str, default: f64| get(key).map_or(Some(default), number);
     match resource.type_name.as_str() {
         "BoxShape3D" => {

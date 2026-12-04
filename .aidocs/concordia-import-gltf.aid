@@ -6,7 +6,6 @@
 @purpose The glTF 2.0 importer (`.gltf`, `.glb`): meshes, metallic-roughness materials, textures, the node hierarchy as a...
 @depends [concordia-assets, concordia-import-model]
 @aid_version 0.2
-@code_version git:e6c5942f
 
 ---
 
@@ -21,17 +20,17 @@
 @purpose Extensions the importer understands (anything else in `extensionsRequired` is an error)
 @type [str; 5]
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 20
+@source_line 21
 
 ---
 
 @type GltfImporter
 @kind struct
 @purpose The glTF importer
-@methods name, version, extensions, default_settings, import
-@implements [Debug, Clone, Copy, Default, Importer]
+@methods name, version, extensions, default_settings, import, outline_extensions, outline
+@implements [Debug, Clone, Copy, Default, Importer, OutlineReader]
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -39,7 +38,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 33
+@source_line 34
 
 ---
 
@@ -47,7 +46,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -55,7 +54,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 44
+@source_line 45
 
 ---
 
@@ -64,7 +63,7 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -73,7 +72,24 @@
 @calls [buffers, Names.of, textures, concordia-import-model.ModelSettings.from_json, materials, meshes, lights_and_cameras, prefab, skins_and_clips, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 52
+@source_line 53
+
+---
+
+@fn GltfImporter.outline_extensions
+@sig (self) -> [str]
+@trait_impl OutlineReader
+@source_file crates/concordia-import-gltf/src/outline.rs
+@source_line 10
+
+---
+
+@fn GltfImporter.outline
+@sig (self, bytes: bytes) -> ModelOutline ! str
+@calls [Names.of, tree]
+@trait_impl OutlineReader
+@source_file crates/concordia-import-gltf/src/outline.rs
+@source_line 14
 
 ---
 
@@ -195,9 +211,18 @@
 @fn prefab
 @purpose Builds the prefab and returns each node's entity id, by node index (for skins and clips)
 @sig (doc: Document, names: Names, stem: str, sub_ids: SubIds, out: ImportOutput) -> [EntityId] ! AssetError
-@calls [node, concordia-import-model.write_prefab]
+@calls [concordia-import-model.write_prefab, tree]
 @source_file crates/concordia-import-gltf/src/prefab.rs
 @source_line 12
+
+---
+
+@fn tree
+@purpose The node tree of the default scene (else the first), with the import's names
+@sig (doc: Document, names: Names) -> ModelTree
+@calls [node]
+@source_file crates/concordia-import-gltf/src/prefab.rs
+@source_line 23
 
 ---
 
@@ -205,7 +230,7 @@
 @sig (node: Node, names: Names) -> ModelNode
 @calls [parts]
 @source_file crates/concordia-import-gltf/src/prefab.rs
-@source_line 31
+@source_line 35
 
 ---
 
@@ -213,7 +238,7 @@
 @purpose One part per primitive; every part of a skinned node's mesh is deformed by its skin
 @sig (mesh: Mesh, names: Names, skin: str?) -> [MeshPart]
 @source_file crates/concordia-import-gltf/src/prefab.rs
-@source_line 52
+@source_line 56
 
 ---
 

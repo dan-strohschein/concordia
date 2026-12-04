@@ -106,7 +106,10 @@ impl NodeTable {
 
     /// Adds entries (5.5 and 5.6 extend the standard table); a later entry replaces one of the
     /// same type.
-    pub fn extend(&mut self, entries: impl IntoIterator<Item = NodeEntry>) -> Result<(), TableError> {
+    pub fn extend(
+        &mut self,
+        entries: impl IntoIterator<Item = NodeEntry>,
+    ) -> Result<(), TableError> {
         for e in entries {
             self.nodes.retain(|n| n.godot_type != e.godot_type);
             self.nodes.push(e);
@@ -137,7 +140,10 @@ impl NodeTable {
         let mut out = Vec::new();
         let mut at = self.get(godot_type);
         while let Some(e) = at {
-            if out.iter().any(|o: &&NodeEntry| o.godot_type == e.godot_type) {
+            if out
+                .iter()
+                .any(|o: &&NodeEntry| o.godot_type == e.godot_type)
+            {
                 return Err(TableError::Cycle(godot_type.to_owned()));
             }
             out.push(e);

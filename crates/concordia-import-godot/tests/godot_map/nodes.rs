@@ -341,9 +341,12 @@ fn collision_layers_and_masks_map_to_layers_and_pairs() {
         [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]]
     );
     assert!(
-        doc.report.entries.iter().any(|e| e.feature == "collision_mask"
-            && e.severity == Severity::Approximated
-            && e.source_ref.object == "Zone"),
+        doc.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "collision_mask"
+                && e.severity == Severity::Approximated
+                && e.source_ref.object == "Zone"),
         "Zone shares engine layer 0 with Ground but not its mask"
     );
 }
@@ -396,7 +399,11 @@ fn unmapped_node_type_is_reported_not_dropped() {
         }]
     );
     let gizmo = node(odd, "Gizmo");
-    assert_eq!(gizmo.transform.translation, [5.0, 0.0, 0.0], "a Transform3D is kept");
+    assert_eq!(
+        gizmo.transform.translation,
+        [5.0, 0.0, 0.0],
+        "a Transform3D is kept"
+    );
     assert_eq!(
         gizmo.components,
         [IxComponent::Unknown {
@@ -456,7 +463,10 @@ fn import_preserves_unknown_properties_in_provenance() {
     let IxComponent::Unknown { raw, .. } = component(node(odd, "Box"), "Unknown") else {
         unreachable!()
     };
-    assert_eq!(raw, &json!({"mesh": {"godot": "SubResource(\"BoxMesh_1\")"}}));
+    assert_eq!(
+        raw,
+        &json!({"mesh": {"godot": "SubResource(\"BoxMesh_1\")"}})
+    );
     assert!(
         entries(&doc.report.entries, "Box")
             .iter()

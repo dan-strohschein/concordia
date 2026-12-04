@@ -58,7 +58,10 @@ fn grove_project() -> Project {
 pub fn add_grove(p: &Project) {
     p.cube_glb("models/gem.glb");
     p.skinned_glb("models/hero.glb");
-    p.write("scripts/pickup.gd", "extends Area3D\n@export var bob := 0.2\n");
+    p.write(
+        "scripts/pickup.gd",
+        "extends Area3D\n@export var bob := 0.2\n",
+    );
     p.write("scenes/pickup.tscn", PICKUP);
     p.write("scenes/grove.tscn", GROVE);
 }
@@ -72,15 +75,27 @@ fn instanced_scenes_flatten_with_overrides_and_origins() {
     let grove = scene(&doc, "scenes/grove.tscn");
     let gem1 = node(grove, "Gem1");
     assert_eq!(gem1.transform.translation, [4.0, 1.0, 0.0]);
-    assert_eq!(gem1.layer, Some(3), "Godot layer 4 from the instanced scene");
+    assert_eq!(
+        gem1.layer,
+        Some(3),
+        "Godot layer 4 from the instanced scene"
+    );
     let IxComponent::Script(script) = component(gem1, "Script") else {
         unreachable!()
     };
-    assert_eq!(script.field_values["bob"], json!(0.5), "the instance's override wins");
+    assert_eq!(
+        script.field_values["bob"],
+        json!(0.5),
+        "the instance's override wins"
+    );
     let IxComponent::Collider(shape) = component(gem1, "Collider") else {
         unreachable!()
     };
-    assert_eq!(shape.offset, [0.0, 0.25, 0.0], "the child override moved the shape");
+    assert_eq!(
+        shape.offset,
+        [0.0, 0.25, 0.0],
+        "the child override moved the shape"
+    );
     assert!(shape.is_sensor);
     let pickup = "godot:res://scenes/pickup.tscn";
     let gem = "godot:res://models/gem.glb";
@@ -88,10 +103,12 @@ fn instanced_scenes_flatten_with_overrides_and_origins() {
     assert_eq!(node(grove, "Gem1/Shape").instance_of, [pickup]);
     assert_eq!(node(grove, "Gem1/Gem").instance_of, [pickup, gem]);
     assert_eq!(node(grove, "Gem1/Gem/mesh").instance_of, [pickup, gem]);
-    assert!(node(grove, "Gem1/Gem/mesh")
-        .components
-        .iter()
-        .any(|c| c.kind() == "MeshRenderer"));
+    assert!(
+        node(grove, "Gem1/Gem/mesh")
+            .components
+            .iter()
+            .any(|c| c.kind() == "MeshRenderer")
+    );
     assert!(
         entries(&doc.report.entries, "Gem1/Ghost")
             .iter()
@@ -101,7 +118,11 @@ fn instanced_scenes_flatten_with_overrides_and_origins() {
     );
     assert!(grove.nodes.iter().all(|n| n.id.as_str() != "Gem1/Ghost"));
     // The pickup scene imports on its own as well.
-    assert!(node(scene(&doc, "scenes/pickup.tscn"), ".").instance_of.is_empty());
+    assert!(
+        node(scene(&doc, "scenes/pickup.tscn"), ".")
+            .instance_of
+            .is_empty()
+    );
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
     let record = plan
@@ -127,11 +148,20 @@ fn model_instances_place_nodes_like_godot() {
         .collect();
     assert_eq!(
         paths,
-        ["Hero", "Hero/Skeleton3D", "Hero/Skeleton3D/mesh", "Hero/AnimationPlayer"]
+        [
+            "Hero",
+            "Hero/Skeleton3D",
+            "Hero/Skeleton3D/mesh",
+            "Hero/AnimationPlayer"
+        ]
     );
     let mesh = node(grove, "Hero/Skeleton3D/mesh");
     assert_eq!(kinds(mesh), ["SkinnedMesh"]);
-    assert_eq!(kinds(node(grove, "Hero/Skeleton3D")), ["Unknown"], "skeletons map in 5.5");
+    assert_eq!(
+        kinds(node(grove, "Hero/Skeleton3D")),
+        ["Unknown"],
+        "skeletons map in 5.5"
+    );
     assert_eq!(kinds(node(grove, "Hero/AnimationPlayer")), ["Unknown"]);
 }
 

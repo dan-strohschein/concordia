@@ -5,6 +5,7 @@ The glTF 2.0 importer (`.gltf` and `.glb`): meshes, metallic-roughness materials
 
 ## Public entry points
 - `GltfImporter` (an `concordia_assets::Importer`), `SUPPORTED_EXTENSIONS`
+- `GltfImporter` as `concordia_import_model::OutlineReader` (M5 5.4a): the prefab's node tree (`prefab::tree`, shared with the import), skin joints and clip names
 - Re-exported from `concordia-import-model` (where they live since 2.3d): `generate_tangents(&mut MeshData)` (MikkTSpace, glTF UV convention), `load_prefab(&mut AssetDb, &ImportReport)` → `PrefabSummary`
 
 ## Invariants

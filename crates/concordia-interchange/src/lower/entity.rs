@@ -519,14 +519,21 @@ fn rigid_body(
 
 /// The capsule a character body stands in: its node's first collider, if that is a Y capsule.
 fn character_capsule(node: &crate::model::IxNode) -> Option<&IxCollider> {
-    let is_character = node.components.iter().any(
-        |c| matches!(c, IxComponent::RigidBody(b) if b.kind == IxBodyKind::Character),
-    );
+    let is_character = node
+        .components
+        .iter()
+        .any(|c| matches!(c, IxComponent::RigidBody(b) if b.kind == IxBodyKind::Character));
     let first = node.components.iter().find_map(|c| match c {
         IxComponent::Collider(col) => Some(col),
         _ => None,
     })?;
-    let upright = matches!(first.shape, IxShape::Capsule { axis: IxShapeAxis::Y, .. });
+    let upright = matches!(
+        first.shape,
+        IxShape::Capsule {
+            axis: IxShapeAxis::Y,
+            ..
+        }
+    );
     (is_character && upright).then_some(first)
 }
 
@@ -570,7 +577,13 @@ fn character(
         ));
     }
     let controller = CharacterController {
-        height: ctx.clamp(ReportCategory::Physics, at, "height", 2.0 * feet, (0.1, 100.0)),
+        height: ctx.clamp(
+            ReportCategory::Physics,
+            at,
+            "height",
+            2.0 * feet,
+            (0.1, 100.0),
+        ),
         radius: ctx.clamp(ReportCategory::Physics, at, "radius", radius, (0.01, 50.0)),
         layer: engine_layer(layer, at, ctx),
         ..CharacterController::default()

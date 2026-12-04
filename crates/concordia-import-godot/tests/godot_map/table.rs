@@ -19,11 +19,23 @@ fn node_table_parses_and_every_mapper_is_registered() {
     let registered: Vec<&str> = f.mappers().names().collect();
     for e in &table.nodes {
         if let Some(m) = &e.mapper {
-            assert!(registered.contains(&m.as_str()), "{}: mapper {m} is not registered", e.godot_type);
+            assert!(
+                registered.contains(&m.as_str()),
+                "{}: mapper {m} is not registered",
+                e.godot_type
+            );
         }
         if e.status == MapStatus::Unmapped {
-            assert!(e.components.is_empty() && e.mapper.is_none(), "{} is unmapped", e.godot_type);
-            assert!(!e.notes.is_empty(), "{}: unmapped types name the step that maps them", e.godot_type);
+            assert!(
+                e.components.is_empty() && e.mapper.is_none(),
+                "{} is unmapped",
+                e.godot_type
+            );
+            assert!(
+                !e.notes.is_empty(),
+                "{}: unmapped types name the step that maps them",
+                e.godot_type
+            );
         }
     }
     for broken in [
@@ -35,7 +47,9 @@ fn node_table_parses_and_every_mapper_is_registered() {
         assert!(NodeTable::parse(broken).is_err(), "{broken}");
     }
     assert!(matches!(
-        NodeTable::parse("(version: 1, nodes: [(godot_type: \"A\", inherits: Some(\"B\"), components: [], property_map: {}, status: Mapped, notes: \"\")])"),
+        NodeTable::parse(
+            "(version: 1, nodes: [(godot_type: \"A\", inherits: Some(\"B\"), components: [], property_map: {}, status: Mapped, notes: \"\")])"
+        ),
         Err(TableError::UnknownBase { .. })
     ));
 }
@@ -49,7 +63,9 @@ impl NodeMapper for Beacon {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let range = node.get("reach").and_then(concordia_import_godot::map::value::number);
+        let range = node
+            .get("reach")
+            .and_then(concordia_import_godot::map::value::number);
         out.components.push(IxComponent::Light(IxLight {
             kind: IxLightKind::Point {
                 range: range.unwrap_or(1.0),
@@ -87,7 +103,11 @@ fn later_steps_add_types_and_mappers_without_editing_the_mapper_code() {
         .unwrap();
     let doc = f.read(p.path()).unwrap();
     let b = node(scene(&doc, "scenes/b.tscn"), ".");
-    assert_eq!(b.transform.translation, [0.0, 2.0, 0.0], "Node3D's mapper still runs");
+    assert_eq!(
+        b.transform.translation,
+        [0.0, 2.0, 0.0],
+        "Node3D's mapper still runs"
+    );
     assert_eq!(kinds(b), ["Light", "Unknown"]);
     assert_eq!(
         b.components[1],

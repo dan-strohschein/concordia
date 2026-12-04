@@ -60,7 +60,10 @@ pub(crate) fn map_scene(
             property_path: property.to_owned(),
         };
         let (node, parent_components) = map_node(n, &view, mappers, extras, &at);
-        match (parent.and_then(|p| index.get(p).copied()), parent_components.is_empty()) {
+        match (
+            parent.and_then(|p| index.get(p).copied()),
+            parent_components.is_empty(),
+        ) {
             (_, true) => {}
             (Some(p), false) => {
                 let parent_node: &mut IxNode = &mut nodes[p];
@@ -138,7 +141,10 @@ fn map_node(
         .into_iter()
         .partition(|(k, _)| script.is_some() && !rejected.contains(k) && plan.mapped);
     if let Some(mut s) = script {
-        s.field_values = fields.iter().map(|(k, v)| ((*k).to_owned(), raw_json(v))).collect();
+        s.field_values = fields
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), raw_json(v)))
+            .collect();
         components.push(IxComponent::Script(s));
     }
     if !plan.mapped || !raw.is_empty() {
@@ -147,7 +153,10 @@ fn map_node(
                 true => format!("{}:properties", view.type_name),
                 false => view.type_name.to_owned(),
             },
-            raw: raw.iter().map(|(k, v)| ((*k).to_owned(), raw_json(v))).collect(),
+            raw: raw
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), raw_json(v)))
+                .collect(),
         });
     }
     let parent_components = out.parent_components;
@@ -183,7 +192,9 @@ impl<'r> Plan<'r> {
     ) -> Self {
         let table = view.ctx.table;
         let mut chain = table.chain(view.type_name).unwrap_or_default();
-        let leaf_mapped = chain.last().is_some_and(|e| e.status != MapStatus::Unmapped);
+        let leaf_mapped = chain
+            .last()
+            .is_some_and(|e| e.status != MapStatus::Unmapped);
         if chain.is_empty() {
             let spatial = matches!(view.get("transform"), Some(GodotVariant::Transform3D(_)));
             extras.entries.push(entry(
@@ -194,7 +205,11 @@ impl<'r> Plan<'r> {
                 format!(
                     "{} is not in the node table{}",
                     view.type_name,
-                    if spatial { "; its transform is kept as a Node3D's" } else { "" }
+                    if spatial {
+                        "; its transform is kept as a Node3D's"
+                    } else {
+                        ""
+                    }
                 ),
             ));
             if spatial {
@@ -220,7 +235,10 @@ impl<'r> Plan<'r> {
                     ReportCategory::Node,
                     at(""),
                     &format!("mapper:{name}"),
-                    format!("the table maps {} with mapper {name}, which is not registered", e.godot_type),
+                    format!(
+                        "the table maps {} with mapper {name}, which is not registered",
+                        e.godot_type
+                    ),
                 )),
             }
         }
@@ -279,7 +297,11 @@ fn script(
 }
 
 /// The engine layer of a physics object: the lowest set bit (Godot layer n is engine n − 1).
-fn layer(bits: CollisionBits, at: &dyn Fn(&str) -> SourceRef, extras: &mut SceneExtras) -> Option<u32> {
+fn layer(
+    bits: CollisionBits,
+    at: &dyn Fn(&str) -> SourceRef,
+    extras: &mut SceneExtras,
+) -> Option<u32> {
     let c = ReportCategory::Physics;
     match bits.layer.count_ones() {
         0 => {
@@ -315,7 +337,8 @@ fn layer(bits: CollisionBits, at: &dyn Fn(&str) -> SourceRef, extras: &mut Scene
 
 /// Each node's instance origins (instanced scenes it came from, outermost first).
 fn add_instance_origins(flat: &FlatScene, nodes: &mut [IxNode]) {
-    let by_path: BTreeMap<&str, &FlatNode> = flat.nodes.iter().map(|n| (n.path.as_str(), n)).collect();
+    let by_path: BTreeMap<&str, &FlatNode> =
+        flat.nodes.iter().map(|n| (n.path.as_str(), n)).collect();
     // The files each instance root's subtree was expanded from.
     let mut expanded: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
     for n in flat.nodes.iter().filter(|n| !n.instances.is_empty()) {
@@ -337,9 +360,16 @@ fn add_instance_origins(flat: &FlatScene, nodes: &mut [IxNode]) {
         }
         for a in ancestors.into_iter().rev() {
             let Some(root) = by_path.get(a) else { continue };
-            let Some(files) = expanded.get(a) else { continue };
+            let Some(files) = expanded.get(a) else {
+                continue;
+            };
             if a == flat_node.path || files.contains(&flat_node.source.0) {
-                chain.extend(root.instances.iter().filter_map(|s| flat.sources.get(s.0)).map(|p| file_id(p).to_string()));
+                chain.extend(
+                    root.instances
+                        .iter()
+                        .filter_map(|s| flat.sources.get(s.0))
+                        .map(|p| file_id(p).to_string()),
+                );
             }
         }
         node.instance_of = chain;
@@ -370,7 +400,10 @@ fn report_leftovers(id: &IxId, flat: &FlatScene, extras: &mut SceneExtras) {
         ));
     }
     for u in &flat.unresolved {
-        let file = flat.sources.get(u.source.0).map_or_else(String::new, ToString::to_string);
+        let file = flat
+            .sources
+            .get(u.source.0)
+            .map_or_else(String::new, ToString::to_string);
         extras.entries.push(entry(
             Severity::Dropped,
             ReportCategory::Prefab,
@@ -380,15 +413,24 @@ fn report_leftovers(id: &IxId, flat: &FlatScene, extras: &mut SceneExtras) {
                 property_path: String::new(),
             },
             "override",
-            format!("{file} overrides {}, which the instanced scene does not have", u.path),
+            format!(
+                "{file} overrides {}, which the instanced scene does not have",
+                u.path
+            ),
         ));
     }
 }
 
 /// A scene's display name: its file stem.
 fn stem(path: &ResPath) -> String {
-    let name = path.relative().rsplit('/').next().unwrap_or(path.relative());
-    name.split_once('.').map_or(name, |(stem, _)| stem).to_owned()
+    let name = path
+        .relative()
+        .rsplit('/')
+        .next()
+        .unwrap_or(path.relative());
+    name.split_once('.')
+        .map_or(name, |(stem, _)| stem)
+        .to_owned()
 }
 
 pub(crate) fn entry(

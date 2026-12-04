@@ -25,12 +25,20 @@ fn fbx_outline_matches_the_imported_prefab_and_skin() {
         .filter_map(|e| e.name.clone())
         .collect();
     for node in &outline.tree.nodes {
-        assert!(names.contains(&node.name), "{} is a prefab entity", node.name);
+        assert!(
+            names.contains(&node.name),
+            "{} is a prefab entity",
+            node.name
+        );
         for part in &node.parts {
             assert!(report.sub_assets.contains_key(&part.mesh), "{}", part.mesh);
         }
     }
-    let meshes: BTreeSet<String> = model.entities.values().filter_map(|e| e.mesh.clone()).collect();
+    let meshes: BTreeSet<String> = model
+        .entities
+        .values()
+        .filter_map(|e| e.mesh.clone())
+        .collect();
     let parts = outline.tree.nodes.iter().flat_map(|n| &n.parts).count();
     assert_eq!(parts, meshes.len(), "one outline part per drawn mesh");
     let skin: SkinData = p.load(&report, "skin/0", AssetKind::Skin);

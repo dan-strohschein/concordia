@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use concordia_assets::{ChannelPath, Interpolation};
 use concordia_gen::glb::{GlbChannel, GlbClip, GlbJoint, GlbModel, GlbSkin, write_glb_model};
-use concordia_import_godot::map::GodotFormat;
 use concordia_import_gltf::GltfImporter;
+use concordia_import_godot::map::GodotFormat;
 use concordia_interchange::{
     ImportPlan, IxComponent, IxDocument, IxFormat, IxNode, IxScene, LowerOptions, ReportEntry,
     lower,
@@ -47,8 +47,8 @@ impl Project {
 
     /// A static cube model (one node, `mesh`).
     pub fn cube_glb(&self, rel: &str) {
-        let bytes =
-            concordia_gen::glb::write_glb(&concordia_assets::shapes::cube([1.0, 2.0, 3.0])).unwrap();
+        let bytes = concordia_gen::glb::write_glb(&concordia_assets::shapes::cube([1.0, 2.0, 3.0]))
+            .unwrap();
         self.bytes(rel, &bytes);
     }
 

@@ -43,7 +43,11 @@ pub(crate) fn float(
     match node.get(key) {
         None => default,
         Some(v) => number(v).unwrap_or_else(|| {
-            out.reject(category, key, format!("{key} should be a finite number; {default} is used"));
+            out.reject(
+                category,
+                key,
+                format!("{key} should be a finite number; {default} is used"),
+            );
             default
         }),
     }
@@ -61,7 +65,11 @@ pub(crate) fn int(
         None => default,
         Some(GodotVariant::Int(i)) => *i,
         Some(_) => {
-            out.reject(category, key, format!("{key} should be an integer; {default} is used"));
+            out.reject(
+                category,
+                key,
+                format!("{key} should be an integer; {default} is used"),
+            );
             default
         }
     }
@@ -79,7 +87,11 @@ pub(crate) fn boolean(
         None => default,
         Some(GodotVariant::Bool(b)) => *b,
         Some(_) => {
-            out.reject(category, key, format!("{key} should be a bool; {default} is used"));
+            out.reject(
+                category,
+                key,
+                format!("{key} should be a bool; {default} is used"),
+            );
             default
         }
     }

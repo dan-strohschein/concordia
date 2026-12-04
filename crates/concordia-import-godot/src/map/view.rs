@@ -119,11 +119,7 @@ fn resolve<'a>(
     match r {
         ResourceRef::External(id) => {
             let ext = doc.ext_resource(id)?;
-            let path = files
-                .library
-                .uids
-                .resolve(ext.uid.as_ref(), &ext.path)
-                .path;
+            let path = files.library.uids.resolve(ext.uid.as_ref(), &ext.path).path;
             Some(Resolved::External {
                 path,
                 type_name: &ext.type_name,

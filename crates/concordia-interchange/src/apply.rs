@@ -130,8 +130,9 @@ fn file_op(
     bytes: Vec<u8>,
 ) -> Result<Option<EditOp>, ApiError> {
     match String::from_utf8(bytes) {
-        Ok(_) if matches!(file.content, PlannedContent::TextIfAbsent(_))
-            && docs.read(&file.path).map_err(invalid)?.is_some() =>
+        Ok(_)
+            if matches!(file.content, PlannedContent::TextIfAbsent(_))
+                && docs.read(&file.path).map_err(invalid)?.is_some() =>
         {
             Ok(None)
         }

@@ -16,12 +16,18 @@ const ENGINE_LAYERS: u32 = 16;
 
 /// The colliding layer pairs (engine indices, `[low, high]`, sorted) and entries about what
 /// could not carry over.
-pub(crate) fn layer_pairs(objects: &[(SourceRef, CollisionBits)]) -> (Vec<[u32; 2]>, Vec<ReportEntry>) {
+pub(crate) fn layer_pairs(
+    objects: &[(SourceRef, CollisionBits)],
+) -> (Vec<[u32; 2]>, Vec<ReportEntry>) {
     let mut pairs = BTreeSet::new();
     let mut entries = Vec::new();
     let mut masks: BTreeMap<u32, (u32, &SourceRef)> = BTreeMap::new();
     for (at, bits) in objects {
-        let layer = if bits.layer == 0 { 0 } else { bits.layer.trailing_zeros() };
+        let layer = if bits.layer == 0 {
+            0
+        } else {
+            bits.layer.trailing_zeros()
+        };
         for m in (0..32).filter(|m| bits.mask & (1 << m) != 0) {
             if m >= ENGINE_LAYERS || layer >= ENGINE_LAYERS {
                 entries.push(entry(

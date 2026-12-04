@@ -71,6 +71,7 @@ concordia-audio.workspace = true
 concordia-destruction.workspace = true
 concordia-fracture.workspace = true
 concordia-physics.workspace = true
+concordia-interchange.workspace = true
 concordia-input.workspace = true
 concordia-mcp.workspace = true
 concordia-rhi-metal.workspace = true

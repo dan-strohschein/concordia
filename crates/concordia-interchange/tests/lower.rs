@@ -455,7 +455,10 @@ fn plan_files_and_provenance_are_in_canonical_order() {
 fn format_flattened_instance_origins_reach_provenance() {
     let mut d = doc();
     let mut gem = node("Gem/mesh", Some("Gem"));
-    gem.instance_of = vec!["godot:res://pickup.tscn".into(), "godot:res://gem.glb".into()];
+    gem.instance_of = vec![
+        "godot:res://pickup.tscn".into(),
+        "godot:res://gem.glb".into(),
+    ];
     d.scenes
         .push(scene("godot:level", vec![node("Gem", None), gem]));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -510,7 +513,10 @@ fn character_body_lowers_to_character_controller() {
     assert!((c["height"].as_f64().unwrap() - 1.8).abs() < 1e-6, "{c}");
     assert!((c["radius"].as_f64().unwrap() - 0.4).abs() < 1e-6, "{c}");
     assert_eq!(c["layer"], 1);
-    assert!(!p.components.contains_key("Collider"), "the capsule is the controller's");
+    assert!(
+        !p.components.contains_key("Collider"),
+        "the capsule is the controller's"
+    );
     assert!(!p.components.contains_key("RigidBody"));
     let entries = |object: &str| -> Vec<&ReportEntry> {
         plan.report
@@ -520,7 +526,9 @@ fn character_body_lowers_to_character_controller() {
             .collect()
     };
     assert!(
-        entries("Player").iter().all(|e| e.severity < Severity::Dropped),
+        entries("Player")
+            .iter()
+            .all(|e| e.severity < Severity::Dropped),
         "{:?}",
         entries("Player")
     );
@@ -532,7 +540,11 @@ fn character_body_lowers_to_character_controller() {
         "{:?}",
         entries("Lifted")
     );
-    assert!(entity_named(&s, "Lifted").components.contains_key("CharacterController"));
+    assert!(
+        entity_named(&s, "Lifted")
+            .components
+            .contains_key("CharacterController")
+    );
     // Without a capsule there is nothing to build the controller from: reported, not guessed.
     assert!(
         entries("Bare")
@@ -541,5 +553,9 @@ fn character_body_lowers_to_character_controller() {
         "{:?}",
         entries("Bare")
     );
-    assert!(!entity_named(&s, "Bare").components.contains_key("CharacterController"));
+    assert!(
+        !entity_named(&s, "Bare")
+            .components
+            .contains_key("CharacterController")
+    );
 }

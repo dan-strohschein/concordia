@@ -27,11 +27,19 @@ impl OutlineReader for FbxImporter {
         );
         let (tree, index) = indexed_tree(&nodes, &meshes, &names);
         let mut joints = BTreeSet::new();
-        for skin in meshes.iter().filter_map(|m| m.skin).collect::<BTreeSet<_>>() {
+        for skin in meshes
+            .iter()
+            .filter_map(|m| m.skin)
+            .collect::<BTreeSet<_>>()
+        {
             let clusters = scene
                 .clusters(skin)
                 .ok_or_else(|| format!("skin/{skin}: a cluster has no bone"))?;
-            joints.extend(clusters.iter().filter_map(|c| index.get(c.bone).copied().flatten()));
+            joints.extend(
+                clusters
+                    .iter()
+                    .filter_map(|c| index.get(c.bone).copied().flatten()),
+            );
         }
         Ok(ModelOutline {
             tree,
