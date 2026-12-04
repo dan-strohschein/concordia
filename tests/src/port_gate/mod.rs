@@ -16,6 +16,7 @@ use std::path::PathBuf;
 pub use env::PortEnv;
 pub use manifest::GateManifest;
 pub use report::{CheckOutcome, GateReport};
+pub use session::snapshot;
 
 /// Why the gate could not run its checks.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

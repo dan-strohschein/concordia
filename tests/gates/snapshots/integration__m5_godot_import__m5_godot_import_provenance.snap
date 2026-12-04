@@ -1,0 +1,703 @@
+---
+source: tests/integration/../gates/m5_godot_import.rs
+assertion_line: 30
+expression: "gate.read_written(\"import-provenance.ron\")"
+---
+ImportProvenance(
+    records: [
+        (
+            entity: Some("7afb8a32-dc9e-57fd-bb13-f2a2550770e2"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/.",
+            unmapped: [],
+        ),
+        (
+            entity: Some("2b1cb4d3-c940-52f9-8d2f-709e7ab57801"),
+            instance_of: [
+                "godot:res://assets/boulder.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Boulder",
+            unmapped: [],
+        ),
+        (
+            entity: Some("8d1c414d-f220-511a-a0fd-ab2c9703bc87"),
+            instance_of: [
+                "godot:res://assets/boulder.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Boulder/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("2ee4e8d2-b598-5e18-982d-73adeed5b249"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Camera",
+            unmapped: [],
+        ),
+        (
+            entity: Some("f35175ed-e7d2-5241-b017-f677e662fe99"),
+            hoisted_from: Some("."),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Crate",
+            unmapped: [],
+        ),
+        (
+            entity: Some("6bcf62ab-ea9e-5979-934e-8618321c227f"),
+            instance_of: [
+                "godot:res://assets/crate.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Crate/Mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("47473aaa-9339-514a-9793-8229f582f3f6"),
+            instance_of: [
+                "godot:res://assets/crate.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Crate/Mesh/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("3d30033a-b6c4-5bc4-a79f-a7218f569037"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Crate/Shape",
+            unmapped: [],
+        ),
+        (
+            entity: Some("bc943714-3d65-5246-8a15-10159d649b67"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Door",
+            unmapped: [
+                (
+                    feature: "Script",
+                    report_key: "f0238f99d6fcf682",
+                    value: {
+                        "Script": {
+                            "field_values": {
+                                "hinge": {
+                                    "node": "Door/Hinge",
+                                },
+                                "open_yaw_degrees": -100.0,
+                                "speed_degrees_per_second": 90.0,
+                                "trigger": {
+                                    "node": "Door/Trigger",
+                                },
+                            },
+                            "language": "GdScript",
+                            "source_path": "scripts/door.gd",
+                            "unit_id": "scripts/door.gd",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("e4ef50b6-1994-5a08-9a83-4ddac3eee49e"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Door/Hinge",
+            unmapped: [],
+        ),
+        (
+            entity: Some("7dd73922-61ec-5d82-bc8b-2a7aef05dd3a"),
+            instance_of: [
+                "godot:res://assets/door.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Door/Hinge/Panel",
+            unmapped: [],
+        ),
+        (
+            entity: Some("86af4f56-0998-570e-97e7-c7d5793f2735"),
+            instance_of: [
+                "godot:res://assets/door.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Door/Hinge/Panel/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("4f01a9e5-6d99-5f6a-855b-bada41d8f45b"),
+            hoisted_from: Some("Door"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Door/Trigger",
+            unmapped: [],
+        ),
+        (
+            entity: Some("ef64e2c8-ecc3-51b5-b69a-e5d1748e6a53"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Door/Trigger/Shape",
+            unmapped: [],
+        ),
+        (
+            entity: Some("1c33250a-bead-59cf-a1af-e516aad774a5"),
+            hoisted_from: Some("."),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Floor",
+            unmapped: [],
+        ),
+        (
+            entity: Some("d4d54f77-730f-54eb-88aa-96e00bfd126b"),
+            instance_of: [
+                "godot:res://assets/ground.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Floor/Ground",
+            unmapped: [],
+        ),
+        (
+            entity: Some("10f7dd8c-f250-5579-b57a-9578b9f7fed5"),
+            instance_of: [
+                "godot:res://assets/ground.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Floor/Ground/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("8f264f58-1076-5624-a88c-0b5eedb75686"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Floor/Shape",
+            unmapped: [],
+        ),
+        (
+            entity: Some("fccab37d-919f-539a-8297-1076579f5d21"),
+            hoisted_from: Some("."),
+            instance_of: [
+                "godot:res://scenes/pickup.tscn",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Gem",
+            unmapped: [
+                (
+                    feature: "Script",
+                    report_key: "d1677291e664192b",
+                    value: {
+                        "Script": {
+                            "field_values": {
+                                "bob_height": 0.2,
+                                "loot": {
+                                    "godot": "ExtResource(\"2_loot\")",
+                                },
+                                "spin_degrees_per_second": 120.0,
+                            },
+                            "language": "GdScript",
+                            "source_path": "scripts/pickup.gd",
+                            "unit_id": "scripts/pickup.gd",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("8fe3ffec-3c01-5f43-98bd-d892ce1c888c"),
+            instance_of: [
+                "godot:res://scenes/pickup.tscn",
+                "godot:res://assets/gem.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Gem/Gem",
+            unmapped: [],
+        ),
+        (
+            entity: Some("28c24a91-2808-5094-be08-3663d37207de"),
+            instance_of: [
+                "godot:res://scenes/pickup.tscn",
+                "godot:res://assets/gem.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Gem/Gem/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("f4bbb75b-8a8c-5700-a33a-a5ad7571ef06"),
+            instance_of: [
+                "godot:res://scenes/pickup.tscn",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Gem/Shape",
+            unmapped: [],
+        ),
+        (
+            entity: Some("dccd1b82-fb99-59bb-a900-b0b758efd742"),
+            instance_of: [
+                "godot:res://scenes/pickup.tscn",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Gem/Sound",
+            unmapped: [],
+        ),
+        (
+            entity: Some("3ccae5e1-1b34-5f3e-89d0-1b60d2fd5847"),
+            instance_of: [
+                "godot:res://scenes/pickup.tscn",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Gem/Sparkles",
+            unmapped: [],
+        ),
+        (
+            entity: Some("0ceeda6b-0087-5d6d-8b86-517b69aa0fff"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/HUD",
+            unmapped: [],
+        ),
+        (
+            entity: Some("e8ba1861-eff0-560d-bd55-0419afd24126"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/HUD/Health",
+            unmapped: [],
+        ),
+        (
+            entity: Some("880268fa-cf28-500f-af31-0f309a974ce6"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/HUD/Score",
+            unmapped: [],
+        ),
+        (
+            entity: Some("04e2c8e4-fbd0-524c-90a5-0b9a60fdc8db"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Lantern",
+            unmapped: [],
+        ),
+        (
+            entity: Some("6f952371-8c0e-5bed-bbe2-3b544ec6c17b"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Navigation",
+            unmapped: [],
+        ),
+        (
+            entity: Some("449d0b14-4615-5fa3-8392-b24ef27bc178"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/OverviewCamera",
+            unmapped: [],
+        ),
+        (
+            entity: Some("bcb03b11-ac17-56a7-9263-f7014a98d848"),
+            instance_of: [
+                "godot:res://assets/pillar.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Pillar",
+            unmapped: [],
+        ),
+        (
+            entity: Some("24ee001c-d12f-5e75-9d59-4568a7a4fde8"),
+            instance_of: [
+                "godot:res://assets/pillar.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Pillar/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("ae0f8836-7f3e-59a5-9822-8c58ad5e2a40"),
+            hoisted_from: Some("."),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player",
+            unmapped: [
+                (
+                    feature: "Script",
+                    report_key: "8358cf66c0e90488",
+                    value: {
+                        "Script": {
+                            "field_values": {
+                                "animation_tree": {
+                                    "node": "Player/AnimationTree",
+                                },
+                                "input_path": "res://input/walk.inputs",
+                                "speed": 4.0,
+                            },
+                            "language": "GdScript",
+                            "source_path": "scripts/mover.gd",
+                            "unit_id": "scripts/mover.gd",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("a76b4a64-e739-5dd5-a52f-5772c68f5ce5"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player/Agent",
+            unmapped: [
+                (
+                    feature: "Unknown:NavigationAgent3D:properties",
+                    report_key: "af2bc6e83a388d66",
+                    value: {
+                        "Unknown": {
+                            "raw": {
+                                "target_position": {
+                                    "godot": "Vector3(4, 0, -9)",
+                                },
+                            },
+                            "source_type": "NavigationAgent3D:properties",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("a2093be8-1aca-5cfc-bce4-6b4166b36369"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player/AnimationTree",
+            unmapped: [
+                (
+                    feature: "Animator",
+                    report_key: "8ab61609426a1b1a",
+                    value: {
+                        "Animator": {
+                            "controller": "godot:res://scenes/grove.tscn#Player/AnimationTree",
+                            "skeleton": None,
+                        },
+                    },
+                ),
+                (
+                    feature: "Unknown:AnimationTree:properties",
+                    report_key: "afce39294740b3f5",
+                    value: {
+                        "Unknown": {
+                            "raw": {
+                                "root_node": {
+                                    "godot": "NodePath(\"../Character\")",
+                                },
+                            },
+                            "source_type": "AnimationTree:properties",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("66add55c-2dd5-5ebe-bd29-9d481368892c"),
+            instance_of: [
+                "godot:res://assets/mannequin.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player/Character",
+            unmapped: [],
+        ),
+        (
+            entity: Some("e38355e7-0df0-5507-ad40-4088887ad773"),
+            instance_of: [
+                "godot:res://assets/mannequin.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player/Character/AnimationPlayer",
+            unmapped: [],
+        ),
+        (
+            entity: Some("76ddfe2a-e8cb-5383-b2f0-c9a429605f16"),
+            instance_of: [
+                "godot:res://assets/mannequin.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player/Character/Skeleton3D",
+            unmapped: [
+                (
+                    feature: "Unknown:Skeleton3D",
+                    report_key: "2c1f4c7f40f0bb2d",
+                    value: {
+                        "Unknown": {
+                            "raw": {
+                                "bones/0/name": "root",
+                                "bones/0/parent": -1,
+                                "bones/0/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)",
+                                },
+                                "bones/1/name": "pelvis",
+                                "bones/1/parent": 0,
+                                "bones/1/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.949999988079071, 0)",
+                                },
+                                "bones/10/name": "forearm_l",
+                                "bones/10/parent": 9,
+                                "bones/10/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.019999995827674866, -0.28000009059906006, 0)",
+                                },
+                                "bones/11/name": "hand_l",
+                                "bones/11/parent": 10,
+                                "bones/11/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.019999995827674866, -0.26999998092651367, 0)",
+                                },
+                                "bones/12/name": "index_l",
+                                "bones/12/parent": 11,
+                                "bones/12/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06999999284744263, 0.014999999664723873)",
+                                },
+                                "bones/13/name": "thumb_l",
+                                "bones/13/parent": 11,
+                                "bones/13/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.029999971389770508, 0.03999999910593033)",
+                                },
+                                "bones/14/name": "thigh_r",
+                                "bones/14/parent": 1,
+                                "bones/14/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.10000000149011612, -0.029999971389770508, 0)",
+                                },
+                                "bones/15/name": "shin_r",
+                                "bones/15/parent": 14,
+                                "bones/15/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
+                                },
+                                "bones/16/name": "foot_r",
+                                "bones/16/parent": 15,
+                                "bones/16/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
+                                },
+                                "bones/17/name": "upper_arm_r",
+                                "bones/17/parent": 3,
+                                "bones/17/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.20000000298023224, 0.18000006675720215, 0)",
+                                },
+                                "bones/18/name": "forearm_r",
+                                "bones/18/parent": 17,
+                                "bones/18/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.019999995827674866, -0.28000009059906006, 0)",
+                                },
+                                "bones/19/name": "hand_r",
+                                "bones/19/parent": 18,
+                                "bones/19/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.019999995827674866, -0.26999998092651367, 0)",
+                                },
+                                "bones/2/name": "spine_1",
+                                "bones/2/parent": 1,
+                                "bones/2/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.10999995470046997, 0)",
+                                },
+                                "bones/20/name": "index_r",
+                                "bones/20/parent": 19,
+                                "bones/20/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06999999284744263, 0.014999999664723873)",
+                                },
+                                "bones/21/name": "thumb_r",
+                                "bones/21/parent": 19,
+                                "bones/21/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.029999971389770508, 0.03999999910593033)",
+                                },
+                                "bones/3/name": "spine_2",
+                                "bones/3/parent": 2,
+                                "bones/3/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.21000003814697266, 0)",
+                                },
+                                "bones/4/name": "neck",
+                                "bones/4/parent": 3,
+                                "bones/4/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.23000001907348633, 0)",
+                                },
+                                "bones/5/name": "head",
+                                "bones/5/parent": 4,
+                                "bones/5/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.10000002384185791, 0)",
+                                },
+                                "bones/6/name": "thigh_l",
+                                "bones/6/parent": 1,
+                                "bones/6/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.10000000149011612, -0.029999971389770508, 0)",
+                                },
+                                "bones/7/name": "shin_l",
+                                "bones/7/parent": 6,
+                                "bones/7/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
+                                },
+                                "bones/8/name": "foot_l",
+                                "bones/8/parent": 7,
+                                "bones/8/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
+                                },
+                                "bones/9/name": "upper_arm_l",
+                                "bones/9/parent": 3,
+                                "bones/9/rest": {
+                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000000298023224, 0.18000006675720215, 0)",
+                                },
+                            },
+                            "source_type": "Skeleton3D",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("4b5b20a9-0184-5768-80a9-bf307ac94919"),
+            instance_of: [
+                "godot:res://assets/mannequin.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player/Character/Skeleton3D/mesh",
+            unmapped: [
+                (
+                    feature: "SkinnedMesh",
+                    report_key: "f4df8340c7904587",
+                    value: {
+                        "SkinnedMesh": {
+                            "materials": [
+                                "godot:res://materials/character.tres",
+                            ],
+                            "mesh": {
+                                "asset": "godot:res://assets/mannequin.glb",
+                                "sub_path": "mesh/mesh/0",
+                            },
+                            "skeleton": None,
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("b907f4dc-011e-5bee-b9e8-ef6bba669367"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Player/Shape",
+            unmapped: [],
+        ),
+        (
+            entity: Some("574b6624-1e06-54b4-9444-5514300164d2"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Sun",
+            unmapped: [],
+        ),
+        (
+            entity: Some("11e8ceba-82d4-5c89-81db-b8ee3581a42d"),
+            hoisted_from: Some("."),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Wall",
+            unmapped: [],
+        ),
+        (
+            entity: Some("7bf8782e-4543-5ed8-82ed-16bddbf08f99"),
+            instance_of: [
+                "godot:res://assets/wall.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Wall/Mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("d6411839-896e-5e39-b1de-7e4c6c9a7292"),
+            instance_of: [
+                "godot:res://assets/wall.glb",
+            ],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Wall/Mesh/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("853f7de3-73d8-5e09-ab91-1845528bdca7"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/Wall/Shape",
+            unmapped: [],
+        ),
+        (
+            entity: Some("de8a7d6e-20d7-518d-8996-c3af524f3714"),
+            instance_of: [],
+            output: "imported/sample/scenes/grove.scene.ron",
+            source: "godot:res://scenes/grove.tscn/WorldEnvironment",
+            unmapped: [
+                (
+                    feature: "Unknown:Environment:properties",
+                    report_key: "1dda513fc2773320",
+                    value: {
+                        "Unknown": {
+                            "raw": {
+                                "glow_bloom": 0.1,
+                                "glow_enabled": true,
+                                "glow_intensity": 0.6,
+                                "tonemap_mode": 2,
+                            },
+                            "source_type": "Environment:properties",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("3ffb31c0-a659-51cf-826b-cbd988b9c49b"),
+            instance_of: [],
+            output: "imported/sample/scenes/pickup.scene.ron",
+            source: "godot:res://scenes/pickup.tscn/.",
+            unmapped: [
+                (
+                    feature: "Script",
+                    report_key: "a8be2402403fb72d",
+                    value: {
+                        "Script": {
+                            "field_values": {
+                                "loot": {
+                                    "godot": "ExtResource(\"2_loot\")",
+                                },
+                            },
+                            "language": "GdScript",
+                            "source_path": "scripts/pickup.gd",
+                            "unit_id": "scripts/pickup.gd",
+                        },
+                    },
+                ),
+            ],
+        ),
+        (
+            entity: Some("a90e5eb9-6b93-5c01-a5ad-d8c3eedc90ca"),
+            instance_of: [
+                "godot:res://assets/gem.glb",
+            ],
+            output: "imported/sample/scenes/pickup.scene.ron",
+            source: "godot:res://scenes/pickup.tscn/Gem",
+            unmapped: [],
+        ),
+        (
+            entity: Some("82d5b145-e269-5fc1-8bf8-fae7f2b569a8"),
+            instance_of: [
+                "godot:res://assets/gem.glb",
+            ],
+            output: "imported/sample/scenes/pickup.scene.ron",
+            source: "godot:res://scenes/pickup.tscn/Gem/mesh",
+            unmapped: [],
+        ),
+        (
+            entity: Some("3a5c38b0-e93d-5d3c-a938-3425b5451252"),
+            instance_of: [],
+            output: "imported/sample/scenes/pickup.scene.ron",
+            source: "godot:res://scenes/pickup.tscn/Shape",
+            unmapped: [],
+        ),
+        (
+            entity: Some("00288797-24b3-53f8-9333-f02d8b92bb17"),
+            instance_of: [],
+            output: "imported/sample/scenes/pickup.scene.ron",
+            source: "godot:res://scenes/pickup.tscn/Sound",
+            unmapped: [],
+        ),
+        (
+            entity: Some("cca40420-15d0-5675-b927-27cc20e170f7"),
+            instance_of: [],
+            output: "imported/sample/scenes/pickup.scene.ron",
+            source: "godot:res://scenes/pickup.tscn/Sparkles",
+            unmapped: [],
+        ),
+    ],
+    schema_version: "1.5",
+    source: "Godot 4.7",
+)

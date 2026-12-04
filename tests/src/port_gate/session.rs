@@ -311,7 +311,7 @@ async fn call<T: DeserializeOwned>(
 
 /// Every file under `root/dir`, hashed, by path relative to `root` (none when it is missing),
 /// and a problem for each file or folder that couldn't be read.
-fn snapshot(root: &Path, dir: &str) -> (Snapshot, Vec<String>) {
+pub fn snapshot(root: &Path, dir: &str) -> (Snapshot, Vec<String>) {
     let (mut out, mut unreadable) = (Snapshot::new(), Vec::new());
     let start = root.join(dir);
     if !start.exists() {

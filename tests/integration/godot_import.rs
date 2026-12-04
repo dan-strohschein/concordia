@@ -121,6 +121,12 @@ fn mesh_model(n: &IxNode) -> Option<String> {
 
 #[test]
 fn imported_world_bounds_match_godot_oracle() {
+    assert_world_bounds_match_oracle();
+}
+
+/// Every Node3D transform and mesh AABB of the imported sample within 1 mm of Godot's capture
+/// (shared with the M5 gate, `m5_godot_import`).
+pub(crate) fn assert_world_bounds_match_oracle() {
     let doc = import_sample();
     let mut problems = Vec::new();
     let mut compared = (0, 0);

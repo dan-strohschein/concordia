@@ -70,8 +70,22 @@ fn example(rel: &str) -> String {
     read_repo_file(&format!("{EXAMPLE}/{rel}"))
 }
 
+/// The door's yaw bar: ±0.5°, as 0.004 per quaternion component.
+pub(crate) const YAW_COMPONENT_BAR: f64 = 0.004;
+
 #[test]
 fn committed_bp_door_graph_passes_replay() {
+    let worst = committed_bp_door_worst_difference();
+    assert!(
+        worst <= YAW_COMPONENT_BAR,
+        "worst component difference {worst}"
+    );
+}
+
+/// BP_Door's committed graph is canonical, checks, verifies against its playtest (every sample
+/// asserted) and is a Verified unit; the worst quaternion component difference from the trace
+/// (shared with the M5 gate, `m5_unreal_import`, which judges it).
+pub(crate) fn committed_bp_door_worst_difference() -> f64 {
     let mut port = Port::new();
     let graph = example(GRAPH);
     let parsed = concordia_graph::read_graph(&graph).unwrap();
@@ -91,11 +105,7 @@ fn committed_bp_door_graph_passes_replay() {
         assertions.len()
     );
     // The gate: the door's yaw within ±0.5° of the trace (0.004 per quaternion component).
-    let worst = assertions
-        .iter()
-        .filter_map(|a| a["diff"].as_f64())
-        .fold(0.0f64, |w, d| w.max(d.abs()));
-    assert!(worst <= 0.004, "worst component difference {worst}");
+    let worst = worst_rotation_difference(assertions);
     let unit = port.ok("translate.list", json!({}));
     let door = unit["units"]
         .as_array()
@@ -105,6 +115,7 @@ fn committed_bp_door_graph_passes_replay() {
         .expect("the BP_Door unit");
     assert_eq!(door["status"], "Verified", "{door:#}");
     assert_eq!(door["playtests"], json!([PLAYTEST]));
+    worst
 }
 
 /// The port's trace is the bundle's oracle (the PIE trace once recorded on the Mac).
@@ -226,4 +237,52 @@ fn unreal_port_bp_door_through_the_translate_tools() {
         example(UNIT_FILE),
         "the committed unit's history"
     );
+}
+
+/// The door's rotation component, read by each rotation assertion.
+const ROTATION: &str = "name(\"DoorMesh\").Transform.rotation.";
+/// The overlap's delivery tick and the tick before it (5.12: the 0.293° tick is the delivery's).
+const DELIVERY: [u64; 2] = [65, 66];
+
+/// The largest |engine − trace| over every rotation component the playtest asserts, comparing
+/// with the trace's quaternion or its negation as the engine's `w` sign says (the assertions
+/// accept either). Every rotation assertion must have read its value, the delivery ticks must be
+/// among them and the door must turn, so the measure can't be vacuous.
+fn worst_rotation_difference(assertions: &[Value]) -> f64 {
+    let rotations: Vec<&Value> = assertions
+        .iter()
+        .filter(|a| {
+            a["subject"]
+                .as_str()
+                .is_some_and(|s| s.starts_with(ROTATION))
+        })
+        .collect();
+    let read = |a: &Value| {
+        a["actual"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("no value read for {}", a["assertion"]))
+    };
+    let w_sign = |tick: &Value| {
+        let w = rotations
+            .iter()
+            .find(|a| &a["tick"] == tick && a["subject"] == format!("{ROTATION}w"))
+            .unwrap_or_else(|| panic!("no w at tick {tick}"));
+        read(w).signum()
+    };
+    for tick in DELIVERY {
+        assert!(
+            rotations.iter().any(|a| a["tick"] == tick),
+            "tick {tick} is compared"
+        );
+    }
+    let turned = rotations
+        .iter()
+        .filter_map(|a| a["expected"].as_f64())
+        .filter(|e| *e < 0.9)
+        .fold(0.0f64, |m, e| m.max(e.abs()));
+    assert!(turned > 0.4, "the trace opens the door: {turned}");
+    rotations
+        .iter()
+        .map(|a| (read(a) - w_sign(&a["tick"]) * a["expected"].as_f64().unwrap()).abs())
+        .fold(0.0f64, f64::max)
 }

@@ -163,6 +163,14 @@ fn check(spec: &TreeSpec, godot: &TreeCapture, ticks: impl Fn(u32) -> bool) -> C
 /// differences (ADR-0282: switch timing).
 #[test]
 fn imported_tree_matches_godot_oracle() {
+    for line in judge_imported_tree() {
+        println!("{line}");
+    }
+}
+
+/// The checks of [`imported_tree_matches_godot_oracle`] (shared with the M5 gate,
+/// `m5_godot_anim`): panics on a miss, else the `known_gap::judge` line of each judged run.
+pub(crate) fn judge_imported_tree() -> Vec<String> {
     let spec: TreeSpec = read(SPEC);
     let godot: TreeCapture = read(&format!("{ORACLE}/anim_tree.json"));
     assert_eq!(
@@ -190,7 +198,7 @@ fn imported_tree_matches_godot_oracle() {
     let gaps = GateGaps::from_text(&text).unwrap();
     let bar = &gaps.bars[BAR];
     assert_eq!(bar.limit, TOLERANCE, "the plan's 1e-4");
-    let mut failures = Vec::new();
+    let (mut lines, mut failures) = (Vec::new(), Vec::new());
     for (case, check) in [(CASE, &whole), (STEADY, &steady)] {
         match judge(
             case,
@@ -199,7 +207,7 @@ fn imported_tree_matches_godot_oracle() {
             bar.software.get(case),
             gaps.margin,
         ) {
-            Ok(line) => println!("{line}"),
+            Ok(line) => lines.push(line),
             Err(e) => failures.push(format!("{e}; worst: {}", check.describe_worst())),
         }
     }
@@ -210,4 +218,5 @@ fn imported_tree_matches_godot_oracle() {
         );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    lines
 }

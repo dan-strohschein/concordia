@@ -224,8 +224,10 @@ pub(crate) fn witness(p: &Pred, sample: &Sample) -> BTreeMap<String, Value> {
     }
 }
 
-/// A comparison's left side, or the one left side both halves of a range check
-/// (`x >= lo and x <= hi`) share.
+/// A comparison's left side, the one left side both halves of a range check
+/// (`x >= lo and x <= hi`) share, or the one a sign-agnostic range check's two bands share
+/// (`s >= 0 and (x in a band) or s < 0 and (x in another)`, as `translate.oracle` writes for a
+/// rotation component).
 fn shared_lhs(p: &Pred) -> Option<&Expr> {
     match p {
         Pred::Cmp { lhs, .. } => Some(lhs),
@@ -233,6 +235,23 @@ fn shared_lhs(p: &Pred) -> Option<&Expr> {
             (Pred::Cmp { lhs: l, .. }, Pred::Cmp { lhs: r, .. }) if l == r => Some(l),
             _ => None,
         },
+        Pred::Or(a, b) => match (guarded_range(a), guarded_range(b)) {
+            (Some(l), Some(r)) if l == r => Some(l),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The left side of `guard and (x >= lo and x <= hi)`'s range.
+fn guarded_range(p: &Pred) -> Option<&Expr> {
+    match p {
+        Pred::And(guard, range) if matches!(guard.as_ref(), Pred::Cmp { .. }) => {
+            match range.as_ref() {
+                Pred::And(..) => shared_lhs(range),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }

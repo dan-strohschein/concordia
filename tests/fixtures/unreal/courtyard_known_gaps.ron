@@ -1,0 +1,19 @@
+// Known gaps of the M5 gate's Unreal import (`tests/gates/m5_unreal_import.rs`,
+// `concordia_tests::known_gap`). A gap may not score worse than `measured` + `margin`, and fails
+// once it meets the limit, until it is removed.
+GateGaps(
+    margin: 0.01,
+    bars: {
+        // The fraction of the level camera's frame left at the camera's clear colour (black):
+        // Unreal's exponential height fog covers the sky to infinity, so none would be.
+        "clear_fraction": (
+            limit: 0.0,
+            software: {
+                // Measured 2026-12-04 on Linux/Vulkan: the sky above the horizon and past the
+                // ground's and landscape's edges. The level has no sky actor (its sky light
+                // captures the scene); the engine's froxel fog stops at max_distance (100 m).
+                "courtyard_camera": (measured: 0.1003, plan: "M7 (M5 5.14: height fog over the sky past the froxel volume's reach)"),
+            },
+        ),
+    },
+)
