@@ -82,3 +82,39 @@ fn landscape_heightmap_imported_as_terrain_matching_oracle_bounds() {
         plan.report.entries
     );
 }
+
+#[test]
+fn non_square_non_uniform_landscape_keeps_its_axes() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            let n = level_node(level, "Landscape_1");
+            n["transform"]["scale"] = serde_json::json!([100.0, 50.0, 100.0]);
+            let rec = &mut n["components"][0]["Unknown"]["raw"]["landscape"];
+            rec["quads"] = serde_json::json!([64, 32]);
+            rec["resolution"] = serde_json::json!([65, 33]);
+        });
+        // A layer whose texture is a normal map is still read as colour.
+        edit_json(root, "materials/Materials/M_Landscape.json", |m| {
+            m["graph"]["expressions"][1]["properties"]["texture"] =
+                serde_json::json!("/Game/Textures/T_Crate_N.T_Crate_N");
+        });
+    });
+    let doc = read(dir.path());
+    let t = find(node(&doc, "Landscape_1"), |c| match c {
+        IxComponent::Terrain(t) => Some(t),
+        _ => None,
+    });
+    assert_eq!(
+        t.grid,
+        Some(IxTerrainGrid {
+            columns: 65,
+            rows: 33
+        }),
+        "columns run along X"
+    );
+    assert_eq!(t.size, [6400.0, 1600.0]);
+    assert_eq!(t.layers[0].tile_size, [100.0, 50.0], "one tile per quad");
+    let albedo = t.layers[1].albedo.as_ref().unwrap();
+    assert!(albedo.texture.as_str().contains("T_Crate_N"));
+    assert!(!albedo.channels.invert[1], "albedo keeps its green");
+}

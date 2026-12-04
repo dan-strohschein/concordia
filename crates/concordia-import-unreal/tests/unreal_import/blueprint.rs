@@ -69,3 +69,38 @@ fn bundle_reads_every_blueprint() {
         ["/Game/BP_Door.BP_Door"]
     );
 }
+
+#[test]
+fn a_link_back_must_name_the_linking_node() {
+    // Timeline_0.Alpha links to CallFunction_0.Alpha, whose only link goes to a pin of the same
+    // name on another node (which links back to it): Timeline_0's link isn't returned.
+    let mut v: serde_json::Value = serde_json::from_str(&bp_door_text()).unwrap();
+    let nodes = v["graphs"][0]["nodes"].as_array_mut().unwrap();
+    let pin_of = |nodes: &mut Vec<serde_json::Value>, node: &str, pin: &str| {
+        let n = nodes.iter_mut().find(|n| n["id"] == node).unwrap();
+        let pins = n["pins"].as_array_mut().unwrap();
+        pins.iter().position(|p| p["name"] == pin).unwrap()
+    };
+    let i = nodes
+        .iter()
+        .position(|n| n["id"] == "K2Node_CallFunction_0")
+        .unwrap();
+    let alpha = pin_of(nodes, "K2Node_CallFunction_0", "Alpha");
+    let mut copy = nodes[i]["pins"][alpha].clone();
+    nodes[i]["pins"][alpha]["links"] =
+        serde_json::json!([{"node": "K2Node_VariableGet_0", "pin": "Alpha"}]);
+    copy["links"] = serde_json::json!([{"node": "K2Node_CallFunction_0", "pin": "Alpha"}]);
+    copy["direction"] = serde_json::json!("output");
+    let j = nodes
+        .iter()
+        .position(|n| n["id"] == "K2Node_VariableGet_0")
+        .unwrap();
+    nodes[j]["pins"].as_array_mut().unwrap().push(copy);
+    let err = Blueprint::from_json(&v.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("K2Node_Timeline_0") && err.contains("doesn't link back"),
+        "{err}"
+    );
+}

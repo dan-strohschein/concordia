@@ -280,3 +280,20 @@ pub(crate) fn validate(path: &str, value: &Value, def: &str) -> Result<(), Unrea
         false => Err(schema_error(problems.join("\n"))),
     }
 }
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn another_bundle_major_is_refused_even_past_the_schema() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/unreal/sample.ixbundle/bundle.json");
+        let mut m: Manifest =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(check_version(&m).is_ok());
+        m.bundle_version = "2.0".into();
+        let err = check_version(&m).unwrap_err().to_string();
+        assert!(err.contains("bundle_version 2.0 is not supported"), "{err}");
+    }
+}

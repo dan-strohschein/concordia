@@ -309,3 +309,89 @@ fn audio_component_playback_settings_map() {
     assert!(autoplay, "auto_activate");
     assert_eq!(pitch, 1.0);
 }
+
+/// Every camera in the document.
+fn cameras(doc: &concordia_interchange::IxDocument) -> Vec<&IxCamera> {
+    doc.scenes[0]
+        .nodes
+        .iter()
+        .flat_map(|n| &n.components)
+        .filter_map(|c| match c {
+            IxComponent::Camera(c) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn unreal_defaults_fill_missing_properties() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            let props = |level: &mut Value, actor: &str| {
+                level_node(level, actor)["components"][1]["Unknown"]["raw"]["properties"]
+                    .as_object_mut()
+                    .unwrap()
+                    .clone()
+            };
+            for (actor, key) in [
+                ("SkyLight_1", "intensity"),
+                ("AmbientSound_1", "auto_activate"),
+            ] {
+                let mut p = props(level, actor);
+                p.remove(key);
+                level_node(level, actor)["components"][1]["Unknown"]["raw"]["properties"] =
+                    Value::Object(p);
+            }
+        })
+    });
+    let doc = read(dir.path());
+    // A sky light's intensity defaults to 1; an audio component auto-activates.
+    let sky = find(node(&doc, "SkyLight_1"), |c| match c {
+        IxComponent::Environment(e) => e.sky.clone(),
+        _ => None,
+    });
+    assert_eq!(sky.energy, 1.0);
+    let autoplay = find(node(&doc, "AmbientSound_1"), |c| match c {
+        IxComponent::AudioSource { autoplay, .. } => Some(*autoplay),
+        _ => None,
+    });
+    assert!(
+        autoplay,
+        "Unreal's audio components auto-activate by default"
+    );
+}
+
+#[test]
+fn fog_sits_at_the_actor_and_cameras_clip_at_ten_centimetres() {
+    let doc = sample();
+    let fog = find(node(&doc, "ExponentialHeightFog_1"), |c| match c {
+        IxComponent::Environment(e) => e.fog.clone(),
+        _ => None,
+    });
+    assert_eq!(fog.base_height, 200.0, "the actor's Z in centimetres");
+    let cams = cameras(&doc);
+    assert!(!cams.is_empty());
+    for cam in cams {
+        let near = match cam.projection {
+            IxProjection::Perspective { near, .. } | IxProjection::Orthographic { near, .. } => {
+                near
+            }
+        };
+        assert_eq!(near, 10.0, "Unreal's default near clip plane is 10 cm");
+    }
+}
+
+#[test]
+fn rect_light_lumens_spread_over_pi_steradians() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            let p = &mut level_node(level, "RectLight_1")["components"][1]["Unknown"]["raw"]["properties"];
+            p["intensity_units"] = Value::from("LUMENS");
+            p["intensity"] = Value::from(1000.0);
+        })
+    });
+    let doc = read(dir.path());
+    let l = light(&doc, "RectLight_1");
+    assert_eq!(l.intensity.unit, IxLightUnit::Candela);
+    assert!(close(l.intensity.value, 1000.0 / PI, 1e-9), "{l:?}");
+}

@@ -387,3 +387,88 @@ fn unreal_import_report_has_no_silent_drops() {
         }
     }
 }
+
+/// The error text of reading a broken copy of the sample.
+fn refused(edit: impl FnOnce(&std::path::Path)) -> String {
+    let dir = edited(|_| {});
+    edit(dir.path());
+    format().read(dir.path()).expect_err("refused").to_string()
+}
+
+#[test]
+fn bundle_refuses_inconsistent_files_and_levels() {
+    // Same size, different bytes: only the hash can tell.
+    let err = refused(|root| {
+        let path = root.join("sounds/Audio/S_Chime.wav");
+        let mut bytes = std::fs::read(&path).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0xff;
+        std::fs::write(path, bytes).unwrap();
+    });
+    assert!(
+        err.contains("S_Chime.wav") && err.contains("SHA-256"),
+        "{err}"
+    );
+    // A level the manifest names but doesn't list among its files.
+    let err = refused(|root| {
+        edit_json(root, "bundle.json", |m| {
+            m["files"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|f| f["path"] != LEVEL_FILE);
+        })
+    });
+    assert!(err.contains("is not among the listed files"), "{err}");
+    // A level in another coordinate system than the bundle's.
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |l| {
+            l["coordinate_system"]["meters_per_unit"] = Value::from(1.0)
+        })
+    });
+    let err = format()
+        .read(dir.path())
+        .expect_err("coordinates")
+        .to_string();
+    assert!(err.contains("coordinate system differs"), "{err}");
+}
+
+#[test]
+fn every_skipped_export_is_reported() {
+    let skipped = ["/Game/FX/P_Sparks.P_Sparks", "/Game/UI/W_Hud.W_Hud"];
+    let dir = edited(|root| {
+        edit_json(root, "bundle.json", |m| {
+            m["skipped"] = skipped
+                .iter()
+                .map(|p| serde_json::json!({"object_path": p, "reason": "Cascade systems aren't exported"}))
+                .collect();
+        })
+    });
+    let doc = read(dir.path());
+    let reported = entries(&doc, "skipped");
+    for path in skipped {
+        assert!(
+            reported.iter().any(|e| e.message.contains(path)),
+            "{path}: {reported:#?}"
+        );
+    }
+}
+
+#[test]
+fn only_unread_properties_are_kept_as_leftovers() {
+    let doc = sample();
+    let leftovers: Vec<&serde_json::Map<String, Value>> = doc.scenes[0]
+        .nodes
+        .iter()
+        .flat_map(|n| &n.components)
+        .filter_map(|c| match c {
+            IxComponent::Unknown { source_type, raw } if source_type.ends_with(":properties") => {
+                raw["properties"].as_object()
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        leftovers.iter().all(|p| !p.is_empty()),
+        "a component whose properties were all read keeps no leftovers: {leftovers:#?}"
+    );
+}

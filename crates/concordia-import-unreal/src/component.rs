@@ -1151,7 +1151,7 @@ fn audio(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         volume: c.props.f64("volume_multiplier").unwrap_or(1.0) as f32,
         looping: false,
         spatial,
-        autoplay: c.props.bool("auto_activate").unwrap_or(false),
+        autoplay: c.props.bool("auto_activate").unwrap_or(true), // Unreal audio components auto-activate.
         bus: None,
         pitch: c.props.f64("pitch_multiplier").unwrap_or(1.0) as f32,
         min_distance: None,

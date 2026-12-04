@@ -151,5 +151,65 @@ mod tests {
             )
             .is_err()
         );
+        // Equal lengths but not orthogonal: a shear, not a rotation or mirror.
+        let shear = [[1.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 0.0, 1.0]];
+        assert!(GlbAxes::from_rows(&shear, &IxCoordSys::UNREAL).is_err());
+    }
+
+    /// A GLB with one triangle on a child node: the root moves +1 m along X, the child +2 m
+    /// along Y.
+    fn nested_triangle() -> Vec<u8> {
+        let positions: [f32; 9] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let bin: Vec<u8> = positions.iter().flat_map(|f| f.to_le_bytes()).collect();
+        let json = serde_json::json!({
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [
+                {"translation": [1.0, 0.0, 0.0], "children": [1]},
+                {"translation": [0.0, 2.0, 0.0], "mesh": 0}
+            ],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 0.0]}],
+            "bufferViews": [{"buffer": 0, "byteLength": bin.len()}],
+            "buffers": [{"byteLength": bin.len()}]
+        });
+        let mut text = serde_json::to_vec(&json).unwrap();
+        while !text.len().is_multiple_of(4) {
+            text.push(b' ');
+        }
+        let total = 12 + 8 + text.len() + 8 + bin.len();
+        let mut out = Vec::new();
+        out.extend_from_slice(b"glTF");
+        out.extend_from_slice(&2u32.to_le_bytes());
+        out.extend_from_slice(&(total as u32).to_le_bytes());
+        out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+        out.extend_from_slice(b"JSON");
+        out.extend_from_slice(&text);
+        out.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+        out.extend_from_slice(b"BIN\0");
+        out.extend_from_slice(&bin);
+        out
+    }
+
+    #[test]
+    fn triangles_compose_node_transforms_and_keep_facing() {
+        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let axes = GlbAxes::from_rows(&identity, &IxCoordSys::ENGINE).unwrap();
+        let (vertices, tris) = triangles(&nested_triangle(), &axes).unwrap();
+        assert_eq!(
+            vertices[0],
+            [1.0, 2.0, 0.0],
+            "root and child transforms compose"
+        );
+        assert_eq!(tris, [[0, 1, 2]], "no mirror, same winding");
+        // Unreal's axes are a mirror of glTF's: the winding turns over.
+        let rows = [[0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]];
+        let axes = GlbAxes::from_rows(&rows, &IxCoordSys::UNREAL).unwrap();
+        let (vertices, tris) = triangles(&nested_triangle(), &axes).unwrap();
+        assert_eq!(tris, [[0, 2, 1]]);
+        // glTF (1, 2, 0) m is Unreal (0, −100, 200) cm.
+        assert!((DVec3::from(vertices[0]) - DVec3::new(0.0, -100.0, 200.0)).length() < 1e-6);
     }
 }

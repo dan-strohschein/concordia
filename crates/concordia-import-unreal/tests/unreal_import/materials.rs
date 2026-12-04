@@ -163,3 +163,167 @@ fn ue_normal_map_green_inverted() {
             .is_identity()
     );
 }
+
+/// M_Ground with `exprs` added and `root` inputs relinked (`(input, expression, output)`).
+fn ground_with(exprs: Vec<Value>, root: &[(&str, &str, usize)]) -> IxDocument {
+    let root: Vec<(String, String, usize)> = root
+        .iter()
+        .map(|(i, e, o)| ((*i).to_owned(), (*e).to_owned(), *o))
+        .collect();
+    let dir = edited(move |r| {
+        edit_json(r, GROUND_JSON, |m| {
+            let list = m["graph"]["expressions"].as_array_mut().unwrap();
+            list.extend(exprs);
+            for (input, e, o) in root {
+                m["graph"]["root"][input] = json!({"expression": e, "output": o});
+            }
+        })
+    });
+    read(dir.path())
+}
+
+fn expr(class: &str, id: &str, inputs: Value, properties: Value) -> Value {
+    json!({"class": format!("MaterialExpression{class}"), "id": id, "inputs": inputs,
+        "outputs": ["RGB", "R", "G", "B", "A", "RGBA"], "properties": properties})
+}
+
+fn link(e: &str) -> Value {
+    json!({"expression": e, "output": 0})
+}
+
+const SAMPLE: &str = "MaterialExpressionTextureSample_0";
+
+#[test]
+fn multiplies_scale_the_texture_factor_unless_it_is_inverted() {
+    let doc = ground_with(
+        vec![
+            expr("Constant", "Half", json!({}), json!({"r": 0.5})),
+            expr(
+                "Multiply",
+                "M1",
+                json!({"A": link(SAMPLE), "B": link("Half")}),
+                json!({}),
+            ),
+            expr(
+                "Multiply",
+                "M2",
+                json!({"A": link("M1"), "B": link("Half")}),
+                json!({}),
+            ),
+        ],
+        &[("BaseColor", "M2", 0)],
+    );
+    let pbr = material(&doc, M_GROUND).model.as_ref().unwrap();
+    assert_eq!(pbr.base_color[..3], [0.25; 3], "the factors multiply");
+    // (1 − t) · c isn't a texture times a factor.
+    let doc = ground_with(
+        vec![
+            expr("Constant", "Half", json!({}), json!({"r": 0.5})),
+            expr("OneMinus", "Inv", json!({"Input": link(SAMPLE)}), json!({})),
+            expr(
+                "Multiply",
+                "M1",
+                json!({"A": link("Inv"), "B": link("Half")}),
+                json!({}),
+            ),
+        ],
+        &[("BaseColor", "M1", 0)],
+    );
+    assert!(material(&doc, M_GROUND).model.is_none());
+    assert!(
+        doc.report
+            .entries
+            .iter()
+            .any(|e| e.message.contains("a multiply of an inverted texture")),
+        "{:#?}",
+        doc.report.entries
+    );
+}
+
+#[test]
+fn constants_outputs_and_tiling_trace() {
+    let doc = ground_with(
+        vec![
+            expr("Constant", "Low", json!({}), json!({"r": 0.25})),
+            expr("OneMinus", "High", json!({"Input": link("Low")}), json!({})),
+        ],
+        &[("Metallic", "High", 0), ("Roughness", SAMPLE, 2)],
+    );
+    let pbr = material(&doc, M_GROUND).model.as_ref().unwrap();
+    assert_eq!(pbr.metallic, 0.75, "OneMinus of a constant");
+    let mr = pbr.metallic_roughness_texture.as_ref().unwrap();
+    assert_eq!(mr.channels.swizzle[1], ChannelSource::G, "the G output pin");
+    // U and V tiling stay on their axes.
+    let dir = edited(|root| {
+        edit_json(root, GROUND_JSON, |m| {
+            let c = &mut m["graph"]["expressions"][0]["properties"];
+            c["u_tiling"] = json!(8.0);
+            c["v_tiling"] = json!(2.0);
+        })
+    });
+    let doc = read(dir.path());
+    let pbr = material(&doc, M_GROUND).model.as_ref().unwrap();
+    assert_eq!(
+        pbr.base_color_texture.as_ref().unwrap().transform.scale,
+        [8.0, 2.0]
+    );
+}
+
+#[test]
+fn one_channel_fills_the_colour() {
+    let doc = ground_with(vec![], &[("BaseColor", SAMPLE, 1)]);
+    let pbr = material(&doc, M_GROUND).model.as_ref().unwrap();
+    let swizzle = pbr.base_color_texture.as_ref().unwrap().channels.swizzle;
+    assert_eq!(swizzle[..3], [ChannelSource::R; 3]);
+}
+
+#[test]
+fn only_normal_inputs_invert_directx_green() {
+    let normal = "/Game/Textures/T_Crate_N.T_Crate_N";
+    // A normal sampler on a texture not compressed as a normal map still reads DirectX green.
+    let dir = edited(|root| {
+        edit_json(root, "textures/Textures/T_Crate_N.texture.json", |t| {
+            t["properties"]["compression_settings"] = json!("TC_DEFAULT");
+        });
+        edit_json(root, GROUND_JSON, |m| {
+            let list = m["graph"]["expressions"].as_array_mut().unwrap();
+            list.push(expr(
+                "TextureSample",
+                "N",
+                json!({}),
+                json!({"sampler_type": "SAMPLERTYPE_NORMAL", "texture": normal}),
+            ));
+            m["graph"]["root"]["Normal"] = link("N");
+        });
+    });
+    let doc = read(dir.path());
+    let pbr = material(&doc, M_GROUND).model.as_ref().unwrap();
+    assert!(pbr.normal_texture.as_ref().unwrap().channels.invert[1]);
+    // The same normal map read as emission keeps its green.
+    let doc = ground_with(
+        vec![expr(
+            "TextureSample",
+            "N",
+            json!({}),
+            json!({"sampler_type": "SAMPLERTYPE_NORMAL", "texture": normal}),
+        )],
+        &[("EmissiveColor", "N", 5)],
+    );
+    let pbr = material(&doc, M_GROUND).model.as_ref().unwrap();
+    assert!(!pbr.emissive_texture.as_ref().unwrap().channels.invert[1]);
+}
+
+#[test]
+fn masked_materials_keep_their_clip_value() {
+    let dir = edited(|root| {
+        edit_json(root, GROUND_JSON, |m| {
+            m["properties"]["blend_mode"] = json!("BLEND_MASKED");
+        })
+    });
+    let doc = read(dir.path());
+    let pbr = material(&doc, M_GROUND).model.as_ref().unwrap();
+    assert_eq!(
+        pbr.alpha_mode,
+        concordia_interchange::IxAlphaMode::Mask { cutoff: 0.3333 }
+    );
+}
