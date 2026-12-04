@@ -110,3 +110,42 @@ fn a_mesh_with_one_uv_set_has_no_second() {
     assert!(!quad.uv0.is_empty());
     assert!(quad.uv1.is_empty(), "{:?}", quad.uv1);
 }
+
+/// A quad of two triangles sharing an edge: the first UV set is continuous across it, the second
+/// has a seam there (each triangle its own lightmap island).
+fn lightmap_seam() -> String {
+    TWO_UV_SETS
+        .replace("Vertices: *9 {\n            a: 0,0,0,1,0,0,0,1,0", "Vertices: *12 {\n            a: 0,0,0,1,0,0,0,1,0,1,1,0")
+        .replace("PolygonVertexIndex: *3 {\n            a: 0,1,-3", "PolygonVertexIndex: *6 {\n            a: 0,1,-3,1,3,-3")
+        .replace(
+            "UV: *6 {\n                a: 0,0,1,0,0,1\n            }\n            UVIndex: *3 {\n                a: 0,1,2",
+            "UV: *8 {\n                a: 0,0,1,0,0,1,1,1\n            }\n            UVIndex: *6 {\n                a: 0,1,2,1,3,2",
+        )
+        .replace(
+            "UV: *6 {\n                a: 0.5,0.5,0.75,0.5,0.5,0.75\n            }\n            UVIndex: *3 {\n                a: 0,1,2",
+            "UV: *12 {\n                a: 0,0,0.4,0,0,0.4,0.6,0,0.6,0.4,1,0.4\n            }\n            UVIndex: *6 {\n                a: 0,1,2,3,4,5",
+        )
+}
+
+#[test]
+fn a_second_set_seam_splits_vertices_the_first_set_shares() {
+    let text = lightmap_seam();
+    assert_ne!(text, TWO_UV_SETS, "the fixture was rewritten");
+    let mut p = Project::new();
+    let report = p.bytes("seam.fbx", text.as_bytes()).unwrap();
+    let mesh = p.mesh(&report, "mesh/Tri/0");
+    assert_eq!(
+        mesh.positions.len(),
+        6,
+        "the shared edge's corners differ in uv1, so they stay apart: {:?}",
+        mesh.uv1
+    );
+    let mut uv1: Vec<_> = mesh
+        .uv1
+        .iter()
+        .map(|[u, v]| ((u * 10.0).round() as i32, (v * 10.0).round() as i32))
+        .collect();
+    uv1.sort();
+    uv1.dedup();
+    assert_eq!(uv1.len(), 6, "every lightmap corner is kept: {uv1:?}");
+}

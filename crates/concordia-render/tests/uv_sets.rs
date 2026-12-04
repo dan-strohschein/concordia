@@ -751,3 +751,89 @@ fn uv_and_texel_density_view_modes_render() {
         .collect();
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
+
+/// A ground under a sun travelling (1, −1, 0), and out of view up the sun a cut-out plane whose
+/// alpha (opaque then clear along u) it reads through `uv`; its second set is mirrored along u.
+/// Returns the ground's brightness at x = −0.25 and x = +0.25, where the two halves' shadows
+/// fall.
+fn cut_out_shadow(r: &mut Renderer, uv: UvSet) -> (u32, u32) {
+    let mut s = Scene::new();
+    let alpha = texture(2, 1, &[[255, 255, 255, 255], [255, 255, 255, 0]]);
+    let map = s.assets.insert_texture(&unique("alpha"), alpha);
+    let mut caster = shapes::plane([1.0, 1.0]);
+    caster.uv1 = caster.uv0.iter().map(|&[u, v]| [1.0 - u, v]).collect();
+    let caster = s.assets.insert_mesh(&unique("caster"), caster);
+    let cut = s.material(
+        &unique("cut"),
+        Material {
+            alpha_mode: concordia_assets::AlphaMode::Mask { cutoff: 0.5 },
+            double_sided: true,
+            ..one(Slab {
+                base_color_texture: Some(map),
+                base_color_uv: set(uv),
+                ..white()
+            })
+        },
+    );
+    place(
+        &mut s,
+        &caster,
+        &cut,
+        Vec3::new(-2.0, 2.0, 0.0),
+        Quat::IDENTITY,
+    );
+    let ground = s
+        .assets
+        .insert_mesh(&unique("ground"), shapes::plane([6.0, 6.0]));
+    let grey = s.material(&unique("ground"), one(white()));
+    place(&mut s, &ground, &grey, Vec3::ZERO, Quat::IDENTITY);
+    let id = s.entity(
+        Vec3::ZERO,
+        Quat::from_rotation_arc(Vec3::NEG_Z, Vec3::new(1.0, -1.0, 0.0).normalize()),
+        Vec3::ONE,
+    );
+    let light = DirectionalLight {
+        color: [1.0; 3],
+        illuminance_lux: 3.0,
+        shadows: Some(Default::default()),
+        ..Default::default()
+    };
+    s.world.insert(id, light).unwrap();
+    let eye = Vec3::new(0.0, 6.0, 4.0);
+    s.camera(eye, Vec3::ZERO, camera());
+    let image = s.render(r, W, H);
+    let view = concordia_render::View {
+        eye,
+        target: Vec3::ZERO,
+        projection: camera().projection,
+    };
+    let luma = |x: f32| {
+        let [px, py] = view
+            .project(Vec3::new(x, 0.0, 0.0), W as f32, H as f32)
+            .expect("in view");
+        let p = pixel(&image, px as u32, py as u32);
+        u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])
+    };
+    (luma(-0.25), luma(0.25))
+}
+
+/// A cut-out shadow caster reads its alpha through its slot's UV set on both shadow techniques
+/// (the shadow pushes' `uv1s`).
+#[test]
+fn cut_out_shadow_casters_read_their_slots_uv_set() {
+    use concordia_render::vsm::ShadowTechnique;
+    let Some(mut r) = renderer() else { return };
+    for technique in [ShadowTechnique::csm, ShadowTechnique::vsm] {
+        r.set_shadows(technique);
+        let (left, right) = cut_out_shadow(&mut r, UvSet::Uv0);
+        assert!(
+            left * 2 < right,
+            "{technique:?} uv0: the left half casts ({left} vs {right})"
+        );
+        let (left, right) = cut_out_shadow(&mut r, UvSet::Uv1);
+        assert!(
+            right * 2 < left,
+            "{technique:?} uv1: mirrored, the right half casts ({left} vs {right})"
+        );
+    }
+}

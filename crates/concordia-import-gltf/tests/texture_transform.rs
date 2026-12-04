@@ -52,10 +52,10 @@ fn gltf() -> String {
     "name": "transformed",
     "pbrMetallicRoughness": {{
       "baseColorTexture": {{"index": 0, "extensions": {{"KHR_texture_transform": {{"offset": [0.5, 0.25], "rotation": 0.3, "scale": [2, 3]}}}}}},
-      "metallicRoughnessTexture": {{"index": 0}}
+      "metallicRoughnessTexture": {{"index": 0, "texCoord": 1}}
     }},
-    "normalTexture": {{"index": 0, "texCoord": 1, "extensions": {{"KHR_texture_transform": {{"scale": [4, 4]}}}}}},
-    "occlusionTexture": {{"index": 0, "texCoord": 1}},
+    "normalTexture": {{"index": 0, "extensions": {{"KHR_texture_transform": {{"scale": [4, 4], "texCoord": 1}}}}}},
+    "occlusionTexture": {{"index": 0, "texCoord": 1, "extensions": {{"KHR_texture_transform": {{"offset": [0.1, 0.2]}}}}}},
     "emissiveTexture": {{"index": 0, "texCoord": 0, "extensions": {{"KHR_texture_transform": {{"rotation": 1.0, "texCoord": 1}}}}}}
   }}],
   "meshes": [{{"name": "Tri", "primitives": [{{"attributes": {{"POSITION": 0, "TEXCOORD_0": 1, "TEXCOORD_1": 2}}, "indices": 3, "material": 0}}]}}],
@@ -94,8 +94,11 @@ fn gltf_texture_transform_and_texcoord_are_applied() {
     );
     assert_eq!(
         s.metallic_roughness_uv,
-        TextureUv::default(),
-        "no extension, texCoord 0"
+        TextureUv {
+            set: UvSet::Uv1,
+            ..TextureUv::default()
+        },
+        "no extension: the texture info's texCoord"
     );
     assert_eq!(
         s.normal_uv,
@@ -104,14 +107,16 @@ fn gltf_texture_transform_and_texcoord_are_applied() {
             scale: [4.0, 4.0],
             ..TextureUv::default()
         },
-        "texCoord 1 and the normal texture's own transform"
+        "the extension's texCoord overrides the normal texture info's, with its transform"
     );
     assert_eq!(
         s.occlusion_uv,
         TextureUv {
             set: UvSet::Uv1,
+            offset: [0.1, 0.2],
             ..TextureUv::default()
-        }
+        },
+        "the occlusion texture's texCoord and its own transform"
     );
     assert_eq!(
         s.emissive_uv,

@@ -209,6 +209,13 @@ fn uv_transforms_and_triplanar_settings_are_validated() {
     set(&mut material, &|s| {
         s.triplanar.as_mut().unwrap().sharpness = 1.0
     });
+    set(&mut material, &|s| s.emissive_uv.scale[0] = f32::NAN);
+    assert_eq!(
+        material.validate().unwrap_err().field(),
+        Some("rock.emissive_uv.scale[0]"),
+        "the emissive slot is checked on its own"
+    );
+    set(&mut material, &|s| s.emissive_uv.scale[0] = 1.0);
     let MaterialNode::Horizontal { mix_uv, .. } = material.nodes.get_mut("mixed").unwrap() else {
         unreachable!()
     };
@@ -217,4 +224,29 @@ fn uv_transforms_and_triplanar_settings_are_validated() {
         material.validate().unwrap_err().field(),
         Some("mixed.mix_uv.offset[0]")
     );
+}
+
+#[test]
+fn only_set_zero_with_the_identity_is_default() {
+    assert!(TextureUv::default().is_default());
+    for changed in [
+        TextureUv {
+            set: UvSet::Uv1,
+            ..TextureUv::default()
+        },
+        TextureUv {
+            offset: [0.0, 0.5],
+            ..TextureUv::default()
+        },
+        TextureUv {
+            rotation: 0.1,
+            ..TextureUv::default()
+        },
+        TextureUv {
+            scale: [1.0, 2.0],
+            ..TextureUv::default()
+        },
+    ] {
+        assert!(!changed.is_default(), "{changed:?}");
+    }
 }

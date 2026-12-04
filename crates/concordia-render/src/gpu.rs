@@ -496,3 +496,18 @@ fn upload_barrier(buffers: &[Buffer], textures: &[Texture]) -> Command {
             .collect(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_full_second_set_is_uploaded() {
+        let mut mesh = concordia_assets::shapes::plane([1.0, 1.0]);
+        assert!(!has_uv1(&mesh), "none");
+        mesh.uv1 = vec![[0.0, 0.0]; mesh.positions.len()];
+        assert!(has_uv1(&mesh), "one per vertex");
+        mesh.uv1.pop();
+        assert!(!has_uv1(&mesh), "short of the vertices");
+    }
+}

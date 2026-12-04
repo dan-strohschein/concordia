@@ -173,6 +173,31 @@ fn flat_triplanar_normal_maps_leave_the_surface_normal() {
     }
 }
 
+/// The two blends differ on a tilted surface (Golus 2017), worked by hand: n = (0, 0.6, 0.8)
+/// with the Z projection only and a map tilted toward +u, (0.6, 0, 0.8).
+#[test]
+fn whiteout_and_reoriented_blends_give_their_own_normals() {
+    let n = Vec3::new(0.0, 0.6, 0.8);
+    let maps = [Vec3::Z, Vec3::Z, Vec3::new(0.6, 0.0, 0.8)];
+    // Whiteout: (t.xy + n.xy, |t.z| n.z) = (0.6, 0.6, 0.64), normalized.
+    let got = triplanar_normal(n, maps, Vec3::Z, NormalBlend::Whiteout);
+    assert!(
+        near3(got, Vec3::new(0.6, 0.6, 0.64).normalize()),
+        "whiteout: {got}"
+    );
+    // RNM: b = (0, 0.6, 1.8), d = (-0.6, 0, 0.8); b (b · d) / b.z - d = (0.6, 0.48, 0.64).
+    let got = triplanar_normal(n, maps, Vec3::Z, NormalBlend::Reoriented);
+    assert!(near3(got, Vec3::new(0.6, 0.48, 0.64)), "reoriented: {got}");
+}
+
+/// Whiteout takes the map's |z|: a map pointing into the surface still faces out along the axis.
+#[test]
+fn whiteout_uses_the_maps_absolute_z() {
+    let maps = [Vec3::NEG_Z, Vec3::Z, Vec3::Z];
+    let got = triplanar_normal(Vec3::X, maps, Vec3::X, NormalBlend::Whiteout);
+    assert!(near3(got, Vec3::X), "{got}");
+}
+
 #[test]
 fn triplanar_normal_maps_tilt_along_their_projection() {
     // Up-facing: the Y projection reads (x, z), so a map tilted toward +u tilts the normal to +x
@@ -285,6 +310,20 @@ fn rows_carry_each_slots_uv_entry_and_the_triplanar_settings() {
     };
     assert!(near(apply(1.0, 0.0), Vec2::new(0.25, -1.5)));
     assert!(near(apply(0.0, 1.0), Vec2::new(3.25, 0.5)));
+
+    // Entries are two rows apart: the emissive one follows, set 0, rotated by one radian.
+    let e = emissive as usize;
+    assert_eq!(e, base as usize + 2, "each entry takes two rows");
+    assert_eq!(rows[e][3], 0, "set 0");
+    let want = concordia_material::uv::uv_matrix(&TextureUv {
+        rotation: 1.0,
+        ..TextureUv::default()
+    });
+    for (r, row) in want.iter().enumerate() {
+        for (c, value) in row.iter().enumerate() {
+            assert!((f(rows[e + r][c]) - value).abs() < 1e-6, "emissive m{r}{c}");
+        }
+    }
 }
 
 #[test]
@@ -306,5 +345,51 @@ fn textured_with_gives_each_slot_its_uv_settings() {
     assert!(
         seen.contains(&(tex(5).unwrap(), UvSet::Uv1, None)),
         "a mix texture is never projected: {seen:?}"
+    );
+}
+
+/// Each slot the CPU reference reads (base, metallic-roughness, emissive; normal and occlusion are
+/// the GPU's) hands its texture its own settings, all different here.
+#[test]
+fn textured_with_gives_every_slot_its_own_uv() {
+    let uv = |set: UvSet, offset: f32| TextureUv {
+        set,
+        offset: [offset, 0.0],
+        ..TextureUv::default()
+    };
+    let slab = Slab {
+        base_color_texture: tex(1),
+        base_color_uv: uv(UvSet::Uv0, 0.1),
+        metallic_roughness_texture: tex(2),
+        metallic_roughness_uv: uv(UvSet::Uv1, 0.2),
+        normal_texture: tex(3),
+        normal_uv: uv(UvSet::Uv0, 0.3),
+        occlusion_texture: tex(4),
+        occlusion_uv: uv(UvSet::Uv1, 0.4),
+        emissive_texture: tex(5),
+        emissive_uv: uv(UvSet::Uv0, 0.5),
+        ..Slab::default()
+    };
+    let program = MaterialProgram::compile(&Material::from_slab(slab.clone())).unwrap();
+    let seen = std::cell::RefCell::new(Vec::new());
+    let _ = program.textured_with(&|slot: &TextureSlot| {
+        seen.borrow_mut().push((slot.texture.clone(), slot.uv));
+        None
+    });
+    let seen = seen.into_inner();
+    for (texture, want) in [
+        (tex(1), slab.base_color_uv),
+        (tex(2), slab.metallic_roughness_uv),
+        (tex(5), slab.emissive_uv),
+    ] {
+        let texture = texture.unwrap();
+        let got: Vec<_> = seen.iter().filter(|(t, _)| *t == texture).collect();
+        assert_eq!(got.len(), 1, "{texture} read once: {seen:?}");
+        assert_eq!(got[0].1, want, "{texture}");
+    }
+    assert_eq!(
+        seen.len(),
+        3,
+        "normal and occlusion maps aren't read: {seen:?}"
     );
 }
