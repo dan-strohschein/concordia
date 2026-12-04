@@ -5,6 +5,7 @@
 // behind nothing stay pending for the next tracer. The view's rows: world → clip (4), clip →
 // world (4), then size, depth texture and thickness.
 import bindless;
+import dispatch;
 import trace;
 
 struct ScreenPush { TracePush trace; uint view; };
@@ -34,14 +35,15 @@ bool scene_depth(float4* v, float2 ndc, out float z, out int2 px) {
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void trace_screen(uint3 id : SV_DispatchThreadID, uniform ScreenPush push) {
+void trace_screen(uint3 dtid : SV_DispatchThreadID, uniform ScreenPush push) {
+    uint idx = dispatch_index(dtid, 64);
     TracePush tp = push.trace;
-    if (id.x >= tp.count || push.view == 0xffffffffu) return;
+    if (idx >= tp.count || push.view == 0xffffffffu) return;
     float4* hits = trace_hits(tp);
-    if (hits[id.x].w != TRACE_PENDING) return;
+    if (hits[idx].w != TRACE_PENDING) return;
     float4* v = (float4*)g_buffers.ptr[push.view];
     float thickness = asfloat(asuint(v[8]).w);
-    float4* r = trace_ray(tp, id.x);
+    float4* r = trace_ray(tp, idx);
     float3 d = normalize(r[1].xyz);
     float3 o = r[0].xyz + d * r[0].w;
     float len = r[1].w - r[0].w;
@@ -80,7 +82,7 @@ void trace_screen(uint3 id : SV_DispatchThreadID, uniform ScreenPush push) {
             }
             // Where the ray crosses behind the depth (on the ray, not the pixel's own point).
             float t = hi * len;
-            hits[id.x] = trace_hit(tp, o + d * t, r[0].w + t);
+            hits[idx] = trace_hit(tp, o + d * t, r[0].w + t);
             return;
         }
         s_prev = s;

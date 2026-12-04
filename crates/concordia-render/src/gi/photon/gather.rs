@@ -337,7 +337,7 @@ impl Gather {
             Command::SetPipeline(self.rays_kernel),
             Command::PushConstants(push_bytes.clone()),
             Command::Dispatch {
-                groups: [count.div_ceil(GROUP), 1, 1],
+                groups: concordia_rhi::dispatch_rows(count.div_ceil(GROUP)),
             },
             concordia_rhi::transfer::compute_barrier(&[rays, hits]),
         ];
@@ -352,7 +352,7 @@ impl Gather {
             scene,
         ));
         commands.push(concordia_rhi::transfer::compute_barrier(&[hits]));
-        let pixels = [(size.0 * size.1).div_ceil(GROUP), 1, 1];
+        let pixels = concordia_rhi::dispatch_rows((size.0 * size.1).div_ceil(GROUP));
         commands.extend([
             Command::SetPipeline(self.resolve),
             Command::PushConstants(push_bytes.clone()),
@@ -530,7 +530,7 @@ pub(crate) fn filter_now(
         push.iter().flat_map(|w| w.to_le_bytes()).collect(),
     ));
     list.push(Command::Dispatch {
-        groups: [(half.0 * half.1).div_ceil(GROUP), 1, 1],
+        groups: concordia_rhi::dispatch_rows((half.0 * half.1).div_ceil(GROUP)),
     });
     transfer::submit_and_wait(device, &list)?;
     let out = crate::gi::photon::surface_cache::read_rgba(device, output, half, GATHER);

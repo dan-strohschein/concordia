@@ -26,16 +26,10 @@ use crate::scan::{Scan, ScanPipelines, compute_barrier};
 /// A forward bucket's key: its pipeline and its material's first row.
 pub(crate) type BucketKey = (Pipeline, u32);
 
-/// Groups of 64 threads per dispatch row (the most a dimension allows everywhere).
-const ROW_GROUPS: u32 = 65_535;
-
-/// The dispatch size covering `entries` threads (64 per group, rows of [`ROW_GROUPS`] groups).
+/// The dispatch size covering `entries` threads (64 per group, folded into rows by
+/// [`concordia_rhi::dispatch_rows`]).
 pub(crate) fn cull_groups(entries: u32) -> [u32; 3] {
-    let groups = entries.div_ceil(64);
-    match groups <= ROW_GROUPS {
-        true => [groups, 1, 1],
-        false => [ROW_GROUPS, groups.div_ceil(ROW_GROUPS), 1],
-    }
+    concordia_rhi::dispatch_rows(entries.div_ceil(64))
 }
 
 /// Bindless indices of the frame's tables the meshlet shaders read.
@@ -913,7 +907,10 @@ mod tests {
             let [x, y, _] = cull_groups(entries);
             let threads = u64::from(x) * 64 * u64::from(y);
             assert!(threads >= u64::from(entries), "{entries}");
-            assert!(y == 1 || x == ROW_GROUPS, "full rows first: {entries}");
+            assert!(
+                y == 1 || x == concordia_rhi::MAX_DISPATCH_GROUPS,
+                "full rows first: {entries}"
+            );
         }
     }
 }

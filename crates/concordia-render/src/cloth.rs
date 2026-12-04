@@ -371,7 +371,7 @@ fn dispatch(commands: &mut Vec<Command>, kernel: Pipeline, push: &[u32], threads
         Command::SetPipeline(kernel),
         Command::PushConstants(words(push)),
         Command::Dispatch {
-            groups: [threads.div_ceil(THREADS), 1, 1],
+            groups: concordia_rhi::dispatch_rows(threads.div_ceil(THREADS)),
         },
     ]);
 }

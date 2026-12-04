@@ -370,7 +370,7 @@ fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Com
         Command::SetPipeline(pipeline),
         Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),
         Command::Dispatch {
-            groups: [batch.count.div_ceil(GROUP), 1, 1],
+            groups: concordia_rhi::dispatch_rows(batch.count.div_ceil(GROUP)),
         },
     ]
 }

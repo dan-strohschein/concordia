@@ -990,13 +990,10 @@ fn placement(
     Ok(place)
 }
 
-/// A dispatch of `threads` threads, 64 per group, in rows of at most 65,535 groups.
+/// A dispatch of `threads` threads, 64 per group, folded into rows
+/// ([`concordia_rhi::dispatch_rows`]).
 pub(crate) fn groups(threads: u32) -> [u32; 3] {
-    let groups = threads.div_ceil(64).max(1);
-    match groups <= 65_535 {
-        true => [groups, 1, 1],
-        false => [65_535, groups.div_ceil(65_535), 1],
-    }
+    concordia_rhi::dispatch_rows(threads.div_ceil(64).max(1))
 }
 
 /// The `sparx.simulate` graph pass running `commands` (a [`SimFrame`]'s).
