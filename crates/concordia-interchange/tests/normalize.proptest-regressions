@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2a4563a0a171ef004bb4392bf97d6496aa82c46016bb5305509f5e7ae43d001a # shrinks to q = DQuat(0.0, 0.0, 0.0, 0.9999999999999999), t = [0.0, 0.0, 0.0], s = [0.1, 0.1, 0.1], coords = IxCoordSys { handedness: Left, up: PosY, forward: PosZ, meters_per_unit: 1.0 }

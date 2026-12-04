@@ -1,0 +1,530 @@
+//! Flattened nodes to engine entities: built-in components for what maps, report entries and
+//! provenance for what doesn't (never unknown components in scenes).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use concordia_assets::{AssetRef, MeshRenderer};
+use concordia_core::id::{AssetId, EntityId};
+use concordia_core::math::{Quat, Vec3};
+use concordia_physics::{BodyKind, Collider, ColliderShape, PhysicsLayer, RigidBody};
+use concordia_reflect::{DynReflect, Reflect};
+use concordia_scene::EntityDoc;
+use concordia_scene::builtin::{Name, Parent, Tags, Transform};
+
+use super::CoverageOutcome;
+use super::assets::Assets;
+use super::ctx::{Ctx, entry, source};
+use super::flatten::FlatNode;
+use super::light::{EngineLight, camera, light};
+use crate::model::{
+    IxBody, IxBodyKind, IxCollider, IxCombine, IxComponent, IxMeshRef, IxPhysicsMaterial, IxShape,
+    IxShapeAxis, IxTrs,
+};
+use crate::provenance::{ProvenanceRecord, UnmappedItem};
+use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
+
+/// What entity lowering reads besides the nodes.
+pub(crate) struct Refs<'a, 'd> {
+    pub assets: &'a Assets<'d>,
+    pub materials: &'a BTreeMap<String, AssetId>,
+    pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
+}
+
+/// Where the entities go: the container's id, the output file and the id kind.
+pub(crate) struct Target<'a> {
+    pub container: &'a str,
+    pub output: &'a str,
+    pub id_kind: &'a str,
+}
+
+type Named = (String, Box<dyn DynReflect>);
+
+fn named<T: Reflect + DynReflect>(value: T) -> Named {
+    (T::type_info().name.to_owned(), Box::new(value))
+}
+
+/// The entities of `nodes`, with their provenance records.
+pub(crate) fn entities(
+    nodes: &[FlatNode],
+    target: &Target<'_>,
+    refs: &Refs<'_, '_>,
+    ctx: &mut Ctx<'_>,
+) -> Vec<EntityDoc> {
+    let ids: BTreeMap<&str, EntityId> = nodes
+        .iter()
+        .filter_map(|n| Some((n.id.as_str(), entity_id(target, &n.id, ctx)?)))
+        .collect();
+    let cyclic = cyclic_parents(nodes);
+    let mut out = Vec::new();
+    for n in nodes {
+        let Some(&id) = ids.get(n.id.as_str()) else {
+            continue;
+        };
+        let mut components = BTreeMap::new();
+        let mut unmapped = n.unmapped.clone();
+        node_components(n, target, &ids, &cyclic, &mut components, ctx);
+        component_list(n, target, refs, &mut components, &mut unmapped, ctx);
+        ctx.records.push(ProvenanceRecord {
+            source: format!("{}/{}", target.container, n.id),
+            output: target.output.to_owned(),
+            entity: Some(id),
+            instance_of: n.instance_of.clone(),
+            unmapped,
+        });
+        out.push(EntityDoc {
+            id,
+            components: components.into_iter().collect(),
+        });
+    }
+    out
+}
+
+/// The entity id of node `id` in the target (ADR-0121).
+pub(crate) fn entity_id(target: &Target<'_>, id: &str, ctx: &Ctx<'_>) -> Option<EntityId> {
+    ctx.id(target.id_kind, &format!("{}/{id}", target.container))
+        .ok()
+}
+
+/// Nodes whose parent chain loops back to themselves.
+fn cyclic_parents(nodes: &[FlatNode]) -> BTreeSet<String> {
+    let parent: BTreeMap<&str, &str> = nodes
+        .iter()
+        .filter_map(|n| Some((n.id.as_str(), n.parent.as_deref()?)))
+        .collect();
+    let mut out = BTreeSet::new();
+    for n in nodes {
+        let mut seen = BTreeSet::from([n.id.as_str()]);
+        let mut at = n.id.as_str();
+        while let Some(&p) = parent.get(at) {
+            if !seen.insert(p) {
+                out.insert(n.id.clone());
+                break;
+            }
+            at = p;
+        }
+    }
+    out
+}
+
+/// Name, Transform, Parent and Tags.
+fn node_components(
+    n: &FlatNode,
+    target: &Target<'_>,
+    ids: &BTreeMap<&str, EntityId>,
+    cyclic: &BTreeSet<String>,
+    out: &mut BTreeMap<String, Box<dyn DynReflect>>,
+    ctx: &mut Ctx<'_>,
+) {
+    let at = |path: &str| source(target.container, &n.id, path);
+    let (k, v) = named(Name(n.node.name.clone()));
+    out.insert(k, v);
+    let (k, v) = named(transform(&n.node.transform).unwrap_or_else(|| {
+        ctx.report(entry(
+            Severity::Blocked,
+            ReportCategory::Node,
+            at("transform"),
+            "transform",
+            format!(
+                "transform {:?} is not finite; identity is used",
+                n.node.transform
+            ),
+        ));
+        Transform::default()
+    }));
+    out.insert(k, v);
+    if let Some(parent) = &n.parent {
+        match (ids.get(parent.as_str()), cyclic.contains(&n.id)) {
+            (Some(&p), false) => {
+                let (k, v) = named(Parent(p));
+                out.insert(k, v);
+            }
+            (_, cyclic) => {
+                let why = match cyclic {
+                    true => "the parent chain loops",
+                    false => "the parent is not in this scene or prefab",
+                };
+                ctx.report(entry(
+                    Severity::Approximated,
+                    ReportCategory::Scene,
+                    at("parent"),
+                    "parent",
+                    format!("{why} ({parent}); the node imports as a root"),
+                ));
+            }
+        }
+    }
+    if !n.node.tags.is_empty() {
+        let (k, v) = named(Tags(n.node.tags.clone()));
+        out.insert(k, v);
+    }
+    if !n.node.active {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Node,
+            at("active"),
+            "inactive",
+            "the node is inactive in the source; entities have no inactive state, so it imports active",
+        ));
+    }
+    let has_collider = n
+        .node
+        .components
+        .iter()
+        .any(|c| matches!(c, IxComponent::Collider(_)));
+    if let (Some(layer), false) = (n.node.layer, has_collider) {
+        ctx.report(entry(
+            Severity::Info,
+            ReportCategory::Physics,
+            at("layer"),
+            "layer",
+            format!("layer {layer} applies to colliders only; this node has none"),
+        ));
+    }
+}
+
+fn transform(t: &IxTrs) -> Option<Transform> {
+    let f = |v: f64| v as f32;
+    let out = Transform {
+        translation: Vec3::from_array(t.translation.map(f)),
+        rotation: Quat::from_array(t.rotation.map(f)).normalize(),
+        scale: Vec3::from_array(t.scale.map(f)),
+    };
+    (out.translation.is_finite() && out.rotation.is_finite() && out.scale.is_finite())
+        .then_some(out)
+}
+
+/// What happened to one source component.
+enum Lowered {
+    Mapped(Vec<Named>),
+    Unmapped(Box<ReportEntry>),
+}
+
+fn not_mapped(entry: ReportEntry) -> Lowered {
+    Lowered::Unmapped(Box::new(entry))
+}
+
+fn component_list(
+    n: &FlatNode,
+    target: &Target<'_>,
+    refs: &Refs<'_, '_>,
+    out: &mut BTreeMap<String, Box<dyn DynReflect>>,
+    unmapped: &mut Vec<UnmappedItem>,
+    ctx: &mut Ctx<'_>,
+) {
+    let mut first_collider = true;
+    for (i, c) in n.node.components.iter().enumerate() {
+        let at = source(target.container, &n.id, &format!("components[{i}]"));
+        let lowered = match c {
+            IxComponent::Collider(col) if !first_collider => not_mapped(extra_collider(&at, col)),
+            IxComponent::Collider(col) => {
+                first_collider = false;
+                collider(col, n.node.layer, &at, ctx)
+            }
+            other => component(other, n, refs, &at, ctx),
+        };
+        match lowered {
+            Lowered::Mapped(named) => {
+                for (k, v) in named {
+                    if out.contains_key(&k) {
+                        let item = ctx.drop_item(
+                            entry(
+                                Severity::Dropped,
+                                ReportCategory::Component,
+                                at.clone(),
+                                &format!("duplicate:{k}"),
+                                format!(
+                                    "a second {k} on one entity can't be kept; the first is used"
+                                ),
+                            ),
+                            serde_json::to_value(c).unwrap_or_default(),
+                        );
+                        unmapped.push(item);
+                        continue;
+                    }
+                    out.insert(k, v);
+                }
+                ctx.cover(at, CoverageOutcome::Mapped);
+            }
+            Lowered::Unmapped(e) => {
+                unmapped.push(ctx.drop_item(*e, serde_json::to_value(c).unwrap_or_default()));
+                ctx.cover(at, CoverageOutcome::Reported);
+            }
+        }
+    }
+}
+
+fn extra_collider(at: &SourceRef, col: &IxCollider) -> ReportEntry {
+    entry(
+        Severity::Dropped,
+        ReportCategory::Physics,
+        at.clone(),
+        "extra_collider",
+        format!(
+            "an entity has one collider; this extra {} shape is kept in provenance",
+            shape_name(&col.shape)
+        ),
+    )
+}
+
+fn shape_name(s: &IxShape) -> &'static str {
+    match s {
+        IxShape::Box { .. } => "box",
+        IxShape::Sphere { .. } => "sphere",
+        IxShape::Capsule { .. } => "capsule",
+        IxShape::ConvexMesh { .. } => "convex mesh",
+        IxShape::TriMesh { .. } => "triangle mesh",
+        IxShape::Heightfield { .. } => "heightfield",
+    }
+}
+
+/// Lowers every kind but colliders.
+fn component(
+    c: &IxComponent,
+    n: &FlatNode,
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let later = |kind: &str, step: &str| {
+        not_mapped(entry(
+            Severity::NeedsAgent,
+            category_of(c),
+            at.clone(),
+            kind,
+            format!("{kind} is not lowered by interchange v1 yet ({step}); kept in provenance"),
+        ))
+    };
+    match c {
+        IxComponent::MeshRenderer {
+            mesh,
+            materials,
+            cast_shadows,
+        } => mesh_renderer(mesh, materials, *cast_shadows, refs, at, ctx),
+        IxComponent::Light(l) => Lowered::Mapped(vec![match light(l, at, ctx) {
+            EngineLight::Directional(d) => named(d),
+            EngineLight::Point(p) => named(p),
+            EngineLight::Spot(s) => named(s),
+        }]),
+        IxComponent::Camera(cam) => Lowered::Mapped(vec![named(camera(cam, at, ctx))]),
+        IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
+        IxComponent::SkinnedMesh { .. } => later("SkinnedMesh", "M5 5.5 maps skins"),
+        IxComponent::InstancedMesh { .. } => later("InstancedMesh", "M5 5.4 maps multimeshes"),
+        IxComponent::AudioSource { .. } => later("AudioSource", "M5 5.6 maps emitters and cues"),
+        IxComponent::Animator(_) => later("Animator", "M5 5.5 maps animation"),
+        IxComponent::Terrain(_) => later("Terrain", "M5 5.11 maps landscapes"),
+        IxComponent::Script(s) => not_mapped(
+            entry(
+                Severity::NeedsAgent,
+                ReportCategory::Script,
+                at.clone(),
+                "Script",
+                format!(
+                    "script {} ({:?}) is a translation unit; translate it",
+                    s.source_path, s.language
+                ),
+            )
+            .with_hint(
+                "translate_inspect",
+                serde_json::json!({ "unit": s.unit_id }),
+            ),
+        ),
+        IxComponent::Unknown { source_type, .. } => not_mapped(entry(
+            Severity::Dropped,
+            ReportCategory::Component,
+            at.clone(),
+            &format!("Unknown:{source_type}"),
+            format!("{source_type} has no engine equivalent in interchange v1; kept in provenance"),
+        )),
+        IxComponent::Collider(_) => unreachable!("colliders are lowered by component_list"),
+    }
+}
+
+fn category_of(c: &IxComponent) -> ReportCategory {
+    match c {
+        IxComponent::Animator(_) | IxComponent::SkinnedMesh { .. } => ReportCategory::Animation,
+        IxComponent::Terrain(_) => ReportCategory::Terrain,
+        IxComponent::Script(_) => ReportCategory::Script,
+        IxComponent::Light(_) => ReportCategory::Light,
+        IxComponent::Camera(_) => ReportCategory::Camera,
+        IxComponent::Collider(_) | IxComponent::RigidBody(_) => ReportCategory::Physics,
+        _ => ReportCategory::Component,
+    }
+}
+
+fn mesh_renderer(
+    mesh: &IxMeshRef,
+    materials: &[crate::IxId],
+    cast_shadows: bool,
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let Some(id) = refs.assets.plain(ctx, mesh.asset.as_str()) else {
+        return not_mapped(entry(
+            Severity::Dropped,
+            ReportCategory::Asset,
+            at.clone(),
+            "mesh",
+            format!("mesh asset {} is not in the document", mesh.asset),
+        ));
+    };
+    let sub = (!mesh.sub_path.is_empty()).then(|| mesh.sub_path.clone());
+    let material = match materials
+        .first()
+        .map(|m| (m, refs.materials.get(m.as_str())))
+    {
+        Some((_, Some(&mid))) => AssetRef::Asset { id: mid, sub: None },
+        missing => {
+            let why = match missing {
+                Some((m, None)) => format!("material {m} is not in the document"),
+                _ => "the mesh names no material".to_owned(),
+            };
+            ctx.report(
+                entry(
+                    Severity::Approximated,
+                    ReportCategory::Material,
+                    at.clone(),
+                    "material",
+                    why,
+                )
+                .with_fallback("builtin:material/default"),
+            );
+            AssetRef::Builtin {
+                kind: "material".into(),
+                name: "default".into(),
+            }
+        }
+    };
+    if materials.len() > 1 {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Material,
+            at.clone(),
+            "materials",
+            format!(
+                "the engine draws one material per mesh renderer; the first of {} is used",
+                materials.len()
+            ),
+        ));
+    }
+    Lowered::Mapped(vec![named(MeshRenderer {
+        mesh: AssetRef::Asset { id, sub },
+        material,
+        cast_shadows,
+        mobility: Default::default(),
+    })])
+}
+
+fn collider(col: &IxCollider, layer: Option<u32>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Lowered {
+    let f = |v: f64| v as f32;
+    let shape = match &col.shape {
+        IxShape::Box { half_extents } => ColliderShape::Box {
+            half_extents: Vec3::from_array(half_extents.map(f)),
+        },
+        IxShape::Sphere { radius } => ColliderShape::Sphere { radius: f(*radius) },
+        IxShape::Capsule {
+            radius,
+            half_height,
+            axis,
+        } => {
+            if *axis != IxShapeAxis::Y {
+                ctx.report(entry(
+                    Severity::Approximated,
+                    ReportCategory::Physics,
+                    at.clone(),
+                    "capsule_axis",
+                    format!("engine capsules run along Y; this one ran along {axis:?}"),
+                ));
+            }
+            ColliderShape::Capsule {
+                half_height: f(*half_height),
+                radius: f(*radius),
+            }
+        }
+        other => {
+            return not_mapped(entry(
+                Severity::NeedsAgent,
+                ReportCategory::Physics,
+                at.clone(),
+                "mesh_collider",
+                format!(
+                    "{} colliders are not lowered by interchange v1 yet (format importers bake them)",
+                    shape_name(other)
+                ),
+            ));
+        }
+    };
+    let layer = match layer {
+        None => PhysicsLayer(0),
+        Some(l) if l < 16 => PhysicsLayer(l as u8),
+        Some(l) => {
+            ctx.report(entry(
+                Severity::Approximated,
+                ReportCategory::Physics,
+                at.clone(),
+                "layer",
+                format!("layer {l} is beyond the engine's 16 layers; layer 0 is used"),
+            ));
+            PhysicsLayer(0)
+        }
+    };
+    Lowered::Mapped(vec![named(Collider {
+        shape,
+        layer,
+        is_sensor: col.is_sensor,
+        offset: Vec3::from_array(col.offset.map(f)),
+    })])
+}
+
+fn rigid_body(
+    body: &IxBody,
+    n: &FlatNode,
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let kind = match body.kind {
+        IxBodyKind::Static => BodyKind::Static,
+        IxBodyKind::Dynamic => BodyKind::Dynamic,
+        IxBodyKind::Kinematic => BodyKind::Kinematic,
+        IxBodyKind::Character => {
+            return not_mapped(entry(
+                Severity::NeedsAgent,
+                ReportCategory::Physics,
+                at.clone(),
+                "character",
+                "character bodies map to a CharacterController with the format importer (M5 5.4)",
+            ));
+        }
+    };
+    let mut rb = RigidBody {
+        kind,
+        mass: body.mass.map(|m| m as f32),
+        linear_damping: body.linear_damping as f32,
+        angular_damping: body.angular_damping as f32,
+        gravity_scale: body.gravity_scale as f32,
+        ccd: body.ccd,
+        ..RigidBody::default()
+    };
+    let material = n.node.components.iter().find_map(|c| match c {
+        IxComponent::Collider(col) => col.material.as_ref(),
+        _ => None,
+    });
+    if let Some(m) = material.and_then(|m| refs.physics_materials.get(m.as_str())) {
+        rb.friction = m.friction as f32;
+        rb.restitution = m.restitution as f32;
+        if m.friction_combine != IxCombine::Default || m.restitution_combine != IxCombine::Default {
+            ctx.report(entry(
+                Severity::Approximated,
+                ReportCategory::Physics,
+                at.clone(),
+                "combine",
+                format!(
+                    "combine modes {:?}/{:?} use the engine's own rule",
+                    m.friction_combine, m.restitution_combine
+                ),
+            ));
+        }
+    }
+    Lowered::Mapped(vec![named(rb)])
+}

@@ -240,7 +240,24 @@ This section supersedes the outline below wherever they differ. It comes from re
 _Not started._
 
 #### 5.1
-_Not started._
+New crate `concordia-interchange`: the `IxDocument` v1 model (reflected and serde, engine-neutral; `IxSource` Godot, Unreal, Unity, Other), JSON/RON readers with version checks, the generated schema `crates/concordia-interchange/schema/interchange-v1.schema.json`, `normalize`, pure `lower` to an `ImportPlan`, `apply` as one transaction, the import report and provenance sidecar, `testing::assert_no_silent_drop`, and `ImportModule` (`import.scan`, `import.run`, `import.report`; MCP tools `import_*`) registered with `[assets]`. CLI: `concordia import <format> <dir> [--dest]` beside the existing file import. ADR-0120, 0121 and 0122 are completed as built.
+
+Decisions:
+- **Binary copies in the transaction: a new `EditOp::File`** (concordia-command) with content hashes, bytes in a blob store in `.concordia/ddc`. `EditOp::Document` holds text only, and the brief needs `txn.undo` to remove copied assets too.
+- **Sidecars come from a staged import.** Each asset is first imported from `.concordia/import-staging/`, so the sidecar text (sub-assets included) is final before the commit. If the asset database rewrote a sidecar afterwards, undo would conflict.
+- **A derived-data cache hit now still lists sub-assets.** The import index in the cache stores every sub-path the importer gave an id. On a hit, `AssetDb` derives the ids with the importer's own `SubIds`, seeded from the sidecar. Before this, a copy of cached bytes, or a sidecar with a chosen id, got no sub-assets on its first import. An index in the older format can't be read, so it counts as a miss and the import runs again; the key scheme is unchanged.
+- **Trace samples of transform properties are converted by `normalize`**, using the same per-path converter as transform overrides. Other properties pass through unchanged. Before this, `trace()` did nothing, so recorded positions would have stayed in source space.
+- **One UUIDv5 helper, `concordia_core::id::name_based`.** The asset sub-ids and import-model prefab ids now use it instead of their own copies. The namespace is UUIDv5 of the destination folder. Entity ids are `<scene or prefab>/<node>`, and `<instance>/<prefab node>` when instanced (ADR-0121).
+- **A single prefab root merges into its instance node.** This matches how Godot, Unity and Unreal treat an instance (the instance *is* the root). With several roots, they become the instance node's children.
+- **Texture channel maps live on `ImageSettings`** (`channels: ChannelMap`, omitted when identity). DirectX normal maps invert green at decode, and different maps of one image get separate copies with their own sidecars. Putting the map in the decode keeps the Substrate slab unchanged and makes the derived data cache key include it.
+- **Unitless light intensity:** 100000 lux per unit for directional lights and 1000 lm per unit for point and spot lights, reported as `Approximated`. Candela converts exactly (`render_types::lumens`). A unit that can't convert uses the engine default and is reported.
+- **Clear coat is a Substrate coat slab** (`Vertical { top: Coverage(coat, factor), bottom: base }`). Transmission has no slab equivalent yet, so it is reported.
+- **Not lowered in v1, each reported and kept in provenance:** skinned and instanced meshes, audio, animators, terrain, scripts (`NeedsAgent` with a `translate_inspect` hint), unknown components (`Dropped`), mesh colliders, character bodies, and project physics settings. Each names the step that maps it.
+- **The interchange format is built in** (`interchange.json` or `.ron` in the source folder), so the pipeline is usable before 5.4. `concordia_app::import_formats()` is where Godot and Unreal register.
+- **The CLI opens an unsaved scratch scene** to carry the transaction, because mutations need an open scene. Its actor is `tool:cli`.
+- TODO(M5 5.0): UV sets and texture transforms are carried in `IxTextureRef` but reported as `Approximated` until 5.0 adds them to material slots (`lower/assets.rs`).
+
+Not seen red first: the `concordia-command` File-op tests (`tests/file.rs`) and `concordia-mcp` `import_tools`. Each is broken by a named mutation listed in PR #354.
 
 #### 5.2
 **Built:** the new crate `concordia-import-godot` with its readers (PR m5/5.2-godot-text):

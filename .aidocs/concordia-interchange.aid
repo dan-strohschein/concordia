@@ -1,0 +1,1135 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-interchange
+@lang rust
+@version 0.0.0
+@purpose Interchange v1 (M5 5.1, ADR-0120): the engine-neutral model every importer targets, the import report, coordinate...
+@depends [concordia-api, concordia-assets, concordia-command, concordia-core, concordia-interchange/lower, concordia-interchange/model, concordia-reflect, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const STAGING
+@purpose Where staging copies go, under the project root
+@type str
+@value ".concordia/import-staging"
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 19
+
+---
+
+@const IMPORT_ROOT
+@purpose The root every project import namespace is derived from (a fixed UUIDv5 of a URL we own)
+@type Uuid
+@value Uuid::from_u128(0x7d1b_6a1e_5c2f_5e0a_9c4e_2b1f_8a3d_6e51)
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 48
+
+---
+
+@const SUPPORTED_MAJOR
+@purpose The major version this engine reads
+@type u32
+@value 1
+@source_file crates/concordia-interchange/src/version.rs
+@source_line 4
+
+---
+
+@const CURRENT_MINOR
+@purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
+@type u32
+@value 0
+@source_file crates/concordia-interchange/src/version.rs
+@source_line 6
+
+---
+
+@const CURRENT_VERSION
+@purpose The version this engine writes
+@type str
+@value "1.0"
+@source_file crates/concordia-interchange/src/version.rs
+@source_line 8
+
+---
+
+@type AppliedImport
+@kind struct
+@purpose What applying wrote
+@fields
+  files_written: u32 — Files written or changed (sidecars included)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 23
+
+---
+
+@type IxError
+@kind enum
+@purpose Why a document can't be read, normalized, lowered or applied
+@variants
+  | BadVersion(str) — `schema_version` is not `major.minor`.
+  | UnsupportedVersion(found: str, supported: str) — The major version is not one this engine reads
+  | Parse(str) — The text is not a valid document
+  | Invalid(at: str, problem: str) — The document breaks a rule its types can't express
+  | CoordinateSystem(str) — The declared coordinate system is unusable
+  | Option(option: str, problem: str) — An option is unusable
+  | Write(str) — Writing an output file's text failed
+  | Source(path: str, reason: str) — Reading a source file failed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-interchange/src/error.rs
+@source_line 5
+
+---
+
+@type InterchangeFormat
+@kind struct
+@purpose An interchange document itself: `interchange.json` or `interchange.ron` in a folder
+@methods name, describe, read
+@implements [Debug, Clone, Copy, Default, IxFormat]
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 21
+
+---
+
+@fn InterchangeFormat.name
+@sig (self) -> str
+@trait_impl IxFormat
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 24
+
+---
+
+@fn InterchangeFormat.describe
+@sig (self) -> str
+@trait_impl IxFormat
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 28
+
+---
+
+@fn InterchangeFormat.read
+@sig (self, source: Path) -> IxDocument ! IxError
+@calls [from_json, from_ron]
+@trait_impl IxFormat
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 32
+
+---
+
+@type IxId
+@kind newtype
+@purpose A source-stable id, e.g. `godot:uid://b2x/Level.tscn:Door` or...
+@fields
+  0: str
+@methods new, as_str, problem, fmt
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect, Display]
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 11
+
+---
+
+@fn IxId.new
+@purpose An id from text
+@sig (id: impl Into[str]) -> IxId
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 15
+
+---
+
+@fn IxId.as_str
+@purpose The text
+@sig (self) -> str
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 20
+
+---
+
+@fn IxId.problem
+@purpose Why the id is unusable, if it is: empty, or with control characters
+@sig (self) -> str?
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 25
+
+---
+
+@fn IxId.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 37
+
+---
+
+@type ImportNamespace
+@kind newtype
+@purpose The namespace an import derives its ids in: the same source in the same namespace always gets the same ids, and...
+@fields
+  0: Uuid
+@methods from_uuid, for_destination, as_uuid, derive
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 45
+
+---
+
+@fn ImportNamespace.from_uuid
+@purpose A namespace from a UUID (e.g. a project's configured one)
+@sig (uuid: Uuid) -> ImportNamespace
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 52
+
+---
+
+@fn ImportNamespace.for_destination
+@purpose The default namespace of an import into `dest` (a project-relative folder), so two imports into different folders...
+@sig (dest: str) -> ImportNamespace
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 58
+
+---
+
+@fn ImportNamespace.as_uuid
+@purpose The UUID
+@sig (self) -> Uuid
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 63
+
+---
+
+@fn ImportNamespace.derive
+@purpose The engine id of source object `id` of kind `kind` (`entity`, `scene`, `asset`, ...).
+@sig [I: TypedId](self, kind: str, id: str) -> I ! IdError
+@calls [concordia-core.name_based]
+@source_file crates/concordia-interchange/src/id.rs
+@source_line 68
+
+---
+
+@type Loaded
+@kind struct
+@purpose A document as loaded, with entries about what was skipped
+@fields
+  document: IxDocument — The document (its report holds `entries` too)
+  version: SchemaVersion — Its version
+  entries: [ReportEntry] — `Info` entries for unknown fields of a newer minor version
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 14
+
+---
+
+@type Formats
+@kind newtype
+@purpose The registered source formats (engine state)
+@fields
+  0: [Arc[dyn IxFormat]]
+@implements [Clone]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 18
+
+---
+
+@type ImportModule
+@kind struct
+@purpose Adds the `import.*` methods with the given formats (the interchange format is built in)
+@fields
+  formats: [Arc[dyn IxFormat]]
+@methods fmt, default, new, with_format, name, methods, engine_state
+@implements [Clone, Debug, Default, EngineModule]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 22
+
+---
+
+@fn ImportModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [IxFormat.name]
+@trait_impl Debug
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 27
+
+---
+
+@fn ImportModule.default
+@sig () -> ImportModule
+@calls [ImportModule.new]
+@trait_impl Default
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 34
+
+---
+
+@fn ImportModule.new
+@purpose A module with the built-in interchange format
+@sig () -> ImportModule
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 41
+
+---
+
+@fn ImportModule.with_format
+@purpose Adds a source format (a later one with the same name replaces it)
+@sig (self, format: Arc[dyn IxFormat]) -> ImportModule
+@calls [IxFormat.name]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 48
+
+---
+
+@fn ImportModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 56
+
+---
+
+@fn ImportModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 60
+
+---
+
+@fn ImportModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 68
+
+---
+
+@type ImportScan
+@kind struct
+@purpose Dry run of an import: reads the source, lowers it and returns the plan's counts, files and report without writing...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 75
+
+---
+
+@fn ImportScan.call
+@sig (engine: Engine, _: CallCtx, p: ImportScanParams) -> ImportScanResult ! ApiError
+@calls [plan_for]
+@trait_impl Method
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 106
+
+---
+
+@type ImportScanParams
+@kind struct
+@purpose `import.scan` params
+@fields
+  format: str — The source format, e.g. "godot", "unreal" or "interchange"
+  source: str — The source project folder (absolute, or relative to the project)
+  dest: str — The project-relative folder the import writes under, e.g. "imported/level1"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 80
+
+---
+
+@type ImportScanResult
+@kind struct
+@purpose `import.scan` result
+@fields
+  summary: PlanSummary — What the import would write
+  files: [str] — The files it would write, project-relative
+  report: ImportReport — The import report it would write
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 91
+
+---
+
+@type ImportRun
+@kind struct
+@purpose Import a source project into this project as one undoable transaction (scenes, prefabs, materials, copied assets...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 118
+
+---
+
+@fn ImportRun.call
+@sig (engine: Engine, ctx: CallCtx, p: ImportRunParams) -> ImportRunResult ! ApiError
+@calls [plan_for, apply, report_path]
+@trait_impl Method
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 155
+
+---
+
+@type ImportRunParams
+@kind struct
+@purpose `import.run` params
+@fields
+  format: str — The source format, e.g. "godot", "unreal" or "interchange"
+  source: str — The source project folder (absolute, or relative to the project)
+  dest: str — The project-relative folder the import writes under, e.g. "imported/level1"
+  actor: Actor? — Who is importing (attribution in the command log)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 123
+
+---
+
+@type ImportRunResult
+@kind struct
+@purpose `import.run` result
+@fields
+  summary: PlanSummary — What the import wrote
+  files_written: u32 — Files written or changed, sidecars included (0: already up to date)
+  report: str — The report's path
+  provenance: str — The provenance's path
+  entries: ReportSummary — Entry counts by severity
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 136
+
+---
+
+@type ImportReportMethod
+@kind struct
+@purpose Read the import report an import wrote under dest: every feature that did not map exactly, with stable keys (a work...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 170
+
+---
+
+@fn ImportReportMethod.call
+@sig (engine: Engine, _: CallCtx, p: ImportReportParams) -> ImportReportResult ! ApiError
+@calls [concordia-interchange/lower.LowerOptions.new, report_path, concordia-api.Engine.read_text, module::invalid, concordia-scene.read_document]
+@trait_impl Method
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 193
+
+---
+
+@type ImportReportParams
+@kind struct
+@purpose `import.report` params
+@fields
+  dest: str — The import's project-relative folder
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 175
+
+---
+
+@type ImportReportResult
+@kind struct
+@purpose `import.report` result
+@fields
+  report: ImportReport — The report
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 182
+
+---
+
+@type Basis
+@kind struct
+@purpose A change of basis between two coordinate systems
+@fields
+  axes: DMat3 — The axis part: a signed permutation (orthonormal, det ±1)
+  scale: f64 — Metres per unit of the source over the target's
+@methods between, matrix, point, length, rotation, sizes, trs, shape_axis, is_identity
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 14
+
+---
+
+@fn Basis.between
+@purpose The basis taking `from` coordinates to `to` coordinates
+@sig (from: IxCoordSys, to: IxCoordSys) -> Basis ! IxError
+@calls [frame]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 46
+
+---
+
+@fn Basis.matrix
+@purpose The full linear map `B` (axes times scale)
+@sig (self) -> DMat4
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 55
+
+---
+
+@fn Basis.point
+@purpose A position
+@sig (self, p: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 60
+
+---
+
+@fn Basis.length
+@purpose A length
+@sig (self, l: f64) -> f64
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 65
+
+---
+
+@fn Basis.rotation
+@purpose A rotation quaternion [x, y, z, w], conjugated by the axes
+@sig (self, q: [f64; 4]) -> [f64; 4]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 70
+
+---
+
+@fn Basis.sizes
+@purpose Per-axis sizes (scale factors, half extents): permuted with the axes, never negated
+@sig (self, s: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 78
+
+---
+
+@fn Basis.trs
+@purpose A local transform, as T' = B·T·B⁻¹
+@sig (self, t: IxTrs) -> IxTrs
+@calls [Basis.point, Basis.rotation, Basis.sizes]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 88
+
+---
+
+@fn Basis.shape_axis
+@purpose A shape axis
+@sig (self, axis: IxShapeAxis) -> IxShapeAxis
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 97
+
+---
+
+@fn Basis.is_identity
+@sig (self) -> bool
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 111
+
+---
+
+@type ImportProvenance
+@kind struct
+@purpose Where every imported object came from, and what of it did not map
+@fields
+  schema_version: str — The interchange version it was made with
+  source: str — The source project or file
+  records: [ProvenanceRecord] — One record per source object, sorted by output file then source id
+@methods to_ron
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/provenance.rs
+@source_line 11
+
+---
+
+@fn ImportProvenance.to_ron
+@purpose The provenance as canonical RON
+@sig (self) -> str ! IxError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-interchange/src/provenance.rs
+@source_line 50
+
+---
+
+@type ProvenanceRecord
+@kind struct
+@purpose One source object
+@fields
+  source: str — The source id (instanced nodes: `<instance>/<prefab node>`)
+  output: str — The project file it went to
+  entity: EntityId? — The entity it became, if any
+  instance_of: [str] — The prefabs it was instanced from, outermost first
+  unmapped: [UnmappedItem] — What did not map, with the report entry about it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/provenance.rs
+@source_line 23
+
+---
+
+@type UnmappedItem
+@kind struct
+@purpose A feature kept only here
+@fields
+  feature: str — The feature, e.g. "Unknown:GPUParticles3D"
+  report_key: str — The report entry's key
+  value: Value — The source data, as interchange JSON
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/provenance.rs
+@source_line 39
+
+---
+
+@type Severity
+@kind enum
+@purpose What happened to one source feature
+@variants
+  | Info — Mapped; worth knowing
+  | Approximated — Mapped approximately (a conversion with a scale or a nearest equivalent)
+  | Dropped — Not imported; kept in provenance
+  | NeedsAgent — Needs an agent (translation, a custom shader, a later mapping)
+  | Blocked — The import could not continue for this object
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 13
+
+---
+
+@type ReportCategory
+@kind enum
+@purpose What kind of source feature an entry is about
+@variants
+  | Document — The document itself (versions, unknown fields)
+  | Asset — A copied asset
+  | Texture — A texture
+  | Material — A material
+  | Scene — A scene or its hierarchy
+  | Prefab — A prefab, instance or override
+  | Node — A node's own properties
+  | Component — A component
+  | Light — A light
+  | Camera — A camera
+  | Physics — Physics
+  | Animation — Animation
+  | Terrain — Terrain
+  | Script — A script
+  | Trace — A behaviour trace
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 30
+
+---
+
+@type SourceRef
+@kind struct
+@purpose Where in the source a feature is
+@fields
+  file: str — The source file (or document) it is in
+  object: str — The object's source id
+  property_path: str — The property, if the entry is about one
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 68
+
+---
+
+@type AgentHint
+@kind struct
+@purpose A tool call an agent can make about an entry
+@fields
+  tool: str — The MCP tool, e.g. "translate_inspect"
+  args: Value — Its arguments
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 80
+
+---
+
+@type ReportEntry
+@kind struct
+@purpose One report entry
+@fields
+  key: str — Stable key: a hash of the category, source ref and feature (the same across runs)
+  severity: Severity — What happened
+  category: ReportCategory — What kind of feature
+  source_ref: SourceRef — Where it is
+  feature: str — The feature, e.g. "Unknown:GPUParticles3D" or "uv_transform"
+  message: str — What happened, for people
+  fallback_applied: str? — What was used instead, if anything
+  agent_hint: AgentHint? — A tool call that helps
+@methods new, with_fallback, with_hint, order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 90
+
+---
+
+@fn ReportEntry.new
+@purpose An entry with its key computed
+@sig (severity: Severity, category: ReportCategory, source_ref: SourceRef, feature: impl Into[str], message: impl Into[str]) -> ReportEntry
+@calls [entry_key]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 113
+
+---
+
+@fn ReportEntry.with_fallback
+@purpose With what was used instead
+@sig (self, fallback: impl Into[str]) -> ReportEntry
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 134
+
+---
+
+@fn ReportEntry.with_hint
+@purpose With a tool call that helps
+@sig (self, tool: str, args: Value) -> ReportEntry
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 140
+
+---
+
+@fn ReportEntry.order
+@sig (self) -> impl Ord
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 148
+
+---
+
+@type ReportSummary
+@kind struct
+@purpose Entry counts by severity
+@fields
+  info: u32 — `Info` entries
+  approximated: u32 — `Approximated` entries
+  dropped: u32 — `Dropped` entries
+  needs_agent: u32 — `NeedsAgent` entries
+  blocked: u32 — `Blocked` entries
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 178
+
+---
+
+@type ImportReport
+@kind struct
+@purpose The import report
+@fields
+  schema_version: str — The interchange version it was made with
+  importer: str — The format importer, e.g. "godot"
+  source: str — The source project or file
+  summary: ReportSummary — Counts by severity
+  entries: [ReportEntry] — Entries in canonical order
+@methods default, push, finish, about, to_ron
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 194
+
+---
+
+@fn ImportReport.default
+@sig () -> ImportReport
+@trait_impl Default
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 208
+
+---
+
+@fn ImportReport.push
+@purpose Adds an entry (call [`ImportReport::finish`] before writing)
+@sig (mut self, entry: ReportEntry) -> None
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 221
+
+---
+
+@fn ImportReport.finish
+@purpose Recomputes keys, sorts entries canonically, removes exact duplicates and counts them
+@sig (mut self) -> None
+@calls [entry_key]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 226
+
+---
+
+@fn ImportReport.about
+@purpose Entries about source object `object`
+@sig (self, object: str) -> impl Iterator[Item=ReportEntry]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 246
+
+---
+
+@fn ImportReport.to_ron
+@purpose The report as canonical RON
+@sig (self) -> str ! IxError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 251
+
+---
+
+@type SchemaVersion
+@kind struct
+@purpose A parsed `major.minor` version
+@fields
+  major: u32 — Breaking changes
+  minor: u32 — Additive changes
+@methods parse, check_supported, is_newer_minor
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-interchange/src/version.rs
+@source_line 12
+
+---
+
+@fn SchemaVersion.parse
+@purpose Parses `major.minor` (both decimal, no sign, no extra parts)
+@sig (text: str) -> SchemaVersion ! IxError
+@source_file crates/concordia-interchange/src/version.rs
+@source_line 21
+
+---
+
+@fn SchemaVersion.check_supported
+@purpose Refuses a major version this engine can't read
+@sig (self) -> SchemaVersion ! IxError
+@source_file crates/concordia-interchange/src/version.rs
+@source_line 37
+
+---
+
+@fn SchemaVersion.is_newer_minor
+@purpose Whether it is newer than the newest minor this engine knows
+@sig (self) -> bool
+@source_file crates/concordia-interchange/src/version.rs
+@source_line 48
+
+---
+
+@trait IxFormat
+@purpose A source format, e.g. `godot` or `unreal`
+@extends Send, Sync
+@requires
+  fn name(self) -> str
+  fn describe(self) -> str
+  fn read(self, source: Path) -> IxDocument ! IxError
+@implementors [InterchangeFormat]
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 10
+
+---
+
+@fn IxFormat.name
+@purpose The name used by `import.*` and `concordia import <format>`
+@sig (self) -> str
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 12
+
+---
+
+@fn IxFormat.describe
+@purpose One line on what it reads
+@sig (self) -> str
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 14
+
+---
+
+@fn IxFormat.read
+@purpose Reads the project at `source` into a document (its own report included)
+@sig (self, source: Path) -> IxDocument ! IxError
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 16
+
+---
+
+@fn plan_ops
+@purpose The edit ops that write `plan` into the engine's project (copied bytes go to the blob store, sidecars come from the...
+@sig (engine: Engine, plan: ImportPlan) -> [EditOp] ! ApiError
+@calls [concordia-api.Engine.project, concordia-command.ProjectDocuments.new, content, staged_sidecar, text_op, file_op]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 30
+
+---
+
+@fn apply
+@purpose Writes `plan` as one transaction by `ctx`'s actor, then imports its assets
+@sig (engine: Engine, ctx: CallCtx, plan: ImportPlan) -> AppliedImport ! ApiError
+@calls [plan_ops, concordia-api.Engine.commit_edits, import_assets]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 52
+
+---
+
+@fn content
+@purpose The bytes a planned file holds
+@sig (file: PlannedFile) -> bytes ! ApiError
+@calls [apply::invalid]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 63
+
+---
+
+@fn staged_sidecar
+@purpose The sidecar text for `file`, from importing a staged copy
+@sig (engine: Engine, root: Path, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
+@calls [concordia-api.Engine.state_mut, apply::invalid, concordia-assets.Sidecar.read, concordia-assets.Sidecar.path_for, io_error]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 73
+
+---
+
+@fn text_op
+@purpose A text document op, or none if the file already holds `text`
+@sig (docs: ProjectDocuments, path: str, text: str) -> EditOp? ! ApiError
+@calls [concordia-command.ProjectDocuments.read]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 110
+
+---
+
+@fn file_op
+@purpose The op that writes a planned file: text as a document, copies through the blob store
+@sig (docs: ProjectDocuments, file: PlannedFile, bytes: bytes) -> EditOp? ! ApiError
+@calls [text_op, concordia-command.ProjectDocuments.read_bytes, concordia-command.bytes_hash, concordia-command.ProjectDocuments.put_blob]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 120
+
+---
+
+@fn import_assets
+@purpose Imports the committed assets (cache hits after staging), so the database knows their paths
+@sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
+@calls [concordia-api.Engine.state_mut, apply::invalid]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 137
+
+---
+
+@fn apply::invalid
+@sig (message: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 148
+
+---
+
+@fn io_error
+@sig (path: Path, e: io.Error) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 152
+
+---
+
+@fn from_json
+@purpose Reads a JSON document
+@sig (text: str) -> Loaded ! IxError
+@calls [from_value]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 24
+
+---
+
+@fn from_ron
+@purpose Reads a RON document
+@sig (text: str) -> Loaded ! IxError
+@calls [concordia-scene.document_json, from_value]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 30
+
+---
+
+@fn to_json
+@purpose Writes a document as pretty JSON
+@sig (doc: IxDocument) -> str ! IxError
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 37
+
+---
+
+@fn to_ron
+@purpose Writes a document as canonical RON
+@sig (doc: IxDocument) -> str ! IxError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 42
+
+---
+
+@fn from_value
+@purpose Checks the version, sets aside a newer minor's unknown fields, then reads the document
+@sig (value: Value) -> Loaded ! IxError
+@calls [version_of, SchemaVersion.is_newer_minor, strip_unknown_fields, concordia-reflect.validate_json, check_ids]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 47
+
+---
+
+@fn version_of
+@sig (value: Value) -> SchemaVersion ! IxError
+@calls [SchemaVersion.parse, SchemaVersion.check_supported]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 68
+
+---
+
+@fn strip_unknown_fields
+@purpose Removes every field the schema doesn't know, one `Info` entry each, sorted by pointer
+@sig (value: Value, version: SchemaVersion) -> [ReportEntry]
+@calls [concordia-reflect.validate_json_all, unknown_field_entry]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 80
+
+---
+
+@fn unknown_field_entry
+@sig (pointer: str, field: str, removed: Value, version: SchemaVersion) -> ReportEntry
+@calls [ReportEntry.new]
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 102
+
+---
+
+@fn check_ids
+@purpose Every source id must be usable
+@sig (doc: IxDocument) -> None ! IxError
+@source_file crates/concordia-interchange/src/load.rs
+@source_line 128
+
+---
+
+@fn report_path
+@sig (dest: str) -> str
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 204
+
+---
+
+@fn module::invalid
+@sig (e: impl Display) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 208
+
+---
+
+@fn plan_for
+@purpose Reads the source with `format` and lowers it for `dest`
+@sig (engine: Engine, format: str, source: str, dest: str) -> ImportPlan ! ApiError
+@calls [concordia-api.Engine.state, module::invalid, concordia-api.Engine.project, concordia-interchange/lower.LowerOptions.new, concordia-interchange/lower.lower]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 213
+
+---
+
+@fn frame
+@purpose The columns (right, up, forward) of a coordinate system, in its own coordinates
+@sig (sys: IxCoordSys) -> DMat3 ! IxError
+@calls [concordia-interchange/model.Axis.vector]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 22
+
+---
+
+@fn normalize
+@purpose The document in engine space (unchanged when it already is)
+@sig (doc: IxDocument) -> IxDocument ! IxError
+@calls [Basis.between, check_rotations, Basis.is_identity, node, override_value, Basis.point, trace]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 117
+
+---
+
+@fn check_rotations
+@purpose Rotations must be non-zero and finite (they are normalized, not trusted)
+@sig (doc: IxDocument) -> None ! IxError
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 143
+
+---
+
+@fn node
+@sig (b: Basis, n: IxNode) -> None
+@calls [Basis.trs, component, override_value]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 161
+
+---
+
+@fn component
+@sig (b: Basis, c: IxComponent) -> None
+@calls [Basis.trs, Basis.length, camera_lengths, collider_shape, terrain_lengths]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 173
+
+---
+
+@fn camera_lengths
+@sig (b: Basis, camera: IxCamera) -> None
+@calls [Basis.length]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 197
+
+---
+
+@fn collider_shape
+@sig (b: Basis, collider: IxCollider) -> None
+@calls [Basis.point, Basis.sizes, Basis.length, Basis.shape_axis]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 211
+
+---
+
+@fn terrain_lengths
+@sig (b: Basis, terrain: IxTerrain) -> None
+@calls [Basis.length]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 231
+
+---
+
+@fn override_value
+@purpose Transform overrides carry source-space values too
+@sig (b: Basis, o: IxOverride) -> None
+@calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 240
+
+---
+
+@fn trace
+@purpose Traces keep their sampled values in source space (translate converts them, M5 5.7); only nothing here is spatial yet
+@sig (_b: Basis, _t: IxBehaviorTrace) -> None
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 263
+
+---
+
+@fn entry_key
+@purpose The stable key of an entry: the first 16 hex digits of BLAKE3 over its category, source ref and feature, each...
+@sig (category: ReportCategory, source_ref: SourceRef, feature: str) -> str
+@calls [concordia-core.DdcKey.of]
+@source_file crates/concordia-interchange/src/report.rs
+@source_line 162
+
+---
+
+@fn interchange_schema
+@purpose The schema external exporters validate against (`schema/interchange-v1.schema.json`).
+@sig () -> Value
+@calls [concordia-reflect.schema_for]
+@source_file crates/concordia-interchange/src/schema.rs
+@source_line 8
+
+---
+
+@fn assert_no_silent_drop
+@purpose Panics unless every component of every node and every material in `doc` was either mapped or named by a report...
+@sig (doc: IxDocument, plan: ImportPlan) -> None
+@calls [node_components, IxId.as_str]
+@source_file crates/concordia-interchange/src/testing.rs
+@source_line 12
+
+---
+
+@fn node_components
+@purpose Checks each node's own components (indices shift only on nodes with removals, skipped)
+@sig (container: str, nodes: [IxNode], removed: set[str], check: fn(SourceRef) -> None) -> None
+@calls [IxId.as_str]
+@source_file crates/concordia-interchange/src/testing.rs
+@source_line 52

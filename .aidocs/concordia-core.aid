@@ -1187,6 +1187,15 @@
 
 ---
 
+@fn name_based
+@purpose The name-based (UUIDv5) id of `name` in `namespace`: the same inputs always give the same id (sub-assets and...
+@sig [I: TypedId](namespace: Uuid, name: bytes) -> I ! IdError
+@calls [TypedId.try_from_uuid]
+@source_file crates/concordia-core/src/id.rs
+@source_line 139
+
+---
+
 @workflow ddc_cache_lookup_or_build
 @purpose Derived-data caching used by asset import and shader compilation (via the DerivedCache/ShaderCache impls in those crates)
 @steps

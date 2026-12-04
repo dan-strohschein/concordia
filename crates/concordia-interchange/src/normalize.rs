@@ -1,0 +1,278 @@
+//! Coordinate normalization: one basis change `B` from the declared system to engine space,
+//! applied to transforms as T' = B·T·B⁻¹ and to positions and lengths as B·p.
+
+use glam::{DMat3, DMat4, DQuat, DVec3};
+
+use crate::error::IxError;
+use crate::model::{
+    IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxLightKind,
+    IxNode, IxOverride, IxProjection, IxShape, IxShapeAxis, IxTerrain, IxTrs,
+};
+
+/// A change of basis between two coordinate systems.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Basis {
+    /// The axis part: a signed permutation (orthonormal, det ±1).
+    pub axes: DMat3,
+    /// Metres per unit of the source over the target's.
+    pub scale: f64,
+}
+
+/// The columns (right, up, forward) of a coordinate system, in its own coordinates.
+fn frame(sys: &IxCoordSys) -> Result<DMat3, IxError> {
+    let m = sys.meters_per_unit;
+    if !(m.is_finite() && m > 0.0) {
+        return Err(IxError::CoordinateSystem(format!(
+            "meters_per_unit must be finite and above 0, got {m}"
+        )));
+    }
+    let up = DVec3::from_array(sys.up.vector());
+    let forward = DVec3::from_array(sys.forward.vector());
+    if up.dot(forward) != 0.0 {
+        return Err(IxError::CoordinateSystem(format!(
+            "up {:?} and forward {:?} must be different axes",
+            sys.up, sys.forward
+        )));
+    }
+    let right = match sys.handedness {
+        crate::model::Handedness::Right => forward.cross(up),
+        crate::model::Handedness::Left => up.cross(forward),
+    };
+    Ok(DMat3::from_cols(right, up, forward))
+}
+
+impl Basis {
+    /// The basis taking `from` coordinates to `to` coordinates.
+    pub fn between(from: &IxCoordSys, to: &IxCoordSys) -> Result<Self, IxError> {
+        let (a, b) = (frame(from)?, frame(to)?);
+        Ok(Self {
+            axes: b * a.transpose(),
+            scale: from.meters_per_unit / to.meters_per_unit,
+        })
+    }
+
+    /// The full linear map `B` (axes times scale).
+    pub fn matrix(&self) -> DMat4 {
+        DMat4::from_mat3(self.axes * self.scale)
+    }
+
+    /// A position.
+    pub fn point(&self, p: [f64; 3]) -> [f64; 3] {
+        (self.axes * DVec3::from_array(p) * self.scale).to_array()
+    }
+
+    /// A length.
+    pub fn length(&self, l: f64) -> f64 {
+        l * self.scale
+    }
+
+    /// A rotation quaternion [x, y, z, w], conjugated by the axes.
+    pub fn rotation(&self, q: [f64; 4]) -> [f64; 4] {
+        let r = DMat3::from_quat(DQuat::from_array(q).normalize());
+        DQuat::from_mat3(&(self.axes * r * self.axes.transpose()))
+            .normalize()
+            .to_array()
+    }
+
+    /// Per-axis sizes (scale factors, half extents): permuted with the axes, never negated.
+    pub fn sizes(&self, s: [f64; 3]) -> [f64; 3] {
+        let abs = DMat3::from_cols(
+            self.axes.x_axis.abs(),
+            self.axes.y_axis.abs(),
+            self.axes.z_axis.abs(),
+        );
+        (abs * DVec3::from_array(s)).to_array()
+    }
+
+    /// A local transform, as T' = B·T·B⁻¹.
+    pub fn trs(&self, t: &IxTrs) -> IxTrs {
+        IxTrs {
+            translation: self.point(t.translation),
+            rotation: self.rotation(t.rotation),
+            scale: self.sizes(t.scale),
+        }
+    }
+
+    /// A shape axis.
+    pub fn shape_axis(&self, axis: IxShapeAxis) -> IxShapeAxis {
+        let local = match axis {
+            IxShapeAxis::X => DVec3::X,
+            IxShapeAxis::Y => DVec3::Y,
+            IxShapeAxis::Z => DVec3::Z,
+        };
+        let v = (self.axes * local).abs();
+        match v.max_position() {
+            0 => IxShapeAxis::X,
+            1 => IxShapeAxis::Y,
+            _ => IxShapeAxis::Z,
+        }
+    }
+
+    fn is_identity(&self) -> bool {
+        self.axes == DMat3::IDENTITY && self.scale == 1.0
+    }
+}
+
+/// The document in engine space (unchanged when it already is).
+pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
+    let b = Basis::between(&doc.coordinate_system, &IxCoordSys::ENGINE)?;
+    check_rotations(&doc)?;
+    if b.is_identity() {
+        let mut doc = doc;
+        doc.coordinate_system = IxCoordSys::ENGINE;
+        return Ok(doc);
+    }
+    let mut doc = doc;
+    for scene in &mut doc.scenes {
+        scene.nodes.iter_mut().for_each(|n| node(&b, n));
+    }
+    for prefab in &mut doc.prefabs {
+        prefab.nodes.iter_mut().for_each(|n| node(&b, n));
+        prefab.added_nodes.iter_mut().for_each(|n| node(&b, n));
+        prefab
+            .overrides
+            .iter_mut()
+            .for_each(|o| override_value(&b, o));
+    }
+    if let Some(g) = &mut doc.physics.gravity {
+        *g = b.point(*g);
+    }
+    doc.traces.iter_mut().for_each(|t| trace(&b, t));
+    doc.coordinate_system = IxCoordSys::ENGINE;
+    Ok(doc)
+}
+
+/// Rotations must be non-zero and finite (they are normalized, not trusted).
+fn check_rotations(doc: &IxDocument) -> Result<(), IxError> {
+    let nodes = doc.scenes.iter().flat_map(|s| &s.nodes).chain(
+        doc.prefabs
+            .iter()
+            .flat_map(|p| p.nodes.iter().chain(&p.added_nodes)),
+    );
+    for n in nodes {
+        let q = DQuat::from_array(n.transform.rotation);
+        if !(q.is_finite() && q.length_squared() > 1e-12) {
+            return Err(IxError::Invalid {
+                at: format!("node {}", n.id),
+                problem: format!(
+                    "rotation {:?} is not a usable quaternion",
+                    n.transform.rotation
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn node(b: &Basis, n: &mut IxNode) {
+    n.transform = b.trs(&n.transform);
+    n.components.iter_mut().for_each(|c| component(b, c));
+    if let Some(instance) = &mut n.prefab_instance {
+        instance.added_nodes.iter_mut().for_each(|a| node(b, a));
+        instance
+            .overrides
+            .iter_mut()
+            .for_each(|o| override_value(b, o));
+    }
+}
+
+fn component(b: &Basis, c: &mut IxComponent) {
+    match c {
+        IxComponent::InstancedMesh { instances, .. } => {
+            instances.iter_mut().for_each(|t| *t = b.trs(t));
+        }
+        IxComponent::Light(light) => match &mut light.kind {
+            IxLightKind::Directional => {}
+            IxLightKind::Point { range } | IxLightKind::Spot { range, .. } => {
+                *range = b.length(*range);
+            }
+        },
+        IxComponent::Camera(camera) => camera_lengths(b, camera),
+        IxComponent::Collider(collider) => collider_shape(b, collider),
+        IxComponent::Terrain(terrain) => terrain_lengths(b, terrain),
+        IxComponent::MeshRenderer { .. }
+        | IxComponent::SkinnedMesh { .. }
+        | IxComponent::RigidBody(_)
+        | IxComponent::AudioSource { .. }
+        | IxComponent::Animator(_)
+        | IxComponent::Script(_)
+        | IxComponent::Unknown { .. } => {}
+    }
+}
+
+fn camera_lengths(b: &Basis, camera: &mut IxCamera) {
+    match &mut camera.projection {
+        IxProjection::Perspective { near, far, .. } => {
+            *near = b.length(*near);
+            *far = b.length(*far);
+        }
+        IxProjection::Orthographic { height, near, far } => {
+            *height = b.length(*height);
+            *near = b.length(*near);
+            *far = b.length(*far);
+        }
+    }
+}
+
+fn collider_shape(b: &Basis, collider: &mut IxCollider) {
+    collider.offset = b.point(collider.offset);
+    match &mut collider.shape {
+        IxShape::Box { half_extents } => {
+            *half_extents = b.sizes(*half_extents).map(|h| b.length(h));
+        }
+        IxShape::Sphere { radius } => *radius = b.length(*radius),
+        IxShape::Capsule {
+            radius,
+            half_height,
+            axis,
+        } => {
+            *radius = b.length(*radius);
+            *half_height = b.length(*half_height);
+            *axis = b.shape_axis(*axis);
+        }
+        IxShape::ConvexMesh { .. } | IxShape::TriMesh { .. } | IxShape::Heightfield { .. } => {}
+    }
+}
+
+fn terrain_lengths(b: &Basis, terrain: &mut IxTerrain) {
+    terrain.size = terrain.size.map(|l| b.length(l));
+    terrain.height_scale = b.length(terrain.height_scale);
+    for layer in &mut terrain.layers {
+        layer.tile_size = layer.tile_size.map(|l| b.length(l));
+    }
+}
+
+/// Transform overrides carry source-space values too.
+fn override_value(b: &Basis, o: &mut IxOverride) {
+    property(b, &o.property_path, &mut o.value);
+}
+
+/// Trace samples of transform properties are source-space values like overrides.
+fn trace(b: &Basis, t: &mut IxBehaviorTrace) {
+    for sample in t.frames.iter_mut().flat_map(|f| &mut f.samples) {
+        property(b, &sample.property_path, &mut sample.value);
+    }
+}
+
+/// Converts a node property value at `path` (transform paths; others are not spatial).
+fn property(b: &Basis, path: &str, value: &mut serde_json::Value) {
+    let v = value.clone();
+    let converted = match path {
+        "transform" => serde_json::from_value::<IxTrs>(v)
+            .ok()
+            .and_then(|t| serde_json::to_value(b.trs(&t)).ok()),
+        "transform.translation" => serde_json::from_value::<[f64; 3]>(v)
+            .ok()
+            .map(|p| serde_json::json!(b.point(p))),
+        "transform.rotation" => serde_json::from_value::<[f64; 4]>(v)
+            .ok()
+            .map(|q| serde_json::json!(b.rotation(q))),
+        "transform.scale" => serde_json::from_value::<[f64; 3]>(v)
+            .ok()
+            .map(|s| serde_json::json!(b.sizes(s))),
+        _ => None,
+    };
+    if let Some(converted) = converted {
+        *value = converted;
+    }
+}

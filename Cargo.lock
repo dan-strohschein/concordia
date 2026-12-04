@@ -756,6 +756,7 @@ dependencies = [
  "concordia-import-fbx",
  "concordia-import-gltf",
  "concordia-input",
+ "concordia-interchange",
  "concordia-nav",
  "concordia-pathtrace",
  "concordia-physics",
@@ -829,7 +830,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
- "uuid",
 ]
 
 [[package]]
@@ -885,6 +885,7 @@ dependencies = [
  "concordia-cluster",
  "concordia-core",
  "concordia-input",
+ "concordia-interchange",
  "concordia-mcp",
  "concordia-nav",
  "concordia-perf",
@@ -1185,6 +1186,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-interchange"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-api",
+ "concordia-assets",
+ "concordia-command",
+ "concordia-core",
+ "concordia-gen",
+ "concordia-import-gltf",
+ "concordia-import-model",
+ "concordia-physics",
+ "concordia-reflect",
+ "concordia-render-types",
+ "concordia-scene",
+ "glam",
+ "image",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-material"
 version = "0.0.0"
 dependencies = [
@@ -1210,6 +1237,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-input",
+ "concordia-interchange",
  "concordia-nav",
  "concordia-reflect",
  "concordia-render",

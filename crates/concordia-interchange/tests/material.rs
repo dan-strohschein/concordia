@@ -1,0 +1,343 @@
+//! Materials lower to Substrate slabs (D2, ADR-0068); texture channel maps run through the
+//! asset database's derived data (M5 5.1).
+
+mod common;
+
+use std::path::Path;
+
+use common::*;
+use concordia_assets::{AssetDb, AssetRef, ChannelMap, ChannelSource, Material, MaterialNode};
+use concordia_interchange::lower::{PlannedContent, PlannedFile};
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+use proptest::prelude::*;
+
+const DEST: &str = "imported";
+
+fn with_texture(mut d: IxDocument) -> IxDocument {
+    d.assets.push(IxAsset {
+        id: id("img:normal"),
+        path: "textures/normal_dx.png".into(),
+        kind: IxAssetKind::Image,
+    });
+    d.textures.push(IxTexture {
+        id: id("tex:normal"),
+        asset: id("img:normal"),
+    });
+    d
+}
+
+fn read_material(plan: &ImportPlan, path: &str) -> Material {
+    concordia_assets::read_material(text(plan, path))
+        .unwrap_or_else(|e| panic!("{path}: {e}\n{}", text(plan, path)))
+}
+
+fn planned<'p>(plan: &'p ImportPlan, path: &str) -> &'p PlannedFile {
+    plan.files.iter().find(|f| f.path == path).unwrap()
+}
+
+#[test]
+fn ix_material_lowers_to_substrate_slab() {
+    let mut d = with_texture(doc());
+    let mut model = pbr();
+    model.normal_texture = Some(texture_ref("tex:normal"));
+    model.emissive = [1.0, 0.5, 0.0];
+    model.emissive_strength = 4.0;
+    model.alpha_mode = IxAlphaMode::Mask { cutoff: 0.3 };
+    model.double_sided = true;
+    model.clearcoat = Some(IxClearcoat {
+        factor: 0.5,
+        roughness: 0.1,
+    });
+    d.materials.push(material("mat:steel", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let m = read_material(&plan, "imported/materials/mat-steel.material.ron");
+    m.validate().unwrap();
+    assert_eq!(
+        m.alpha_mode,
+        concordia_assets::AlphaMode::Mask { cutoff: 0.3 }
+    );
+    assert!(m.double_sided);
+    let MaterialNode::Slab(base) = &m.nodes["base"] else {
+        panic!("base is a slab: {m:?}")
+    };
+    assert_eq!(base.base_color, [0.5, 0.25, 0.125, 1.0]);
+    assert_eq!(base.roughness, 0.75);
+    assert_eq!(base.emissive, [1.0, 0.5, 0.0]);
+    assert_eq!(base.emissive_strength, 4.0);
+    let texture_id = planned(&plan, "imported/assets/textures/normal_dx.png")
+        .asset
+        .as_ref()
+        .unwrap()
+        .id;
+    assert_eq!(
+        base.normal_texture,
+        Some(AssetRef::Asset {
+            id: texture_id,
+            sub: None
+        })
+    );
+    // The clear coat is a coat slab layered over the base, covering half of it.
+    let MaterialNode::Vertical { top, bottom } = &m.nodes[&m.root] else {
+        panic!("the root layers a coat: {m:?}")
+    };
+    assert_eq!(bottom, "base");
+    let MaterialNode::Coverage { coverage, .. } = &m.nodes[top] else {
+        panic!("{m:?}")
+    };
+    assert_eq!(*coverage, 0.5);
+    let material_id = planned(&plan, "imported/materials/mat-steel.material.ron")
+        .asset
+        .as_ref()
+        .expect("materials are assets with sidecars")
+        .id;
+    let expected: concordia_core::id::AssetId = opts(DEST, Path::new("/src"))
+        .namespace
+        .derive("material", "mat:steel")
+        .unwrap();
+    assert_eq!(material_id, expected);
+}
+
+#[test]
+fn pbr_channel_map_directx_normal_inverts_green() {
+    let project = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(source.path().join("textures")).unwrap();
+    std::fs::write(
+        source.path().join("textures/normal_dx.png"),
+        png([128, 200, 255, 255]),
+    )
+    .unwrap();
+    let mut d = with_texture(doc());
+    let mut model = pbr();
+    let mut normal = texture_ref("tex:normal");
+    normal.channels = ChannelMap {
+        swizzle: ChannelMap::IDENTITY.swizzle,
+        invert: [false, true, false, false],
+    };
+    model.normal_texture = Some(normal);
+    d.materials.push(material("mat:dx", Some(model)));
+    let plan = lower(&d, &opts(DEST, source.path())).unwrap();
+    let file = planned(&plan, "imported/assets/textures/normal_dx.png");
+    let PlannedContent::Copy(from) = &file.content else {
+        panic!("{file:?}")
+    };
+    let settings = file.asset.as_ref().unwrap().settings.clone().unwrap();
+    assert_eq!(settings["normal_map"], true);
+    assert_eq!(
+        settings["channels"]["invert"],
+        serde_json::json!([false, true, false, false])
+    );
+    // The derived data: import the copy with those settings through the asset database.
+    let dest = project
+        .path()
+        .join("imported/assets/textures/normal_dx.png");
+    std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    std::fs::copy(from, &dest).unwrap();
+    let mut sidecar = concordia_assets::Sidecar {
+        id: file.asset.as_ref().unwrap().id,
+        importer: "image".into(),
+        importer_version: 1,
+        settings,
+        sub_assets: Default::default(),
+        provenance: None,
+    };
+    sidecar
+        .write(&concordia_assets::Sidecar::path_for(&dest))
+        .unwrap();
+    let mut db = AssetDb::new(project.path(), Box::new(concordia_core::id::SystemIdGen)).unwrap();
+    let rel = Path::new("imported/assets/textures/normal_dx.png");
+    let first = db.import(rel).unwrap();
+    assert!(!first.cached);
+    let texture = db
+        .load_texture(&AssetRef::Asset {
+            id: first.id,
+            sub: None,
+        })
+        .unwrap();
+    assert_eq!(
+        &texture.mips[0][..4],
+        &[128, 55, 255, 255],
+        "green inverted"
+    );
+    // Cached by content hash: the same bytes and settings import from the DDC.
+    let mut db = AssetDb::new(project.path(), Box::new(concordia_core::id::SystemIdGen)).unwrap();
+    assert!(db.import(rel).unwrap().cached);
+    sidecar.settings["channels"]["swizzle"][0] = serde_json::json!(ChannelSource::G);
+    sidecar
+        .write(&concordia_assets::Sidecar::path_for(&dest))
+        .unwrap();
+    assert!(
+        !db.import(rel).unwrap().cached,
+        "another channel map, another key"
+    );
+}
+
+fn arb_pbr() -> impl Strategy<Value = IxPbr> {
+    (
+        proptest::array::uniform4(-1.0f32..2.0),
+        -1.0f32..2.0,
+        -1.0f32..2.0,
+        -1.0f32..2.0,
+        proptest::option::of((-1.0f32..2.0, -1.0f32..2.0)),
+        prop_oneof![
+            Just(IxAlphaMode::Opaque),
+            Just(IxAlphaMode::Blend),
+            (-1.0f32..2.0).prop_map(|cutoff| IxAlphaMode::Mask { cutoff })
+        ],
+        -1.0f32..2.0,
+    )
+        .prop_map(
+            |(base_color, metallic, roughness, strength, coat, alpha_mode, transmission)| IxPbr {
+                base_color,
+                metallic,
+                roughness,
+                occlusion_strength: strength,
+                normal_scale: strength * 20.0,
+                emissive_strength: strength * -5.0,
+                clearcoat: coat.map(|(factor, roughness)| IxClearcoat { factor, roughness }),
+                alpha_mode,
+                transmission,
+                ..IxPbr::default()
+            },
+        )
+}
+
+proptest! {
+    #[test]
+    fn material_fallback_always_yields_valid_engine_material(
+        nearest in arb_pbr(),
+        missing_texture in any::<bool>(),
+    ) {
+        let mut d = doc();
+        let mut nearest = nearest;
+        if missing_texture {
+            nearest.base_color_texture = Some(texture_ref("tex:nowhere"));
+        }
+        d.materials.push(IxMaterial {
+            id: id("mat:toon"),
+            name: "toon".into(),
+            model: None,
+            fallback: Some(IxFallback { reason: "custom shader toon.gdshader".into(), nearest }),
+            source_shader: "ShaderMaterial:toon.gdshader".into(),
+        });
+        d.materials.push(material("mat:empty", None));
+        let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+        assert_no_silent_drop(&d, &plan);
+        for path in ["imported/materials/toon.material.ron", "imported/materials/mat-empty.material.ron"] {
+            let m = read_material(&plan, path);
+            prop_assert!(m.validate().is_ok(), "{path}: {:?}", m.validate());
+            // The engine's material importer loads it.
+            let out = concordia_assets::Importer::import(
+                &concordia_assets::MaterialImporter,
+                concordia_assets::ImportInput {
+                    path: Path::new(path),
+                    bytes: text(&plan, path).as_bytes(),
+                    settings: &serde_json::Value::Null,
+                    read_relative: &|_| Err(concordia_assets::AssetError::Io("none".into())),
+                    sub_ids: &mut concordia_assets::SubIds::new(
+                        planned(&plan, path).asset.as_ref().unwrap().id,
+                        Default::default(),
+                    ),
+                    derived: &concordia_assets::NoDerivedCache,
+                    jobs: concordia_assets::import_jobs().unwrap(),
+                    dependencies: &Default::default(),
+                },
+            );
+            prop_assert!(out.is_ok(), "{path}: {:?}", out.err());
+        }
+        let toon = plan.report.entries.iter().find(|e| e.source_ref.object == "mat:toon").unwrap();
+        prop_assert_eq!(toon.severity, Severity::NeedsAgent);
+        prop_assert!(toon.fallback_applied.is_some());
+    }
+}
+
+#[test]
+fn texture_usage_picks_color_space_and_one_image_used_twice_gets_two_copies() {
+    let mut d = with_texture(doc());
+    let mut model = pbr();
+    model.base_color_texture = Some(texture_ref("tex:normal"));
+    model.metallic_roughness_texture = Some(texture_ref("tex:normal"));
+    d.materials.push(material("mat:both", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let copies: Vec<&PlannedFile> = plan
+        .files
+        .iter()
+        .filter(|f| f.path.starts_with("imported/assets/textures/normal_dx"))
+        .collect();
+    assert_eq!(copies.len(), 2, "color and data decodes differ: {copies:?}");
+    let settings = |f: &PlannedFile| f.asset.as_ref().unwrap().settings.clone().unwrap();
+    // The first use (base color) keeps the plain path and decodes as sRGB color.
+    let color = settings(planned(&plan, "imported/assets/textures/normal_dx.png"));
+    assert_eq!(color["color_space"], "Srgb", "{color}");
+    assert_eq!(color["normal_map"], false);
+    let data = copies
+        .iter()
+        .find(|f| f.path != "imported/assets/textures/normal_dx.png")
+        .unwrap();
+    assert_eq!(settings(data)["color_space"], "Linear", "{:?}", data.path);
+    let m = read_material(&plan, "imported/materials/mat-both.material.ron");
+    let MaterialNode::Slab(base) = &m.nodes["base"] else {
+        panic!("{m:?}")
+    };
+    assert_ne!(base.base_color_texture, base.metallic_roughness_texture);
+}
+
+#[test]
+fn fallback_material_uses_its_nearest_inputs() {
+    let mut nearest = pbr();
+    nearest.base_color = [0.1, 0.2, 0.3, 1.0];
+    nearest.roughness = 0.4;
+    let mut d = doc();
+    d.materials.push(IxMaterial {
+        id: id("mat:toon"),
+        name: "toon".into(),
+        model: None,
+        fallback: Some(IxFallback {
+            reason: "custom shader".into(),
+            nearest,
+        }),
+        source_shader: "ShaderMaterial".into(),
+    });
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let m = read_material(&plan, "imported/materials/toon.material.ron");
+    let MaterialNode::Slab(base) = &m.nodes["base"] else {
+        panic!("{m:?}")
+    };
+    assert_eq!(base.base_color, [0.1, 0.2, 0.3, 1.0]);
+    assert_eq!(base.roughness, 0.4);
+}
+
+#[test]
+fn transmission_is_reported_approximated() {
+    let mut model = pbr();
+    model.transmission = 0.5;
+    let mut d = doc();
+    d.materials.push(material("mat:glass", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "transmission")
+        .expect("transmission is reported");
+    assert_eq!(entry.severity, Severity::Approximated);
+    assert_eq!(entry.source_ref.object, "mat:glass");
+    let opaque = lower(
+        &{
+            let mut d = doc();
+            d.materials.push(material("mat:steel", Some(pbr())));
+            d
+        },
+        &opts(DEST, Path::new("/src")),
+    )
+    .unwrap();
+    assert!(
+        !opaque
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "transmission")
+    );
+}

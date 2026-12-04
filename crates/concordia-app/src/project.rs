@@ -11,6 +11,7 @@ use concordia_core::math::Vec3;
 use concordia_import_fbx::FbxImporter;
 use concordia_import_gltf::GltfImporter;
 use concordia_input::{InputMap, InputModule};
+use concordia_interchange::{ImportModule, IxFormat};
 use concordia_nav::NavModule;
 use concordia_physics::{PhysicsModule, PhysicsSettings};
 use concordia_render::{ClosureBudget, RenderModule};
@@ -89,6 +90,12 @@ pub fn asset_importers() -> Vec<Arc<dyn Importer>> {
         .chain(concordia_audio::importers())
         .chain(concordia_ui::importers())
         .collect()
+}
+
+/// The source formats `import.*` and `concordia import` read beside the built-in interchange
+/// document (Godot and Unreal register here as they land).
+pub fn import_formats() -> Vec<Arc<dyn IxFormat>> {
+    Vec::new()
 }
 
 /// Where the engine runs: decides the audio output for `[audio] backend = "auto"`.
@@ -364,6 +371,11 @@ impl Project {
                 None => assets,
             };
             modules.push(Arc::new(assets));
+            modules.push(Arc::new(
+                import_formats()
+                    .into_iter()
+                    .fold(ImportModule::new(), ImportModule::with_format),
+            ));
         }
         // Keyframe previews of control clips are posed through the rig module.
         let anim = self.manifest.anim.is_some().then(|| {

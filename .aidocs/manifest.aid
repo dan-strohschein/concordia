@@ -215,6 +215,24 @@
 
 ---
 
+@package concordia-interchange
+@aid_file concordia-interchange.aid
+@layer skeleton
+
+---
+
+@package concordia-interchange.lower
+@aid_file concordia-interchange.lower.aid
+@layer skeleton
+
+---
+
+@package concordia-interchange.model
+@aid_file concordia-interchange.model.aid
+@layer skeleton
+
+---
+
 @package concordia-material
 @aid_file concordia-material.aid
 @layer skeleton

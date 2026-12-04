@@ -1,0 +1,38 @@
+//! Interchange v1 (M5 5.1, ADR-0120): the engine-neutral model every importer targets, the
+//! import report, coordinate normalization, pure lowering to an [`ImportPlan`] and applying it
+//! as one attributed transaction, plus the `import.*` engine methods.
+
+pub mod apply;
+pub mod error;
+pub mod format;
+pub mod id;
+pub mod load;
+pub mod lower;
+pub mod model;
+pub mod module;
+pub mod normalize;
+pub mod provenance;
+pub mod report;
+pub mod schema;
+pub mod testing;
+pub mod version;
+
+pub use apply::{AppliedImport, apply, plan_ops};
+pub use error::IxError;
+pub use format::{InterchangeFormat, IxFormat};
+pub use id::{ImportNamespace, IxId};
+pub use load::{Loaded, from_json, from_ron, to_json, to_ron};
+pub use lower::{
+    Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile, UNITLESS_LUMENS,
+    UNITLESS_LUX, lower,
+};
+pub use model::*;
+pub use module::{ImportModule, ImportReportMethod, ImportRun, ImportScan};
+pub use normalize::{Basis, normalize};
+pub use provenance::{ImportProvenance, ProvenanceRecord};
+pub use report::{
+    AgentHint, ImportReport, ReportCategory, ReportEntry, ReportSummary, Severity, SourceRef,
+    entry_key,
+};
+pub use schema::interchange_schema;
+pub use version::{CURRENT_VERSION, SchemaVersion};

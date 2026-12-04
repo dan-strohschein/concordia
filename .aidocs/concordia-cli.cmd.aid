@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Subcommands
-@depends [concordia-api, concordia-api/transport, concordia-app, concordia-assets, concordia-cli, concordia-core, concordia-input, concordia-perf, concordia-platform, concordia-reflect, concordia-render, concordia-replay, concordia-rhi-metal, concordia-rhi-select, concordia-scene, concordia-studio]
+@depends [concordia-api, concordia-api/transport, concordia-app, concordia-assets, concordia-cli, concordia-core, concordia-input, concordia-interchange, concordia-perf, concordia-platform, concordia-reflect, concordia-render, concordia-replay, concordia-rhi-metal, concordia-rhi-select, concordia-scene, concordia-studio]
 @env
   CLAUDE_PROJECT_DIR: str — read by hook
 @aid_version 0.2
@@ -24,6 +24,15 @@
 @value "concordia.toml"
 @source_file crates/concordia-cli/src/cmd/fmt.rs
 @source_line 27
+
+---
+
+@const import::ACTOR
+@purpose The CLI's actor in the command log
+@type str
+@value "tool:cli"
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 14
 
 ---
 
@@ -61,7 +70,7 @@
 
 ---
 
-@const ACTOR
+@const replay::ACTOR
 @purpose Who the CLI records as
 @type str
 @value "human:local"
@@ -302,10 +311,11 @@
 @purpose `concordia import` arguments
 @fields
   project: PathBuf — Project root
-  paths: [PathBuf] — Project-relative source files
+  dest: str — For a format import, the project-relative folder it writes under
+  paths: [PathBuf] — Project-relative source files, or a source format (e.g. `interchange`) and its folder
 @implements [Debug, Args]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 12
+@source_line 18
 
 ---
 
@@ -970,9 +980,42 @@
 
 @fn import::run
 @sig (args: Args) -> None ! Failure
+@calls [format_import, import_format, import_files]
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 30
+
+---
+
+@fn format_import
+@purpose `(format, folder)` when the arguments name a registered format and an existing folder
+@sig (args: Args) -> (str, Path)?
+@calls [concordia-app.import_formats, concordia-interchange.IxFormat.name]
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 38
+
+---
+
+@fn import_format
+@sig (args: Args, format: str, source: Path) -> None ! Failure
+@calls [project_engine, concordia-api.Engine.open_session, concordia-api.Engine.call, api_failure, concordia-cli.Failure.usage, print_run]
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 52
+
+---
+
+@fn print_run
+@purpose One line of counts, one of report severities, and where the report is
+@sig (result: Value) -> None
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 76
+
+---
+
+@fn import_files
+@sig (args: Args) -> None ! Failure
 @calls [concordia-assets.AssetDb.new, concordia-cli.Failure.usage, concordia-app.asset_importers]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 21
+@source_line 95
 
 ---
 

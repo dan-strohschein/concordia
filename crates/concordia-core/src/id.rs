@@ -134,6 +134,12 @@ fn parse_uuid(s: &str) -> Result<Uuid, IdError> {
     })
 }
 
+/// The name-based (UUIDv5) id of `name` in `namespace`: the same inputs always give the same id
+/// (sub-assets and imported content, ADR-0121).
+pub fn name_based<I: TypedId>(namespace: Uuid, name: &[u8]) -> Result<I, IdError> {
+    I::try_from_uuid(Uuid::new_v5(&namespace, name))
+}
+
 /// A source of fresh UUIDv7 values.
 ///
 /// ```

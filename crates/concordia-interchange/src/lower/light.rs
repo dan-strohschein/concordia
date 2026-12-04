@@ -1,0 +1,194 @@
+//! Lights and cameras: intensity converted to engine units in one place, reported when it
+//! approximates.
+
+use concordia_render_types::{
+    CascadeSettings, DirectionalLight, LocalShadowSettings, PointLight, Projection, SpotLight,
+    lumens,
+};
+
+use super::ctx::Ctx;
+use crate::model::{IxCamera, IxLight, IxLightKind, IxLightUnit, IxProjection};
+use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
+
+/// Lux per unit of a unitless directional intensity (a unitless 1.0 is full sun).
+pub const UNITLESS_LUX: f64 = 100_000.0;
+/// Lumens per unit of a unitless point or spot intensity.
+pub const UNITLESS_LUMENS: f64 = 1_000.0;
+
+/// A lowered light: one engine component.
+pub(crate) enum EngineLight {
+    /// A sun.
+    Directional(DirectionalLight),
+    /// A point light.
+    Point(PointLight),
+    /// A spot light.
+    Spot(SpotLight),
+}
+
+/// Lowers a light; entries about it name `at`.
+pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLight {
+    let color = l
+        .color
+        .map(|c| if c.is_finite() { c.max(0.0) } else { 1.0 });
+    match &l.kind {
+        IxLightKind::Directional => {
+            let lux = intensity(l, Want::Lux, at, ctx);
+            EngineLight::Directional(DirectionalLight {
+                color,
+                illuminance_lux: ctx.clamp(
+                    ReportCategory::Light,
+                    at,
+                    "illuminance_lux",
+                    lux,
+                    (0.0, 200_000.0),
+                ),
+                shadows: l.shadows.then(CascadeSettings::default),
+                ..DirectionalLight::default()
+            })
+        }
+        IxLightKind::Point { range } => {
+            let lm = intensity(l, Want::Lumens, at, ctx);
+            EngineLight::Point(PointLight {
+                color,
+                intensity_lumens: ctx.clamp(
+                    ReportCategory::Light,
+                    at,
+                    "intensity_lumens",
+                    lm,
+                    (0.0, 1.0e6),
+                ),
+                range: ctx.clamp(ReportCategory::Light, at, "range", *range, (0.01, 1000.0)),
+                shadows: l.shadows.then(LocalShadowSettings::default),
+                ..PointLight::default()
+            })
+        }
+        IxLightKind::Spot {
+            range,
+            inner_angle,
+            outer_angle,
+        } => {
+            let lm = intensity(l, Want::Lumens, at, ctx);
+            let outer = ctx.clamp(
+                ReportCategory::Light,
+                at,
+                "outer_angle",
+                *outer_angle,
+                (0.0, 1.57),
+            );
+            EngineLight::Spot(SpotLight {
+                color,
+                intensity_lumens: ctx.clamp(
+                    ReportCategory::Light,
+                    at,
+                    "intensity_lumens",
+                    lm,
+                    (0.0, 1.0e6),
+                ),
+                range: ctx.clamp(ReportCategory::Light, at, "range", *range, (0.01, 1000.0)),
+                inner_angle: ctx.clamp(
+                    ReportCategory::Light,
+                    at,
+                    "inner_angle",
+                    *inner_angle,
+                    (0.0, f64::from(outer)),
+                ),
+                outer_angle: outer,
+                shadows: l.shadows.then(LocalShadowSettings::default),
+                ..SpotLight::default()
+            })
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Want {
+    Lux,
+    Lumens,
+}
+
+/// The intensity in the unit the engine light wants.
+fn intensity(l: &IxLight, want: Want, at: &SourceRef, ctx: &mut Ctx<'_>) -> f64 {
+    let v = l.intensity.value;
+    let approximated = |message: String, fallback: String| {
+        ReportEntry::new(
+            Severity::Approximated,
+            ReportCategory::Light,
+            at.clone(),
+            "intensity_unit",
+            message,
+        )
+        .with_fallback(fallback)
+    };
+    match (&l.intensity.unit, want) {
+        (IxLightUnit::Lux, Want::Lux) | (IxLightUnit::Lumen, Want::Lumens) => v,
+        (IxLightUnit::Candela, Want::Lumens) => f64::from(lumens(v as f32)),
+        (IxLightUnit::Unitless { source_pipeline }, want) => {
+            let (scale, unit) = match want {
+                Want::Lux => (UNITLESS_LUX, "lux"),
+                Want::Lumens => (UNITLESS_LUMENS, "lumens"),
+            };
+            ctx.report(approximated(
+                format!(
+                    "unitless intensity {v} from {source_pipeline} converted at {scale} {unit} \
+                     per unit"
+                ),
+                format!("{} {unit}", v * scale),
+            ));
+            v * scale
+        }
+        (unit, want) => {
+            let (default, name) = match want {
+                Want::Lux => (DirectionalLight::default().illuminance_lux, "lux"),
+                Want::Lumens => (PointLight::default().intensity_lumens, "lumens"),
+            };
+            ctx.report(approximated(
+                format!("intensity {v} in {unit:?} can't be converted to {name} for this light"),
+                format!("the engine default, {default} {name}"),
+            ));
+            f64::from(default)
+        }
+    }
+}
+
+/// Lowers a camera's projection (lengths are already in metres).
+pub(crate) fn camera(
+    c: &IxCamera,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> concordia_render_types::Camera {
+    let projection = match c.projection {
+        IxProjection::Perspective { fov_y, near, far } => {
+            let near = ctx.clamp(ReportCategory::Camera, at, "near", near, (1e-4, 1e6));
+            Projection::Perspective {
+                fov_y: ctx.clamp(ReportCategory::Camera, at, "fov_y", fov_y, (1e-3, 3.1)),
+                near,
+                far: ctx.clamp(
+                    ReportCategory::Camera,
+                    at,
+                    "far",
+                    far,
+                    (f64::from(near) * 1.001, 1e7),
+                ),
+            }
+        }
+        IxProjection::Orthographic { height, near, far } => {
+            let near = ctx.clamp(ReportCategory::Camera, at, "near", near, (0.0, 1e6));
+            Projection::Orthographic {
+                height: ctx.clamp(ReportCategory::Camera, at, "height", height, (1e-4, 1e7)),
+                near,
+                far: ctx.clamp(
+                    ReportCategory::Camera,
+                    at,
+                    "far",
+                    far,
+                    (f64::from(near) + 1e-3, 1e7),
+                ),
+            }
+        }
+    };
+    concordia_render_types::Camera {
+        projection,
+        priority: c.priority,
+        ..concordia_render_types::Camera::default()
+    }
+}

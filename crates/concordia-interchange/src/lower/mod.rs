@@ -1,0 +1,156 @@
+//! Lowering (pure): a document to an [`ImportPlan`], the project files an import writes.
+//! Instances are flattened with overrides applied in document order (ADR-0122), materials
+//! become Substrate slabs (ADR-0068), and what doesn't map goes to the report and provenance.
+
+mod assets;
+mod ctx;
+mod document;
+mod entity;
+mod flatten;
+mod light;
+mod material;
+mod names;
+
+use std::path::PathBuf;
+
+use concordia_core::id::AssetId;
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+use crate::error::IxError;
+use crate::id::ImportNamespace;
+use crate::model::IxDocument;
+use crate::provenance::ImportProvenance;
+use crate::report::{ImportReport, SourceRef};
+
+pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
+
+/// Where and how to lower.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LowerOptions {
+    /// The id namespace (ADR-0121).
+    pub namespace: ImportNamespace,
+    /// The project-relative folder everything goes under, `/`-separated.
+    pub dest: String,
+    /// The folder asset paths are relative to.
+    pub source_root: PathBuf,
+    /// The format importer's name, for the report.
+    pub importer: String,
+}
+
+impl LowerOptions {
+    /// Options for `dest` with its default namespace; `dest` must be a relative project path.
+    pub fn new(
+        dest: &str,
+        source_root: impl Into<PathBuf>,
+        importer: &str,
+    ) -> Result<Self, IxError> {
+        let dest = dest.trim_end_matches('/');
+        concordia_command::check_document_path(&format!("{dest}/x")).map_err(|e| {
+            IxError::Option {
+                option: "dest",
+                problem: format!("{dest:?} is not a project-relative folder: {e}"),
+            }
+        })?;
+        if importer.is_empty() {
+            return Err(IxError::Option {
+                option: "importer",
+                problem: "the importer needs a name".into(),
+            });
+        }
+        Ok(Self {
+            namespace: ImportNamespace::for_destination(dest),
+            dest: dest.to_owned(),
+            source_root: source_root.into(),
+            importer: importer.to_owned(),
+        })
+    }
+}
+
+/// What lowering produced: the files to write, the report and the provenance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportPlan {
+    /// The destination folder.
+    pub dest: String,
+    /// Files by project-relative path, sorted.
+    pub files: Vec<PlannedFile>,
+    /// The import report (also in `files` as `import-report.ron`).
+    pub report: ImportReport,
+    /// The provenance (also in `files` as `import-provenance.ron`).
+    pub provenance: ImportProvenance,
+    /// What happened to each source component and material.
+    pub coverage: Vec<Coverage>,
+    /// Counts.
+    pub summary: PlanSummary,
+}
+
+/// One file an import writes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedFile {
+    /// Project-relative path.
+    pub path: String,
+    /// Its content.
+    pub content: PlannedContent,
+    /// Set for files that are assets: they get an `.import.ron` sidecar with this id.
+    pub asset: Option<PlannedAsset>,
+}
+
+/// A planned file's content.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlannedContent {
+    /// Text written as is.
+    Text(String),
+    /// A source file copied byte for byte.
+    Copy(PathBuf),
+}
+
+/// A planned asset's sidecar values.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedAsset {
+    /// The deterministic asset id.
+    pub id: AssetId,
+    /// Importer settings over the importer's defaults (none: the defaults).
+    pub settings: Option<serde_json::Value>,
+}
+
+/// What happened to one source item.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Coverage {
+    /// The item.
+    pub source: SourceRef,
+    /// Mapped, or reported.
+    pub outcome: CoverageOutcome,
+}
+
+/// How a source item was handled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CoverageOutcome {
+    /// Became engine data.
+    Mapped,
+    /// Has a report entry (and provenance, if dropped).
+    Reported,
+}
+
+/// Counts of what an import writes.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct PlanSummary {
+    /// Scene files.
+    pub scenes: u32,
+    /// Prefab files.
+    pub prefabs: u32,
+    /// Material files.
+    pub materials: u32,
+    /// Copied asset files.
+    pub assets: u32,
+    /// Entities across scenes and prefabs.
+    pub entities: u32,
+    /// Every file, sidecars not counted.
+    pub files: u32,
+}
+
+/// Lowers `doc` (normalized first) into the files an import writes.
+pub fn lower(doc: &IxDocument, opts: &LowerOptions) -> Result<ImportPlan, IxError> {
+    let doc = crate::normalize::normalize(doc.clone())?;
+    document::lower_document(&doc, opts)
+}

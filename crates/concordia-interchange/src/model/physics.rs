@@ -1,0 +1,169 @@
+//! Collision shapes, bodies, physics materials and project physics settings.
+
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+use super::document::IxMeshRef;
+use crate::id::IxId;
+
+/// A collision shape on a node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxCollider {
+    /// Geometry.
+    pub shape: IxShape,
+    /// Offset from the node, in document units.
+    #[serde(default)]
+    pub offset: [f64; 3],
+    /// Detects overlaps without pushing.
+    #[serde(default)]
+    pub is_sensor: bool,
+    /// The physics material.
+    #[serde(default)]
+    pub material: Option<IxId>,
+}
+
+/// Collision geometry (lengths in document units).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxShape {
+    /// A box.
+    Box {
+        /// Half the size along each axis.
+        half_extents: [f64; 3],
+    },
+    /// A sphere.
+    Sphere {
+        /// Radius.
+        radius: f64,
+    },
+    /// A capsule along a local axis.
+    Capsule {
+        /// Radius.
+        radius: f64,
+        /// Half the height of the cylindrical part.
+        half_height: f64,
+        /// The local axis it runs along.
+        axis: IxShapeAxis,
+    },
+    /// The convex hull of a mesh.
+    ConvexMesh {
+        /// The mesh.
+        mesh: IxMeshRef,
+    },
+    /// A triangle mesh (static only).
+    TriMesh {
+        /// The mesh.
+        mesh: IxMeshRef,
+    },
+    /// A terrain's heightfield.
+    Heightfield {
+        /// The terrain node.
+        terrain: IxId,
+    },
+}
+
+/// A local axis of a shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxShapeAxis {
+    /// X.
+    X,
+    /// Y.
+    Y,
+    /// Z.
+    Z,
+}
+
+/// A rigid body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxBody {
+    /// How it moves.
+    pub kind: IxBodyKind,
+    /// Mass in kg (none: from the shape).
+    #[serde(default)]
+    pub mass: Option<f64>,
+    /// Linear damping per second.
+    #[serde(default)]
+    pub linear_damping: f64,
+    /// Angular damping per second.
+    #[serde(default)]
+    pub angular_damping: f64,
+    /// Multiplier on gravity.
+    #[serde(default = "one")]
+    pub gravity_scale: f64,
+    /// Continuous collision detection.
+    #[serde(default)]
+    pub ccd: bool,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+/// How a body moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxBodyKind {
+    /// Never moves.
+    Static,
+    /// Simulated.
+    Dynamic,
+    /// Moved by its transform.
+    Kinematic,
+    /// A character controller (Godot `CharacterBody3D`, Unity `CharacterController`).
+    Character,
+}
+
+/// Friction and bounciness.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPhysicsMaterial {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Friction coefficient.
+    pub friction: f64,
+    /// Restitution 0..1.
+    pub restitution: f64,
+    /// How two frictions combine.
+    #[serde(default)]
+    pub friction_combine: IxCombine,
+    /// How two restitutions combine.
+    #[serde(default)]
+    pub restitution_combine: IxCombine,
+}
+
+/// How two materials' values combine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxCombine {
+    /// The engine's own rule.
+    #[default]
+    Default,
+    /// The average.
+    Average,
+    /// The smaller.
+    Minimum,
+    /// The larger.
+    Maximum,
+    /// The product.
+    Multiply,
+}
+
+/// Project-wide physics settings.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPhysicsSettings {
+    /// Gravity in document units per second squared (none: the engine's).
+    #[serde(default)]
+    pub gravity: Option<[f64; 3]>,
+    /// Layer names by index.
+    #[serde(default)]
+    pub layer_names: Vec<String>,
+    /// Pairs of layers that collide.
+    #[serde(default)]
+    pub layer_pairs: Vec<[u32; 2]>,
+    /// Physics materials.
+    #[serde(default)]
+    pub materials: Vec<IxPhysicsMaterial>,
+    /// Fixed step in seconds (none: the engine's).
+    #[serde(default)]
+    pub fixed_timestep: Option<f64>,
+}

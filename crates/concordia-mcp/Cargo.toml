@@ -31,6 +31,7 @@ concordia-studio.workspace = true
 
 [dev-dependencies]
 concordia-input.workspace = true
+concordia-interchange.workspace = true
 base64.workspace = true
 concordia-anim.workspace = true
 concordia-audio.workspace = true
