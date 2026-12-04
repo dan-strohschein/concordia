@@ -6,7 +6,7 @@
 @purpose Lamplight's fog module, `fog` (M2 phase 2.10c.1), loaded as a native library so it can be hot-reloaded mid-night:...
 @depends [concordia-core, concordia-script-guest, lamplight-types]
 @aid_version 0.2
-@code_version git:77623e20
+@code_version git:843e1a68
 
 ---
 

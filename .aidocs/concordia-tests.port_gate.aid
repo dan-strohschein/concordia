@@ -8,6 +8,7 @@
 @env
   CARGO: str — read by oracle_command
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

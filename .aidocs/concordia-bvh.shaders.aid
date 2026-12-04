@@ -1,0 +1,209 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-bvh/shaders
+@lang slang
+@version 0.0.0
+@purpose Ray queries against the hierarchy `src/gpu.rs` packs (M4 4.8a; moved from the path tracer's kernel): the CPU's traversal step for step (`src/bvh.rs`, `src/accel.rs`).
+@depends [concordia-shaders/shaders]
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const BVH_INSTANCE_ROWS
+@purpose Rows per instance (`INSTANCE_ROWS`).
+@type uint
+@value 4
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 23
+
+---
+
+@const BVH_ROBUST
+@purpose Conservative slab test: tmax grows by 2·γ(3) (Ize 2013).
+@visibility internal
+@type float
+@value 1.0 + 2.0 *(3.0 * 5.96046448e-8) /(1.0 - 3.0 * 5.96046448e-8)
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 33
+
+---
+
+@type BvhRay
+@kind struct
+@fields
+  o: float3
+  d: float3
+  tmin: float
+  tmax: float
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 6
+
+---
+
+@type BvhHit
+@kind struct
+@fields
+  t: float
+  u: float
+  w: float
+  prim: uint
+  inst: uint
+  found: bool
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 7
+
+---
+
+@type Bvh
+@kind struct
+@purpose The buffers (bindless indices: structs passed by value must not hold pointers on Vulkan) and the instance tree's offsets (`GpuBvh`).
+@fields
+  nodes: uint
+  order: uint
+  tris: uint
+  meshes: uint
+  insts: uint
+  tlas_node: uint
+  tlas_order: uint
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 11
+
+---
+
+@trait IBvhPointVisitor
+@purpose What a point query (`bvh_point_walk`) calls for each primitive whose leaf holds the point.
+@requires
+  fn visit(prim: uint) -> None
+@implementors [CardSearch]
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 163
+
+---
+
+@fn IBvhPointVisitor.visit
+@sig (prim: uint) -> None
+@attributes [mutating]
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 164
+
+---
+
+@fn bvh_nodes
+@sig (b: Bvh) -> *float4
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 16
+
+---
+
+@fn bvh_order
+@sig (b: Bvh) -> *uint
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 17
+
+---
+
+@fn bvh_tris
+@sig (b: Bvh) -> *float4
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 18
+
+---
+
+@fn bvh_meshes
+@sig (b: Bvh) -> *uint4
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 19
+
+---
+
+@fn bvh_insts
+@sig (b: Bvh) -> *float4
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 20
+
+---
+
+@fn bvh_from_rows
+@purpose A hierarchy from two header rows: [nodes, order, tris, meshes] and [instances, tlas_node, tlas_order, _] (bindless buffer indices and offsets).
+@sig (a: uint4, b: uint4) -> Bvh
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 27
+
+---
+
+@fn bvh_max3
+@visibility internal
+@sig (v: float3) -> float
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 35
+
+---
+
+@fn bvh_min3
+@visibility internal
+@sig (v: float3) -> float
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 36
+
+---
+
+@fn bvh_inverse_dir
+@visibility internal
+@sig (d: float3) -> float3
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 38
+
+---
+
+@fn bvh_slab
+@visibility internal
+@sig (b: Bvh, node: uint, r: BvhRay, inv: float3, out near: float) -> bool
+@calls [bvh_nodes, bvh_max3, bvh_min3]
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 43
+
+---
+
+@fn bvh_triangle
+@purpose Möller & Trumbore, both faces (`geometry.rs`).
+@sig (a: float3, b: float3, c: float3, r: BvhRay, out t: float, out u: float, out w: float) -> bool
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 54
+
+---
+
+@fn bvh_push_children
+@purpose Pushes the children of inner node `first`'s parent `index` (tree base `base`), nearer last.
+@visibility internal
+@sig (b: Bvh, base: uint, index: uint, first: uint, r: BvhRay, inv: float3, inout stack: [uint; 64], inout top: uint) -> None
+@calls [bvh_slab]
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 72
+
+---
+
+@fn bvh_walk_mesh
+@purpose Walks mesh `mesh`'s tree in its object space; shortens `r` to each hit.
+@sig (b: Bvh, mesh: uint, inout r: BvhRay, any: bool, inout hit: BvhHit) -> bool
+@calls [bvh_meshes, bvh_inverse_dir, bvh_slab, bvh_nodes, bvh_push_children, bvh_order, bvh_triangle, bvh_tris]
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 85
+
+---
+
+@fn bvh_intersect
+@purpose The nearest hit along `r` (world space; `any`: the first found, for shadow rays).
+@sig (b: Bvh, world: BvhRay, any: bool) -> BvhHit
+@calls [bvh_inverse_dir, bvh_slab, bvh_nodes, bvh_push_children, bvh_order, bvh_insts, bvh_walk_mesh]
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 120
+
+---
+
+@fn bvh_point_walk
+@purpose Visits every primitive in a leaf of a standalone tree (`GpuBvh::tree_rows`: `nodes`, two rows a node, root first; `order`, its leaf order) whose box, grown by `grow`, holds `p` (M7 7.0d: a hit's cards found in logarithmic time).
+@sig [V: IBvhPointVisitor](nodes: *float4, order: *uint, p: float3, grow: float, inout visitor: V) -> uint
+@calls [IBvhPointVisitor.visit]
+@source_file crates/concordia-bvh/shaders/bvh.slang
+@source_line 170

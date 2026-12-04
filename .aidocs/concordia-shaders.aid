@@ -9,7 +9,7 @@
   CARGO_MANIFEST_DIR: str — read by builtin_dir, SlangToolchain.locate
   SLANG_DIR: str — read by SlangToolchain.locate
 @aid_version 0.2
-@code_version git:e8cf1318
+@code_version git:843e1a68
 
 ---
 

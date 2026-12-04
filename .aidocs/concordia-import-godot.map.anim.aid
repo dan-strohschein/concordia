@@ -6,6 +6,7 @@
 @purpose Animation (M5 5.5): `AnimationPlayer` libraries → clips (glTF clips by name, resource clips sampled for...
 @depends [concordia-assets, concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/world, concordia-import-godot/text, concordia-interchange]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

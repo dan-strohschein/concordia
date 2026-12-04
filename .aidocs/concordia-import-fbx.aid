@@ -6,6 +6,7 @@
 @purpose The FBX importer (`.fbx`, through ufbx): meshes, materials (one `Slab` each), textures, the node hierarchy as a...
 @depends [concordia-assets, concordia-import-model]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

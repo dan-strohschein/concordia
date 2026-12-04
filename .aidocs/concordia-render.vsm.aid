@@ -6,6 +6,7 @@
 @purpose Virtual shadow maps (M4 4.7, ADR-0091): page-based shadows for the sun (a clipmap) with a physical page pool, page...
 @depends [concordia-api, concordia-render, concordia-render-types, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

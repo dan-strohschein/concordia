@@ -6,7 +6,7 @@
 @purpose Sample gameplay module `wanderers` (M2 phase 2.6d): wanderers drift with a heading that turns at random, spend...
 @depends [concordia-core, concordia-script-guest]
 @aid_version 0.2
-@code_version git:c30b2e13
+@code_version git:843e1a68
 
 ---
 

@@ -14,6 +14,7 @@
   CONCORDIA_REVIEW_DIR: str — read by keep_for_review
   GODOT_BIN: str — read by godot_bin
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

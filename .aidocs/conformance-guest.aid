@@ -8,6 +8,7 @@
 @global_state
   RUNS: AtomicU32 — static
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

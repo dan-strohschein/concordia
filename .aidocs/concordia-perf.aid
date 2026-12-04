@@ -6,6 +6,7 @@
 @purpose Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the reference machine, measured reports,...
 @depends [concordia-api, concordia-app, concordia-render/temporal, concordia-rhi-select, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

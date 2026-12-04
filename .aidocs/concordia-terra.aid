@@ -8,7 +8,7 @@
 @global_state
   NEXT_WORLD: AtomicU64 — static
 @aid_version 0.2
-@code_version git:2c3fe4b5
+@code_version git:843e1a68
 
 ---
 
@@ -3808,7 +3808,7 @@
 
 @fn viewer_positions
 @purpose Every viewer's position, in id order
-@sig (world: World, position: LodPosition) -> [f32]
+@sig (world: World, position: LodPosition) -> [[f32; 3]]
 @calls [World.query, concordia-terra/query.QueryState.for_each]
 @source_file crates/concordia-terra/src/lod.rs
 @source_line 217

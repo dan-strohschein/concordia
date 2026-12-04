@@ -6,6 +6,7 @@
 @purpose Advance expressions for state-machine transitions (ADR-0280): a small typed language over a graph's parameters,...
 @depends [concordia-assets, concordia-core]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

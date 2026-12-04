@@ -6,6 +6,7 @@
 @purpose The render graph: passes declare how they use textures; `compile` orders and culls passes, derives barriers and...
 @depends [concordia-render, concordia-rhi]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

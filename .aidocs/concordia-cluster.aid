@@ -6,7 +6,7 @@
 @purpose Meshlet building for GPU culling (M4 4.2, ADR-0100): splits a static mesh into small clusters with bounding spheres...
 @depends [concordia-core, meshopt-sys]
 @aid_version 0.2
-@code_version git:7c4ee0cb
+@code_version git:843e1a68
 
 ---
 

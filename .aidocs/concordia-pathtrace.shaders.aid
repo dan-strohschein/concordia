@@ -1,0 +1,711 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-pathtrace/shaders
+@lang slang
+@version 0.0.0
+@depends [concordia-bvh/shaders, concordia-material/shaders, concordia-shaders/shaders]
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const OP_SLAB
+@type uint
+@value 0
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 13
+
+---
+
+@const OP_VERTICAL
+@type uint
+@value 1
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 14
+
+---
+
+@const OP_HORIZONTAL
+@type uint
+@value 2
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 15
+
+---
+
+@const OP_COVERAGE
+@type uint
+@value 3
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 16
+
+---
+
+@const FLAG_BLEND
+@type uint
+@value 4
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 17
+
+---
+
+@const CLOSURE_ROWS
+@type uint
+@value 10
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 18
+
+---
+
+@const SHADING_ROWS
+@purpose Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3).
+@type uint
+@value 7
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 20
+
+---
+
+@const MAX_STACK
+@type uint
+@value 8
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 21
+
+---
+
+@const MAX_PASSES
+@type uint
+@value 64
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 22
+
+---
+
+@const TABLE
+@type float
+@value 32.0
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 23
+
+---
+
+@const INF
+@type float
+@value 1.0 / 0.0
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 24
+
+---
+
+@const NO_TEXTURE
+@type uint
+@value 0xffffffff
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 25
+
+---
+
+@const RUN_LIGHT
+@purpose What `run_program` evaluates: lit by one light, or the unlit surface (`MaterialProgram::unlit`).
+@type uint
+@value 0
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 27
+
+---
+
+@const RUN_UNLIT
+@type uint
+@value 1
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 28
+
+---
+
+@type Push
+@kind struct
+@fields
+  header: uint
+  first: uint
+  count: uint
+  out: uint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 30
+
+---
+
+@type Ctx
+@kind struct
+@purpose Everything the kernel reads, resolved from the header once per thread.
+@fields
+  bvh: Bvh
+  tris_index: uint
+  normals_index: uint
+  meshes_index: uint
+  shading_index: uint
+  mtab_index: uint
+  mrows_index: uint
+  lights_index: uint
+  emitters_index: uint
+  ecdf_index: uint
+  tables_index: uint
+  env_index: uint
+  erows_index: uint
+  ecols_index: uint
+  uvs_index: uint
+  ttab_index: uint
+  texels_index: uint
+  has_env: uint
+  sky_visible: uint
+  light_count: uint
+  emitter_count: uint
+  env_w: uint
+  env_h: uint
+  width: uint
+  height: uint
+  seed: uint
+  max_bounces: uint
+  proj_kind: uint
+  proj_param: float
+  exposure: float
+  emitter_area: float
+  clear: float3
+  cam0: float4
+  cam1: float4
+  cam2: float4
+  texture_count: uint
+  tlas: uint — The top level's bindless index for hardware traversal (M9 9.0c; unused in software).
+  firefly_cap: float — The brightest one sample of light over two or more surfaces may be (0: no cap; M9 9.0c).
+  indirect: uint — 1: indirect light only (`LightPaths::Indirect`, M9 9.6c): the first surface's lights and emission and the camera's misses are left out.
+  fog: FogMedium — Fog between the camera and what it sees (M9 9.8a2; has_fog 0: none).
+  fog_albedo: float3
+  has_fog: uint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 35
+
+---
+
+@type Rng
+@kind struct
+@fields
+  seed: uint
+  pixel: uint
+  sample: uint
+  dim: uint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 138
+
+---
+
+@type Tables
+@kind struct
+@purpose The tables by bindless index (a pointer field passed to a generic spills on Vulkan).
+@fields
+  rows: uint
+@methods direct_albedo, sheen_albedo
+@implements [IAlbedoTables]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 160
+
+---
+
+@fn Tables.direct_albedo
+@sig (nov: float, roughness: float) -> float2
+@calls [table]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 162
+
+---
+
+@fn Tables.sheen_albedo
+@sig (nov: float, roughness: float) -> float
+@calls [table]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 163
+
+---
+
+@type Ray
+@kind alias
+@purpose ---- Rays and the two-level hierarchy (`bvh.rs`, `accel.rs`).
+@fields
+  (alias): BvhRay
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 167
+
+---
+
+@type Hit
+@kind alias
+@fields
+  (alias): BvhHit
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 168
+
+---
+
+@type TracerTexels
+@kind struct
+@purpose The tracer's textures for `read_slot`.
+@fields
+  c: Ctx
+@methods texel
+@implements [ITexels]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 195
+
+---
+
+@fn TracerTexels.texel
+@sig (tex: uint, uv: float2) -> float4
+@calls [sample_tex]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 197
+
+---
+
+@type Surface
+@kind struct
+@purpose ---- The surface a hit lands on, facing the incoming ray.
+@fields
+  p: float3
+  n: float3
+  ng: float3
+  mat: uint
+  t: float
+  uv: UvPoint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 442
+
+---
+
+@type FogPath
+@kind struct
+@purpose Where the fog's scattered light continues (`cpu.rs` `FogPath`, M9 9.8b1): one of the camera's fog segments' scattering points, kept with probability 1 / the segments so far.
+@fields
+  ray: Ray
+  beta: float3
+  seen: uint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 646
+
+---
+
+@fn capped
+@purpose `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` >= 2.
+@sig (c: Ctx, term: float3, surfaces: uint) -> float3
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 73
+
+---
+
+@fn context
+@sig (header: uint) -> Ctx
+@calls [concordia-bvh/shaders.bvh_from_rows]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 79
+
+---
+
+@fn pcg
+@purpose ---- Random numbers: the CPU's PCG hash of (seed, pixel, sample, dimension).
+@sig (v: uint) -> uint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 132
+
+---
+
+@fn next
+@sig (inout r: Rng) -> float
+@calls [pcg]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 140
+
+---
+
+@fn table
+@purpose ---- Albedo tables, bilinear at texel centres like `dfg::bilinear` (x: N·V, y: roughness).
+@sig (rows_index: uint, nov: float, roughness: float) -> float4
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 147
+
+---
+
+@fn max3v
+@sig (v: float3) -> float
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 170
+
+---
+
+@fn min3v
+@sig (v: float3) -> float
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 171
+
+---
+
+@fn texel_at
+@purpose ---- Textures (`texture.rs`): bilinear between the nearest texel centres, repeating, rows from the top; `fallback` without a texture.
+@sig (c: Ctx, t: uint4, x: int, y: int) -> float4
+@calls [concordia-shaders/shaders.wrap]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 175
+
+---
+
+@fn sample_tex
+@sig (c: Ctx, tex: uint, uv: float2, fallback: float4) -> float4
+@calls [texel_at]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 181
+
+---
+
+@fn read_tex
+@purpose Slot texture `tex` at `p` through UV entry `entry` and projection `pr` (`Scene::slot_texel`).
+@sig (c: Ctx, rows: *uint4, tex: uint, entry: uint, pr: Projection, p: UvPoint) -> float4
+@calls [concordia-material/shaders.read_slot, concordia-material/shaders.slot_uv]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 201
+
+---
+
+@fn uv_point
+@purpose Where instance `inst`'s triangle `prim` is at barycentrics (u, w) (`Scene::uv_point`): both UV sets (uv0 in xy, uv1 in zw), and position and normal in object and world space.
+@sig (c: Ctx, inst: uint, prim: uint, u: float, w: float) -> UvPoint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 210
+
+---
+
+@fn textured
+@purpose ---- Materials: table rows [rows, lobes, alpha mode, unlit], [cutoff, alpha, textured], emission, unlit color, lobe alphas ×8 (the untextured values); then `MaterialProgram` over the shared rows.
+@sig (c: Ctx, mat: uint) -> bool
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 230
+
+---
+
+@fn load_slab
+@purpose A slab's closure factors with the point's texels applied (`MaterialProgram::textured`).
+@sig (c: Ctx, rows: *uint4, r: *uint4, uv: UvPoint) -> Closure
+@calls [concordia-material/shaders.closure_factors, concordia-material/shaders.projection_of, concordia-material/shaders.apply_texels, read_tex]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 233
+
+---
+
+@fn run_program
+@purpose The program's result at a point: lit by direction `l` (RUN_LIGHT, `eval`) or unlit (`unlit`).
+@sig (c: Ctx, mat: uint, uv: UvPoint, mode: uint, n: float3, v: float3, l: float3) -> Entry
+@calls [load_slab, concordia-material/shaders.finish_closure, concordia-material/shaders.eval_slab, transmittance, concordia-material/shaders.albedo_of, concordia-material/shaders.cover, read_tex, concordia-material/shaders.no_projection, concordia-material/shaders.layer, concordia-material/shaders.mix_entries, concordia-material/shaders.nothing]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 242
+
+---
+
+@fn eval_program
+@sig (c: Ctx, mat: uint, uv: UvPoint, n: float3, v: float3, l: float3) -> float3
+@calls [run_program]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 283
+
+---
+
+@fn shown
+@purpose The unlit surface: albedo, emission and alpha (precomputed without textures).
+@sig (c: Ctx, mat: uint, uv: UvPoint) -> Entry
+@calls [textured, run_program, concordia-material/shaders.nothing]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 288
+
+---
+
+@fn lobe_alpha
+@purpose Slab k's GGX alpha at the point (`scene.rs` `lobes`).
+@sig (c: Ctx, mat: uint, uv: UvPoint, k: uint) -> float
+@calls [textured, load_slab]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 298
+
+---
+
+@fn d_ggx_pdf
+@purpose ---- Sampling (`cpu.rs`).
+@sig (noh: float, a: float) -> float
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 307
+
+---
+
+@fn bsdf_pdf
+@sig (c: Ctx, mat: uint, uv: UvPoint, n: float3, v: float3, l: float3) -> float
+@calls [d_ggx_pdf, lobe_alpha]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 309
+
+---
+
+@fn onb
+@sig (n: float3, v: float3) -> float3
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 323
+
+---
+
+@fn cosine_dir
+@sig (n: float3, u: float, w: float) -> float3
+@calls [onb]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 330
+
+---
+
+@fn ggx_half
+@sig (n: float3, u: float, w: float, alpha: float) -> float3
+@calls [onb]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 335
+
+---
+
+@fn sample_bsdf
+@sig (c: Ctx, mat: uint, uv: UvPoint, n: float3, v: float3, inout rng: Rng, out l: float3, out pdf: float) -> bool
+@calls [next, cosine_dir, ggx_half, lobe_alpha, bsdf_pdf]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 342
+
+---
+
+@fn power
+@sig (a: float, b: float) -> float
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 359
+
+---
+
+@fn offset_of
+@sig (p: float3) -> float
+@calls [max3v]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 361
+
+---
+
+@fn dir_to_uv
+@purpose ---- The sky (`env.rs`): equirect u = 0.5 at -Z toward +X, v = 0 up; piecewise constant.
+@sig (d: float3) -> float2
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 364
+
+---
+
+@fn uv_to_dir
+@sig (uv: float2) -> float3
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 369
+
+---
+
+@fn env_texel
+@sig (c: Ctx, uv: float2) -> uint2
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 374
+
+---
+
+@fn band_cos
+@sig (c: Ctx, y: uint) -> float
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 381
+
+---
+
+@fn env_texel_pdf
+@sig (c: Ctx, x: uint, y: uint) -> float
+@calls [band_cos]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 383
+
+---
+
+@fn env_radiance
+@sig (c: Ctx, d: float3) -> float3
+@calls [env_texel, dir_to_uv]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 391
+
+---
+
+@fn env_pdf
+@sig (c: Ctx, d: float3) -> float
+@calls [env_texel, dir_to_uv, env_texel_pdf]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 392
+
+---
+
+@fn pick
+@purpose The bin of `u` in cumulative weights `cdf[0..n]`, skipping empty bins (`env.rs` `pick`).
+@sig (cdf: *float, n: uint, u: float) -> uint
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 395
+
+---
+
+@fn frac_in
+@sig (cdf: *float, i: uint, u: float) -> float
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 403
+
+---
+
+@fn env_sample
+@sig (c: Ctx, u: float, v: float, out dir: float3, out radiance: float3, out pdf: float) -> None
+@calls [pick, frac_in, band_cos, uv_to_dir, env_texel_pdf]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 408
+
+---
+
+@fn camera_ray
+@purpose ---- The camera ray through a jittered point of pixel (x, y).
+@sig (c: Ctx, x: uint, y: uint, inout rng: Rng) -> Ray
+@calls [next]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 421
+
+---
+
+@fn surface
+@sig (c: Ctx, r: Ray, h: Hit) -> Surface
+@calls [uv_point]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 444
+
+---
+
+@fn intersect
+@purpose The nearest hit along `r` (`any`: any hit, for shadow rays): the device's ray queries over the scene's acceleration structures when built with PT_RAY_QUERY (M9 9.0c), else the software BVH.
+@sig (c: Ctx, r: Ray, any: bool) -> Hit
+@calls [concordia-bvh/shaders.bvh_intersect]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 470
+
+---
+
+@fn shadow_through
+@purpose What a shadow ray carries past a surface it meets, per channel (`cpu.rs` `shadow_through`): none past an opaque one or a cut-out at or above its cutoff, all past one below it, its hue × (1 - alpha) past a blended one (`blended_transmitta...
+@sig (c: Ctx, h: Hit) -> float3
+@calls [shown, uv_point, concordia-material/shaders.blended_transmittance]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 497
+
+---
+
+@fn transmittance
+@purpose The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere when `dist` is infinite); aimed at that point from the offset origin (`cpu.rs` `transmittance`).
+@sig (c: Ctx, s: Surface, l: float3, dist: float) -> float3
+@calls [transmittance_from, offset_of]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 508
+
+---
+
+@fn transmittance_from
+@purpose The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when nothing lies between, else the product of what each surface between lets through (`transmittance_from`).
+@sig (c: Ctx, origin: float3, p: float3, l: float3, dist: float) -> float3
+@calls [intersect, shadow_through, concordia-material/shaders.max3, offset_of]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 514
+
+---
+
+@fn orthonormal_basis
+@purpose Two unit vectors perpendicular to `n` and to each other (`orthonormal`).
+@sig (n: float3, out t: float3, out b: float3) -> None
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 534
+
+---
+
+@fn window
+@sig (d2: float, range: float) -> float
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 540
+
+---
+
+@fn arriving
+@purpose Light i at `x` (`cpu.rs` `arriving`): direction, distance and the irradiance it delivers; false where it delivers none.
+@sig (c: Ctx, i: uint, x: float3, out l: float3, out dist: float, out irradiance: float3) -> bool
+@calls [window]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 544
+
+---
+
+@fn toward_size
+@purpose The shadow ray toward light i (`toward_size`): aimed at a point on a sized light (M4 4.7d), drawing random numbers only for one; `l` and `dist` become the ray's direction and length.
+@sig (c: Ctx, i: uint, inout l: float3, inout dist: float, inout rng: Rng) -> None
+@calls [next, orthonormal_basis]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 568
+
+---
+
+@fn direct
+@purpose Direct light from every light (only when `lights`; their random numbers are drawn either way), one sky sample and one emitting triangle.
+@sig (c: Ctx, s: Surface, v: float3, inout rng: Rng, lights: bool) -> float3
+@calls [arriving, toward_size, transmittance, concordia-material/shaders.max3, eval_program, env_sample, next, power, bsdf_pdf, pick, uv_point, shown]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 589
+
+---
+
+@fn offer
+@purpose Offers a continuation; draws a number only from the second on.
+@sig (inout f: FogPath, ray: Ray, beta: float3, inout rng: Rng) -> None
+@calls [next]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 649
+
+---
+
+@fn through_fog
+@purpose The light the fog scatters once toward the camera along `ray` before `reach` (`through_fog`, M9 9.8a2): one point drawn by optical depth, lit by every light it sees; `onward` is the ray the light it gathers from the scene arrives along, ...
+@sig (c: Ctx, ray: Ray, reach: float, inout rng: Rng, out onward: Ray, out weight: float3) -> float3
+@calls [next, concordia-shaders/shaders.fog_optical_depth, concordia-shaders/shaders.fog_distance_for_depth, arriving, concordia-shaders/shaders.fog_phase, toward_size, transmittance_from, concordia-material/shaders.max3, concordia-shaders/shaders.fog_sample_phase_cos, orthonormal_basis]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 658
+
+---
+
+@fn walk
+@purpose One path from `ray` with throughput `beta` at `bounce` (`cpu.rs` `walk`); with `camera`, its fog segments offer their continuations to `fog`.
+@sig (c: Ctx, ray: Ray, beta: float3, bounce: uint, camera: bool, inout rng: Rng, inout fog: FogPath) -> float3
+@calls [intersect, through_fog, max3v, offer, concordia-shaders/shaders.fog_optical_depth, power, env_pdf, capped, env_radiance, surface, shown, next, offset_of, direct, sample_bsdf, eval_program]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 692
+
+---
+
+@fn trace
+@purpose The radiance arriving along `ray` (not yet exposed): `cpu.rs` `trace`.
+@sig (c: Ctx, ray: Ray, inout rng: Rng) -> float3
+@calls [walk]
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 782
+
+---
+
+@fn trace_pixels
+@sig (id: uint3, uniform push: Push) -> None
+@calls [context, camera_ray, trace]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-pathtrace/shaders/pathtrace.slang
+@source_line 797

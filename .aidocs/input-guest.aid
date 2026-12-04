@@ -6,7 +6,7 @@
 @purpose The input guest module (`inputg`, M2 phase 2.10a): a guest that reads player input through the engine's...
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:22b1e8e2
+@code_version git:843e1a68
 
 ---
 

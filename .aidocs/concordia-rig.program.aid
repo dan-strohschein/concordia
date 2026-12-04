@@ -6,6 +6,7 @@
 @purpose The rig compiler (bind, resolve, schedule, slots) and the evaluator (12.2, ADR-0260)
 @depends [concordia-anim, concordia-rig, concordia-rig/unit, concordia-rig/validate, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

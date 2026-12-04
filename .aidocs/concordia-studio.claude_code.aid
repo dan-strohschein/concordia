@@ -6,7 +6,7 @@
 @purpose `studio sync`: compile the roster to Claude Code's native project files (M3 phase 3.4). Agent and skill files are...
 @depends [concordia-studio]
 @aid_version 0.2
-@code_version git:2c1d76cc
+@code_version git:843e1a68
 
 ---
 

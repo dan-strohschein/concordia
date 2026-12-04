@@ -6,6 +6,7 @@
 @purpose The type checker (M4 4.9, H7–H9): every problem as a located [`Diagnostic`]
 @depends [concordia-core, concordia-graph]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

@@ -6,6 +6,7 @@
 @purpose What a rig may ask of the world around it (12.4b, R11): ray casts for `GroundProbe`
 @depends [concordia-core, concordia-physics, concordia-rig]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

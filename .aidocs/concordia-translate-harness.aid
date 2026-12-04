@@ -5,6 +5,7 @@
 @version 0.0.0
 @purpose The oracle harness for translated test suites (M5 5.7, ADR-0123): the Godot runner's assertions and message format...
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

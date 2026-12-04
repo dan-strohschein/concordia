@@ -6,6 +6,7 @@
 @purpose The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`, the processors, the...
 @depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-assets, concordia-rig, concordia-rig/pose_library, concordia-rig/program, concordia-rig/unit, concordia-rig/world, concordia-scene, concordia-terra]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

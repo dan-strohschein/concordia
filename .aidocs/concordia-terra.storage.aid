@@ -6,7 +6,7 @@
 @purpose Archetype storage: one table of typed columns per distinct component set
 @depends [concordia-reflect, concordia-reflect/wire, concordia-terra]
 @aid_version 0.2
-@code_version git:27fec60d
+@code_version git:843e1a68
 
 ---
 

@@ -4,6 +4,7 @@ AID (Agent Interface Document) files for Concordia: token-efficient API and arch
 
 - One `.aid` file per source directory: `concordia-render.aid` is `crates/concordia-render/src/`, `concordia-render.gi.photon.aid` is `src/gi/photon/`. `manifest.aid` indexes them.
 - **Layer 1** (`@layer skeleton` in the manifest): mechanical, from `aid-gen-rust --internal`. Signatures, types, `@calls` across crates, source locations.
+- **Slang shaders** (`@lang slang`, `@layer skeleton`, e.g. `concordia-render.shaders.aid`): Layer 1 from `aid-gen-slang --output /tmp/slang .`; run it first, then `aid-gen-rust --internal --shaders /tmp/slang --output /tmp/l1 .` so Rust `"x.slang", "entry"` calls link to the entry points.
 - **Layer 2** (`@layer l2`): AI-written semantics on top of Layer 1 — workflows, invariants, error maps, locks, antipatterns — every claim linked to source with `[src: file:line]`. Done for core, render, rhi, scene, api, physics, assets, script, app, graph and ui.
 - `.l1/` holds the Layer 1 snapshot each Layer 2 file was built on, for incremental updates.
 - `FINDINGS.md`: likely bugs and doc drift the Layer 2 pass noticed (unverified leads).

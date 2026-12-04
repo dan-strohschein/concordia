@@ -6,7 +6,7 @@
 @purpose Chooses and opens a GPU backend: `auto`, `metal` or `vulkan` (ADR-0088)
 @depends [concordia-rhi, concordia-rhi-metal, concordia-rhi-vulkan]
 @aid_version 0.2
-@code_version git:4ee49e26
+@code_version git:843e1a68
 
 ---
 

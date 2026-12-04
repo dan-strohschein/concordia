@@ -5,6 +5,7 @@
 @version 0.0.0
 @purpose The text layer: a lexer and recursive-descent parser for Godot 4 text resources
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -691,10 +692,10 @@
   | PackedFloat32Array([f32]) — `PackedFloat32Array(...)`.
   | PackedFloat64Array([f64]) — `PackedFloat64Array(...)`.
   | PackedStringArray([str]) — `PackedStringArray(...)`.
-  | PackedVector2Array([f64]) — `PackedVector2Array(...)`.
-  | PackedVector3Array([f64]) — `PackedVector3Array(...)`.
-  | PackedVector4Array([f64]) — `PackedVector4Array(...)`.
-  | PackedColorArray([f64]) — `PackedColorArray(...)`.
+  | PackedVector2Array([[f64; 2]]) — `PackedVector2Array(...)`.
+  | PackedVector3Array([[f64; 3]]) — `PackedVector3Array(...)`.
+  | PackedVector4Array([[f64; 4]]) — `PackedVector4Array(...)`.
+  | PackedColorArray([[f64; 4]]) — `PackedColorArray(...)`.
 @methods as_str, as_int, as_float, as_bool, as_array, as_dictionary, as_resource, get, type_name, constructor_name, visit
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-import-godot/src/text/variant.rs
@@ -1124,7 +1125,7 @@
 
 @fn vectors
 @purpose Chunks `nums` into `N`-component vectors
-@sig [const N: usize](name: str, nums: [(Num, Span)], span: Span) -> [f64] ! ParseError
+@sig [const N: usize](name: str, nums: [(Num, Span)], span: Span) -> [[f64; N]] ! ParseError
 @calls [wrong_arity, floats]
 @source_file crates/concordia-import-godot/src/text/parser.rs
 @source_line 591

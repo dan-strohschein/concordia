@@ -6,7 +6,7 @@
 @purpose Photon's renderer-free parts (M9, ADR-0200): the surface cache's cards, placed per mesh; its atlas and per-frame...
 @depends [concordia-bvh, concordia-sdf]
 @aid_version 0.2
-@code_version git:27a010b3
+@code_version git:843e1a68
 
 ---
 
