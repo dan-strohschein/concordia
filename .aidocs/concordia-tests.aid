@@ -1767,7 +1767,7 @@
   data: Value? — Structured error data, if any
 @implements [Debug, Clone, PartialEq]
 @source_file tests/src/mcp_client.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -1776,9 +1776,9 @@
 @purpose A running MCP server child process plus a connected client
 @fields
   service: RunningService[RoleClient, ClientConfig]
-@methods spawn, spawn_with, tools, call, call_raw, read, server_name, shutdown
+@methods spawn, spawn_with, tools, call, call_raw, screenshot, read, server_name, shutdown
 @source_file tests/src/mcp_client.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -1787,7 +1787,7 @@
 @sig async (bin: Path, args: [str]) -> McpClient ! str
 @calls [McpClient.spawn_with]
 @source_file tests/src/mcp_client.rs
-@source_line 32
+@source_line 33
 
 ---
 
@@ -1795,7 +1795,7 @@
 @purpose Like [`McpClient::spawn`] with custom client info (e.g. an older protocol version)
 @sig async (bin: Path, args: [str], info: ClientConfig) -> McpClient ! str
 @source_file tests/src/mcp_client.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -1803,7 +1803,7 @@
 @purpose Every tool, in server order
 @sig async (self) -> [Tool]
 @source_file tests/src/mcp_client.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -1812,7 +1812,7 @@
 @sig async (self, tool: str, arguments: Value) -> Value ! ToolError
 @calls [McpClient.call_raw]
 @source_file tests/src/mcp_client.rs
-@source_line 65
+@source_line 66
 
 ---
 
@@ -1820,7 +1820,16 @@
 @purpose Calls a tool and returns the whole MCP result (content items such as images included)
 @sig async (self, tool: str, arguments: Value) -> CallToolResult
 @source_file tests/src/mcp_client.rs
-@source_line 83
+@source_line 84
+
+---
+
+@fn McpClient.screenshot
+@purpose `capture_screenshot` with `arguments`, its image decoded; the tool's error text otherwise
+@sig async (self, arguments: Value) -> RgbaImage ! str
+@calls [McpClient.call_raw, concordia-testkit.RgbaImage.from_png]
+@source_file tests/src/mcp_client.rs
+@source_line 96
 
 ---
 
@@ -1828,7 +1837,7 @@
 @purpose Reads a text resource
 @sig async (self, uri: str) -> str
 @source_file tests/src/mcp_client.rs
-@source_line 95
+@source_line 121
 
 ---
 
@@ -1836,7 +1845,7 @@
 @purpose The server's advertised name
 @sig (self) -> str?
 @source_file tests/src/mcp_client.rs
-@source_line 108
+@source_line 134
 
 ---
 
@@ -1844,7 +1853,7 @@
 @purpose Stops the client and the child process
 @sig async (self) -> None
 @source_file tests/src/mcp_client.rs
-@source_line 115
+@source_line 141
 
 ---
 
@@ -3490,7 +3499,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 33
+@source_line 34
 
 ---
 
@@ -3499,7 +3508,7 @@
 @sig () -> bool
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/lib.rs
-@source_line 44
+@source_line 45
 
 ---
 
@@ -3508,7 +3517,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -3517,7 +3526,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -3526,7 +3535,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 73
+@source_line 74
 
 ---
 
@@ -3535,15 +3544,24 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 89
+@source_line 90
 
 ---
 
 @fn copy_project
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
+@calls [copy_project_skipping]
 @source_file tests/src/lib.rs
-@source_line 98
+@source_line 99
+
+---
+
+@fn copy_project_skipping
+@purpose Copies the project at `from` into `to`, skipping entries named in `skip` at any depth
+@sig (from: Path, to: Path, skip: [str]) -> None ! io.Error
+@source_file tests/src/lib.rs
+@source_line 104
 
 ---
 
@@ -3551,7 +3569,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 117
+@source_line 127
 
 ---
 
@@ -3560,7 +3578,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 132
+@source_line 142
 
 ---
 
@@ -3569,7 +3587,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 144
+@source_line 154
 
 ---
 
@@ -3578,7 +3596,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 155
+@source_line 165
 
 ---
 

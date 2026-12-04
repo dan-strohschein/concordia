@@ -113,6 +113,12 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 filter = "package(concordia-render) & test(/^sparx::(tests|bind_tests)::/)"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# The private port gate (M5 5.9, `just gate-port`) builds the MCP server, runs the port's oracle
+# suites with cargo, re-imports the port and plays its level at several thread counts.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^port_m[0-9]+::/)"
+slow-timeout = { period = "120s", terminate-after = 30 }
+
 # Blessing a path-traced reference (`just bless-reference`) traces for minutes at full quality.
 [[profile.default.overrides]]
 filter = "binary(bless_reference)"

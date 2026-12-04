@@ -14,6 +14,7 @@ pub mod m3_checker;
 pub mod m3_fixture;
 pub mod mcp_client;
 pub mod object_mask;
+pub mod port_gate;
 pub mod quarry;
 pub mod reference;
 pub mod replays;
@@ -96,16 +97,25 @@ pub fn copy_example(name: &str, to: &std::path::Path) -> std::io::Result<()> {
 
 /// Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 pub fn copy_project(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    copy_project_skipping(from, to, &[".concordia"])
+}
+
+/// Copies the project at `from` into `to`, skipping entries named in `skip` at any depth.
+pub fn copy_project_skipping(
+    from: &std::path::Path,
+    to: &std::path::Path,
+    skip: &[&str],
+) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let name = entry.file_name();
-        if name == ".concordia" {
+        if skip.iter().any(|s| name == *s) {
             continue;
         }
         let target = to.join(&name);
         if entry.file_type()?.is_dir() {
-            copy_project(&entry.path(), &target)?;
+            copy_project_skipping(&entry.path(), &target, skip)?;
         } else {
             std::fs::copy(entry.path(), target)?;
         }

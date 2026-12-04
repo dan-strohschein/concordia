@@ -58,6 +58,66 @@ impl Replay {
         let at = (index % TICKS_PER_LINE) * TICK_HASH_HEX;
         line.get(at..at + TICK_HASH_HEX)
     }
+
+    /// The first `ticks` ticks: inputs before them, outputs and checkpoints within them, and
+    /// their per-tick hashes (a run of it stops at `ticks`).
+    pub fn prefix(&self, ticks: u64) -> Result<Replay, ReplayError> {
+        if ticks == 0 || ticks > self.ticks {
+            return Err(ReplayError::Prefix {
+                ticks,
+                recorded: self.ticks,
+            });
+        }
+        let hashes = self.prefix_hashes(ticks)?;
+        Ok(Replay {
+            ticks,
+            inputs: self
+                .inputs
+                .iter()
+                .filter(|i| i.tick < ticks)
+                .cloned()
+                .collect(),
+            external: self
+                .external
+                .iter()
+                .filter(|e| e.tick <= ticks)
+                .cloned()
+                .collect(),
+            checkpoints: self
+                .checkpoints
+                .iter()
+                .filter(|c| c.tick <= ticks)
+                .cloned()
+                .collect(),
+            hashes,
+            ..self.clone()
+        })
+    }
+
+    /// The per-tick hash lines of the first `ticks` ticks (none when the replay has none).
+    fn prefix_hashes(&self, ticks: u64) -> Result<Vec<String>, ReplayError> {
+        if self.hashes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let all: String = self.hashes.concat();
+        let digits = usize::try_from(ticks)
+            .ok()
+            .and_then(|t| t.checked_mul(TICK_HASH_HEX))
+            .filter(|&d| d <= all.len())
+            .ok_or_else(|| ReplayError::TickHashes {
+                line: self.hashes.len() - 1,
+                reason: format!("{} hex digits can't cover a {ticks}-tick prefix", all.len()),
+            })?;
+        let kept = all.get(..digits).ok_or_else(|| ReplayError::TickHashes {
+            line: 0,
+            reason: "a hash line is not ASCII".into(),
+        })?;
+        Ok(kept
+            .as_bytes()
+            .chunks(TICKS_PER_LINE * TICK_HASH_HEX)
+            .map(|line| String::from_utf8_lossy(line).into_owned())
+            .collect())
+    }
 }
 
 /// What a replay was recorded with; a run refuses a different engine, scene, seed or code.

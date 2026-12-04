@@ -36,3 +36,42 @@ Scaffolded suites use `concordia-translate-harness`: `oracle("Weapon", "crits do
 
 ## Traces
 `tools/godot-oracle` records a scene's sampled values every few physics frames under scripted inputs. `translate.oracle {"trace": {"trace": …, "inputs": …, "bindings": …, "name": "walk"}}` converts it: inputs become replay input changes (Godot physics tick n is engine tick n − 1), and each bound sample becomes `at <frame> ticks: <field> >= v − tol and <field> <= v + tol`; events become `after f − w ticks, within 2w ticks: event("Signal")`. The `.bindings.ron` says which entity field each trace key is, and what to ignore; keys with no assertion form (strings) are listed as unconverted. `translate.verify {"playtest": "port/oracle/walk.playtest.ron"}` runs it on the open scene and reports each assertion's expected and actual value.
+
+## The private port gate
+A port whose sources can't be published is checked by a private gate, `just gate-port M5` (M5 5.9). It runs only where the port is, never in public CI, and reads the game through two variables:
+- `CONCORDIA_PORT_SRC`: the Godot project (with `project.godot`).
+- `CONCORDIA_PORT_PROJECT`: the port project (with `concordia.toml` enabling the import, translate, replay and render modules, and `port/gate.ron`).
+
+If either is unset, or a folder lacks its file, the gate fails with the fix; it never skips. Keep the game's names in the git-ignored `private/markers.txt`, one per line: `repo_hygiene::no_private_markers_in_tracked_files` then fails if any reaches a tracked file.
+
+The expectations live in the port project, so nothing of the game is in this repository. `port/gate.ron` (version 1; paths relative to the port project):
+
+```ron
+(
+    version: 1,
+    scene: "scenes/level.scene.ron",          // opened before every replay
+    slice: "port/slice.ron",                  // its closure's scripts must all be verified
+    import: (format: "godot", dest: "imported"),
+    oracle: (runs: [                          // each: cargo nextest run --manifest-path <port>/Cargo.toml <args>
+        (name: "native", args: ["--workspace"]),
+        (name: "wasm", args: ["--workspace", "--features", "wasm"]),
+    ]),
+    playthrough: (
+        playtest: "tests/playtests/level.playtest.ron",   // its `replay` names the replay below
+        replay: "tests/replays/level.replay.ron",
+        threads: [1, 8],                                  // 1 and at least one more
+    ),
+    goldens: (suite: "level", shots: [                    // tests/golden/<suite>/<name>.png
+        (name: "start", tick: 1, width: 1280, height: 720),
+        (name: "combat", tick: 900, camera: Some("Camera"), width: 1280, height: 720),
+    ]),
+)
+```
+
+The gate works on a temporary copy of the port project (without `.concordia`, `target` or `.git`), drives the engine over MCP with no API key in its environment, and reports every check:
+1. **import:** `import_run` from `CONCORDIA_PORT_SRC` into `dest` changes no committed file there, and the report has no blocked entries.
+2. **oracle:** every run is green; results go to the copy's `port/oracle/results`.
+3. **units:** every script in the slice's closure has a `Verified` unit, and `translate_verify` finds each linked suite green with at least the Godot baseline's assertions.
+4. **playthrough files:** the playtest has assertions, runs over the replay, and both are on `scene`; every golden's tick is within the replay.
+5. **playthrough:** at each thread count, `replay_run` matches the recording's checkpoints, `assert_eval` passes every assertion of the playtest, and all counts end in the same world hash.
+6. **goldens:** for each shot, the replay's first `tick` ticks run, then `capture_screenshot` of the play world is compared (FLIP) with the port project's golden and its `tolerances.ron`. Failures go to `target/golden-failures/port`. `just gate-port` refuses to run with `CONCORDIA_BLESS` set, because it would write the goldens instead of comparing them. To bless them on purpose, after reviewing, run the gate test directly: `CONCORDIA_BLESS=1 cargo nextest run -p concordia-tests --run-ignored only -E 'test(/^port_m5::/)'`.

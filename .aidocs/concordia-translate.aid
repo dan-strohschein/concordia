@@ -14,7 +14,7 @@
 @type [str; 3]
 @value ["gd", "tscn", "tres"]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 141
+@source_line 151
 
 ---
 
@@ -219,7 +219,7 @@
 @fields
   edges: [Edge]
   files: set[str]
-@methods edges_from, edges_to, closure, add
+@methods edges_from, edges_to, closure, closure_scripts, add
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-translate/src/project.rs
 @source_line 63
@@ -251,11 +251,20 @@
 
 ---
 
+@fn DependencyGraph.closure_scripts
+@purpose The closure's scripts as unit ids (`.gd` paths relative to the project, no `res://`)
+@sig (self, manifest: SliceManifest) -> [str] ! TranslateError
+@calls [DependencyGraph.closure]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 100
+
+---
+
 @fn DependencyGraph.add
 @purpose Adds an edge unless `from` already depends on `to`
 @sig (mut self, from: str, to: str, kind: EdgeKind) -> None
 @source_file crates/concordia-translate/src/project.rs
-@source_line 100
+@source_line 110
 
 ---
 
@@ -267,7 +276,7 @@
   lines: u32 — Its lines
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 114
+@source_line 124
 
 ---
 
@@ -279,7 +288,7 @@
   total_lines: u32 — Their lines together
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 123
+@source_line 133
 
 ---
 
@@ -295,7 +304,7 @@
 @methods scan, script_edges, document_edges, scripts, autoloads, global_classes, graph, closure_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 132
+@source_line 142
 
 ---
 
@@ -304,7 +313,7 @@
 @sig (root: Path, api: ApiMap) -> GodotProject ! TranslateError
 @calls [concordia-import-godot.UidIndex.scan, TranslateError.io, autoloads, files, concordia-translate/gdscript.structure, GodotProject.script_edges, GodotProject.document_edges]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 145
+@source_line 155
 
 ---
 
@@ -312,7 +321,7 @@
 @purpose Edges from each script: extends, preloads, loads, class names and autoloads
 @sig (mut self) -> None
 @source_file crates/concordia-translate/src/project.rs
-@source_line 189
+@source_line 199
 
 ---
 
@@ -321,7 +330,7 @@
 @sig (mut self, res: str, text: str, uids: UidIndex) -> None ! TranslateError
 @calls [concordia-import-godot.ResourceDocument.parse, concordia-import-godot.UidIndex.resolve, DependencyGraph.add, concordia-import-godot.ResPath.as_str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 217
+@source_line 227
 
 ---
 
@@ -329,7 +338,7 @@
 @purpose Each script's structure by `res://` path
 @sig (self) -> impl Iterator[Item=(str, Structure)]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 239
+@source_line 249
 
 ---
 
@@ -337,7 +346,7 @@
 @purpose Autoload names → their scripts or scenes
 @sig (self) -> dict[str, str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 244
+@source_line 254
 
 ---
 
@@ -345,7 +354,7 @@
 @purpose Global `class_name`s → their scripts (the first in path order wins)
 @sig (self) -> dict[str, str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 249
+@source_line 259
 
 ---
 
@@ -353,7 +362,7 @@
 @purpose The dependency graph
 @sig (self) -> DependencyGraph
 @source_file crates/concordia-translate/src/project.rs
-@source_line 254
+@source_line 264
 
 ---
 
@@ -362,7 +371,7 @@
 @sig (self, manifest: SliceManifest) -> str ! TranslateError
 @calls [DependencyGraph.closure, concordia-scene.write_document, TranslateError.document]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 259
+@source_line 269
 
 ---
 
@@ -647,7 +656,7 @@
 @sig (root: Path) -> [(str, PathBuf)]
 @calls [concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResPath.as_str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 278
+@source_line 288
 
 ---
 
@@ -656,7 +665,7 @@
 @sig (root: Path, uids: UidIndex) -> dict[str, str] ! TranslateError
 @calls [TranslateError.io, concordia-import-godot.ProjectSettings.parse, concordia-import-godot.Uid.parse, concordia-import-godot.UidIndex.get, concordia-import-godot.ResPath.as_str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 298
+@source_line 308
 
 ---
 

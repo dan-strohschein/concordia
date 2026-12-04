@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::process::Stdio;
 
+use concordia_testkit::golden::RgbaImage;
 use rmcp::ServiceExt;
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, ClientConfig, ReadResourceRequestParams,
@@ -89,6 +90,31 @@ impl McpClient {
             .call_tool(params)
             .await
             .unwrap_or_else(|e| panic!("{tool}: protocol error {e}"))
+    }
+
+    /// `capture_screenshot` with `arguments`, its image decoded; the tool's error text otherwise.
+    pub async fn screenshot(&self, arguments: Value) -> Result<RgbaImage, String> {
+        use base64::Engine as _;
+        let result = self.call_raw("capture_screenshot", arguments).await;
+        let text = || {
+            let texts = result.content.iter().filter_map(|c| c.as_text());
+            texts
+                .map(|t| t.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        if result.is_error == Some(true) {
+            return Err(format!("capture_screenshot: {}", text()));
+        }
+        let data = result
+            .content
+            .iter()
+            .find_map(|c| c.as_image())
+            .ok_or_else(|| format!("capture_screenshot returned no image: {}", text()))?;
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(&data.data)
+            .map_err(|e| format!("capture_screenshot: {e}"))?;
+        RgbaImage::from_png(&png).map_err(|e| format!("capture_screenshot: {e}"))
     }
 
     /// Reads a text resource.

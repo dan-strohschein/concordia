@@ -161,3 +161,35 @@ fn a_script_never_depends_on_itself() {
     let own: Vec<_> = p.graph().edges_from("res://thing.gd").collect();
     assert!(own.is_empty(), "{own:#?}");
 }
+
+/// The closure's scripts as unit ids: `.gd` files only, relative to the project (M5 5.9: the
+/// private gate and `translate.list` share it).
+#[test]
+fn closure_scripts_are_unit_ids_of_the_closures_gd_files() {
+    let p = project();
+    let manifest = SliceManifest {
+        entries: vec!["res://scripts/hero.gd".into()],
+    };
+    let scripts = p.graph().closure_scripts(&manifest).unwrap();
+    for want in [
+        "scripts/hero.gd",
+        "scripts/base_actor.gd",
+        "autoload/score.gd",
+    ] {
+        assert!(
+            scripts.iter().any(|s| s == want),
+            "{want} missing: {scripts:?}"
+        );
+    }
+    assert!(
+        scripts
+            .iter()
+            .all(|s| s.ends_with(".gd") && !s.starts_with("res://")),
+        "{scripts:?}"
+    );
+    let files = p.graph().closure(&manifest).unwrap();
+    assert_eq!(
+        scripts.len(),
+        files.iter().filter(|f| f.ends_with(".gd")).count()
+    );
+}
