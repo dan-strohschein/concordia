@@ -208,3 +208,32 @@ fn import_godot_sample_project() {
         "the autoload is a singleton: {unit}"
     );
 }
+
+#[test]
+fn import_without_the_vfx_module_names_it() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let sample =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/godot-sample");
+    let output = run(
+        &[
+            "import",
+            "godot",
+            sample.to_str().unwrap(),
+            "--dest",
+            "imported/sample",
+            "--project",
+            project.path().to_str().unwrap(),
+        ],
+        project.path(),
+    );
+    assert!(
+        !output.status.success(),
+        "the sample's particles need [vfx]"
+    );
+    let err = stderr(&output);
+    assert!(
+        err.contains("need the `[vfx]` module") && err.contains("concordia.toml"),
+        "{err}"
+    );
+}

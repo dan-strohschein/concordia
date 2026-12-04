@@ -1749,7 +1749,7 @@
   memory: ArtifactMemory — Small artifacts already read, by asset and sub-asset
   setting_defaults: dict[str, Value] — The project's values for import settings importers declare as `null`
   derived_meshes: dict[AssetRef, MeshData] — Meshes made at runtime from other derived data (`insert_derived_mesh`)
-@methods fmt, new, set_setting_default, effective_settings, register, scan, import, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, subs_and_settings, list, meshlet_stats, mesh, material, texture
+@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, subs_and_settings, list, meshlet_stats, mesh, material, texture
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 64
@@ -1870,7 +1870,7 @@
 @source_file crates/concordia-assets/src/db.rs
 @source_line 388
 @post Matches the whole lowercased file name against `.<ext>` suffixes, so two-part extensions like `material.ron` work. The first match in list order wins, and the most recently registered importer comes first [src: crates/concordia-assets/src/db.rs:337-354] [src: crates/concordia-assets/src/db.rs:196-198]
-@errors AssetError::NoImporter, carrying only the last extension and the list of known extensions [src: crates/concordia-assets/src/db.rs:342-366]
+@errors AssetError::ModuleOff when the name has an extension `gate_extensions` registered (the module to enable); else @errors AssetError::NoImporter, carrying only the last extension and the list of known extensions [src: crates/concordia-assets/src/db.rs:342-366]
 
 ---
 
@@ -2416,6 +2416,7 @@
   | Io(str) — A file could not be read or written
   | Path(str) — A path is absolute or leaves the project
   | NoImporter(path: PathBuf, extension: str, known: str) — No importer handles the file's extension
+  | ModuleOff(path: PathBuf, extension: str, module: str) — The file's importer belongs to a project module that is off
   | Import(path: PathBuf, reason: str) — An importer rejected the source
   | Sidecar(path: PathBuf, reason: str) — A sidecar is malformed
   | NotFound(str) — A reference names nothing known
@@ -3231,7 +3232,7 @@
   importers: [Arc[dyn Importer]]
   setting_defaults: [(str, Value)]
   watch: WatchFactory? — Starts the project's file watcher (`with_watch`); drained by `poll`
-@methods fmt, new, with_importer, with_watch, with_setting_default, name, register_types, methods, poll, poll_interval, engine_state
+@methods fmt, new, with_importer, with_watch, with_gated_importers, with_setting_default, name, register_types, methods, poll, poll_interval, engine_state
 @implements [Clone, Debug, EngineModule]
 @source_file crates/concordia-assets/src/module.rs
 @source_line 18

@@ -30,6 +30,7 @@ The asset pipeline: source files with `<file>.import.ron` sidecars holding stabl
 - `Sidecar`, `import_key`, `PLATFORM`; `AssetsModule` (EngineModule)
 - `TextureData::linear_rgba()` (as the GPU samples it: sRGB color decoded, alpha linear, R8 as (r, 0, 0, 1)); `linear_rgb()` is its RGB.
 - `AssetDb::set_setting_default(key, value)` fills an importer's null-declared settings (and the cache key) with the project's value; `AssetsModule::with_setting_default` (M4 4.1b4: `emissive_reference_ev100`, ADR-0102).
+- `AssetDb::gate_extensions(extensions, module)` (M5 5.6): a file of a gated extension with no importer is `AssetError::ModuleOff`, naming the module to enable in concordia.toml (`[vfx]`, `[anim]`) instead of `NoImporter`; `AssetsModule::with_gated_importers` takes them from the importers that module would bring.
 - `ImportInput::derived` (`DerivedCache`: the DDC in an import, `NoDerivedCache` elsewhere) for sub-results keyed by their own inputs, and `ImportInput::jobs` (`import_jobs()`, one pool per process) (M4 4.2)
 - `AssetDb::meshlet_stats(&AssetRef)` → `Vec<MeshMeshlets>` (each mesh sub-asset's `MeshletStats`, or why it has none), and the method `asset.meshlet_stats {asset}` (`AssetMeshletStats`; read-only) (M4 4.2)
 

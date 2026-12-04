@@ -116,6 +116,13 @@ fn world_environment_fog_maps_and_glow_reported() {
         Some("godot:res://sky/dusk.hdr")
     );
     assert_eq!(sky.energy, 2.0);
+    let panorama = doc
+        .assets
+        .iter()
+        .find(|a| a.id.as_str() == "godot:res://sky/dusk.hdr")
+        .expect("the panorama is a document asset");
+    assert_eq!(panorama.kind, IxAssetKind::Image);
+    assert_eq!(panorama.generate_lods, None, "LODs are for models");
     assert!(sky.background);
     let fog = dusk.fog.as_ref().expect("volumetric fog maps");
     assert_eq!((fog.density, fog.anisotropy), (0.03, 0.4));

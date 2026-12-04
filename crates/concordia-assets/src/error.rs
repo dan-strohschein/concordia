@@ -21,6 +21,19 @@ pub enum AssetError {
         /// Extensions with importers.
         known: String,
     },
+    /// The file's importer belongs to a project module that is off.
+    #[error(
+        "no importer for {path}: `.{extension}` files need the `{module}` module; enable it in \
+         concordia.toml"
+    )]
+    ModuleOff {
+        /// The file.
+        path: PathBuf,
+        /// The gated extension it has.
+        extension: String,
+        /// The module to enable, as its manifest table (`[vfx]`).
+        module: String,
+    },
     /// An importer rejected the source.
     #[error("importing {path}: {reason}")]
     Import {

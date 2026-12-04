@@ -237,6 +237,13 @@ fn control_tree_maps_to_ui_widgets() {
     // Lowered: a snapshot of the widgets, then every one read back and checked by the engine.
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
+    let icon = doc
+        .assets
+        .iter()
+        .find(|a| a.id.as_str() == "godot:res://textures/icon.png")
+        .expect("the picture is a document asset");
+    assert_eq!(icon.kind, IxAssetKind::Image);
+    assert_eq!(icon.generate_lods, None, "LODs are for models");
     insta::assert_snapshot!(
         "hud_scene",
         text(&plan, &format!("{DEST}/scenes/hud.scene.ron"))

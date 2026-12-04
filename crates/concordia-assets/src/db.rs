@@ -68,6 +68,8 @@ pub struct AssetDb {
     ddc: Ddc,
     ids: Box<dyn IdSource + Send>,
     importers: Vec<Arc<dyn Importer>>,
+    /// Extensions whose importers a disabled project module would bring, with that module.
+    gated: Vec<(&'static str, String)>,
     records: BTreeMap<AssetId, Record>,
     generations: BTreeMap<AssetId, u64>,
     /// Each asset's import key as of its last import (sources are not re-hashed per load).
@@ -164,6 +166,7 @@ impl AssetDb {
             root: root.to_path_buf(),
             ddc: Ddc::new(root.join(".concordia/ddc")),
             ids,
+            gated: Vec::new(),
             importers: vec![
                 Arc::new(ImageImporter),
                 Arc::new(MaterialImporter),
@@ -214,6 +217,13 @@ impl AssetDb {
             }
         }
         out
+    }
+
+    /// Names `module` (e.g. `[vfx]`) as what imports `extensions` while it is off, so a file of
+    /// one is refused with the module to enable rather than "no importer".
+    pub fn gate_extensions(&mut self, extensions: &[&'static str], module: &str) {
+        self.gated
+            .extend(extensions.iter().map(|e| (*e, module.to_owned())));
     }
 
     /// Adds an importer (later registrations win for shared extensions).
@@ -412,6 +422,17 @@ impl AssetDb {
             })
             .cloned()
             .ok_or_else(|| {
+                let gate = self
+                    .gated
+                    .iter()
+                    .find(|(e, _)| name.ends_with(&format!(".{e}")));
+                if let Some((ext, module)) = gate {
+                    return AssetError::ModuleOff {
+                        path: rel.to_path_buf(),
+                        extension: (*ext).to_owned(),
+                        module: module.clone(),
+                    };
+                }
                 let known: Vec<&str> = self
                     .importers
                     .iter()

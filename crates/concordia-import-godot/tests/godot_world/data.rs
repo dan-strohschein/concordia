@@ -131,3 +131,22 @@ fn script_class_resource_becomes_typed_data_doc() {
     assert_eq!(tags["rare"], DataValue::Bool(true));
     assert!(paths_ending(&plan, ".data.ron").len() == 1);
 }
+
+#[test]
+fn data_docs_with_the_same_name_get_distinct_files() {
+    let p = Project::new();
+    p.write("scripts/loot_table.gd", LOOT_TABLE);
+    p.write(
+        "scripts/item_data.gd",
+        "class_name ItemData\nextends Resource\n\n@export var name: String\n",
+    );
+    p.write("data/loot.tres", LOOT);
+    p.write("old/loot.tres", LOOT);
+    let doc = p.read();
+    assert_eq!(doc.data.len(), 2);
+    let plan = p.lower(&doc);
+    let mut files = paths_ending(&plan, ".data.ron");
+    files.sort();
+    files.dedup();
+    assert_eq!(files.len(), 2, "one file each: {files:?}");
+}

@@ -310,3 +310,57 @@ fn unmapped_particle_params_reported() {
         "{record:#?}"
     );
 }
+
+const SPRITES: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Material" path="res://materials/missing.tres" id="1_lost"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ok"]
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_ok"]
+material = SubResource("StandardMaterial3D_ok")
+
+[sub_resource type="QuadMesh" id="QuadMesh_lost"]
+material = ExtResource("1_lost")
+
+[sub_resource type="QuadMesh" id="QuadMesh_bare"]
+
+[node name="Fx" type="Node3D"]
+
+[node name="Good" type="CPUParticles3D" parent="."]
+mesh = SubResource("QuadMesh_ok")
+
+[node name="Lost" type="CPUParticles3D" parent="."]
+mesh = SubResource("QuadMesh_lost")
+
+[node name="Bare" type="CPUParticles3D" parent="."]
+mesh = SubResource("QuadMesh_bare")
+"#;
+
+#[test]
+fn particle_sprite_materials_resolve_or_are_reported() {
+    let p = Project::new();
+    p.write("scenes/sprites.tscn", SPRITES);
+    let doc = p.read();
+    let entries = &doc.report.entries;
+    assert_reported(entries, "Lost", "draw_material", Severity::Approximated);
+    assert!(
+        !reported(entries, "Good", "draw_material", Severity::Approximated),
+        "a material that resolves is not reported"
+    );
+
+    let plan = p.lower(&doc);
+    let lowered = &plan.report.entries;
+    assert_reported(lowered, "Bare", "sprite_material", Severity::Approximated);
+    assert!(
+        !reported(lowered, "Good", "sprite_material", Severity::Approximated),
+        "a lowered material is used, not reported"
+    );
+    let s = read_scene(&plan, "sprites");
+    let (_, effect) = effect_of(&plan, &s, "Bare");
+    let RendererDesc::Sprite { material, .. } = &effect.emitters["main"].renderers[0] else {
+        panic!()
+    };
+    assert_eq!(material, "builtin:material/default");
+}
