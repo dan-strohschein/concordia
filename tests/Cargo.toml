@@ -32,6 +32,12 @@ concordia-import-gltf.workspace = true
 # src/godot_oracle.rs (M5 5.3): the Godot sample's scenes read with 5.2's tscn reader.
 concordia-import-godot.workspace = true
 concordia-import-model.workspace = true
+# src/port_gate (M5 5.9): the private port gate reads the slice closure, units, import report
+# and oracle results with the engine's own types.
+concordia-interchange.workspace = true
+concordia-translate.workspace = true
+concordia-translate-harness.workspace = true
+thiserror.workspace = true
 # src/rig_fixtures.rs (M12 12.0a): the gate characters, in f64 scalar maths and libm so their
 # bytes are the same on every platform.
 glam.workspace = true
@@ -71,7 +77,6 @@ concordia-audio.workspace = true
 concordia-destruction.workspace = true
 concordia-fracture.workspace = true
 concordia-physics.workspace = true
-concordia-interchange.workspace = true
 concordia-input.workspace = true
 concordia-mcp.workspace = true
 concordia-rhi-metal.workspace = true

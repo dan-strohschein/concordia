@@ -101,7 +101,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 129
+@source_line 128
 
 ---
 
@@ -110,7 +110,7 @@
 @calls [is_blueprint, load, concordia-translate.BlueprintModel.of, scan, res_path, concordia-translate.GodotProject.scripts, invalid, concordia-api.ApiError.at, concordia-translate.GodotProject.graph, concordia-translate.DependencyGraph.edges_from, concordia-translate.DependencyGraph.edges_to]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 161
+@source_line 160
 
 ---
 
@@ -122,7 +122,7 @@
   script: str — The script, `scripts/door.gd` or `res://scripts/door.gd` (a unit id works), or a Blueprint dump,...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 134
+@source_line 133
 
 ---
 
@@ -136,7 +136,7 @@
   dependents: [Edge] — What depends on it
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 144
+@source_line 143
 
 ---
 
@@ -146,7 +146,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 194
+@source_line 193
 
 ---
 
@@ -155,7 +155,7 @@
 @calls [maps, k2_entry, k2_map, lookup, concordia-translate/maps.IdiomMap.get, invalid, concordia-api.ApiError.at]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 227
+@source_line 226
 
 ---
 
@@ -169,7 +169,7 @@
   status: ApiStatus? — Only entries with this status
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 199
+@source_line 198
 
 ---
 
@@ -182,7 +182,7 @@
   k2: [K2Entry] — Blueprint node entries (the asked one, or all when listing)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 212
+@source_line 211
 
 ---
 
@@ -192,7 +192,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 295
+@source_line 294
 
 ---
 
@@ -201,7 +201,7 @@
 @calls [is_blueprint, invalid, concordia-api.ApiError.at, skeleton_files, load, folder, maps, concordia-translate/gdscript.structure, inspect::stem, res_path, concordia-translate.suite]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 346
+@source_line 345
 
 ---
 
@@ -213,7 +213,7 @@
   name: str — The suite's name in the runner's output (`[Name] label: ...`).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 300
+@source_line 299
 
 ---
 
@@ -226,7 +226,7 @@
   suites: [ScaffoldSuite] — Suites to scaffold
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 310
+@source_line 309
 
 ---
 
@@ -238,7 +238,7 @@
   text: str — Its text
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 322
+@source_line 321
 
 ---
 
@@ -251,7 +251,7 @@
   review: [Review] — Transliterated Blueprint nodes to review (approximate map entries)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 331
+@source_line 330
 
 ---
 
@@ -614,7 +614,7 @@
 @fn script_dependencies
 @purpose Unit ids (source-relative script paths) a script depends on, directly or through scenes
 @sig (project: GodotProject, source: str) -> [str]
-@calls [res_path, concordia-translate.GodotProject.graph, concordia-translate.DependencyGraph.closure]
+@calls [res_path, concordia-translate.GodotProject.graph, concordia-translate.DependencyGraph.closure_scripts]
 @source_file crates/concordia-translate/src/methods/inspect.rs
 @source_line 107
 
@@ -624,7 +624,7 @@
 @sig (engine: Engine, source: str) -> GodotProject ! ApiError
 @calls [folder, concordia-translate.GodotProject.scan, maps]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 122
+@source_line 121
 
 ---
 
@@ -633,7 +633,7 @@
 @sig (api: ApiMap, key: str) -> ApiEntry ! ApiError
 @calls [invalid, concordia-api.ApiError.at, concordia-translate/maps.ApiMap.resolve_member, concordia-translate/maps.ApiMap.by_member]
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 276
+@source_line 275
 
 ---
 
@@ -641,7 +641,7 @@
 @purpose `scripts/door.gd` → `door`
 @sig (path: str) -> str
 @source_file crates/concordia-translate/src/methods/inspect.rs
-@source_line 393
+@source_line 392
 
 ---
 

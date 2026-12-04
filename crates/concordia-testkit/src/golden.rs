@@ -411,9 +411,17 @@ impl Golden {
     /// The repository store: `tests/golden`, `target/golden-failures`, `CONCORDIA_BLESS=1`, `CI=true`.
     pub fn from_env() -> Self {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        Self::new(
+        Self::from_env_at(
             repo.join("tests/golden"),
             repo.join("target/golden-failures"),
+        )
+    }
+
+    /// A store at `root` and `failures`, blessing and keeping as the environment says.
+    pub fn from_env_at(root: PathBuf, failures: PathBuf) -> Self {
+        Self::new(
+            root,
+            failures,
             std::env::var("CONCORDIA_BLESS").as_deref() == Ok("1"),
             std::env::var("CI").as_deref() == Ok("true"),
         )

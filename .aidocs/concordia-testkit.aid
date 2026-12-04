@@ -7,9 +7,9 @@
 @depends [concordia-core, concordia-rhi, concordia-rhi/conformance, concordia-scene, concordia-shaders]
 @env
   CARGO_MANIFEST_DIR: str — read by Golden.from_env, shader_ddc_dir_from
-  CI: str — read by Golden.from_env
-  CONCORDIA_BLESS: str — read by Golden.from_env
-  CONCORDIA_GOLDEN_KEEP: str — read by Golden.from_env
+  CI: str — read by Golden.from_env_at
+  CONCORDIA_BLESS: str — read by Golden.from_env_at
+  CONCORDIA_GOLDEN_KEEP: str — read by Golden.from_env_at
   DISPLAY: str — read by vulkan_test_surface
 @aid_version 0.2
 
@@ -320,7 +320,7 @@
   bless: bool
   ci: bool
   keep: bool
-@methods new, with_keep, from_env, tolerance, tolerance_on, path_tolerance_on, comparison_tolerance_on, tolerances_file, check, check_on, is_ci, path, write_comparison, comparison_dir, write_comparison_in, reference, bless_reference, reference_path
+@methods new, with_keep, from_env, from_env_at, tolerance, tolerance_on, path_tolerance_on, comparison_tolerance_on, tolerances_file, check, check_on, is_ci, is_blessing, path, write_comparison, comparison_dir, write_comparison_in, reference, bless_reference, reference_path
 @implements [Debug, Clone]
 @source_file crates/concordia-testkit/src/golden.rs
 @source_line 386
@@ -346,9 +346,18 @@
 @fn Golden.from_env
 @purpose The repository store: `tests/golden`, `target/golden-failures`, `CONCORDIA_BLESS=1`, `CI=true`
 @sig () -> Golden
-@calls [Golden.new, Golden.with_keep]
+@calls [Golden.from_env_at]
 @source_file crates/concordia-testkit/src/golden.rs
 @source_line 412
+
+---
+
+@fn Golden.from_env_at
+@purpose A store at `root` and `failures`, blessing and keeping as the environment says
+@sig (root: PathBuf, failures: PathBuf) -> Golden
+@calls [Golden.new, Golden.with_keep]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 421
 
 ---
 
@@ -357,7 +366,7 @@
 @sig (self, suite: str, name: str) -> Tolerance ! GoldenError
 @calls [Golden.tolerance_on]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 425
+@source_line 433
 
 ---
 
@@ -366,7 +375,7 @@
 @sig (self, backend: Backend?, suite: str, name: str) -> Tolerance ! GoldenError
 @calls [Golden.tolerances_file, Tolerances.for_golden]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 430
+@source_line 438
 
 ---
 
@@ -375,7 +384,7 @@
 @sig (self, backend: Backend?, suite: str, name: str) -> Tolerance? ! GoldenError
 @calls [Golden.comparison_tolerance_on]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 442
+@source_line 450
 
 ---
 
@@ -384,7 +393,7 @@
 @sig (self, backend: Backend?, suite: str, name: str, comparison: Comparison) -> Tolerance? ! GoldenError
 @calls [Golden.tolerances_file, Tolerances.for_comparison]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 452
+@source_line 460
 
 ---
 
@@ -393,7 +402,7 @@
 @sig (self, suite: str, name: str) -> Tolerances? ! GoldenError
 @calls [Golden.path, tolerances_error, concordia-scene.read_document, Tolerances.validate]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 465
+@source_line 473
 
 ---
 
@@ -402,7 +411,7 @@
 @sig (self, suite: str, name: str, image: RgbaImage) -> FlipScore ! GoldenError
 @calls [Golden.check_on]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 479
+@source_line 487
 
 ---
 
@@ -411,7 +420,7 @@
 @sig (self, backend: Backend?, suite: str, name: str, image: RgbaImage) -> FlipScore ! GoldenError
 @calls [Golden.path, Golden.tolerance_on, RgbaImage.save, Golden.comparison_dir, RgbaImage.load, flip_score, Tolerance.accepts, Golden.write_comparison_in, write_score]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 490
+@source_line 498
 
 ---
 
@@ -419,14 +428,22 @@
 @purpose True when running in CI (blessing is refused there)
 @sig (self) -> bool
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 543
+@source_line 551
+
+---
+
+@fn Golden.is_blessing
+@purpose True when checks write their goldens (`CONCORDIA_BLESS=1`, outside CI)
+@sig (self) -> bool
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 556
 
 ---
 
 @fn Golden.path
 @sig (self, suite: str, name: str) -> PathBuf ! GoldenError
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 547
+@source_line 560
 
 ---
 
@@ -435,7 +452,7 @@
 @sig (self, suite: str, name: str, expected: RgbaImage, actual: RgbaImage) -> str ! GoldenError
 @calls [Golden.write_comparison_in, Golden.comparison_dir]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 564
+@source_line 577
 
 ---
 
@@ -443,7 +460,7 @@
 @sig (self, suite: str, backend: Backend?) -> PathBuf
 @calls [concordia-rhi.Backend.as_str]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 574
+@source_line 587
 
 ---
 
@@ -451,7 +468,7 @@
 @sig (self, dir: Path, name: str, expected: RgbaImage, actual: RgbaImage) -> str ! GoldenError
 @calls [RgbaImage.save, flip_map, RgbaImage.new]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 582
+@source_line 595
 
 ---
 
@@ -489,7 +506,7 @@
 @methods check
 @implements [Debug, Clone, Copy, GoldenCheck]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 647
+@source_line 660
 
 ---
 
@@ -498,7 +515,7 @@
 @calls [RgbaImage.new, assert_golden_on]
 @trait_impl GoldenCheck
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 651
+@source_line 664
 
 ---
 
@@ -1018,14 +1035,14 @@
 @sig (dir: Path, name: str, score: FlipScore, tolerance: Tolerance, passed: bool) -> None ! GoldenError
 @calls [concordia-scene.write_document, io]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 605
+@source_line 618
 
 ---
 
 @fn tolerances_error
 @sig (path: Path, e: impl Display) -> GoldenError
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 623
+@source_line 636
 
 ---
 
@@ -1034,7 +1051,7 @@
 @sig (suite: str, name: str, image: RgbaImage) -> None
 @calls [assert_golden_on]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 631
+@source_line 644
 
 ---
 
@@ -1043,7 +1060,7 @@
 @sig (backend: Backend?, suite: str, name: str, image: RgbaImage) -> None
 @calls [Golden.from_env, Golden.check_on]
 @source_file crates/concordia-testkit/src/golden.rs
-@source_line 636
+@source_line 649
 
 ---
 

@@ -109,6 +109,9 @@ mod m9_perf;
 mod m9_quality;
 #[path = "../gates/m_minus1_scaffold.rs"]
 mod m_minus1_scaffold;
+mod port_gate;
+#[path = "../gates/port_m5.rs"]
+mod port_m5;
 mod quarry;
 mod reference_blessing;
 mod replay_m1_physics;

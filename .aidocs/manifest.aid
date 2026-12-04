@@ -695,6 +695,12 @@
 
 ---
 
+@package concordia-tests.port_gate
+@aid_file concordia-tests.port_gate.aid
+@layer skeleton
+
+---
+
 @package concordia-translate
 @aid_file concordia-translate.aid
 @layer skeleton

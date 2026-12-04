@@ -108,14 +108,13 @@ fn script_dependencies(project: &GodotProject, source: &str) -> Vec<String> {
     let manifest = crate::project::SliceManifest {
         entries: vec![res_path(source)],
     };
-    let own = res_path(source);
+    let own = source.trim_start_matches("res://");
     project
         .graph()
-        .closure(&manifest)
+        .closure_scripts(&manifest)
         .unwrap_or_default()
         .into_iter()
-        .filter(|f| f != &own && f.ends_with(".gd"))
-        .map(|f| f.trim_start_matches("res://").to_owned())
+        .filter(|f| f != own)
         .collect()
 }
 
