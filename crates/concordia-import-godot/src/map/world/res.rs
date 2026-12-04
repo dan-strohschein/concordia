@@ -39,7 +39,8 @@ impl<'a> Res<'a> {
         Self::from_resolved(&resolved, ctx)
     }
 
-    fn from_resolved(resolved: &Resolved<'a>, ctx: &'a MapContext<'a>) -> Option<Self> {
+    /// The resource `resolved` names, if it loads.
+    pub fn from_resolved(resolved: &Resolved<'a>, ctx: &'a MapContext<'a>) -> Option<Self> {
         let view = ctx.load(resolved)?;
         Some(Self {
             view,
@@ -68,6 +69,14 @@ impl<'a> Res<'a> {
     /// The resource `r` (written in this resource's file) names.
     pub fn follow(&self, r: &ResourceRef) -> Option<Self> {
         Self::from_resolved(&self.ctx.resolve(self.file, r)?, self.ctx)
+    }
+
+    /// The resource a reference value (written in this resource's file) names.
+    pub fn follow_value(&self, value: &GodotVariant) -> Option<Self> {
+        match value {
+            GodotVariant::Resource(r) => self.follow(r),
+            _ => None,
+        }
     }
 
     /// The file an `ExtResource` value names.

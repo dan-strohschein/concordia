@@ -4,6 +4,7 @@
 use concordia_core::id::{PrefabId, SceneId};
 use concordia_scene::{FORMAT_VERSION, PrefabDoc, SceneDoc, write_prefab, write_scene};
 
+use super::anim::lower_anim;
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::entity::{Refs, Target, entities, entity_id};
@@ -52,6 +53,7 @@ pub(crate) fn lower_document(doc: &IxDocument, opts: &LowerOptions) -> Result<Im
     summary.materials = files.len() as u32;
     files.extend(prefabs(doc, &flattener, &refs, &mut ctx, &mut summary)?);
     files.extend(scenes(doc, &flattener, &refs, &mut ctx, &mut summary)?);
+    files.extend(lower_anim(doc, &assets, &mut ctx));
     files.extend(theme_files);
     files.extend(audio::buses(&doc.audio_buses, &mut ctx));
     files.extend(data::data_docs(&doc.data, &mut ctx));
@@ -167,15 +169,7 @@ fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
             ReportCategory::Animation,
             s.id.as_str(),
             "skeleton",
-            "M5 5.5",
-        );
-    }
-    for a in &doc.animations {
-        later(
-            ReportCategory::Animation,
-            a.id.as_str(),
-            "animation",
-            "M5 5.5",
+            "the playable sample (M5 5.8)",
         );
     }
     for c in &doc.anim_controllers {
@@ -183,7 +177,7 @@ fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
             ReportCategory::Animation,
             c.id.as_str(),
             "anim_controller",
-            "M5 5.5",
+            "Unity import (M17); graphs travel as anim_graphs",
         );
     }
     for s in &doc.scripts {

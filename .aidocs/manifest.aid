@@ -197,6 +197,12 @@
 
 ---
 
+@package concordia-import-godot.map.anim
+@aid_file concordia-import-godot.map.anim.aid
+@layer skeleton
+
+---
+
 @package concordia-import-godot.map.mappers
 @aid_file concordia-import-godot.map.mappers.aid
 @layer skeleton

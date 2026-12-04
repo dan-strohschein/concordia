@@ -482,7 +482,7 @@
   type_name: str — Its Godot class
   properties: [Property] — Its properties, in source order
   ctx: MapContext
-@methods of_node, of_file, from_resolved, id, get, sub, follow, external_path, float, int, boolean, color, keep_unread
+@methods of_node, of_file, from_resolved, id, get, sub, follow, follow_value, external_path, float, int, boolean, color, keep_unread
 @implements [Clone, Copy]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
 @source_line 16
@@ -508,10 +508,11 @@
 ---
 
 @fn Res.from_resolved
+@purpose The resource `resolved` names, if it loads
 @sig (resolved: Resolved, ctx: MapContext) -> Res?
 @calls [concordia-import-godot/map.MapContext.load]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 42
+@source_line 43
 
 ---
 
@@ -520,7 +521,7 @@
 @sig (self) -> IxId
 @calls [concordia-import-godot/map.ResourceView.id]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -529,7 +530,7 @@
 @sig (self, key: str) -> GodotVariant?
 @calls [concordia-import-godot/map.ResourceView.get]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -538,7 +539,7 @@
 @sig (self, key: str) -> Res?
 @calls [Res.from_resolved, concordia-import-godot/map.ResourceView.resource]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 64
+@source_line 65
 
 ---
 
@@ -547,7 +548,16 @@
 @sig (self, r: ResourceRef) -> Res?
 @calls [Res.from_resolved, concordia-import-godot/map.MapContext.resolve]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 69
+@source_line 70
+
+---
+
+@fn Res.follow_value
+@purpose The resource a reference value (written in this resource's file) names
+@sig (self, value: GodotVariant) -> Res?
+@calls [Res.follow]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 75
 
 ---
 
@@ -556,7 +566,7 @@
 @sig (self, value: GodotVariant) -> ResPath?
 @calls [concordia-import-godot/map.MapContext.resolve]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 74
+@source_line 83
 
 ---
 
@@ -565,7 +575,7 @@
 @sig (self, key: str, default: f64) -> f64
 @calls [Res.get]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 85
+@source_line 94
 
 ---
 
@@ -574,7 +584,7 @@
 @sig (self, key: str, default: i64) -> i64
 @calls [Res.get]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 90
+@source_line 99
 
 ---
 
@@ -583,7 +593,7 @@
 @sig (self, key: str, default: bool) -> bool
 @calls [Res.get]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 97
+@source_line 106
 
 ---
 
@@ -592,7 +602,7 @@
 @sig (self, key: str, default: [f64; 4]) -> [f64; 4]
 @calls [Res.get]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 105
+@source_line 114
 
 ---
 
@@ -601,7 +611,7 @@
 @sig (self, read: set[str], prefix: str, category: ReportCategory, judge: dyn fn(str) -> (Severity, str), out: MappedNode) -> None
 @calls [concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.raw_json]
 @source_file crates/concordia-import-godot/src/map/world/res.rs
-@source_line 115
+@source_line 124
 
 ---
 

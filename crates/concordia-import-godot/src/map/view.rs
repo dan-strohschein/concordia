@@ -2,12 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_interchange::{IxAsset, IxComponent, IxTrs, ReportCategory, Severity};
+use concordia_interchange::{
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxRig, IxTrs, ReportCategory, Severity,
+};
 
 use super::table::NodeTable;
+use super::value::file_id;
 
 use crate::document::{ResourceDocument, SubResource};
-use crate::instance::{FlatProperty, SceneLibrary};
+use crate::instance::{FlatNode, FlatProperty, SceneLibrary};
 use crate::res_path::ResPath;
 use crate::text::{GodotVariant, Property, PropertyList, ResourceRef};
 
@@ -162,6 +165,8 @@ pub struct NodeView<'a> {
     pub properties: &'a [FlatProperty],
     /// What else mappers may consult.
     pub ctx: &'a MapContext<'a>,
+    /// Every node of the flattened scene (5.5: trees name their player and skeleton by path).
+    pub scene: &'a [FlatNode],
 }
 
 impl<'a> NodeView<'a> {
@@ -184,6 +189,70 @@ impl<'a> NodeView<'a> {
         let file = self.ctx.sources.get(p.source.0)?;
         let doc = self.ctx.library.scenes.get(file)?;
         resolve(doc, file, r, self.ctx)
+    }
+
+    /// The id of the scene being mapped (`godot:res://<file>`).
+    pub fn scene_id(&self) -> Option<IxId> {
+        self.ctx.sources.first().map(file_id)
+    }
+
+    /// The scene path the `NodePath` property `key` names, relative to this node.
+    pub fn node_path(&self, key: &str) -> Option<String> {
+        match self.get(key)? {
+            GodotVariant::NodePath(p) => relative_path(self.path, p),
+            _ => None,
+        }
+    }
+
+    /// Another node of the scene, by its path (`.` for the root).
+    pub fn at(&self, path: &str) -> Option<NodeView<'a>> {
+        let n = self.scene.iter().find(|n| n.path == path)?;
+        let parent = parent_of(&n.path);
+        Some(NodeView {
+            path: &n.path,
+            type_name: n.type_name.as_deref().unwrap_or("Node"),
+            parent_type: parent.and_then(|p| {
+                self.scene
+                    .iter()
+                    .find(|m| m.path == p)
+                    .map(|m| m.type_name.as_deref().unwrap_or("Node"))
+            }),
+            properties: &n.properties,
+            ctx: self.ctx,
+            scene: self.scene,
+        })
+    }
+}
+
+/// `node_path` (a Godot `NodePath`, its `:subnames` ignored) from the node at `from`, as a
+/// scene path; absolute paths and paths above the root are `None`.
+pub fn relative_path(from: &str, node_path: &str) -> Option<String> {
+    let path = node_path.split(':').next()?;
+    if path.starts_with('/') {
+        return None;
+    }
+    let mut parts: Vec<&str> = match from {
+        "." => Vec::new(),
+        p => p.split('/').collect(),
+    };
+    for part in path.split('/').filter(|p| !p.is_empty() && *p != ".") {
+        match part {
+            ".." => {
+                parts.pop()?;
+            }
+            name => parts.push(name),
+        }
+    }
+    Some(match parts.is_empty() {
+        true => ".".to_owned(),
+        false => parts.join("/"),
+    })
+}
+
+fn parent_of(path: &str) -> Option<&str> {
+    match path {
+        "." => None,
+        p => Some(p.rsplit_once('/').map_or(".", |(parent, _)| parent)),
     }
 }
 
@@ -251,6 +320,12 @@ pub struct MappedNode {
     pub assets: Vec<IxAsset>,
     /// Properties the table names that could not map: they go to provenance with the rest.
     pub rejected: Vec<String>,
+    /// Clips the node's player or tree uses (5.5).
+    pub animations: Vec<IxAnimation>,
+    /// Animation graphs (5.5).
+    pub anim_graphs: Vec<IxAnimGraph>,
+    /// Rigs (5.5).
+    pub rigs: Vec<IxRig>,
     /// Report entries.
     pub notes: Vec<Note>,
 }

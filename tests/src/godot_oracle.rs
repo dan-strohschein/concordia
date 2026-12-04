@@ -15,7 +15,7 @@ use crate::godot_sample::{MANIFEST, Manifest};
 pub const GODOT_SIDECARS: [&str; 2] = [".import", ".uid"];
 
 /// The capture kinds `tools/godot-oracle/run.sh sample` writes, one `<kind>.json` each.
-pub const CAPTURES: [&str; 3] = ["scene_bounds", "probe", "trace"];
+pub const CAPTURES: [&str; 4] = ["scene_bounds", "probe", "trace", "anim_tree"];
 
 /// Every file under `sample` (relative, `/`-separated, sorted), skipping Godot's `.godot` cache.
 pub fn sample_files(sample: &Path) -> Result<Vec<String>, String> {

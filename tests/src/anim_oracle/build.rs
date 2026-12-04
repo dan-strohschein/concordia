@@ -37,9 +37,19 @@ pub struct Built {
 
 /// Builds, imports and binds `spec` (already validated).
 pub fn build(spec: &GraphSpec) -> Result<Built, String> {
-    let bytes = glb(spec)?;
+    build_model(&glb(spec)?, |id| graph_through_text(spec, id))
+}
+
+/// Imports the skinned `.glb` `bytes` with the glTF importer and binds the graph `graph` makes
+/// from its asset id to its skeleton (`skin/0`) and clips. Clip references bind by sub-path, so
+/// a graph whose references name another id for the same model (an imported graph, M5 5.5)
+/// binds too.
+pub fn build_model(
+    bytes: &[u8],
+    graph: impl FnOnce(&str) -> Result<AnimGraph, String>,
+) -> Result<Built, String> {
     let dir = tempfile::tempdir().map_err(|e| format!("temp dir: {e}"))?;
-    std::fs::write(dir.path().join(FILE), &bytes).map_err(|e| format!("write {FILE}: {e}"))?;
+    std::fs::write(dir.path().join(FILE), bytes).map_err(|e| format!("write {FILE}: {e}"))?;
     let mut db = AssetDb::new(dir.path(), Box::new(DeterministicIdGen::new(13)))
         .map_err(|e| format!("asset db: {e}"))?;
     db.register(Arc::new(GltfImporter));
@@ -58,15 +68,17 @@ pub fn build(spec: &GraphSpec) -> Result<Built, String> {
     let prefab = concordia_import_model::load_prefab_doc(&mut db, &report)
         .map_err(|e| format!("prefab: {e}"))?;
     let skeleton = Skeleton::from_skin(&skin, &prefab).map_err(|e| format!("skeleton: {e}"))?;
+    let graph = graph(&id)?;
     let mut clips = BTreeMap::new();
-    for clip in &spec.clips {
-        let reference = reference(&format!("clip/{}", clip.name))?;
+    for clip in graph.clips() {
+        let AssetRef::Asset { sub: Some(sub), .. } = clip else {
+            return Err(format!("clip {clip} names no sub-asset of the model"));
+        };
         let data: ClipData = db
-            .load(&reference, AssetKind::Clip)
-            .map_err(|e| format!("clip {}: {e}", clip.name))?;
-        clips.insert(reference, data);
+            .load(&reference(sub)?, AssetKind::Clip)
+            .map_err(|e| format!("clip {clip}: {e}"))?;
+        clips.insert(clip.clone(), data);
     }
-    let graph = graph_through_text(spec, &id)?;
     let bound = BoundGraph::bind(&graph, &skeleton, &mut |r| {
         let data = clips.get(r).ok_or_else(|| AnimError::ClipHeader {
             clip: r.to_string(),

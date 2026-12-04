@@ -18,7 +18,7 @@ use super::value::number;
 use super::view::{MappedNode, NodeView};
 use crate::text::GodotVariant;
 
-/// Every mapper 5.4 registers, then 5.6's.
+/// Every mapper 5.4 registers, then 5.5's animation mappers and 5.6's.
 pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
     let own: Vec<Arc<dyn NodeMapper>> = vec![
         Arc::new(node3d::Node3d),
@@ -31,6 +31,7 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(shape::CollisionShape),
     ];
     own.into_iter()
+        .chain(crate::map::anim::mappers())
         .chain(super::world::node_mappers())
         .collect()
 }

@@ -9,6 +9,7 @@ mod cloth;
 mod cloth_golden;
 mod cloth_paint;
 mod destruction_golden;
+mod godot_anim;
 mod godot_import;
 mod godot_sample;
 mod graph_library;

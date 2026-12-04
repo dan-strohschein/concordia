@@ -32,7 +32,7 @@
 @type str
 @value "018bcfe5-6800-7000-a424-6c55076b137f"
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 186
+@source_line 218
 
 ---
 
@@ -67,7 +67,7 @@
 @sig (self) -> None ! str
 @calls [GraphSpec.validate, CurveSpec.validate]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 177
+@source_line 209
 
 ---
 
@@ -95,7 +95,7 @@
 @sig (self) -> None ! str
 @calls [GraphSpec.check_skeleton, GraphSpec.check_clip, GraphSpec.anim_graph, GraphSpec.check_clip_nodes, GraphSpec.check_entry, GraphSpec.check_sample]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 190
+@source_line 222
 
 ---
 
@@ -104,7 +104,7 @@
 @sig (self, file: str) -> AnimGraph ! str
 @calls [clip_ref, concordia-assets.AnimGraph.validate]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 208
+@source_line 240
 
 ---
 
@@ -112,23 +112,25 @@
 @purpose The bone named `name`'s index
 @sig (self, name: str) -> usize?
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 228
+@source_line 260
 
 ---
 
 @fn GraphSpec.engine_tick
 @purpose The engine tick compared with Godot's tick `tick` (`tick` itself outside every window)
 @sig (self, tick: u32) -> u32
+@calls [SampleSpec.engine_tick]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 250
+@source_line 265
 
 ---
 
 @fn GraphSpec.sampled
 @purpose Whether tick `tick` is recorded
 @sig (self, tick: u32) -> bool
+@calls [SampleSpec.sampled]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 259
+@source_line 270
 
 ---
 
@@ -136,7 +138,7 @@
 @sig (self) -> None ! str
 @calls [GraphSpec.bone, unit]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 237
+@source_line 274
 
 ---
 
@@ -144,7 +146,7 @@
 @sig (self, clip: ClipSpec) -> None ! str
 @calls [check_track, GraphSpec.bone]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 268
+@source_line 305
 
 ---
 
@@ -152,7 +154,7 @@
 @sig (self, graph: AnimGraph) -> None ! str
 @calls [clip_ref]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 290
+@source_line 327
 
 ---
 
@@ -160,7 +162,7 @@
 @sig (self, entry: ScriptEntry, graph: AnimGraph) -> None ! str
 @calls [check_value]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 306
+@source_line 343
 
 ---
 
@@ -168,7 +170,7 @@
 @sig (self) -> None ! str
 @calls [GraphSpec.bone, GraphSpec.check_align]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 359
+@source_line 370
 
 ---
 
@@ -176,7 +178,7 @@
 @purpose Alignment windows: inside 1..=ticks, `from ≤ to`, `1 ≤ lag < from`, not overlapping
 @sig (self) -> None ! str
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 371
+@source_line 382
 
 ---
 
@@ -277,22 +279,39 @@
   bones: [str] — Bone names
   ticks: [u32]? — Ticks (1-based); `None` records every tick
   align: [AlignSpec] — Tick alignment windows for Godot's switch timing (ADR-0282 point 3); none compares tick to tick
+@methods engine_tick, sampled
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file tests/src/anim_oracle/spec.rs
 @source_line 136
 
 ---
 
+@fn SampleSpec.engine_tick
+@purpose The engine tick compared with Godot's tick `tick` (`tick` itself outside every window)
+@sig (self, tick: u32) -> u32
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 149
+
+---
+
+@fn SampleSpec.sampled
+@purpose Whether tick `tick` is recorded
+@sig (self, tick: u32) -> bool
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 157
+
+---
+
 @type AlignSpec
 @kind struct
-@purpose Godot's samples at ticks `from..=to` are compared with the engine's `lag` ticks earlier (ADR-0282 point 3)
+@purpose Godot's samples at ticks `from..=to` are compared with the engine's `lag` ticks earlier: Godot starts a switched-in...
 @fields
   from: u32 — The first Godot tick aligned
   to: u32 — The last Godot tick aligned
   lag: u32 — How many ticks Godot runs behind in the window (≥ 1, < `from`)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 152
+@source_line 167
 
 ---
 
@@ -306,7 +325,7 @@
 @methods validate
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 147
+@source_line 179
 
 ---
 
@@ -314,7 +333,7 @@
 @purpose Every rule [`OracleSpec::validate`] promises for a curve case
 @sig (self) -> None ! str
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 398
+@source_line 456
 
 ---
 
@@ -328,16 +347,25 @@
   right: f32 — Right tangent
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 159
+@source_line 191
 
 ---
 
 @fn build
 @purpose Builds, imports and binds `spec` (already validated)
 @sig (spec: GraphSpec) -> Built ! str
-@calls [glb, concordia-assets.AssetDb.new, concordia-core.DeterministicIdGen.new, concordia-import-model.load_prefab_doc, concordia-anim.Skeleton.from_skin, graph_through_text, concordia-anim.BoundGraph.bind, concordia-anim.BoundClip.bind]
+@calls [build_model, glb, graph_through_text]
 @source_file tests/src/anim_oracle/build.rs
 @source_line 39
+
+---
+
+@fn build_model
+@purpose Imports the skinned `.glb` `bytes` with the glTF importer and binds the graph `graph` makes from its asset id to its...
+@sig (bytes: bytes, graph: fn(str) -> Result[AnimGraph, str]) -> Built ! str
+@calls [concordia-assets.AssetDb.new, concordia-core.DeterministicIdGen.new, concordia-import-model.load_prefab_doc, concordia-anim.Skeleton.from_skin, concordia-anim.BoundGraph.bind, concordia-anim.BoundClip.bind]
+@source_file tests/src/anim_oracle/build.rs
+@source_line 47
 
 ---
 
@@ -346,7 +374,7 @@
 @sig (spec: GraphSpec, file: str) -> AnimGraph ! str
 @calls [GraphSpec.anim_graph, concordia-assets.write_animgraph, concordia-assets.read_animgraph]
 @source_file tests/src/anim_oracle/build.rs
-@source_line 88
+@source_line 100
 
 ---
 
@@ -355,7 +383,7 @@
 @sig (spec: GraphSpec) -> bytes ! str
 @calls [skin, boxes, concordia-tests.Character.mesh, concordia-tests.Character.texture, channel, concordia-gen/glb.write_glb_model]
 @source_file tests/src/anim_oracle/build.rs
-@source_line 95
+@source_line 107
 
 ---
 
@@ -364,7 +392,7 @@
 @sig (spec: GraphSpec) -> GlbSkin ! str
 @calls [concordia-gen/glb.GlbJoint.new, GraphSpec.bone, concordia-gen/glb.GlbSkin.with_rest_inverse_binds]
 @source_file tests/src/anim_oracle/build.rs
-@source_line 118
+@source_line 130
 
 ---
 
@@ -373,7 +401,7 @@
 @sig (spec: GraphSpec, skin: GlbSkin) -> Character
 @calls [concordia-tests.Character.new, concordia-gen/glb.GlbSkin.rest_models, GraphSpec.bone]
 @source_file tests/src/anim_oracle/build.rs
-@source_line 136
+@source_line 148
 
 ---
 
@@ -382,7 +410,7 @@
 @sig (spec: GraphSpec, track: TrackSpec) -> GlbChannel
 @calls [GraphSpec.bone]
 @source_file tests/src/anim_oracle/build.rs
-@source_line 154
+@source_line 166
 
 ---
 
@@ -390,7 +418,7 @@
 @purpose The clip reference a spec's clip names become, in a file with id `file`
 @sig (file: str, clip: str) -> str
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 171
+@source_line 203
 
 ---
 
@@ -399,7 +427,7 @@
 @sig (track: TrackSpec, length: f32, known: fn(str) -> bool) -> None ! str
 @calls [TrackPath.width, unit]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 346
+@source_line 404
 
 ---
 
@@ -408,14 +436,14 @@
 @sig (declared: Parameter?, value: ParamValue) -> None ! str
 @calls [fits_i32]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 374
+@source_line 432
 
 ---
 
 @fn fits_i32
 @sig (v: f64) -> bool
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 386
+@source_line 444
 
 ---
 
@@ -423,4 +451,4 @@
 @purpose A quaternion within 1e-4 of unit length
 @sig (q: [f32]) -> bool
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 391
+@source_line 449

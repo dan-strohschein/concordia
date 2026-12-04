@@ -1,5 +1,24 @@
 {
   "$defs": {
+    "AdvanceMode": {
+      "description": "Whether a transition is used (Godot's advance modes).",
+      "oneOf": [
+        {
+          "const": "Disabled",
+          "description": "Never used, not even by travel."
+        },
+        {
+          "const": "Enabled",
+          "description": "Used only by travel."
+        },
+        {
+          "const": "Auto",
+          "description": "Taken automatically when its condition holds."
+        }
+      ],
+      "title": "AdvanceMode",
+      "x-concordia-type": "AdvanceMode"
+    },
     "AgentHint": {
       "additionalProperties": false,
       "description": "A tool call an agent can make about an entry.",
@@ -19,6 +38,431 @@
       "title": "AgentHint",
       "type": "object",
       "x-concordia-type": "AgentHint"
+    },
+    "AnimGraph": {
+      "additionalProperties": false,
+      "description": "An animation graph: parameters, named nodes and the node whose output is the pose.",
+      "properties": {
+        "nodes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AnimNode"
+          },
+          "description": "Nodes by name.",
+          "type": "object"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Parameter"
+          },
+          "description": "Parameters by name, with their types and defaults.",
+          "type": "object"
+        },
+        "root": {
+          "description": "The node whose output is the pose.",
+          "type": "string"
+        },
+        "version": {
+          "description": "The format version ([`ANIMGRAPH_VERSION`]; text without it is version 1).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "title": "AnimGraph",
+      "type": "object",
+      "x-concordia-type": "AnimGraph"
+    },
+    "AnimNode": {
+      "description": "One node of a graph; other nodes and parameters are named.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Plays a clip, bound to the player's skeleton by bone name.",
+          "properties": {
+            "Clip": {
+              "additionalProperties": false,
+              "properties": {
+                "clip": {
+                  "description": "The clip (`asset:<id>#clip/<name>`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "looping": {
+                  "description": "Wraps at the end; otherwise holds the last pose.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "clip"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Clip"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`a` blended toward `b` by `amount` (0..1).",
+          "properties": {
+            "Blend2": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "description": "The input at amount 0.",
+                  "type": "string"
+                },
+                "amount": {
+                  "description": "A float parameter.",
+                  "type": "string"
+                },
+                "b": {
+                  "description": "The input at amount 1.",
+                  "type": "string"
+                },
+                "filter": {
+                  "description": "Bones blended (empty: all); the others keep `a`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "a",
+                "b",
+                "amount"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Blend2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Inputs summed by their weights, each clamped to 0..1 and not renormalized; rotations are\nnormalized once (nlerp; ADR-0282 points 1 and 2).",
+          "properties": {
+            "BlendN": {
+              "additionalProperties": false,
+              "properties": {
+                "inputs": {
+                  "description": "The inputs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "weights": {
+                  "description": "One float parameter per input (clamped to 0..1).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "inputs",
+                "weights"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "BlendN"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Plays `shot` once over `base` when `request` fires, fading in and out.",
+          "properties": {
+            "OneShot": {
+              "additionalProperties": false,
+              "properties": {
+                "abort": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "A trigger parameter that stops the shot at once (Godot's `ABORT` request)."
+                },
+                "abort_on_reset": {
+                  "description": "A reset by the parent stops a playing shot; false lets it carry on (Godot's default).",
+                  "type": "boolean"
+                },
+                "autorestart": {
+                  "description": "Plays the shot again after it ends, `autorestart_delay` plus a random extra later.",
+                  "type": "boolean"
+                },
+                "autorestart_delay": {
+                  "description": "Seconds from the shot's end to its replay.",
+                  "maximum": 60.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "autorestart_random_delay": {
+                  "description": "The most extra seconds added to each replay's delay (drawn from the simulation seed).",
+                  "maximum": 60.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "base": {
+                  "description": "The underlying input.",
+                  "type": "string"
+                },
+                "break_loop_at_end": {
+                  "description": "A looping shot ends (fading out) at its loop's end (default, Unreal's); false plays it\nuntil stopped (Godot's default).",
+                  "type": "boolean"
+                },
+                "fade_in": {
+                  "description": "Fade-in seconds.",
+                  "maximum": 60.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "fade_in_curve": {
+                  "$ref": "#/$defs/FadeCurve",
+                  "description": "Fade-in curve (Godot's `fadein_curve`)."
+                },
+                "fade_out": {
+                  "description": "Fade-out seconds, ending at the shot's end.",
+                  "maximum": 60.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "fade_out_curve": {
+                  "$ref": "#/$defs/FadeCurve",
+                  "description": "Fade-out curve (Godot's `fadeout_curve`)."
+                },
+                "fade_out_request": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "A trigger parameter that fades the shot out over `fade_out` from its current weight\n(Godot's `FADE_OUT` request; the weight as Unreal's montage stop, ADR-0282)."
+                },
+                "filter": {
+                  "description": "Bones the shot drives (empty: all); the others keep `base`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "mix": {
+                  "$ref": "#/$defs/MixMode",
+                  "description": "Blend the shot over the base, or add its offset from the rest pose (version 2)."
+                },
+                "reference": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "`Add` only: a clip whose first frame replaces the rest pose as the offset's reference,\nbone by bone where it has tracks (Godot's `RESET` animation; none: the rest pose)."
+                },
+                "request": {
+                  "description": "A trigger parameter that fires the shot.",
+                  "type": "string"
+                },
+                "shot": {
+                  "description": "The input played once.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "base",
+                "shot",
+                "request"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "OneShot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Plays `input` at `scale` times the rate.",
+          "properties": {
+            "TimeScale": {
+              "additionalProperties": false,
+              "properties": {
+                "input": {
+                  "description": "The input.",
+                  "type": "string"
+                },
+                "scale": {
+                  "description": "A float parameter.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "input",
+                "scale"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "TimeScale"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Seeks `input` once to the time `seek_request` holds, when that is ≥ 0; the evaluator then\nwrites −1 (idle) back (Godot's `AnimationNodeTimeSeek`, M13 13.7).",
+          "properties": {
+            "TimeSeek": {
+              "additionalProperties": false,
+              "properties": {
+                "explicit_elapse": {
+                  "description": "Fire the input's events between the old and new times (true), or teleport (false).",
+                  "type": "boolean"
+                },
+                "input": {
+                  "description": "The input seeked.",
+                  "type": "string"
+                },
+                "seek_request": {
+                  "description": "A float parameter: a time in seconds, or −1 (any negative) for none.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "input",
+                "seek_request"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "TimeSeek"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Plays the input named by `select`, cross-fading when it changes.",
+          "properties": {
+            "Transition": {
+              "additionalProperties": false,
+              "properties": {
+                "allow_transition_to_self": {
+                  "description": "Switching to the input already playing restarts it when it resets (Godot's).",
+                  "type": "boolean"
+                },
+                "curve": {
+                  "$ref": "#/$defs/FadeCurve",
+                  "description": "Cross-fade curve."
+                },
+                "inputs": {
+                  "description": "The inputs.",
+                  "items": {
+                    "$ref": "#/$defs/TransitionInput"
+                  },
+                  "type": "array"
+                },
+                "request": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "A trigger parameter that asks for the selected input again (a transition to self)."
+                },
+                "select": {
+                  "description": "An int parameter: the input's index.",
+                  "type": "string"
+                },
+                "xfade": {
+                  "description": "Cross-fade seconds.",
+                  "maximum": 60.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "inputs",
+                "select"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Transition"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "States (each a node) joined by transitions; one state plays at a time.",
+          "properties": {
+            "StateMachine": {
+              "additionalProperties": false,
+              "properties": {
+                "max_transitions_per_tick": {
+                  "description": "Transitions taken on one tick at most, a chain ending at one that starts a cross-fade\n(Unreal's \"Max Transitions Per Frame\"; ≥ 1; version 1 machines take 1).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "start": {
+                  "description": "The state played first.",
+                  "type": "string"
+                },
+                "states": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "States by name, each naming its node.",
+                  "type": "object"
+                },
+                "transitions": {
+                  "description": "The transitions, in priority order within equal priorities.",
+                  "items": {
+                    "$ref": "#/$defs/StateTransition"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "states",
+                "start"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "StateMachine"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "AnimNode",
+      "x-concordia-type": "AnimNode"
     },
     "Axis": {
       "description": "A signed axis.",
@@ -113,6 +557,233 @@
       "title": "ChannelSource",
       "x-concordia-type": "ChannelSource"
     },
+    "Control": {
+      "additionalProperties": false,
+      "description": "A control: a named value an animator or gameplay sets, drawn as a shape.",
+      "properties": {
+        "animatable": {
+          "description": "Whether clips may key it.",
+          "type": "boolean"
+        },
+        "initial": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/RigValue"
+            }
+          ],
+          "description": "Its value before anything sets it (none: identity or zero)."
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Limits"
+            }
+          ],
+          "description": "The lowest and highest values (`F32` and `Vec3` controls only; none: unlimited)."
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Shape"
+            }
+          ],
+          "description": "How the viewport draws it (none: not drawn)."
+        },
+        "space": {
+          "$ref": "#/$defs/Space",
+          "description": "The space its value is in."
+        },
+        "value": {
+          "$ref": "#/$defs/ControlValue",
+          "description": "The kind of value it holds."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Control",
+      "type": "object",
+      "x-concordia-type": "Control"
+    },
+    "ControlValue": {
+      "description": "The kind of value a control, parameter or unit pin holds.",
+      "oneOf": [
+        {
+          "const": "Transform",
+          "description": "Translation, rotation and scale."
+        },
+        {
+          "const": "Vec3",
+          "description": "A vector (a position, direction or scale)."
+        },
+        {
+          "const": "Rotation",
+          "description": "A rotation (unit quaternion)."
+        },
+        {
+          "const": "F32",
+          "description": "A number."
+        },
+        {
+          "const": "Bool",
+          "description": "A flag."
+        }
+      ],
+      "title": "ControlValue",
+      "x-concordia-type": "ControlValue"
+    },
+    "CurvePoint": {
+      "additionalProperties": false,
+      "description": "One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).",
+      "properties": {
+        "left": {
+          "description": "The slope into the point.",
+          "type": "number"
+        },
+        "right": {
+          "description": "The slope out of the point.",
+          "type": "number"
+        },
+        "x": {
+          "description": "The fade's progress, in 0..=1.",
+          "type": "number"
+        },
+        "y": {
+          "description": "The weight there.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "CurvePoint",
+      "type": "object",
+      "x-concordia-type": "CurvePoint"
+    },
+    "EulerOrder": {
+      "description": "The order Euler angles apply in (the first letter first).",
+      "oneOf": [
+        {
+          "const": "Xyz",
+          "description": "X, then Y, then Z."
+        },
+        {
+          "const": "Xzy",
+          "description": "X, then Z, then Y."
+        },
+        {
+          "const": "Yxz",
+          "description": "Y, then X, then Z."
+        },
+        {
+          "const": "Yzx",
+          "description": "Y, then Z, then X."
+        },
+        {
+          "const": "Zxy",
+          "description": "Z, then X, then Y."
+        },
+        {
+          "const": "Zyx",
+          "description": "Z, then Y, then X."
+        }
+      ],
+      "title": "EulerOrder",
+      "x-concordia-type": "EulerOrder"
+    },
+    "FadeCurve": {
+      "description": "How a fade's progress (0..1) becomes a blend weight (0..1): Unreal's `EAlphaBlendOption`\nshapes or a custom curve (ADR-0282 point 4 gives each closed form).",
+      "oneOf": [
+        {
+          "const": "Linear",
+          "description": "The progress itself."
+        },
+        {
+          "const": "Smooth",
+          "description": "Smoothstep: 3x² − 2x³ (the same shape as `HermiteCubic`, its Unreal name)."
+        },
+        {
+          "const": "HermiteCubic",
+          "description": "Unreal's HermiteCubic: 3x² − 2x³, the same shape as `Smooth`."
+        },
+        {
+          "const": "Cubic",
+          "description": "Cubic in: x³."
+        },
+        {
+          "const": "Sinusoidal",
+          "description": "Half a cosine wave: (1 − cos πx) / 2."
+        },
+        {
+          "const": "QuadraticInOut",
+          "description": "Quadratic in, then out."
+        },
+        {
+          "const": "CubicInOut",
+          "description": "Cubic in, then out."
+        },
+        {
+          "const": "QuarticInOut",
+          "description": "Quartic in, then out."
+        },
+        {
+          "const": "QuinticInOut",
+          "description": "Quintic in, then out."
+        },
+        {
+          "const": "CircularIn",
+          "description": "A quarter circle, slow start: 1 − √(1 − x²)."
+        },
+        {
+          "const": "CircularOut",
+          "description": "A quarter circle, slow end: √(1 − (x − 1)²)."
+        },
+        {
+          "const": "CircularInOut",
+          "description": "Circular in, then out."
+        },
+        {
+          "const": "ExpIn",
+          "description": "Exponential in: 2^(10x − 10) (0 at 0)."
+        },
+        {
+          "const": "ExpOut",
+          "description": "Exponential out: 1 − 2^(−10x) (1 at 1)."
+        },
+        {
+          "const": "ExpInOut",
+          "description": "Exponential in, then out."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Godot's `Curve`: cubic Hermite through points on 0..=1, holding the end values outside;\nread on 0..1 with its output clamped to 0..1.",
+          "properties": {
+            "Curve": {
+              "items": {
+                "$ref": "#/$defs/CurvePoint"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Curve"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "FadeCurve",
+      "x-concordia-type": "FadeCurve"
+    },
     "Handedness": {
       "description": "Handedness of a coordinate system.",
       "oneOf": [
@@ -166,6 +837,89 @@
       "title": "ImportReport",
       "type": "object",
       "x-concordia-type": "ImportReport"
+    },
+    "Input": {
+      "description": "Where a unit input takes its value from.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A literal.",
+          "properties": {
+            "Lit": {
+              "$ref": "#/$defs/RigValue"
+            }
+          },
+          "required": [
+            "Lit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A parameter, by name.",
+          "properties": {
+            "Param": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Param"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A control's value, by name.",
+          "properties": {
+            "Control": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Control"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bone's transform in component space, by name.",
+          "properties": {
+            "Bone": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Bone"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit's output: `(unit, output)`; the only edge between units.",
+          "properties": {
+            "Out": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "Out"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Input",
+      "x-concordia-type": "Input"
     },
     "IxAlphaMode": {
       "description": "Alpha handling.",
@@ -264,6 +1018,39 @@
       "title": "IxAnimController",
       "type": "object",
       "x-concordia-type": "IxAnimController"
+    },
+    "IxAnimGraph": {
+      "additionalProperties": false,
+      "description": "An animation graph in the engine's `.animgraph.ron` model (since 1.4); its clip references are\n`builtin:animation/<n>`, the n-th of `animations`, resolved when lowered.",
+      "properties": {
+        "animations": {
+          "description": "The clips its references name, by index.",
+          "items": {
+            "$ref": "#/$defs/IxId"
+          },
+          "type": "array"
+        },
+        "graph": {
+          "$ref": "#/$defs/AnimGraph",
+          "description": "The graph."
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name (the written file's stem).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "graph"
+      ],
+      "title": "IxAnimGraph",
+      "type": "object",
+      "x-concordia-type": "IxAnimGraph"
     },
     "IxAnimLayer": {
       "additionalProperties": false,
@@ -452,6 +1239,17 @@
         "name": {
           "description": "Display name.",
           "type": "string"
+        },
+        "sampled": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxSampledClip"
+            }
+          ],
+          "description": "Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (since 1.4)."
         },
         "source": {
           "anyOf": [
@@ -754,6 +1552,51 @@
       ],
       "title": "IxBodyKind",
       "x-concordia-type": "IxBodyKind"
+    },
+    "IxBoneSamples": {
+      "additionalProperties": false,
+      "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
+      "properties": {
+        "rotation": {
+          "description": "Rotations (`x, y, z, w`), one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "scale": {
+          "description": "Scales, one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "translation": {
+          "description": "Translations, one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "title": "IxBoneSamples",
+      "type": "object",
+      "x-concordia-type": "IxBoneSamples"
     },
     "IxCamera": {
       "additionalProperties": false,
@@ -3220,6 +4063,69 @@
       "title": "IxProjection",
       "x-concordia-type": "IxProjection"
     },
+    "IxRig": {
+      "additionalProperties": false,
+      "description": "A procedural rig in the engine's `.rig.ron` model (since 1.4), bound to a model's skin.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name (the written file's stem).",
+          "type": "string"
+        },
+        "rig": {
+          "$ref": "#/$defs/Rig",
+          "description": "The rig."
+        },
+        "skin": {
+          "$ref": "#/$defs/IxMeshRef",
+          "description": "The skin it binds to (a model's `skin/<n>`); replaces the rig's `skeleton` when lowered."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "skin",
+        "rig"
+      ],
+      "title": "IxRig",
+      "type": "object",
+      "x-concordia-type": "IxRig"
+    },
+    "IxSampledClip": {
+      "additionalProperties": false,
+      "description": "Bone tracks sampled at a fixed rate (each track `frames + 1` samples, or empty).",
+      "properties": {
+        "bones": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IxBoneSamples"
+          },
+          "description": "Tracks by bone name.",
+          "type": "object"
+        },
+        "frames": {
+          "description": "Length in frames (`frames / rate` seconds).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rate": {
+          "description": "Samples per second (≥ 1).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rate",
+        "frames"
+      ],
+      "title": "IxSampledClip",
+      "type": "object",
+      "x-concordia-type": "IxSampledClip"
+    },
     "IxScene": {
       "additionalProperties": false,
       "description": "A level: a flat list of nodes linked by `parent`.",
@@ -4810,6 +5716,132 @@
       "type": "object",
       "x-concordia-type": "IxUvTransform"
     },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "The lowest and highest values of a control.",
+      "properties": {
+        "max": {
+          "$ref": "#/$defs/RigValue",
+          "description": "The highest value (per component for `Vec3`)."
+        },
+        "min": {
+          "$ref": "#/$defs/RigValue",
+          "description": "The lowest value (per component for `Vec3`)."
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "Limits",
+      "type": "object",
+      "x-concordia-type": "Limits"
+    },
+    "MirrorAxis": {
+      "description": "The axis a mirror flips.",
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "Flip x."
+        },
+        {
+          "const": "Y",
+          "description": "Flip y."
+        },
+        {
+          "const": "Z",
+          "description": "Flip z."
+        }
+      ],
+      "title": "MirrorAxis",
+      "x-concordia-type": "MirrorAxis"
+    },
+    "MixMode": {
+      "description": "How a one-shot's shot combines with its base (Godot's `MixMode`; ADR-0282 point 7).",
+      "oneOf": [
+        {
+          "const": "Blend",
+          "description": "The shot replaces the base by its weight (a blend)."
+        },
+        {
+          "const": "Add",
+          "description": "The shot's offset from the skeleton's rest pose is added to the base by its weight."
+        }
+      ],
+      "title": "MixMode",
+      "x-concordia-type": "MixMode"
+    },
+    "Parameter": {
+      "description": "A graph parameter: its type and default value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number (blend amounts, weights, time scales).",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An integer (a transition node's input).",
+          "properties": {
+            "Int": {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Int"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A flag (state machine conditions).",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Trigger",
+          "description": "A one-tick request (one-shots, conditions), cleared after every evaluation."
+        }
+      ],
+      "title": "Parameter",
+      "x-concordia-type": "Parameter"
+    },
+    "PoseSpace": {
+      "description": "The space a bone transform is read or written in.",
+      "oneOf": [
+        {
+          "const": "Local",
+          "description": "Relative to the bone's parent."
+        },
+        {
+          "const": "Component",
+          "description": "Relative to the skeleton's root."
+        },
+        {
+          "const": "World",
+          "description": "World space."
+        }
+      ],
+      "title": "PoseSpace",
+      "x-concordia-type": "PoseSpace"
+    },
     "ReportCategory": {
       "description": "What kind of source feature an entry is about.",
       "oneOf": [
@@ -5010,6 +6042,167 @@
       "type": "object",
       "x-concordia-type": "ReportSummary"
     },
+    "Rig": {
+      "additionalProperties": false,
+      "description": "A procedural rig: controls, parameters and named units, run by three ordered event lists.",
+      "properties": {
+        "backward": {
+          "description": "Mutating units that turn a pose back into control values (bones → controls), in order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "controls": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Control"
+          },
+          "description": "Controls by name.",
+          "type": "object"
+        },
+        "forward": {
+          "description": "Mutating units run every evaluation (controls → bones), in order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RigValue"
+          },
+          "description": "Parameters by name, with their default values.",
+          "type": "object"
+        },
+        "setup": {
+          "description": "Mutating units run once when the rig binds to a skeleton, in order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "skeleton": {
+          "description": "The skin whose skeleton the rig binds to (`asset:<id>#skin/<n>`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        },
+        "symmetry": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Symmetry"
+            }
+          ],
+          "description": "How left and right names pair up, for mirroring (none: the rig isn't mirrored)."
+        },
+        "units": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Unit"
+          },
+          "description": "Units by name; `Input::Out` names another unit's output.",
+          "type": "object"
+        },
+        "version": {
+          "description": "Format version (1).",
+          "maximum": 1.0,
+          "minimum": 1.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "skeleton"
+      ],
+      "title": "Rig",
+      "type": "object",
+      "x-concordia-type": "Rig"
+    },
+    "RigValue": {
+      "description": "A literal value: a parameter's default, a control's initial value or a unit input.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Translation, rotation and scale.",
+          "properties": {
+            "Transform": {
+              "$ref": "#/$defs/Transform"
+            }
+          },
+          "required": [
+            "Transform"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A vector.",
+          "properties": {
+            "Vec3": {
+              "description": "3D vector as [x, y, z].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rotation (unit quaternion, `x, y, z, w`).",
+          "properties": {
+            "Rotation": {
+              "description": "Rotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Rotation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "F32": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "F32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A flag.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "RigValue",
+      "x-concordia-type": "RigValue"
+    },
     "Severity": {
       "description": "What happened to one source feature.",
       "oneOf": [
@@ -5037,6 +6230,66 @@
       "title": "Severity",
       "x-concordia-type": "Severity"
     },
+    "Shape": {
+      "additionalProperties": false,
+      "description": "How the viewport draws a control.",
+      "properties": {
+        "color": {
+          "description": "Its linear RGB colour (each 0..=1).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/ShapeKind",
+          "description": "The outline drawn."
+        },
+        "size": {
+          "description": "Its size in metres.",
+          "maximum": 100.0,
+          "minimum": 0.001,
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "size",
+        "color"
+      ],
+      "title": "Shape",
+      "type": "object",
+      "x-concordia-type": "Shape"
+    },
+    "ShapeKind": {
+      "description": "The outline of a control shape.",
+      "oneOf": [
+        {
+          "const": "Circle",
+          "description": "A circle around the control's axis."
+        },
+        {
+          "const": "Box",
+          "description": "A wire box."
+        },
+        {
+          "const": "Sphere",
+          "description": "A wire sphere."
+        },
+        {
+          "const": "Diamond",
+          "description": "A diamond."
+        },
+        {
+          "const": "Arrow",
+          "description": "An arrow along the control's axis."
+        }
+      ],
+      "title": "ShapeKind",
+      "x-concordia-type": "ShapeKind"
+    },
     "SourceRef": {
       "additionalProperties": false,
       "description": "Where in the source a feature is.",
@@ -5062,6 +6315,1447 @@
       "title": "SourceRef",
       "type": "object",
       "x-concordia-type": "SourceRef"
+    },
+    "Space": {
+      "description": "The space a control's value is in.",
+      "oneOf": [
+        {
+          "const": "World",
+          "description": "World space."
+        },
+        {
+          "const": "Root",
+          "description": "The skeleton's root (component space)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Relative to a bone, by name.",
+          "properties": {
+            "Bone": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Bone"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Relative to another control, by name.",
+          "properties": {
+            "Control": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Control"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Space",
+      "x-concordia-type": "Space"
+    },
+    "StateTransition": {
+      "additionalProperties": false,
+      "description": "A state machine transition.",
+      "properties": {
+        "advance": {
+          "$ref": "#/$defs/AdvanceMode",
+          "description": "Whether it is used."
+        },
+        "break_loop_at_end": {
+          "description": "`AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is\nGodot's default, where a loop never ends.",
+          "type": "boolean"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A bool or trigger parameter that must hold for `Auto` (none: always)."
+        },
+        "curve": {
+          "$ref": "#/$defs/FadeCurve",
+          "description": "Cross-fade curve."
+        },
+        "expression": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "An advance expression over the parameters (ADR-0280) that must also hold for `Auto`."
+        },
+        "from": {
+          "description": "The state it leaves.",
+          "type": "string"
+        },
+        "priority": {
+          "description": "Lower is preferred by travel and `Auto`.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reset": {
+          "description": "Play the destination from its beginning.",
+          "type": "boolean"
+        },
+        "switch": {
+          "$ref": "#/$defs/SwitchMode",
+          "description": "When it may switch."
+        },
+        "to": {
+          "description": "The state it enters.",
+          "type": "string"
+        },
+        "trigger_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "`AtEnd` only: fire when this many seconds or fewer are left in the state's cycle; absent or\nnegative means `xfade`, so the cross-fade completes as the state ends (Unreal's rule)."
+        },
+        "xfade": {
+          "description": "Cross-fade seconds.",
+          "maximum": 60.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "title": "StateTransition",
+      "type": "object",
+      "x-concordia-type": "StateTransition"
+    },
+    "SwitchMode": {
+      "description": "When a state machine transition may switch (Godot's switch modes).",
+      "oneOf": [
+        {
+          "const": "Immediate",
+          "description": "Switch now; the destination starts from its beginning (or where it was, without reset)."
+        },
+        {
+          "const": "Sync",
+          "description": "Switch now, seeking the destination to the current state's playback position."
+        },
+        {
+          "const": "AtEnd",
+          "description": "Wait until the current state's playback ends."
+        }
+      ],
+      "title": "SwitchMode",
+      "x-concordia-type": "SwitchMode"
+    },
+    "Symmetry": {
+      "additionalProperties": false,
+      "description": "How left and right names pair up for mirroring.",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/MirrorAxis",
+          "description": "The axis mirrored across, in the skeleton's root space."
+        },
+        "left": {
+          "description": "The side marker of left-side names (`_l`): at the end of a name or before `_` or `-`.",
+          "type": "string"
+        },
+        "right": {
+          "description": "The side marker of right-side names (`_r`): at the end of a name or before `_` or `-`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "left",
+        "right",
+        "axis"
+      ],
+      "title": "Symmetry",
+      "type": "object",
+      "x-concordia-type": "Symmetry"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "default": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "description": "Local transform relative to `Parent` (or to the world if there is no parent).",
+      "properties": {
+        "rotation": {
+          "description": "Orientation (unit quaternion).\n\nRotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "quat"
+        },
+        "scale": {
+          "description": "Per-axis scale factor.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        },
+        "translation": {
+          "description": "Position in meters.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        }
+      },
+      "required": [
+        "translation",
+        "rotation",
+        "scale"
+      ],
+      "title": "Transform",
+      "type": "object",
+      "x-concordia-category": "Core",
+      "x-concordia-type": "Transform"
+    },
+    "TransitionInput": {
+      "additionalProperties": false,
+      "description": "One input of a transition node.",
+      "properties": {
+        "auto_advance": {
+          "description": "After playing once, move to the next input (after the last, the first), writing its index\nto `select` (Godot's auto-advance).",
+          "type": "boolean"
+        },
+        "break_loop_at_end": {
+          "description": "A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);\nfalse is Godot's default.",
+          "type": "boolean"
+        },
+        "node": {
+          "description": "The input node.",
+          "type": "string"
+        },
+        "reset": {
+          "description": "Restart the input when switching to it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "node"
+      ],
+      "title": "TransitionInput",
+      "type": "object",
+      "x-concordia-type": "TransitionInput"
+    },
+    "Unit": {
+      "description": "One rig unit; its descriptor (`unit::builtin`) gives each field's type, its outputs, and\nwhether it is pure (pulled on use) or mutating (listed in events).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Reads a bone's transform.",
+          "properties": {
+            "GetBone": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "space": {
+                  "$ref": "#/$defs/PoseSpace",
+                  "description": "The space it is read in."
+                }
+              },
+              "required": [
+                "bone",
+                "space"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GetBone"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Writes a bone's transform, blended by weight.",
+          "properties": {
+            "SetBone": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "propagate": {
+                  "description": "Whether children move with it (otherwise they keep their component transforms).",
+                  "type": "boolean"
+                },
+                "space": {
+                  "$ref": "#/$defs/PoseSpace",
+                  "description": "The space `value` is in."
+                },
+                "value": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The transform written."
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: unchanged, 1: `value`."
+                }
+              },
+              "required": [
+                "bone",
+                "space",
+                "value",
+                "weight",
+                "propagate"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SetBone"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Reads a control's value.",
+          "properties": {
+            "GetControl": {
+              "additionalProperties": false,
+              "properties": {
+                "control": {
+                  "description": "The control.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "control"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GetControl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Writes a control's value.",
+          "properties": {
+            "SetControl": {
+              "additionalProperties": false,
+              "properties": {
+                "control": {
+                  "description": "The control.",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The value written, of the control's kind."
+                }
+              },
+              "required": [
+                "control",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SetControl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sets a control from a bone's transform, in the control's space.",
+          "properties": {
+            "SetControlFromBone": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "control": {
+                  "description": "The control (`Transform`, `Vec3` or `Rotation`).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "control",
+                "bone"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SetControlFromBone"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Reads a parameter.",
+          "properties": {
+            "GetParam": {
+              "additionalProperties": false,
+              "properties": {
+                "param": {
+                  "description": "The parameter.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "param"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GetParam"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`a + b`.",
+          "properties": {
+            "Add": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The first operand."
+                },
+                "b": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The second operand."
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Add"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`a − b`.",
+          "properties": {
+            "Sub": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The first operand."
+                },
+                "b": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The second operand."
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Sub"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`a × b`: product, component-wise product, rotation or transform composition.",
+          "properties": {
+            "Mul": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The first operand."
+                },
+                "b": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The second operand."
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Mul"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`a` toward `b` by `t` (slerp for rotations).",
+          "properties": {
+            "Lerp": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The value at `t = 0`."
+                },
+                "b": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The value at `t = 1`."
+                },
+                "t": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The blend factor."
+                }
+              },
+              "required": [
+                "a",
+                "b",
+                "t"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Lerp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`value` limited to `min..=max` (per component).",
+          "properties": {
+            "Clamp": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The highest result."
+                },
+                "min": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The lowest result."
+                },
+                "value": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The value."
+                }
+              },
+              "required": [
+                "value",
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Clamp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`value` mapped linearly from one range to another.",
+          "properties": {
+            "Remap": {
+              "additionalProperties": false,
+              "properties": {
+                "clamp": {
+                  "description": "Whether the result stays inside the target range.",
+                  "type": "boolean"
+                },
+                "from_max": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The source range's end."
+                },
+                "from_min": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The source range's start."
+                },
+                "to_max": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The target range's end."
+                },
+                "to_min": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The target range's start."
+                },
+                "value": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The value."
+                }
+              },
+              "required": [
+                "value",
+                "from_min",
+                "from_max",
+                "to_min",
+                "to_max",
+                "clamp"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Remap"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit-length vector (zero stays zero).",
+          "properties": {
+            "Normalize": {
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The vector."
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Normalize"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`a × b` (cross product).",
+          "properties": {
+            "Cross": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The first vector."
+                },
+                "b": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The second vector."
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Cross"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`a · b` (dot product).",
+          "properties": {
+            "Dot": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The first vector."
+                },
+                "b": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The second vector."
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Dot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rotation from Euler angles.",
+          "properties": {
+            "QuatFromEuler": {
+              "additionalProperties": false,
+              "properties": {
+                "degrees": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The angles in degrees."
+                },
+                "order": {
+                  "$ref": "#/$defs/EulerOrder",
+                  "description": "The order they apply in."
+                }
+              },
+              "required": [
+                "degrees",
+                "order"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "QuatFromEuler"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rotation about an axis.",
+          "properties": {
+            "QuatFromAxisAngle": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The axis (normalized; zero gives identity)."
+                },
+                "degrees": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The angle in degrees."
+                }
+              },
+              "required": [
+                "axis",
+                "degrees"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "QuatFromAxisAngle"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two transforms blended: lerp translation and scale, slerp rotation.",
+          "properties": {
+            "BlendTransforms": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The transform at weight 0."
+                },
+                "b": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The transform at weight 1."
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The blend weight."
+                }
+              },
+              "required": [
+                "a",
+                "b",
+                "weight"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "BlendTransforms"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`parent × child`: `child` expressed in `parent`'s space.",
+          "properties": {
+            "Compose": {
+              "additionalProperties": false,
+              "properties": {
+                "child": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The inner transform."
+                },
+                "parent": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The outer transform."
+                }
+              },
+              "required": [
+                "parent",
+                "child"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Compose"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The inverse of a transform.",
+          "properties": {
+            "Inverse": {
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The transform."
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Inverse"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A vector with its component along a plane's normal removed.",
+          "properties": {
+            "ProjectOnPlane": {
+              "additionalProperties": false,
+              "properties": {
+                "normal": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The plane's normal."
+                },
+                "value": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The vector."
+                }
+              },
+              "required": [
+                "value",
+                "normal"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ProjectOnPlane"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Analytic two-bone IK in the plane the pole sets.",
+          "properties": {
+            "TwoBoneIk": {
+              "additionalProperties": false,
+              "properties": {
+                "max_stretch": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The most the chain may stretch, as a factor of its length (1: none)."
+                },
+                "mid": {
+                  "description": "The middle joint (knee, elbow).",
+                  "type": "string"
+                },
+                "pole": {
+                  "$ref": "#/$defs/Input",
+                  "description": "A position the middle joint bends toward."
+                },
+                "root": {
+                  "description": "The chain's first bone (thigh, upper arm).",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "Where the tip goes (a position, or a transform that also orients the tip)."
+                },
+                "tip": {
+                  "description": "The end bone (foot, hand).",
+                  "type": "string"
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: solved."
+                }
+              },
+              "required": [
+                "root",
+                "mid",
+                "tip",
+                "target",
+                "pole",
+                "max_stretch",
+                "weight"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "TwoBoneIk"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "FABRIK IK over a chain (Aristidou and Lasenby, 2011).",
+          "properties": {
+            "FabrikIk": {
+              "additionalProperties": false,
+              "properties": {
+                "chain": {
+                  "description": "The bones from root to tip.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "max_iterations": {
+                  "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
+                  "maximum": 1000.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "Where the tip goes."
+                },
+                "tolerance": {
+                  "description": "Metres from the target at which it stops.",
+                  "maximum": 1.0,
+                  "minimum": 1e-6,
+                  "type": "number"
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: solved."
+                }
+              },
+              "required": [
+                "chain",
+                "target",
+                "tolerance",
+                "weight"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FabrikIk"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "CCD IK over a chain (Wang and Chen, 1991).",
+          "properties": {
+            "CcdIk": {
+              "additionalProperties": false,
+              "properties": {
+                "chain": {
+                  "description": "The bones from root to tip.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "damping_deg": {
+                  "description": "The most degrees one joint turns per step (0: no damping).",
+                  "maximum": 180.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "max_iterations": {
+                  "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
+                  "maximum": 1000.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "Where the tip goes."
+                },
+                "tolerance": {
+                  "description": "Metres from the target at which it stops.",
+                  "maximum": 1.0,
+                  "minimum": 1e-6,
+                  "type": "number"
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: solved."
+                }
+              },
+              "required": [
+                "chain",
+                "target",
+                "tolerance",
+                "damping_deg",
+                "weight"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "CcdIk"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Turns a bone so its axis points at a target, with a secondary up axis for the roll.",
+          "properties": {
+            "Aim": {
+              "additionalProperties": false,
+              "properties": {
+                "aim_axis": {
+                  "$ref": "#/$defs/Axis",
+                  "description": "The bone's axis that points at the target."
+                },
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The position aimed at."
+                },
+                "up_axis": {
+                  "$ref": "#/$defs/Axis",
+                  "description": "The bone's axis that points toward `up_target` (or world up)."
+                },
+                "up_target": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/Input"
+                    }
+                  ],
+                  "description": "A position the up axis turns toward (none: world +Y)."
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: aimed."
+                }
+              },
+              "required": [
+                "bone",
+                "target",
+                "aim_axis",
+                "up_axis",
+                "weight"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Aim"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An aim spread along a chain by weights, clamped to a cone.",
+          "properties": {
+            "LookAt": {
+              "additionalProperties": false,
+              "properties": {
+                "aim_axis": {
+                  "$ref": "#/$defs/Axis",
+                  "description": "The tip bone's axis that points at the target."
+                },
+                "chain": {
+                  "description": "The bones from root to tip (spine, neck, head).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "limit_deg": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The widest angle from the rest direction, in degrees."
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The position looked at."
+                },
+                "up_axis": {
+                  "$ref": "#/$defs/Axis",
+                  "description": "The tip bone's axis kept toward world up."
+                },
+                "weights": {
+                  "description": "Each bone's share of the rotation (one per bone, each 0..=1).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "chain",
+                "weights",
+                "target",
+                "aim_axis",
+                "up_axis",
+                "limit_deg"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "LookAt"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Moves and turns a bone with a parent transform.",
+          "properties": {
+            "ParentConstraint": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "maintain_offset": {
+                  "description": "Whether the bone keeps its offset from the parent at bind.",
+                  "type": "boolean"
+                },
+                "parent": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The transform it follows."
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: constrained."
+                }
+              },
+              "required": [
+                "bone",
+                "parent",
+                "weight",
+                "maintain_offset"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ParentConstraint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Moves a bone to a position.",
+          "properties": {
+            "PositionConstraint": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "maintain_offset": {
+                  "description": "Whether the bone keeps its offset from the target at bind.",
+                  "type": "boolean"
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The position (or a transform's translation)."
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: constrained."
+                }
+              },
+              "required": [
+                "bone",
+                "target",
+                "weight",
+                "maintain_offset"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "PositionConstraint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Turns a bone to a rotation.",
+          "properties": {
+            "RotationConstraint": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "maintain_offset": {
+                  "description": "Whether the bone keeps its offset from the target at bind.",
+                  "type": "boolean"
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The rotation (or a transform's rotation)."
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: constrained."
+                }
+              },
+              "required": [
+                "bone",
+                "target",
+                "weight",
+                "maintain_offset"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "RotationConstraint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Scales a bone.",
+          "properties": {
+            "ScaleConstraint": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "maintain_offset": {
+                  "description": "Whether the bone keeps its scale ratio to the target at bind.",
+                  "type": "boolean"
+                },
+                "target": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The scale (or a transform's scale)."
+                },
+                "weight": {
+                  "$ref": "#/$defs/Input",
+                  "description": "0: the input pose, 1: constrained."
+                }
+              },
+              "required": [
+                "bone",
+                "target",
+                "weight",
+                "maintain_offset"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ScaleConstraint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Limits a bone's local rotation by swing-twist decomposition (Dobrowolski, 2015).",
+          "properties": {
+            "LimitRotation": {
+              "additionalProperties": false,
+              "properties": {
+                "bone": {
+                  "description": "The bone.",
+                  "type": "string"
+                },
+                "swing_deg": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The widest swing from rest, in degrees."
+                },
+                "twist_deg": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The widest twist about the bone's axis, in degrees."
+                }
+              },
+              "required": [
+                "bone",
+                "swing_deg",
+                "twist_deg"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "LimitRotation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Spreads a rotation along a chain by weights.",
+          "properties": {
+            "DistributeRotation": {
+              "additionalProperties": false,
+              "properties": {
+                "chain": {
+                  "description": "The bones from root to tip.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "rotation": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The whole rotation."
+                },
+                "weights": {
+                  "description": "Each bone's share (one per bone, each 0..=1).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "chain",
+                "rotation",
+                "weights"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "DistributeRotation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Casts a ray into the world: hit flag, position and normal (no hit without a world).",
+          "properties": {
+            "GroundProbe": {
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "$ref": "#/$defs/Input",
+                  "description": "Its direction (normalized; zero never hits)."
+                },
+                "from": {
+                  "$ref": "#/$defs/Input",
+                  "description": "Where the ray starts, in component space like every wire (cast through the world)."
+                },
+                "max_distance": {
+                  "$ref": "#/$defs/Input",
+                  "description": "The farthest hit in component metres."
+                }
+              },
+              "required": [
+                "from",
+                "direction",
+                "max_distance"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GroundProbe"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit a project registers (12.7), with its arguments by name.",
+          "properties": {
+            "Custom": {
+              "additionalProperties": false,
+              "properties": {
+                "args": {
+                  "additionalProperties": {
+                    "$ref": "#/$defs/Input"
+                  },
+                  "description": "Its inputs by name.",
+                  "type": "object"
+                },
+                "unit": {
+                  "description": "Its name, `<module>/<name>`.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Custom"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Unit",
+      "x-concordia-type": "Unit"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5072,6 +7766,13 @@
       "description": "Animation state machines (best effort).",
       "items": {
         "$ref": "#/$defs/IxAnimController"
+      },
+      "type": "array"
+    },
+    "anim_graphs": {
+      "description": "Animation graphs in the engine's model, written as `.animgraph.ron` (since 1.4).",
+      "items": {
+        "$ref": "#/$defs/IxAnimGraph"
       },
       "type": "array"
     },
@@ -5143,6 +7844,13 @@
       "$ref": "#/$defs/ImportReport",
       "description": "What the format importer itself could not express (merged into the import report)."
     },
+    "rigs": {
+      "description": "Procedural rigs in the engine's model, written as `.rig.ron` (since 1.4).",
+      "items": {
+        "$ref": "#/$defs/IxRig"
+      },
+      "type": "array"
+    },
     "scenes": {
       "description": "Levels.",
       "items": {
@@ -5212,6 +7920,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.3",
+  "x-concordia-schema-version": "1.4",
   "x-concordia-type": "IxDocument"
 }
