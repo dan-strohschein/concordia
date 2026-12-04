@@ -1,0 +1,289 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://materials/ground.tres" id="1_ground"]
+[ext_resource type="PackedScene" path="res://assets/ground.glb" id="2_ground"]
+[ext_resource type="Material" path="res://materials/rock.tres" id="3_rock"]
+[ext_resource type="PackedScene" path="res://assets/wall.glb" id="4_wall"]
+[ext_resource type="Material" path="res://materials/toon.tres" id="5_toon"]
+[ext_resource type="PackedScene" path="res://assets/pillar.glb" id="6_pillar"]
+[ext_resource type="PackedScene" path="res://assets/boulder.glb" id="7_boulder"]
+[ext_resource type="Material" path="res://materials/crate.tres" id="8_crate"]
+[ext_resource type="PackedScene" path="res://assets/crate.glb" id="9_crate"]
+[ext_resource type="Script" path="res://scripts/mover.gd" id="10_mover"]
+[ext_resource type="PackedScene" path="res://assets/mannequin.glb" id="11_mannequin"]
+[ext_resource type="Material" path="res://materials/character.tres" id="12_character"]
+[ext_resource type="Script" path="res://scripts/door.gd" id="13_door"]
+[ext_resource type="PackedScene" path="res://assets/door.glb" id="14_door"]
+[ext_resource type="PackedScene" path="res://scenes/pickup.tscn" id="15_pickup"]
+
+[sub_resource type="Environment" id="Environment_grove"]
+background_mode = 1
+background_color = Color(0.55, 0.68, 0.8, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6, 0.65, 0.7, 1)
+ambient_light_energy = 0.5
+tonemap_mode = 2
+glow_enabled = true
+glow_intensity = 0.6
+glow_bloom = 0.1
+fog_enabled = true
+fog_light_color = Color(0.7, 0.75, 0.8, 1)
+fog_density = 0.02
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(24, 0.5, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall"]
+size = Vector3(6, 3, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_crate"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_idle"]
+animation = &"idle"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_walk"]
+animation = &"walk"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_start"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_to_walk"]
+xfade_time = 0.2
+advance_mode = 2
+advance_condition = &"moving"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_to_idle"]
+xfade_time = 0.3
+advance_mode = 2
+advance_condition = &"stopped"
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_locomotion"]
+states/idle/node = SubResource("AnimationNodeAnimation_idle")
+states/idle/position = Vector2(300, 100)
+states/walk/node = SubResource("AnimationNodeAnimation_walk")
+states/walk/position = Vector2(500, 100)
+transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition_start"), "idle", "walk", SubResource("AnimationNodeStateMachineTransition_to_walk"), "walk", "idle", SubResource("AnimationNodeStateMachineTransition_to_idle")]
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_lean"]
+animation = &"idle"
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_lean"]
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_wave"]
+animation = &"walk"
+
+[sub_resource type="AnimationNodeOneShot" id="AnimationNodeOneShot_wave"]
+fadein_time = 0.2
+fadeout_time = 0.3
+
+[sub_resource type="AnimationNodeBlendTree" id="AnimationNodeBlendTree_character"]
+nodes/locomotion/node = SubResource("AnimationNodeStateMachine_locomotion")
+nodes/locomotion/position = Vector2(0, 100)
+nodes/lean_anim/node = SubResource("AnimationNodeAnimation_lean")
+nodes/lean_anim/position = Vector2(0, 300)
+nodes/lean/node = SubResource("AnimationNodeBlend2_lean")
+nodes/lean/position = Vector2(250, 150)
+nodes/wave_anim/node = SubResource("AnimationNodeAnimation_wave")
+nodes/wave_anim/position = Vector2(250, 350)
+nodes/wave/node = SubResource("AnimationNodeOneShot_wave")
+nodes/wave/position = Vector2(500, 150)
+nodes/output/position = Vector2(750, 150)
+node_connections = [&"lean", 0, &"locomotion", &"lean", 1, &"lean_anim", &"output", 0, &"wave", &"wave", 0, &"lean", &"wave", 1, &"wave_anim"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_trigger"]
+size = Vector3(3, 2, 3)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_grove"]
+vertices = PackedVector3Array(-11.5, 0, -5.5, -3.5, 0, -5.5, 5.5, 0, -5.5, 11.5, 0, -5.5, 11.5, 0, 11.5, -11.5, 0, 11.5, -11.5, 0, -6.5, -3.5, 0, -6.5, 5.5, 0, -6.5, 11.5, 0, -6.5, 11.5, 0, -11.5, -11.5, 0, -11.5)
+polygons = [PackedInt32Array(5, 4, 3, 2, 1, 0), PackedInt32Array(0, 1, 7, 6), PackedInt32Array(2, 3, 9, 8), PackedInt32Array(6, 7, 8, 9, 10, 11)]
+agent_radius = 0.5
+agent_height = 1.8
+
+[node name="Grove" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_grove")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.5547, -0.674882, 0.486664, 0, 0.584898, 0.811107, -0.83205, -0.449921, 0.324443, 6, 10, 4)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Lantern" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 2.5, 1)
+light_color = Color(1, 0.8, 0.55, 1)
+light_energy = 2.0
+omni_range = 6.0
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.863779, 0.503871, 0, -0.503871, 0.863779, 0, 7, 13)
+current = true
+fov = 60.0
+
+[node name="OverviewCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 4.2e-05, 1, 0, -1, 4.2e-05, 0, 24, 0.001)
+fov = 50.0
+
+[node name="Floor" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="Ground" parent="Floor" instance=ExtResource("2_ground")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+
+[node name="mesh" parent="Floor/Ground" index="0"]
+surface_material_override/0 = ExtResource("1_ground")
+
+[node name="Wall" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -6)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Wall"]
+shape = SubResource("BoxShape3D_wall")
+
+[node name="Mesh" parent="Wall" instance=ExtResource("4_wall")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="mesh" parent="Wall/Mesh" index="0"]
+surface_material_override/0 = ExtResource("3_rock")
+
+[node name="Pillar" parent="." instance=ExtResource("6_pillar")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1.5, -2)
+
+[node name="mesh" parent="Pillar" index="0"]
+surface_material_override/0 = ExtResource("5_toon")
+
+[node name="Boulder" parent="." instance=ExtResource("7_boulder")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.5, 3)
+
+[node name="mesh" parent="Boulder" index="0"]
+surface_material_override/0 = ExtResource("3_rock")
+
+[node name="Crate" type="RigidBody3D" parent="."]
+transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, -4, 2, 2)
+collision_layer = 4
+collision_mask = 7
+mass = 8.0
+
+[node name="Shape" type="CollisionShape3D" parent="Crate"]
+shape = SubResource("BoxShape3D_crate")
+
+[node name="Mesh" parent="Crate" instance=ExtResource("9_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="mesh" parent="Crate/Mesh" index="0"]
+surface_material_override/0 = ExtResource("8_crate")
+
+[node name="Player" type="CharacterBody3D" parent="." node_paths=PackedStringArray("animation_tree")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 6)
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("10_mover")
+input_path = "res://input/walk.inputs"
+speed = 4.0
+animation_tree = NodePath("AnimationTree")
+
+[node name="Shape" type="CollisionShape3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="Character" parent="Player" instance=ExtResource("11_mannequin")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="mesh" parent="Player/Character/Skeleton3D" index="0"]
+surface_material_override/0 = ExtResource("12_character")
+
+[node name="AnimationTree" type="AnimationTree" parent="Player"]
+root_node = NodePath("../Character")
+tree_root = SubResource("AnimationNodeBlendTree_character")
+anim_player = NodePath("../Character/AnimationPlayer")
+parameters/locomotion/conditions/moving = false
+parameters/locomotion/conditions/stopped = true
+parameters/lean/blend_amount = 0.25
+
+[node name="Agent" type="NavigationAgent3D" parent="Player"]
+target_position = Vector3(4, 0, -9)
+radius = 0.4
+height = 1.8
+max_speed = 4.0
+
+[node name="Door" type="Node3D" parent="." node_paths=PackedStringArray("hinge", "trigger")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -6)
+script = ExtResource("13_door")
+hinge = NodePath("Hinge")
+trigger = NodePath("Trigger")
+open_yaw_degrees = -100.0
+speed_degrees_per_second = 90.0
+
+[node name="Hinge" type="Node3D" parent="Door"]
+
+[node name="Panel" parent="Door/Hinge" instance=ExtResource("14_door")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1.3, 0)
+
+[node name="mesh" parent="Door/Hinge/Panel" index="0"]
+surface_material_override/0 = ExtResource("8_crate")
+
+[node name="Trigger" type="Area3D" parent="Door"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1.5)
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Door/Trigger"]
+shape = SubResource("BoxShape3D_trigger")
+
+[node name="Gem" parent="." instance=ExtResource("15_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+bob_height = 0.2
+spin_degrees_per_second = 120.0
+
+[node name="Navigation" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_grove")
+
+[node name="HUD" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Score" type="Label" parent="HUD"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 216.0
+offset_bottom = 48.0
+text = "Score: 0"
+
+[node name="Health" type="ProgressBar" parent="HUD"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 56.0
+offset_right = 216.0
+offset_bottom = 80.0
+value = 80.0
+
+[editable path="Floor/Ground"]
+
+[editable path="Wall/Mesh"]
+
+[editable path="Pillar"]
+
+[editable path="Boulder"]
+
+[editable path="Crate/Mesh"]
+
+[editable path="Player/Character"]
+
+[editable path="Door/Hinge/Panel"]

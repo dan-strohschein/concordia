@@ -1,0 +1,8 @@
+# The trace's scripted input (mover.gd): <physics tick> <action> press|release.
+# Walk to the gem, then right, then up to the door's trigger.
+1 move_forward press
+90 move_forward release
+91 move_right press
+150 move_right release
+151 move_forward press
+210 move_forward release

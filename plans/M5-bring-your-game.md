@@ -290,7 +290,23 @@ Tests (binary `godot_text`, `cargo nextest run -p concordia-import-godot`): the 
 **Known gaps:** none. The private corpus run waits for the port (`just corpus` with `CONCORDIA_PORT_SRC`).
 
 #### 5.3
-_Not started._
+**Built (2026-12-03):** `examples/godot-sample` ("Grove", MIT, 384 KB), written by `tools/fixtures/godot/make_sample.py` with binary assets from `concordia-gen`; `tools/godot-oracle` extended with `run.sh sample` (`scene_bounds`, `probe`, `trace`, `sample_capture.gd`); the captures in `tests/fixtures/godot/oracle/`; `tests/fixtures/fixtures.lock.ron` (`concordia_tests::fixtures_lock`); `just godot-sample`; ADR-0126's Godot half. The level has every node the step lists (bodies with layers and masks, the mannequin with an idle/walk state machine, a `OneShot` and a `Blend2`, nav region and agent, HUD, bus layout and a 3D player, particles, `uv1_scale`, triplanar and shader materials, the `LootTable` `script_class` resource, the pickup sub-scene instanced with overrides, the three scripts plus the `GameState` autoload). In the trace the player collects the gem on frame 78 (score 1) and opens the door on frame 193. Tests (`concordia-tests --test integration`, `-E 'test(/godot_sample::/)'`): the step's five, plus `godot_sample_audit_flags_unlisted_and_binary_files` and `godot_fixtures_lock_reports_drift_with_the_regenerate_command`.
+
+**Decisions:**
+- **Assets through the providers, not `gen.run`.** The `godot_sample_build assets` tool (in `concordia-tests`, `tests/src/godot_sample.rs`) calls `ProviderRegistry::procedural()`'s `mesh`, `texture` and `sfx` providers, the same `generate` that `gen.run` calls. `gen.run` needs a Concordia project and writes Concordia sidecars and an asset database, which don't belong in a Godot project. No new generator was written.
+- **The character is M12's mannequin without its embedded palette.** Godot's glTF import extracts embedded images into a PNG beside the `.glb`, a file we wouldn't have generated; the sample gives the mesh a material instead (`write_glb_model` with `base_color: None`).
+- **Godot's text format is written directly, not saved by the editor**, so reruns give the same bytes (the editor writes random uids and sub-resource ids). Godot checks it: any error line fails a capture. `just godot-sample` run twice gave identical files.
+- **Godot's `.import` and `.uid` sidecars are committed** (5.4 maps `.import` settings). The generator keeps them across reruns, so uids stay stable, and drops orphans.
+- **The navigation mesh is written as baked data** (four convex polygons sharing edges, on the 0.25 m cell grid), not baked by Godot, for determinism. The probe's `navigation_path` shows Godot routing around the wall on it.
+- **Jolt is set explicitly** (`3d/physics_engine`), so the captures don't depend on Godot's default; it's also Concordia's physics.
+- **One lock for every fixture set:** each set records input and output file lists, a SHA-256 per side (sorted `shasum -a 256` lines, hashed), the editor and a date that changes only with a hash. Hashing lives only in Rust (the lock writer and the test share it); 5.10's Unreal sets reuse it. Two sets: `godot-sample` and `godot-oracle-sample`. No earlier lock existed to reuse.
+- **No parallel harness:** `oracle.gd` gained `--sample <kind>` and loads its helpers relative to itself instead of `res://`, so the one entry point runs inside its own project and, as a `--script`, inside the sample. A run fails on any Godot error line, except Godot's exit-time leak report: headless, the dummy audio driver never releases the pickup sound's playback.
+- **D8 / outline OQ13 answered: yes.** A `--script` outside the project runs headless with the project's settings, autoloads, classes and resources (`probe.json`: `script_outside_project: true`).
+- **The probe also records** a seeded `RandomNumberGenerator` sequence (for 5.7's `godot_rng_matches_oracle_sequence`) and a navigation path (for 5.6), and the trace records the character's locomotion state (for 5.5 and 5.8).
+- **The Godot tests run on a temporary copy of the sample**, because `--import` writes `.godot/` and sidecars. Trace determinism compares two fresh runs; it doesn't compare against the committed capture, since float identity across machines isn't promised.
+- **The coverage test reads the scenes' node paths with 5.2's reader** (`concordia_import_godot::ResourceDocument`), not a scan of its own (switched after 5.2 merged), so it also checks the sample parses.
+
+**Known gaps:** none.
 
 #### 5.4
 _Not started._

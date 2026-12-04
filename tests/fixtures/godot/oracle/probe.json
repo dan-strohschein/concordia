@@ -1,0 +1,87 @@
+{
+ "autoload_nodes": [
+  "GameState (Node)"
+ ],
+ "autoloads": {
+  "GameState": "*res://scripts/game_state.gd"
+ },
+ "global_classes": [
+  {
+   "base": "Resource",
+   "class": "LootTable",
+   "path": "res://scripts/loot_table.gd"
+  }
+ ],
+ "godot": "4.7.2-stable (official)",
+ "input_actions": {
+  "interact": [
+   "E - Physical"
+  ],
+  "move_back": [
+   "S - Physical"
+  ],
+  "move_forward": [
+   "W - Physical"
+  ],
+  "move_left": [
+   "A - Physical"
+  ],
+  "move_right": [
+   "D - Physical"
+  ]
+ },
+ "kind": "probe",
+ "layer_names": {
+  "1": "world",
+  "2": "player",
+  "3": "props",
+  "4": "pickups"
+ },
+ "main_scene": "res://scenes/grove.tscn",
+ "navigation_path": [
+  [
+   -9.5367431640625e-07,
+   0.0,
+   6.000000476837158
+  ],
+  [
+   -3.5,
+   0.0,
+   -5.5
+  ],
+  [
+   -3.5,
+   0.0,
+   -6.5
+  ],
+  [
+   -9.5367431640625e-07,
+   0.0,
+   -9.0
+  ]
+ ],
+ "physics_engine": "Jolt Physics",
+ "physics_ticks_per_second": 60,
+ "project": "Grove",
+ "rng": {
+  "randf": [
+   0.8732622265815735,
+   0.9771048426628113,
+   0.6385597586631775,
+   0.7379575967788696
+  ],
+  "randi": [
+   1321476956,
+   17539747,
+   3348728241,
+   2863338820,
+   85463406,
+   1024873269,
+   4179236141,
+   1040420088
+  ],
+  "seed": 12345
+ },
+ "script": "oracle.gd",
+ "script_outside_project": true
+}

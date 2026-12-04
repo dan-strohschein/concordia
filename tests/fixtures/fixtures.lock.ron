@@ -1,0 +1,36 @@
+FixturesLock(
+    sets: {
+        "godot-oracle-sample": (
+            date: "2026-12-04",
+            editor: "Godot 4.7.2.stable.official.ed1daf0bf",
+            inputs: [
+                "examples/godot-sample",
+                "tools/godot-oracle/oracle.gd",
+                "tools/godot-oracle/sample_capture.gd",
+                "tools/godot-oracle/run.sh",
+            ],
+            inputs_sha256: "a5ea57748810b746b910e4591b7b533e7d83e04679f48dcb7a3e21788ce5ba0f",
+            outputs: [
+                "tests/fixtures/godot/oracle",
+            ],
+            outputs_sha256: "543acd67a68ff70503d4ce7d0a6e204ee3d14e423942a9350022cacaf051bab1",
+            regenerate: "just godot-sample",
+        ),
+        "godot-sample": (
+            date: "2026-12-04",
+            editor: "Godot 4.7.2.stable.official.ed1daf0bf",
+            inputs: [
+                "tools/fixtures/godot/make_sample.py",
+                "tests/tools/godot_sample_build.rs",
+                "tests/src/godot_sample.rs",
+                "tests/src/rig_fixtures.rs",
+            ],
+            inputs_sha256: "226f9e79b873d008cf67bd11ce4f13397074d9464bf13b9c6fdefe2662413a1d",
+            outputs: [
+                "examples/godot-sample",
+            ],
+            outputs_sha256: "90bc8e5958fed0d4565f5be4b087158eb65fca388c1bb1f458830c0708891865",
+            regenerate: "just godot-sample",
+        ),
+    },
+)

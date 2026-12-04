@@ -1,5 +1,5 @@
 # ADR-0126: Sample projects and fixtures
-- Status: Proposed (M5 refinement, 2026-12-03; completed by steps 5.3 and 5.10)
+- Status: Proposed (M5 refinement, 2026-12-03; the Godot half built in step 5.3, the Unreal half comes in 5.10)
 - Date: 2026-12-03
 
 ## Decision
@@ -7,3 +7,11 @@
 - Oracle captures from the prebuilt Godot 4.7.2 binary (world bounds, probes and behaviour traces) and the synthetic Unreal bundle are committed. CI never runs an editor.
 - `tests/fixtures/fixtures.lock.ron` records the generator and exporter source hashes, plus the editor version. A test fails when sources change without regenerated fixtures.
 - The reference port is never a fixture. It is reached only through `CONCORDIA_PORT_SRC` and `CONCORDIA_PORT_PROJECT`, in a private gate.
+
+## As built: the Godot sample (step 5.3, 2026-12-03)
+- **Generator.** `tools/fixtures/godot/make_sample.py` (run with `python3 -I`) writes every text file: `project.godot`, the scenes (`grove.tscn` and the instanced `pickup.tscn`), materials, the bus layout, the `LootTable` resource, the GDScripts and the scripted input. It writes Godot's text format directly, not through the editor, so the bytes are deterministic (fixed resource ids, no random uids). The binary assets come from `concordia-gen`'s `mesh`, `texture` and `sfx` providers and its skinned glTF writer (M12's mannequin), through the `godot_sample_build assets` tool in `concordia-tests` (`tests/src/godot_sample.rs`).
+- **Provenance.** `GENERATED.ron` in the sample lists every file and what made it (for binaries, the provider and its request). The only other files are Godot's own `.import` and `.uid` sidecars, written by `godot --import` and committed, since importers read `.import` settings. `godot_sample_files_are_generated_and_licensed` enforces this, and that binaries come only from `concordia-gen`.
+- **Oracle.** `tools/godot-oracle` (M13's harness) gained `run.sh sample [kind]`: it imports the sample, then runs `oracle.gd` from outside the project (`godot --headless --fixed-fps 60 --path examples/godot-sample -s <abs>/oracle.gd -- --sample <kind>`) for three captures in `tests/fixtures/godot/oracle/`: `scene_bounds` (every scene's nodes: class, global transform, world AABB), `probe` (project facts, the input map, autoloads, classes, a seeded `RandomNumberGenerator` sequence and a navigation path) and `trace` (the level for 300 physics frames at 60 Hz with the scripted input, sampled every 10th frame and on event frames). Any Godot error line fails the run.
+- **Outline OQ13 / D8 answered:** yes. A `--script` outside the project runs headless against it, with the project's settings, autoloads and resources (`godot_probe_runs_headless_with_script`).
+- **Lock.** `fixtures.lock.ron` holds, per set, its input and output file lists, the SHA-256 of each side (one `shasum -a 256` line per file, sorted, hashed again), the editor and the date. Two sets: `godot-sample` (generator sources → the sample) and `godot-oracle-sample` (the sample and harness → the captures). The date changes only when a hash does. 5.10's Unreal sets use the same file (`concordia_tests::fixtures_lock`).
+- **Godot defaults that differ from Unreal's** are listed in the sample's `README.md` as by-design differences; the importer (5.4–5.6) writes Godot's choice explicitly (ADR-0282).

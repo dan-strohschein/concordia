@@ -1893,6 +1893,7 @@ dependencies = [
  "concordia-gen",
  "concordia-graph",
  "concordia-import-gltf",
+ "concordia-import-godot",
  "concordia-import-model",
  "concordia-input",
  "concordia-mcp",

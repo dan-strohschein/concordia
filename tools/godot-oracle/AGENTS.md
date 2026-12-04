@@ -6,6 +6,10 @@ A headless Godot 4.7 project (our own GDScript, MIT-safe) that plays the animati
 against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each node maps are in
 `README.md`.
 
+It also captures the Godot sample (`examples/godot-sample`, M5 5.3): `run.sh sample` runs
+`oracle.gd --sample <kind>` from outside the sample's project for `scene_bounds`, `probe` and
+`trace` (`sample_capture.gd`), writing `tests/fixtures/godot/oracle/<kind>.json`.
+
 ## Invariants
 - Only the official prebuilt Godot binary runs it (`GODOT_BIN`, default
   `target/toolchain/godot/4.7/godot`). Never build Godot from source; never clone, download or
@@ -17,9 +21,14 @@ against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each 
   Godot's source. No Unreal or other source-available engine code.
 - A difference from the engine is explained and recorded (`known_differences.ron`), never loosened.
 
+- Helpers load relative to `oracle.gd` (never `res://`), so it runs as a `--script` from outside a
+  project. Sample captures fail on any Godot error line (bar the exit-time leak report).
+
 ## How to test
 - `just godot-oracle` (needs the binary), then `cargo nextest run -p concordia-tests --test
   integration -E 'test(/anim_oracle/)'`.
+- `just godot-sample`, then `-E 'test(/godot_sample::/)'` (the probe and trace tests run Godot
+  themselves when the binary is present).
 - `git diff tests/fixtures/anim/oracle` after a rerun shows any change in Godot's answers.
 
 ## References (Godot 4.7 class reference, docs.godotengine.org/en/stable)
@@ -41,4 +50,13 @@ against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each 
 - `Curve` (`add_point`, tangents, `sample`), `JSON` (`stringify` with `full_precision`),
   `Engine.get_version_info`, `SceneTree` scripts (`-s`).
 - `Basis` (`from_scale`, `*`), for rests with non-uniform scale (13.3b).
-- No Godot source file was read for 13.0 or 13.3b.
+- M5 5.3 (sample captures and the sample): `SceneTree` (`physics_frame`, `process_frame`),
+  `Node` (`process_physics_priority`, `find_children`), `Node3D`, `VisualInstance3D.get_aabb`,
+  `PackedScene`/`SceneState`, `ProjectSettings` (`get_global_class_list`), `InputMap`,
+  `InputEvent.as_text`, `RandomNumberGenerator`, `NavigationServer3D` (`map_get_path`,
+  `map_get_iteration_id`), `NavigationMesh`, `CharacterBody3D.move_and_slide`, `Input.action_press`,
+  `Area3D.body_entered`, `AnimationTree`/`AnimationNodeBlendTree`/`AnimationNodeStateMachine`,
+  `GPUParticles3D`, `AudioBusLayout`, `StandardMaterial3D`, `ShaderMaterial`, and the "TSCN file
+  format" page (sections, `node_paths`, `editable`, instances). Command line: `--headless`,
+  `--script`, `--import`, `--fixed-fps`.
+- No Godot source file was read for 13.0, 13.3b or M5 5.3.
