@@ -112,7 +112,8 @@ export interface K2Entry {
    */
   graph_node?: null | string;
   /**
-   * K2 pins with no counterpart, dropped when unlinked (e.g. `bSweep`).
+   * K2 inputs with no counterpart, dropped when unlinked (e.g. `bSweep`); other unlinked
+   * inputs with a value set are listed for review.
    */
   ignore?: string[];
   kind: K2Kind;

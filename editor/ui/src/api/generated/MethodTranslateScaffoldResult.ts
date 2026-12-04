@@ -56,7 +56,8 @@ export interface Placeholder {
   source: string;
 }
 /**
- * A transliterated node the agent should review (an `Approximate` map entry).
+ * A transliterated node the agent should review: an `Approximate` map entry, or a pin value
+ * the graph node has no place for.
  */
 export interface Review {
   /**
@@ -72,7 +73,7 @@ export interface Review {
    */
   node: string;
   /**
-   * What to check (the entry's coordinate note, else its semantics).
+   * What to check (the entry's coordinate note, else its semantics, else the pin's problem).
    */
   note: string;
   /**
