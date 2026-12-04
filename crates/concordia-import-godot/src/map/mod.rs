@@ -7,6 +7,7 @@ pub mod anim;
 mod format;
 mod import_params;
 mod inventory;
+mod license;
 mod mappers;
 mod material;
 mod model_scene;

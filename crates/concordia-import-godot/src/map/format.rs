@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use concordia_import_model::OutlineReader;
+use concordia_interchange::license::{LicenseFinding, LicenseScan};
 use concordia_interchange::{
     CURRENT_VERSION, ImportReport, IxComponent, IxCoordSys, IxDocument, IxError, IxFormat,
     IxPhysicsSettings, IxScene, IxSource, ReportCategory, ReportEntry, Severity, SourceRef,
@@ -146,6 +147,14 @@ impl IxFormat for GodotFormat {
         }
         doc.report.finish();
         Ok(doc)
+    }
+
+    fn license_evidence(
+        &self,
+        source: &Path,
+        _: &LicenseScan,
+    ) -> Result<Vec<LicenseFinding>, IxError> {
+        Ok(super::license::evidence(source))
     }
 }
 

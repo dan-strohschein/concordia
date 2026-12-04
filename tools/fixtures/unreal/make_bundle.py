@@ -46,6 +46,10 @@ DEFAULT_NORMAL = "/Engine/EngineMaterials/DefaultNormal.DefaultNormal"
 CUBE_HALF = 50.0  # the engine's BasicShapes cube is 100 cm
 
 ENGINE_REFS = set()
+# Metadata tags (M5 5.13): synthetic values on our own pillar, so the licence report's tag
+# evidence has a case. No Fab or Epic content: the names and values are made up here.
+ASSET_TAGS = [{"object_path": MESHES["SM_Pillar"],
+               "tags": {"SourceListing": "Fab synthetic-listing-0001", "Author": "The Concordia authors"}}]
 
 
 def ref(path):
@@ -701,7 +705,7 @@ def main(argv):
     writer.write_json(oracle.PATH, oracle.bounds_document({LEVEL_NAME: bounds(records, mesh_boxes, land_box)}),
                       "oracle", SOURCE)
     writer.finish(PROJECT, ENGINE_VERSION, SOURCE, [{"name": LEVEL_NAME, "object_path": LEVEL, "file": level_file}],
-                  sorted(ENGINE_REFS), [])
+                  sorted(ENGINE_REFS), [], ASSET_TAGS)
     print("make_bundle: wrote %s" % os.path.relpath(out, ROOT))
 
 

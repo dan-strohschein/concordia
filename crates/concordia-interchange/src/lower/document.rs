@@ -240,7 +240,7 @@ fn text_file(path: String, text: String) -> PlannedFile {
 }
 
 /// A short description of the source, for the report and provenance.
-fn source_label(source: &IxSource) -> String {
+pub(crate) fn source_label(source: &IxSource) -> String {
     match source {
         IxSource::Godot { engine_version } => format!("Godot {engine_version}"),
         IxSource::Unreal { engine_version } => format!("Unreal {engine_version}"),

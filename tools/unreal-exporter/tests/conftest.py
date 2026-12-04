@@ -49,7 +49,8 @@ def world():
     unreal.add_asset(unreal.PhysicalMaterial("/Game/Physics/PM_Stone.PM_Stone", friction=0.7,
                                              restitution=0.1))
     box = unreal.add_asset(unreal.StaticMesh(
-        "/Game/Meshes/SM_Box.SM_Box", _dump={"collision_trace_flag": "CTF_USE_DEFAULT",
+        "/Game/Meshes/SM_Box.SM_Box", _metadata={"Source": "Synthetic pack", "Empty": ""},
+        _dump={"collision_trace_flag": "CTF_USE_DEFAULT",
                                             "phys_material": "/Game/Physics/PM_Stone.PM_Stone",
                                             "references": ["/Game/Physics/PM_Stone.PM_Stone"],
                                             "boxes": [{"center": [0, 0, 0], "x": 100, "y": 100, "z": 100,

@@ -96,6 +96,32 @@
 
 ---
 
+@const EPIC_SAMPLE_FOLDERS
+@purpose Folders Unreal Engine's project templates and starter content create under `/Game`
+@type [str; 13]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 17
+
+---
+
+@const STORE_WORDS
+@purpose Words in a tag's name or value that name a store
+@type [str; 4]
+@value ["fab", "marketplace", "megascans", "quixel"]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 33
+
+---
+
+@const CACHE_DEPTH
+@purpose How deep the cache walk goes
+@type usize
+@value 32
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 35
+
+---
+
 @const material::C
 @type ReportCategory
 @value ReportCategory::Material
@@ -469,10 +495,10 @@
 @purpose Reads Unreal bundles for `import.*` and `concordia import unreal`
 @fields
   outlines: [Arc[dyn OutlineReader]]
-@methods fmt, new, map, name, describe, read
+@methods fmt, new, map, name, describe, read, license_evidence
 @implements [Clone, Debug, IxFormat]
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -480,7 +506,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -488,7 +514,7 @@
 @purpose The format; `outlines` read the bundle's GLBs (mesh and material sub-asset names)
 @sig (outlines: [Arc[dyn OutlineReader]]) -> UnrealFormat
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 35
+@source_line 36
 
 ---
 
@@ -497,7 +523,7 @@
 @sig (self, bundle: Bundle) -> IxDocument ! IxError
 @calls [Cx.new, map_level, report_skipped, document]
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 40
+@source_line 41
 
 ---
 
@@ -505,7 +531,7 @@
 @sig (self) -> str
 @trait_impl IxFormat
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 63
+@source_line 64
 
 ---
 
@@ -513,7 +539,7 @@
 @sig (self) -> str
 @trait_impl IxFormat
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -522,7 +548,16 @@
 @calls [Bundle.open, UnrealFormat.map]
 @trait_impl IxFormat
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 71
+@source_line 72
+
+---
+
+@fn UnrealFormat.license_evidence
+@sig (self, source: Path, scan: LicenseScan) -> [LicenseFinding] ! IxError
+@calls [Bundle.open, evidence]
+@trait_impl IxFormat
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 77
 
 ---
 
@@ -1041,9 +1076,22 @@
   levels: [ManifestLevel] — The levels
   project: str — The Unreal project's name
   skipped: [Skipped] — Content referenced but not written, with why
+  asset_tags: [AssetTags] — Exported assets' metadata tags (since 1.1; licence evidence)
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
 @source_line 12
+
+---
+
+@type AssetTags
+@kind struct
+@purpose One asset's metadata tags, as the editor holds them
+@fields
+  object_path: str — The asset
+  tags: dict[str, str] — Tag names and values
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 40
 
 ---
 
@@ -1058,7 +1106,7 @@
   source: str — The Unreal object it came from
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 37
+@source_line 49
 
 ---
 
@@ -1071,7 +1119,7 @@
   object_path: str — The level's object path
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 52
+@source_line 64
 
 ---
 
@@ -1083,7 +1131,7 @@
   reason: str — Why
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 63
+@source_line 75
 
 ---
 
@@ -1095,7 +1143,7 @@
   output: usize — Its output index
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 72
+@source_line 84
 
 ---
 
@@ -1110,7 +1158,7 @@
   properties: Map[str, Value] — Properties the module dumped
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 81
+@source_line 93
 
 ---
 
@@ -1122,7 +1170,7 @@
   root: dict[str, ExpressionLink] — The material's root inputs (`BaseColor`, `Roughness`, ...).
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 99
+@source_line 111
 
 ---
 
@@ -1136,7 +1184,7 @@
   vectors: dict[str, [f64; 4]] — Vectors (linear RGBA)
 @implements [Debug, Clone, PartialEq, Default, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 109
+@source_line 121
 
 ---
 
@@ -1152,7 +1200,7 @@
   properties: Map[str, Value] — Blend mode, shading model, two-sided and the like
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 126
+@source_line 138
 
 ---
 
@@ -1167,7 +1215,7 @@
   z: f64 — Size along Z
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 147
+@source_line 159
 
 ---
 
@@ -1179,7 +1227,7 @@
   radius: f64 — Radius
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 162
+@source_line 174
 
 ---
 
@@ -1193,7 +1241,7 @@
   rotation: [f64; 4] — Rotation quaternion
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 171
+@source_line 183
 
 ---
 
@@ -1209,7 +1257,7 @@
   sphyls: [BodySphyl] — Capsules
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 184
+@source_line 196
 
 ---
 
@@ -1222,7 +1270,7 @@
   body_setup: BodySetup — Its collision
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 206
+@source_line 218
 
 ---
 
@@ -1236,7 +1284,7 @@
 @methods is_normal_map
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 217
+@source_line 229
 
 ---
 
@@ -1244,7 +1292,7 @@
 @purpose Whether Unreal treats it as a (DirectX) normal map
 @sig (self) -> bool
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 229
+@source_line 241
 
 ---
 
@@ -1256,7 +1304,7 @@
   properties: Map[str, Value] — Friction, restitution, combine modes
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file crates/concordia-import-unreal/src/sidecar.rs
-@source_line 239
+@source_line 251
 
 ---
 
@@ -1634,7 +1682,7 @@
 @sig (bundle: Bundle, cx: Cx) -> None
 @calls [Report.add, At.new]
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 78
+@source_line 88
 
 ---
 
@@ -1642,7 +1690,7 @@
 @sig (bundle: Bundle, sys: IxCoordSys, scenes: [IxScene], cx: Cx) -> IxDocument
 @calls [concordia-interchange.IxId.as_str, concordia-interchange.ImportReport.default, concordia-interchange.ImportReport.push, concordia-interchange.ImportReport.finish]
 @source_file crates/concordia-import-unreal/src/format.rs
-@source_line 90
+@source_line 100
 
 ---
 
@@ -1745,6 +1793,87 @@
 @calls [Props.leftovers]
 @source_file crates/concordia-import-unreal/src/level.rs
 @source_line 511
+
+---
+
+@fn evidence
+@purpose Every piece of evidence the manifest (and an opted-in cache) gives
+@sig (manifest: Manifest, scan: LicenseScan) -> [LicenseFinding]
+@calls [engine_refs, object_paths, sample_paths, tags, cache_matches]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 38
+
+---
+
+@fn finding
+@sig (object_path: str, evidence: Evidence) -> LicenseFinding
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 50
+
+---
+
+@fn engine_refs
+@sig (manifest: Manifest, out: [LicenseFinding]) -> None
+@calls [finding]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 57
+
+---
+
+@fn object_paths
+@purpose The objects the bundle holds, refers to as skipped, or tags
+@sig (manifest: Manifest) -> set[str]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 74
+
+---
+
+@fn sample_paths
+@sig (objects: set[str], out: [LicenseFinding]) -> None
+@calls [finding]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 84
+
+---
+
+@fn tags
+@sig (manifest: Manifest, out: [LicenseFinding]) -> None
+@calls [names_a_store, finding]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 103
+
+---
+
+@fn names_a_store
+@purpose Whether a word of `text` (split at non-letters and case changes) is a store's name
+@sig (text: str) -> bool
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 125
+
+---
+
+@fn cache_packages
+@purpose Packages in the cache (`<pack>/.../Content/<path>.uasset` → `/Game/<path>`), by package
+@sig (cache: Path) -> dict[str, str]
+@calls [package_of]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 143
+
+---
+
+@fn package_of
+@purpose `/Game/<path>` and the pack folder of a cached `.uasset` or `.umap`.
+@sig (cache: Path, file: Path) -> (str, str)?
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 168
+
+---
+
+@fn cache_matches
+@sig (cache: Path, objects: set[str], out: [LicenseFinding]) -> None
+@calls [cache_packages, finding]
+@source_file crates/concordia-import-unreal/src/license.rs
+@source_line 184
 
 ---
 

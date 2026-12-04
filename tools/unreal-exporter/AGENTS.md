@@ -16,6 +16,7 @@ holds; all mapping is Rust's.
 - `paths.KINDS` and the JSON shapes are the contract with the Rust importer: a change needs a new
   `manifest.BUNDLE_VERSION` (minor for additive changes), `schema/ixbundle-v1.schema.json` updated
   and `just unreal-bundle` rerun.
+- `asset_tags` (bundle 1.1, M5 5.13): each exported asset's metadata tags from `EditorAssetLibrary.get_metadata_tag_values`, recorded as text for the licence report and never interpreted.
 - What is read per class lives only in `tables.py`, shared with `make_bundle.py`, which fails if
   its synthetic properties differ from the tables.
 
@@ -28,7 +29,8 @@ holds; all mapping is Rust's.
 ## References (public documentation only; never Unreal Engine source)
 - Unreal Engine Python API reference: `unreal.EditorActorSubsystem`, `LevelEditorSubsystem`,
   `EditorAssetLibrary`, `MaterialEditingLibrary`, `AssetExportTask`, `Exporter`,
-  `GLTFExporter`/`GLTFExportOptions`, `ToolMenus`, `SystemLibrary`, the math structs.
+  `GLTFExporter`/`GLTFExportOptions`, `ToolMenus`, `SystemLibrary`, the math structs,
+  `EditorAssetLibrary.get_metadata_tag_values` (5.13).
 - Unreal Engine documentation: "Scripting the Unreal Editor Using Python", "glTF Exporter",
   "Commandlets", "Plugins" (`.uplugin` descriptors), "Coordinate System and Spaces", "Physical
   Lighting Units", "Landscape Technical Guide" (heightmap format), "Simple versus Complex
