@@ -451,3 +451,16 @@ fn errors_point_at_the_offending_text() {
     assert_eq!(err.span.line_col(src).line, 4);
     assert_eq!(&src[err.span.start..err.span.end], "Vector3(1, 2)");
 }
+
+#[test]
+fn hash_and_semicolon_comments_are_skipped() {
+    let doc =
+        parse_document("# hash\n[a]\n; semicolon\nk = 1 # trailing\nj = 2\n").expect("parses");
+    assert_eq!(doc.sections.len(), 1);
+    let keys: Vec<_> = doc.sections[0]
+        .properties
+        .iter()
+        .map(|p| p.key.as_str())
+        .collect();
+    assert_eq!(keys, ["k", "j"]);
+}

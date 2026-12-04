@@ -205,7 +205,17 @@ fn models_reject_what_godot_rejects() {
             matches!(k, ParseErrorKind::InvalidUid(_))
         }),
     ];
-    for (src, expected) in cases {
+    let more: &[(&str, KindCheck)] = &[
+        (
+            "[gd_scene format=3]\n[node name=\"A\" type=\"Node\" parent=\".\"]\n",
+            |k| matches!(k, ParseErrorKind::InvalidTree(_)),
+        ),
+        (
+            "[gd_resource type=\"Resource\" format=3]\n[resource]\na = 1\n[resource]\nb = 2\n",
+            |k| matches!(k, ParseErrorKind::UnexpectedSection(_)),
+        ),
+    ];
+    for (src, expected) in cases.iter().chain(more) {
         let err = ResourceDocument::parse(src).expect_err(src);
         assert!(expected(&err.kind), "{src:?} gave {err}");
         assert!(err.span.end <= src.len());
@@ -387,4 +397,35 @@ fn inherited_scenes_and_cycles() {
         ),
         "{err}"
     );
+}
+
+#[test]
+fn res_paths_are_validated() {
+    assert_eq!(
+        ResPath::new("res://a/b.gd").map(|p| p.relative().to_owned()),
+        Ok("a/b.gd".to_owned())
+    );
+    for bad in [
+        "res://a/../b.gd",
+        "res://../b.gd",
+        "res:///abs.gd",
+        "res://a\\b.gd",
+        "res://",
+        "a/b.gd",
+    ] {
+        assert!(
+            matches!(ResPath::new(bad), Err(ParseErrorKind::InvalidResPath(_))),
+            "{bad:?} accepted"
+        );
+    }
+}
+
+#[test]
+fn override_groups_are_merged_without_duplicates() {
+    let outer = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://door.tscn\" id=\"1\"]\n\n\
+[node name=\"Root\" type=\"Node3D\"]\n\n\
+[node name=\"D\" parent=\".\" instance=ExtResource(\"1\") groups=[\"doors\", \"red\", \"doors\"]]\n";
+    let doc = ResourceDocument::parse(outer).expect("outer");
+    let flat = flatten(&res("res://outer.tscn"), &doc, &library()).expect("flatten");
+    assert_eq!(node(&flat, "D").groups, ["doors", "red"]);
 }

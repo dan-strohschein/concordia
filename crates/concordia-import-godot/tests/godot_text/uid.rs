@@ -121,6 +121,7 @@ fn uid_text_is_validated() {
     assert!(parse_uid_file("uid://abc\nuid://def").is_err());
     assert_eq!(Uid::parse("uid://<invalid>"), Ok(None));
     assert!(Uid::parse("uid://Bad Uid").is_err());
+    assert!(Uid::parse("uid://ABC123").is_err());
 }
 
 #[test]
@@ -135,4 +136,16 @@ fn duplicate_uids_are_reported_and_the_first_kept() {
         Some(&res("res://a.gd"))
     );
     assert_eq!(report.issues.len(), 2, "{:?}", report.issues);
+}
+
+#[test]
+fn uid_scan_skips_hidden_folders() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(dir.path().join(".godot")).expect("mkdir");
+    std::fs::write(dir.path().join(".godot/cache.gd.uid"), "uid://hidden1").expect("write");
+    std::fs::write(dir.path().join("a.gd.uid"), "uid://shown1").expect("write");
+    let report = UidIndex::scan(dir.path()).expect("scan");
+    assert_eq!(report.index.len(), 1);
+    assert_eq!(report.index.get(&uid("uid://hidden1")), None);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
 }

@@ -50,6 +50,7 @@ fn import_file_settings_parse() {
         .map(|(k, _)| k.as_str())
         .collect();
     assert_eq!(platforms, ["s3tc", "etc2"]);
+    assert!(texture.remap.extra.is_empty(), "{:?}", texture.remap.extra);
     assert_eq!(
         texture
             .remap
