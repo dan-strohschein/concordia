@@ -42,6 +42,9 @@ pub struct TranslationUnit {
     /// The oracle suites that verify it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub oracle_suites: Vec<String>,
+    /// Playtests (`.playtest.ron`) that verify it, e.g. a converted trace's (M5 5.12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playtests: Vec<String>,
     /// Status changes, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<UnitEvent>,
@@ -128,6 +131,7 @@ impl UnitWriter for TranslateUnits {
             status: UnitStatus::Untranslated,
             singleton: script.singleton.clone(),
             oracle_suites: Vec::new(),
+            playtests: Vec::new(),
             history: Vec::new(),
         };
         let text = unit.to_ron().map_err(|e| IxError::Write(e.to_string()))?;

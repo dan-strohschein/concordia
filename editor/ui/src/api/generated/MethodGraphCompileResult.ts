@@ -16,7 +16,8 @@ export type Code =
   | "generic_unresolved"
   | "kind_rule"
   | "exec_mismatch"
-  | "unsupported_node";
+  | "unsupported_node"
+  | "placeholder";
 
 /**
  * `graph.compile` result.

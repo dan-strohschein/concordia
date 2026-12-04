@@ -28,7 +28,7 @@ def test_manifest_writer_sorts_and_versions():
     skipped = [{"object_path": "/P/Z.Z", "reason": "plugin"}, {"object_path": "/P/A.A", "reason": "plugin"}]
     m = _build(levels, files, refs, skipped)
     assert m["format"] == "concordia-ixbundle"
-    assert m["bundle_version"] == manifest.BUNDLE_VERSION == "1.1"
+    assert m["bundle_version"] == manifest.BUNDLE_VERSION == "1.2"
     assert m["interchange_version"] == manifest.INTERCHANGE_VERSION == "1.0"
     assert m["exporter"] == {"name": "ConcordiaExporter", "version": manifest.EXPORTER_VERSION,
                              "mode": "editor"}

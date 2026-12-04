@@ -350,17 +350,20 @@ impl<'r> EventSources<'r> {
         Some(())
     }
 
-    /// The entry's signal payload fields: (pin, offset-shifted scalars).
-    fn signal_fields(&self, signal: &str) -> Option<(&'static TypeInfo, Vec<(String, Scalars)>)> {
+    /// The signal's payload fields: (pin, offset-shifted scalars); `None` where a field isn't
+    /// scalars (an entity), so it can be received but not read or raised.
+    #[allow(clippy::type_complexity)]
+    fn signal_fields(
+        &self,
+        signal: &str,
+    ) -> Option<(&'static TypeInfo, Vec<(String, Option<Scalars>)>)> {
         let info = self.registry.get_by_name(signal)?.info();
         let mut fields = Vec::new();
         if let Shape::Struct { fields: fs, .. } = &info.shape {
             for (f, base) in fs.iter().zip(wire::field_offsets(info).ok()?) {
-                let s = slots(f.ty.info())?;
-                fields.push((
-                    field_pin(f.name),
-                    s.into_iter().map(|(o, k)| (base + o, k)).collect(),
-                ));
+                let s =
+                    slots(f.ty.info()).map(|s| s.into_iter().map(|(o, k)| (base + o, k)).collect());
+                fields.push((field_pin(f.name), s));
             }
         }
         Some((info, fields))
@@ -390,13 +393,15 @@ impl<'r> EventSources<'r> {
                     unsupported(
                         Some(id),
                         None,
-                        format!(
-                            "signal `{signal}` has fields that aren't numbers, bools or vectors"
-                        ),
+                        format!("signal `{signal}` has no wire layout"),
                     )
                 })?;
                 let mut all = Vec::new();
+                let whole = fields.iter().all(|(_, s)| s.is_some());
                 for (pin, scalars) in fields {
+                    let Some(scalars) = scalars else {
+                        continue;
+                    };
                     let values: Vec<ValueId> = scalars
                         .iter()
                         .map(|&(offset, kind)| {
@@ -411,7 +416,9 @@ impl<'r> EventSources<'r> {
                     all.extend(&values);
                     out.insert(pin, values);
                 }
-                out.insert("signal".into(), all);
+                if whole {
+                    out.insert("signal".into(), all);
+                }
             }
         }
         Ok(out)
@@ -645,6 +652,17 @@ fn raise(l: &mut Lower<'_, EventSources<'_>>, id: &str, signal: &str, pred: Valu
         );
     }
     let Some((info, fields)) = l.sources.signal_fields(signal) else {
+        return l.unsupported(
+            Some(id),
+            None,
+            format!("signal `{signal}` has no wire layout"),
+        );
+    };
+    let Some(fields) = fields
+        .into_iter()
+        .map(|(pin, s)| s.map(|s| (pin, s)))
+        .collect::<Option<Vec<_>>>()
+    else {
         return l.unsupported(
             Some(id),
             None,

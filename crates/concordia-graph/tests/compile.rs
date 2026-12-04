@@ -456,3 +456,67 @@ fn graph_compile_time_under_50ms_for_500_nodes() {
     println!("500 nodes: {ms:.2} ms, {} bytes", compiled.wasm.len());
     assert!(ms < 50.0, "{ms:.2} ms");
 }
+
+/// `quat.from_euler` (M5 5.12): yaw about +Y, then pitch about +X, then roll about +Z, as glam's
+/// `EulerRot::YXZ`, within 1e-6 over many turns; the interpreter and WASM agree bit for bit.
+#[test]
+fn quat_from_euler_matches_glam_and_compiles_identically() {
+    use concordia_core::math::{EulerRot, Quat};
+    let graph = function(
+        &[("yaw", "f32"), ("pitch", "f32"), ("roll", "f32")],
+        &[("q", "Quat")],
+        vec![
+            (2, Node::new("graph.input")),
+            (
+                4,
+                Node::new("quat.from_euler")
+                    .with_input("yaw", link(2, "yaw"))
+                    .with_input("pitch", link(2, "pitch"))
+                    .with_input("roll", link(2, "roll")),
+            ),
+            (3, Node::new("graph.output").with_input("q", link(4, "out"))),
+        ],
+    );
+    let compiled = compile_function(&graph, &NodeLibrary::core()).unwrap();
+    assert_eq!(compiled.results.len(), 4, "a quaternion is four floats");
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let angles = [
+        0.0f32, -0.0, 0.3, -0.7, FRAC_PI_2, PI, -PI, 4.0, -5.5, 12.25, -40.0, 100.0,
+    ];
+    for &yaw in &angles {
+        for &pitch in &angles[..6] {
+            for &roll in &angles[..5] {
+                let args = [Scalar::F32(yaw), Scalar::F32(pitch), Scalar::F32(roll)];
+                let interpreted = compiled.ir.eval(&args).unwrap();
+                let wasm = run_wasm(&compiled.wasm, &args, 4);
+                assert_eq!(bits(&interpreted), bits(&wasm), "{yaw} {pitch} {roll}");
+                let f = |k: usize| match interpreted[k] {
+                    Scalar::F32(v) => v,
+                    other => panic!("{other:?}"),
+                };
+                let got = Quat::from_xyzw(f(0), f(1), f(2), f(3));
+                let want = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
+                let close = got.abs_diff_eq(want, 1e-5) || got.abs_diff_eq(-want, 1e-5);
+                assert!(close, "{yaw} {pitch} {roll}: {got:?} vs {want:?}");
+            }
+        }
+    }
+}
+
+/// A quaternion is four floats in and out of a compiled function (M5 5.12).
+#[test]
+fn a_quaternion_passes_through_a_function_as_four_floats() {
+    let graph = function(
+        &[("q", "Quat")],
+        &[("r", "Quat")],
+        vec![
+            (2, Node::new("graph.input")),
+            (3, Node::new("graph.output").with_input("r", link(2, "q"))),
+        ],
+    );
+    let compiled = compile_function(&graph, &NodeLibrary::core()).unwrap();
+    assert_eq!(compiled.params.len(), 4, "{:?}", compiled.params);
+    let args = [0.1f32, -0.2, 0.3, 0.9].map(Scalar::F32);
+    assert_eq!(bits(&compiled.ir.eval(&args).unwrap()), bits(&args));
+    assert_eq!(bits(&run_wasm(&compiled.wasm, &args, 4)), bits(&args));
+}

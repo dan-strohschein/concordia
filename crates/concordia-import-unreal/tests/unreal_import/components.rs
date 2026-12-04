@@ -106,6 +106,41 @@ fn instanced_static_mesh_becomes_instanced_mesh_component() {
 }
 
 #[test]
+fn sample_instanced_mesh_maps_with_its_exported_instances() {
+    let doc = sample();
+    let mesh_node = node(&doc, "CrateRow_1#glb");
+    let (mesh, instances) = find(mesh_node, |c| match c {
+        IxComponent::InstancedMesh {
+            mesh, instances, ..
+        } => Some((mesh, instances)),
+        _ => None,
+    });
+    assert_eq!(mesh.asset.as_str(), "unreal:/Game/Meshes/SM_Crate.SM_Crate");
+    assert_eq!(instances.len(), 4, "{instances:?}");
+    // Relative to the component, through the glb node's half turn about up: (x, y, z) → (−x, −y, z).
+    let want = [
+        [0.0, 0.0, 0.0],
+        [-120.0, 0.0, 0.0],
+        [-240.0, 0.0, 0.0],
+        [-60.0, 0.0, 100.0],
+    ];
+    for (got, want) in instances.iter().zip(want) {
+        assert!(
+            got.translation
+                .iter()
+                .zip(want)
+                .all(|(a, b)| close(*a, b, 1e-6)),
+            "{got:?} != {want:?}"
+        );
+    }
+    assert!(
+        entries(&doc, "instances").is_empty(),
+        "the exporter wrote the instances: {:#?}",
+        entries(&doc, "instances")
+    );
+}
+
+#[test]
 fn ue_light_units_converted() {
     let doc = sample();
     let sun = light(&doc, "DirectionalLight_1");

@@ -6,7 +6,6 @@
 @purpose The type checker (M4 4.9, H7–H9): every problem as a located [`Diagnostic`]
 @depends [concordia-core, concordia-graph]
 @aid_version 0.2
-@code_version git:da69cbd8
 
 ---
 
@@ -36,6 +35,7 @@
   | kind_rule — The graph breaks a rule of its kind
   | exec_mismatch — An exec link from or to a node that has no such control flow
   | unsupported_node — A node or type the compiler can't lower yet (M4 4.10).
+  | placeholder — A `translate.placeholder` still stands for an untranslated source node (M5 5.12).
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-graph/src/check/diagnostic.rs
 @source_line 9
@@ -54,7 +54,7 @@
 @methods at, suggesting
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-graph/src/check/diagnostic.rs
-@source_line 40
+@source_line 42
 
 ---
 
@@ -62,7 +62,7 @@
 @purpose A diagnostic at `node` (and `pin`)
 @sig (code: Code, node: str?, pin: str?, message: str) -> Diagnostic
 @source_file crates/concordia-graph/src/check/diagnostic.rs
-@source_line 55
+@source_line 57
 
 ---
 
@@ -71,7 +71,7 @@
 @sig (self, input: str, candidates: impl IntoIterator[Item=str]) -> Diagnostic
 @calls [concordia-core.did_you_mean]
 @source_file crates/concordia-graph/src/check/diagnostic.rs
-@source_line 67
+@source_line 69
 
 ---
 
@@ -223,9 +223,18 @@
 
 @fn resolve_node
 @sig (graph: Graph, lib: NodeLibrary, id: str, node: Node) -> NodeDef ! Diagnostic
-@calls [variable, concordia-graph.pure, concordia-graph.out, concordia-graph.flow, concordia-graph.req, concordia-graph.NodeLibrary.get, Diagnostic.at, Diagnostic.suggesting, concordia-graph.NodeLibrary.ops, pins]
+@calls [placeholder, variable, concordia-graph.pure, concordia-graph.out, concordia-graph.flow, concordia-graph.req, concordia-graph.NodeLibrary.get, Diagnostic.at, Diagnostic.suggesting, concordia-graph.NodeLibrary.ops, pins]
 @source_file crates/concordia-graph/src/check/resolve.rs
 @source_line 28
+
+---
+
+@fn placeholder
+@purpose A placeholder never checks: it names the source node (its `source` JSON) to translate
+@sig (id: str, node: Node) -> Diagnostic
+@calls [Diagnostic.at]
+@source_file crates/concordia-graph/src/check/resolve.rs
+@source_line 84
 
 ---
 
@@ -234,7 +243,7 @@
 @sig (graph: Graph, id: str, op: str, name: str) -> PinType ! Diagnostic
 @calls [Diagnostic.at, Diagnostic.suggesting, parse_type]
 @source_file crates/concordia-graph/src/check/resolve.rs
-@source_line 81
+@source_line 114
 
 ---
 
@@ -243,7 +252,7 @@
 @sig (id: str, decls: [PinDecl], required: bool) -> [PinDef] ! Diagnostic
 @calls [parse_type]
 @source_file crates/concordia-graph/src/check/resolve.rs
-@source_line 101
+@source_line 134
 
 ---
 
@@ -252,7 +261,7 @@
 @sig (text: str, node: str?, what: str) -> PinType ! Diagnostic
 @calls [concordia-graph.PinType.parse, Diagnostic.at]
 @source_file crates/concordia-graph/src/check/resolve.rs
-@source_line 116
+@source_line 149
 
 ---
 

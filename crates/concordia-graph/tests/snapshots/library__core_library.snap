@@ -1264,6 +1264,40 @@ expression: core.to_json()
     ],
     "pure": true
   },
+  "quat.from_euler": {
+    "category": "Rotation",
+    "docs": "A rotation by `yaw` about +Y, then `pitch` about +X, then `roll` about +Z (radians).",
+    "dynamic": false,
+    "event": false,
+    "exec_in": [],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "yaw",
+        "required": true,
+        "ty": "f32"
+      },
+      {
+        "name": "pitch",
+        "required": true,
+        "ty": "f32"
+      },
+      {
+        "name": "roll",
+        "required": true,
+        "ty": "f32"
+      }
+    ],
+    "op": "quat.from_euler",
+    "outputs": [
+      {
+        "name": "out",
+        "required": false,
+        "ty": "Quat"
+      }
+    ],
+    "pure": true
+  },
   "query.each": {
     "category": "Queries",
     "docs": "Runs `body` once per entity that has every component in `with` and none in `without` (by name), then `done`.",
@@ -1313,6 +1347,24 @@ expression: core.to_json()
     ],
     "inputs": [],
     "op": "sequence",
+    "outputs": [],
+    "pure": false
+  },
+  "translate.placeholder": {
+    "category": "Translate",
+    "docs": "An untranslated source node (its JSON in `source`): fails checking until replaced.",
+    "dynamic": true,
+    "event": false,
+    "exec_in": [],
+    "exec_out": [],
+    "inputs": [
+      {
+        "name": "source",
+        "required": true,
+        "ty": "String"
+      }
+    ],
+    "op": "translate.placeholder",
     "outputs": [],
     "pure": false
   },

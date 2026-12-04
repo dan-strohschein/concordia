@@ -7,8 +7,9 @@ Only what `tables` names is read; a property that can't be read is listed under
 import unreal
 
 from . import paths
+from . import level
 from .level import ActorRecord, ComponentRecord, Trs
-from .tables import BASES, PROPERTIES
+from .tables import BASES, INSTANCED, INSTANCES, PROPERTIES
 
 LANDSCAPES = ("Landscape", "LandscapeProxy", "LandscapeStreamingProxy")
 
@@ -146,10 +147,39 @@ def component_record(component, owned, refs):
     """A component as a record; `owned` holds the names of the actor's own components."""
     parent = component.get_attach_parent() if hasattr(component, "get_attach_parent") else None
     parent_name = parent.get_name() if parent is not None and parent.get_name() in owned else None
+    properties = read_properties(component, table_for(component), refs)
+    if is_instanced(component):
+        _read_instances(component, properties)
     return ComponentRecord(
         name=component.get_name(), class_path=component.get_class().get_path_name(),
-        attach_parent=parent_name, relative=relative_trs(component),
-        properties=read_properties(component, table_for(component), refs))
+        attach_parent=parent_name, relative=relative_trs(component), properties=properties)
+
+
+def is_instanced(component):
+    """Whether `component` is an instanced static mesh (or derives from one)."""
+    if component.get_class().get_name() in INSTANCED:
+        return True
+    cls = getattr(unreal, INSTANCED[0], None)
+    return isinstance(cls, type) and isinstance(component, cls)
+
+
+def read_instances(component):
+    """Each instance's transform relative to the component, as transform JSON."""
+    out = []
+    for i in range(component.get_instance_count()):
+        got = component.get_instance_transform(i, world_space=False)
+        transform = got[-1] if isinstance(got, tuple) else got
+        if transform is None:
+            raise RuntimeError("%s: instance %d has no transform" % (component.get_name(), i))
+        out.append(level.trs_json(trs_of_transform(transform), "%s[%d]" % (component.get_name(), i)))
+    return out
+
+
+def _read_instances(component, properties):
+    try:
+        properties[INSTANCES] = read_instances(component)
+    except Exception:  # noqa: BLE001 - reported in `_unread`, like any property
+        properties["_unread"] = sorted(set(properties.get("_unread", [])) | {INSTANCES})
 
 
 def actor_record(actor, refs):

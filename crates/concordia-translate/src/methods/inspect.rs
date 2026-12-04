@@ -6,11 +6,14 @@ use concordia_interchange::UnitStatus;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use super::blueprint::{is_blueprint, k2_entry, k2_map, load, skeleton_files};
 use super::files::{all_units, folder, invalid, maps, res_path};
+use crate::blueprint::BlueprintModel;
 use crate::gdscript::Structure;
-use crate::maps::{ApiEntry, ApiStatus, Idiom};
+use crate::maps::{ApiEntry, ApiStatus, Idiom, K2Entry};
 use crate::project::{Edge, GodotProject};
 use crate::scaffold;
+use crate::scaffold::{Placeholder, Review};
 
 /// List translation units (port/units) with status, oracle suites and, given the Godot source folder, each unit's script dependencies and whether all of them are verified (ready to translate).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -37,6 +40,8 @@ pub struct UnitSummary {
     pub singleton: Option<String>,
     /// Linked oracle suites.
     pub oracle_suites: Vec<String>,
+    /// Linked playtests.
+    pub playtests: Vec<String>,
     /// Unit ids of the scripts it depends on (with source).
     pub dependencies: Vec<String>,
     /// Every dependency is verified (with source).
@@ -89,6 +94,7 @@ impl Method for TranslateList {
                 status: u.status,
                 singleton: u.singleton.clone(),
                 oracle_suites: u.oracle_suites.clone(),
+                playtests: u.playtests.clone(),
                 dependencies,
                 ready,
             });
@@ -117,7 +123,7 @@ fn scan(engine: &Engine, source: &str) -> Result<GodotProject, ApiError> {
     GodotProject::scan(&root, &maps()?.api).map_err(invalid)
 }
 
-/// The structure of a GDScript file: classes, signals, enums, constants, exports, functions, regions, await/emit/tween/timer sites with idiom hints, Godot API calls with mapping status, and its dependencies.
+/// The structure of a GDScript file (classes, signals, enums, constants, exports, functions, regions, await/emit/tween/timer sites with idiom hints, Godot API calls with mapping status, and its dependencies); or, for an Unreal Blueprint dump (`blueprints/X.json` in a bundle), its model: components, variables, events, functions, timelines and nodes by member reference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateInspect;
 
@@ -125,17 +131,20 @@ pub struct TranslateInspect;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct TranslateInspectParams {
-    /// The Godot project folder (absolute, or relative to the project).
+    /// The Godot project folder or Unreal bundle (absolute, or relative to the project).
     pub source: String,
-    /// The script, `scripts/door.gd` or `res://scripts/door.gd` (a unit id works).
+    /// The script, `scripts/door.gd` or `res://scripts/door.gd` (a unit id works), or a
+    /// Blueprint dump, `blueprints/BP_Door.json`.
     pub script: String,
 }
 
 /// `translate.inspect` result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateInspectResult {
-    /// The structure (versioned).
-    pub structure: Structure,
+    /// A GDScript's structure (versioned).
+    pub structure: Option<Structure>,
+    /// A Blueprint's model (versioned).
+    pub blueprint: Option<BlueprintModel>,
     /// What the script depends on.
     pub dependencies: Vec<Edge>,
     /// What depends on it.
@@ -153,6 +162,15 @@ impl Method for TranslateInspect {
         _: &CallCtx,
         p: TranslateInspectParams,
     ) -> Result<TranslateInspectResult, ApiError> {
+        if is_blueprint(&p.script) {
+            let dump = load(engine, &p.source, &p.script)?;
+            return Ok(TranslateInspectResult {
+                structure: None,
+                blueprint: Some(BlueprintModel::of(&dump)),
+                dependencies: Vec::new(),
+                dependents: Vec::new(),
+            });
+        }
         let project = scan(engine, &p.source)?;
         let path = res_path(&p.script);
         let structure = project
@@ -162,14 +180,15 @@ impl Method for TranslateInspect {
             .ok_or_else(|| invalid(format!("no script {path} in {}", p.source)).at("/script"))?;
         let graph = project.graph();
         Ok(TranslateInspectResult {
-            structure,
+            structure: Some(structure),
+            blueprint: None,
             dependencies: graph.edges_from(&path).cloned().collect(),
             dependents: graph.edges_to(&path).cloned().collect(),
         })
     }
 }
 
-/// Look up how a Godot API (e.g. "CharacterBody3D.move_and_slide", resolved through base classes) or a GDScript idiom (e.g. "await_timer") translates: engine targets, rule, notes and a Rust example; or list entries by status.
+/// Look up how a Godot API (e.g. "CharacterBody3D.move_and_slide", resolved through base classes) or a GDScript idiom (e.g. "await_timer") translates: engine targets, rule, notes and a Rust example; or how an Unreal Blueprint node (e.g. "KismetMathLibrary::Lerp") transliterates to a graph node, with pins, semantics and coordinate notes; or list entries by status.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateMap;
 
@@ -181,6 +200,8 @@ pub struct TranslateMapParams {
     pub godot: Option<String>,
     /// An idiom key.
     pub idiom: Option<String>,
+    /// A Blueprint node: `Class::Member`, or a node class (`K2Node_Timeline`).
+    pub k2: Option<String>,
     /// Only entries with this status.
     pub status: Option<ApiStatus>,
 }
@@ -192,6 +213,8 @@ pub struct TranslateMapResult {
     pub entries: Vec<ApiEntry>,
     /// Idioms (the asked one, or those the entries follow).
     pub idioms: Vec<Idiom>,
+    /// Blueprint node entries (the asked one, or all when listing).
+    pub k2: Vec<K2Entry>,
 }
 
 impl Method for TranslateMap {
@@ -206,9 +229,14 @@ impl Method for TranslateMap {
         p: TranslateMapParams,
     ) -> Result<TranslateMapResult, ApiError> {
         let maps = maps()?;
+        let k2 = match &p.k2 {
+            Some(key) => vec![k2_entry(&k2_map()?, key)?],
+            None if p.godot.is_some() || p.idiom.is_some() || p.status.is_some() => Vec::new(),
+            None => k2_map()?.entries,
+        };
         let entries: Vec<ApiEntry> = match &p.godot {
             Some(key) => vec![lookup(&maps.api, key)?.clone()],
-            None if p.idiom.is_some() => Vec::new(),
+            None if p.idiom.is_some() || p.k2.is_some() => Vec::new(),
             None => maps
                 .api
                 .entries
@@ -235,7 +263,11 @@ impl Method for TranslateMap {
                     v
                 }),
         };
-        Ok(TranslateMapResult { entries, idioms })
+        Ok(TranslateMapResult {
+            entries,
+            idioms,
+            k2,
+        })
     }
 }
 
@@ -257,7 +289,7 @@ fn lookup<'a>(api: &'a crate::maps::ApiMap, key: &str) -> Result<&'a ApiEntry, A
     })
 }
 
-/// Scaffolds that fail first: a Rust module skeleton for a script, and one todo!() test per test("label") group of each GDScript suite. Returns the files; write them with file edits.
+/// Scaffolds that fail first: a Rust module skeleton for a script, and one todo!() test per test("label") group of each GDScript suite; for a Blueprint dump, a .graph.ron per graph with mapped nodes transliterated and the rest as translate.placeholder nodes (which fail checking until replaced). Returns the files; write them with file edits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateScaffold;
 
@@ -275,9 +307,9 @@ pub struct ScaffoldSuite {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct TranslateScaffoldParams {
-    /// The Godot project folder (absolute, or relative to the project).
+    /// The Godot project folder or Unreal bundle (absolute, or relative to the project).
     pub source: String,
-    /// The script to skeleton (omit for suites only).
+    /// The script to skeleton (omit for suites only); a Blueprint dump gives graphs.
     pub script: Option<String>,
     /// Suites to scaffold.
     #[serde(default)]
@@ -298,6 +330,10 @@ pub struct ScaffoldFile {
 pub struct TranslateScaffoldResult {
     /// The files.
     pub files: Vec<ScaffoldFile>,
+    /// Blueprint nodes left as placeholders.
+    pub placeholders: Vec<Placeholder>,
+    /// Transliterated Blueprint nodes to review (approximate map entries).
+    pub review: Vec<Review>,
 }
 
 impl Method for TranslateScaffold {
@@ -311,6 +347,12 @@ impl Method for TranslateScaffold {
         _: &CallCtx,
         p: TranslateScaffoldParams,
     ) -> Result<TranslateScaffoldResult, ApiError> {
+        if let Some(script) = p.script.as_deref().filter(|s| is_blueprint(s)) {
+            if !p.suites.is_empty() {
+                return Err(invalid("a Blueprint has no GDScript suites").at("/suites"));
+            }
+            return skeleton_files(&load(engine, &p.source, script)?);
+        }
         let root = folder(engine, &p.source)?;
         if p.script.is_none() && p.suites.is_empty() {
             return Err(invalid("name a script, suites, or both").at("/script"));
@@ -338,7 +380,11 @@ impl Method for TranslateScaffold {
                 text,
             });
         }
-        Ok(TranslateScaffoldResult { files })
+        Ok(TranslateScaffoldResult {
+            files,
+            placeholders: Vec::new(),
+            review: Vec::new(),
+        })
     }
 }
 

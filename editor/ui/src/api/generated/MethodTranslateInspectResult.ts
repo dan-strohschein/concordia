@@ -26,6 +26,10 @@ export type SiteKind = "Await" | "Emit" | "Tween" | "Timer" | "TimeScale";
  */
 export interface MethodTranslateInspectResult {
   /**
+   * A Blueprint's model (versioned).
+   */
+  blueprint?: null | BlueprintModel;
+  /**
    * What the script depends on.
    */
   dependencies: Edge[];
@@ -33,7 +37,158 @@ export interface MethodTranslateInspectResult {
    * What depends on it.
    */
   dependents: Edge[];
-  structure: Structure;
+  /**
+   * A GDScript's structure (versioned).
+   */
+  structure?: null | Structure;
+}
+/**
+ * What `translate.inspect` serves for a Blueprint (versioned).
+ */
+export interface BlueprintModel {
+  /**
+   * Components, parents before children.
+   */
+  components: ComponentSummary[];
+  /**
+   * Events handled.
+   */
+  events: EventSummary[];
+  /**
+   * Function graphs.
+   */
+  functions: string[];
+  /**
+   * Macro graphs.
+   */
+  macros: string[];
+  /**
+   * Short name.
+   */
+  name: string;
+  /**
+   * Every node, by member reference.
+   */
+  nodes: {
+    [k: string]: NodeRef[];
+  };
+  /**
+   * Object path.
+   */
+  object_path: string;
+  /**
+   * The parent class.
+   */
+  parent_class: string;
+  /**
+   * Timelines.
+   */
+  timelines: TimelineSummary[];
+  /**
+   * Member variables.
+   */
+  variables: VariableSummary[];
+  /**
+   * [`BLUEPRINT_MODEL_VERSION`].
+   */
+  version: number;
+}
+/**
+ * A component of the construction script.
+ */
+export interface ComponentSummary {
+  /**
+   * Its class (short).
+   */
+  class: string;
+  /**
+   * Its variable name.
+   */
+  name: string;
+  /**
+   * The component it is attached to.
+   */
+  parent?: null | string;
+}
+/**
+ * An event a graph handles.
+ */
+export interface EventSummary {
+  /**
+   * The component it is bound to, for component-bound events.
+   */
+  component?: null | string;
+  /**
+   * The graph.
+   */
+  graph: string;
+  /**
+   * The event's member reference (`PrimitiveComponent::OnComponentBeginOverlap`).
+   */
+  member: string;
+  /**
+   * The node id.
+   */
+  node: string;
+}
+/**
+ * Where a node is.
+ */
+export interface NodeRef {
+  /**
+   * The graph.
+   */
+  graph: string;
+  /**
+   * The node id.
+   */
+  node: string;
+}
+/**
+ * A timeline.
+ */
+export interface TimelineSummary {
+  /**
+   * Plays on begin play.
+   */
+  auto_play: boolean;
+  /**
+   * Length in seconds.
+   */
+  length: number;
+  /**
+   * Loops.
+   */
+  looping: boolean;
+  /**
+   * Its name.
+   */
+  name: string;
+  /**
+   * Track names and kinds (`Alpha: float`).
+   */
+  tracks: string[];
+}
+/**
+ * A member variable.
+ */
+export interface VariableSummary {
+  /**
+   * Its default, as Unreal's text.
+   */
+  default?: null | string;
+  /**
+   * e.g. `instance_editable`.
+   */
+  flags: string[];
+  /**
+   * Its name.
+   */
+  name: string;
+  /**
+   * Its pin category and sub-category (`real/double`, `bool`).
+   */
+  ty: string;
 }
 /**
  * One dependency.
@@ -50,7 +205,7 @@ export interface Edge {
   to: string;
 }
 /**
- * The structure (versioned).
+ * A script's structure: what an agent needs to translate it.
  */
 export interface Structure {
   /**

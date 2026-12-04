@@ -77,3 +77,39 @@ def test_bounds_include_non_colliding_components():
                          bounds=(unreal.Vector(1, 2, 3), unreal.Vector(10, 10, 10)),
                          _colliding_bounds=(unreal.Vector(), unreal.Vector(1, 1, 1)))
     assert editor.actor_bounds(actor) == ([1.0, 2.0, 3.0], [10.0, 10.0, 10.0])
+
+
+def _ism(cls, transforms):
+    comp = unreal.InstancedStaticMeshComponent("/Game/X.X:PersistentLevel.A.Row", "/Script/Engine." + cls,
+                                               relative_location=unreal.Vector(),
+                                               relative_rotation=unreal.Rotator(),
+                                               relative_scale3d=unreal.Vector(1, 1, 1))
+    for t in transforms:
+        comp.add_instance(t, world_space=False)
+    return comp
+
+
+@pytest.mark.parametrize("cls", ["InstancedStaticMeshComponent", "HierarchicalInstancedStaticMeshComponent"])
+def test_instanced_meshes_list_their_instance_transforms_relative_to_the_component(cls):
+    assert tables.extra_keys(cls) == ("instances",)
+    comp = _ism(cls, [unreal.Transform(unreal.Vector(120, 0, 0)),
+                      unreal.Transform(unreal.Vector(0, 0, 100), unreal.Quat(0, 0, 0.6, 0.8),
+                                       unreal.Vector(2, 2, 2))])
+    record = editor.component_record(comp, {"Row"}, _refs())
+    assert record.properties["instances"] == [
+        {"translation": [120.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+        {"translation": [0.0, 0.0, 100.0], "rotation": [0.0, 0.0, 0.6, 0.8], "scale": [2.0, 2.0, 2.0]}]
+    assert ("get_instance_transform", 1, False) in unreal.CALLS, "read in component space"
+
+
+def test_unreadable_instances_are_listed_not_dropped():
+    comp = _ism("InstancedStaticMeshComponent", [unreal.Transform()])
+    comp.fail_instance = 0
+    record = editor.component_record(comp, {"Row"}, _refs())
+    assert "instances" not in record.properties
+    assert "instances" in record.properties["_unread"]
+
+
+def test_only_instanced_meshes_have_extra_keys():
+    assert tables.extra_keys("StaticMeshComponent") == ()
+    assert tables.extra_keys("NoSuchComponent") == ()

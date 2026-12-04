@@ -258,6 +258,20 @@ fn actor_bounds(
                     };
                     grow(&mut b, xf, local);
                 }
+                IxComponent::InstancedMesh {
+                    mesh, instances, ..
+                } => {
+                    let local =
+                        glb_bounds(&sample_root().join(sample_asset_path(mesh.asset.as_str())));
+                    for t in instances {
+                        let i = DAffine3::from_scale_rotation_translation(
+                            DVec3::from(t.scale),
+                            DQuat::from_array(t.rotation),
+                            DVec3::from(t.translation),
+                        );
+                        grow(&mut b, xf * i, local);
+                    }
+                }
                 IxComponent::Collider(col) if col.is_sensor => {
                     if let IxShape::Box { half_extents } = col.shape {
                         let (_, r, t) = xf.to_scale_rotation_translation();
@@ -314,7 +328,7 @@ fn imported_actor_world_bounds_match_unreal_oracle() {
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert_eq!(compared, 12, "every actor with bounds is compared");
+    assert_eq!(compared, 13, "every actor with bounds is compared");
 }
 
 #[test]

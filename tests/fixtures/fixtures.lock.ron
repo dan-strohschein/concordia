@@ -45,11 +45,11 @@ FixturesLock(
                 "tests/src/unreal_bundle.rs",
                 "tests/src/gen_assets.rs",
             ],
-            inputs_sha256: "4b16d0a3793b7d332c12a91f30723dc954e39943214915d14207ee9ce8157378",
+            inputs_sha256: "ffab69255d483fcb5120eb5ee97bf829744ffeed01f0113daa94c404e65207b6",
             outputs: [
                 "tests/fixtures/unreal/sample.ixbundle",
             ],
-            outputs_sha256: "37ef8a4fa3c7dd3ffe41a5c720663a3523a9d391526a77c2688eab96c50aa902",
+            outputs_sha256: "d4d6febe07f1cc1ae41d9793c84ac394f93bf96e1c01346270d9d40b382716d4",
             regenerate: "just unreal-bundle",
         ),
     },

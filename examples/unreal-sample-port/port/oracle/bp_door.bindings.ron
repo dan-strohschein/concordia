@@ -1,0 +1,23 @@
+// BP_Door's PIE trace in the port (M5 5.12): the door's relative rotation (Unreal space, a
+// quaternion) is DoorMesh's rotation, within 0.004 per component (about 0.46° of yaw); the
+// trigger's begin-overlap is ContactBegan, which reaches graphs two ticks after the frame whose
+// movement made the overlap (the step sees the moved transform a tick later, and ADR-0069
+// delivers the signal the tick after the step).
+(
+    scene: "scenes/door.scene.ron",
+    space: Unreal,
+    properties: {
+        "door": (
+            select: Name("DoorMesh"),
+            field: "Transform.rotation",
+            tolerance: 0.004,
+            rotation: true,
+        ),
+    },
+    events: {
+        "overlap": (
+            signal: "ContactBegan",
+            window: 2,
+        ),
+    },
+)

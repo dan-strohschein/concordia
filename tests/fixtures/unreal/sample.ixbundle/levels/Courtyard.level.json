@@ -436,6 +436,165 @@
               "Unknown": {
                 "raw": {
                   "blueprint": null,
+                  "class": "/Script/Engine.Actor",
+                  "folder": ""
+                },
+                "source_type": "Actor"
+              }
+            },
+            {
+              "Unknown": {
+                "raw": {
+                  "attach_parent": null,
+                  "class": "/Script/Engine.InstancedStaticMeshComponent",
+                  "name": "Instances",
+                  "properties": {
+                    "body_instance_angular_damping": 0.0,
+                    "body_instance_enable_gravity": true,
+                    "body_instance_linear_damping": 0.01,
+                    "body_instance_mass_in_kg_override": 100.0,
+                    "body_instance_override_mass": false,
+                    "body_instance_phys_material_override": null,
+                    "cast_shadow": true,
+                    "collision_enabled": "QUERY_AND_PHYSICS",
+                    "collision_profile_name": "BlockAll",
+                    "hidden_in_game": false,
+                    "instances": [
+                      {
+                        "rotation": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          1.0
+                        ],
+                        "scale": [
+                          1.0,
+                          1.0,
+                          1.0
+                        ],
+                        "translation": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ]
+                      },
+                      {
+                        "rotation": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          1.0
+                        ],
+                        "scale": [
+                          1.0,
+                          1.0,
+                          1.0
+                        ],
+                        "translation": [
+                          120.0,
+                          0.0,
+                          0.0
+                        ]
+                      },
+                      {
+                        "rotation": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          1.0
+                        ],
+                        "scale": [
+                          1.0,
+                          1.0,
+                          1.0
+                        ],
+                        "translation": [
+                          240.0,
+                          0.0,
+                          0.0
+                        ]
+                      },
+                      {
+                        "rotation": [
+                          0.0,
+                          0.0,
+                          0.382683,
+                          0.92388
+                        ],
+                        "scale": [
+                          1.0,
+                          1.0,
+                          1.0
+                        ],
+                        "translation": [
+                          60.0,
+                          0.0,
+                          100.0
+                        ]
+                      }
+                    ],
+                    "materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "mobility": "STATIC",
+                    "override_materials": [
+                      "/Game/Materials/MI_Crate.MI_Crate"
+                    ],
+                    "simulate_physics": false,
+                    "static_mesh": "/Game/Meshes/SM_Crate.SM_Crate",
+                    "visible": true
+                  },
+                  "relative_transform": {
+                    "rotation": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ],
+                    "scale": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "translation": [
+                      500.0,
+                      -600.0,
+                      50.0
+                    ]
+                  }
+                },
+                "source_type": "InstancedStaticMeshComponent"
+              }
+            }
+          ],
+          "id": "unreal:/Game/Courtyard.Courtyard:PersistentLevel.CrateRow_1",
+          "name": "CrateRow_1",
+          "tags": [],
+          "transform": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              500.0,
+              -600.0,
+              50.0
+            ]
+          }
+        },
+        {
+          "components": [
+            {
+              "Unknown": {
+                "raw": {
+                  "blueprint": null,
                   "class": "/Script/Engine.StaticMeshActor",
                   "folder": ""
                 },

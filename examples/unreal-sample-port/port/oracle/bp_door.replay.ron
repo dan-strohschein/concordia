@@ -1,0 +1,17 @@
+Replay(
+    checkpoints: [],
+    header: (
+        checkpoint_every: 150,
+        engine: "unreal-trace:5.4 (converted)",
+        modules: [],
+        rate_hz: 60,
+        recorded_by: "translate.oracle",
+        scene: "scenes/door.scene.ron",
+        scene_hash: "0000000000000000000000000000000000000000000000000000000000000000",
+        seed: 0,
+        threads: 1,
+    ),
+    inputs: [],
+    ticks: 150,
+    version: 1,
+)

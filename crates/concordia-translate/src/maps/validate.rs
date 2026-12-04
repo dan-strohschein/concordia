@@ -44,6 +44,13 @@ pub enum MapProblem {
         /// The entry.
         key: String,
     },
+    /// A K2 entry maps a pin to one its graph node doesn't have.
+    UnknownPin {
+        /// The entry.
+        key: String,
+        /// The graph pin.
+        pin: String,
+    },
 }
 
 /// Every problem in `maps`, checked against `registry` and `wit`.
@@ -61,7 +68,7 @@ pub fn validate(maps: &Maps, registry: &TypeRegistry, wit: &WitWorld) -> Vec<Map
     out
 }
 
-fn duplicates<'a>(keys: impl Iterator<Item = &'a str>, out: &mut Vec<MapProblem>) {
+pub(super) fn duplicates<'a>(keys: impl Iterator<Item = &'a str>, out: &mut Vec<MapProblem>) {
     let mut seen = BTreeSet::new();
     for key in keys {
         if !seen.insert(key) {

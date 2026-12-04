@@ -143,6 +143,39 @@ unreal-export project levels out:
     "${UE_EDITOR:?set UE_EDITOR to UnrealEditor-Cmd}" "{{project}}" -run=ConcordiaExport \
         -Levels="{{levels}}" -Out="$(python3 -I -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' '{{out}}')" -unattended -nosplash -stdout
 
+# Builds the Unreal sample (M5 5.12, examples/unreal-sample) and exports it with its trace:
+# concordia-gen's assets, build_sample.py through the editor's Python commandlet, the exporter's
+# commandlet (unreal-export), then BP_Door's play-in-editor trace at a fixed 60 Hz added to the
+# bundle. Local only (D11; CI imports the synthetic bundle). Needs UE_EDITOR (UnrealEditor-Cmd,
+# UE 5.4+) and BP_Door and the landscape made once by hand (examples/unreal-sample/README.md).
+export-fixtures engine out="target/unreal-sample.ixbundle":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "{{engine}}" != unreal ]; then
+        echo "export-fixtures: only 'unreal' is exported here, not '{{engine}}' (Godot: just godot-sample)" >&2
+        exit 2
+    fi
+    editor="${UE_EDITOR:?set UE_EDITOR to UnrealEditor-Cmd (Unreal Engine 5.4+)}"
+    root="$(pwd)"
+    project="$root/examples/unreal-sample/ConcordiaUnrealSample.uproject"
+    plugin="$root/examples/unreal-sample/Plugins/ConcordiaExporter"
+    rm -rf "$plugin" && mkdir -p "$(dirname "$plugin")"
+    cp -R tools/unreal-exporter/ConcordiaExporter "$plugin"
+    assets="$root/target/unreal-sample-assets"
+    rm -rf "$assets" && mkdir -p "$assets"
+    cargo run -q -p concordia-tests --bin unreal_bundle_build -- assets "$assets" > /dev/null
+    script="$plugin/Content/Python/concordia_exporter/build_sample.py"
+    "$editor" "$project" -run=pythonscript -script="$script build $assets" -unattended -nosplash -stdout
+    just unreal-export "$project" /Game/Courtyard "{{out}}"
+    out="$(python3 -I -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' '{{out}}')"
+    "$editor" "$project" -ExecutePythonScript="$script trace $out" -UseFixedTimeStep -FPS=60 \
+        -unattended -nosplash -stdout
+    if [ ! -f "$out/oracle/BP_Door.trace.json" ]; then
+        echo "export-fixtures: the trace was not recorded into $out (see the editor's log)" >&2
+        exit 1
+    fi
+    echo "export-fixtures: wrote $out"
+
 # Parses every tscn, tres, project.godot, .import and .uid file of the private reference port
 # (M5 5.2). Needs CONCORDIA_PORT_SRC; fails, never skips, without it.
 corpus:

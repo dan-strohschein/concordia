@@ -1,0 +1,229 @@
+//! M5 5.12: BP_Door, translated from the Unreal sample's Blueprint through the `translate.*`
+//! tools (`examples/unreal-sample-port`), checked against its oracle replay: a trace of the
+//! documented Timeline and SetRelativeRotation semantics until the PIE trace replaces it.
+
+use concordia_api::{Engine, EngineConfig};
+use concordia_app::Project;
+use concordia_tests::{read_repo_file, repo_root};
+use serde_json::{Value, json};
+
+const ACTOR: &str = "agent:porter#1";
+const EXAMPLE: &str = "examples/unreal-sample-port";
+const UNIT: &str = "blueprints/BP_Door.json";
+const UNIT_FILE: &str = "port/units/blueprints/BP_Door.json.unit.ron";
+const GRAPH: &str = "graphs/BP_Door.graph.ron";
+const PLAYTEST: &str = "port/oracle/bp_door.playtest.ron";
+
+/// An engine on a fresh copy of the port, the door scene open.
+struct Port {
+    dir: tempfile::TempDir,
+    engine: Engine,
+    session: concordia_core::id::SessionId,
+}
+
+impl Port {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        concordia_tests::copy_example("unreal-sample-port", dir.path()).unwrap();
+        let project = Project::load(dir.path()).unwrap();
+        let mut config = EngineConfig::new(dir.path());
+        config.deterministic_ids = Some(5);
+        config.modules = project.modules().unwrap();
+        let mut engine = Engine::new(config).unwrap();
+        let session = engine.open_session();
+        let mut port = Self {
+            dir,
+            engine,
+            session,
+        };
+        port.ok("scene.open", json!({"path": "scenes/door.scene.ron"}));
+        port
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, concordia_api::ApiError> {
+        self.engine.call(self.session, method, params)
+    }
+
+    fn ok(&mut self, method: &str, params: Value) -> Value {
+        self.call(method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
+    }
+
+    fn read(&self, rel: &str) -> String {
+        std::fs::read_to_string(self.dir.path().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+    }
+
+    fn write(&self, rel: &str, text: &str) {
+        std::fs::write(self.dir.path().join(rel), text).unwrap();
+    }
+}
+
+/// The synthetic bundle (5.10), whose `blueprints/BP_Door.json` the port translates.
+fn bundle() -> String {
+    repo_root()
+        .join("tests/fixtures/unreal/sample.ixbundle")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn example(rel: &str) -> String {
+    read_repo_file(&format!("{EXAMPLE}/{rel}"))
+}
+
+#[test]
+fn committed_bp_door_graph_passes_replay() {
+    let mut port = Port::new();
+    let graph = example(GRAPH);
+    let parsed = concordia_graph::read_graph(&graph).unwrap();
+    assert_eq!(
+        concordia_graph::write_graph(&parsed).unwrap(),
+        graph,
+        "{GRAPH} is canonical"
+    );
+    let checked = port.ok("graph.check", json!({"text": graph}));
+    assert_eq!(checked["ok"], true, "{checked:#}");
+    let verified = port.ok("translate.verify", json!({"playtest": PLAYTEST}));
+    assert_eq!(verified["ok"], true, "{verified:#}");
+    let assertions = verified["assertions"].as_array().unwrap();
+    assert!(
+        assertions.len() > 100,
+        "every sample is asserted: {}",
+        assertions.len()
+    );
+    // The gate: the door's yaw within ±0.5° of the trace (0.004 per quaternion component).
+    let worst = assertions
+        .iter()
+        .filter_map(|a| a["diff"].as_f64())
+        .fold(0.0f64, |w, d| w.max(d.abs()));
+    assert!(worst <= 0.004, "worst component difference {worst}");
+    let unit = port.ok("translate.list", json!({}));
+    let door = unit["units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["id"] == UNIT)
+        .expect("the BP_Door unit");
+    assert_eq!(door["status"], "Verified", "{door:#}");
+    assert_eq!(door["playtests"], json!([PLAYTEST]));
+}
+
+/// The port's trace is the bundle's oracle (the PIE trace once recorded on the Mac).
+#[test]
+fn unreal_port_trace_is_the_bundles_oracle() {
+    assert_eq!(
+        example("port/oracle/bp_door.trace.json"),
+        read_repo_file("tests/fixtures/unreal/sample.ixbundle/oracle/BP_Door.trace.json")
+    );
+}
+
+/// The committed port is what the tools give: list → inspect → map → scaffold (the skeleton
+/// fails checking, listing its placeholders) → the translated graph → oracle → mark → verify.
+#[test]
+fn unreal_port_bp_door_through_the_translate_tools() {
+    let mut port = Port::new();
+    port.write(
+        UNIT_FILE,
+        "(id: \"blueprints/BP_Door.json\", language: Blueprint, source: \"blueprints/BP_Door.json\", status: Untranslated)",
+    );
+    let listed = port.ok("translate.list", json!({}));
+    assert_eq!(listed["units"][0]["status"], "Untranslated", "{listed:#}");
+
+    let source = bundle();
+    let model = port.ok(
+        "translate.inspect",
+        json!({"source": source, "script": UNIT}),
+    )["blueprint"]
+        .clone();
+    assert_eq!(model["timelines"][0]["name"], "OpenTimeline", "{model:#}");
+    let keys: Vec<String> = model["nodes"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    let mut unmapped = Vec::new();
+    for key in keys.iter().filter(|k| !k.starts_with("self::")) {
+        let entry = port.ok("translate.map", json!({"k2": key}))["k2"][0].clone();
+        if entry["graph_node"].is_null() {
+            unmapped.push(key.clone());
+        }
+    }
+    assert_eq!(
+        unmapped,
+        ["K2Node_Timeline"],
+        "the timeline needs the agent"
+    );
+
+    let scaffold = port.ok(
+        "translate.scaffold",
+        json!({"source": source, "script": UNIT}),
+    );
+    assert_eq!(scaffold["files"][0]["path"], GRAPH);
+    let skeleton = scaffold["files"][0]["text"].as_str().unwrap();
+    let checked = port.ok("graph.check", json!({"text": skeleton}));
+    assert_eq!(checked["ok"], false);
+    let mut flagged: Vec<&str> = checked["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == "placeholder")
+        .filter_map(|d| d["node_id"].as_str())
+        .collect();
+    let mut listed: Vec<&str> = scaffold["placeholders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["node"].as_str())
+        .collect();
+    flagged.sort_unstable();
+    listed.sort_unstable();
+    assert_eq!(flagged.len(), 2, "{checked:#}");
+    assert_eq!(flagged, listed, "{checked:#}");
+    port.ok(
+        "translate.mark",
+        json!({"unit": UNIT, "status": "Scaffolded", "actor": ACTOR}),
+    );
+
+    // The agent replaces the placeholders: the committed graph.
+    let graph = port.read(GRAPH);
+    assert_eq!(port.ok("graph.check", json!({"text": graph}))["ok"], true);
+    port.ok(
+        "translate.mark",
+        json!({"unit": UNIT, "status": "Translated", "actor": ACTOR}),
+    );
+
+    let converted = port.ok(
+        "translate.oracle",
+        json!({"trace": {"trace": "port/oracle/bp_door.trace.json", "bindings": "port/oracle/bp_door.bindings.ron", "name": "bp_door"}, "actor": ACTOR}),
+    );
+    assert_eq!(converted["playtest"], PLAYTEST, "{converted:#}");
+    for file in [
+        "bp_door.replay.ron",
+        "bp_door.playtest.ron",
+        "bp_door.expected.ron",
+    ] {
+        let rel = format!("port/oracle/{file}");
+        assert_eq!(
+            port.read(&rel),
+            example(&rel),
+            "{rel} is what translate.oracle writes"
+        );
+    }
+    port.ok(
+        "translate.mark",
+        json!({"unit": UNIT, "playtests": [PLAYTEST], "actor": ACTOR}),
+    );
+    assert_eq!(
+        port.ok("translate.verify", json!({"playtest": PLAYTEST}))["ok"],
+        true
+    );
+    port.ok(
+        "translate.mark",
+        json!({"unit": UNIT, "status": "Verified", "actor": ACTOR}),
+    );
+    assert_eq!(
+        port.read(UNIT_FILE),
+        example(UNIT_FILE),
+        "the committed unit's history"
+    );
+}

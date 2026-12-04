@@ -226,3 +226,22 @@ fn moving_a_node_changes_only_the_layout() {
         .is_err()
     );
 }
+
+/// `named_id` (M5 5.12): the same name always gives the same id, different names differ, and
+/// every id is a UUIDv7 the format accepts.
+#[test]
+fn named_ids_are_stable_v7_and_distinct() {
+    let a = concordia_graph::named_id("/Game/BP_Door.BP_Door/EventGraph/K2Node_Timeline_0");
+    assert_eq!(
+        a,
+        concordia_graph::named_id("/Game/BP_Door.BP_Door/EventGraph/K2Node_Timeline_0")
+    );
+    assert_ne!(
+        a,
+        concordia_graph::named_id("/Game/BP_Door.BP_Door/EventGraph/K2Node_Timeline_1")
+    );
+    let mut g = concordia_graph::new_graph(concordia_graph::GraphKind::Event, a.clone());
+    g.nodes
+        .insert(a, concordia_graph::Node::new("event.on_tick"));
+    g.validate_ids().expect("a valid UUIDv7");
+}

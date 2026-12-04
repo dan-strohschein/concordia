@@ -259,8 +259,16 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "arrive_tangent": {
+                            "description": "Since 1.2: FRichCurveKey ArriveTangent, value per second (cubic keys).",
+                            "type": "number"
+                          },
                           "interp": {
                             "type": "string"
+                          },
+                          "leave_tangent": {
+                            "description": "Since 1.2: FRichCurveKey LeaveTangent, value per second (cubic keys).",
+                            "type": "number"
                           },
                           "time": {
                             "type": "number"
@@ -993,6 +1001,57 @@
       ],
       "type": "object"
     },
+    "Trace": {
+      "additionalProperties": false,
+      "description": "Since 1.2: oracle/<Name>.trace.json, values sampled per tick in play-in-editor (frame f at the end of the f-th tick), the Godot trace's shape with `unreal` (the engine version) marking Unreal space.",
+      "properties": {
+        "frames": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "hz": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "kind": {
+          "const": "trace"
+        },
+        "samples": {
+          "items": {
+            "properties": {
+              "events": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "frame": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "events",
+              "frame"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unreal": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "frames",
+        "hz",
+        "kind",
+        "samples",
+        "unreal"
+      ],
+      "type": "object"
+    },
     "Trs": {
       "additionalProperties": false,
       "description": "Translation (cm), rotation quaternion [x, y, z, w] and scale, in Unreal space.",
@@ -1054,6 +1113,9 @@
     },
     {
       "$ref": "#/$defs/Bounds"
+    },
+    {
+      "$ref": "#/$defs/Trace"
     }
   ],
   "title": "ixbundle v1"

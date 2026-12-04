@@ -1,5 +1,6 @@
 //! The `translate.*` methods.
 
+mod blueprint;
 mod files;
 mod inspect;
 mod mark;

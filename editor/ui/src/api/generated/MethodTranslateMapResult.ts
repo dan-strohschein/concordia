@@ -17,6 +17,14 @@ export type EngineTarget =
  * How well it maps.
  */
 export type ApiStatus = "Mapped" | "Partial" | "Unmapped" | "Unresolved";
+/**
+ * How faithful the transliteration is.
+ */
+export type Confidence = "Exact" | "Approximate" | "Unmapped";
+/**
+ * What the node is.
+ */
+export type K2Kind = "Function" | "Event" | "Variable" | "Flow" | "Node";
 
 /**
  * `translate.map` result.
@@ -30,6 +38,10 @@ export interface MethodTranslateMapResult {
    * Idioms (the asked one, or those the entries follow).
    */
   idioms: Idiom[];
+  /**
+   * Blueprint node entries (the asked one, or all when listing).
+   */
+  k2: K2Entry[];
 }
 /**
  * One Godot API and its translation.
@@ -85,4 +97,52 @@ export interface Idiom {
    * How to translate it.
    */
   rule: string;
+}
+/**
+ * One K2 node and its translation.
+ */
+export interface K2Entry {
+  confidence: Confidence;
+  /**
+   * Units and axes: Unreal is cm, Z up, left-handed; the engine is m, Y up, right-handed.
+   */
+  coordinate_note?: string;
+  /**
+   * The graph node's op (`{member}` stands for the member name); none when unmapped.
+   */
+  graph_node?: null | string;
+  /**
+   * K2 inputs with no counterpart, dropped when unlinked (e.g. `bSweep`); other unlinked
+   * inputs with a value set are listed for review.
+   */
+  ignore?: string[];
+  kind: K2Kind;
+  /**
+   * K2 pin → graph pin (exec pins included).
+   */
+  pins?: {
+    [k: string]: K2Pin;
+  };
+  /**
+   * What it does and how the graph node differs (from the Blueprint API reference).
+   */
+  semantics: string;
+  /**
+   * `Class::Member` (`KismetMathLibrary::Lerp`), or the node class (`K2Node_Timeline`);
+   * variable nodes reading a component are `K2Node_VariableGet:component`.
+   */
+  source: string;
+}
+/**
+ * Where a K2 pin goes on the graph node.
+ */
+export interface K2Pin {
+  /**
+   * A factor applied to the value (unit and handedness changes, e.g. degrees → radians).
+   */
+  scale?: null | number;
+  /**
+   * The graph node's pin.
+   */
+  to: string;
 }

@@ -160,3 +160,30 @@ def test_json_files_are_valid_json(tmp_path):
     w = bundle.BundleWriter(str(tmp_path / "b"))
     w.write_json("x.json", {"b": 1, "a": [1.5]}, "k", "s")
     assert json.loads((tmp_path / "b" / "x.json").read_text()) == {"a": [1.5], "b": 1}
+
+
+def test_a_finished_bundle_can_be_reopened_to_add_files(tmp_path):
+    from concordia_exporter.bundle import BundleWriter
+    root = str(tmp_path / "B.ixbundle")
+    first = BundleWriter(root)
+    rel = first.write_json("levels/Yard.level.json", {"a": 1}, "level", "/Game/Yard.Yard")
+    m1 = first.finish("P", "5.4.4", "commandlet", [{"name": "Yard", "object_path": "/Game/Yard.Yard",
+                                                    "file": rel}], ["/Engine/A.A"],
+                      [{"object_path": "/P/Z.Z", "reason": "plugin"}])
+    again = BundleWriter.reopen(root)
+    assert again.has(rel), "the level written before is kept"
+    again.write_json("oracle/BP_Door.trace.json", {"kind": "trace"}, "trace", "/Game/BP_Door.BP_Door")
+    m2 = again.refinish()
+    assert [f["path"] for f in m2["files"]] == ["levels/Yard.level.json", "oracle/BP_Door.trace.json"]
+    assert {k: v for k, v in m2.items() if k != "files"} == {k: v for k, v in m1.items() if k != "files"}
+    with open(os.path.join(root, "bundle.json"), encoding="utf-8") as f:
+        assert json.load(f) == m2
+    # A bundle whose files no longer match its manifest is refused.
+    with open(os.path.join(root, "levels", "Yard.level.json"), "a", encoding="utf-8") as f:
+        f.write(" ")
+    with pytest.raises(ValueError, match="Yard.level.json"):
+        BundleWriter.reopen(root)
+    with pytest.raises(ValueError, match="bundle.json"):
+        BundleWriter.reopen(str(tmp_path))
+    with pytest.raises(RuntimeError, match="reopen"):
+        first.refinish()

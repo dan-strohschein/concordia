@@ -1,9 +1,12 @@
 //! Scaffolds that fail first (M5 5.7): one `todo!` test per GDScript suite label, and a typed
-//! Rust module skeleton per script. Translation is the agent's; these only start it red.
+//! Rust module skeleton per script; and (5.12) a Blueprint's `.graph.ron` skeletons, whose
+//! placeholders fail checking. Translation is the agent's; these only start it red.
 
+mod blueprint;
 mod module;
 mod names;
 
+pub use blueprint::{Placeholder, Review, Skeleton, blueprint_skeletons};
 pub use module::module;
 
 use std::fmt::Write;
