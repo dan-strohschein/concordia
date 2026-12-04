@@ -240,8 +240,8 @@
 
 @const CAPTURES
 @purpose The capture kinds `tools/godot-oracle/run.sh sample` writes, one `<kind>.json` each
-@type [str; 3]
-@value ["scene_bounds", "probe", "trace"]
+@type [str; 4]
+@value ["scene_bounds", "probe", "trace", "anim_tree"]
 @source_file tests/src/godot_oracle.rs
 @source_line 18
 
@@ -296,7 +296,7 @@
 @type str
 @value "assets/mannequin.glb"
 @source_file tests/src/godot_sample.rs
-@source_line 161
+@source_line 162
 
 ---
 
@@ -1565,7 +1565,7 @@
   source: str — What made it (`make_sample.py`, or `concordia-gen <provider>`)
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file tests/src/godot_sample.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -1579,7 +1579,7 @@
 @methods read
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file tests/src/godot_sample.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -1588,7 +1588,7 @@
 @sig (sample: Path) -> Manifest ! str
 @calls [concordia-scene.read_document]
 @source_file tests/src/godot_sample.rs
-@source_line 81
+@source_line 82
 
 ---
 
@@ -1601,7 +1601,7 @@
   request: Value
   seed: u64
 @source_file tests/src/godot_sample.rs
-@source_line 89
+@source_line 90
 
 ---
 
@@ -2967,9 +2967,18 @@
 @fn play
 @purpose Plays a validated graph case through `concordia-anim`, sampling as the spec asks: each sample is labelled with...
 @sig (spec: GraphSpec) -> [TickSample] ! str
-@calls [concordia-anim.AnimGraphPlayer.new, concordia-anim.GraphSeed.new, concordia-tests/anim_oracle.GraphSpec.sampled, apply, concordia-tests/anim_oracle.GraphSpec.engine_tick, sample]
+@calls [play_built]
 @source_file tests/src/anim_oracle.rs
 @source_line 259
+
+---
+
+@fn play_built
+@purpose Plays `built` at `fps` for `ticks` ticks with `script`, sampling as `sample` asks (bones by name in the built...
+@sig (built: Built, fps: u32, ticks: u32, script: [ScriptEntry], sample: SampleSpec) -> [TickSample] ! str
+@calls [concordia-anim.AnimGraphPlayer.new, concordia-anim.BoundGraph.initial_state, concordia-anim.Skeleton.rest_pose, concordia-anim.GraphSeed.new, concordia-tests/anim_oracle.SampleSpec.sampled, apply, concordia-anim.BoundGraph.evaluate, concordia-tests/anim_oracle.SampleSpec.engine_tick, sampled]
+@source_file tests/src/anim_oracle.rs
+@source_line 266
 
 ---
 
@@ -2977,15 +2986,15 @@
 @purpose A script entry's sets, triggers and travel on the player (types from the graph)
 @sig (entry: ScriptEntry, graph: AnimGraph, player: AnimGraphPlayer) -> None
 @source_file tests/src/anim_oracle.rs
-@source_line 304
+@source_line 319
 
 ---
 
-@fn sample
-@sig (spec: GraphSpec, tick: u32, pose: Pose) -> TickSample
-@calls [concordia-tests/anim_oracle.GraphSpec.bone]
+@fn sampled
+@sig (skeleton: Skeleton, sample: SampleSpec, tick: u32, pose: Pose) -> TickSample
+@calls [concordia-anim.Skeleton.index_of]
 @source_file tests/src/anim_oracle.rs
-@source_line 326
+@source_line 341
 
 ---
 
@@ -2994,7 +3003,7 @@
 @sig (case: str, godot: [TickSample], ours: [TickSample]) -> CaseCheck ! str
 @calls [compare_bone]
 @source_file tests/src/anim_oracle.rs
-@source_line 345
+@source_line 364
 
 ---
 
@@ -3002,7 +3011,7 @@
 @sig (check: CaseCheck, tick: u32, bone: str, godot: BonePose, ours: BonePose) -> None
 @calls [CaseCheck.record]
 @source_file tests/src/anim_oracle.rs
-@source_line 376
+@source_line 395
 
 ---
 
@@ -3011,7 +3020,7 @@
 @sig (case: str, spec: CurveSpec, godot: CurveOutput) -> CaseCheck ! str
 @calls [concordia-anim.Curve.new, CaseCheck.record]
 @source_file tests/src/anim_oracle.rs
-@source_line 399
+@source_line 418
 
 ---
 
@@ -3341,7 +3350,7 @@
 @sig () -> PathBuf
 @calls [repo_root]
 @source_file tests/src/godot_sample.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -3349,7 +3358,7 @@
 @purpose The sample's `concordia-gen` assets: meshes, textures and sounds (the mannequin aside)
 @sig () -> [Asset]
 @source_file tests/src/godot_sample.rs
-@source_line 97
+@source_line 98
 
 ---
 
@@ -3358,7 +3367,7 @@
 @sig (sample: Path) -> [GeneratedFile] ! str
 @calls [concordia-gen.ProviderRegistry.procedural, assets, concordia-gen.ProviderRegistry.get, concordia-gen.GenContext.new, write, character_glb]
 @source_file tests/src/godot_sample.rs
-@source_line 164
+@source_line 165
 
 ---
 
@@ -3367,14 +3376,14 @@
 @sig () -> bytes ! str
 @calls [mannequin, Character.skin, Character.mesh, concordia-gen/glb.write_glb_model]
 @source_file tests/src/godot_sample.rs
-@source_line 193
+@source_line 194
 
 ---
 
 @fn write
 @sig (sample: Path, relative: str, bytes: bytes) -> None ! str
 @source_file tests/src/godot_sample.rs
-@source_line 209
+@source_line 210
 
 ---
 

@@ -23,7 +23,11 @@ impl NodeMapper for AnimationTree {
         let c = ReportCategory::Animation;
         let Some(root) = node.resource_view("tree_root") else {
             if node.get("tree_root").is_some() {
-                out.reject(c, "tree_root", "tree_root is not a resource the import can read; no graph is written");
+                out.reject(
+                    c,
+                    "tree_root",
+                    "tree_root is not a resource the import can read; no graph is written",
+                );
             }
             return;
         };
@@ -37,7 +41,13 @@ impl NodeMapper for AnimationTree {
                 player_clips(p, &mut scratch).clips
             }
             None => {
-                out.note(Severity::NeedsAgent, c, "anim_player", "anim_player", "the tree names no AnimationPlayer in its scene; its clips can't be found");
+                out.note(
+                    Severity::NeedsAgent,
+                    c,
+                    "anim_player",
+                    "anim_player",
+                    "the tree names no AnimationPlayer in its scene; its clips can't be found",
+                );
                 Default::default()
             }
         };
@@ -54,7 +64,13 @@ impl NodeMapper for AnimationTree {
         let (graph, animations) = match built {
             Ok(g) => g,
             Err(why) => {
-                out.note(Severity::Blocked, c, "tree_root", "tree_root", format!("the tree can't be written as a graph: {why}"));
+                out.note(
+                    Severity::Blocked,
+                    c,
+                    "tree_root",
+                    "tree_root",
+                    format!("the tree can't be written as a graph: {why}"),
+                );
                 return;
             }
         };
@@ -101,13 +117,25 @@ fn graph_name(node: &NodeView<'_>) -> String {
 /// Tree settings with no graph equivalent.
 fn report_settings(node: &NodeView<'_>, out: &mut MappedNode) {
     if node.get("active") == Some(&GodotVariant::Bool(false)) {
-        out.note(Severity::NeedsAgent, ReportCategory::Animation, "active", "active", "the tree is inactive in the scene; the engine's player plays from the start");
+        out.note(
+            Severity::NeedsAgent,
+            ReportCategory::Animation,
+            "active",
+            "active",
+            "the tree is inactive in the scene; the engine's player plays from the start",
+        );
     }
     if node
         .get("callback_mode_process")
         .and_then(GodotVariant::as_int)
         .is_some_and(|m| m != 0)
     {
-        out.note(Severity::Approximated, ReportCategory::Animation, "callback_mode_process", "callback_mode_process", "the engine advances graphs at the fixed step, as Godot's physics callback mode does");
+        out.note(
+            Severity::Approximated,
+            ReportCategory::Animation,
+            "callback_mode_process",
+            "callback_mode_process",
+            "the engine advances graphs at the fixed step, as Godot's physics callback mode does",
+        );
     }
 }

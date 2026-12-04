@@ -62,8 +62,11 @@ fn points(curve: &ResourceView<'_>) -> Result<Vec<GodotPoint>, String> {
         None => return Err("the curve has no points".into()),
         Some(_) => return Err("_data should be an array".into()),
     };
-    if data.is_empty() || data.len() % STRIDE != 0 {
-        return Err(format!("_data has {} items, not points of {STRIDE}", data.len()));
+    if data.is_empty() || !data.len().is_multiple_of(STRIDE) {
+        return Err(format!(
+            "_data has {} items, not points of {STRIDE}",
+            data.len()
+        ));
     }
     data.chunks(STRIDE)
         .map(|p| {

@@ -81,7 +81,10 @@ pub enum ParameterAction {
 /// The engine action for setting the tree parameter `godot_path` to `value`: a one-shot's
 /// `request` enum fires its trigger (`FIRE` → `<n>-request`, `ABORT` → `<n>-abort`,
 /// `FADE_OUT` → `<n>-fade_out`); other values set the parameter of the same name.
-pub fn parameter_action(godot_path: &str, value: &crate::text::GodotVariant) -> Option<ParameterAction> {
+pub fn parameter_action(
+    godot_path: &str,
+    value: &crate::text::GodotVariant,
+) -> Option<ParameterAction> {
     use crate::text::GodotVariant as V;
     let name = parameter_name(godot_path);
     if let Some(node) = godot_path.strip_suffix("/request") {

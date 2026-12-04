@@ -67,7 +67,11 @@ fn project(subs: &str, params: &str, nodes: &str) -> Project {
 fn graph(doc: &IxDocument) -> &AnimGraph {
     match doc.anim_graphs.as_slice() {
         [g] => &g.graph,
-        other => panic!("expected one graph, got {}: {:?}", other.len(), doc.report.entries),
+        other => panic!(
+            "expected one graph, got {}: {:?}",
+            other.len(),
+            doc.report.entries
+        ),
     }
 }
 
@@ -86,14 +90,20 @@ fn file<'p>(plan: &'p ImportPlan, suffix: &str) -> &'p str {
         [one] => one,
         _ => {
             let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
-            panic!("expected one {suffix} file; files: {paths:?}; report: {:?}", plan.report.entries)
+            panic!(
+                "expected one {suffix} file; files: {paths:?}; report: {:?}",
+                plan.report.entries
+            )
         }
     }
 }
 
 /// Report entries whose feature starts with `feature`.
 fn reported<'r>(entries: &'r [ReportEntry], feature: &str) -> Vec<&'r ReportEntry> {
-    entries.iter().filter(|e| e.feature.starts_with(feature)).collect()
+    entries
+        .iter()
+        .filter(|e| e.feature.starts_with(feature))
+        .collect()
 }
 
 /// A one-shot over `a` playing `b`.
@@ -117,8 +127,12 @@ node_connections = [&"shot", 0, &"base", &"shot", 1, &"clip", &"output", 0, &"sh
 #[test]
 fn animation_tree_imports_to_animgraph_v2() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/godot-sample");
-    let doc = crate::support::format().read(std::path::Path::new(root)).unwrap();
-    let plan = concordia_interchange::lower(&doc, &crate::support::opts(std::path::Path::new(root))).unwrap();
+    let doc = crate::support::format()
+        .read(std::path::Path::new(root))
+        .unwrap();
+    let plan =
+        concordia_interchange::lower(&doc, &crate::support::opts(std::path::Path::new(root)))
+            .unwrap();
     let text = file(&plan, ".animgraph.ron");
     let parsed = read_animgraph(text).unwrap();
     assert_eq!(parsed.version, 2);
@@ -127,7 +141,10 @@ fn animation_tree_imports_to_animgraph_v2() {
         matches!(&parsed.nodes["locomotion-idle"], AnimNode::Clip { clip: AssetRef::Asset { sub: Some(s), .. }, .. } if s.starts_with("clip/")),
         "glTF clips stay in their model, referenced by name"
     );
-    assert_eq!(parsed.parameters["locomotion-conditions-stopped"], Parameter::Bool(true));
+    assert_eq!(
+        parsed.parameters["locomotion-conditions-stopped"],
+        Parameter::Bool(true)
+    );
     insta::assert_snapshot!("sample_tree", text);
 }
 
@@ -138,7 +155,14 @@ fn one_shot_request_enum_maps_to_triggers() {
     let p = project(&one_shot("mix_mode = 1"), "parameters/shot/request = 1", "");
     let doc = p.read();
     let g = graph(&doc);
-    let AnimNode::OneShot { request, abort, fade_out_request, mix, .. } = &g.nodes["shot"] else {
+    let AnimNode::OneShot {
+        request,
+        abort,
+        fade_out_request,
+        mix,
+        ..
+    } = &g.nodes["shot"]
+    else {
         panic!("shot is {:?}", g.nodes["shot"]);
     };
     assert_eq!(request, "shot-request");
@@ -150,9 +174,15 @@ fn one_shot_request_enum_maps_to_triggers() {
     }
     let action = |v| parameter_action("parameters/shot/request", &GodotVariant::Int(v));
     assert_eq!(action(0), Some(ParameterAction::None));
-    assert_eq!(action(1), Some(ParameterAction::Fire("shot-request".into())));
+    assert_eq!(
+        action(1),
+        Some(ParameterAction::Fire("shot-request".into()))
+    );
     assert_eq!(action(2), Some(ParameterAction::Fire("shot-abort".into())));
-    assert_eq!(action(3), Some(ParameterAction::Fire("shot-fade_out".into())));
+    assert_eq!(
+        action(3),
+        Some(ParameterAction::Fire("shot-fade_out".into()))
+    );
     assert_eq!(
         reported(&doc.report.entries, "request").len(),
         1,
@@ -209,7 +239,12 @@ point_count = 3
         one_shot(settings)
     );
     let doc = project(&subs, "", "").read();
-    let AnimNode::OneShot { fade_in_curve, fade_out_curve, .. } = &graph(&doc).nodes["shot"] else {
+    let AnimNode::OneShot {
+        fade_in_curve,
+        fade_out_curve,
+        ..
+    } = &graph(&doc).nodes["shot"]
+    else {
         panic!("shot is not a one-shot");
     };
     let point = |x, y, left, right| CurvePoint { x, y, left, right };
@@ -276,18 +311,29 @@ fn resource_clips_become_clip_files() {
     let subs = one_shot("").replace("&\"wave\"", "&\"nod\"");
     let p = library_project(&subs);
     let doc = p.read();
-    let nod = doc.animations.iter().find(|a| a.name == "nod").expect("nod is imported");
+    let nod = doc
+        .animations
+        .iter()
+        .find(|a| a.name == "nod")
+        .expect("nod is imported");
     let sampled = nod.sampled.as_ref().expect("a resource clip is sampled");
     assert_eq!((sampled.rate, sampled.frames), (30, 30));
     let tip = &sampled.bones["tip"].translation;
     assert_eq!(tip[0], [0.0, 1.0, 0.0]);
-    assert!((tip[15][1] - 2.0).abs() < 1e-6, "linear halfway: {:?}", tip[15]);
+    assert!(
+        (tip[15][1] - 2.0).abs() < 1e-6,
+        "linear halfway: {:?}",
+        tip[15]
+    );
     let plan = p.lower(&doc);
     let text = file(&plan, "nod.clip.ron");
     let clip = concordia_anim::read_clip(text).unwrap();
     assert_eq!(clip.frames, 30);
     let wave = file(&plan, ".animgraph.ron");
-    assert!(wave.contains("#clip/nod"), "the graph plays the written clip: {wave}");
+    assert!(
+        wave.contains("#clip/nod"),
+        "the graph plays the written clip: {wave}"
+    );
 }
 
 /// An additive one-shot adds against the player's `RESET` animation, as Godot does: the graph
@@ -298,24 +344,38 @@ fn reset_track_becomes_additive_reference() {
     let p = library_project(&subs);
     let doc = p.read();
     let ix = &doc.anim_graphs[0];
-    let AnimNode::OneShot { reference: Some(r), .. } = &ix.graph.nodes["shot"] else {
-        panic!("the additive one-shot has no reference: {:?}", ix.graph.nodes["shot"]);
+    let AnimNode::OneShot {
+        reference: Some(r), ..
+    } = &ix.graph.nodes["shot"]
+    else {
+        panic!(
+            "the additive one-shot has no reference: {:?}",
+            ix.graph.nodes["shot"]
+        );
     };
-    let AssetRef::Builtin { name, .. } = r else { panic!("{r}") };
+    let AssetRef::Builtin { name, .. } = r else {
+        panic!("{r}")
+    };
     let index: usize = name.parse().unwrap();
     assert!(ix.animations[index].as_str().ends_with("#Animation_reset"));
     let plan = p.lower(&doc);
     file(&plan, "RESET.clip.ron");
     let text = file(&plan, ".animgraph.ron");
     let graph = read_animgraph(text).unwrap();
-    let AnimNode::OneShot { reference: Some(AssetRef::Asset { sub, .. }), .. } = &graph.nodes["shot"] else {
+    let AnimNode::OneShot {
+        reference: Some(AssetRef::Asset { sub, .. }),
+        ..
+    } = &graph.nodes["shot"]
+    else {
         panic!("the written reference is not an asset: {text}");
     };
     assert_eq!(sub.as_deref(), Some("clip/RESET"));
 
     let blend = subs.replace("mix_mode = 1", "");
     let doc = library_project(&blend).read();
-    let AnimNode::OneShot { reference, .. } = &graph_of(&doc)["shot"] else { unreachable!() };
+    let AnimNode::OneShot { reference, .. } = &graph_of(&doc)["shot"] else {
+        unreachable!()
+    };
     assert_eq!(*reference, None, "a blending one-shot has no reference");
 }
 
@@ -326,14 +386,20 @@ fn graph_of(doc: &IxDocument) -> &std::collections::BTreeMap<String, AnimNode> {
 /// Version 2 defaults `break_loop_at_end` to true; Godot's is false, so it is written.
 #[test]
 fn break_loop_at_end_written_explicitly() {
-    let subs = format!("{CLIPS}\n[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"t\"]\nswitch_mode = 2\n\n{MACHINE}");
+    let subs = format!(
+        "{CLIPS}\n[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"t\"]\nswitch_mode = 2\n\n{MACHINE}"
+    );
     let p = project(&subs, "", "");
     let doc = p.read();
     let AnimNode::StateMachine { transitions, .. } = &graph(&doc).nodes["root"] else {
         unreachable!()
     };
     assert!(!transitions[0].break_loop_at_end);
-    assert_eq!(transitions[0].trigger_time, Some(0.0), "AtEnd fires as the state ends");
+    assert_eq!(
+        transitions[0].trigger_time,
+        Some(0.0),
+        "AtEnd fires as the state ends"
+    );
     let text = file(&p.lower(&doc), ".animgraph.ron").to_owned();
     assert!(text.contains("break_loop_at_end: false"), "{text}");
     assert!(text.contains("trigger_time: Some(0.0)"), "{text}");
@@ -347,10 +413,16 @@ fn break_loop_at_end_written_explicitly() {
 /// engine's default of 3, and is at least its state count.
 #[test]
 fn max_transitions_written_explicitly() {
-    let subs = format!("{CLIPS}\n[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"t\"]\n\n{MACHINE}");
+    let subs = format!(
+        "{CLIPS}\n[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"t\"]\n\n{MACHINE}"
+    );
     let p = project(&subs, "", "");
     let doc = p.read();
-    let AnimNode::StateMachine { max_transitions_per_tick, .. } = &graph(&doc).nodes["root"] else {
+    let AnimNode::StateMachine {
+        max_transitions_per_tick,
+        ..
+    } = &graph(&doc).nodes["root"]
+    else {
         unreachable!()
     };
     assert_eq!(*max_transitions_per_tick, 2);
@@ -370,24 +442,43 @@ fn advance_expressions_outside_grammar_reported() {
     let base = "advance_expression_base_node = NodePath(\"../Body\")";
     let body = "\n[node name=\"Body\" type=\"Node3D\" parent=\".\"]\n";
 
-    let doc = project(&machine("moving and not jumping or speed > 2.0"), base, body).read();
+    let doc = project(
+        &machine("moving and not jumping or speed > 2.0"),
+        base,
+        body,
+    )
+    .read();
     let g = graph(&doc);
-    let AnimNode::StateMachine { transitions, .. } = &g.nodes["root"] else { unreachable!() };
-    assert_eq!(transitions[0].expression.as_deref(), Some("moving && ! jumping || speed > 2.0"));
+    let AnimNode::StateMachine { transitions, .. } = &g.nodes["root"] else {
+        unreachable!()
+    };
+    assert_eq!(
+        transitions[0].expression.as_deref(),
+        Some("moving && ! jumping || speed > 2.0")
+    );
     assert_eq!(g.parameters["moving"], Parameter::Bool(false));
     assert!(matches!(g.parameters["speed"], Parameter::Float(_)));
     assert!(reported(&doc.report.entries, "unmapped:advance_expression").is_empty());
 
     let doc = project(&machine("velocity.length() > 0.1"), base, body).read();
     let g = graph(&doc);
-    let AnimNode::StateMachine { transitions, .. } = &g.nodes["root"] else { unreachable!() };
+    let AnimNode::StateMachine { transitions, .. } = &g.nodes["root"] else {
+        unreachable!()
+    };
     assert_eq!(transitions[0].expression, None);
-    let stand_in = transitions[0].condition.clone().expect("a stand-in condition");
+    let stand_in = transitions[0]
+        .condition
+        .clone()
+        .expect("a stand-in condition");
     assert_eq!(g.parameters[&stand_in], Parameter::Bool(false));
     let entries = reported(&doc.report.entries, "unmapped:advance_expression");
     assert_eq!(entries.len(), 1, "{:?}", doc.report.entries);
     assert_eq!(entries[0].severity, Severity::NeedsAgent);
-    assert!(entries[0].message.contains(&stand_in), "{}", entries[0].message);
+    assert!(
+        entries[0].message.contains(&stand_in),
+        "{}",
+        entries[0].message
+    );
 }
 
 /// The nodes M13 left to the backlog are reported, each naming what plays in its place.
@@ -456,11 +547,19 @@ node_connections = [&"add", 0, &"a", &"add", 1, &"space", &"sub", 0, &"add", &"s
         assert_eq!(found.len(), 1, "{feature}: {e:?}");
         assert_eq!(found[0].severity, Severity::NeedsAgent, "{feature}");
     }
-    assert!(reported(e, "unmapped:AnimationNodeAdd2")[0].message.contains("a plays in its place"));
-    let AnimNode::Blend2 { a, .. } = &g.nodes["sync"] else { panic!("sync: {:?}", g.nodes["sync"]) };
+    assert!(
+        reported(e, "unmapped:AnimationNodeAdd2")[0]
+            .message
+            .contains("a plays in its place")
+    );
+    let AnimNode::Blend2 { a, .. } = &g.nodes["sync"] else {
+        panic!("sync: {:?}", g.nodes["sync"])
+    };
     assert_eq!(a, "a", "Sub2 and Add2 pass their first input through");
     assert!(
-        reported(e, "unmapped:AnimationNodeBlendSpace2D")[0].message.contains("space-blend_point_0 plays in its place"),
+        reported(e, "unmapped:AnimationNodeBlendSpace2D")[0]
+            .message
+            .contains("space-blend_point_0 plays in its place"),
         "a blend space plays its first point"
     );
 }
@@ -517,18 +616,35 @@ forward_axis = 4
         reach.rig.units
     );
     assert_eq!(reach.skin.sub_path, "skin/0");
-    assert!(matches!(&rig("Fore").rig.units["solve"], Unit::FabrikIk { chain, max_iterations: 4, .. } if chain.len() == 2));
-    assert!(matches!(&rig("Look").rig.units["solve"], Unit::LookAt { chain, .. } if chain == &["hand".to_owned()]));
+    assert!(
+        matches!(&rig("Fore").rig.units["solve"], Unit::FabrikIk { chain, max_iterations: 4, .. } if chain.len() == 2)
+    );
+    assert!(
+        matches!(&rig("Look").rig.units["solve"], Unit::LookAt { chain, .. } if chain == &["hand".to_owned()])
+    );
     assert_eq!(doc.rigs.len(), 3);
     let e = &doc.report.entries;
-    assert!(reported(e, "target_node").iter().any(|x| x.severity == Severity::NeedsAgent));
-    let spring: Vec<_> = e.iter().filter(|x| x.source_ref.object.ends_with("Spring")).collect();
     assert!(
-        spring.iter().any(|x| x.feature == "unmapped:SpringBoneSimulator3D" && x.severity == Severity::NeedsAgent),
+        reported(e, "target_node")
+            .iter()
+            .any(|x| x.severity == Severity::NeedsAgent)
+    );
+    let spring: Vec<_> = e
+        .iter()
+        .filter(|x| x.source_ref.object.ends_with("Spring"))
+        .collect();
+    assert!(
+        spring
+            .iter()
+            .any(|x| x.feature == "unmapped:SpringBoneSimulator3D"
+                && x.severity == Severity::NeedsAgent),
         "SpringBoneSimulator3D is reported (D10): {spring:?}"
     );
     assert!(
-        !e.iter().any(|x| x.feature.starts_with("unmapped:") && ["Reach", "Fore", "Look"].iter().any(|n| x.source_ref.object.ends_with(n))),
+        !e.iter().any(|x| x.feature.starts_with("unmapped:")
+            && ["Reach", "Fore", "Look"]
+                .iter()
+                .any(|n| x.source_ref.object.ends_with(n))),
         "mapped modifiers are not reported as unmapped"
     );
     let plan = p.lower(&doc);

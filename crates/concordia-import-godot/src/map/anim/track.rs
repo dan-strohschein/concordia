@@ -106,7 +106,11 @@ pub(crate) fn sampled(
 }
 
 fn loop_mode(anim: &ResourceView<'_>, name: &str, out: &mut MappedNode) -> bool {
-    match anim.get("loop_mode").and_then(GodotVariant::as_int).unwrap_or(LOOP_NONE) {
+    match anim
+        .get("loop_mode")
+        .and_then(GodotVariant::as_int)
+        .unwrap_or(LOOP_NONE)
+    {
         LOOP_NONE => false,
         LOOP_LINEAR => true,
         _ => {
@@ -135,10 +139,19 @@ fn tracks(anim: &ResourceView<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys
             _ => "",
         };
         let mut report = |severity, message: String| {
-            out.note(severity, ReportCategory::Animation, "libraries", "track", message);
+            out.note(
+                severity,
+                ReportCategory::Animation,
+                "libraries",
+                "track",
+                message,
+            );
         };
         if anim.get(&key("enabled")) == Some(&GodotVariant::Bool(false)) {
-            report(Severity::Info, format!("{name}: disabled track {i} ({path}) is skipped"));
+            report(
+                Severity::Info,
+                format!("{name}: disabled track {i} ({path}) is skipped"),
+            );
             continue;
         }
         let (Some(part), Some((_, bone))) = (Part::of(kind), path.split_once(':')) else {
@@ -158,7 +171,9 @@ fn tracks(anim: &ResourceView<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys
         if interp != INTERPOLATION_LINEAR && interp != INTERPOLATION_NEAREST {
             report(
                 Severity::Approximated,
-                format!("{name}: track {i} ({path}) uses cubic interpolation; it is sampled linearly"),
+                format!(
+                    "{name}: track {i} ({path}) uses cubic interpolation; it is sampled linearly"
+                ),
             );
         }
         match keys(anim.get(&key("keys")), part) {
@@ -186,7 +201,8 @@ fn keys(value: Option<&GodotVariant>, part: Part) -> Option<(Vec<f64>, Vec<Vec<f
         _ => return None,
     };
     let stride = 2 + part.width();
-    if flat.is_empty() || flat.len() % stride != 0 || flat.iter().any(|v| !v.is_finite()) {
+    if flat.is_empty() || !flat.len().is_multiple_of(stride) || flat.iter().any(|v| !v.is_finite())
+    {
         return None;
     }
     let mut times = Vec::new();
@@ -207,7 +223,8 @@ fn rate(tracks: &[Keys], length: f64, name: &str, out: &mut MappedNode) -> u32 {
         let f = t * f64::from(rate);
         (f - f.round()).abs() / f64::from(rate) < ON_FRAME
     };
-    let fits = |rate: u32| on(rate, length) && tracks.iter().flat_map(|t| &t.times).all(|t| on(rate, *t));
+    let fits =
+        |rate: u32| on(rate, length) && tracks.iter().flat_map(|t| &t.times).all(|t| on(rate, *t));
     RATES.into_iter().find(|r| fits(*r)).unwrap_or_else(|| {
         out.note(
             Severity::Approximated,

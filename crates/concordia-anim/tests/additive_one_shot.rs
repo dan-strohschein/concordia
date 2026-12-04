@@ -136,7 +136,12 @@ fn reset_clip() -> ClipData {
         name: "reset".to_owned(),
         duration: 1.0,
         frame_rate: None,
-        channels: vec![held("arm", ChannelPath::Translation, &[0.0, 1.0, 0.25], 1.0)],
+        channels: vec![held(
+            "arm",
+            ChannelPath::Translation,
+            &[0.0, 1.0, 0.25],
+            1.0,
+        )],
         events: Vec::new(),
     }
 }
@@ -413,7 +418,10 @@ fn additive_reference_clip_replaces_the_rest_pose_where_it_has_tracks() {
     if let Some(AnimNode::OneShot { reference, .. }) = graph.nodes.get_mut("root") {
         *reference = Some(clip_ref("reset"));
     }
-    assert!(graph.clips().contains(&clip_ref("reset")), "the library loads the reference");
+    assert!(
+        graph.clips().contains(&clip_ref("reset")),
+        "the library loads the reference"
+    );
     let mut run = Run::new(&graph);
     run.tick();
     run.fire().tick();

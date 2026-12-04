@@ -8,6 +8,15 @@
 
 ---
 
+@const ANIMATION_REF_KIND
+@purpose The `kind` of the built-in references an [`IxAnimGraph`] uses for its clips
+@type str
+@value "animation"
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 77
+
+---
+
 @type IxSkeleton
 @kind struct
 @purpose A skeleton
@@ -18,7 +27,7 @@
   bones: [str] — Bone names, parents first
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 12
+@source_line 16
 
 ---
 
@@ -31,9 +40,64 @@
   source: IxMeshRef? — The clip inside a model or clip asset
   duration_s: f64 — Length in seconds
   looping: bool — Loops
+  sampled: IxSampledClip? — Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (1.2).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 28
+@source_line 32
+
+---
+
+@type IxSampledClip
+@kind struct
+@purpose Bone tracks sampled at a fixed rate (each track `frames + 1` samples, or empty)
+@fields
+  rate: u32 — Samples per second (≥ 1)
+  frames: u32 — Length in frames (`frames / rate` seconds)
+  bones: dict[str, IxBoneSamples] — Tracks by bone name
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 54
+
+---
+
+@type IxBoneSamples
+@kind struct
+@purpose One bone's sampled local transform; an empty list leaves that part at rest
+@fields
+  translation: [f64] — Translations, one per frame
+  rotation: [f64] — Rotations (`x, y, z, w`), one per frame
+  scale: [f64] — Scales, one per frame
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 67
+
+---
+
+@type IxAnimGraph
+@kind struct
+@purpose An animation graph in the engine's `.animgraph.ron` model (1.2); its clip references are `builtin:animation/<n>`,...
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name (the written file's stem)
+  graph: AnimGraph — The graph
+  animations: [IxId] — The clips its references name, by index
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 83
+
+---
+
+@type IxRig
+@kind struct
+@purpose A procedural rig in the engine's `.rig.ron` model (1.2), bound to a model's skin
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name (the written file's stem)
+  skin: IxMeshRef — The skin it binds to (a model's `skin/<n>`); replaces the rig's `skeleton` when lowered
+  rig: Rig — The rig
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 98
 
 ---
 
@@ -45,7 +109,7 @@
   skeleton: IxId? — The skeleton
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 47
+@source_line 112
 
 ---
 
@@ -59,7 +123,7 @@
   layers: [IxAnimLayer] — Layers, each with its machine
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 59
+@source_line 124
 
 ---
 
@@ -72,7 +136,7 @@
   default: f64 — Default value (booleans and triggers: 0 or 1)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 75
+@source_line 140
 
 ---
 
@@ -86,7 +150,7 @@
   | Trigger — A trigger reset after use
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 87
+@source_line 152
 
 ---
 
@@ -101,7 +165,7 @@
   default_state: IxId? — The state it starts in
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 101
+@source_line 166
 
 ---
 
@@ -114,7 +178,7 @@
   motion: IxMotion — What it plays
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 121
+@source_line 186
 
 ---
 
@@ -128,7 +192,7 @@
   | Blend2d(parameter_x: str, parameter_y: str, children: [IxBlendChild]) — Clips blended over two parameters
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 132
+@source_line 197
 
 ---
 
@@ -140,7 +204,7 @@
   position: [f64; 2] — Where it sits
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 161
+@source_line 226
 
 ---
 
@@ -155,7 +219,7 @@
   duration_s: f64 — Cross-fade seconds
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 171
+@source_line 236
 
 ---
 
@@ -168,7 +232,7 @@
   threshold: f64 — The value compared against
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 191
+@source_line 256
 
 ---
 
@@ -184,7 +248,7 @@
   | IfNot — False
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 203
+@source_line 268
 
 ---
 
@@ -283,6 +347,8 @@
   skeletons: [IxSkeleton] — Skeletons
   animations: [IxAnimation] — Animation clips
   anim_controllers: [IxAnimController] — Animation state machines (best effort)
+  anim_graphs: [IxAnimGraph] — Animation graphs in the engine's model, written as `.animgraph.ron` (1.2).
+  rigs: [IxRig] — Procedural rigs in the engine's model, written as `.rig.ron` (1.2).
   prefabs: [IxPrefab] — Reusable node trees (Godot scenes used as instances, Unity prefabs, Blueprint actors)
   scenes: [IxScene] — Levels
   physics: IxPhysicsSettings — Project physics settings
@@ -305,7 +371,7 @@
   | Other(name: str) — Anything else (hand-written documents, other tools)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 65
+@source_line 71
 
 ---
 
@@ -318,7 +384,7 @@
   kind: IxAssetKind — What the file holds
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 93
+@source_line 99
 
 ---
 
@@ -333,7 +399,7 @@
   | Other — Anything else, copied as is
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 104
+@source_line 110
 
 ---
 
@@ -345,7 +411,7 @@
   sub_path: str — The engine sub-asset path, e.g. "mesh/Body" (empty: the asset itself)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 120
+@source_line 126
 
 ---
 

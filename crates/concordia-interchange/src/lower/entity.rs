@@ -317,7 +317,10 @@ fn component(
         }]),
         IxComponent::Camera(cam) => Lowered::Mapped(vec![named(camera(cam, at, ctx))]),
         IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
-        IxComponent::SkinnedMesh { .. } => later("SkinnedMesh", "skins are wired with the playable sample, M5 5.8"),
+        IxComponent::SkinnedMesh { .. } => later(
+            "SkinnedMesh",
+            "skins are wired with the playable sample, M5 5.8",
+        ),
         IxComponent::InstancedMesh { .. } => later("InstancedMesh", "M5 5.4 maps multimeshes"),
         IxComponent::AudioSource { .. } => later("AudioSource", "M5 5.6 maps emitters and cues"),
         IxComponent::Animator(_) => later(

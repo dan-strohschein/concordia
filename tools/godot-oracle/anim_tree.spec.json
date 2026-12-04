@@ -7,5 +7,7 @@
     {"tick": 60, "set": {"parameters/wave/request": 1}},
     {"tick": 110, "set": {"parameters/locomotion/conditions/moving": false, "parameters/locomotion/conditions/stopped": true}}
   ],
-  "every": 5
+  "every": 5,
+  "steady": {"from": 35, "to": 55},
+  "align": [{"from": 35, "to": 55, "lag": 2}]
 }

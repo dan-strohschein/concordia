@@ -98,7 +98,11 @@ pub(crate) enum Mix {
 }
 
 impl Mix {
-    fn bind(mode: MixMode, skeleton: &Skeleton, reference: Option<&BoundClip>) -> Result<Self, String> {
+    fn bind(
+        mode: MixMode,
+        skeleton: &Skeleton,
+        reference: Option<&BoundClip>,
+    ) -> Result<Self, String> {
         Ok(match mode {
             MixMode::Blend => Self::Blend,
             MixMode::Add => {
@@ -428,7 +432,11 @@ fn bind_node(
                 delay: *autorestart_delay,
                 random: *autorestart_random_delay,
             }),
-            mix: Mix::bind(*mix, skeleton, bound_reference(reference.as_ref(), clips)?.as_ref())?,
+            mix: Mix::bind(
+                *mix,
+                skeleton,
+                bound_reference(reference.as_ref(), clips)?.as_ref(),
+            )?,
         },
         AnimNode::TimeScale { input, scale } => Node::TimeScale {
             input: index(input),

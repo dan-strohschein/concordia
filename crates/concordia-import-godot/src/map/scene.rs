@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
-    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxNode, IxRig, IxScene,
-    IxScriptLanguage, IxScriptRef, IxTrs, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxNode, IxRig, IxScene, IxScriptLanguage,
+    IxScriptRef, IxTrs, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::registry::MapperRegistry;

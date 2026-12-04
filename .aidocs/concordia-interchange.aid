@@ -48,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 1
+@value 2
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -57,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.1"
+@value "1.2"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -993,7 +993,7 @@
 @sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 165
+@source_line 166
 
 ---
 
@@ -1001,7 +1001,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 176
+@source_line 177
 
 ---
 
@@ -1009,7 +1009,7 @@
 @sig (path: Path, e: io.Error) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 180
+@source_line 181
 
 ---
 
@@ -1126,9 +1126,27 @@
 @fn normalize
 @purpose The document in engine space (unchanged when it already is)
 @sig (doc: IxDocument) -> IxDocument ! IxError
-@calls [Basis.between, check_rotations, Basis.is_identity, node, override_value, Basis.point, trace]
+@calls [Basis.between, check_rotations, Basis.is_identity, node, override_value, Basis.point, trace, sampled_clip, report_rigs]
 @source_file crates/concordia-interchange/src/normalize.rs
 @source_line 117
+
+---
+
+@fn sampled_clip
+@purpose Every sampled bone transform in engine space (the skeleton's rest converts the same way)
+@sig (b: Basis, clip: IxSampledClip) -> None
+@calls [Basis.point, Basis.rotation, Basis.sizes]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 151
+
+---
+
+@fn report_rigs
+@purpose Rigs name axes and literal positions in the source's space, which this pass doesn't convert
+@sig (doc: IxDocument) -> None
+@calls [ImportReport.push, ReportEntry.new]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 160
 
 ---
 
@@ -1136,7 +1154,7 @@
 @purpose Rotations must be non-zero and finite (they are normalized, not trusted)
 @sig (doc: IxDocument) -> None ! IxError
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 146
+@source_line 177
 
 ---
 
@@ -1144,7 +1162,7 @@
 @sig (b: Basis, n: IxNode) -> None
 @calls [Basis.trs, component, override_value]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 167
+@source_line 198
 
 ---
 
@@ -1152,7 +1170,7 @@
 @sig (b: Basis, c: IxComponent) -> None
 @calls [Basis.trs, Basis.length, camera_lengths, collider_shape, terrain_lengths]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 179
+@source_line 210
 
 ---
 
@@ -1160,7 +1178,7 @@
 @sig (b: Basis, camera: IxCamera) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 203
+@source_line 234
 
 ---
 
@@ -1168,7 +1186,7 @@
 @sig (b: Basis, collider: IxCollider) -> None
 @calls [Basis.point, Basis.sizes, Basis.length, Basis.shape_axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 217
+@source_line 248
 
 ---
 
@@ -1176,7 +1194,7 @@
 @sig (b: Basis, terrain: IxTerrain) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 237
+@source_line 268
 
 ---
 
@@ -1185,7 +1203,7 @@
 @sig (b: Basis, o: IxOverride) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 246
+@source_line 277
 
 ---
 
@@ -1194,7 +1212,7 @@
 @sig (b: Basis, t: IxBehaviorTrace) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 251
+@source_line 282
 
 ---
 
@@ -1203,7 +1221,7 @@
 @sig (b: Basis, path: str, value: Value) -> None
 @calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 258
+@source_line 289
 
 ---
 

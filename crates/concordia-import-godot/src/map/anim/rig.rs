@@ -64,11 +64,17 @@ impl NodeMapper for SkeletonIk {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let Some(skeleton) = Skeleton::of(node, out) else { return };
+        let Some(skeleton) = Skeleton::of(node, out) else {
+            return;
+        };
         let root = string(node, "root_bone");
         let tip = string(node, "tip_bone");
         let Some(chain) = skeleton.chain(&root, &tip) else {
-            out.reject(ReportCategory::Animation, "tip_bone", format!("{tip:?} is not below {root:?} in the skeleton; no rig is written"));
+            out.reject(
+                ReportCategory::Animation,
+                "tip_bone",
+                format!("{tip:?} is not below {root:?} in the skeleton; no rig is written"),
+            );
             return;
         };
         let weight = Input::Lit(Value::F32(influence(node)));
@@ -85,13 +91,29 @@ impl NodeMapper for SkeletonIk {
             },
             _ => {
                 if magnet(node).is_some() {
-                    out.note(Severity::Approximated, ReportCategory::Animation, "magnet", "magnet", "FABRIK units have no pole; the magnet is dropped");
+                    out.note(
+                        Severity::Approximated,
+                        ReportCategory::Animation,
+                        "magnet",
+                        "magnet",
+                        "FABRIK units have no pole; the magnet is dropped",
+                    );
                 }
                 Unit::FabrikIk {
                     chain,
                     target,
-                    tolerance: node.get("min_distance").and_then(number).unwrap_or(MIN_DISTANCE).clamp(MIN_TOLERANCE, 1.0) as f32,
-                    max_iterations: u32::try_from(node.get("max_iterations").and_then(GodotVariant::as_int).unwrap_or(MAX_ITERATIONS).clamp(1, MAX_ITERATIONS_LIMIT)).unwrap_or(1),
+                    tolerance: node
+                        .get("min_distance")
+                        .and_then(number)
+                        .unwrap_or(MIN_DISTANCE)
+                        .clamp(MIN_TOLERANCE, 1.0) as f32,
+                    max_iterations: u32::try_from(
+                        node.get("max_iterations")
+                            .and_then(GodotVariant::as_int)
+                            .unwrap_or(MAX_ITERATIONS)
+                            .clamp(1, MAX_ITERATIONS_LIMIT),
+                    )
+                    .unwrap_or(1),
                     weight,
                 }
             }
@@ -113,25 +135,55 @@ impl NodeMapper for LookAt {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let Some(skeleton) = Skeleton::of(node, out) else { return };
+        let Some(skeleton) = Skeleton::of(node, out) else {
+            return;
+        };
         let bone = string(node, "bone_name");
         if !skeleton.bones.iter().any(|b| b.name == bone) {
-            out.reject(ReportCategory::Animation, "bone_name", format!("the skeleton has no bone {bone:?}; no rig is written"));
+            out.reject(
+                ReportCategory::Animation,
+                "bone_name",
+                format!("the skeleton has no bone {bone:?}; no rig is written"),
+            );
             return;
         }
-        let aim = bone_axis(node.get("forward_axis").and_then(GodotVariant::as_int).unwrap_or(4));
-        let up = up_axis(node.get("primary_rotation_axis").and_then(GodotVariant::as_int).unwrap_or(1), aim);
+        let aim = bone_axis(
+            node.get("forward_axis")
+                .and_then(GodotVariant::as_int)
+                .unwrap_or(4),
+        );
+        let up = up_axis(
+            node.get("primary_rotation_axis")
+                .and_then(GodotVariant::as_int)
+                .unwrap_or(1),
+            aim,
+        );
         let limit = match node.get("use_angle_limitation") {
-            Some(GodotVariant::Bool(true)) => node.get("primary_limit_angle").and_then(number).map_or(180.0, f64::to_degrees),
+            Some(GodotVariant::Bool(true)) => node
+                .get("primary_limit_angle")
+                .and_then(number)
+                .map_or(180.0, f64::to_degrees),
             _ => 180.0,
         };
         for (key, why) in [
-            ("duration", "the look-at turns at once; Godot's smoothing over duration is not mapped"),
+            (
+                "duration",
+                "the look-at turns at once; Godot's smoothing over duration is not mapped",
+            ),
             ("origin_from", "the look-at measures from the bone itself"),
-            ("use_secondary_rotation", "the look-at always rolls about its up axis"),
+            (
+                "use_secondary_rotation",
+                "the look-at always rolls about its up axis",
+            ),
         ] {
             if node.get(key).is_some() {
-                out.note(Severity::Approximated, ReportCategory::Animation, key, key, why);
+                out.note(
+                    Severity::Approximated,
+                    ReportCategory::Animation,
+                    key,
+                    key,
+                    why,
+                );
             }
         }
         let unit = Unit::LookAt {
@@ -190,11 +242,21 @@ impl Skeleton {
         (chain.len() >= 2).then_some(chain)
     }
 
-    fn emit(self, node: &NodeView<'_>, out: &mut MappedNode, unit: Unit, control: ControlValue, initial: Option<Value>) {
+    fn emit(
+        self,
+        node: &NodeView<'_>,
+        out: &mut MappedNode,
+        unit: Unit,
+        control: ControlValue,
+        initial: Option<Value>,
+    ) {
         let scene = node.scene_id().map_or_else(String::new, |s| s.to_string());
         let rig = Rig {
             version: concordia_rig::format::FORMAT_VERSION,
-            skeleton: AssetRef::Builtin { kind: "skin".to_owned(), name: "unresolved".to_owned() },
+            skeleton: AssetRef::Builtin {
+                kind: "skin".to_owned(),
+                name: "unresolved".to_owned(),
+            },
             params: BTreeMap::new(),
             controls: BTreeMap::from([(
                 TARGET.to_owned(),
@@ -215,7 +277,12 @@ impl Skeleton {
         };
         out.rigs.push(IxRig {
             id: IxId::new(format!("{scene}#{}", node.path)),
-            name: super::join(scene_stem(node).iter().map(String::as_str).chain(node.path.split('/'))),
+            name: super::join(
+                scene_stem(node)
+                    .iter()
+                    .map(String::as_str)
+                    .chain(node.path.split('/')),
+            ),
             skin: self.skin,
             rig,
         });
@@ -226,7 +293,10 @@ impl Skeleton {
 fn bones(skeleton: &NodeView<'_>) -> Vec<Bone> {
     let mut out = Vec::new();
     for i in 0.. {
-        let Some(name) = skeleton.get(&format!("bones/{i}/name")).and_then(GodotVariant::as_str) else {
+        let Some(name) = skeleton
+            .get(&format!("bones/{i}/name"))
+            .and_then(GodotVariant::as_str)
+        else {
             break;
         };
         let parent = skeleton
@@ -234,7 +304,10 @@ fn bones(skeleton: &NodeView<'_>) -> Vec<Bone> {
             .and_then(GodotVariant::as_int)
             .and_then(|p| usize::try_from(p).ok())
             .filter(|p| *p < i);
-        out.push(Bone { name: name.to_owned(), parent });
+        out.push(Bone {
+            name: name.to_owned(),
+            parent,
+        });
     }
     out
 }
@@ -247,13 +320,19 @@ fn skin_under(node: &NodeView<'_>, skeleton: &str) -> Option<IxMeshRef> {
     };
     node.scene
         .iter()
-        .filter(|n| n.path.strip_prefix(&prefix).is_some_and(|rest| !rest.contains('/')))
+        .filter(|n| {
+            n.path
+                .strip_prefix(&prefix)
+                .is_some_and(|rest| !rest.contains('/'))
+        })
         .filter_map(|n| node.at(&n.path))
         .find_map(|mesh| match mesh.resource("skin")? {
-            Resolved::Internal { file, resource } if node.ctx.models.contains(file) => Some(IxMeshRef {
-                asset: file_id(file),
-                sub_path: resource.id.clone(),
-            }),
+            Resolved::Internal { file, resource } if node.ctx.models.contains(file) => {
+                Some(IxMeshRef {
+                    asset: file_id(file),
+                    sub_path: resource.id.clone(),
+                })
+            }
             _ => None,
         })
 }
@@ -270,7 +349,10 @@ fn scene_stem(node: &NodeView<'_>) -> Vec<String> {
 }
 
 fn string(node: &NodeView<'_>, key: &str) -> String {
-    node.get(key).and_then(GodotVariant::as_str).unwrap_or("").to_owned()
+    node.get(key)
+        .and_then(GodotVariant::as_str)
+        .unwrap_or("")
+        .to_owned()
 }
 
 /// `influence` (Godot 4.7's `SkeletonModifier3D`), else the deprecated `interpolation`, in 0..1.
@@ -290,12 +372,16 @@ fn magnet(node: &NodeView<'_>) -> Option<Input> {
         Some(GodotVariant::Vector3(v)) => *v,
         _ => [0.0; 3],
     };
-    Some(Input::Lit(Value::Vec3(Vec3::new(x as f32, y as f32, z as f32))))
+    Some(Input::Lit(Value::Vec3(Vec3::new(
+        x as f32, y as f32, z as f32,
+    ))))
 }
 
 /// The `target` transform as the control's initial value.
 fn target_value(node: &NodeView<'_>, control: ControlValue) -> Option<Value> {
-    let GodotVariant::Transform3D(v) = node.get("target")? else { return None };
+    let GodotVariant::Transform3D(v) = node.get("target")? else {
+        return None;
+    };
     let t = trs(v)?;
     let translation = Vec3::from_array(t.translation.map(|c| c as f32));
     Some(match control {
@@ -336,7 +422,14 @@ fn bone_axis(value: i64) -> Axis {
 /// The axis the look-at turns about (`Vector3.Axis`) as its up axis; one along the aim axis
 /// falls back to the next.
 fn up_axis(value: i64, aim: Axis) -> Axis {
-    let along = |a: Axis| matches!((a, aim), (Axis::PosX | Axis::NegX, Axis::PosX | Axis::NegX) | (Axis::PosY | Axis::NegY, Axis::PosY | Axis::NegY) | (Axis::PosZ | Axis::NegZ, Axis::PosZ | Axis::NegZ));
+    let along = |a: Axis| {
+        matches!(
+            (a, aim),
+            (Axis::PosX | Axis::NegX, Axis::PosX | Axis::NegX)
+                | (Axis::PosY | Axis::NegY, Axis::PosY | Axis::NegY)
+                | (Axis::PosZ | Axis::NegZ, Axis::PosZ | Axis::NegZ)
+        )
+    };
     let wanted = match value {
         0 => Axis::PosX,
         2 => Axis::PosZ,

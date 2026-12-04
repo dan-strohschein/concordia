@@ -8,7 +8,7 @@ use concordia_assets::read_animgraph;
 use concordia_import_godot::map::anim::{ParameterAction, parameter_action};
 use concordia_import_godot::text::GodotVariant;
 use concordia_interchange::lower::PlannedContent;
-use concordia_interchange::{IxFormat, LowerOptions, lower};
+use concordia_interchange::{LowerOptions, lower};
 use concordia_tests::anim_oracle::{
     AlignSpec, BAR, CaseCheck, ParamValue, SampleSpec, ScriptEntry, TOLERANCE, TickSample,
     build_model, compare_poses, play_built,
@@ -18,8 +18,10 @@ use concordia_tests::known_gap::{GateGaps, judge};
 use concordia_tests::repo_root;
 use serde::Deserialize;
 
-/// The case's name in the known differences.
+/// The whole run's name in the known differences.
 const CASE: &str = "godot_sample_tree";
+/// The aligned steady walk's name in the known differences.
+const STEADY: &str = "godot_sample_tree_steady_walk";
 /// The spec the capture played.
 const SPEC: &str = "tools/godot-oracle/anim_tree.spec.json";
 /// The recorded by-design differences (a `GateGaps` file, as the graph cases' is).
@@ -32,8 +34,16 @@ struct TreeSpec {
     ticks: u32,
     script: Vec<TreeEntry>,
     every: u32,
+    /// Ticks of the walk after its cross-fade, before the one-shot: one input moving.
+    steady: Window,
     #[serde(default)]
     align: Vec<AlignSpec>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Window {
+    from: u32,
+    to: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -64,7 +74,7 @@ fn imported_graph() -> concordia_assets::AnimGraph {
     let formats = concordia_app::import_formats();
     let godot = formats.iter().find(|f| f.name() == "godot").unwrap();
     let doc = godot.read(&godot_sample::root()).unwrap();
-    let opts = LowerOptions::new("imported/godot", &godot_sample::root(), "godot").unwrap();
+    let opts = LowerOptions::new("imported/godot", godot_sample::root(), "godot").unwrap();
     let plan = lower(&doc, &opts).unwrap();
     let text = plan
         .files
@@ -127,7 +137,12 @@ fn check(spec: &TreeSpec, godot: &TreeCapture, ticks: impl Fn(u32) -> bool) -> C
     let bytes = std::fs::read(godot_sample::root().join(CHARACTER)).unwrap();
     let built = build_model(&bytes, |_| Ok(graph)).unwrap();
     let bones = godot.samples[0].bones.keys().cloned().collect();
-    let wanted: Vec<u32> = godot.samples.iter().map(|s| s.tick).filter(|t| ticks(*t)).collect();
+    let wanted: Vec<u32> = godot
+        .samples
+        .iter()
+        .map(|s| s.tick)
+        .filter(|t| ticks(*t))
+        .collect();
     let sample = SampleSpec {
         bones,
         ticks: Some(wanted.clone()),
@@ -150,7 +165,10 @@ fn check(spec: &TreeSpec, godot: &TreeCapture, ticks: impl Fn(u32) -> bool) -> C
 fn imported_tree_matches_godot_oracle() {
     let spec: TreeSpec = read(SPEC);
     let godot: TreeCapture = read(&format!("{ORACLE}/anim_tree.json"));
-    assert_eq!((godot.kind.as_str(), godot.case.as_str()), ("anim_tree", "anim_tree"));
+    assert_eq!(
+        (godot.kind.as_str(), godot.case.as_str()),
+        ("anim_tree", "anim_tree")
+    );
     assert!(godot.godot.starts_with("4.7.2"), "{}", godot.godot);
     assert_eq!(godot.fps, spec.fps);
     assert_eq!(godot.samples.len() as u32, spec.ticks / spec.every);
@@ -163,24 +181,33 @@ fn imported_tree_matches_godot_oracle() {
         settled.describe_worst()
     );
 
+    // The machine's walk, cross-fade done, aligned by Godot's switch lag (ADR-0282 point 3).
+    let steady = check(&spec, &godot, |t| {
+        (spec.steady.from..=spec.steady.to).contains(&t)
+    });
     let whole = check(&spec, &godot, |_| true);
     let text = std::fs::read_to_string(repo_root().join(KNOWN)).unwrap();
     let gaps = GateGaps::from_text(&text).unwrap();
     let bar = &gaps.bars[BAR];
     assert_eq!(bar.limit, TOLERANCE, "the plan's 1e-4");
-    for (case, gap) in &bar.software {
-        assert_eq!(case, CASE, "{KNOWN} lists only this case");
-        assert!(gap.plan.starts_with("by design (ADR-0282 point"), "{}", gap.plan);
+    let mut failures = Vec::new();
+    for (case, check) in [(CASE, &whole), (STEADY, &steady)] {
+        match judge(
+            case,
+            check.max_error,
+            bar.limit,
+            bar.software.get(case),
+            gaps.margin,
+        ) {
+            Ok(line) => println!("{line}"),
+            Err(e) => failures.push(format!("{e}; worst: {}", check.describe_worst())),
+        }
     }
-    let verdict = judge(
-        CASE,
-        whole.max_error,
-        bar.limit,
-        bar.software.get(CASE),
-        gaps.margin,
-    );
-    match verdict {
-        Ok(line) => println!("{line}"),
-        Err(e) => panic!("{e}; worst: {}", whole.describe_worst()),
+    for case in bar.software.keys() {
+        assert!(
+            [CASE, STEADY].contains(&case.as_str()),
+            "{KNOWN}: {case} names no check"
+        );
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

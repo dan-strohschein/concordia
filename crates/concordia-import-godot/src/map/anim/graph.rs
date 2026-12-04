@@ -86,7 +86,10 @@ impl<'a, 'v> Builder<'a, 'v> {
     }
 
     /// The graph of `root` (the tree's `tree_root`) and the clips it references, by index.
-    pub(crate) fn build(mut self, root: &ResourceView<'v>) -> Result<(AnimGraph, Vec<IxId>), String> {
+    pub(crate) fn build(
+        mut self,
+        root: &ResourceView<'v>,
+    ) -> Result<(AnimGraph, Vec<IxId>), String> {
         let name = self
             .node(root, &Vec::new())
             .ok_or("the tree's root plays nothing the engine can map")?;
@@ -139,7 +142,10 @@ impl<'a, 'v> Builder<'a, 'v> {
     // ---- clips -------------------------------------------------------------------------------
 
     fn clip(&mut self, res: &ResourceView<'v>, name: &str) -> Option<AnimNode> {
-        let wanted = res.get("animation").and_then(GodotVariant::as_str).unwrap_or("");
+        let wanted = res
+            .get("animation")
+            .and_then(GodotVariant::as_str)
+            .unwrap_or("");
         let Some(anim) = self.inputs.clips.get(wanted) else {
             self.note(
                 Severity::Blocked,
@@ -151,10 +157,20 @@ impl<'a, 'v> Builder<'a, 'v> {
         };
         let looping = anim.looping;
         if res.get("play_mode").and_then(GodotVariant::as_int) == Some(PLAY_BACKWARD) {
-            self.note(Severity::Approximated, name, "play_mode", format!("{name} plays backwards in Godot; the clip plays forwards"));
+            self.note(
+                Severity::Approximated,
+                name,
+                "play_mode",
+                format!("{name} plays backwards in Godot; the clip plays forwards"),
+            );
         }
         if res.get("use_custom_timeline") == Some(&GodotVariant::Bool(true)) {
-            self.note(Severity::NeedsAgent, name, "use_custom_timeline", format!("{name}'s custom timeline (length, start offset, loop) is not mapped"));
+            self.note(
+                Severity::NeedsAgent,
+                name,
+                "use_custom_timeline",
+                format!("{name}'s custom timeline (length, start offset, loop) is not mapped"),
+            );
         }
         let index = self.animation(&anim.id.clone());
         Some(AnimNode::Clip {
@@ -184,7 +200,12 @@ impl<'a, 'v> Builder<'a, 'v> {
             .find(|c| c.to == "output" && c.port == 0)
             .map(|c| c.from.clone());
         let Some(source) = source else {
-            self.note(Severity::Blocked, &join(path.iter().map(String::as_str)), "output", "the blend tree's output is not connected".to_owned());
+            self.note(
+                Severity::Blocked,
+                &join(path.iter().map(String::as_str)),
+                "output",
+                "the blend tree's output is not connected".to_owned(),
+            );
             return None;
         };
         self.tree_node(res, path, &connections, &source)
@@ -252,7 +273,12 @@ impl<'a, 'v> Builder<'a, 'v> {
             .and_then(|p| p.iter().find(|(i, _)| *i == port))
             .map(|(_, n)| n.clone());
         if found.is_none() {
-            self.note(Severity::Blocked, &name, "input", format!("{name}'s input {port} is not connected"));
+            self.note(
+                Severity::Blocked,
+                &name,
+                "input",
+                format!("{name}'s input {port} is not connected"),
+            );
         }
         found
     }
@@ -280,7 +306,11 @@ impl<'a, 'v> Builder<'a, 'v> {
         let request = trigger(self, "request");
         let abort = Some(trigger(self, "abort"));
         let fade_out_request = Some(trigger(self, "fade_out"));
-        if let Some(pending) = self.default_of(path, "request").and_then(GodotVariant::as_int).filter(|r| *r != 0) {
+        if let Some(pending) = self
+            .default_of(path, "request")
+            .and_then(GodotVariant::as_int)
+            .filter(|r| *r != 0)
+        {
             self.note(Severity::Approximated, name, "request", format!("{name}'s request {pending} is pending in the scene; the game fires it on its first tick"));
         }
         let mix = match int_of(res, "mix_mode", 0) == MIX_MODE_ADD {
@@ -315,7 +345,12 @@ impl<'a, 'v> Builder<'a, 'v> {
     /// The player's `RESET` animation as an additive one-shot's reference (none without one).
     fn reset_reference(&mut self, name: &str) -> Option<AssetRef> {
         let reset = self.inputs.clips.get(RESET)?.id.clone();
-        self.note(Severity::Info, name, "reference", format!("{name} adds against the player's RESET animation, as Godot does"));
+        self.note(
+            Severity::Info,
+            name,
+            "reference",
+            format!("{name} adds against the player's RESET animation, as Godot does"),
+        );
         Some(animation_ref(self.animation(&reset)))
     }
 
@@ -325,7 +360,12 @@ impl<'a, 'v> Builder<'a, 'v> {
         let mut names = Vec::with_capacity(count);
         for i in 0..count {
             let key = |k: &str| format!("input_{i}/{k}");
-            names.push(res.get(&key("name")).and_then(GodotVariant::as_str).unwrap_or("").to_owned());
+            names.push(
+                res.get(&key("name"))
+                    .and_then(GodotVariant::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+            );
             inputs.push(TransitionInput {
                 node: self.input(path, i)?,
                 reset: bool_of(res, &key("reset"), true),
@@ -336,12 +376,20 @@ impl<'a, 'v> Builder<'a, 'v> {
         let select = format!("{name}-current_index");
         let current = ["transition_request", "current_state"]
             .iter()
-            .find_map(|k| self.default_of(path, k).and_then(GodotVariant::as_str).filter(|s| !s.is_empty()))
+            .find_map(|k| {
+                self.default_of(path, k)
+                    .and_then(GodotVariant::as_str)
+                    .filter(|s| !s.is_empty())
+            })
             .and_then(|s| names.iter().position(|n| n == s))
             .unwrap_or(0);
-        self.graph.parameters.insert(select.clone(), Parameter::Int(current as i32));
+        self.graph
+            .parameters
+            .insert(select.clone(), Parameter::Int(current as i32));
         let request = format!("{name}-transition_request");
-        self.graph.parameters.insert(request.clone(), Parameter::Trigger);
+        self.graph
+            .parameters
+            .insert(request.clone(), Parameter::Trigger);
         Some(AnimNode::Transition {
             inputs,
             select,
@@ -363,7 +411,9 @@ impl<'a, 'v> Builder<'a, 'v> {
         }
         let mut states = BTreeMap::new();
         for state in state_names(res) {
-            let Some(node) = res.resource(&format!("states/{state}/node")) else { continue };
+            let Some(node) = res.resource(&format!("states/{state}/node")) else {
+                continue;
+            };
             if node.type_name == "AnimationNodeStateMachine" {
                 self.note(Severity::NeedsAgent, name, "unmapped:nested_machine", format!("state {state} of {name} is a machine; M13 left nested machines to the backlog, so it plays as an independent machine"));
             }
@@ -393,7 +443,12 @@ impl<'a, 'v> Builder<'a, 'v> {
             }
         }
         let start = start.filter(|s| states.contains_key(s)).or_else(|| {
-            self.note(Severity::Approximated, name, "start", format!("{name} has no transition from Start; it starts in its first state"));
+            self.note(
+                Severity::Approximated,
+                name,
+                "start",
+                format!("{name} has no transition from Start; it starts in its first state"),
+            );
             states.keys().next().cloned()
         })?;
         let count = u32::try_from(states.len()).unwrap_or(u32::MAX);
@@ -437,7 +492,9 @@ impl<'a, 'v> Builder<'a, 'v> {
                     GodotVariant::Bool(b) => Some(*b),
                     _ => None,
                 });
-                self.graph.parameters.insert(name.clone(), Parameter::Bool(default.unwrap_or(false)));
+                self.graph
+                    .parameters
+                    .insert(name.clone(), Parameter::Bool(default.unwrap_or(false)));
                 name
             });
         let expression = t
@@ -473,20 +530,29 @@ impl<'a, 'v> Builder<'a, 'v> {
     ) -> Option<String> {
         let base = self.inputs.expression_base.as_ref();
         match map_expression(text, base, &mut self.graph.parameters) {
-            ExpressionOutcome::Mapped { text: mapped, reads, guessed } => {
+            ExpressionOutcome::Mapped {
+                text: mapped,
+                reads,
+                guessed,
+            } => {
                 let mut message = format!(
                     "{machine}: {from} → {to} advances on {mapped:?}; Godot read {} from the base node, so the game sets those parameters",
                     reads.join(", ")
                 );
                 if !guessed.is_empty() {
-                    message.push_str(&format!(" (types guessed from use: {})", guessed.join(", ")));
+                    message.push_str(&format!(
+                        " (types guessed from use: {})",
+                        guessed.join(", ")
+                    ));
                 }
                 self.note(Severity::NeedsAgent, machine, "advance_expression", message);
                 Some(mapped)
             }
             ExpressionOutcome::Unmapped(why) => {
                 let stand_in = join([machine, "expression", from, to]);
-                self.graph.parameters.insert(stand_in.clone(), Parameter::Bool(false));
+                self.graph
+                    .parameters
+                    .insert(stand_in.clone(), Parameter::Bool(false));
                 let both = match condition.take() {
                     Some(c) => format!("{stand_in} (and {c}, which no longer gates it)"),
                     None => stand_in.clone(),
@@ -508,8 +574,14 @@ impl<'a, 'v> Builder<'a, 'v> {
             _ => 0,
         };
         let stand_in = match type_name {
-            "AnimationNodeBlendSpace1D" | "AnimationNodeBlendSpace2D" => self.blend_point(res, path),
-            _ => self.ports.get(&name).and_then(|p| p.iter().find(|(i, _)| *i == main)).map(|(_, n)| n.clone()),
+            "AnimationNodeBlendSpace1D" | "AnimationNodeBlendSpace2D" => {
+                self.blend_point(res, path)
+            }
+            _ => self
+                .ports
+                .get(&name)
+                .and_then(|p| p.iter().find(|(i, _)| *i == main))
+                .map(|(_, n)| n.clone()),
         };
         // The stand-in is played by this node's consumer, not by this node.
         if let Some(s) = &stand_in {
@@ -523,7 +595,12 @@ impl<'a, 'v> Builder<'a, 'v> {
             true => "M13 left it to the backlog",
             false => "the engine has no such node",
         };
-        self.note(Severity::NeedsAgent, &name, &format!("unmapped:{type_name}"), format!("{name} is a {type_name}; {backlog}, so {what}"));
+        self.note(
+            Severity::NeedsAgent,
+            &name,
+            &format!("unmapped:{type_name}"),
+            format!("{name} is a {type_name}; {backlog}, so {what}"),
+        );
         stand_in
     }
 
@@ -540,9 +617,14 @@ impl<'a, 'v> Builder<'a, 'v> {
     /// A float parameter `<path>-<key>`, its default the tree's value or `default`.
     fn float_param(&mut self, path: &Path, key: &str, default: f32) -> String {
         let name = param_path_name(path, key);
-        let value = self.default_of(path, key).and_then(number).map_or(default, |v| v as f32);
+        let value = self
+            .default_of(path, key)
+            .and_then(number)
+            .map_or(default, |v| v as f32);
         let value = if value.is_finite() { value } else { default };
-        self.graph.parameters.insert(name.clone(), Parameter::Float(value));
+        self.graph
+            .parameters
+            .insert(name.clone(), Parameter::Float(value));
         name
     }
 
@@ -554,23 +636,42 @@ impl<'a, 'v> Builder<'a, 'v> {
     }
 
     fn default_at(&self, path: &Path) -> Option<&'v GodotVariant> {
-        self.inputs.tree.get(&format!("parameters/{}", path.join("/")))
+        self.inputs
+            .tree
+            .get(&format!("parameters/{}", path.join("/")))
     }
 
-    fn curve(&mut self, res: &ResourceView<'v>, key: &str, name: &str, cross_fade: bool) -> FadeCurve {
+    fn curve(
+        &mut self,
+        res: &ResourceView<'v>,
+        key: &str,
+        name: &str,
+        cross_fade: bool,
+    ) -> FadeCurve {
         let curve = res.resource(key);
         match fade_curve(curve.as_ref()) {
             Ok(c) if cross_fade => mirrored(c),
             Ok(c) => c,
             Err(why) => {
-                self.note(Severity::Approximated, name, key, format!("{name}'s {key}: {why}; linear is used"));
+                self.note(
+                    Severity::Approximated,
+                    name,
+                    key,
+                    format!("{name}'s {key}: {why}; linear is used"),
+                );
                 FadeCurve::Linear
             }
         }
     }
 
     fn note(&mut self, severity: Severity, node: &str, feature: &str, message: String) {
-        self.out.note(severity, ReportCategory::Animation, &format!("tree_root/{node}"), feature, message);
+        self.out.note(
+            severity,
+            ReportCategory::Animation,
+            &format!("tree_root/{node}"),
+            feature,
+            message,
+        );
     }
 }
 
@@ -618,7 +719,10 @@ fn connections(res: &ResourceView<'_>) -> Vec<Connection> {
 fn state_names(res: &ResourceView<'_>) -> Vec<String> {
     let mut names = Vec::new();
     for p in res.properties {
-        if let Some(state) = p.key.strip_prefix("states/").and_then(|k| k.strip_suffix("/node"))
+        if let Some(state) = p
+            .key
+            .strip_prefix("states/")
+            .and_then(|k| k.strip_suffix("/node"))
             && state != START
             && state != END
             && !names.iter().any(|n| n == state)
@@ -630,14 +734,20 @@ fn state_names(res: &ResourceView<'_>) -> Vec<String> {
 }
 
 /// `transitions = ["from", "to", SubResource(…), …]`.
-fn machine_transitions<'v>(res: &ResourceView<'v>) -> Vec<(String, String, Option<ResourceView<'v>>)> {
+fn machine_transitions<'v>(
+    res: &ResourceView<'v>,
+) -> Vec<(String, String, Option<ResourceView<'v>>)> {
     let Some(GodotVariant::Array(items)) = res.get("transitions") else {
         return Vec::new();
     };
     items
         .chunks(3)
         .filter_map(|c| match c {
-            [from, to, t] => Some((from.as_str()?.to_owned(), to.as_str()?.to_owned(), res.follow(t))),
+            [from, to, t] => Some((
+                from.as_str()?.to_owned(),
+                to.as_str()?.to_owned(),
+                res.follow(t),
+            )),
             _ => None,
         })
         .collect()
@@ -650,7 +760,14 @@ fn transition_inputs(res: &ResourceView<'_>) -> usize {
     }
     res.properties
         .iter()
-        .filter_map(|p| p.key.strip_prefix("input_")?.split_once('/')?.0.parse::<usize>().ok())
+        .filter_map(|p| {
+            p.key
+                .strip_prefix("input_")?
+                .split_once('/')?
+                .0
+                .parse::<usize>()
+                .ok()
+        })
         .map(|i| i + 1)
         .max()
         .unwrap_or(0)
@@ -668,7 +785,9 @@ fn filter(res: &ResourceView<'_>) -> Vec<String> {
     let mut bones: Vec<String> = items
         .iter()
         .filter_map(|i| match i {
-            GodotVariant::NodePath(p) | GodotVariant::String(p) => p.split_once(':').map(|(_, b)| b.to_owned()),
+            GodotVariant::NodePath(p) | GodotVariant::String(p) => {
+                p.split_once(':').map(|(_, b)| b.to_owned())
+            }
             _ => None,
         })
         .collect();
@@ -685,7 +804,9 @@ fn bool_of(res: &ResourceView<'_>, key: &str, default: bool) -> bool {
 }
 
 fn int_of(res: &ResourceView<'_>, key: &str, default: i64) -> i64 {
-    res.get(key).and_then(GodotVariant::as_int).unwrap_or(default)
+    res.get(key)
+        .and_then(GodotVariant::as_int)
+        .unwrap_or(default)
 }
 
 /// A non-negative finite duration (0 when absent or invalid).
