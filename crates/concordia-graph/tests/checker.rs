@@ -339,3 +339,54 @@ fn graph_kind_rules_enforced() {
         .insert("score".into(), link(13, "out"));
     assert_eq!(check(&utility, &lib).diagnostics, vec![]);
 }
+
+/// A `translate.placeholder` node (M5 5.12) fails checking with one `placeholder` diagnostic per
+/// node, naming the source node its JSON carries; links to and from it add no other diagnostics.
+#[test]
+fn placeholders_fail_checking_one_diagnostic_each() {
+    let source = |class: &str, node: &str| {
+        Input::Value(Literal::Text(format!(
+            r#"{{"class":"{class}","id":"{node}","member":null,"pins":[]}}"#
+        )))
+    };
+    let g = graph(
+        GraphKind::Event,
+        vec![
+            (10, Node::new("event.on_tick")),
+            (
+                11,
+                Node::new("translate.placeholder")
+                    .with_input("source", source("K2Node_Timeline", "K2Node_Timeline_0")),
+            ),
+            (
+                12,
+                Node::new("set.Health.value").with_input("value", link(11, "Alpha")),
+            ),
+            (
+                13,
+                Node::new("translate.placeholder").with_input(
+                    "source",
+                    source("K2Node_CallFunction", "K2Node_CallFunction_7"),
+                ),
+            ),
+        ],
+        vec![(10, "out", 11, "Play"), (11, "Update", 12, "in")],
+    );
+    let d = check(&g, &library()).diagnostics;
+    assert_eq!(
+        codes(&d),
+        vec![Code::placeholder, Code::placeholder],
+        "{d:#?}"
+    );
+    assert_eq!(d[0].node_id.as_deref(), Some(id(11).as_str()));
+    assert!(
+        d[0].message.contains("K2Node_Timeline_0"),
+        "{}",
+        d[0].message
+    );
+    assert!(
+        d[1].message.contains("K2Node_CallFunction"),
+        "{}",
+        d[1].message
+    );
+}

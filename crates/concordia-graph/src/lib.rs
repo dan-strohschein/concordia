@@ -19,5 +19,5 @@ pub use format::{
     write_graph,
 };
 pub use ir::{CompiledFunction, compile_event, compile_function};
-pub use library::{NodeDef, NodeLibrary, PinDef};
+pub use library::{NodeDef, NodeLibrary, PLACEHOLDER, PinDef};
 pub use types::{GenericKind, PinType};
