@@ -9,6 +9,7 @@ mod cloth;
 mod cloth_golden;
 mod cloth_paint;
 mod destruction_golden;
+mod godot_sample;
 mod graph_library;
 mod lamplight_content;
 mod lamplight_mirrors;

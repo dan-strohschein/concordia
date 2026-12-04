@@ -1,0 +1,494 @@
+{
+ "every": 10,
+ "frames": 300,
+ "godot": "4.7.2-stable (official)",
+ "hz": 60,
+ "kind": "trace",
+ "samples": [
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 10,
+   "pickup_active": true,
+   "pickup_bob": 0.10000000149011612,
+   "pickup_yaw": 0.3490658402442932,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    5.333333969116211
+   ],
+   "score": 0
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 20,
+   "pickup_active": true,
+   "pickup_bob": 0.17320507764816284,
+   "pickup_yaw": 0.6981316804885864,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    4.666667938232422
+   ],
+   "score": 0
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 30,
+   "pickup_active": true,
+   "pickup_bob": 0.20000000298023224,
+   "pickup_yaw": 1.0471975803375244,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    4.000001907348633
+   ],
+   "score": 0
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 40,
+   "pickup_active": true,
+   "pickup_bob": 0.17320507764816284,
+   "pickup_yaw": 1.3962633609771729,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    3.3333358764648438
+   ],
+   "score": 0
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 50,
+   "pickup_active": true,
+   "pickup_bob": 0.10000000149011612,
+   "pickup_yaw": 1.7453292608261108,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    2.6666698455810547
+   ],
+   "score": 0
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 60,
+   "pickup_active": true,
+   "pickup_bob": 2.4492935397342132e-17,
+   "pickup_yaw": 2.094395160675049,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    2.0000038146972656
+   ],
+   "score": 0
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 70,
+   "pickup_active": true,
+   "pickup_bob": -0.10000000149011612,
+   "pickup_yaw": 2.4434609413146973,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    1.333336591720581
+   ],
+   "score": 0
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [
+    "score_changed",
+    "pickup_collected"
+   ],
+   "frame": 78,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    0.8000029921531677
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 80,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    0.6666696667671204
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 90,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    0.0,
+    0.0009271770250052214,
+    0.06666969507932663
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 100,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    0.6666666865348816,
+    0.0009271770250052214,
+    0.06666969507932663
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 110,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    1.3333336114883423,
+    0.0009271770250052214,
+    0.06666969507932663
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 120,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    2.0000007152557373,
+    0.0009271770250052214,
+    0.06666969507932663
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 130,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    2.6666667461395264,
+    0.0009271770250052214,
+    0.06666969507932663
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 140,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.3333327770233154,
+    0.0009271770250052214,
+    0.06666969507932663
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 150,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    0.06666969507932663
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 160,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -0.5999969840049744
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 170,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -1.2666637897491455
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 180,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -1.93333101272583
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": 0.0,
+   "events": [],
+   "frame": 190,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -2.5999972820281982
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": -0.02617993950843811,
+   "events": [
+    "door_opened"
+   ],
+   "frame": 193,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -2.799997091293335
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": -0.20943951606750488,
+   "events": [],
+   "frame": 200,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.2666633129119873
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "walk",
+   "door_yaw": -0.471238911151886,
+   "events": [],
+   "frame": 210,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -0.733038067817688,
+   "events": [],
+   "frame": 220,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -0.9948371648788452,
+   "events": [],
+   "frame": 230,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -1.2566362619400024,
+   "events": [],
+   "frame": 240,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -1.5184353590011597,
+   "events": [],
+   "frame": 250,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -1.7453292608261108,
+   "events": [],
+   "frame": 260,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -1.7453292608261108,
+   "events": [],
+   "frame": 270,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -1.7453292608261108,
+   "events": [],
+   "frame": 280,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -1.7453292608261108,
+   "events": [],
+   "frame": 290,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  },
+  {
+   "anim_state": "idle",
+   "door_yaw": -1.7453292608261108,
+   "events": [],
+   "frame": 300,
+   "pickup_active": false,
+   "pickup_bob": -0.1554291993379593,
+   "pickup_yaw": 2.687807083129883,
+   "player": [
+    3.9333322048187256,
+    0.0009271770250052214,
+    -3.8666627407073975
+   ],
+   "score": 1
+  }
+ ]
+}

@@ -112,6 +112,18 @@ rig-build:
 godot-oracle case="":
     tools/godot-oracle/run.sh {{case}}
 
+# Regenerates the Godot sample (M5 5.3, examples/godot-sample) with make_sample.py, lets Godot
+# import it, captures its oracle (tests/fixtures/godot/oracle: scene_bounds, probe, trace) and
+# records both in tests/fixtures/fixtures.lock.ron. Needs Godot 4.7 like godot-oracle.
+godot-sample:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    godot="${GODOT_BIN:-target/toolchain/godot/4.7/godot}"
+    python3 -I tools/fixtures/godot/make_sample.py
+    tools/godot-oracle/run.sh sample
+    cargo run -q -p concordia-tests --bin godot_sample_build -- lock \
+        --editor "Godot $("$godot" --version | tail -n 1)" --date "$(date -u +%F)"
+
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
 
