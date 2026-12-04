@@ -90,7 +90,7 @@
 @value 128
 @source_file crates/concordia-rhi/src/command.rs
 @source_line 11
-@note Enforced by CommandList.validate on every PushConstants command [src: crates/concordia-rhi/src/command.rs:471-474]
+@note Enforced by CommandList.validate on every PushConstants command [src: crates/concordia-rhi/src/command.rs:498-501]
 ---
 @const DRAW_INDIRECT_BYTES
 @purpose Bytes of one [`Command::DrawIndirect`] record: vertex count, instance count, first vertex, first instance (`u32`...
@@ -112,7 +112,7 @@
 @source_file crates/concordia-rhi/src/command.rs
 @source_line 103
 @purpose Most mesh-task groups per dimension of one draw on every backend (Vulkan's minimum)
-@note Enforced per dimension by `mesh_task_groups` [src: crates/concordia-rhi/src/command.rs:372-374]
+@note Enforced per dimension by `mesh_task_groups` [src: crates/concordia-rhi/src/command.rs:387-389]
 ---
 @const MAX_MESH_TASK_GROUPS_TOTAL
 @value 1 << 22
@@ -120,7 +120,29 @@
 @source_line 105
 @purpose Most mesh-task groups in one draw on every backend (Vulkan's minimum)
 @type u64
-@note Enforced on the u64 product of the three counts by `mesh_task_groups` [src: crates/concordia-rhi/src/command.rs:375-376]
+@note Enforced on the u64 product of the three counts by `mesh_task_groups` [src: crates/concordia-rhi/src/command.rs:390-391]
+---
+@const MAX_DISPATCH_GROUPS
+@value 65_535
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 108
+@purpose Most compute groups per dimension of one dispatch on every backend (Vulkan's guaranteed `maxComputeWorkGroupCount`)
+@type u32
+@note Enforced per dimension of every `Command::Dispatch` by `dispatch_groups` in `CommandList::validate` [src: crates/concordia-rhi/src/command.rs:401-410]
+---
+@fn dispatch_rows
+@purpose A dispatch of `groups` groups folded into rows of [`MAX_DISPATCH_GROUPS`], then layers of full rows; a shader recovers group `(z · MAX + y) · MAX + x` and skips those past its count
+@sig (groups: u32) -> [u32; 3]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 112
+@post `[g, 1, 1]` when g ≤ MAX; `[MAX, ceil(g / MAX), 1]` up to MAX²; else `[MAX, MAX, ceil(g / MAX²)]`; never panics [src: crates/concordia-rhi/src/command.rs:115-119]
+@note Shaders read the flat index with `dispatch.slang`'s `dispatch_index` / `dispatch_group` (concordia-shaders builtin_dir)
+---
+@fn dispatch_groups
+@purpose Each count is at most [`MAX_DISPATCH_GROUPS`]
+@sig (groups: [u32; 3]) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 401
 ---
 @type ClearValue
 @kind enum
@@ -206,7 +228,7 @@
   extent: [NonZeroU32; 2]? — Width and height of a pass with no attachments (exactly then; ≤ `RhiCaps::max_render_extent`)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-rhi/src/command.rs
-@invariants Enforced by CommandList.validate: at most 8 colors [src: crates/concordia-rhi/src/command.rs:421-423]; `extent` is Some exactly when there are no colors and no depth [src: crates/concordia-rhi/src/command.rs:411-420]. Zero colors with a depth attachment (depth-only) is accepted, despite the field doc's "1..=8" [src: crates/concordia-rhi/src/command.rs:87, crates/concordia-rhi/src/command.rs:408-427]
+@invariants Enforced by CommandList.validate: at most 8 colors [src: crates/concordia-rhi/src/command.rs:447-449]; `extent` is Some exactly when there are no colors and no depth [src: crates/concordia-rhi/src/command.rs:437-446]. Zero colors with a depth attachment (depth-only) is accepted, despite the field doc's "1..=8" [src: crates/concordia-rhi/src/command.rs:87, crates/concordia-rhi/src/command.rs:434-453]
 @note `extent <= RhiCaps::max_render_extent` is not checked by CommandList.validate; backends call `check::render_extent` [src: crates/concordia-rhi/src/check.rs:186-198]
 ---
 @type Viewport
@@ -222,15 +244,15 @@
 @methods validate
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 109
-@invariants Pixels, y down from the top-left [src: crates/concordia-rhi/src/command.rs:107]; bounds against the pass's targets are checked separately by `check::viewport_in` [src: crates/concordia-rhi/src/check.rs:200-214]
+@source_line 124
+@invariants Pixels, y down from the top-left [src: crates/concordia-rhi/src/command.rs:122]; bounds against the pass's targets are checked separately by `check::viewport_in` [src: crates/concordia-rhi/src/check.rs:200-214]
 ---
 @fn Viewport.validate
-@source_line 126
+@source_line 141
 @purpose Private shape check run for every SetViewport inside a pass: all six values finite, corner >= 0, size > 0, 0 <= min_depth <= max_depth <= 1
 @sig (self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@errors Err(String "invalid viewport {..}") when any condition fails; wrapped into RhiError::Invalid by CommandList.validate [src: crates/concordia-rhi/src/command.rs:126-148, crates/concordia-rhi/src/command.rs:454]
+@errors Err(String "invalid viewport {..}") when any condition fails; wrapped into RhiError::Invalid by CommandList.validate [src: crates/concordia-rhi/src/command.rs:141-163, crates/concordia-rhi/src/command.rs:480]
 ---
 @type Rect
 @fields
@@ -240,10 +262,10 @@
   height: NonZeroU32 — Height
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 153
+@source_line 168
 @kind struct
 @purpose A pixel rectangle (y down from the top-left)
-@note NonZeroU32 width/height make an empty scissor unrepresentable; bounds are checked by `check::scissor_in` with overflow-safe adds [src: crates/concordia-rhi/src/command.rs:153-162, crates/concordia-rhi/src/check.rs:217-230]
+@note NonZeroU32 width/height make an empty scissor unrepresentable; bounds are checked by `check::scissor_in` with overflow-safe adds [src: crates/concordia-rhi/src/command.rs:168-177, crates/concordia-rhi/src/check.rs:217-230]
 ---
 @type TextureOrigin
 @kind struct
@@ -255,10 +277,10 @@
   z: u32 — Slice (0 for 2D textures)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 166
+@source_line 181
 ---
 @type Command
-@source_line 179
+@source_line 194
 @kind enum
 @purpose One recorded command
 @variants
@@ -287,24 +309,24 @@
   | EndDrawTimer — Stop the open draw timer (inside the render pass it began in)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-rhi/src/command.rs
-@invariants Placement rules (CommandList.validate): Draw, DrawIndexed, DrawIndirect, DrawIndexedIndirect, DrawMeshTasks, SetViewport and SetScissor only inside a render pass [src: crates/concordia-rhi/src/command.rs:435-446]; Dispatch, DispatchIndirect, every copy, Barrier and TemporalScale only outside [src: crates/concordia-rhi/src/command.rs:456-469]; BeginTimer/EndTimer outside passes, unnested [src: crates/concordia-rhi/src/command.rs:479-487]; BeginDrawTimer/EndDrawTimer inside one pass, unnested among themselves, closed before EndRenderPass [src: crates/concordia-rhi/src/command.rs:399-401, crates/concordia-rhi/src/command.rs:489-510]; SetPipeline and PushConstants anywhere [src: crates/concordia-rhi/src/command.rs:471-475]
-@invariants DrawIndirect/DrawIndexedIndirect offsets must be multiples of 4 [src: crates/concordia-rhi/src/command.rs:447-453]; DispatchIndirect and DrawIndexed offsets are not alignment-checked here [src: crates/concordia-rhi/src/command.rs:456-462]
-@note Clone is a deep copy (Vec payloads in Barrier, PushConstants, BeginRenderPass) [src: crates/concordia-rhi/src/command.rs:178-186, crates/concordia-rhi/src/command.rs:233]
+@invariants Placement rules (CommandList.validate): Draw, DrawIndexed, DrawIndirect, DrawIndexedIndirect, DrawMeshTasks, SetViewport and SetScissor only inside a render pass [src: crates/concordia-rhi/src/command.rs:461-472]; Dispatch, DispatchIndirect, every copy, Barrier and TemporalScale only outside [src: crates/concordia-rhi/src/command.rs:483-496]; BeginTimer/EndTimer outside passes, unnested [src: crates/concordia-rhi/src/command.rs:506-514]; BeginDrawTimer/EndDrawTimer inside one pass, unnested among themselves, closed before EndRenderPass [src: crates/concordia-rhi/src/command.rs:425-427, crates/concordia-rhi/src/command.rs:516-537]; SetPipeline and PushConstants anywhere [src: crates/concordia-rhi/src/command.rs:498-502]
+@invariants DrawIndirect/DrawIndexedIndirect offsets must be multiples of 4 [src: crates/concordia-rhi/src/command.rs:473-479]; DispatchIndirect and DrawIndexed offsets are not alignment-checked here [src: crates/concordia-rhi/src/command.rs:483-489]
+@note Clone is a deep copy (Vec payloads in Barrier, PushConstants, BeginRenderPass) [src: crates/concordia-rhi/src/command.rs:193-201, crates/concordia-rhi/src/command.rs:248]
 ---
 @type TimerScope
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 327
+@source_line 342
 @kind newtype
 @purpose Names one timed range within a command list (unique per list)
 @fields
   0: u32
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
-@invariants Unique per command list: a scope id reused in the same list is rejected [src: crates/concordia-rhi/src/command.rs:518-520]
+@invariants Unique per command list: a scope id reused in the same list is rejected [src: crates/concordia-rhi/src/command.rs:545-547]
 ---
 @type CommandList
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 331
+@source_line 346
 @kind struct
 @purpose A labelled sequence of commands
 @fields
@@ -317,27 +339,27 @@
 @purpose An empty list
 @sig (label: impl Into[str]) -> CommandList
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 340
+@source_line 355
 ---
 @fn CommandList.push
-@purpose Appends a command and returns `&mut Self` for chaining; performs no validation (that happens at validate/submit) [src: crates/concordia-rhi/src/command.rs:348-351]
+@purpose Appends a command and returns `&mut Self` for chaining; performs no validation (that happens at validate/submit) [src: crates/concordia-rhi/src/command.rs:363-366]
 @sig (mut self, command: Command) -> CommandList
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 348
+@source_line 363
 ---
 @fn CommandList.validate
 @purpose Structural check of the whole list before a backend translates it: pass nesting and closure, which commands belong inside or outside passes, timer pairing, push-constant size, viewport, mesh-task and temporal-scale arguments
 @sig (self) -> None ! RhiError
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 354
-@errors RhiError::Invalid{what: "command list"} with the reason prefixed by the list label and command index for per-command failures [src: crates/concordia-rhi/src/command.rs:356-363], or by the label alone for an unclosed pass or timer [src: crates/concordia-rhi/src/command.rs:364-366]. Stops at the first failure.
+@source_line 369
+@errors RhiError::Invalid{what: "command list"} with the reason prefixed by the list label and command index for per-command failures [src: crates/concordia-rhi/src/command.rs:371-378], or by the label alone for an unclosed pass or timer [src: crates/concordia-rhi/src/command.rs:379-381]. Stops at the first failure.
 @note Checks no handles, resource usages or sizes; backends use the `check` module against live descriptors for that [src: crates/concordia-rhi/src/check.rs:1]
-@complexity O(n) in commands; the timer-scope set is a BTreeSet, so O(n log n) worst case [src: crates/concordia-rhi/src/command.rs:391]
+@complexity O(n) in commands; the timer-scope set is a BTreeSet, so O(n log n) worst case [src: crates/concordia-rhi/src/command.rs:417]
 ---
 @type Structure
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 387
+@source_line 413
 @kind struct
 @purpose The private validation state machine for CommandList.validate: whether a render pass is open, which timer is open, and timer scopes seen so far
 @fields
@@ -349,61 +371,61 @@
 @implements [Default]
 ---
 @fn Structure.step
-@purpose Routes BeginTimer/EndTimer to timer_step, BeginDrawTimer/EndDrawTimer to draw_timer_step, rejects EndRenderPass with a draw timer open, and sends every other command to pass_step [src: crates/concordia-rhi/src/command.rs:395-404]
+@purpose Routes BeginTimer/EndTimer to timer_step, BeginDrawTimer/EndDrawTimer to draw_timer_step, rejects EndRenderPass with a draw timer open, and sends every other command to pass_step [src: crates/concordia-rhi/src/command.rs:421-430]
 @sig (mut self, command: Command) -> None ! str
 @calls [Structure.timer_step, Structure.draw_timer_step, Structure.pass_step]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 395
+@source_line 421
 ---
 @fn Structure.pass_step
 @purpose Applies the per-command rules for passes, draws, viewports, indirect offsets, mesh-task groups, temporal scales and push constants
-@source_line 406
+@source_line 432
 @sig (mut self, command: Command) -> None ! str
 @calls [Viewport.validate, mesh_task_groups, TemporalScale.validate]
 @source_file crates/concordia-rhi/src/command.rs
-@note Match-arm order matters: the "not inside a pass" check for draws runs before the indirect-offset check, and the in-pass check for TemporalScale runs before its argument check [src: crates/concordia-rhi/src/command.rs:435-470]
-@errors Err(String) naming the rule broken: nested pass [src: crates/concordia-rhi/src/command.rs:408-410]; attachment-less pass without extent [src: crates/concordia-rhi/src/command.rs:411-415]; extent with attachments [src: crates/concordia-rhi/src/command.rs:416-420]; >8 colors [src: crates/concordia-rhi/src/command.rs:421-423]; EndRenderPass with no pass [src: crates/concordia-rhi/src/command.rs:428-430]; draw outside a pass [src: crates/concordia-rhi/src/command.rs:435-443]; viewport/scissor outside a pass [src: crates/concordia-rhi/src/command.rs:444-446]; misaligned indirect offset [src: crates/concordia-rhi/src/command.rs:447-453]; copy/dispatch/barrier inside a pass [src: crates/concordia-rhi/src/command.rs:456-466]; TemporalScale inside a pass or with bad scalars [src: crates/concordia-rhi/src/command.rs:467-470]; push constants > 128 bytes [src: crates/concordia-rhi/src/command.rs:471-474]
+@note Match-arm order matters: the "not inside a pass" check for draws runs before the indirect-offset check, and the in-pass check for TemporalScale runs before its argument check [src: crates/concordia-rhi/src/command.rs:461-497]
+@errors Err(String) naming the rule broken: nested pass [src: crates/concordia-rhi/src/command.rs:434-436]; attachment-less pass without extent [src: crates/concordia-rhi/src/command.rs:437-441]; extent with attachments [src: crates/concordia-rhi/src/command.rs:442-446]; >8 colors [src: crates/concordia-rhi/src/command.rs:447-449]; EndRenderPass with no pass [src: crates/concordia-rhi/src/command.rs:454-456]; draw outside a pass [src: crates/concordia-rhi/src/command.rs:461-469]; viewport/scissor outside a pass [src: crates/concordia-rhi/src/command.rs:470-472]; misaligned indirect offset [src: crates/concordia-rhi/src/command.rs:473-479]; copy/dispatch/barrier inside a pass [src: crates/concordia-rhi/src/command.rs:483-493]; TemporalScale inside a pass or with bad scalars [src: crates/concordia-rhi/src/command.rs:494-497]; push constants > 128 bytes [src: crates/concordia-rhi/src/command.rs:498-501]
 ---
 @fn Structure.timer_step
-@purpose Rejects any timer command inside a render pass, then begins or ends the timer [src: crates/concordia-rhi/src/command.rs:479-487]
-@source_line 479
+@purpose Rejects any timer command inside a render pass, then begins or ends the timer [src: crates/concordia-rhi/src/command.rs:506-514]
+@source_line 506
 @sig (mut self, command: Command) -> None ! str
 @calls [Structure.begin_timer, Structure.end_timer]
 @source_file crates/concordia-rhi/src/command.rs
 ---
 @fn Structure.draw_timer_step
-@purpose Draw timers: only inside a render pass; begins one (not inside another draw timer; its scope id unused so far, shared with pass scopes) or ends the open one [src: crates/concordia-rhi/src/command.rs:489-510]
+@purpose Draw timers: only inside a render pass; begins one (not inside another draw timer; its scope id unused so far, shared with pass scopes) or ends the open one [src: crates/concordia-rhi/src/command.rs:516-537]
 @sig (mut self, command: Command) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 489
-@errors Err(String): outside a render pass [src: crates/concordia-rhi/src/command.rs:490-492]; nested [src: crates/concordia-rhi/src/command.rs:494-496]; scope used twice [src: crates/concordia-rhi/src/command.rs:497-499]; EndDrawTimer without an open draw timer [src: crates/concordia-rhi/src/command.rs:504]
+@source_line 516
+@errors Err(String): outside a render pass [src: crates/concordia-rhi/src/command.rs:517-519]; nested [src: crates/concordia-rhi/src/command.rs:521-523]; scope used twice [src: crates/concordia-rhi/src/command.rs:524-526]; EndDrawTimer without an open draw timer [src: crates/concordia-rhi/src/command.rs:531]
 ---
 @fn Structure.begin_timer
 @purpose Opens a timer scope; timers do not nest and each scope id is used once per list
 @sig (mut self, scope: TimerScope) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 512
-@errors Err(String) if a timer is already open [src: crates/concordia-rhi/src/command.rs:513-517] or the scope was used before [src: crates/concordia-rhi/src/command.rs:518-520]
+@source_line 539
+@errors Err(String) if a timer is already open [src: crates/concordia-rhi/src/command.rs:540-544] or the scope was used before [src: crates/concordia-rhi/src/command.rs:545-547]
 ---
 @fn Structure.end_timer
 @purpose Closes the open timer
 @sig (mut self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 525
-@errors Err("EndTimer without an open timer") [src: crates/concordia-rhi/src/command.rs:525-530]
+@source_line 552
+@errors Err("EndTimer without an open timer") [src: crates/concordia-rhi/src/command.rs:552-557]
 ---
 @fn Structure.finish
-@purpose End-of-list check: no pass and no timer left open; an open pass is reported before an open timer [src: crates/concordia-rhi/src/command.rs:532-538]
+@purpose End-of-list check: no pass and no timer left open; an open pass is reported before an open timer [src: crates/concordia-rhi/src/command.rs:559-565]
 @sig (self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 532
+@source_line 559
 ---
 @fn mesh_task_groups
 @purpose Each count is 1..=[`MAX_MESH_TASK_GROUPS`] and the product at most [`MAX_MESH_TASK_GROUPS_TOTAL`]
 @sig (groups: [u32; 3]) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 371
-@note Product computed in u64, so it cannot overflow [src: crates/concordia-rhi/src/command.rs:375]
+@source_line 386
+@note Product computed in u64, so it cannot overflow [src: crates/concordia-rhi/src/command.rs:390]
 ---
 @const MAX_MESH_STAGE_THREADS
 @source_line 158
@@ -1199,7 +1221,7 @@
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/check.rs
 @source_line 201
-@note Only the far edges are compared (in f32); the near edges and finiteness are covered by Viewport.validate at list validation [src: crates/concordia-rhi/src/check.rs:202-203, crates/concordia-rhi/src/command.rs:137-143]
+@note Only the far edges are compared (in f32); the near edges and finiteness are covered by Viewport.validate at list validation [src: crates/concordia-rhi/src/check.rs:202-203, crates/concordia-rhi/src/command.rs:152-158]
 ---
 @fn scissor_in
 @calls [RhiError.invalid]
@@ -1787,7 +1809,7 @@
 @methods validate
 ---
 @fn TemporalScale.validate
-@purpose pub(crate) scalar check run by CommandList.validate for each TemporalScale command [src: crates/concordia-rhi/src/command.rs:470]
+@purpose pub(crate) scalar check run by CommandList.validate for each TemporalScale command [src: crates/concordia-rhi/src/command.rs:497]
 @sig (self) -> None ! str
 @source_file crates/concordia-rhi/src/temporal.rs
 @source_line 86
@@ -1810,10 +1832,10 @@
 @workflow record_and_submit
 @purpose Record GPU work as data, validate it, and submit it with timeline synchronization
 @steps
-  1. CommandList::new(label), then push commands (no checks at push time) [src: crates/concordia-rhi/src/command.rs:340-351]
-  2. Structure: Barrier / copies / Dispatch outside passes; BeginRenderPass, SetPipeline, PushConstants, SetViewport/SetScissor, draws, EndRenderPass; optional BeginTimer/EndTimer pairs outside passes and BeginDrawTimer/EndDrawTimer pairs inside them [src: crates/concordia-rhi/src/command.rs:406-487]
+  1. CommandList::new(label), then push commands (no checks at push time) [src: crates/concordia-rhi/src/command.rs:355-366]
+  2. Structure: Barrier / copies / Dispatch outside passes; BeginRenderPass, SetPipeline, PushConstants, SetViewport/SetScissor, draws, EndRenderPass; optional BeginTimer/EndTimer pairs outside passes and BeginDrawTimer/EndDrawTimer pairs inside them [src: crates/concordia-rhi/src/command.rs:432-514]
   3. Build Submit { queue, commands, wait, signal } borrowing the list and timeline slices [src: crates/concordia-rhi/src/device.rs:24-34]
-  4. Device.submit validates the list (CommandList.validate) before translation [src: crates/concordia-rhi/src/device.rs:28, crates/concordia-rhi/src/device.rs:107-108, crates/concordia-rhi/src/command.rs:354-367]
+  4. Device.submit validates the list (CommandList.validate) before translation [src: crates/concordia-rhi/src/device.rs:28, crates/concordia-rhi/src/device.rs:107-108, crates/concordia-rhi/src/command.rs:369-382]
   5. Backends check each command against live resources with the check module (indirect_args, texture_copy, depth_resolve, render_extent, viewport_in, scissor_in, temporal_scale) [src: crates/concordia-rhi/src/check.rs:1]
   6. Synchronize on the CPU with timeline_value / wait_timeline, or wait_idle for everything [src: crates/concordia-rhi/src/device.rs:96-106, crates/concordia-rhi/src/device.rs:133-134]
   7. Optionally submit_timed: GpuTiming arrives through a FnOnce callback once the work completes [src: crates/concordia-rhi/src/device.rs:109-119, crates/concordia-rhi/src/surface.rs:57-77]
@@ -1868,17 +1890,17 @@
 @invariants
   - Every resource handle is (index, generation); a reused slot bumps the generation, so stale handles match nothing [src: crates/concordia-rhi/src/handle.rs:3-28, crates/concordia-rhi/src/slots.rs:3, crates/concordia-rhi/src/slots.rs:22-28]
   - BindlessIndex is stable for the resource's lifetime [src: crates/concordia-rhi/src/handle.rs:42-44]
-  - A CommandList that passes validate has every render pass closed, no nested passes, every timer closed, and timers never nested or reused [src: crates/concordia-rhi/src/command.rs:408-430, crates/concordia-rhi/src/command.rs:512-538]
-  - Draws, viewports and scissors only inside render passes; dispatches, copies, barriers and temporal scales only outside [src: crates/concordia-rhi/src/command.rs:435-469]
-  - Push-constant blocks are at most 128 bytes [src: crates/concordia-rhi/src/command.rs:11, crates/concordia-rhi/src/command.rs:471-474]
-  - A render pass has at most 8 color attachments, and `extent` is set exactly when it has no attachments [src: crates/concordia-rhi/src/command.rs:411-423]
-  - Mesh-task draws: each group count 1..=65535 and their product <= 2^22 [src: crates/concordia-rhi/src/command.rs:102-105, crates/concordia-rhi/src/command.rs:371-383]
+  - A CommandList that passes validate has every render pass closed, no nested passes, every timer closed, and timers never nested or reused [src: crates/concordia-rhi/src/command.rs:434-456, crates/concordia-rhi/src/command.rs:539-565]
+  - Draws, viewports and scissors only inside render passes; dispatches, copies, barriers and temporal scales only outside [src: crates/concordia-rhi/src/command.rs:461-496]
+  - Push-constant blocks are at most 128 bytes [src: crates/concordia-rhi/src/command.rs:11, crates/concordia-rhi/src/command.rs:498-501]
+  - A render pass has at most 8 color attachments, and `extent` is set exactly when it has no attachments [src: crates/concordia-rhi/src/command.rs:437-449]
+  - Mesh-task draws: each group count 1..=65535 and their product <= 2^22 [src: crates/concordia-rhi/src/command.rs:102-105, crates/concordia-rhi/src/command.rs:386-409]
   - Mesh and object stage threads: product 1..=128; object payload 1..=16384 bytes [src: crates/concordia-rhi/src/pipeline.rs:157-160, crates/concordia-rhi/src/pipeline.rs:229-234, crates/concordia-rhi/src/pipeline.rs:254-262]
   - SampleCount is always 1, 2, 4 or 8 [src: crates/concordia-rhi/src/caps.rs:53, crates/concordia-rhi/src/caps.rs:68-70]
   - Multisampled textures have exactly one mip and are never STORAGE; depth textures are never STORAGE [src: crates/concordia-rhi/src/resource.rs:183-194]
   - 2D textures have depth 1; 3D textures are single-sample, never render targets or depth, and at most 2048 per side [src: crates/concordia-rhi/src/resource.rs:200-221]
   - Depth is reverse-Z: clear depth 0 is far, depth tests use GreaterEqual, Min resolves keep the farthest sample [src: crates/concordia-rhi/src/command.rs:18, crates/concordia-rhi/src/pipeline.rs:37, crates/concordia-rhi/src/command.rs:58]
-  - Viewports and rects are in pixels with y down from the top-left [src: crates/concordia-rhi/src/command.rs:107, crates/concordia-rhi/src/command.rs:151]
+  - Viewports and rects are in pixels with y down from the top-left [src: crates/concordia-rhi/src/command.rs:122, crates/concordia-rhi/src/command.rs:166]
   - Helper buffers from the transfer module are at least 16 bytes [src: crates/concordia-rhi/src/transfer.rs:11-16]
   - StaticSampler::index order matches bindless.slang's SAMPLER_* constants [src: crates/concordia-rhi/src/pipeline.rs:281-282, crates/concordia-rhi/src/pipeline.rs:305-307]
 
@@ -1886,7 +1908,7 @@
 
 @antipatterns
   - Calling transfer::write / download / upload in per-frame code: each one waits for the whole device to go idle [src: crates/concordia-rhi/src/transfer.rs:94-102]
-  - Treating CommandList.validate as a full check: it is structural only; handles, usages and sizes are checked by backends with the check module [src: crates/concordia-rhi/src/command.rs:353-367, crates/concordia-rhi/src/check.rs:1]
+  - Treating CommandList.validate as a full check: it is structural only; handles, usages and sizes are checked by backends with the check module [src: crates/concordia-rhi/src/command.rs:368-382, crates/concordia-rhi/src/check.rs:1]
   - Reading a GPU-written buffer with read_buffer before waiting on a timeline or wait_idle [src: crates/concordia-rhi/src/device.rs:67-68]
   - Using download right after unfinished GPU writes, or write while the GPU still reads the buffer: neither records a barrier [src: crates/concordia-rhi/src/transfer.rs:58-66, crates/concordia-rhi/src/transfer.rs:80-88]
   - Using compute_barrier to protect a compute-to-copy or compute-to-graphics hazard: it covers COMPUTE stages only [src: crates/concordia-rhi/src/transfer.rs:106-115]
@@ -1898,8 +1920,8 @@
   - Reordering or inserting StaticSampler variants without updating bindless.slang [src: crates/concordia-rhi/src/pipeline.rs:305-307]
   - Making handles with from_raw outside backends and tests: they bypass the generation scheme [src: crates/concordia-rhi/src/handle.rs:13-16]
   - Expecting submit_timed's callback after a failed submit: the default impl drops it [src: crates/concordia-rhi/src/device.rs:116]
-  - Setting RenderPassDesc.extent together with attachments, or leaving it unset on an attachment-less pass [src: crates/concordia-rhi/src/command.rs:411-420]
-  - Reusing a TimerScope id in one list, or nesting timers [src: crates/concordia-rhi/src/command.rs:512-523]
+  - Setting RenderPassDesc.extent together with attachments, or leaving it unset on an attachment-less pass [src: crates/concordia-rhi/src/command.rs:437-446]
+  - Reusing a TimerScope id in one list, or nesting timers [src: crates/concordia-rhi/src/command.rs:539-550]
   - Matching RhiError exhaustively from another crate (it is non_exhaustive) [src: crates/concordia-rhi/src/error.rs:5]
 
 ---
@@ -1908,7 +1930,7 @@
 @purpose The single error type for every fallible RHI operation
 @entries
   RhiError::NoDevice — no usable GPU, or the backend is unavailable on this platform (e.g. from a DeviceFactory) | fatal | returned | fall back to another backend or exit [src: crates/concordia-rhi/src/error.rs:7-12, crates/concordia-rhi/src/lib.rs:43-44]
-  RhiError::Invalid — a descriptor, argument or command list failed validation; `what` names the area ("command list", "texture desc", "buffer desc", "mesh pipeline", "texture copy", ...) | recoverable | returned, often via RhiError::invalid and map_err from String | fix the caller's input [src: crates/concordia-rhi/src/error.rs:13-20, crates/concordia-rhi/src/error.rs:52-57, crates/concordia-rhi/src/command.rs:357-366]
+  RhiError::Invalid — a descriptor, argument or command list failed validation; `what` names the area ("command list", "texture desc", "buffer desc", "mesh pipeline", "texture copy", ...) | recoverable | returned, often via RhiError::invalid and map_err from String | fix the caller's input [src: crates/concordia-rhi/src/error.rs:13-20, crates/concordia-rhi/src/error.rs:52-57, crates/concordia-rhi/src/command.rs:372-381]
   RhiError::StaleHandle — a handle names no live resource (destroyed, or the slot was reused) | recoverable | returned by backends | caller bug: a use-after-destroy [src: crates/concordia-rhi/src/error.rs:21-30, crates/concordia-rhi/src/slots.rs:37-42]
   RhiError::PipelineCompile — shader or pipeline compilation failed; `log` has the compiler output | recoverable | returned | report the log, keep the previous pipeline [src: crates/concordia-rhi/src/error.rs:31-38]
   RhiError::Unsupported — the device lacks a feature: mesh/object shaders, ray tracing, temporal scaler, 3D textures [src: crates/concordia-rhi/src/error.rs:39-41, crates/concordia-rhi/src/pipeline.rs:246-249, crates/concordia-rhi/src/device.rs:79, crates/concordia-rhi/src/device.rs:127-129, crates/concordia-rhi/src/check.rs:171-174] | recoverable | returned | take the fallback path
@@ -1920,7 +1942,7 @@
 @error_map Internal String errors
 @purpose Private validators return Err(String) that public callers wrap into RhiError::Invalid
 @entries
-  Structure.step / finish, Viewport.validate, mesh_task_groups, TemporalScale.validate — command-list rules | recoverable | map_err into RhiError::invalid("command list", ...) with label and index | returned from CommandList.validate [src: crates/concordia-rhi/src/command.rs:357-366]
+  Structure.step / finish, Viewport.validate, mesh_task_groups, TemporalScale.validate — command-list rules | recoverable | map_err into RhiError::invalid("command list", ...) with label and index | returned from CommandList.validate [src: crates/concordia-rhi/src/command.rs:372-381]
   pipeline_targets, stage_threads, outputs — mesh pipeline rules | recoverable | map_err into RhiError::invalid("mesh pipeline", ...) | returned from MeshPipelineDesc.validate [src: crates/concordia-rhi/src/pipeline.rs:217-228]
   TextureDesc.check_dimension — dimension rules | recoverable | wrapped as Invalid "texture desc" | returned from TextureDesc.validate [src: crates/concordia-rhi/src/resource.rs:173-175]
   region_in — copy region outside a mip | recoverable | map_err into Invalid "texture copy" | returned from texture_copy [src: crates/concordia-rhi/src/check.rs:115-116]
