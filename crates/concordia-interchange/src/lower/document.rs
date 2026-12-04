@@ -224,15 +224,30 @@ fn physics_settings(doc: &IxDocument, ctx: &mut Ctx<'_>) {
     ];
     for (field, present) in set {
         if present {
+            let message = match field {
+                "layer_pairs" => format!(
+                    "Godot's collision masks become engine layer pairs; set `[physics] layer_pairs = {}` in concordia.toml",
+                    pairs_toml(&p.layer_pairs)
+                ),
+                _ => format!(
+                    "project physics setting {field} is not written by interchange v1; set it in the project"
+                ),
+            };
             ctx.report(entry(
                 Severity::NeedsAgent,
                 ReportCategory::Physics,
                 source("", "physics", field),
                 field,
-                format!("project physics setting {field} is not written by interchange v1; set it in the project"),
+                message,
             ));
         }
     }
+}
+
+/// Layer pairs as a TOML array (`[[0, 1], [1, 3]]`).
+fn pairs_toml(pairs: &[[u32; 2]]) -> String {
+    let inner: Vec<String> = pairs.iter().map(|[a, b]| format!("[{a}, {b}]")).collect();
+    format!("[{}]", inner.join(", "))
 }
 
 fn text_file(path: String, text: String) -> PlannedFile {

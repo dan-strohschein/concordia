@@ -28,7 +28,8 @@ ports a game: `import.run` lowers the scenes, and the four GDScripts are transla
    `build/`.
 2. `concordia import godot <abs>/examples/godot-sample --dest imported/sample --project .`
 3. Set what the import report asks for: `[input] map = "imported/sample/project.input.ron"` and
-   `[audio] buses = "imported/sample/audio/default_bus_layout.buses.ron"`; import again (the
+   `[audio] buses = "imported/sample/audio/default_bus_layout.buses.ron"`, and the
+   `[physics] layer_pairs` value the report gives (Godot's collision masks); import again (the
    mover's `InputActions` exists once the input map is loaded).
 4. Open `imported/sample/scenes/grove.scene.ron`; `translate_verify {"playtest":
    "port/oracle/walk.playtest.ron"}` replays Godot's trace.

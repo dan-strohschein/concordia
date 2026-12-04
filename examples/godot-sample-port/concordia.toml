@@ -10,15 +10,11 @@ seed = 1
 
 [physics]
 
-[input]
-map = "imported/sample/project.input.ron"
-
 [assets]
 
 [anim]
 
 [audio]
-buses = "imported/sample/audio/default_bus_layout.buses.ron"
 
 [ui]
 

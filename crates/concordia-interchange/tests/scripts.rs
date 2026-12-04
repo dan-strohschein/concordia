@@ -295,3 +295,26 @@ fn unbound_scripts_stay_translation_work() {
         "an unbound unit is still reported as work"
     );
 }
+
+/// Collision layer pairs the engine can't take from the scene are reported with the exact
+/// `[physics] layer_pairs` value to set (M5 5.8), so the agent copies it rather than derives it.
+#[test]
+fn layer_pairs_are_reported_with_the_value_to_set() {
+    let mut d = level();
+    d.physics.layer_pairs = vec![[0, 1], [1, 3]];
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "layer_pairs")
+        .expect("layer pairs are reported");
+    assert_eq!(entry.severity, Severity::NeedsAgent);
+    assert!(
+        entry
+            .message
+            .contains("[physics] layer_pairs = [[0, 1], [1, 3]]"),
+        "{}",
+        entry.message
+    );
+}

@@ -765,16 +765,24 @@
 
 @fn physics_settings
 @sig (doc: IxDocument, ctx: Ctx) -> None
-@calls [Ctx.report, entry, source]
+@calls [pairs_toml, Ctx.report, entry, source]
 @source_file crates/concordia-interchange/src/lower/document.rs
 @source_line 217
+
+---
+
+@fn pairs_toml
+@purpose Layer pairs as a TOML array (`[[0, 1], [1, 3]]`)
+@sig (pairs: [[u32; 2]]) -> str
+@source_file crates/concordia-interchange/src/lower/document.rs
+@source_line 248
 
 ---
 
 @fn text_file
 @sig (path: str, text: str) -> PlannedFile
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 238
+@source_line 253
 
 ---
 
@@ -782,7 +790,7 @@
 @purpose A short description of the source, for the report and provenance
 @sig (source: IxSource) -> str
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 247
+@source_line 262
 
 ---
 
@@ -791,7 +799,7 @@
 @sig (doc: IxDocument, ctx: Ctx, files: [PlannedFile], summary: PlanSummary) -> ImportPlan ! IxError
 @calls [source_label, concordia-interchange.ImportReport.finish, text_file, concordia-interchange.ImportReport.to_ron, concordia-interchange.ImportProvenance.to_ron]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 260
+@source_line 275
 
 ---
 

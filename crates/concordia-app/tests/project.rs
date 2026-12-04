@@ -1194,3 +1194,33 @@ fn break_burst_needs_the_vfx_module() {
     assert!(b.inherit_motion);
     assert!(project.modules().is_ok());
 }
+
+/// `[physics] layer_pairs` (M5 5.8): when set, only those engine layer pairs collide (an import
+/// carries Godot's per-object masks this way); unset, every layer collides. A layer past the
+/// engine's 16 is refused when the project loads, naming the key.
+#[test]
+fn physics_layer_pairs_set_which_layers_collide() {
+    use concordia_physics::PhysicsLayer;
+    let settings = |text: &str| {
+        let (_dir, project) = project_with(text);
+        project.map(|p| p.manifest.physics.unwrap_or_default().settings())
+    };
+    let l = |n| PhysicsLayer::new(n).unwrap();
+    let all = settings("[physics]\n").unwrap();
+    assert!(all.collides(l(0), l(0)) && all.collides(l(3), l(9)));
+    let pairs = settings("[physics]\nlayer_pairs = [[0, 1], [2, 1]]\n").unwrap();
+    assert!(pairs.collides(l(0), l(1)) && pairs.collides(l(1), l(0)));
+    assert!(pairs.collides(l(1), l(2)));
+    assert!(
+        !pairs.collides(l(0), l(0)),
+        "a pair not listed doesn't collide"
+    );
+    assert!(!pairs.collides(l(0), l(2)));
+    let err = settings("[physics]\nlayer_pairs = [[0, 16]]\n").unwrap_err();
+    assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+    let text = err.to_string();
+    assert!(
+        text.contains("layer_pairs") && text.contains("16"),
+        "{text}"
+    );
+}

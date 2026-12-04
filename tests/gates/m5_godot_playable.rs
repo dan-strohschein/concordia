@@ -14,8 +14,8 @@
 
 #[path = "support/godot_port.rs"]
 mod godot_port;
-#[path = "support/lamplight.rs"]
-mod lamplight;
+// The Lamplight gate's MCP session helpers (one copy of the module in the binary).
+use crate::m2_lamplight::lamplight;
 
 use std::path::Path;
 
@@ -49,28 +49,25 @@ async fn one(session: &Session, component: &str) -> Value {
 async fn godot_sample_imports_into_playable_scene() {
     let dir = project().await;
     let mut session = open(dir.path(), 1).await;
-    session.step(1).await;
     // Each script's component on the entity Godot ran it on, its node references resolved.
-    let (player, _) = session.named("Player", "play").await;
-    let mover = session.one("grove.Mover", "play").await;
+    let (player, _) = session.named("Player", "edit").await;
+    let mover = session.one("grove.Mover", "edit").await;
     assert_eq!(mover.0, player, "the mover is on the player");
     assert!(
         mover.1["InputActions"]["watch"]
             .to_string()
             .contains("move_forward")
     );
-    let door = one(&session, "grove.Door").await;
-    let (hinge, _) = session.named("Hinge", "play").await;
+    let door = session.one("grove.Door", "edit").await.1;
+    let (hinge, _) = session.named("Hinge", "edit").await;
     assert_eq!(door["grove.Door"]["hinge"], hinge.as_str());
-    let (state, _) = session.named("GameState", "play").await;
-    let pickup = one(&session, "grove.Pickup").await;
+    let (state, _) = session.named("GameState", "edit").await;
+    let pickup = session.one("grove.Pickup", "edit").await.1;
     assert_eq!(pickup["grove.Pickup"]["game_state"], state.as_str());
-    assert_eq!(
-        one(&session, "grove.GameState").await["grove.GameState"]["score"],
-        0
-    );
+    let score = session.one("grove.GameState", "edit").await.1;
+    assert_eq!(score["grove.GameState"]["score"], 0);
 
-    play(&mut session, TICKS - 1).await;
+    play(&mut session, TICKS).await;
     assert_eq!(
         session.errors().await,
         json!([]),
@@ -140,6 +137,9 @@ async fn godot_sample_trace_replays_within_tolerance() {
         ) {
             (Some("passed"), _, _) => 0.0,
             (_, Some(diff), Some(tol)) if tol > 0.0 => (diff.abs() / tol) as f32,
+            // An exact value that missed: over the limit by how far it missed, so a known gap can
+            // record it (never within the limit).
+            (_, Some(diff), Some(_)) => 1.0 + (diff.abs() as f32).max(1e-3),
             _ => f32::INFINITY,
         };
         match judge(

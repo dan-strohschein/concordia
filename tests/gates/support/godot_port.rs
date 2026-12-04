@@ -19,11 +19,16 @@ pub const SCENE: &str = "imported/sample/scenes/grove.scene.ron";
 pub const PLAYTEST: &str = "port/oracle/walk.playtest.ron";
 /// The sample's scripted input (`mover.gd`'s `input_path`).
 const WALK: &str = "examples/godot-sample/input/walk.inputs";
+/// The scene the importing agent works in.
+const START: &str = "scenes/start.scene.ron";
 /// The port's example folder.
 const EXAMPLE: &str = "godot-sample-port";
 /// What the import report asks the project to set (`[input] map`, `[audio] buses`).
 const INPUT_MAP: &str = "imported/sample/project.input.ron";
 const BUSES: &str = "imported/sample/audio/default_bus_layout.buses.ron";
+/// The import report, under [`DEST`], and its ask for collision layer pairs.
+const REPORT: &str = "import-report.ron";
+const LAYER_PAIRS: &str = "[physics] layer_pairs = ";
 
 /// A copy of the port with the sample imported and the manifest wired: ready to play.
 pub async fn project() -> tempfile::TempDir {
@@ -43,13 +48,25 @@ pub async fn project() -> tempfile::TempDir {
     import(root).await;
     wire(root);
     let report = import(root).await;
-    assert_eq!(report["summary"]["blocked"], 0, "{report}");
+    assert_eq!(report["entries"]["blocked"], 0, "{report}");
     dir
 }
 
-/// `import.run` of the sample on a fresh server as the gate's agent; its result.
+/// `import.run` of the sample on a fresh server as the gate's agent (an import is a command:
+/// it needs an open scene, the agent's own start scene); its result.
 pub async fn import(root: &Path) -> Value {
     let session = Session::connect(root, 1).await;
+    if root.join(START).is_file() {
+        session.ok("scene_open", json!({"path": START})).await;
+    } else {
+        session
+            .ok(
+                "scene_new",
+                json!({"path": START, "name": "Start", "actor": ACTOR}),
+            )
+            .await;
+        session.ok("scene_save", json!({"actor": ACTOR})).await;
+    }
     let source = concordia_tests::repo_root().join("examples/godot-sample");
     let result = session
         .ok(
@@ -62,21 +79,34 @@ pub async fn import(root: &Path) -> Value {
     result
 }
 
-/// Sets what the import report asks for: `[input] map` and `[audio] buses`.
+/// Sets what the import report asks for: `[input] map`, `[audio] buses` and the
+/// `[physics] layer_pairs` value the report gives.
 fn wire(root: &Path) {
     let path = root.join("concordia.toml");
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
-        !text.contains("[input]"),
+        !text.lines().any(|l| l.trim() == "[input]"),
         "the port's manifest starts unwired"
     );
+    let pairs = reported_layer_pairs(root);
     let text = text
         .replace("[audio]\n", &format!("[audio]\nbuses = \"{BUSES}\"\n"))
         .replace(
             "[physics]\n",
-            &format!("[physics]\n\n[input]\nmap = \"{INPUT_MAP}\"\n"),
+            &format!("[physics]\nlayer_pairs = {pairs}\n\n[input]\nmap = \"{INPUT_MAP}\"\n"),
         );
     std::fs::write(path, text).unwrap();
+}
+
+/// The `[physics] layer_pairs = …` value the import report asks for.
+fn reported_layer_pairs(root: &Path) -> String {
+    let report = std::fs::read_to_string(root.join(DEST).join(REPORT)).unwrap();
+    let start = report
+        .find(LAYER_PAIRS)
+        .unwrap_or_else(|| panic!("the report asks for {LAYER_PAIRS}"))
+        + LAYER_PAIRS.len();
+    let rest = &report[start..];
+    rest[..rest.find('`').expect("the value ends at its backtick")].to_owned()
 }
 
 /// A server on the imported port at `threads`, the level open.

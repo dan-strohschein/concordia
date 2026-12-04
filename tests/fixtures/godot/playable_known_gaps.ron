@@ -7,6 +7,14 @@ GateGaps(
     bars: {
         "trace": (
             limit: 1.0,
+            software: {
+                // The score one tick late: Godot's pickup calls GameState.add_score directly, so
+                // the score is 1 on the collecting frame (78); the translation raises AddScore, a
+                // signal delivered next tick (ADR-0069), so it is 0 at 78 and 1 from 79 (the
+                // ScoreChanged event and every later sample match). An exact value that missed
+                // scores 1 + |diff|.
+                "name(\"GameState\").grove.GameState.score@78": (measured: 2.0, plan: "M7 (M5 5.8: same-tick cross-entity calls for translated scripts)"),
+            },
         ),
     },
 )

@@ -387,7 +387,7 @@ impl Parser {
         self.next();
         self.symbol("(")?;
         let sel = if t.text == "with" {
-            Sel::With(self.ident()?)
+            Sel::With(self.dotted()?)
         } else {
             let s = self.string()?;
             match t.text.as_str() {
@@ -410,6 +410,17 @@ impl Parser {
             path.push(self.ident()?);
         }
         Ok(path)
+    }
+
+    /// A component name: `Health`, or a script module's `grove.Door`.
+    fn dotted(&mut self) -> Result<String, ParseError> {
+        let mut name = self.ident()?;
+        while self.is_symbol(".") {
+            self.next();
+            name.push('.');
+            name.push_str(&self.ident()?);
+        }
+        Ok(name)
     }
 
     fn ident(&mut self) -> Result<String, ParseError> {

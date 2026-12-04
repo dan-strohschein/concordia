@@ -443,6 +443,9 @@ pub struct PhysicsSection {
     pub gravity: [f32; 3],
     /// Most bodies per world (1..=65536).
     pub max_bodies: u32,
+    /// Engine layer pairs that collide (0..16 each); none means every layer collides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer_pairs: Option<Vec<[u8; 2]>>,
 }
 
 impl Default for PhysicsSection {
@@ -450,6 +453,50 @@ impl Default for PhysicsSection {
         Self {
             gravity: [0.0, -9.81, 0.0],
             max_bodies: 16_384,
+            layer_pairs: None,
+        }
+    }
+}
+
+impl PhysicsSection {
+    /// The physics settings it describes (a pair naming a layer past 16 is skipped; `check`
+    /// refuses it at load).
+    pub fn settings(&self) -> concordia_physics::PhysicsSettings {
+        use concordia_physics::PhysicsLayer;
+        let mut settings = concordia_physics::PhysicsSettings::default();
+        settings.gravity = concordia_core::math::Vec3::from_array(self.gravity);
+        settings.max_bodies = self.max_bodies;
+        if let Some(pairs) = &self.layer_pairs {
+            let all: Vec<PhysicsLayer> = (0..PhysicsLayer::COUNT)
+                .filter_map(PhysicsLayer::new)
+                .collect();
+            for &a in &all {
+                for &b in &all {
+                    settings.set_collides(a, b, false);
+                }
+            }
+            for [a, b] in pairs {
+                if let (Some(a), Some(b)) = (PhysicsLayer::new(*a), PhysicsLayer::new(*b)) {
+                    settings.set_collides(a, b, true);
+                }
+            }
+        }
+        settings
+    }
+
+    /// Why the section is invalid, if it is.
+    pub fn check(&self) -> Result<(), String> {
+        let count = concordia_physics::PhysicsLayer::COUNT;
+        match self
+            .layer_pairs
+            .iter()
+            .flatten()
+            .find(|pair| pair.iter().any(|l| *l >= count))
+        {
+            Some(pair) => Err(format!(
+                "[physics] layer_pairs: {pair:?} names a layer past the engine's {count} (0..{count})"
+            )),
+            None => Ok(()),
         }
     }
 }

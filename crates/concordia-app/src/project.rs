@@ -7,7 +7,6 @@ use concordia_anim::AnimModule;
 use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
 use concordia_audio::{AudioModule, AudioSettings, Backend, CpalDevice, read_buses};
-use concordia_core::math::Vec3;
 use concordia_import_fbx::FbxImporter;
 use concordia_import_gltf::GltfImporter;
 use concordia_import_godot::map::GodotFormat;
@@ -15,7 +14,7 @@ use concordia_import_model::OutlineReader;
 use concordia_input::{InputMap, InputModule};
 use concordia_interchange::{ImportModule, IxFormat};
 use concordia_nav::NavModule;
-use concordia_physics::{PhysicsModule, PhysicsSettings};
+use concordia_physics::PhysicsModule;
 use concordia_render::{ClosureBudget, RenderModule};
 use concordia_replay::ReplayModule;
 use concordia_scripting::{ScriptEntry, ScriptKind, ScriptsConfig, ScriptsModule};
@@ -135,6 +134,9 @@ impl Project {
         }
         if let Some(scripts) = &manifest.scripts {
             check_scripts(scripts).map_err(|m| manifest_error(&path, m))?;
+        }
+        if let Some(physics) = &manifest.physics {
+            physics.check().map_err(|m| manifest_error(&path, m))?;
         }
         if let Some(render) = &manifest.render {
             closure_budget(render).map_err(|m| manifest_error(&path, m))?;
@@ -345,10 +347,7 @@ impl Project {
             modules.push(Arc::new(InputModule::new(self.input_map()?)));
         }
         if let Some(physics) = &self.manifest.physics {
-            let mut settings = PhysicsSettings::default();
-            settings.gravity = Vec3::from_array(physics.gravity);
-            settings.max_bodies = physics.max_bodies;
-            modules.push(Arc::new(PhysicsModule::new(settings)));
+            modules.push(Arc::new(PhysicsModule::new(physics.settings())));
         }
         if let Some(nav) = &self.manifest.nav {
             modules.push(Arc::new(NavModule::with_plans_per_tick(nav.plans_per_tick)));
