@@ -91,16 +91,9 @@ fn staged_sidecar(
         )
     })?;
     let staged = PathBuf::from(STAGING).join(&file.path);
-    // A re-import starts from the committed sidecar: a cache hit doesn't recompute sub-assets.
-    let committed = Sidecar::read(&Sidecar::path_for(&root.join(&file.path)))
-        .ok()
-        .filter(|s| s.id == asset.id);
-    let mut sidecar = match committed {
-        Some(sidecar) => sidecar,
-        None => db
-            .sidecar_for(&staged, asset.id)
-            .map_err(|e| invalid(format!("{}: {e}", file.path)))?,
-    };
+    let mut sidecar = db
+        .sidecar_for(&staged, asset.id)
+        .map_err(|e| invalid(format!("{}: {e}", file.path)))?;
     if let Some(settings) = &asset.settings {
         sidecar.settings = settings.clone();
     }

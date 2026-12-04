@@ -5,7 +5,7 @@ The asset pipeline: source files with `<file>.import.ron` sidecars holding stabl
 
 ## Public entry points
 - `AssetDb` (`new`, `register`, `scan`, `import` → `ImportReport`, `load_texture` / `load_mesh` / `load_material` (a layered `Material`), `load_artifact`, `list`, `path_of`, `id_at`, `generation` (bumped whenever an import finds new content, so the renderer re-sends a changed material), `on_files_changed`)
-- `AssetDb::sidecar_for(rel, id)`: a fresh sidecar with a chosen id, for importers that assign deterministic ids (M5 5.1).
+- `AssetDb::sidecar_for(rel, id)`: a fresh sidecar with a chosen id, for importers that assign deterministic ids (M5 5.1). A derived-data cache hit fills a sidecar's missing sub-asset ids from the import index's `sub_paths` through `SubIds`, so copies of cached bytes list their sub-assets.
 - `Importer` (trait), `ImportInput`, `ImportOutput`, `Artifact`, `AssetKind`, `SubIds`; `ImageImporter` (`png`, `jpg`, `hdr`) and `ImageSettings` (with `channels: ChannelMap`, a per-channel swizzle/invert applied to LDR images before mips, e.g. DirectX normal maps' green; omitted when identity, so existing sidecars are unchanged); `MaterialImporter` (`.material.ron` → `Material` through `read_material`: layered text, or M1's flat text as one slab; version 2)
 - `AssetRef` (`"asset:<uuid>[#sub]"`, `"builtin:<kind>/<name>"`), `Builtin` / `BuiltinAsset`
 - `AssetSource` (M4 4.1b2, moved from `concordia-render`): meshes, materials and textures by reference, implemented for `AssetDb` (and by the renderer's `MemoryAssets`); used by the renderer and the path tracer. `TextureData::linear_rgb()` and `srgb_to_linear` decode mip 0 for both (RGBA16F, RGBA8 linear and sRGB; R8 is refused).

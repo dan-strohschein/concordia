@@ -244,7 +244,8 @@ New crate `concordia-interchange`: the `IxDocument` v1 model (reflected and serd
 
 Decisions:
 - **Binary copies in the transaction: a new `EditOp::File`** (concordia-command) with content hashes, bytes in a blob store in `.concordia/ddc`. `EditOp::Document` holds text only, and the brief needs `txn.undo` to remove copied assets too.
-- **Sidecars come from a staged import.** Each asset is first imported from `.concordia/import-staging/`, so the sidecar text (sub-assets included) is final before the commit. If the asset database rewrote a sidecar afterwards, undo would conflict. Re-import starts from the committed sidecar, because a cache hit doesn't recompute sub-assets.
+- **Sidecars come from a staged import.** Each asset is first imported from `.concordia/import-staging/`, so the sidecar text (sub-assets included) is final before the commit. If the asset database rewrote a sidecar afterwards, undo would conflict.
+- **A derived-data cache hit now still lists sub-assets.** The import index in the cache stores every sub-path the importer gave an id. On a hit, `AssetDb` derives the ids with the importer's own `SubIds`, seeded from the sidecar. Before this, a copy of cached bytes, or a sidecar with a chosen id, got no sub-assets on its first import. An index in the older format can't be read, so it counts as a miss and the import runs again; the key scheme is unchanged.
 - **One UUIDv5 helper, `concordia_core::id::name_based`.** The asset sub-ids and import-model prefab ids now use it instead of their own copies. The namespace is UUIDv5 of the destination folder. Entity ids are `<scene or prefab>/<node>`, and `<instance>/<prefab node>` when instanced (ADR-0121).
 - **A single prefab root merges into its instance node.** This matches how Godot, Unity and Unreal treat an instance (the instance *is* the root). With several roots, they become the instance node's children.
 - **Texture channel maps live on `ImageSettings`** (`channels: ChannelMap`, omitted when identity). DirectX normal maps invert green at decode, and different maps of one image get separate copies with their own sidecars. Putting the map in the decode keeps the Substrate slab unchanged and makes the derived data cache key include it.
@@ -255,7 +256,7 @@ Decisions:
 - **The CLI opens an unsaved scratch scene** to carry the transaction, because mutations need an open scene. Its actor is `tool:cli`.
 - TODO(M5 5.0): UV sets and texture transforms are carried in `IxTextureRef` but reported as `Approximated` until 5.0 adds them to material slots (`lower/assets.rs`).
 
-Known gaps: the `concordia-command` File-op tests were written with the op but not seen red first.
+Not seen red first: the `concordia-command` File-op tests (`tests/file.rs`) and `concordia-mcp` `import_tools`. Each is broken by a named mutation listed in PR #354.
 
 #### 5.2
 _Not started._
