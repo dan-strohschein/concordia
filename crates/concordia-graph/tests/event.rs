@@ -591,12 +591,10 @@ fn a_signal_with_an_entity_field_has_no_whole_signal_output() {
         default: None,
     }];
     let errors = compile_event("touch", &graph, &lib, &reg).unwrap_err();
-    assert!(!errors.is_empty());
     assert!(
-        errors
-            .iter()
-            .all(|d| d.node_id.as_deref() != Some(nid(1).as_str())
-                || d.code == Code::unsupported_node),
-        "{errors:?}"
+        errors.iter().any(|d| d.code == Code::unsupported_node
+            && d.node_id == Some(nid(2))
+            && d.pin.as_deref() == Some("value")),
+        "the store has no whole signal to read: {errors:?}"
     );
 }
