@@ -424,7 +424,7 @@
 @methods new, attenuation
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 19
+@source_line 24
 
 ---
 
@@ -432,7 +432,7 @@
 @purpose The cone between half-angles `inner` and `outer` (radians)
 @sig (inner: f32, outer: f32) -> SpotCone
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 28
+@source_line 33
 
 ---
 
@@ -440,7 +440,7 @@
 @purpose The attenuation at `cos_theta` from the spot's axis
 @sig (self, cos_theta: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 38
+@source_line 43
 
 ---
 
@@ -560,8 +560,16 @@
 
 ---
 
+@fn lumens
+@purpose Luminous power (lm) of a uniform source of `candela` (the inverse of [`candela`])
+@sig (candela: f32) -> f32
+@source_file crates/concordia-render-types/src/units.rs
+@source_line 9
+
+---
+
 @fn distance_window
 @purpose Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the renderer's...
 @sig (d2: f32, range: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 10
+@source_line 15

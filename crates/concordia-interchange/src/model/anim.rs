@@ -1,0 +1,216 @@
+//! Skeletons, clips and animation state machines (best effort; mapped by M5 5.5).
+
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+use super::document::IxMeshRef;
+use crate::id::IxId;
+
+/// A skeleton.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSkeleton {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name.
+    pub name: String,
+    /// The skin it comes from, if it lives in a model.
+    #[serde(default)]
+    pub source: Option<IxMeshRef>,
+    /// Bone names, parents first.
+    #[serde(default)]
+    pub bones: Vec<String>,
+}
+
+/// An animation clip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimation {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name.
+    pub name: String,
+    /// The clip inside a model or clip asset.
+    #[serde(default)]
+    pub source: Option<IxMeshRef>,
+    /// Length in seconds.
+    #[serde(default)]
+    pub duration_s: f64,
+    /// Loops.
+    #[serde(default)]
+    pub looping: bool,
+}
+
+/// A node's animation player or controller.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimatorRef {
+    /// The controller.
+    #[serde(default)]
+    pub controller: Option<IxId>,
+    /// The skeleton.
+    #[serde(default)]
+    pub skeleton: Option<IxId>,
+}
+
+/// An animation state machine with parameters and layers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimController {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name.
+    pub name: String,
+    /// Parameters.
+    #[serde(default)]
+    pub parameters: Vec<IxAnimParameter>,
+    /// Layers, each with its machine.
+    #[serde(default)]
+    pub layers: Vec<IxAnimLayer>,
+}
+
+/// A controller parameter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimParameter {
+    /// Name.
+    pub name: String,
+    /// Type.
+    pub kind: IxAnimParameterKind,
+    /// Default value (booleans and triggers: 0 or 1).
+    #[serde(default)]
+    pub default: f64,
+}
+
+/// A parameter's type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxAnimParameterKind {
+    /// Float.
+    Float,
+    /// Integer.
+    Int,
+    /// Boolean.
+    Bool,
+    /// A trigger reset after use.
+    Trigger,
+}
+
+/// A controller layer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimLayer {
+    /// Name.
+    pub name: String,
+    /// Weight 0..1.
+    #[serde(default)]
+    pub weight: f64,
+    /// States.
+    #[serde(default)]
+    pub states: Vec<IxAnimState>,
+    /// Transitions.
+    #[serde(default)]
+    pub transitions: Vec<IxAnimTransition>,
+    /// The state it starts in.
+    #[serde(default)]
+    pub default_state: Option<IxId>,
+}
+
+/// A state and what it plays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimState {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Name.
+    pub name: String,
+    /// What it plays.
+    pub motion: IxMotion,
+}
+
+/// What a state plays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxMotion {
+    /// Nothing.
+    None,
+    /// One clip.
+    Clip {
+        /// The clip.
+        animation: IxId,
+    },
+    /// Clips blended along one parameter.
+    Blend1d {
+        /// The parameter.
+        parameter: String,
+        /// Clips at thresholds.
+        children: Vec<IxBlendChild>,
+    },
+    /// Clips blended over two parameters.
+    Blend2d {
+        /// The X parameter.
+        parameter_x: String,
+        /// The Y parameter.
+        parameter_y: String,
+        /// Clips at positions.
+        children: Vec<IxBlendChild>,
+    },
+}
+
+/// A blend child: a clip at a position (1D uses `position[0]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxBlendChild {
+    /// The clip.
+    pub animation: IxId,
+    /// Where it sits.
+    pub position: [f64; 2],
+}
+
+/// A transition between states.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimTransition {
+    /// From (none: any state).
+    #[serde(default)]
+    pub from: Option<IxId>,
+    /// To.
+    pub to: IxId,
+    /// All must hold.
+    #[serde(default)]
+    pub conditions: Vec<IxAnimCondition>,
+    /// Normalized exit time, if it waits for one.
+    #[serde(default)]
+    pub exit_time: Option<f64>,
+    /// Cross-fade seconds.
+    #[serde(default)]
+    pub duration_s: f64,
+}
+
+/// A transition condition.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimCondition {
+    /// The parameter.
+    pub parameter: String,
+    /// The comparison.
+    pub op: IxCompare,
+    /// The value compared against.
+    #[serde(default)]
+    pub threshold: f64,
+}
+
+/// A comparison.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxCompare {
+    /// Greater than.
+    Greater,
+    /// Less than.
+    Less,
+    /// Equal.
+    Equal,
+    /// Not equal.
+    NotEqual,
+    /// True (booleans, triggers).
+    If,
+    /// False.
+    IfNot,
+}

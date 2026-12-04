@@ -1,0 +1,247 @@
+//! Materials to Substrate (D2, ADR-0068): the PBR inputs become one slab; a clear coat becomes
+//! a coat slab layered over it. Out-of-range values are clamped and reported.
+
+use std::collections::BTreeMap;
+
+use concordia_assets::{AlphaMode, Material, MaterialNode, Slab, write_material};
+use concordia_core::id::AssetId;
+use concordia_import_model::TextureUsage;
+
+use super::assets::Assets;
+use super::ctx::{Ctx, entry, source};
+use super::names::unique_slugs;
+use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
+use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr};
+use crate::report::{ReportCategory, Severity};
+
+/// The lowered materials: files, and asset ids by source id.
+pub(crate) struct Materials {
+    pub files: Vec<PlannedFile>,
+    pub ids: BTreeMap<String, AssetId>,
+}
+
+/// Lowers every material in the document.
+pub(crate) fn lower_materials(
+    doc: &IxDocument,
+    assets: &mut Assets<'_>,
+    ctx: &mut Ctx<'_>,
+) -> Materials {
+    let names = unique_slugs(doc.materials.iter().map(|m| m.name.as_str()));
+    let mut out = Materials {
+        files: Vec::new(),
+        ids: BTreeMap::new(),
+    };
+    for (m, name) in doc.materials.iter().zip(names) {
+        let Ok(id) = ctx.id::<AssetId>("material", m.id.as_str()) else {
+            continue;
+        };
+        let material = material(m, assets, ctx);
+        let text = write_material(&material).unwrap_or_else(|e| {
+            ctx.report(entry(
+                Severity::Blocked,
+                ReportCategory::Material,
+                source("", m.id.as_str(), ""),
+                "invalid",
+                format!("the lowered material is invalid ({e}); the default slab is used"),
+            ));
+            write_material(&Material::from_slab(Slab::default())).unwrap_or_default()
+        });
+        out.files.push(PlannedFile {
+            path: format!("{}/materials/{name}.material.ron", ctx.opts.dest),
+            content: PlannedContent::Text(text),
+            asset: Some(PlannedAsset { id, settings: None }),
+        });
+        out.ids.insert(m.id.as_str().to_owned(), id);
+    }
+    out
+}
+
+/// One material: its PBR inputs, its fallback's, or the default slab.
+fn material(m: &IxMaterial, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Material {
+    let at = source("", m.id.as_str(), "");
+    let (pbr, outcome) = match (&m.model, &m.fallback) {
+        (Some(pbr), _) => (pbr.clone(), CoverageOutcome::Mapped),
+        (None, Some(fallback)) => {
+            ctx.report(
+                entry(
+                    Severity::NeedsAgent,
+                    ReportCategory::Material,
+                    at.clone(),
+                    "custom_shader",
+                    format!(
+                        "{} can't be expressed as Substrate ({}); a stand-in slab from its \
+                         nearest PBR inputs is used",
+                        shader(m),
+                        fallback.reason
+                    ),
+                )
+                .with_fallback("nearest PBR inputs")
+                .with_hint("material_get", serde_json::json!({ "material": m.id })),
+            );
+            (fallback.nearest.clone(), CoverageOutcome::Reported)
+        }
+        (None, None) => {
+            ctx.report(
+                entry(
+                    Severity::NeedsAgent,
+                    ReportCategory::Material,
+                    at.clone(),
+                    "no_inputs",
+                    format!("{} has neither PBR inputs nor a fallback", shader(m)),
+                )
+                .with_fallback("the default slab"),
+            );
+            (IxPbr::default(), CoverageOutcome::Reported)
+        }
+    };
+    ctx.cover(at, outcome);
+    substrate(m.id.as_str(), &pbr, assets, ctx)
+}
+
+fn shader(m: &IxMaterial) -> String {
+    match m.source_shader.is_empty() {
+        true => format!("material {}", m.id),
+        false => format!("material {} ({})", m.id, m.source_shader),
+    }
+}
+
+/// The Substrate form of `pbr`.
+fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Material {
+    let at = source("", id, "");
+    let mut clamp = |field: &str, v: f32, min: f32, max: f32| {
+        ctx.clamp(
+            ReportCategory::Material,
+            &at,
+            field,
+            f64::from(v),
+            (f64::from(min), f64::from(max)),
+        )
+    };
+    let mut base = Slab {
+        base_color: std::array::from_fn(|i| {
+            clamp(&format!("base_color[{i}]"), pbr.base_color[i], 0.0, 1.0)
+        }),
+        metallic: clamp("metallic", pbr.metallic, 0.0, 1.0),
+        roughness: clamp("roughness", pbr.roughness, 0.0, 1.0),
+        normal_scale: clamp("normal_scale", pbr.normal_scale, 0.0, 10.0),
+        occlusion_strength: clamp("occlusion_strength", pbr.occlusion_strength, 0.0, 1.0),
+        emissive: std::array::from_fn(|i| {
+            clamp(&format!("emissive[{i}]"), pbr.emissive[i], 0.0, f32::MAX)
+        }),
+        emissive_strength: clamp("emissive_strength", pbr.emissive_strength, 0.0, 1.0e6),
+        ..Slab::default()
+    };
+    textures(id, pbr, &mut base, assets, ctx);
+    if pbr.transmission > 0.0 {
+        ctx.report(
+            entry(
+                Severity::Approximated,
+                ReportCategory::Material,
+                source("", id, "transmission"),
+                "transmission",
+                format!(
+                    "transmission {} has no Substrate slab equivalent yet; the surface is opaque",
+                    pbr.transmission
+                ),
+            )
+            .with_fallback("opaque"),
+        );
+    }
+    let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
+    let mut nodes = BTreeMap::from([("base".to_owned(), MaterialNode::Slab(base))]);
+    let root = match &pbr.clearcoat {
+        Some(coat) if coat.factor > 0.0 => {
+            let at = source("", id, "");
+            let mut clamp = |field: &str, v: f32, min: f32, max: f32| {
+                ctx.clamp(
+                    ReportCategory::Material,
+                    &at,
+                    field,
+                    f64::from(v),
+                    (f64::from(min), f64::from(max)),
+                )
+            };
+            let factor = clamp("clearcoat.factor", coat.factor, 0.0, 1.0);
+            let roughness = clamp("clearcoat.roughness", coat.roughness, 0.0, 1.0);
+            add_coat(&mut nodes, factor, roughness)
+        }
+        _ => "base".to_owned(),
+    };
+    Material {
+        nodes,
+        root,
+        alpha_mode,
+        double_sided: pbr.double_sided,
+        unlit: pbr.unlit,
+    }
+}
+
+/// A clear dielectric slab covering `factor` of the base; returns the new root.
+fn add_coat(nodes: &mut BTreeMap<String, MaterialNode>, factor: f32, roughness: f32) -> String {
+    let coat = Slab {
+        base_color: [0.0, 0.0, 0.0, 1.0],
+        roughness,
+        transmittance: [1.0; 3],
+        ..Slab::default()
+    };
+    nodes.insert("coat".into(), MaterialNode::Slab(coat));
+    nodes.insert(
+        "coat_cover".into(),
+        MaterialNode::Coverage {
+            node: "coat".into(),
+            coverage: factor,
+        },
+    );
+    nodes.insert(
+        "coated".into(),
+        MaterialNode::Vertical {
+            top: "coat_cover".into(),
+            bottom: "base".into(),
+        },
+    );
+    "coated".into()
+}
+
+fn textures(id: &str, pbr: &IxPbr, slab: &mut Slab, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) {
+    let mut slot = |name: &str, r: &Option<crate::model::IxTextureRef>, usage| {
+        let at = source("", id, name);
+        r.as_ref().and_then(|r| assets.texture(ctx, &at, r, usage))
+    };
+    slab.base_color_texture = slot(
+        "base_color_texture",
+        &pbr.base_color_texture,
+        TextureUsage::Color,
+    );
+    slab.metallic_roughness_texture = slot(
+        "metallic_roughness_texture",
+        &pbr.metallic_roughness_texture,
+        TextureUsage::Data,
+    );
+    slab.normal_texture = slot("normal_texture", &pbr.normal_texture, TextureUsage::Normal);
+    slab.occlusion_texture = slot(
+        "occlusion_texture",
+        &pbr.occlusion_texture,
+        TextureUsage::Data,
+    );
+    slab.emissive_texture = slot(
+        "emissive_texture",
+        &pbr.emissive_texture,
+        TextureUsage::Color,
+    );
+}
+
+fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
+    match mode {
+        IxAlphaMode::Opaque => AlphaMode::Opaque,
+        IxAlphaMode::Blend => AlphaMode::Blend,
+        IxAlphaMode::Mask { cutoff } => AlphaMode::Mask {
+            cutoff: ctx.clamp(
+                ReportCategory::Material,
+                &source("", id, ""),
+                "alpha_mode.cutoff",
+                f64::from(cutoff),
+                (0.0, 1.0),
+            ),
+        },
+    }
+}

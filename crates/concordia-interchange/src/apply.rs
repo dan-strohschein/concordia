@@ -1,0 +1,177 @@
+//! Applying a plan: every file as one transaction through `concordia-command`, by the caller's
+//! actor, so `txn.undo` removes everything the import wrote.
+//!
+//! Sidecars must be final before the commit (the asset database rewriting one afterwards
+//! would break undo), so each asset is first imported from a staging copy under
+//! `.concordia/import-staging/`: that fills the derived data cache and yields the sidecar text
+//! (sub-assets included) the transaction writes. Importing the committed file is then a cache
+//! hit that rewrites the same text.
+
+use std::path::{Path, PathBuf};
+
+use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine};
+use concordia_assets::{AssetDb, Sidecar};
+use concordia_command::{Documents, EditOp, ProjectDocuments, bytes_hash};
+
+use crate::lower::{ImportPlan, PlannedAsset, PlannedContent, PlannedFile};
+
+/// Where staging copies go, under the project root.
+const STAGING: &str = ".concordia/import-staging";
+
+/// What applying wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppliedImport {
+    /// Files written or changed (sidecars included).
+    pub files_written: u32,
+}
+
+/// The edit ops that write `plan` into the engine's project (copied bytes go to the blob store,
+/// sidecars come from the asset database); unchanged files have none.
+pub fn plan_ops(engine: &mut Engine, plan: &ImportPlan) -> Result<Vec<EditOp>, ApiError> {
+    let root = engine.project().to_path_buf();
+    let docs = ProjectDocuments::new(&root);
+    let staging = root.join(STAGING);
+    let result = (|| {
+        let mut ops = Vec::new();
+        for file in &plan.files {
+            let bytes = content(file)?;
+            if let Some(asset) = &file.asset {
+                let sidecar = staged_sidecar(engine, &root, file, asset, &bytes)?;
+                let path = format!("{}{}", file.path, Sidecar::SUFFIX);
+                ops.extend(text_op(&docs, &path, sidecar)?);
+            }
+            ops.extend(file_op(&docs, file, bytes)?);
+        }
+        Ok(ops)
+    })();
+    let _ = std::fs::remove_dir_all(&staging);
+    result
+}
+
+/// Writes `plan` as one transaction by `ctx`'s actor, then imports its assets.
+pub fn apply(
+    engine: &mut Engine,
+    ctx: &CallCtx,
+    plan: &ImportPlan,
+) -> Result<AppliedImport, ApiError> {
+    let ops = plan_ops(engine, plan)?;
+    let files_written = ops.len() as u32;
+    if !ops.is_empty() {
+        engine.commit_edits(ctx, "import.run", ops)?;
+    }
+    import_assets(engine, plan)?;
+    Ok(AppliedImport { files_written })
+}
+
+/// The bytes a planned file holds.
+fn content(file: &PlannedFile) -> Result<Vec<u8>, ApiError> {
+    match &file.content {
+        PlannedContent::Text(text) => Ok(text.clone().into_bytes()),
+        PlannedContent::Copy(from) => std::fs::read(from).map_err(|e| {
+            invalid(format!(
+                "can't read source file {} for {}: {e}",
+                from.display(),
+                file.path
+            ))
+        }),
+    }
+}
+
+/// The sidecar text for `file`, from importing a staged copy.
+fn staged_sidecar(
+    engine: &mut Engine,
+    root: &Path,
+    file: &PlannedFile,
+    asset: &PlannedAsset,
+    bytes: &[u8],
+) -> Result<String, ApiError> {
+    let db = engine.state_mut::<AssetDb>().ok_or_else(|| {
+        invalid(
+            "import.run needs the asset database (an [assets] section in concordia.toml)".into(),
+        )
+    })?;
+    let staged = PathBuf::from(STAGING).join(&file.path);
+    // A re-import starts from the committed sidecar: a cache hit doesn't recompute sub-assets.
+    let committed = Sidecar::read(&Sidecar::path_for(&root.join(&file.path)))
+        .ok()
+        .filter(|s| s.id == asset.id);
+    let mut sidecar = match committed {
+        Some(sidecar) => sidecar,
+        None => db
+            .sidecar_for(&staged, asset.id)
+            .map_err(|e| invalid(format!("{}: {e}", file.path)))?,
+    };
+    if let Some(settings) = &asset.settings {
+        sidecar.settings = settings.clone();
+    }
+    let abs = root.join(&staged);
+    let io = |e: std::io::Error| io_error(&abs, e);
+    std::fs::create_dir_all(abs.parent().unwrap_or(root)).map_err(io)?;
+    std::fs::write(&abs, bytes).map_err(io)?;
+    sidecar
+        .write(&Sidecar::path_for(&abs))
+        .map_err(|e| invalid(e.to_string()))?;
+    db.import(&staged)
+        .map_err(|e| invalid(format!("importing {} failed: {e}", file.path)))?;
+    std::fs::read_to_string(Sidecar::path_for(&abs)).map_err(|e| io_error(&abs, e))
+}
+
+/// A text document op, or none if the file already holds `text`.
+fn text_op(docs: &ProjectDocuments, path: &str, text: String) -> Result<Option<EditOp>, ApiError> {
+    let before = docs.read(path).map_err(invalid)?;
+    Ok(
+        (before.as_deref() != Some(text.as_str())).then(|| EditOp::Document {
+            path: path.to_owned(),
+            before,
+            after: Some(text),
+        }),
+    )
+}
+
+/// The op that writes a planned file: text as a document, copies through the blob store.
+fn file_op(
+    docs: &ProjectDocuments,
+    file: &PlannedFile,
+    bytes: Vec<u8>,
+) -> Result<Option<EditOp>, ApiError> {
+    match String::from_utf8(bytes) {
+        Ok(text) if matches!(file.content, PlannedContent::Text(_)) => {
+            text_op(docs, &file.path, text)
+        }
+        result => {
+            let bytes = result.map_or_else(|e| e.into_bytes(), String::into_bytes);
+            let before = docs
+                .read_bytes(&file.path)
+                .map_err(invalid)?
+                .map(|b| bytes_hash(&b));
+            let after = docs.put_blob(&bytes).map_err(invalid)?;
+            Ok(
+                (before.as_deref() != Some(after.as_str())).then(|| EditOp::File {
+                    path: file.path.clone(),
+                    before,
+                    after: Some(after),
+                }),
+            )
+        }
+    }
+}
+
+/// Imports the committed assets (cache hits after staging), so the database knows their paths.
+fn import_assets(engine: &mut Engine, plan: &ImportPlan) -> Result<(), ApiError> {
+    let Some(db) = engine.state_mut::<AssetDb>() else {
+        return Ok(());
+    };
+    for file in plan.files.iter().filter(|f| f.asset.is_some()) {
+        db.import(Path::new(&file.path))
+            .map_err(|e| invalid(format!("importing {} failed: {e}", file.path)))?;
+    }
+    Ok(())
+}
+
+fn invalid(message: String) -> ApiError {
+    ApiError::new(ApiErrorKind::InvalidParams, message)
+}
+
+fn io_error(path: &Path, e: std::io::Error) -> ApiError {
+    ApiError::new(ApiErrorKind::SceneIo, format!("{}: {e}", path.display()))
+}

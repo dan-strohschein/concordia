@@ -2436,6 +2436,7 @@
   color_space: ColorSpace — Color space of 8-bit images (HDR is always linear float)
   generate_mips: bool — Build the full mip chain
   normal_map: bool — Treat as a normal map (linear, renormalized mips)
+  channels: ChannelMap — Per-channel swizzle and invert applied to LDR pixels before mips (omitted when identity; HDR refuses a non-identity map) [src: crates/concordia-assets/src/image_importer.rs]
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/image_importer.rs
@@ -3869,6 +3870,78 @@
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-assets/src/anim_graph_expr.rs
 @source_line 137
+
+---
+
+@fn AssetDb.sidecar_for
+@purpose A new sidecar for `rel` with asset id `id` and its importer's default settings (e.g. for an import that assigns...
+@sig (self, rel: Path, id: AssetId) -> Sidecar ! AssetError
+@calls [fresh_sidecar, AssetDb.importer_for]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 333
+
+---
+
+@type ChannelSource
+@kind enum
+@purpose Where an output channel comes from
+@variants
+  | R — The source's red channel
+  | G — The source's green channel
+  | B — The source's blue channel
+  | A — The source's alpha channel
+  | Zero — Constant 0
+  | One — Constant 1 (255)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 37
+
+---
+
+@type ChannelMap
+@kind struct
+@purpose Swizzle plus per-channel invert (`1 - x`), e.g. a DirectX normal map's inverted green
+@fields
+  swizzle: [ChannelSource; 4] — Source of the output's R, G, B and A
+  invert: [bool; 4] — Invert the output's R, G, B and A after the swizzle
+@methods default, is_identity, apply_rgba8
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 55
+
+---
+
+@fn ChannelMap.default
+@sig () -> ChannelMap
+@trait_impl Default
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 63
+
+---
+
+@fn ChannelMap.is_identity
+@purpose Whether it leaves pixels unchanged
+@sig (self) -> bool
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 76
+
+---
+
+@fn ChannelMap.apply_rgba8
+@purpose Repacks RGBA8 pixels in place
+@sig (self, pixels: bytes) -> None
+@calls [ChannelMap.is_identity]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 81
+
+---
+
+@fn fresh_sidecar
+@purpose A sidecar with `id` and `importer`'s defaults, before its first import
+@sig (importer: dyn Importer, id: AssetId) -> Sidecar
+@calls [Importer.name, Importer.version, Importer.default_settings]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 866
 
 ---
 

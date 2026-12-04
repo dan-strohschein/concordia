@@ -1,0 +1,251 @@
+//! Interchange v1 documents: the generated schema, RON and JSON round trips, and versioning
+//! (M5 5.1, ADR-0120).
+
+mod common;
+
+use common::*;
+use concordia_interchange::*;
+use proptest::prelude::*;
+
+const SCHEMA_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schema/interchange-v1.schema.json"
+);
+
+#[test]
+fn ix_schema_json_matches_snapshot() {
+    let generated = serde_json::to_string_pretty(&interchange_schema()).unwrap() + "\n";
+    if std::env::var_os("CONCORDIA_WRITE_SCHEMA").is_some() {
+        std::fs::write(SCHEMA_PATH, &generated).unwrap();
+    }
+    let committed = std::fs::read_to_string(SCHEMA_PATH).unwrap_or_default();
+    assert!(
+        committed == generated,
+        "schema/interchange-v1.schema.json differs from the reflected types; review the change, \
+         then regenerate it with CONCORDIA_WRITE_SCHEMA=1 cargo nextest run -p concordia-interchange \
+         -E 'test(ix_schema_json_matches_snapshot)'"
+    );
+    let schema = interchange_schema();
+    assert_eq!(schema["title"], "IxDocument");
+    for def in ["IxNode", "IxComponent", "IxPbr", "ReportEntry", "IxSource"] {
+        assert!(schema["$defs"].get(def).is_some(), "{def} is in the schema");
+    }
+}
+
+#[test]
+fn ix_rejects_unknown_major_version() {
+    let mut d = doc();
+    d.schema_version = "2.0".into();
+    let json = to_json(&d).unwrap();
+    let err = from_json(&json).unwrap_err();
+    let IxError::UnsupportedVersion { found, supported } = &err else {
+        panic!("expected UnsupportedVersion, got {err}");
+    };
+    assert_eq!(found, "2.0");
+    assert!(supported.contains("1."), "{supported}");
+    assert!(err.to_string().contains("1.x"), "{err}");
+    let ron = to_ron(&doc()).unwrap().replace("\"1.0\"", "\"2.0\"");
+    assert!(matches!(
+        from_ron(&ron),
+        Err(IxError::UnsupportedVersion { .. })
+    ));
+    assert!(matches!(
+        from_json(&json.replace("\"2.0\"", "\"one\"")),
+        Err(IxError::BadVersion(_))
+    ));
+}
+
+#[test]
+fn ix_accepts_newer_minor_with_unknown_fields_reported() {
+    let mut d = doc();
+    d.schema_version = "1.9".into();
+    d.scenes.push(scene("level", vec![node("a", None)]));
+    let mut value: serde_json::Value = serde_json::from_str(&to_json(&d).unwrap()).unwrap();
+    value["scenes"][0]["nodes"][0]["lightmap_index"] = 3.into();
+    value["future_section"] = serde_json::json!({"x": 1});
+    let loaded = from_json(&value.to_string()).unwrap();
+    assert_eq!(loaded.version, SchemaVersion { major: 1, minor: 9 });
+    assert_eq!(loaded.document.scenes[0].nodes[0].id, id("a"));
+    let fields: Vec<&str> = loaded
+        .entries
+        .iter()
+        .map(|e| e.source_ref.property_path.as_str())
+        .collect();
+    assert_eq!(
+        fields,
+        ["/future_section", "/scenes/0/nodes/0/lightmap_index"]
+    );
+    assert!(loaded.entries.iter().all(|e| e.severity == Severity::Info));
+    assert_eq!(
+        loaded.document.report.entries, loaded.entries,
+        "they reach the import report"
+    );
+    // The same document at the current minor is refused: unknown fields are errors there.
+    value["schema_version"] = CURRENT_VERSION.into();
+    value.as_object_mut().unwrap().remove("future_section");
+    let err = from_json(&value.to_string()).unwrap_err();
+    assert!(err.to_string().contains("lightmap_index"), "{err}");
+}
+
+fn arb_text() -> impl Strategy<Value = String> {
+    "[a-zA-Z0-9_:/ .-]{1,12}"
+}
+
+fn arb_f64() -> impl Strategy<Value = f64> {
+    -1.0e6f64..1.0e6
+}
+
+fn arb_f32() -> impl Strategy<Value = f32> {
+    -100.0f32..100.0
+}
+
+fn arb_trs() -> impl Strategy<Value = IxTrs> {
+    (
+        proptest::array::uniform3(arb_f64()),
+        proptest::array::uniform4(-1.0f64..1.0),
+        proptest::array::uniform3(0.01f64..10.0),
+    )
+        .prop_map(|(translation, rotation, scale)| IxTrs {
+            translation,
+            rotation,
+            scale,
+        })
+}
+
+fn arb_component() -> impl Strategy<Value = IxComponent> {
+    prop_oneof![
+        (arb_text(), arb_text(), any::<bool>()).prop_map(|(a, s, cast_shadows)| {
+            IxComponent::MeshRenderer {
+                mesh: IxMeshRef {
+                    asset: IxId::new(a),
+                    sub_path: s,
+                },
+                materials: vec![IxId::new("m")],
+                cast_shadows,
+            }
+        }),
+        (arb_f64(), arb_text()).prop_map(|(v, pipeline)| IxComponent::Light(IxLight {
+            kind: IxLightKind::Spot {
+                range: 3.0,
+                inner_angle: 0.2,
+                outer_angle: 0.4,
+            },
+            color: [1.0, 0.5, 0.25],
+            intensity: IxLightIntensity {
+                value: v,
+                unit: IxLightUnit::Unitless {
+                    source_pipeline: pipeline,
+                },
+            },
+            shadows: true,
+        })),
+        (arb_f64(), arb_f64()).prop_map(|(r, h)| IxComponent::Collider(IxCollider {
+            shape: IxShape::Capsule {
+                radius: r,
+                half_height: h,
+                axis: IxShapeAxis::Z,
+            },
+            offset: [r, h, 0.0],
+            is_sensor: false,
+            material: None,
+        })),
+        (arb_text(), any::<i32>()).prop_map(|(t, n)| IxComponent::Unknown {
+            source_type: t,
+            raw: serde_json::json!({"n": n, "list": [1, 2]}),
+        }),
+    ]
+}
+
+fn arb_node() -> impl Strategy<Value = IxNode> {
+    (
+        arb_text(),
+        arb_text(),
+        proptest::option::of(arb_text()),
+        arb_trs(),
+        any::<bool>(),
+        proptest::collection::vec(arb_text(), 0..3),
+        proptest::option::of(0u32..32),
+        proptest::collection::vec(arb_component(), 0..3),
+    )
+        .prop_map(
+            |(id, name, parent, transform, active, tags, layer, components)| IxNode {
+                id: IxId::new(id),
+                name,
+                parent: parent.map(IxId::new),
+                transform,
+                active,
+                tags,
+                layer,
+                components,
+                prefab_instance: None,
+            },
+        )
+}
+
+fn arb_material() -> impl Strategy<Value = IxMaterial> {
+    (arb_text(), arb_f32(), any::<bool>()).prop_map(|(name, x, fallback)| {
+        let pbr = IxPbr {
+            base_color: [x, 0.5, 0.25, 1.0],
+            normal_texture: Some(texture_ref("t")),
+            alpha_mode: IxAlphaMode::Mask { cutoff: 0.5 },
+            ..IxPbr::default()
+        };
+        IxMaterial {
+            id: IxId::new(name.clone()),
+            name,
+            model: (!fallback).then(|| pbr.clone()),
+            fallback: fallback.then(|| IxFallback {
+                reason: "custom shader".into(),
+                nearest: pbr,
+            }),
+            source_shader: "ShaderMaterial".into(),
+        }
+    })
+}
+
+fn arb_document() -> impl Strategy<Value = IxDocument> {
+    (
+        proptest::collection::vec(arb_node(), 0..4),
+        proptest::collection::vec(arb_material(), 0..3),
+        prop_oneof![
+            Just(IxCoordSys::ENGINE),
+            Just(IxCoordSys::UNITY),
+            Just(IxCoordSys::UNREAL)
+        ],
+        arb_text(),
+    )
+        .prop_map(|(nodes, materials, coords, version)| {
+            let mut d = doc();
+            d.source = IxSource::Godot {
+                engine_version: version,
+            };
+            d.coordinate_system = coords;
+            d.materials = materials;
+            d.scenes.push(IxScene {
+                id: IxId::new("s"),
+                name: "s".into(),
+                nodes,
+            });
+            d.report.push(ReportEntry::new(
+                Severity::Dropped,
+                ReportCategory::Component,
+                SourceRef::default(),
+                "f",
+                "m",
+            ));
+            d
+        })
+}
+
+proptest! {
+    #[test]
+    fn ix_document_roundtrips_ron_and_json(d in arb_document()) {
+        let ron = to_ron(&d).unwrap();
+        let from_ron = from_ron(&ron).unwrap().document;
+        prop_assert_eq!(&from_ron, &d);
+        let json = to_json(&from_ron).unwrap();
+        let from_json = from_json(&json).unwrap().document;
+        prop_assert_eq!(&from_json, &d);
+        prop_assert_eq!(to_ron(&from_json).unwrap(), ron, "RON is canonical");
+    }
+}

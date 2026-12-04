@@ -92,3 +92,60 @@ fn import_handles_sounds_and_themes() {
     assert!(dir.path().join("tone.ogg.import.ron").is_file());
     assert!(dir.path().join("hud.theme.ron.import.ron").is_file());
 }
+
+/// `concordia import <format> <dir>` (M5 5.1): a registered source format imports a whole
+/// folder through `import.run`, as one transaction by the CLI's actor.
+#[test]
+fn import_format_folder_writes_scene_report_and_provenance() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let doc = serde_json::json!({
+        "schema_version": "1.0",
+        "source": {"Other": {"name": "cli test"}},
+        "coordinate_system": {"handedness": "Right", "up": "PosY", "forward": "NegZ", "meters_per_unit": 1.0},
+        "scenes": [{"id": "level", "name": "level", "nodes": [{
+            "id": "root", "name": "Root", "parent": null,
+            "transform": {"translation": [0.0, 1.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "tags": [], "layer": null,
+            "components": [{"Unknown": {"source_type": "Path3D", "raw": {}}}],
+            "prefab_instance": null
+        }]}]
+    });
+    std::fs::write(source.path().join("interchange.json"), doc.to_string()).unwrap();
+    let output = run(
+        &[
+            "import",
+            "interchange",
+            source.path().to_str().unwrap(),
+            "--dest",
+            "imported/demo",
+            "--project",
+            project.path().to_str().unwrap(),
+        ],
+        project.path(),
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    for file in [
+        "imported/demo/scenes/level.scene.ron",
+        "imported/demo/import-report.ron",
+        "imported/demo/import-provenance.ron",
+    ] {
+        assert!(project.path().join(file).is_file(), "{file}");
+    }
+    let out = stdout(&output);
+    assert!(out.contains("imported/demo/import-report.ron"), "{out}");
+    assert!(out.contains("1 dropped"), "{out}");
+    // An unknown format is not mistaken for a file to import.
+    let unknown = run(
+        &[
+            "import",
+            "nosuch",
+            source.path().to_str().unwrap(),
+            "--project",
+            project.path().to_str().unwrap(),
+        ],
+        project.path(),
+    );
+    assert_eq!(unknown.status.code(), Some(1), "{}", stderr(&unknown));
+}

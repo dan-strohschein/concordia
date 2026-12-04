@@ -6,7 +6,6 @@
 @purpose Format-neutral model import shared by the glTF and FBX importers
 @depends [concordia-assets, concordia-cluster, concordia-core, concordia-reflect, concordia-scene]
 @aid_version 0.2
-@code_version git:64441132
 
 ---
 
@@ -270,6 +269,7 @@
 @fn TextureUsage.settings
 @purpose Decode settings for this usage (always with mips)
 @sig (self) -> ImageSettings
+@calls [concordia-assets.ImageSettings.default]
 @source_file crates/concordia-import-model/src/texture.rs
 @source_line 18
 
@@ -361,7 +361,7 @@
 @fn derived
 @purpose A deterministic id under the asset
 @sig [T: TypedId](asset: AssetId, key: str) -> T ! AssetError
-@calls [concordia-core.TypedId.try_from_uuid]
+@calls [concordia-core.name_based]
 @source_file crates/concordia-import-model/src/prefab.rs
 @source_line 49
 

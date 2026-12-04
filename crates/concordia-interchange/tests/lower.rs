@@ -1,0 +1,330 @@
+//! Lowering: deterministic ids, flattened instances with overrides, lights, provenance
+//! (M5 5.1, ADR-0121, ADR-0122).
+
+mod common;
+
+use std::path::Path;
+
+use common::*;
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+use serde_json::json;
+
+const DEST: &str = "imported/level1";
+
+fn level() -> IxDocument {
+    let mut d = doc();
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            at(node("root", None), [0.0, 1.0, 0.0]),
+            with(node("lamp", Some("root")), point_light(800.0)),
+        ],
+    ));
+    d
+}
+
+fn read_scene(plan: &ImportPlan, path: &str) -> concordia_scene::SceneDoc {
+    concordia_scene::read_scene(text(plan, path), &registry())
+        .unwrap_or_else(|e| panic!("{path} reads back: {e}\n{}", text(plan, path)))
+}
+
+fn entity_named<'s>(
+    scene: &'s concordia_scene::SceneDoc,
+    name: &str,
+) -> &'s concordia_scene::EntityDoc {
+    scene
+        .entities
+        .iter()
+        .find(|e| {
+            e.components
+                .get("Name")
+                .and_then(|c| c.to_json().ok())
+                .is_some_and(|v| v == json!(name))
+        })
+        .unwrap_or_else(|| panic!("no entity named {name}"))
+}
+
+fn component(e: &concordia_scene::EntityDoc, name: &str) -> serde_json::Value {
+    e.components
+        .get(name)
+        .unwrap_or_else(|| panic!("no {name}"))
+        .to_json()
+        .unwrap()
+}
+
+#[test]
+fn lower_assigns_deterministic_entity_ids() {
+    let d = level();
+    let o = opts(DEST, Path::new("/src"));
+    let a = lower(&d, &o).unwrap();
+    let b = lower(&d, &o).unwrap();
+    assert_eq!(a, b, "lowering is pure and deterministic");
+    let path = "imported/level1/scenes/godot-level.scene.ron";
+    let ids = |p: &ImportPlan| -> Vec<concordia_core::id::EntityId> {
+        read_scene(p, path).entities.iter().map(|e| e.id).collect()
+    };
+    let mine = ids(&a);
+    assert_eq!(mine.len(), 2);
+    let expected: concordia_core::id::EntityId =
+        o.namespace.derive("entity", "godot:level/root").unwrap();
+    assert!(
+        mine.contains(&expected),
+        "UUIDv5 of the source id in the namespace"
+    );
+    assert!(mine.iter().all(|e| e.as_uuid().get_version_num() == 5));
+    let other = LowerOptions {
+        namespace: ImportNamespace::for_destination("imported/other"),
+        ..o.clone()
+    };
+    let theirs = ids(&lower(&d, &other).unwrap());
+    assert!(
+        mine.iter().all(|id| !theirs.contains(id)),
+        "another namespace, other ids"
+    );
+    let scene = read_scene(&a, path);
+    let lamp = entity_named(&scene, "lamp");
+    assert_eq!(
+        component(lamp, "Parent"),
+        json!(expected.to_string()),
+        "parents link by derived id"
+    );
+}
+
+#[test]
+fn light_unitless_intensity_is_converted_and_reported_approximated() {
+    let mut d = level();
+    let IxComponent::Light(light) = &mut d.scenes[0].nodes[1].components[0] else {
+        unreachable!()
+    };
+    light.intensity = IxLightIntensity {
+        value: 2.0,
+        unit: IxLightUnit::Unitless {
+            source_pipeline: "godot-energy".into(),
+        },
+    };
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let point = component(entity_named(&s, "lamp"), "PointLight");
+    let lumens = point["intensity_lumens"].as_f64().unwrap();
+    assert!((lumens - 2000.0).abs() < 1e-3, "{point}");
+    assert!((point["range"].as_f64().unwrap() - 8.0).abs() < 1e-6);
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.category == ReportCategory::Light)
+        .expect("a light entry");
+    assert_eq!(entry.severity, Severity::Approximated);
+    assert!(entry.message.contains("godot-energy"), "{}", entry.message);
+    assert!(
+        entry.message.contains("1000"),
+        "names the scale: {}",
+        entry.message
+    );
+    // Physical units convert exactly and need no entry.
+    let mut exact = level();
+    let IxComponent::Light(light) = &mut exact.scenes[0].nodes[1].components[0] else {
+        unreachable!()
+    };
+    light.intensity = IxLightIntensity {
+        value: 100.0,
+        unit: IxLightUnit::Candela,
+    };
+    let plan = lower(&exact, &opts(DEST, Path::new("/src"))).unwrap();
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let lumens = component(entity_named(&s, "lamp"), "PointLight")["intensity_lumens"]
+        .as_f64()
+        .unwrap();
+    assert!((lumens - 400.0 * std::f64::consts::PI).abs() < 1e-2);
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.category == ReportCategory::Light)
+    );
+}
+
+fn door_prefab() -> IxPrefab {
+    IxPrefab {
+        id: id("godot:door.tscn"),
+        name: "door".into(),
+        nodes: vec![
+            node("Door", None),
+            at(node("Hinge", Some("Door")), [0.5, 0.0, 0.0]),
+            with(node("Lamp", Some("Door")), point_light(100.0)),
+        ],
+        variant_of: None,
+        overrides: Vec::new(),
+        removed_components: Vec::new(),
+        added_nodes: Vec::new(),
+    }
+}
+
+#[test]
+fn instances_flatten_with_overrides_applied() {
+    let mut d = doc();
+    d.prefabs.push(door_prefab());
+    let mut red = door_prefab();
+    red.id = id("godot:red_door.tscn");
+    red.name = "red_door".into();
+    red.nodes.clear();
+    red.variant_of = Some(id("godot:door.tscn"));
+    red.overrides.push(IxOverride {
+        target: id("Hinge"),
+        property_path: "name".into(),
+        value: json!("RedHinge"),
+    });
+    d.prefabs.push(red);
+    let mut instance = at(node("FrontDoor", None), [10.0, 0.0, 0.0]);
+    instance.prefab_instance = Some(IxPrefabInstance {
+        prefab: id("godot:red_door.tscn"),
+        overrides: vec![
+            IxOverride {
+                target: id("Hinge"),
+                property_path: "transform.translation".into(),
+                value: json!([1.0, 2.0, 3.0]),
+            },
+            // Later overrides win: document order.
+            IxOverride {
+                target: id("Hinge"),
+                property_path: "transform.translation".into(),
+                value: json!([4.0, 5.0, 6.0]),
+            },
+            IxOverride {
+                target: id("Hinge"),
+                property_path: "glow_color".into(),
+                value: json!("red"),
+            },
+        ],
+        removed_components: vec![IxComponentRemoval {
+            target: id("Lamp"),
+            index: 0,
+        }],
+        added_nodes: vec![node("Knocker", Some("Hinge"))],
+    });
+    d.scenes.push(scene("godot:level", vec![instance]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let names: std::collections::BTreeSet<String> = s
+        .entities
+        .iter()
+        .map(|e| component(e, "Name").as_str().unwrap().to_owned())
+        .collect();
+    let expected: std::collections::BTreeSet<String> = ["FrontDoor", "RedHinge", "Lamp", "Knocker"]
+        .map(String::from)
+        .into();
+    assert_eq!(
+        names, expected,
+        "the single prefab root merges into the instance"
+    );
+    let front = entity_named(&s, "FrontDoor");
+    assert_eq!(
+        component(front, "Transform")["translation"],
+        json!([10.0, 0.0, 0.0])
+    );
+    let hinge = entity_named(&s, "RedHinge");
+    assert_eq!(
+        component(hinge, "Transform")["translation"],
+        json!([4.0, 5.0, 6.0])
+    );
+    assert_eq!(component(hinge, "Parent"), json!(front.id.to_string()));
+    let knocker = entity_named(&s, "Knocker");
+    assert_eq!(component(knocker, "Parent"), json!(hinge.id.to_string()));
+    assert!(
+        !entity_named(&s, "Lamp")
+            .components
+            .contains_key("PointLight"),
+        "removed in the instance"
+    );
+    // The unsupported override path is reported and kept in provenance, not dropped silently.
+    let dropped = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.property_path == "glow_color")
+        .expect("an entry for the unknown override");
+    assert_eq!(dropped.severity, Severity::Dropped);
+    let provenance = text(&plan, "imported/level1/import-provenance.ron");
+    assert!(
+        provenance.contains("godot:red_door.tscn"),
+        "instance origin kept"
+    );
+    assert!(provenance.contains("glow_color"), "{provenance}");
+    // The prefabs themselves are written too, flattened (the variant includes its base).
+    let red = concordia_scene::read_prefab(
+        text(&plan, "imported/level1/prefabs/red_door.prefab.ron"),
+        &registry(),
+    )
+    .unwrap();
+    assert_eq!(red.entities.len(), 3);
+}
+
+#[test]
+fn instance_cycles_are_blocked_not_infinite() {
+    let mut d = doc();
+    let mut a = door_prefab();
+    a.nodes[1].prefab_instance = Some(IxPrefabInstance {
+        prefab: a.id.clone(),
+        overrides: Vec::new(),
+        removed_components: Vec::new(),
+        added_nodes: Vec::new(),
+    });
+    d.prefabs.push(a);
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.severity == Severity::Blocked && e.category == ReportCategory::Prefab),
+        "{:?}",
+        plan.report.entries
+    );
+}
+
+#[test]
+fn unmapped_component_goes_to_provenance_not_scene() {
+    let mut d = level();
+    d.scenes[0].nodes[0]
+        .components
+        .push(unknown("GPUParticles3D"));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let scene_text = text(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    assert!(!scene_text.contains("GPUParticles3D"), "{scene_text}");
+    read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let provenance: ImportProvenance =
+        concordia_scene::read_document(text(&plan, "imported/level1/import-provenance.ron"))
+            .unwrap();
+    let record = provenance
+        .records
+        .iter()
+        .find(|r| r.source == "godot:level/root")
+        .expect("a record for the node");
+    let item = &record.unmapped[0];
+    assert_eq!(item.feature, "Unknown:GPUParticles3D");
+    assert_eq!(item.value["Unknown"]["raw"]["amount"], 64);
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.key == item.report_key)
+        .expect("the provenance names its report entry");
+    assert_eq!(entry.severity, Severity::Dropped);
+    assert_eq!(entry.source_ref.property_path, "components[0]");
+    assert!(record.entity.is_some());
+}
+
+#[test]
+fn silent_drop_helper_catches_an_unaccounted_component() {
+    let mut d = level();
+    d.scenes[0].nodes[0].components.push(unknown("Path3D"));
+    let plan = lower(&level(), &opts(DEST, Path::new("/src"))).unwrap();
+    let caught = std::panic::catch_unwind(|| assert_no_silent_drop(&d, &plan));
+    assert!(
+        caught.is_err(),
+        "a component missing from coverage fails the helper"
+    );
+}
