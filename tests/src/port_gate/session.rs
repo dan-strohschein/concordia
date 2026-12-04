@@ -73,7 +73,7 @@ impl Session {
     /// Re-imports the Godot project over the committed import; nothing may change.
     async fn import(&self) -> Result<Vec<String>, PortGateError> {
         let dest = &self.manifest.import.dest;
-        let before = snapshot(&self.copy, dest);
+        let (before, mut unreadable) = snapshot(&self.copy, dest);
         let client = self.server(1).await?;
         let args = json!({
             "format": self.manifest.import.format,
@@ -90,12 +90,12 @@ impl Session {
         let Some(blocked) = blocked.and_then(|b| u32::try_from(b).ok()) else {
             return Ok(vec!["import_run reported no blocked count".into()]);
         };
-        Ok(judge::import(
-            dest,
-            &before,
-            &snapshot(&self.copy, dest),
-            blocked,
-        ))
+        let (after, unreadable_after) = snapshot(&self.copy, dest);
+        unreadable.extend(unreadable_after);
+        unreadable.dedup();
+        let mut problems = judge::import(dest, &before, &after, blocked);
+        problems.extend(unreadable);
+        Ok(problems)
     }
 
     /// Runs the oracle suites; their results land in the copy's `port/oracle/results`.
@@ -162,15 +162,10 @@ impl Session {
         let slice_manifest = SliceManifest::read(&text).map_err(|e| format!("{slice}: {e}"))?;
         let maps = Maps::builtin().map_err(|e| e.to_string())?;
         let project = GodotProject::scan(self.env.src(), &maps.api).map_err(|e| e.to_string())?;
-        let files = project
+        project
             .graph()
-            .closure(&slice_manifest)
-            .map_err(|e| format!("{slice}: {e}"))?;
-        Ok(files
-            .into_iter()
-            .filter(|f| f.ends_with(".gd"))
-            .map(|f| f.trim_start_matches("res://").to_owned())
-            .collect())
+            .closure_scripts(&slice_manifest)
+            .map_err(|e| format!("{slice}: {e}"))
     }
 
     /// The playtest and the replay, read and checked against the manifest.
@@ -314,25 +309,49 @@ async fn call<T: DeserializeOwned>(
     serde_json::from_value(out).map_err(|e| format!("{tool}: unexpected result: {e}"))
 }
 
-/// Every file under `root/dir`, hashed, by path relative to `root` (none when it is missing).
-fn snapshot(root: &Path, dir: &str) -> Snapshot {
-    let mut out = Snapshot::new();
-    let mut todo = vec![root.join(dir)];
+/// Every file under `root/dir`, hashed, by path relative to `root` (none when it is missing),
+/// and a problem for each file or folder that couldn't be read.
+fn snapshot(root: &Path, dir: &str) -> (Snapshot, Vec<String>) {
+    let (mut out, mut unreadable) = (Snapshot::new(), Vec::new());
+    let start = root.join(dir);
+    if !start.exists() {
+        return (out, unreadable);
+    }
+    let rel = |path: &Path| {
+        let rel = path.strip_prefix(root).unwrap_or(path);
+        rel.to_string_lossy().replace('\\', "/")
+    };
+    let mut todo = vec![start];
     while let Some(folder) = todo.pop() {
-        let Ok(entries) = std::fs::read_dir(&folder) else {
-            continue;
+        let entries = match std::fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(e) => {
+                unreadable.push(format!("cannot read {}: {e}", rel(&folder)));
+                continue;
+            }
         };
-        for entry in entries.flatten() {
-            let path = entry.path();
+        for entry in entries {
+            let path = match entry {
+                Ok(entry) => entry.path(),
+                Err(e) => {
+                    unreadable.push(format!("cannot read {}: {e}", rel(&folder)));
+                    continue;
+                }
+            };
             if path.is_dir() {
                 todo.push(path);
-            } else if let (Ok(bytes), Ok(rel)) = (std::fs::read(&path), path.strip_prefix(root)) {
-                let key = rel.to_string_lossy().replace('\\', "/");
-                out.insert(key, Sha256::digest(&bytes).into());
+                continue;
+            }
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    out.insert(rel(&path), Sha256::digest(&bytes).into());
+                }
+                Err(e) => unreadable.push(format!("cannot read {}: {e}", rel(&path))),
             }
         }
     }
-    out
+    unreadable.sort();
+    (out, unreadable)
 }
 
 #[cfg(test)]
@@ -346,14 +365,36 @@ mod tests {
         std::fs::write(dir.path().join("imported/a.ron"), "a").unwrap();
         std::fs::write(dir.path().join("imported/scenes/b.ron"), "b").unwrap();
         std::fs::write(dir.path().join("outside.ron"), "c").unwrap();
-        let snap = snapshot(dir.path(), "imported");
+        let (snap, unreadable) = snapshot(dir.path(), "imported");
+        assert!(unreadable.is_empty(), "{unreadable:?}");
         let keys: Vec<&str> = snap.keys().map(String::as_str).collect();
         assert_eq!(keys, ["imported/a.ron", "imported/scenes/b.ron"]);
         assert_eq!(
             snap["imported/a.ron"],
             <[u8; 32]>::from(Sha256::digest(b"a"))
         );
-        assert!(snapshot(dir.path(), "missing").is_empty());
+        assert_eq!(snapshot(dir.path(), "missing"), (Snapshot::new(), vec![]));
+    }
+
+    /// A file that can't be read is reported, never left out of the comparison silently.
+    #[cfg(unix)]
+    #[test]
+    fn a_snapshot_reports_unreadable_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("imported")).unwrap();
+        std::fs::write(dir.path().join("imported/a.ron"), "a").unwrap();
+        std::os::unix::fs::symlink(
+            dir.path().join("nowhere"),
+            dir.path().join("imported/dangling.ron"),
+        )
+        .unwrap();
+        let (snap, unreadable) = snapshot(dir.path(), "imported");
+        assert_eq!(snap.len(), 1);
+        assert_eq!(unreadable.len(), 1, "{unreadable:?}");
+        assert!(
+            unreadable[0].contains("imported/dangling.ron"),
+            "{unreadable:?}"
+        );
     }
 
     #[test]

@@ -497,6 +497,13 @@ Until then, the private gate is a known gap (D14), and its run is on the pre-rel
 - **Goldens come from replay prefixes** (`Replay::prefix` in `concordia-replay`, where the format lives) rather than one replay per shot, so the private side records one playthrough. Prefixes keep inputs before the end, outputs and checkpoints within it, and that many per-tick hashes. They are written to the copy's `port/gate/`.
 - **The gate is a test, and `just gate-port` fails fast.** The recipe checks the variables before compiling (cargo would build the workspace first); the Rust check stays the authority, and `port_gate_fails_without_env` pins its message.
 - **A milestone with no `tests/gates/port_<prefix>.rs` is refused** (`just gate-port M4`), as `gate-tests` refuses one with no gate files.
+- **Review follow-ups (PR #367):**
+  - `Replay::prefix` keeps no hashes when the replay has none. It returns `ReplayError::TickHashes` when the hash digits can't cover the prefix or would overflow, and never panics or returns empty hashes.
+  - The slice closure's scripts as unit ids are `DependencyGraph::closure_scripts`, shared by `translate.list` and the gate.
+  - `just gate-port` refuses to run with `CONCORDIA_BLESS` set: blessing is done on purpose, by running the test directly.
+  - Unreadable files under the import are reported as problems.
+  - Manifest paths must name something below the project root (`"."` is refused).
+  - Shot names use only ASCII letters, digits, `_`, `-` and `.`, and don't start with `.`.
 
 **Known gaps:**
 - The harness's MCP orchestration (`session`) has only run against a stand-in port with no content, here. It reports every check's failure, and nothing crashes. Its first real run is the private half's.

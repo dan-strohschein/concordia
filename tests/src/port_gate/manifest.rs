@@ -169,7 +169,7 @@ impl GateManifest {
         }
         for (i, shot) in self.goldens.shots.iter().enumerate() {
             let at = format!("goldens.shots[{i}]");
-            plain(&format!("{at}.name"), &shot.name)?;
+            file_safe(&format!("{at}.name"), &shot.name)?;
             if shot.tick == 0 {
                 return Err(format!("{at}.tick must be at least 1"));
             }
@@ -188,11 +188,12 @@ impl GateManifest {
     }
 }
 
-/// A non-empty path inside the project: relative, without `..`.
+/// A path to something inside the project: relative, without `..`, naming more than the root.
 fn relative(field: &str, path: &str) -> Result<(), String> {
-    let inside = !path.is_empty()
-        && Path::new(path)
-            .components()
+    let components: Vec<Component> = Path::new(path).components().collect();
+    let inside = components.iter().any(|c| matches!(c, Component::Normal(_)))
+        && components
+            .iter()
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
     match inside {
         true => Ok(()),
@@ -208,6 +209,21 @@ fn plain(field: &str, name: &str) -> Result<(), String> {
     match ok {
         true => Ok(()),
         false => Err(format!("{field} {name:?} must be a plain, non-empty name")),
+    }
+}
+
+/// A name safe in any file system: ASCII letters, digits, `_`, `-` and `.`, not starting with `.`.
+fn file_safe(field: &str, name: &str) -> Result<(), String> {
+    let ok = !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    match ok {
+        true => Ok(()),
+        false => Err(format!(
+            "{field} {name:?} must use only ASCII letters, digits, `_`, `-` and `.`, and not start with `.`"
+        )),
     }
 }
 
@@ -291,6 +307,8 @@ mod tests {
             |m| m.playthrough.replay = "a/../../b".into(),
             "playthrough.replay",
         );
+        refused(|m| m.import.dest = ".".into(), "import.dest");
+        refused(|m| m.import.dest = "./".into(), "import.dest");
     }
 
     #[test]
@@ -320,5 +338,14 @@ mod tests {
             |m| m.goldens.shots[1].name = "start".into(),
             "\"start\" twice",
         );
+        for bad in ["mid combat", "a:b", "..", ".hidden", "é", "a*"] {
+            refused(
+                |m| m.goldens.shots[0].name = bad.into(),
+                "goldens.shots[0].name",
+            );
+        }
+        let mut ok = sample();
+        ok.goldens.shots[0].name = "slice_start-2.v1".into();
+        ok.validate().unwrap();
     }
 }

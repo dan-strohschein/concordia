@@ -68,9 +68,7 @@ impl Replay {
                 recorded: self.ticks,
             });
         }
-        let digits = usize::try_from(ticks).unwrap_or(usize::MAX) * TICK_HASH_HEX;
-        let all: String = self.hashes.concat();
-        let kept = all.get(..digits).unwrap_or_default();
+        let hashes = self.prefix_hashes(ticks)?;
         Ok(Replay {
             ticks,
             inputs: self
@@ -91,13 +89,34 @@ impl Replay {
                 .filter(|c| c.tick <= ticks)
                 .cloned()
                 .collect(),
-            hashes: kept
-                .as_bytes()
-                .chunks(TICKS_PER_LINE * TICK_HASH_HEX)
-                .map(|line| String::from_utf8_lossy(line).into_owned())
-                .collect(),
+            hashes,
             ..self.clone()
         })
+    }
+
+    /// The per-tick hash lines of the first `ticks` ticks (none when the replay has none).
+    fn prefix_hashes(&self, ticks: u64) -> Result<Vec<String>, ReplayError> {
+        if self.hashes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let all: String = self.hashes.concat();
+        let digits = usize::try_from(ticks)
+            .ok()
+            .and_then(|t| t.checked_mul(TICK_HASH_HEX))
+            .filter(|&d| d <= all.len())
+            .ok_or_else(|| ReplayError::TickHashes {
+                line: self.hashes.len() - 1,
+                reason: format!("{} hex digits can't cover a {ticks}-tick prefix", all.len()),
+            })?;
+        let kept = all.get(..digits).ok_or_else(|| ReplayError::TickHashes {
+            line: 0,
+            reason: "a hash line is not ASCII".into(),
+        })?;
+        Ok(kept
+            .as_bytes()
+            .chunks(TICKS_PER_LINE * TICK_HASH_HEX)
+            .map(|line| String::from_utf8_lossy(line).into_owned())
+            .collect())
     }
 }
 

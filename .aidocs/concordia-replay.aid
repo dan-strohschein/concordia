@@ -59,7 +59,7 @@
 @type u32
 @value 0
 @source_file crates/concordia-replay/src/format.rs
-@source_line 180
+@source_line 199
 
 ---
 
@@ -366,7 +366,7 @@
   external: [ExternalOutput] — Outputs from outside the simulation applied on each tick (LLM answers), in tick order; a run feeds them back instead...
   checkpoints: [Checkpoint] — World hashes at tick 0, every `checkpoint_every` ticks and the last tick
   hashes: [str] — Every tick's world hash after it ran (ticks 1..=`ticks`), the first 16 hex digits each, 64 ticks per line; empty in...
-@methods tick_hash, prefix
+@methods tick_hash, prefix, prefix_hashes
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-replay/src/format.rs
 @source_line 29
@@ -384,8 +384,17 @@
 @fn Replay.prefix
 @purpose The first `ticks` ticks: inputs before them, outputs and checkpoints within them, and their per-tick hashes (a run...
 @sig (self, ticks: u64) -> Replay ! ReplayError
+@calls [Replay.prefix_hashes]
 @source_file crates/concordia-replay/src/format.rs
 @source_line 64
+
+---
+
+@fn Replay.prefix_hashes
+@purpose The per-tick hash lines of the first `ticks` ticks (none when the replay has none)
+@sig (self, ticks: u64) -> [str] ! ReplayError
+@source_file crates/concordia-replay/src/format.rs
+@source_line 98
 
 ---
 
@@ -407,7 +416,7 @@
   task: str? — The task it is evidence for, e.g. `T-0001`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 107
+@source_line 126
 
 ---
 
@@ -420,7 +429,7 @@
   payload: str — What came back, verbatim (validated again when replayed)
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 141
+@source_line 160
 
 ---
 
@@ -433,7 +442,7 @@
   text: [TextInput] — Text typed on the tick, in order (omitted when none)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 153
+@source_line 172
 
 ---
 
@@ -447,7 +456,7 @@
   still: str? — The DDC key of the world's component values here (a cache for field diffs; none when recorded without stills)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 166
+@source_line 185
 
 ---
 
@@ -1185,7 +1194,7 @@
 @sig (text: str) -> Replay ! ReplayError
 @calls [concordia-scene.read_document, check_hash, check_order, check_ticks, check_tick_hashes]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 185
+@source_line 204
 
 ---
 
@@ -1194,7 +1203,7 @@
 @sig (replay: Replay) -> str ! ReplayError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 220
+@source_line 239
 
 ---
 
@@ -1202,14 +1211,14 @@
 @purpose Per-tick hashes (when present) cover ticks 1..=`ticks`: full lines of 64 ticks, then the rest, 16 hex digits each
 @sig (replay: Replay) -> None ! ReplayError
 @source_file crates/concordia-replay/src/format.rs
-@source_line 226
+@source_line 245
 
 ---
 
 @fn check_hash
 @sig (at: str, value: str) -> None ! ReplayError
 @source_file crates/concordia-replay/src/format.rs
-@source_line 261
+@source_line 280
 
 ---
 
@@ -1218,7 +1227,7 @@
 @sig (list: str, ticks_of: impl Iterator[Item=u64], ticks: u64) -> None ! ReplayError
 @calls [check_ticks]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 272
+@source_line 291
 
 ---
 
@@ -1226,7 +1235,7 @@
 @purpose Ticks in order within the recording: strictly increasing, or (`strict` false) non-decreasing
 @sig (list: str, ticks_of: impl Iterator[Item=u64], ticks: u64, strict: bool) -> None ! ReplayError
 @source_file crates/concordia-replay/src/format.rs
-@source_line 281
+@source_line 300
 
 ---
 

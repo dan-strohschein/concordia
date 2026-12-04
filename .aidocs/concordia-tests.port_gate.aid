@@ -218,7 +218,7 @@
 
 @fn GateManifest.validate_goldens
 @sig (self) -> None ! str
-@calls [plain]
+@calls [plain, file_safe]
 @source_file tests/src/port_gate/manifest.rs
 @source_line 165
 
@@ -434,7 +434,7 @@
 @sig (self) -> ([str], Replay) ! str
 @calls [concordia-scene.read_document, concordia-replay.read_replay, playthrough_files]
 @source_file tests/src/port_gate/session.rs
-@source_line 177
+@source_line 172
 
 ---
 
@@ -443,7 +443,7 @@
 @sig async (self) -> [str] ! PortGateError
 @calls [Session.server, Session.open_scene, concordia-tests.McpClient.shutdown, call, assertions, replays]
 @source_file tests/src/port_gate/session.rs
-@source_line 190
+@source_line 185
 
 ---
 
@@ -452,7 +452,7 @@
 @sig async (self, replay: Replay) -> [str] ! PortGateError
 @calls [concordia-testkit.Golden.from_env_at, PortEnv.project, concordia-tests.repo_root, Session.server, Session.open_scene, Session.shot, concordia-tests.McpClient.shutdown]
 @source_file tests/src/port_gate/session.rs
-@source_line 217
+@source_line 212
 
 ---
 
@@ -461,7 +461,7 @@
 @sig async (self, client: McpClient, store: Golden, replay: Replay, shot: Shot) -> None ! str
 @calls [Session.write_prefix, call, replay_run, concordia-tests.McpClient.screenshot, concordia-testkit.Golden.check]
 @source_file tests/src/port_gate/session.rs
-@source_line 238
+@source_line 233
 
 ---
 
@@ -470,7 +470,7 @@
 @sig (self, replay: Replay, shot: Shot) -> str ! str
 @calls [concordia-replay.Replay.prefix, concordia-replay.write_replay]
 @source_file tests/src/port_gate/session.rs
-@source_line 262
+@source_line 257
 
 ---
 
@@ -478,7 +478,7 @@
 @sig async (self, client: McpClient) -> None ! str
 @calls [concordia-tests.McpClient.call]
 @source_file tests/src/port_gate/session.rs
-@source_line 272
+@source_line 267
 
 ---
 
@@ -487,7 +487,7 @@
 @sig async (self, threads: u32) -> McpClient ! PortGateError
 @calls [concordia-tests.McpClient.spawn, concordia-tests.concordia_mcp_bin]
 @source_file tests/src/port_gate/session.rs
-@source_line 282
+@source_line 277
 
 ---
 
@@ -557,7 +557,7 @@
 ---
 
 @fn relative
-@purpose A non-empty path inside the project: relative, without `..`.
+@purpose A path to something inside the project: relative, without `..`, naming more than the root
 @sig (field: str, path: str) -> None ! str
 @source_file tests/src/port_gate/manifest.rs
 @source_line 192
@@ -568,7 +568,15 @@
 @purpose A non-empty name that is a single file name
 @sig (field: str, name: str) -> None ! str
 @source_file tests/src/port_gate/manifest.rs
-@source_line 206
+@source_line 207
+
+---
+
+@fn file_safe
+@purpose A name safe in any file system: ASCII letters, digits, `_`, `-` and `.`, not starting with `.`.
+@sig (field: str, name: str) -> None ! str
+@source_file tests/src/port_gate/manifest.rs
+@source_line 216
 
 ---
 
@@ -585,7 +593,7 @@
 @purpose `cargo nextest run` of oracle suites in the port project, results written to `results`
 @sig (project: Path, results: Path, args: [str]) -> Command
 @source_file tests/src/port_gate/session.rs
-@source_line 292
+@source_line 287
 
 ---
 
@@ -594,12 +602,12 @@
 @sig async [T: DeserializeOwned](client: McpClient, tool: str, args: Value) -> T ! str
 @calls [concordia-tests.McpClient.call]
 @source_file tests/src/port_gate/session.rs
-@source_line 305
+@source_line 300
 
 ---
 
 @fn snapshot
-@purpose Every file under `root/dir`, hashed, by path relative to `root` (none when it is missing)
-@sig (root: Path, dir: str) -> Snapshot
+@purpose Every file under `root/dir`, hashed, by path relative to `root` (none when it is missing), and a problem for each...
+@sig (root: Path, dir: str) -> (Snapshot, [str])
 @source_file tests/src/port_gate/session.rs
-@source_line 318
+@source_line 314

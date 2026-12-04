@@ -341,3 +341,24 @@ fn replay_prefix_rejects_zero_and_ticks_past_the_end() {
         );
     }
 }
+
+/// A replay without per-tick hashes (migrated from version 0) gives a prefix without them, even
+/// at a length whose hash digits would overflow.
+#[test]
+fn replay_prefix_without_tick_hashes_keeps_none() {
+    let mut huge = sample();
+    huge.hashes.clear();
+    huge.ticks = u64::MAX;
+    let prefix = huge.prefix(u64::MAX).unwrap();
+    assert!(prefix.hashes.is_empty());
+    assert_eq!(prefix.ticks, u64::MAX);
+}
+
+/// Per-tick hashes too short for the prefix are an error, never an empty hash list.
+#[test]
+fn replay_prefix_refuses_too_few_tick_hashes() {
+    let mut short = sample();
+    short.hashes = tick_hashes(10);
+    let err = short.prefix(65).unwrap_err();
+    assert!(matches!(err, ReplayError::TickHashes { .. }), "{err:?}");
+}

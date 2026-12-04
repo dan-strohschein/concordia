@@ -225,6 +225,10 @@ gate-port milestone:
         echo "No private port gate for {{milestone}} (expected tests/gates/port_${prefix}.rs)." >&2
         exit 1
     fi
+    if [ -n "${CONCORDIA_BLESS:-}" ]; then
+        echo "CONCORDIA_BLESS is set: the gate would write the port's goldens instead of comparing them. Unset it to run the gate (bless on purpose as docs/guides/porting-from-godot.md, \"The private port gate\", says)." >&2
+        exit 1
+    fi
     for var in CONCORDIA_PORT_SRC CONCORDIA_PORT_PROJECT; do
         if [ -z "${!var:-}" ]; then
             echo "$var is unset: the private gate needs the reference port (see private/port-target.md and docs/guides/porting-from-godot.md, \"The private port gate\"). It fails, never skips." >&2
