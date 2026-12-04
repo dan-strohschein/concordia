@@ -13,6 +13,9 @@ mod godot_anim;
 mod godot_import;
 mod godot_sample;
 mod graph_library;
+// The M5 gate's imports (5.14), one copy shared by its `m5_*` files.
+#[path = "../gates/support/import_gate.rs"]
+mod import_gate;
 mod lamplight_content;
 mod lamplight_mirrors;
 mod lamplight_night;
@@ -93,6 +96,16 @@ mod m4_graph_enemy;
 mod m4_lighting_quality;
 #[path = "../gates/m4_meshlet_geometry.rs"]
 mod m4_meshlet_geometry;
+#[path = "../gates/m5_godot_anim.rs"]
+mod m5_godot_anim;
+#[path = "../gates/m5_godot_import.rs"]
+mod m5_godot_import;
+#[path = "../gates/m5_licenses.rs"]
+mod m5_licenses;
+#[path = "../gates/m5_unreal_import.rs"]
+mod m5_unreal_import;
+#[path = "../gates/m5_uv.rs"]
+mod m5_uv;
 #[path = "../gates/m8_destruction.rs"]
 mod m8_destruction;
 #[path = "../gates/m8_garments.rs"]

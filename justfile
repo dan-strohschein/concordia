@@ -226,7 +226,10 @@ gate milestone: ci
 # tests of card lighting, the final gather and the probes, the fog hall, and the default project's
 # GI; P8. M11: the GPU simulation's and interface bindings' tests, 11.6b and 11.10b, and 11.8's
 # sorting, shadow, fog and bounce-light tests behind the glass-and-fog item. M13: 13.1's version 1
-# baseline poses, gate item 1).
+# baseline poses, gate item 1. M5: 5.0's view goldens and triplanar tests, item 1; 5.11's bounds
+# against the bundle oracle, item 5; 5.13's report snapshots and verdict-free schema, item 6).
+# Every `tests/gates/<prefix>_*.rs` module in the integration binary is picked up by its name, so
+# a new gate file (M5's `m5_godot_playable`, 5.8) needs only its `mod` line in `integration/main.rs`.
 gate-tests milestone:
     prefix=$(echo "{{milestone}}" | tr '[:upper:]' '[:lower:]' | sed 's/-/_minus/'); \
     if ! ls tests/gates/${prefix}_*.rs >/dev/null 2>&1; then \
@@ -236,6 +239,7 @@ gate-tests milestone:
     case "$prefix" in \
         m9) extra=" | (package(concordia-render) & test(/furnace|leak|fog_hall/)) | (package(concordia-app) & test(/::a_new_project_runs_photon_where_the_caps_allow_and_probes_elsewhere$/)) | (package(concordia-cli) & test(/^new_project_template_names_the_defaults$/))" ;; \
         m11) extra=" | (package(concordia-render) & (test(/^sparx::(tests|bind_tests)::/) | test(/^(particles_sort_with_translucent_surfaces|lit_smoke_darkens_in_shadow|fog_applies_to_particles)$/))) | (binary_id(concordia-tests::integration) & test(/^volume_light::(lit_sprite_receives_bounce_light_from_the_volume|unlit_and_additive_emitters_ignore_the_volume)$/))" ;; \
+        m5) extra=" | (package(concordia-render) & binary(uv_sets) & test(/^(uv_and_texel_density_view_modes_render|triplanar_projection_has_no_seams_on_a_rotated_cube|triplanar_normal_maps_light_correctly)$/)) | (package(concordia-import-unreal) & binary(unreal_import) & test(/^(bundle::imported_actor_world_bounds_match_unreal_oracle|landscape::landscape_heightmap_imported_as_terrain_matching_oracle_bounds|license::license_report_matches_snapshot)$/)) | (package(concordia-import-godot) & binary(godot_map) & test(/^license::license_report_matches_snapshot$/)) | (package(concordia-interchange) & binary(license) & test(/^license_report_schema_has_no_verdict_fields$/))" ;; \
         m13) extra=" | (package(concordia-anim) & binary(graph_v1_baseline) & test(/^v1_graphs_keep_their_sampled_poses$/))" ;; \
         *) extra="" ;; \
     esac; \

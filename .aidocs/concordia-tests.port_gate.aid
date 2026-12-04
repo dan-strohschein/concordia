@@ -309,7 +309,7 @@
   | Setup(str) — The gate could not set up (copying the project, starting the engine)
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file tests/src/port_gate/mod.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -585,7 +585,7 @@
 @sig async (lookup: fn(str) -> str?) -> GateReport ! PortGateError
 @calls [PortEnv.from_lookup, PortEnv.manifest, GateManifest.from_text, Session.start, Session.run]
 @source_file tests/src/port_gate/mod.rs
-@source_line 54
+@source_line 55
 
 ---
 

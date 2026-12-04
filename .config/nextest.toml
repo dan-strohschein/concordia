@@ -1,6 +1,10 @@
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 4 }
 
+# Tests that must not share the machine with each other (see their overrides).
+[test-groups]
+m5-gate = { max-threads = 1 }
+
 # concordia-tests' gates and integration tests share one binary (`integration`); a file's tests
 # are selected by their module prefix, e.g. `test(/^canyon::/)`.
 
@@ -11,6 +15,20 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 [[profile.default.overrides]]
 filter = "test(=derive_rejects_unsupported_input) | (binary_id(concordia-tests::integration) & test(/^(m0_headless_mcp|m1_mcp_screenshot|m1_mcp_coverage|m3s?_[a-z_]+)::/))"
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# M5's gate (`just gate-tests M5`, 5.14) imports the Godot sample or the Unreal bundle per test
+# and renders from fresh engines; 5.8's `m5_godot_playable` plays and replays the sample's
+# 600-tick walk over MCP. The playable tests each hit the 10-minute limit when four ran at once
+# under load and passed one at a time, so the gate's GPU and playable tests run one at a time
+# (`m5-gate` group) under M13's limit. Listed before the other overrides so it wins for them.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m5_(godot_playable|uv|unreal_import)::/)"
+test-group = "m5-gate"
+slow-timeout = { period = "60s", terminate-after = 30 }
+
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m5_[a-z_]+::/)"
+slow-timeout = { period = "60s", terminate-after = 30 }
 
 # The canyon (M4 4.4c) restores and imports 2 M unique triangles on a cold run, then rides two camera
 # paths on both draw paths at 22 M source triangles.

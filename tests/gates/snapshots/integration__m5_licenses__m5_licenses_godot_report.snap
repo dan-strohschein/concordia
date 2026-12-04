@@ -1,0 +1,185 @@
+---
+source: tests/integration/../gates/m5_licenses.rs
+assertion_line: 49
+expression: text
+---
+LicenseReport(
+    entries: [
+        (
+            asset: "godot:res://addons/grove_tools/",
+            evidence: [
+                (
+                    confidence: Medium,
+                    detail: "res://addons/grove_tools/LICENSE, first line \"MIT License\"",
+                    kind: LicenseFile,
+                    suggests: GodotAddon(
+                        license_file: Some("res://addons/grove_tools/LICENSE"),
+                        name: "grove_tools",
+                    ),
+                ),
+                (
+                    confidence: Low,
+                    detail: "res://addons/grove_tools/plugin.cfg: name \"Grove Tools\", author \"The Concordia authors\", version \"1.0.0\" (plugin.cfg names no licence)",
+                    kind: PluginConfig,
+                    suggests: GodotAssetLibrary(
+                        author: Some("The Concordia authors"),
+                        name: "Grove Tools",
+                        version: Some("1.0.0"),
+                    ),
+                ),
+                (
+                    confidence: Low,
+                    detail: "the folder res://addons/grove_tools/ is where Godot keeps addons",
+                    kind: FolderName,
+                    suggests: GodotAddon(
+                        license_file: None,
+                        name: "grove_tools",
+                    ),
+                ),
+            ],
+            implications: [
+                "godot_addon",
+                "godot_asset_library",
+            ],
+            key: "524fe7bb7e9517eb",
+            origin: GodotAddon(
+                license_file: Some("res://addons/grove_tools/LICENSE"),
+                name: "grove_tools",
+            ),
+        ),
+        (
+            asset: "godot:res://assets/boulder.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "4194e4c0b6a768b4",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://assets/crate.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "f43fd71f1039c31e",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://assets/door.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "82234279d33673ee",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://assets/gem.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "c5234633f542569c",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://assets/ground.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "f5b5e681f5c0bf9e",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://assets/mannequin.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "01bcc5432eb21b21",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://assets/pillar.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "9fb5c6717e8a8d73",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://assets/wall.glb",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "694899b47eb4b1ac",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://sounds/pickup.wav",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "a3b4668c55e2aec9",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://textures/crate_albedo.png",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "99c17a6a2a39ffcb",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://textures/ground_albedo.png",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "0094db2646d415ec",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://textures/rock_albedo.png",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "ff92677d7ab90eb9",
+            origin: Unknown,
+        ),
+        (
+            asset: "godot:res://textures/spark.png",
+            evidence: [],
+            implications: [
+                "unknown",
+            ],
+            key: "a9956cf7b20ebbb2",
+            origin: Unknown,
+        ),
+    ],
+    importer: "godot",
+    notice: "This report lists where imported content probably came from and the evidence found. It is not legal advice and decides nothing: check each source's licence yourself.",
+    schema_version: "1.0",
+    source: "Godot 4.7",
+    summary: (
+        entries: 14,
+        origins: [
+            (
+                entries: 1,
+                origin: "godot_addon",
+            ),
+            (
+                entries: 13,
+                origin: "unknown",
+            ),
+        ],
+    ),
+)

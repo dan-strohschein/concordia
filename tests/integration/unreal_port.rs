@@ -70,8 +70,22 @@ fn example(rel: &str) -> String {
     read_repo_file(&format!("{EXAMPLE}/{rel}"))
 }
 
+/// The door's yaw bar: ±0.5°, as 0.004 per quaternion component.
+pub(crate) const YAW_COMPONENT_BAR: f64 = 0.004;
+
 #[test]
 fn committed_bp_door_graph_passes_replay() {
+    let worst = committed_bp_door_worst_difference();
+    assert!(
+        worst <= YAW_COMPONENT_BAR,
+        "worst component difference {worst}"
+    );
+}
+
+/// BP_Door's committed graph is canonical, checks, verifies against its playtest (every sample
+/// asserted) and is a Verified unit; the worst quaternion component difference from the trace
+/// (shared with the M5 gate, `m5_unreal_import`, which judges it).
+pub(crate) fn committed_bp_door_worst_difference() -> f64 {
     let mut port = Port::new();
     let graph = example(GRAPH);
     let parsed = concordia_graph::read_graph(&graph).unwrap();
@@ -95,7 +109,6 @@ fn committed_bp_door_graph_passes_replay() {
         .iter()
         .filter_map(|a| a["diff"].as_f64())
         .fold(0.0f64, |w, d| w.max(d.abs()));
-    assert!(worst <= 0.004, "worst component difference {worst}");
     let unit = port.ok("translate.list", json!({}));
     let door = unit["units"]
         .as_array()
@@ -105,6 +118,7 @@ fn committed_bp_door_graph_passes_replay() {
         .expect("the BP_Door unit");
     assert_eq!(door["status"], "Verified", "{door:#}");
     assert_eq!(door["playtests"], json!([PLAYTEST]));
+    worst
 }
 
 /// The port's trace is the bundle's oracle (the PIE trace once recorded on the Mac).
