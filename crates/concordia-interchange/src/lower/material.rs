@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{AlphaMode, Material, MaterialNode, Slab, write_material};
+use concordia_assets::{
+    AlphaMode, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, Triplanar,
+    write_material,
+};
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
 
@@ -11,7 +14,7 @@ use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
-use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr};
+use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxTriplanar};
 use crate::report::{ReportCategory, Severity};
 
 /// The lowered materials: files, and asset ids by source id.
@@ -147,6 +150,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
             .with_fallback("opaque"),
         );
     }
+    base.triplanar = pbr.triplanar.as_ref().map(|t| triplanar(id, t, ctx));
     let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
     let mut nodes = BTreeMap::from([("base".to_owned(), MaterialNode::Slab(base))]);
     let root = match &pbr.clearcoat {
@@ -173,6 +177,46 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         alpha_mode,
         double_sided: pbr.double_sided,
         unlit: pbr.unlit,
+    }
+}
+
+/// The slab's triplanar projection (M5 5.0); the slab has one scale, so a scale that differs
+/// per axis becomes their mean, reported.
+fn triplanar(id: &str, t: &IxTriplanar, ctx: &mut Ctx<'_>) -> Triplanar {
+    let at = source("", id, "triplanar");
+    let mean = t.scale.iter().sum::<f32>() / 3.0;
+    if t.scale.iter().any(|s| (s - mean).abs() > 1e-6) {
+        ctx.report(
+            entry(
+                Severity::Approximated,
+                ReportCategory::Material,
+                at.clone(),
+                "triplanar_scale",
+                format!(
+                    "slab projection has one scale; {:?} per axis becomes {mean}",
+                    t.scale
+                ),
+            )
+            .with_fallback("the mean scale"),
+        );
+    }
+    let mut clamp = |field: &str, v: f32, min: f32, max: f32| {
+        ctx.clamp(
+            ReportCategory::Material,
+            &at,
+            field,
+            f64::from(v),
+            (f64::from(min), f64::from(max)),
+        )
+    };
+    Triplanar {
+        space: match t.world_space {
+            true => ProjectionSpace::World,
+            false => ProjectionSpace::Object,
+        },
+        scale: clamp("triplanar.scale", mean, 0.0001, 10000.0),
+        sharpness: clamp("triplanar.sharpness", t.sharpness, 0.0, 64.0),
+        normal_blend: NormalBlend::default(),
     }
 }
 

@@ -155,3 +155,55 @@ fn import_format_folder_writes_scene_report_and_provenance() {
     );
     assert!(stderr(&unknown).contains("nosuch"), "{}", stderr(&unknown));
 }
+
+/// `concordia import godot examples/godot-sample` (M5 5.4b): the sample project imports whole —
+/// scenes, materials, the input map, units for its scripts, the report and provenance.
+#[test]
+fn import_godot_sample_project() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let sample =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/godot-sample");
+    let output = run(
+        &[
+            "import",
+            "godot",
+            sample.to_str().unwrap(),
+            "--dest",
+            "imported/sample",
+            "--project",
+            project.path().to_str().unwrap(),
+        ],
+        project.path(),
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains("imported/sample/import-report.ron"), "{out}");
+    assert!(
+        !out.contains(" 0 materials"),
+        "the sample's materials import: {out}"
+    );
+    for file in [
+        "imported/sample/scenes/grove.scene.ron",
+        "imported/sample/scenes/pickup.scene.ron",
+        "imported/sample/project.input.ron",
+        "imported/sample/import-report.ron",
+        "imported/sample/import-provenance.ron",
+        "port/units/scripts/game_state.gd.unit.ron",
+    ] {
+        assert!(project.path().join(file).is_file(), "{file}\n{out}");
+    }
+    let input =
+        std::fs::read_to_string(project.path().join("imported/sample/project.input.ron")).unwrap();
+    assert!(input.contains("move_forward"), "{input}");
+    let unit = std::fs::read_to_string(
+        project
+            .path()
+            .join("port/units/scripts/game_state.gd.unit.ron"),
+    )
+    .unwrap();
+    assert!(
+        unit.contains("GameState"),
+        "the autoload is a singleton: {unit}"
+    );
+}

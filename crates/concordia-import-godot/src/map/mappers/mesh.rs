@@ -105,6 +105,7 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxMeshRef> {
         id: asset.clone(),
         path: file.relative().to_owned(),
         kind: IxAssetKind::Model,
+        generate_lods: None,
     });
     Some(IxMeshRef {
         asset,

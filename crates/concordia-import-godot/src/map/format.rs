@@ -1,20 +1,25 @@
 //! The `godot` import format: a Godot 4 project folder → an interchange document.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use concordia_import_model::OutlineReader;
 use concordia_interchange::{
-    CURRENT_VERSION, ImportReport, IxCoordSys, IxDocument, IxError, IxFormat, IxPhysicsSettings,
-    IxScene, IxSource, ReportCategory, ReportEntry, Severity, SourceRef,
+    CURRENT_VERSION, ImportReport, IxComponent, IxCoordSys, IxDocument, IxError, IxFormat,
+    IxPhysicsSettings, IxScene, IxSource, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
+use super::import_params::{ModelSettings, model_settings};
+use super::inventory::inventory;
+use super::material::Materials;
 use super::model_scene::model_scene;
 use super::physics_layers::layer_pairs;
 use super::registry::{MapperRegistry, NodeMapper};
 use super::scene::{SceneExtras, entry, map_scene};
+use super::settings::{ProjectParts, project_parts};
 use super::table::{NodeEntry, NodeTable, TableError};
+use super::value::file_id;
 use super::view::{MapContext, PhysicsDefaults};
 use crate::document::{DocumentKind, ResourceDocument};
 use crate::instance::{SceneLibrary, flatten};
@@ -94,11 +99,13 @@ impl IxFormat for GodotFormat {
         };
         let files = project_files(source);
         let scenes = read_scenes(source, &files, &mut library, &mut report);
+        let resources = read_resources(source, &files, &mut report);
         let models = self.read_models(source, &files, &mut library, &mut report);
         let ctx = MapContext {
             sources: &[],
             library: &library,
-            models: &models,
+            models: &models.keys().cloned().collect(),
+            resources: &resources,
             table: &self.table,
             physics: physics_defaults(&settings),
         };
@@ -110,7 +117,17 @@ impl IxFormat for GodotFormat {
             }
         }
         report.append(&mut extras.entries);
-        Ok(document(&settings, ix_scenes, extras, report))
+        let materials = materials(&ix_scenes, &ctx);
+        let inventory = inventory(
+            scenes.iter().filter_map(|s| library.scenes.get(s)),
+            resources.values(),
+            &files,
+            &self.table,
+        );
+        let parts = project_parts(&settings);
+        let mut doc = document(&settings, ix_scenes, extras, report);
+        add_parts(&mut doc, parts, materials, &models, inventory);
+        Ok(doc)
     }
 }
 
@@ -142,15 +159,16 @@ impl GodotFormat {
         }
     }
 
-    /// Every model file a reader knows, as Godot's importer would make it a scene.
+    /// Every model file a reader knows, as Godot's importer would make it a scene (with its
+    /// `.import` settings).
     fn read_models(
         &self,
         root: &Path,
         files: &[std::path::PathBuf],
         library: &mut SceneLibrary,
         report: &mut Vec<ReportEntry>,
-    ) -> BTreeSet<ResPath> {
-        let mut models = BTreeSet::new();
+    ) -> BTreeMap<ResPath, ModelSettings> {
+        let mut models = BTreeMap::new();
         for file in files {
             let Some(reader) = self.reader_for(file) else {
                 continue;
@@ -161,7 +179,7 @@ impl GodotFormat {
             let outline = std::fs::read(file)
                 .map_err(|e| e.to_string())
                 .and_then(|bytes| reader.outline(&bytes));
-            let outline = outline.unwrap_or_else(|e| {
+            let mut outline = outline.unwrap_or_else(|e| {
                 report.push(blocked(
                     &path,
                     "model",
@@ -169,11 +187,13 @@ impl GodotFormat {
                 ));
                 Default::default()
             });
+            let settings = model_settings(root, &path, report);
+            bake_root_scale(&mut outline, settings.root_scale);
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
             match ResourceDocument::parse(&model_scene(stem, &outline)) {
                 Ok(doc) => {
                     library.scenes.insert(path.clone(), doc);
-                    models.insert(path);
+                    models.insert(path, settings);
                 }
                 Err(e) => report.push(blocked(
                     &path,
@@ -263,6 +283,118 @@ fn read_scenes(
     out
 }
 
+/// Parses every `.tres` resource file, by path.
+fn read_resources(
+    root: &Path,
+    files: &[std::path::PathBuf],
+    report: &mut Vec<ReportEntry>,
+) -> BTreeMap<ResPath, ResourceDocument> {
+    let mut out = BTreeMap::new();
+    for file in files
+        .iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "tres"))
+    {
+        let Some(path) = ResPath::from_fs(root, file) else {
+            continue;
+        };
+        let parsed = std::fs::read_to_string(file)
+            .map_err(|e| e.to_string())
+            .and_then(|t| ResourceDocument::parse(&t).map_err(|e| e.to_string()));
+        match parsed {
+            Ok(doc) if doc.header.kind == DocumentKind::Resource => {
+                out.insert(path, doc);
+            }
+            Ok(_) => report.push(blocked(&path, "resource", "a .tres that is not a resource")),
+            Err(e) => report.push(blocked(
+                &path,
+                "resource",
+                format!("{e}; what uses it gets nothing from it"),
+            )),
+        }
+    }
+    out
+}
+
+/// `nodes/root_scale`, baked into the model's top nodes as Godot's `apply_root_scale` does,
+/// so an instance's own transform doesn't undo it.
+fn bake_root_scale(outline: &mut concordia_import_model::ModelOutline, scale: f64) {
+    if scale == 1.0 {
+        return;
+    }
+    let s = scale as f32;
+    let roots = outline.tree.roots.clone();
+    for r in roots {
+        if let Some(n) = outline.tree.nodes.get_mut(r) {
+            n.transform.translation *= s;
+            n.transform.scale *= s;
+        }
+    }
+}
+
+/// Every material the scenes use, and every material resource file.
+fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
+    let mut out = Materials::default();
+    let used = scenes
+        .iter()
+        .flat_map(|s| &s.nodes)
+        .flat_map(|n| &n.components)
+        .flat_map(|c| match c {
+            IxComponent::MeshRenderer { materials, .. }
+            | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
+            _ => &[],
+        });
+    for id in used {
+        out.add(id.as_str(), ctx);
+    }
+    for path in ctx.resources.keys() {
+        out.add(file_id(path).as_str(), ctx);
+    }
+    out
+}
+
+/// Adds what isn't per-scene: project settings, materials, model settings and the inventory.
+fn add_parts(
+    doc: &mut IxDocument,
+    parts: ProjectParts,
+    materials: Materials,
+    models: &BTreeMap<ResPath, ModelSettings>,
+    inventory: Vec<concordia_interchange::IxInventoryItem>,
+) {
+    doc.input = parts.input;
+    doc.ui = parts.ui;
+    let mut scripts = parts.scripts;
+    scripts.append(&mut doc.scripts);
+    scripts.sort_by(|a, b| a.unit_id.cmp(&b.unit_id));
+    scripts.dedup_by(|later, first| {
+        let same = later.unit_id == first.unit_id;
+        if same && first.singleton.is_none() {
+            first.singleton = later.singleton.take();
+        }
+        same
+    });
+    doc.scripts = scripts;
+    doc.physics.layer_names = parts.layer_names;
+    doc.physics.fixed_timestep = parts.fixed_timestep;
+    for a in &mut doc.assets {
+        let settings = ResPath::from_relative(&a.path)
+            .ok()
+            .and_then(|p| models.get(&p));
+        if let Some(s) = settings {
+            a.generate_lods = s.generate_lods;
+        }
+    }
+    doc.assets.extend(materials.assets);
+    doc.assets.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    doc.assets.dedup_by(|a, b| a.id == b.id);
+    doc.materials = materials.materials.into_values().collect();
+    doc.textures = materials.textures.into_values().collect();
+    for e in parts.entries.into_iter().chain(materials.entries) {
+        doc.report.push(e);
+    }
+    doc.report.finish();
+    doc.inventory = inventory;
+}
+
 fn physics_defaults(settings: &ProjectSettings) -> PhysicsDefaults {
     let get = |key: &str, default: f64| match settings.get(key).map(|p| &p.value) {
         Some(GodotVariant::Float(f)) if f.is_finite() => *f,
@@ -331,6 +463,9 @@ fn document(
         },
         scripts,
         traces: Vec::new(),
+        input: Vec::new(),
+        ui: None,
+        inventory: Vec::new(),
         report,
     }
 }

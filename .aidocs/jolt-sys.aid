@@ -67,6 +67,7 @@
   | CJ_SHAPE_CYLINDER = 3
   | CJ_SHAPE_CONVEX_HULL = 4
   | CJ_SHAPE_COMPOUND = 5
+  | CJ_SHAPE_MESH = 6
 @implements [Debug, Copy, Clone, Hash, PartialEq, Eq]
 @source_file crates/jolt-sys/src/bindings.rs
 @source_line 36
@@ -81,7 +82,7 @@
   | CJ_MOTION_DYNAMIC = 2
 @implements [Debug, Copy, Clone, Hash, PartialEq, Eq]
 @source_file crates/jolt-sys/src/bindings.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -112,7 +113,7 @@
   part_count: u32
 @implements [Debug, Copy, Clone]
 @source_file crates/jolt-sys/src/bindings.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -125,7 +126,7 @@
   angular_velocity: [f32; 3usize]
 @implements [Debug, Copy, Clone]
 @source_file crates/jolt-sys/src/bindings.rs
-@source_line 79
+@source_line 80
 
 ---
 
@@ -141,7 +142,7 @@
   normal: [f32; 3usize]
 @implements [Debug, Copy, Clone]
 @source_file crates/jolt-sys/src/bindings.rs
-@source_line 87
+@source_line 88
 
 ---
 
@@ -154,7 +155,7 @@
   normal: [f32; 3usize]
 @implements [Debug, Copy, Clone]
 @source_file crates/jolt-sys/src/bindings.rs
-@source_line 98
+@source_line 99
 
 ---
 
@@ -170,7 +171,7 @@
   user: u64
 @implements [Debug, Copy, Clone]
 @source_file crates/jolt-sys/src/bindings.rs
-@source_line 106
+@source_line 107
 
 ---
 
@@ -189,7 +190,7 @@
   gravity_factor: f32
 @implements [Debug, Copy, Clone]
 @source_file crates/jolt-sys/src/bindings.rs
-@source_line 173
+@source_line 174
 
 ---
 

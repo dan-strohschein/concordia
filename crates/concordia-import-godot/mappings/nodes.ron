@@ -194,7 +194,7 @@
                 "disabled": "a disabled shape is reported, not added",
             },
             status: Partial,
-            notes: "Cylinder, convex, concave, height-map and world-boundary shapes are reported. A shape's rotation and scale are reported: colliders only offset.",
+            notes: "Every Shape3D maps (world boundary and separation ray approximated); .tres shapes load. A shape's rotation and scale are reported: colliders only offset.",
         ),
         (godot_type: "MultiMeshInstance3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "Not in the sample; interchange v1 does not lower instanced meshes yet."),
         (godot_type: "Skeleton3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "M5 5.5 (animation)."),

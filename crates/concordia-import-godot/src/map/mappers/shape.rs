@@ -5,10 +5,9 @@ use concordia_interchange::{
 };
 
 use super::boolean;
-use crate::document::SubResource;
 use crate::map::registry::NodeMapper;
 use crate::map::value::{number, trs};
-use crate::map::view::{MappedNode, NodeView, Resolved};
+use crate::map::view::{MappedNode, NodeView, Resolved, ResourceView};
 use crate::text::GodotVariant;
 
 /// Maps `CollisionShape3D`.
@@ -51,18 +50,10 @@ impl NodeMapper for CollisionShape {
 /// The shape resource as interchange geometry (rejected if it isn't one that maps).
 fn shape(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxShape> {
     let c = ReportCategory::Physics;
-    let resource = match node.resource("shape") {
-        Some(Resolved::Internal { resource, .. }) => resource,
+    let resolved = match node.resource("shape") {
+        Some(r) => r,
         None if node.get("shape").is_none() => {
             out.note(Severity::Info, c, "shape", "shape", "the node has no shape");
-            return None;
-        }
-        Some(Resolved::External { path, .. }) => {
-            out.reject(
-                c,
-                "shape",
-                format!("shapes saved as files ({path}) are not read yet"),
-            );
             return None;
         }
         None => {
@@ -70,33 +61,49 @@ fn shape(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxShape> {
             return None;
         }
     };
-    let geometry = geometry(resource);
+    let Some(resource) = node.ctx.load(&resolved) else {
+        let what = match &resolved {
+            Resolved::External { path, .. } => path.to_string(),
+            Resolved::Internal { resource, .. } => resource.id.clone(),
+        };
+        out.reject(
+            c,
+            "shape",
+            format!("{what} could not be read (text .tres shape files are; binary .res are not)"),
+        );
+        return None;
+    };
+    let geometry = geometry(&resource, out);
     if geometry.is_none() {
         out.reject(
             c,
             "shape",
             format!(
-                "{} has no interchange equivalent (boxes, spheres and capsules map)",
-                resource.type_name
+                "{} {} has no collider equivalent or holds bad values",
+                resource.type_name,
+                resource.id()
             ),
         );
     }
     geometry
 }
 
-/// Box, sphere and capsule resources, with Godot's defaults.
-fn geometry(resource: &SubResource) -> Option<IxShape> {
-    let get = |key: &str| {
-        resource
-            .properties
-            .iter()
-            .find(|p| p.key == key)
-            .map(|p| &p.value)
+/// Every Godot 3D shape as interchange geometry, with Godot's defaults; the ones the engine
+/// has no shape for are approximated and reported.
+fn geometry(resource: &ResourceView<'_>, out: &mut MappedNode) -> Option<IxShape> {
+    let num = |key: &str, default: f64| resource.get(key).map_or(Some(default), number);
+    let approximated = |out: &mut MappedNode, message: String| {
+        out.note(
+            Severity::Approximated,
+            ReportCategory::Physics,
+            "shape",
+            "shape",
+            message,
+        );
     };
-    let num = |key: &str, default: f64| get(key).map_or(Some(default), number);
-    match resource.type_name.as_str() {
+    match resource.type_name {
         "BoxShape3D" => {
-            let size = match get("size") {
+            let size = match resource.get("size") {
                 None => [1.0; 3],
                 Some(GodotVariant::Vector3(v)) => *v,
                 Some(_) => return None,
@@ -117,8 +124,115 @@ fn geometry(resource: &SubResource) -> Option<IxShape> {
                 axis: IxShapeAxis::Y,
             })
         }
+        "CylinderShape3D" => Some(IxShape::Cylinder {
+            radius: num("radius", 0.5)?,
+            half_height: num("height", 2.0)? / 2.0,
+            axis: IxShapeAxis::Y,
+        }),
+        "ConvexPolygonShape3D" => match resource.get("points") {
+            Some(GodotVariant::PackedVector3Array(points)) if !points.is_empty() => {
+                Some(IxShape::ConvexPoints {
+                    points: points.clone(),
+                })
+            }
+            _ => None,
+        },
+        "ConcavePolygonShape3D" => match resource.get("data") {
+            Some(GodotVariant::PackedVector3Array(soup)) => triangle_soup(soup),
+            _ => None,
+        },
+        "HeightMapShape3D" => heightmap(resource),
+        "WorldBoundaryShape3D" => {
+            approximated(
+                out,
+                format!(
+                    "an infinite plane becomes a {WORLD_BOUNDARY_SIZE} m square box {} m thick at \
+                     the node, facing up (its plane's normal and distance are not applied)",
+                    2.0 * WORLD_BOUNDARY_HALF_THICKNESS
+                ),
+            );
+            let half = WORLD_BOUNDARY_SIZE / 2.0;
+            Some(IxShape::Box {
+                half_extents: [half, WORLD_BOUNDARY_HALF_THICKNESS, half],
+            })
+        }
+        "SeparationRayShape3D" => {
+            let length = num("length", 1.0)?;
+            approximated(
+                out,
+                format!(
+                    "a separation ray becomes a {} m radius capsule along Z, {length} m long and \
+                     centred on the node; it collides instead of separating",
+                    RAY_RADIUS
+                ),
+            );
+            Some(IxShape::Capsule {
+                radius: RAY_RADIUS,
+                half_height: (length / 2.0).max(0.0),
+                axis: IxShapeAxis::Z,
+            })
+        }
         _ => None,
     }
+}
+
+/// The square an infinite `WorldBoundaryShape3D` becomes, in metres.
+const WORLD_BOUNDARY_SIZE: f64 = 2000.0;
+const WORLD_BOUNDARY_HALF_THICKNESS: f64 = 0.5;
+/// The radius of the capsule a `SeparationRayShape3D` becomes.
+const RAY_RADIUS: f64 = 0.05;
+
+/// A `ConcavePolygonShape3D`'s triangle soup (three vertices a face). Godot winds front faces
+/// clockwise; the engine winds them counter-clockwise, so each face is flipped.
+fn triangle_soup(soup: &[[f64; 3]]) -> Option<IxShape> {
+    if soup.is_empty() || !soup.len().is_multiple_of(3) {
+        return None;
+    }
+    let faces = u32::try_from(soup.len() / 3).ok()?;
+    Some(IxShape::Triangles {
+        vertices: soup.to_vec(),
+        indices: (0..faces).map(|f| [3 * f, 3 * f + 2, 3 * f + 1]).collect(),
+    })
+}
+
+/// A `HeightMapShape3D`: a `map_width` × `map_depth` grid of heights one metre apart, centred
+/// on the node, as triangles facing up.
+fn heightmap(resource: &ResourceView<'_>) -> Option<IxShape> {
+    let size = |key: &str| match resource.get(key) {
+        None => Some(2),
+        Some(GodotVariant::Int(i)) => u32::try_from(*i).ok().filter(|n| *n >= 2),
+        Some(_) => None,
+    };
+    let (w, d) = (size("map_width")?, size("map_depth")?);
+    let heights: Vec<f64> = match resource.get("map_data") {
+        None => vec![0.0; (w * d) as usize],
+        Some(GodotVariant::PackedFloat32Array(h)) => h.iter().map(|v| f64::from(*v)).collect(),
+        Some(GodotVariant::PackedFloat64Array(h)) => h.clone(),
+        Some(_) => return None,
+    };
+    if heights.len() != (w * d) as usize || !heights.iter().all(|h| h.is_finite()) {
+        return None;
+    }
+    let (cx, cz) = (f64::from(w - 1) / 2.0, f64::from(d - 1) / 2.0);
+    let vertices = (0..d)
+        .flat_map(|z| (0..w).map(move |x| (x, z)))
+        .map(|(x, z)| {
+            [
+                f64::from(x) - cx,
+                heights[(z * w + x) as usize],
+                f64::from(z) - cz,
+            ]
+        })
+        .collect();
+    let at = |x: u32, z: u32| z * w + x;
+    let indices = (0..d - 1)
+        .flat_map(|z| (0..w - 1).map(move |x| (x, z)))
+        .flat_map(|(x, z)| {
+            let (a, b, c, e) = (at(x, z), at(x + 1, z), at(x, z + 1), at(x + 1, z + 1));
+            [[a, c, b], [b, c, e]]
+        })
+        .collect();
+    Some(IxShape::Triangles { vertices, indices })
 }
 
 /// The shape node's position; its rotation and scale can't carry over, and are reported.

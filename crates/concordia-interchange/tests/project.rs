@@ -1,0 +1,179 @@
+//! Project settings (since 1.2): input actions become an engine input map, UI scaling converts
+//! to UI roots, and singleton scripts are marked on their units.
+
+mod common;
+
+use std::path::Path;
+
+use common::*;
+use concordia_input::{ActionKind, Binding, InputMap, KeyCode, Modifier, MouseButton};
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+
+const DEST: &str = "imported/game";
+const MAP: &str = "imported/game/project.input.ron";
+
+fn key(code: &str) -> IxInputBinding {
+    IxInputBinding::Key {
+        code: code.into(),
+        modifiers: Vec::new(),
+    }
+}
+
+fn action(name: &str, bindings: Vec<IxInputBinding>) -> IxInputAction {
+    IxInputAction {
+        name: name.into(),
+        deadzone: Some(0.2),
+        bindings,
+    }
+}
+
+#[test]
+fn input_actions_lower_to_an_engine_input_map() {
+    let mut d = doc();
+    d.input = vec![
+        action("move_forward", vec![key("KeyW"), key("ArrowUp")]),
+        action(
+            "save",
+            vec![IxInputBinding::Key {
+                code: "KeyS".into(),
+                modifiers: vec![IxModifier::Control],
+            }],
+        ),
+        action(
+            "attack",
+            vec![
+                IxInputBinding::MouseButton {
+                    button: IxMouseButton::Left,
+                    modifiers: Vec::new(),
+                },
+                IxInputBinding::GamepadButton { button: 2 },
+            ],
+        ),
+        action("skill_1", vec![key("Digit1"), key("NumpadMultiply")]),
+        action("Zoom In", vec![key("Equal")]),
+        action(
+            "aim",
+            vec![IxInputBinding::MouseButton {
+                button: IxMouseButton::Right,
+                modifiers: vec![IxModifier::Shift],
+            }],
+        ),
+        action("menu", vec![key("MetaLeft"), key("MetaRight")]),
+    ];
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let map = InputMap::parse(text(&plan, MAP)).unwrap();
+    let def = |name: &str| {
+        map.actions
+            .get(name)
+            .unwrap_or_else(|| panic!("{name}: {map:?}"))
+    };
+    assert_eq!(def("move_forward").kind, ActionKind::Button);
+    assert_eq!(
+        def("move_forward").bindings,
+        [Binding::Key(KeyCode::W), Binding::Key(KeyCode::ArrowUp)]
+    );
+    assert_eq!(
+        def("save").bindings,
+        [Binding::Chord {
+            modifiers: vec![Modifier::Control],
+            key: KeyCode::S
+        }]
+    );
+    assert_eq!(
+        def("attack").bindings,
+        [Binding::MouseButton(MouseButton::Left)]
+    );
+    assert_eq!(def("skill_1").bindings, [Binding::Key(KeyCode::Digit1)]);
+    assert_eq!(def("zoom_in").bindings, [Binding::Key(KeyCode::Equal)]);
+    assert_eq!(def("aim").bindings, [], "engine chords are keys");
+    assert_eq!(
+        def("menu").bindings,
+        [
+            Binding::Key(KeyCode::SuperLeft),
+            Binding::Key(KeyCode::SuperRight)
+        ],
+        "Meta is the UI Events name of the Super keys"
+    );
+    let entry = |object: &str, feature: &str| {
+        plan.report
+            .entries
+            .iter()
+            .find(|e| e.source_ref.object == object && e.feature == feature)
+            .unwrap_or_else(|| panic!("{object} {feature}: {:?}", plan.report.entries))
+    };
+    assert_eq!(entry("attack", "gamepad").severity, Severity::Dropped);
+    assert_eq!(entry("skill_1", "key").severity, Severity::Dropped);
+    assert_eq!(entry("aim", "mouse_chord").severity, Severity::Dropped);
+    assert_eq!(
+        entry("Zoom In", "action_name").severity,
+        Severity::Approximated
+    );
+    let wire = entry("input", "input_map");
+    assert_eq!(wire.severity, Severity::NeedsAgent);
+    assert!(wire.message.contains(MAP), "{}", wire.message);
+}
+
+#[test]
+fn ui_scaling_converts_to_ui_roots() {
+    let scaling = IxUiScaling {
+        canvas: [1280.0, 720.0],
+        stretch: IxStretch::Scale,
+        aspect: IxAspect::Expand,
+    };
+    let root = ui_root(&scaling).unwrap();
+    assert_eq!(root.canvas, [1280.0, 720.0]);
+    assert_eq!(root.stretch, concordia_ui::Stretch::Scale);
+    assert_eq!(root.aspect, concordia_ui::Aspect::Expand);
+    let bad = IxUiScaling {
+        canvas: [0.0, 720.0],
+        ..scaling
+    };
+    assert!(ui_root(&bad).is_err());
+    use concordia_ui::Aspect;
+    for (from, to) in [
+        (IxAspect::Ignore, Aspect::Ignore),
+        (IxAspect::Keep, Aspect::Keep),
+        (IxAspect::KeepWidth, Aspect::KeepWidth),
+        (IxAspect::KeepHeight, Aspect::KeepHeight),
+        (IxAspect::Expand, Aspect::Expand),
+    ] {
+        let s = IxUiScaling {
+            aspect: from,
+            ..scaling
+        };
+        assert_eq!(ui_root(&s).unwrap().aspect, to, "{from:?}");
+    }
+    // A document's scaling is reported where it is used: by the UI roots it imports.
+    let mut d = doc();
+    d.ui = Some(scaling);
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "ui_scaling")
+    );
+}
+
+#[test]
+fn singleton_scripts_are_marked_on_their_units() {
+    let script = IxScriptRef {
+        unit_id: "scripts/game_state.gd".into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: "scripts/game_state.gd".into(),
+        field_values: Default::default(),
+        singleton: Some("GameState".into()),
+    };
+    let file = StubUnits.unit(&script).unwrap();
+    let stub: UnitStub = concordia_scene::read_document(&file.text).unwrap();
+    assert_eq!(stub.singleton.as_deref(), Some("GameState"));
+    let plain = StubUnits
+        .unit(&IxScriptRef {
+            singleton: None,
+            ..script
+        })
+        .unwrap();
+    assert!(!plain.text.contains("singleton"), "{}", plain.text);
+}

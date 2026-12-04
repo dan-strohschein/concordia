@@ -55,6 +55,27 @@ pub enum IxShape {
         /// The mesh.
         mesh: IxMeshRef,
     },
+    /// A cylinder along a local axis (since 1.2).
+    Cylinder {
+        /// Radius.
+        radius: f64,
+        /// Half the height.
+        half_height: f64,
+        /// The local axis it runs along.
+        axis: IxShapeAxis,
+    },
+    /// The convex hull of points in the node's space (since 1.2).
+    ConvexPoints {
+        /// The points.
+        points: Vec<[f64; 3]>,
+    },
+    /// A triangle soup in the node's space, counter-clockwise seen from the front (since 1.2).
+    Triangles {
+        /// The vertices.
+        vertices: Vec<[f64; 3]>,
+        /// Vertex indices, three per triangle.
+        indices: Vec<[u32; 3]>,
+    },
     /// A terrain's heightfield.
     Heightfield {
         /// The terrain node.

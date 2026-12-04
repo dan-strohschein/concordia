@@ -17,9 +17,9 @@ mod solids;
 
 pub use components::{
     BodyKind, CharacterController, CharacterMotion, Collider, ColliderShape, ContactReports,
-    Impulse, PhysicsDisabled, RigidBody, Sleep,
+    Impulse, PhysicsDisabled, RigidBody, Sleep, check_triangle_mesh,
 };
-pub use error::PhysicsError;
+pub use error::{MeshError, PhysicsError};
 pub use events::{ContactBegan, ContactEnded, ContactImpact};
 pub use jolt::hull_triangles;
 pub use layers::{LayerMask, PhysicsLayer};

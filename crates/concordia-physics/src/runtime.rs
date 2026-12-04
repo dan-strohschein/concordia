@@ -497,6 +497,14 @@ impl Geometry {
         let parts: &[Vec<Vec3>] = match shape {
             ColliderShape::ConvexHull { points } => std::slice::from_ref(points),
             ColliderShape::Compound { parts } => parts,
+            ColliderShape::TriMesh {
+                vertices,
+                triangles,
+            } => {
+                g.points = vertices.iter().flat_map(|p| p.to_array()).collect();
+                g.part_ends = triangles.iter().flatten().copied().collect();
+                return g;
+            }
             _ => &[],
         };
         for part in parts {
@@ -534,6 +542,11 @@ pub(crate) fn validate(source: &Source, t: &Transform) -> Result<(), String> {
             .iter()
             .enumerate()
             .try_for_each(|(i, p)| hull(&format!("compound part {i}"), p)),
+        ColliderShape::TriMesh {
+            vertices,
+            triangles,
+        } => crate::components::check_triangle_mesh(vertices, triangles, source.body.kind)
+            .map_err(|e| e.to_string()),
     }?;
     if source.collider.layer.index().is_none() {
         return Err(format!(
@@ -555,6 +568,7 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
         ColliderShape::Sphere { radius } => (j::CjShapeKind::CJ_SHAPE_SPHERE, [*radius, 0.0, 0.0]),
         ColliderShape::ConvexHull { .. } => (j::CjShapeKind::CJ_SHAPE_CONVEX_HULL, [0.0; 3]),
         ColliderShape::Compound { .. } => (j::CjShapeKind::CJ_SHAPE_COMPOUND, [0.0; 3]),
+        ColliderShape::TriMesh { .. } => (j::CjShapeKind::CJ_SHAPE_MESH, [0.0; 3]),
         ColliderShape::Capsule {
             half_height,
             radius,
@@ -604,11 +618,13 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
         points: ptr(&g.points),
         point_count: (g.points.len() / 3) as u32,
         part_ends: match &s.collider.shape {
-            ColliderShape::Compound { .. } => g.part_ends.as_ptr(),
+            ColliderShape::Compound { .. } | ColliderShape::TriMesh { .. } => g.part_ends.as_ptr(),
             _ => std::ptr::null(),
         },
         part_count: match &s.collider.shape {
-            ColliderShape::Compound { .. } => g.part_ends.len() as u32,
+            ColliderShape::Compound { .. } | ColliderShape::TriMesh { .. } => {
+                g.part_ends.len() as u32
+            }
             _ => 0,
         },
     }

@@ -7,6 +7,7 @@ use super::anim::{IxAnimController, IxAnimation, IxSkeleton};
 use super::coords::IxCoordSys;
 use super::material::{IxMaterial, IxTexture};
 use super::physics::IxPhysicsSettings;
+use super::project::{IxInputAction, IxInventoryItem, IxUiScaling};
 use super::scene::{IxPrefab, IxScene};
 use super::script::{IxBehaviorTrace, IxScriptRef};
 use crate::id::IxId;
@@ -55,6 +56,15 @@ pub struct IxDocument {
     /// Behaviour traces recorded in the source editor (converted by `translate`, M5 5.7).
     #[serde(default)]
     pub traces: Vec<IxBehaviorTrace>,
+    /// Input actions and their bindings (since 1.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input: Vec<IxInputAction>,
+    /// How UI canvases scale to the window (since 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<IxUiScaling>,
+    /// What the source holds, counted by type with how it maps (since 1.2; `import.scan`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inventory: Vec<IxInventoryItem>,
     /// What the format importer itself could not express (merged into the import report).
     #[serde(default)]
     pub report: ImportReport,
@@ -97,6 +107,10 @@ pub struct IxAsset {
     pub path: String,
     /// What the file holds.
     pub kind: IxAssetKind,
+    /// Models: build level-of-detail clusters for its meshes (none: the engine's default;
+    /// since 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generate_lods: Option<bool>,
 }
 
 /// What an asset file holds.

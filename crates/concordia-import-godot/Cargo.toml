@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
+concordia-assets.workspace = true
 concordia-import-model.workspace = true
 concordia-interchange.workspace = true
 concordia-reflect.workspace = true
@@ -24,9 +25,14 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-concordia-assets.workspace = true
+concordia-api.workspace = true
 concordia-core.workspace = true
 concordia-gen.workspace = true
 concordia-import-gltf.workspace = true
+concordia-input.workspace = true
+concordia-physics.workspace = true
+concordia-render-types.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+insta.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

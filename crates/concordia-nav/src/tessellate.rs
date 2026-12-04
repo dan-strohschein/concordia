@@ -44,6 +44,19 @@ pub(crate) fn triangles(shape: &ColliderShape) -> Vec<[Vec3; 3]> {
                 .flat_map(|p| hull_triangles(p).unwrap_or_default())
                 .collect();
         }
+        // A mesh is its own triangles, as authored (physics rejects one with bad indices).
+        ColliderShape::TriMesh {
+            ref vertices,
+            ref triangles,
+        } => {
+            return triangles
+                .iter()
+                .filter_map(|t| {
+                    let [a, b, c] = t.map(|i| vertices.get(i as usize).copied());
+                    Some([a?, b?, c?])
+                })
+                .collect();
+        }
         ColliderShape::Box { half_extents } => cuboid(half_extents),
         ColliderShape::Cylinder {
             half_height,
