@@ -32,17 +32,14 @@ struct Values {
 impl Eval<'_> {
     /// Evaluates `p`; errors name what can't be read (e.g. a selector matching nothing).
     pub fn sample(&self, p: &Pred) -> Result<Sample, String> {
-        let lhs = match p {
-            Pred::Cmp { lhs, .. } => {
-                self.numbers(lhs)
-                    .ok()
-                    .and_then(|v| match v.values.as_slice() {
-                        [one] if v.quant == Quant::One => Some(*one),
-                        _ => None,
-                    })
-            }
-            _ => None,
-        };
+        let lhs = shared_lhs(p).and_then(|lhs| {
+            self.numbers(lhs)
+                .ok()
+                .and_then(|v| match v.values.as_slice() {
+                    [one] if v.quant == Quant::One => Some(*one),
+                    _ => None,
+                })
+        });
         Ok(Sample {
             holds: self.pred(p)?,
             lhs,
@@ -221,8 +218,21 @@ fn walk(mut value: Value, path: &[String]) -> Option<Value> {
 
 /// The witness a report shows for a sample: the comparison's left side by its text.
 pub(crate) fn witness(p: &Pred, sample: &Sample) -> BTreeMap<String, Value> {
-    match (p, sample.lhs) {
-        (Pred::Cmp { lhs, .. }, Some(v)) => BTreeMap::from([(lhs.to_string(), Value::from(v))]),
+    match (shared_lhs(p), sample.lhs) {
+        (Some(lhs), Some(v)) => BTreeMap::from([(lhs.to_string(), Value::from(v))]),
         _ => BTreeMap::new(),
+    }
+}
+
+/// A comparison's left side, or the one left side both halves of a range check
+/// (`x >= lo and x <= hi`) share.
+fn shared_lhs(p: &Pred) -> Option<&Expr> {
+    match p {
+        Pred::Cmp { lhs, .. } => Some(lhs),
+        Pred::And(a, b) => match (a.as_ref(), b.as_ref()) {
+            (Pred::Cmp { lhs: l, .. }, Pred::Cmp { lhs: r, .. }) if l == r => Some(l),
+            _ => None,
+        },
+        _ => None,
     }
 }

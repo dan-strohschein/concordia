@@ -1,0 +1,22 @@
+[package]
+name = "concordia-translate-harness"
+description = "The oracle harness translated test suites use: Godot-runner assertions and messages, the zero-assertion and error-log rules, and GodotRng (M5 5.7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,12 @@
+; A mini project for concordia-translate's tests (M5 5.7). MIT, written by hand.
+
+config_version=5
+
+[application]
+
+config/name="Mini"
+run/main_scene="res://scenes/main.tscn"
+
+[autoload]
+
+Score="*res://autoload/score.gd"

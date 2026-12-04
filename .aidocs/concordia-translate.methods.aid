@@ -1,0 +1,662 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-translate/methods
+@lang rust
+@version 0.0.0
+@purpose The `translate.*` methods
+@depends [concordia-api, concordia-command, concordia-interchange, concordia-replay, concordia-scene, concordia-translate, concordia-translate/gdscript, concordia-translate/maps]
+@aid_version 0.2
+
+---
+
+@const UNITS
+@purpose The units folder
+@type str
+@value concordia_interchange::units::UNITS_DIR
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 12
+
+---
+
+@const BASELINE
+@purpose The baseline file
+@type str
+@value "port/oracle/baseline.ron"
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 14
+
+---
+
+@const RESULTS
+@purpose Where the harness writes results (`CONCORDIA_ORACLE_RESULTS` points here)
+@type str
+@value "port/oracle/results"
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 16
+
+---
+
+@type TranslateList
+@kind struct
+@purpose List translation units (port/units) with status, oracle suites and, given the Godot source folder, each unit's...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 17
+
+---
+
+@fn TranslateList.call
+@sig (engine: Engine, _: CallCtx, p: TranslateListParams) -> TranslateListResult ! ApiError
+@calls [all_units, scan, invalid, concordia-api.ApiError.at, script_dependencies]
+@trait_impl Method
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 59
+
+---
+
+@type TranslateListParams
+@kind struct
+@purpose `translate.list` params
+@fields
+  source: str? — The Godot project folder (absolute, or relative to the project); adds dependencies
+  ready: bool? — Only units whose dependencies are all verified (needs source)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 22
+
+---
+
+@type UnitSummary
+@kind struct
+@purpose One unit in a list
+@fields
+  id: str — Unit id
+  status: UnitStatus — Status
+  singleton: str? — Singleton name, if any
+  oracle_suites: [str] — Linked oracle suites
+  dependencies: [str] — Unit ids of the scripts it depends on (with source)
+  ready: bool? — Every dependency is verified (with source)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 31
+
+---
+
+@type TranslateListResult
+@kind struct
+@purpose `translate.list` result
+@fields
+  units: [UnitSummary] — The units, by id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 48
+
+---
+
+@type TranslateInspect
+@kind struct
+@purpose The structure of a GDScript file: classes, signals, enums, constants, exports, functions, regions,...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 123
+
+---
+
+@fn TranslateInspect.call
+@sig (engine: Engine, _: CallCtx, p: TranslateInspectParams) -> TranslateInspectResult ! ApiError
+@calls [scan, res_path, concordia-translate.GodotProject.scripts, invalid, concordia-api.ApiError.at, concordia-translate.GodotProject.graph, concordia-translate.DependencyGraph.edges_from, concordia-translate.DependencyGraph.edges_to]
+@trait_impl Method
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 152
+
+---
+
+@type TranslateInspectParams
+@kind struct
+@purpose `translate.inspect` params
+@fields
+  source: str — The Godot project folder (absolute, or relative to the project)
+  script: str — The script, `scripts/door.gd` or `res://scripts/door.gd` (a unit id works)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 128
+
+---
+
+@type TranslateInspectResult
+@kind struct
+@purpose `translate.inspect` result
+@fields
+  structure: Structure — The structure (versioned)
+  dependencies: [Edge] — What the script depends on
+  dependents: [Edge] — What depends on it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 137
+
+---
+
+@type TranslateMap
+@kind struct
+@purpose Look up how a Godot API (e.g. "CharacterBody3D.move_and_slide", resolved through base classes) or a GDScript idiom...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 175
+
+---
+
+@fn TranslateMap.call
+@sig (_: Engine, _: CallCtx, p: TranslateMapParams) -> TranslateMapResult ! ApiError
+@calls [maps, lookup, concordia-translate/maps.IdiomMap.get, invalid, concordia-api.ApiError.at]
+@trait_impl Method
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 204
+
+---
+
+@type TranslateMapParams
+@kind struct
+@purpose `translate.map` params (one of them, or none to list everything)
+@fields
+  godot: str? — `Class.member`.
+  idiom: str? — An idiom key
+  status: ApiStatus? — Only entries with this status
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 180
+
+---
+
+@type TranslateMapResult
+@kind struct
+@purpose `translate.map` result
+@fields
+  entries: [ApiEntry] — API entries
+  idioms: [Idiom] — Idioms (the asked one, or those the entries follow)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 191
+
+---
+
+@type TranslateScaffold
+@kind struct
+@purpose Scaffolds that fail first: a Rust module skeleton for a script, and one todo!() test per test("label") group of each...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 263
+
+---
+
+@fn TranslateScaffold.call
+@sig (engine: Engine, _: CallCtx, p: TranslateScaffoldParams) -> TranslateScaffoldResult ! ApiError
+@calls [folder, invalid, concordia-api.ApiError.at, maps, concordia-translate/gdscript.structure, stem, res_path, concordia-translate.suite]
+@trait_impl Method
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 310
+
+---
+
+@type ScaffoldSuite
+@kind struct
+@purpose A GDScript suite to scaffold
+@fields
+  path: str — The suite script, relative to the source folder
+  name: str — The suite's name in the runner's output (`[Name] label: ...`).
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 268
+
+---
+
+@type TranslateScaffoldParams
+@kind struct
+@purpose `translate.scaffold` params
+@fields
+  source: str — The Godot project folder (absolute, or relative to the project)
+  script: str? — The script to skeleton (omit for suites only)
+  suites: [ScaffoldSuite] — Suites to scaffold
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 278
+
+---
+
+@type ScaffoldFile
+@kind struct
+@purpose One generated file
+@fields
+  path: str — Suggested path in the game crate
+  text: str — Its text
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 290
+
+---
+
+@type TranslateScaffoldResult
+@kind struct
+@purpose `translate.scaffold` result
+@fields
+  files: [ScaffoldFile] — The files
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 299
+
+---
+
+@type TranslateMark
+@kind struct
+@purpose Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason) or...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 15
+
+---
+
+@fn TranslateMark.call
+@sig (engine: Engine, ctx: CallCtx, p: TranslateMarkParams) -> TranslateMarkResult ! ApiError
+@calls [concordia-api.CallCtx.actor, invalid, concordia-api.ApiError.at, read_unit, checked_suites, transition, concordia-translate.TranslationUnit.to_ron, concordia-api.Engine.write_text, unit_path]
+@trait_impl Method
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 52
+
+---
+
+@type TranslateMarkParams
+@kind struct
+@purpose `translate.mark` params
+@fields
+  unit: str — The unit id (e.g. "scripts/door.gd").
+  status: UnitStatus? — The new status
+  reason: str? — Why, when reopening (moving back)
+  oracle_suites: [str]? — The oracle suites that verify the unit (replaces the list)
+  actor: Actor? — Who is changing it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 20
+
+---
+
+@type TranslateMarkResult
+@kind struct
+@purpose `translate.mark` result
+@fields
+  id: str — The unit id
+  status: UnitStatus — Its status now
+  oracle_suites: [str] — Its oracle suites now
+  history: u32 — Status changes recorded
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 35
+
+---
+
+@type TranslateOracle
+@kind struct
+@purpose Record Godot's oracle: parse the GDScript test runner's output (captured, or by running the installed Godot...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 17
+
+---
+
+@fn TranslateOracle.call
+@sig (engine: Engine, ctx: CallCtx, p: TranslateOracleParams) -> TranslateOracleResult ! ApiError
+@calls [invalid, concordia-api.ApiError.at, concordia-translate.parse_runner_output, runner_output, trace, write_files]
+@trait_impl Method
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 83
+
+---
+
+@type BaselineRequest
+@kind struct
+@purpose How to get the runner's output
+@fields
+  output: str? — Captured runner output (a project-relative or absolute file)
+  godot: str? — Or run Godot: its binary
+  source: str? — With godot: the Godot project folder
+  args: [str] — With godot: arguments after `--headless --path <source>`, e.g. ["-s", "res://tests/runner.gd"].
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 22
+
+---
+
+@type TraceRequest
+@kind struct
+@purpose A trace to convert
+@fields
+  trace: str — The trace capture (JSON; project-relative or absolute)
+  inputs: str? — The scripted inputs (`<tick> <action> press|release` lines), if any
+  bindings: str — The bindings (`.bindings.ron`).
+  name: str — The output name under port/oracle
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 37
+
+---
+
+@type TranslateOracleParams
+@kind struct
+@purpose `translate.oracle` params
+@fields
+  baseline: BaselineRequest? — Record the baseline
+  trace: TraceRequest? — Convert a trace
+  actor: Actor? — Who is recording
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 51
+
+---
+
+@type TranslateOracleResult
+@kind struct
+@purpose `translate.oracle` result
+@fields
+  baseline: str? — The baseline's path, if written
+  suites: u32 — Suites in it
+  replay: str? — The replay's path, if a trace was converted
+  playtest: str? — The playtest's path
+  assertions: u32 — Assertions in it
+  unconverted: [Unconverted] — Trace keys with no assertion, and why
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 62
+
+---
+
+@type TranslateVerify
+@kind struct
+@purpose Check a translation: a unit's oracle suites against the Godot baseline (green, with at least as many assertions),...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 19
+
+---
+
+@fn TranslateVerify.call
+@sig (engine: Engine, ctx: CallCtx, p: TranslateVerifyParams) -> TranslateVerifyResult ! ApiError
+@calls [invalid, concordia-api.ApiError.at, suite_parity, read_unit, diffs]
+@trait_impl Method
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 90
+
+---
+
+@type TranslateVerifyParams
+@kind struct
+@purpose `translate.verify` params
+@fields
+  unit: str? — A unit id: check its oracle suites' parity
+  playtest: str? — A `.playtest.ron` from `translate.oracle` (its scene must be open)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 24
+
+---
+
+@type SuiteParity
+@kind struct
+@purpose One oracle suite against the baseline
+@fields
+  suite: str — The suite
+  baseline: u32? — Assertions in the Godot baseline
+  assertions: u32 — Assertions the translated suite ran
+  passed: bool — Every label passed
+  problem: str? — What stops parity, if anything
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 33
+
+---
+
+@type AssertionDiff
+@kind struct
+@purpose One assertion's outcome with its numbers
+@fields
+  assertion: str — The assertion
+  status: AssertStatus — passed, failed, undecided or error
+  tick: u64? — The trace frame it checks
+  subject: str? — What it reads
+  expected: f64? — Godot's value
+  actual: f64? — The engine's value
+  diff: f64? — actual − expected
+  tolerance: f64? — The allowed difference
+  witness: dict[str, Value] — The evaluator's witness
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 48
+
+---
+
+@type TranslateVerifyResult
+@kind struct
+@purpose `translate.verify` result
+@fields
+  ok: bool — Everything checked passed
+  suites: [SuiteParity] — Suite parity (with unit)
+  assertions: [AssertionDiff] — Assertion diffs (with playtest)
+  passed: u32 — Assertions passed
+  failed: u32 — Assertions not passed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 71
+
+---
+
+@fn invalid
+@purpose An invalid-params error
+@sig (e: impl Display) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 19
+
+---
+
+@fn maps
+@purpose The built-in maps
+@sig () -> Maps ! ApiError
+@calls [concordia-translate/maps.Maps.builtin, concordia-api.ApiError.new]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 24
+
+---
+
+@fn folder
+@purpose A folder outside or inside the project: absolute, or project-relative
+@sig (engine: Engine, path: str) -> PathBuf ! ApiError
+@calls [concordia-api.Engine.project, invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 29
+
+---
+
+@fn read
+@purpose A project-relative file's text (absolute paths too), checked against `..`.
+@sig (engine: Engine, path: str, at: str) -> str ! ApiError
+@calls [concordia-command.check_document_path, invalid, concordia-api.ApiError.at, concordia-api.Engine.project]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 42
+
+---
+
+@fn unit_path
+@purpose The unit file path for `id`
+@sig (id: str) -> str ! ApiError
+@calls [concordia-interchange.unit_path, invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 54
+
+---
+
+@fn read_unit
+@purpose Reads unit `id`
+@sig (engine: Engine, id: str) -> TranslationUnit ! ApiError
+@calls [unit_path, concordia-api.Engine.read_text, invalid, concordia-api.ApiError.at, concordia-translate.TranslationUnit.read]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 59
+
+---
+
+@fn all_units
+@purpose Every unit in the project, by id
+@sig (engine: Engine) -> [TranslationUnit] ! ApiError
+@calls [concordia-api.Engine.project, invalid, concordia-translate.TranslationUnit.read]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 68
+
+---
+
+@fn baseline
+@purpose The baseline, if one was written
+@sig (engine: Engine) -> Baseline? ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-translate.Baseline.from_ron, invalid]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 94
+
+---
+
+@fn res_path
+@purpose `scripts/x.gd` or `res://scripts/x.gd` → `res://scripts/x.gd`.
+@sig (script: str) -> str
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 102
+
+---
+
+@fn write_files
+@purpose Writes project files (path, text) as one undoable edit by `ctx`'s actor; unchanged files are skipped
+@sig (engine: Engine, ctx: CallCtx, label: str, files: [(str, str)]) -> u32 ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-api.Engine.commit_edits]
+@source_file crates/concordia-translate/src/methods/files.rs
+@source_line 111
+
+---
+
+@fn script_dependencies
+@purpose Unit ids (source-relative script paths) a script depends on, directly or through scenes
+@sig (project: GodotProject, source: str) -> [str]
+@calls [res_path, concordia-translate.GodotProject.graph, concordia-translate.DependencyGraph.closure]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 101
+
+---
+
+@fn scan
+@sig (engine: Engine, source: str) -> GodotProject ! ApiError
+@calls [folder, concordia-translate.GodotProject.scan, maps]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 116
+
+---
+
+@fn lookup
+@purpose The entry for `Class.member`, through the class's ancestors
+@sig (api: ApiMap, key: str) -> ApiEntry ! ApiError
+@calls [invalid, concordia-api.ApiError.at, concordia-translate/maps.ApiMap.resolve_member, concordia-translate/maps.ApiMap.by_member]
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 244
+
+---
+
+@fn stem
+@purpose `scripts/door.gd` → `door`
+@sig (path: str) -> str
+@source_file crates/concordia-translate/src/methods/inspect.rs
+@source_line 347
+
+---
+
+@fn checked_suites
+@purpose Suite names: non-empty, no path separators, no duplicates
+@sig (suites: [str]) -> [str] ! ApiError
+@calls [invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 80
+
+---
+
+@fn transition
+@purpose Moves `unit` to `to` (verified only at parity) and records it
+@sig (engine: Engine, unit: TranslationUnit, to: UnitStatus, reason: str?, actor: str) -> None ! ApiError
+@calls [concordia-translate.check_transition, invalid, concordia-api.ApiError.at, parity_problems]
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 94
+
+---
+
+@fn runner_output
+@purpose The runner's output: the captured file, or Godot's stdout
+@sig (engine: Engine, b: BaselineRequest) -> str ! ApiError
+@calls [read, invalid, concordia-api.ApiError.at, run_godot, folder]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 116
+
+---
+
+@fn run_godot
+@purpose Runs `godot --headless --path <source> <args>` and returns its stdout
+@sig (godot: Path, source: Path, args: [str]) -> str ! ApiError
+@calls [invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 131
+
+---
+
+@fn trace
+@sig (engine: Engine, t: TraceRequest, out: TranslateOracleResult, files: [(str, str)]) -> None ! ApiError
+@calls [invalid, concordia-api.ApiError.at, read, concordia-translate.read_godot_trace, concordia-translate.TraceBindings.read, concordia-translate.convert, concordia-replay.write_replay, concordia-scene.write_document]
+@source_file crates/concordia-translate/src/methods/oracle.rs
+@source_line 142
+
+---
+
+@fn parity_problems
+@purpose Why `unit` isn't at parity (empty when it is)
+@sig (engine: Engine, unit: TranslationUnit) -> [str] ! ApiError
+@calls [suite_parity]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 122
+
+---
+
+@fn suite_parity
+@purpose Each linked suite against the baseline
+@sig (engine: Engine, unit: TranslationUnit) -> [SuiteParity] ! ApiError
+@calls [baseline, suite_results, problem]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 138
+
+---
+
+@fn problem
+@sig (suite: str, have_baseline: bool, base: u32?, results: [LabelResult], assertions: u32, passed: bool) -> str?
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 169
+
+---
+
+@fn suite_results
+@purpose The harness's results for `suite`, by label
+@sig (engine: Engine, suite: str) -> [LabelResult] ! ApiError
+@calls [concordia-api.Engine.project, invalid]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 203
+
+---
+
+@fn diffs
+@purpose The playtest's assertions through `assert.eval`, joined with the conversion's expectations
+@sig (engine: Engine, ctx: CallCtx, path: str) -> [AssertionDiff] ! ApiError
+@calls [concordia-api.Engine.project, read, concordia-translate.Expectations.read, concordia-api.Engine.call, concordia-api.ApiError.new]
+@source_file crates/concordia-translate/src/methods/verify.rs
+@source_line 225

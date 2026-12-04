@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hero.gd" id="1_h"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="2_e"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Hero" type="CharacterBody3D" parent="."]
+script = ExtResource("1_h")
+
+[node name="Enemy" parent="." instance=ExtResource("2_e")]
+
+[node name="Gem" type="Node3D" parent="Hero"]
+
+[node name="Mesh" type="Node3D" parent="Hero/Gem"]
+
+[node name="AnimationTree" type="AnimationTree" parent="Hero"]
+
+[node name="Agent" type="NavigationAgent3D" parent="Hero"]

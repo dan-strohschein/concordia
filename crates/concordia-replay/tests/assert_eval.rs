@@ -236,3 +236,23 @@ fn assert_eval_over_a_replay_from_another_platform_needs_force() {
         "{forced}"
     );
 }
+
+/// A range check (`x >= lo and x <= hi`, as `translate.oracle` writes for a tolerance) reports
+/// its shared left side, so a failure shows the value read (M5 5.7).
+#[test]
+fn a_range_check_witnesses_its_shared_left_side() {
+    let mut rig = walked();
+    let key = r#"name("Mover 0").Transform.translation.z"#;
+    let range = format!("at 90 ticks: {key} >= 1.9 and {key} <= 2.1");
+    let r = &eval(&mut rig, &[&range])["results"][0];
+    assert_eq!(r["status"], "failed", "{r}");
+    assert!(near(&r["witness"][key], 3.0), "z = 90/30: {r}");
+    let mixed =
+        format!(r#"at 90 ticks: {key} >= 1.9 and name("Door").Transform.translation.z <= 20"#);
+    let r = &eval(&mut rig, &[&mixed])["results"][0];
+    assert_eq!(
+        r["witness"],
+        json!({}),
+        "two left sides: no single witness: {r}"
+    );
+}

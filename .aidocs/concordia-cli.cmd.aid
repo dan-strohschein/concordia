@@ -105,6 +105,15 @@
 
 ---
 
+@const translate::ACTOR
+@purpose The CLI's actor in the command log
+@type str
+@value "tool:cli"
+@source_file crates/concordia-cli/src/cmd/translate.rs
+@source_line 11
+
+---
+
 @type AssertArgs
 @kind struct
 @purpose `concordia assert` arguments
@@ -727,6 +736,51 @@
 
 ---
 
+@type Verb
+@kind enum
+@purpose A `translate.*` method
+@variants
+  | List — Translation units and their status (`translate.list`).
+  | Inspect — A script's structure and dependencies (`translate.inspect`).
+  | Map — Godot API and idiom mappings (`translate.map`).
+  | Scaffold — Failing scaffolds for a script and its suites (`translate.scaffold`).
+  | Verify — Oracle parity and trace diffs (`translate.verify`); exits 1 when not ok
+  | Mark — Move a unit's status or link its suites (`translate.mark`).
+  | Oracle — Record Godot's baseline or convert a trace (`translate.oracle`).
+@methods method, mutates
+@implements [Debug, Clone, Copy, PartialEq, Eq, ValueEnum]
+@source_file crates/concordia-cli/src/cmd/translate.rs
+@source_line 15
+
+---
+
+@fn Verb.method
+@sig (self) -> str
+@source_file crates/concordia-cli/src/cmd/translate.rs
+@source_line 33
+
+---
+
+@fn Verb.mutates
+@sig (self) -> bool
+@source_file crates/concordia-cli/src/cmd/translate.rs
+@source_line 45
+
+---
+
+@type translate::Args
+@kind struct
+@purpose `concordia translate` arguments
+@fields
+  verb: Verb — The method
+  params: str? — Its params as a JSON object (default `{}`); see `concordia schema --method translate.<verb>`.
+  project: PathBuf — Project root
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/translate.rs
+@source_line 52
+
+---
+
 @type VfxArgs
 @kind struct
 @purpose `concordia vfx` arguments
@@ -999,7 +1053,7 @@
 @sig (args: Args, format: str, source: Path) -> None ! Failure
 @calls [project_engine, concordia-api.Engine.open_session, concordia-api.Engine.call, api_failure, concordia-cli.Failure.usage, print_run]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 52
+@source_line 54
 
 ---
 
@@ -1007,7 +1061,7 @@
 @purpose One line of counts, one of report severities, and where the report is
 @sig (result: Value) -> None
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 76
+@source_line 78
 
 ---
 
@@ -1015,7 +1069,7 @@
 @sig (args: Args) -> None ! Failure
 @calls [concordia-assets.AssetDb.new, concordia-cli.Failure.usage, concordia-app.asset_importers]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 95
+@source_line 105
 
 ---
 
@@ -1024,7 +1078,7 @@
 @sig [T](task: impl Future[Output=Result[T, Failure]]) -> T ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -1033,7 +1087,7 @@
 @sig (error: ApiError) -> Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -1042,7 +1096,7 @@
 @sig (root: Path) -> Engine ! Failure
 @calls [project_engine_on]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -1051,7 +1105,7 @@
 @sig (root: Path, threads: NonZeroUsize?) -> Engine ! Failure
 @calls [concordia-app.Project.load, concordia-cli.Failure.usage, concordia-api.Engine.new]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -1452,6 +1506,23 @@
 @sig (params: Value) -> Value
 @source_file crates/concordia-cli/src/cmd/studio.rs
 @source_line 467
+
+---
+
+@fn translate::run
+@sig (args: Args) -> None ! Failure
+@calls [parse_params, project_engine, concordia-api.Engine.open_session, Verb.mutates, concordia-api.Engine.call, api_failure, Verb.method, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/translate.rs
+@source_line 62
+
+---
+
+@fn parse_params
+@purpose The params: a JSON object
+@sig (text: str?) -> Value ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/translate.rs
+@source_line 92
 
 ---
 

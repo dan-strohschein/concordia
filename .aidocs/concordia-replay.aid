@@ -6,7 +6,6 @@
 @purpose Replay (ADR-0072; v1 in M3 phase 3.1): record a play session as per-tick action changes, checkpoint hashes and every...
 @depends [concordia-api, concordia-core, concordia-scene, concordia-terra, concordia-terra-sim]
 @aid_version 0.2
-@code_version git:ce985f5c
 
 ---
 
@@ -271,7 +270,7 @@
 @fn Eval.sample
 @purpose Evaluates `p`; errors name what can't be read (e.g. a selector matching nothing)
 @sig (self, p: Pred) -> Sample ! str
-@calls [Eval.numbers, Eval.pred]
+@calls [shared_lhs, Eval.numbers, Eval.pred]
 @source_file crates/concordia-replay/src/eval.rs
 @source_line 34
 
@@ -281,7 +280,7 @@
 @sig (self, p: Pred) -> bool ! str
 @calls [Eval.truth, Eval.cmp]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 52
+@source_line 49
 
 ---
 
@@ -289,7 +288,7 @@
 @sig (self, e: Expr) -> bool ! str
 @calls [Eval.select, concordia-terra.World.pending_signal_count, Eval.fields]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 62
+@source_line 59
 
 ---
 
@@ -297,7 +296,7 @@
 @sig (self, lhs: Expr, op: Cmp, rhs: Expr) -> bool ! str
 @calls [Eval.numbers]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 81
+@source_line 78
 
 ---
 
@@ -305,7 +304,7 @@
 @sig (self, e: Expr) -> Values ! str
 @calls [Eval.distance, Eval.select, Eval.fields]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 103
+@source_line 100
 
 ---
 
@@ -314,7 +313,7 @@
 @sig (self, a: Sel, b: Sel) -> f64 ! str
 @calls [Eval.positions]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 128
+@source_line 125
 
 ---
 
@@ -322,7 +321,7 @@
 @sig (self, s: Sel) -> [Vec3] ! str
 @calls [Eval.select, concordia-scene.world_transform]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 138
+@source_line 135
 
 ---
 
@@ -331,7 +330,7 @@
 @sig (self, quant: Quant, sel: Sel, path: [str]) -> [Value] ! str
 @calls [Eval.select, concordia-terra.World.get_dyn, walk]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 148
+@source_line 145
 
 ---
 
@@ -340,7 +339,7 @@
 @sig (self, s: Sel) -> [EntityId] ! str
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, concordia-terra.World.component_names]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 172
+@source_line 169
 
 ---
 
@@ -1151,15 +1150,24 @@
 @purpose Follows `path` (object keys; `x`, `y`, `z`, `w` or digits index arrays)
 @sig (value: Value, path: [str]) -> Value?
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 202
+@source_line 199
 
 ---
 
 @fn witness
 @purpose The witness a report shows for a sample: the comparison's left side by its text
 @sig (p: Pred, sample: Sample) -> dict[str, Value]
+@calls [shared_lhs]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 223
+@source_line 220
+
+---
+
+@fn shared_lhs
+@purpose A comparison's left side, or the one left side both halves of a range check (`x >= lo and x <= hi`) share
+@sig (p: Pred) -> Expr?
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 229
 
 ---
 

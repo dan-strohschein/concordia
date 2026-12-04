@@ -1,0 +1,791 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-translate
+@lang rust
+@version 0.0.0
+@purpose Logic translation tools (M5 5.7, ADR-0123): the engine serves agents structure, never translations
+@depends [concordia-api, concordia-assert, concordia-import-godot, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/scaffold]
+@aid_version 0.2
+
+---
+
+@const KINDS
+@purpose The file kinds the graph holds
+@type [str; 3]
+@value ["gd", "tscn", "tres"]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 141
+
+---
+
+@const TRACE_OBJECT
+@purpose The trace object carrying the capture's length (an [`IxBehaviorTrace`] has no length field)
+@type str
+@value "trace"
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 157
+
+---
+
+@const FRAME_COUNT
+@purpose Its property: the frame count, on the last frame
+@type str
+@value "frame_count"
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 159
+
+---
+
+@const EVENTS
+@purpose The trace object's event list property
+@type str
+@value "events"
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 161
+
+---
+
+@type TranslateError
+@kind enum
+@purpose What can go wrong reading, mapping, scaffolding or converting
+@variants
+  | Parser(str) — The GDScript parser couldn't run
+  | Map(file: str, message: str) — A map table is malformed
+  | Io(path: str, message: str) — A file couldn't be read
+  | Project(path: str, message: str) — A project file is malformed
+  | Graph(str) — The dependency graph can't answer
+  | Scaffold(str) — A scaffold can't be written
+  | Oracle(str) — Runner output or results are malformed
+  | Trace(str) — A trace or its bindings are malformed
+  | Document(what: str, message: str) — A text document is malformed
+@methods io, document
+@implements [Debug, Error]
+@source_file crates/concordia-translate/src/error.rs
+@source_line 5
+
+---
+
+@fn TranslateError.io
+@purpose An I/O error on `path`
+@sig (path: impl Display, e: io.Error) -> TranslateError
+@source_file crates/concordia-translate/src/error.rs
+@source_line 57
+
+---
+
+@fn TranslateError.document
+@purpose A document error reading `what`
+@sig (what: impl Into[str], e: impl Display) -> TranslateError
+@source_file crates/concordia-translate/src/error.rs
+@source_line 65
+
+---
+
+@type TranslateModule
+@kind struct
+@purpose Adds the `translate.*` methods
+@methods new, name, methods
+@implements [Debug, Clone, Default, EngineModule]
+@source_file crates/concordia-translate/src/module.rs
+@source_line 13
+
+---
+
+@fn TranslateModule.new
+@purpose The module
+@sig () -> TranslateModule
+@source_file crates/concordia-translate/src/module.rs
+@source_line 17
+
+---
+
+@fn TranslateModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-translate/src/module.rs
+@source_line 23
+
+---
+
+@fn TranslateModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-translate/src/module.rs
+@source_line 27
+
+---
+
+@type SuiteBaseline
+@kind struct
+@purpose One suite in the baseline
+@fields
+  assertions: u32 — Assertions run
+  failures: u32 — Assertions failed
+  passed: bool — The runner passed it
+  messages: [str] — Its failure lines
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 12
+
+---
+
+@type Baseline
+@kind struct
+@purpose `port/oracle/baseline.ron`.
+@fields
+  version: u32 — Format version (1)
+  godot: str? — The Godot that ran it
+  suites: dict[str, SuiteBaseline] — Suites by name
+@methods to_ron, from_ron
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 25
+
+---
+
+@fn Baseline.to_ron
+@purpose Canonical RON
+@sig (self) -> str ! TranslateError
+@calls [concordia-scene.write_document, TranslateError.document]
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 36
+
+---
+
+@fn Baseline.from_ron
+@purpose Reads RON
+@sig (text: str) -> Baseline ! TranslateError
+@calls [concordia-scene.read_document, TranslateError.document]
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 41
+
+---
+
+@type EdgeKind
+@kind enum
+@purpose Why one file depends on another
+@variants
+  | Extends — `extends` (a path, or a `class_name`)
+  | Preload — `preload("...")`.
+  | Load — `load("...")`.
+  | ClassName — A use of another script's `class_name`
+  | Autoload — A use of an autoload's name
+  | SceneScript — A scene or resource's script slot
+  | SceneResource — A scene or resource's other `ext_resource` (instanced scenes, resources)
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 17
+
+---
+
+@type Edge
+@kind struct
+@purpose One dependency
+@fields
+  from: str — The dependent file (`res://`)
+  to: str — What it depends on (`res://`)
+  kind: EdgeKind — Why
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 36
+
+---
+
+@type SliceManifest
+@kind struct
+@purpose A slice manifest: the entry points a slice starts from
+@fields
+  entries: [str] — `res://` paths (scenes or scripts)
+@methods read
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 48
+
+---
+
+@fn SliceManifest.read
+@purpose Reads a manifest's RON text
+@sig (text: str) -> SliceManifest ! TranslateError
+@calls [concordia-scene.read_document, TranslateError.document]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 55
+
+---
+
+@type DependencyGraph
+@kind struct
+@purpose The dependency graph: files and their edges
+@fields
+  edges: [Edge]
+  files: set[str]
+@methods edges_from, edges_to, closure, add
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 63
+
+---
+
+@fn DependencyGraph.edges_from
+@purpose The edges out of `from`, sorted
+@sig (self, from: str) -> impl Iterator[Item=Edge]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 70
+
+---
+
+@fn DependencyGraph.edges_to
+@purpose The edges into `to`, sorted
+@sig (self, to: str) -> impl Iterator[Item=Edge]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 75
+
+---
+
+@fn DependencyGraph.closure
+@purpose Every file reachable from the manifest's entries (entries included), sorted
+@sig (self, manifest: SliceManifest) -> [str] ! TranslateError
+@calls [DependencyGraph.edges_from]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 80
+
+---
+
+@fn DependencyGraph.add
+@purpose Adds an edge unless `from` already depends on `to`
+@sig (mut self, from: str, to: str, kind: EdgeKind) -> None
+@source_file crates/concordia-translate/src/project.rs
+@source_line 100
+
+---
+
+@type ClosureFile
+@kind struct
+@purpose One file of a closure report
+@fields
+  path: str — `res://` path
+  lines: u32 — Its lines
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 114
+
+---
+
+@type ClosureReport
+@kind struct
+@purpose A slice closure with line counts (`port/slice-closure.ron`).
+@fields
+  files: [ClosureFile] — The files, sorted
+  total_lines: u32 — Their lines together
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 123
+
+---
+
+@type GodotProject
+@kind struct
+@purpose A scanned Godot project
+@fields
+  scripts: dict[str, Structure]
+  autoloads: dict[str, str]
+  classes: dict[str, str]
+  lines: dict[str, u32]
+  graph: DependencyGraph
+@methods scan, script_edges, document_edges, scripts, autoloads, global_classes, graph, closure_report
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 132
+
+---
+
+@fn GodotProject.scan
+@purpose Scans the project at `root` (hidden folders such as `.godot` are skipped)
+@sig (root: Path, api: ApiMap) -> GodotProject ! TranslateError
+@calls [concordia-import-godot.UidIndex.scan, TranslateError.io, autoloads, files, concordia-translate/gdscript.structure, GodotProject.script_edges, GodotProject.document_edges]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 145
+
+---
+
+@fn GodotProject.script_edges
+@purpose Edges from each script: extends, preloads, loads, class names and autoloads
+@sig (mut self) -> None
+@source_file crates/concordia-translate/src/project.rs
+@source_line 189
+
+---
+
+@fn GodotProject.document_edges
+@purpose Edges from a scene or resource to its `ext_resource`s
+@sig (mut self, res: str, text: str, uids: UidIndex) -> None ! TranslateError
+@calls [concordia-import-godot.ResourceDocument.parse, concordia-import-godot.UidIndex.resolve, DependencyGraph.add, concordia-import-godot.ResPath.as_str]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 217
+
+---
+
+@fn GodotProject.scripts
+@purpose Each script's structure by `res://` path
+@sig (self) -> impl Iterator[Item=(str, Structure)]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 239
+
+---
+
+@fn GodotProject.autoloads
+@purpose Autoload names → their scripts or scenes
+@sig (self) -> dict[str, str]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 244
+
+---
+
+@fn GodotProject.global_classes
+@purpose Global `class_name`s → their scripts (the first in path order wins)
+@sig (self) -> dict[str, str]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 249
+
+---
+
+@fn GodotProject.graph
+@purpose The dependency graph
+@sig (self) -> DependencyGraph
+@source_file crates/concordia-translate/src/project.rs
+@source_line 254
+
+---
+
+@fn GodotProject.closure_report
+@purpose The slice closure with line counts, as canonical RON (the corpus snapshot)
+@sig (self, manifest: SliceManifest) -> str ! TranslateError
+@calls [DependencyGraph.closure, concordia-scene.write_document, TranslateError.document]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 259
+
+---
+
+@type Select
+@kind enum
+@purpose Which entities a binding reads (the assertion language's selectors)
+@variants
+  | Tag(str) — `tag("..")`: entities with this tag (fields read through `any`)
+  | Name(str) — `name("..")`.
+  | Id(str) — `id("..")`.
+  | With(str) — `with(..)`: entities with this component (fields read through `any`)
+@methods sel
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 20
+
+---
+
+@fn Select.sel
+@purpose The assertion selector
+@sig (self) -> Sel
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 33
+
+---
+
+@type PropertyBinding
+@kind struct
+@purpose How one sampled value reads in the engine
+@fields
+  select: Select — The entity (or entities, with `any`)
+  field: str — `Component.field` (vectors get `.x`, `.y`, `.z`).
+  tolerance: f64 — Allowed difference (0: exact)
+  position: bool — A position, converted from Godot space to engine space
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 47
+
+---
+
+@type EventBinding
+@kind struct
+@purpose How one trace event reads in the engine
+@fields
+  signal: str — The engine signal type
+  window: u64 — Ticks early or late it may come
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 63
+
+---
+
+@type TraceBindings
+@kind struct
+@purpose `<name>.bindings.ron`: how a trace's keys read in the imported scene
+@fields
+  scene: str — The scene the playtest runs on
+  properties: dict[str, PropertyBinding] — Sampled keys
+  events: dict[str, EventBinding] — Event names
+  ignore: [str] — Keys left out on purpose
+@methods read
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 74
+
+---
+
+@fn TraceBindings.read
+@purpose Reads bindings RON
+@sig (text: str) -> TraceBindings ! TranslateError
+@calls [concordia-scene.read_document, TranslateError.document]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 90
+
+---
+
+@type Unconverted
+@kind struct
+@purpose A trace key that became no assertion, and why
+@fields
+  key: str — The key
+  reason: str — Why
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 98
+
+---
+
+@type Expectation
+@kind struct
+@purpose What one assertion checks, for diffs (`<name>.expected.ron`).
+@fields
+  assertion: str — The assertion's canonical text
+  subject: str — The value it reads (the witness key)
+  expected: f64 — Godot's value
+  tolerance: f64 — The allowed difference
+  tick: u64 — The frame
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 108
+
+---
+
+@type Expectations
+@kind struct
+@purpose A playtest's expectations
+@fields
+  assertions: [Expectation] — One per numeric assertion, in order
+@methods read, to_ron
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 124
+
+---
+
+@fn Expectations.read
+@purpose Reads RON
+@sig (text: str) -> Expectations ! TranslateError
+@calls [concordia-scene.read_document, TranslateError.document]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 131
+
+---
+
+@fn Expectations.to_ron
+@purpose Canonical RON
+@sig (self) -> str ! TranslateError
+@calls [concordia-scene.write_document, TranslateError.document]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 137
+
+---
+
+@type Converted
+@kind struct
+@purpose A converted trace
+@fields
+  replay: Replay — The inputs
+  playtest: Playtest — The assertions, over the replay
+  expectations: Expectations — What the numeric assertions expect
+  unconverted: [Unconverted] — Keys with no assertion
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 145
+
+---
+
+@type UnitEvent
+@kind struct
+@purpose One status change
+@fields
+  from: UnitStatus — Before
+  to: UnitStatus — After
+  actor: str — Who
+  reason: str? — Why (required to reopen)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 15
+
+---
+
+@type TranslationUnit
+@kind struct
+@purpose A translation unit file
+@fields
+  id: str — The unit id (the script's path relative to the source root)
+  language: IxScriptLanguage — The source language
+  source: str — The script, relative to the source root
+  status: UnitStatus — Where translation stands
+  singleton: str? — The global name it runs under, if a singleton (Godot autoloads)
+  oracle_suites: [str] — The oracle suites that verify it
+  history: [UnitEvent] — Status changes, oldest first
+@methods read, to_ron
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 30
+
+---
+
+@fn TranslationUnit.read
+@purpose Reads a unit file (stubs written before `concordia-translate` read too)
+@sig (text: str) -> TranslationUnit ! TranslateError
+@calls [concordia-scene.read_document, TranslateError.document]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 52
+
+---
+
+@fn TranslationUnit.to_ron
+@purpose Canonical RON
+@sig (self) -> str ! TranslateError
+@calls [concordia-scene.write_document, TranslateError.document]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 57
+
+---
+
+@type UnitError
+@kind enum
+@purpose Why a status change is refused
+@variants
+  | Unchanged(status: UnitStatus) — The unit already has that status
+  | Backward(from: UnitStatus, to: UnitStatus) — Backward without a reason
+  | ReopenForward(from: UnitStatus, to: UnitStatus) — A reason was given for a forward move
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 64
+
+---
+
+@type TranslateUnits
+@kind struct
+@purpose Writes [`TranslationUnit`]s for an import (`ImportModule::with_units`)
+@methods unit
+@implements [Debug, Clone, Copy, Default, UnitWriter]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 119
+
+---
+
+@fn TranslateUnits.unit
+@sig (self, script: IxScriptRef) -> UnitFile ! IxError
+@calls [concordia-interchange.unit_path, TranslationUnit.to_ron]
+@trait_impl UnitWriter
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 122
+
+---
+
+@fn parse_runner_output
+@purpose Reads the runner's output: `SUITE <name> PASS|FAIL assertions=<n> failures=<n>` per suite, `[Suite] label: message`...
+@sig (text: str) -> Baseline ! TranslateError
+@calls [banner, suite_line, line_error, message_suite]
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 48
+
+---
+
+@fn line_error
+@sig (n: usize, message: impl Display) -> TranslateError
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 78
+
+---
+
+@fn banner
+@purpose `Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org` → the version
+@sig (line: str) -> str?
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 83
+
+---
+
+@fn message_suite
+@purpose `[Suite] label: ...` → `Suite`
+@sig (line: str) -> str?
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 89
+
+---
+
+@fn suite_line
+@purpose `<name> PASS|FAIL assertions=<n> failures=<n>`
+@sig (rest: str) -> (str, SuiteBaseline) ! str
+@source_file crates/concordia-translate/src/oracle.rs
+@source_line 96
+
+---
+
+@fn files
+@purpose `res://` path and file of every script, scene and resource, in path order
+@sig (root: Path) -> [(str, PathBuf)]
+@calls [concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResPath.as_str]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 278
+
+---
+
+@fn autoloads
+@purpose The project's autoloads: name → `res://` path
+@sig (root: Path, uids: UidIndex) -> dict[str, str] ! TranslateError
+@calls [TranslateError.io, concordia-import-godot.ProjectSettings.parse, concordia-import-godot.Uid.parse, concordia-import-godot.UidIndex.get, concordia-import-godot.ResPath.as_str]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 298
+
+---
+
+@fn suite
+@purpose A Rust test file for the GDScript suite `source` (runner name `suite`): one `#[test]` per `test("label")` group, the...
+@sig (source: str, suite: str) -> str ! TranslateError
+@calls [concordia-translate/gdscript.suite_groups, concordia-translate/scaffold.unique_fn_name]
+@source_file crates/concordia-translate/src/scaffold.rs
+@source_line 17
+
+---
+
+@fn read_godot_trace
+@purpose Reads a Godot trace capture (`tools/godot-oracle`'s `trace` kind) and its scripted inputs (`<physics tick> <action>...
+@sig (json: str, inputs: str?) -> IxBehaviorTrace ! TranslateError
+@calls [positive, sample_values, frame, trace_sample, input_line]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 166
+
+---
+
+@fn positive
+@sig (doc: Value, key: str) -> u64 ! TranslateError
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 211
+
+---
+
+@fn frame
+@sig (by_tick: dict[u64, IxTraceFrame], tick: u64) -> IxTraceFrame
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 218
+
+---
+
+@fn trace_sample
+@sig (key: str, value: Value) -> IxTraceSample
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 226
+
+---
+
+@fn sample_values
+@purpose One sample: its frame and keyed values
+@sig (sample: Value) -> (u64, [IxTraceSample]) ! str
+@calls [trace_sample]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 235
+
+---
+
+@fn input_line
+@purpose `<tick> <action> press|release`; blank lines and `#` comments are `None`
+@sig (line: str) -> (u64, str, f64)? ! str
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 250
+
+---
+
+@fn convert
+@purpose Converts a trace: inputs into a replay's input changes (Godot physics tick n is the engine's tick n - 1), and bound...
+@sig (trace: IxBehaviorTrace, bindings: TraceBindings, replay_path: str) -> Converted ! TranslateError
+@calls [frame_count, replay, events, property]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 276
+
+---
+
+@fn frame_count
+@sig (trace: IxBehaviorTrace) -> u64
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 322
+
+---
+
+@fn replay
+@purpose The replay: the trace's inputs as press/hold and release/rest changes, no hashes (Godot recorded none; `assert.eval`...
+@sig (trace: IxBehaviorTrace, bindings: TraceBindings, ticks: u64) -> Replay ! TranslateError
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 335
+
+---
+
+@fn events
+@purpose `after f - w ticks, within 2w ticks: event("Signal")` per event name
+@sig (out: Converted, bindings: TraceBindings, tick: u64, value: Value, unbound: set[(str, str)]) -> None
+@calls [concordia-assert.event, concordia-assert.at, concordia-assert.after, concordia-assert.within]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 412
+
+---
+
+@fn property
+@purpose `at f ticks: field >= v - t and field <= v + t` per number (per axis for vectors)
+@sig (out: Converted, key: str, b: PropertyBinding, tick: u64, value: Value, unbound: set[(str, str)]) -> None
+@calls [flag, vector, lhs, concordia-assert.Expr.ge, concordia-assert.Pred.and, concordia-assert.Expr.le, concordia-assert.Expr.equals, concordia-assert.at]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 443
+
+---
+
+@fn flag
+@purpose `at f ticks: field` (or `!field`): a boolean has no diff to report
+@sig (out: Converted, b: PropertyBinding, tick: u64, value: bool) -> None
+@calls [lhs, concordia-assert.at]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 497
+
+---
+
+@fn lhs
+@purpose The binding's field, read through `any` for selectors that may match several entities
+@sig (b: PropertyBinding, field: str) -> Expr
+@calls [concordia-assert.any, Select.sel, concordia-assert.field]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 506
+
+---
+
+@fn vector
+@purpose `[x, y(, z)]` → (`.x`, x)…, positions moved from Godot space to the engine's
+@sig (items: [Value], position: bool) -> [(str, f64)]?
+@calls [concordia-interchange.Basis.between, concordia-interchange.Basis.point]
+@source_file crates/concordia-translate/src/trace.rs
+@source_line 514
+
+---
+
+@fn check_transition
+@purpose Whether `from → to` is allowed: forward freely, backward only with a reason
+@sig (from: UnitStatus, to: UnitStatus, reason: str?) -> None ! UnitError
+@calls [rank]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 90
+
+---
+
+@fn rank
+@purpose A status's place in `untranslated → scaffolded → translated → verified`
+@sig (s: UnitStatus) -> u8
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 108

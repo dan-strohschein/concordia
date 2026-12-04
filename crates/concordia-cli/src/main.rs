@@ -52,6 +52,8 @@ enum Command {
     Vfx(cmd::vfx::VfxArgs),
     /// Rigs: `rig validate` checks a .rig.ron rig without a GPU.
     Rig(cmd::rig::RigArgs),
+    /// Port a Godot game's scripts: `translate list|inspect|map|scaffold|verify|mark|oracle [json]`.
+    Translate(cmd::translate::Args),
 }
 
 /// A failure with a process exit code.
@@ -94,6 +96,7 @@ fn main() -> ExitCode {
         Command::Perf(args) => cmd::perf::run(&args),
         Command::Vfx(args) => cmd::vfx::run(&args),
         Command::Rig(args) => cmd::rig::run(&args),
+        Command::Translate(args) => cmd::translate::run(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

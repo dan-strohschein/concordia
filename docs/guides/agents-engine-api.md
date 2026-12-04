@@ -144,6 +144,10 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 - **Check it:** `ui.inspect {"width": 1280, "height": 720}` (or `{"world": "play"}`, or `{"entity": id}` for one subtree) reports every node's `rect`, `content`, `clip`, `opacity`, resolved `style`, text `lines` and `state`, plus `problems` (components that failed their checks and drew with defaults). `ui.hit_test {"x": 640.0, "y": 360.0, "world": "play"}` names the node and widget under a point, the `part` (`Body`, `{"Row": i}`, `{"Tab": i}`, `{"Thumb": "Vertical"}`, …), the `path` from the root and the `cursor`; click it with `input.inject` (`PointerMove`, then a left `MouseButton` press and release). `capture.screenshot` draws the UI unless `"ui": false`; `"ui_scale": 2.0` draws it at high density; `{"debug": ["ui_bounds"]}` outlines every node.
 - In the Studio, the UI/UX designer (`concordia-ui`) builds and themes screens and checks them with `ui.inspect`, `ui.hit_test`, injected clicks and screenshots; QA clicks through menus the same way.
 
+## Porting a game (M5, projects with `[assets]`)
+- `import.run {"format": "godot", "source": "../game", "dest": "imported/game"}` imports a Godot project's scenes, materials, input and settings; each script becomes a translation unit in `port/units/`. `import.scan` previews it without writing.
+- Translate units with the `translate.*` methods (skill `concordia-port-gdscript`, guide `docs/guides/porting-from-godot.md`): `translate.list` → `translate.inspect` → `translate.map` → `translate.scaffold` → translate → `translate.verify` → `translate.mark`. `translate.oracle` records Godot's own results. None needs an API key.
+
 ## Rules
 - Every mutating call needs an actor: `"actor": "agent:<role>"` or the session default. Grammar: `<human|agent|system|tool|script>:<name>[#n]`, lowercase names.
 - Entity ids are UUID strings. If you pass a name instead, the error tells you the matching id.
@@ -297,6 +301,16 @@ Errors are JSON-RPC errors whose `data` says what to do next (ADR-0031): `kind`,
 | −32018 | `ScriptFailed` | fix the module the message names, rebuild it, then `script.reload` |
 | −32019 | `ReplayMismatch` | open the scene and build the replay was recorded with (see `mismatches`), or pass `"force": true` |
 | −32602 | `InvalidParams` | match `expected` at `pointer` |
+| `import.scan` | | `{format, source, dest}` → what a source project holds, counted by type with how each maps (projects with `[assets]`; writes nothing) |
+| `import.run` | yes | `{format, source, dest, actor?}` → `{files_written, summary, entries, report, provenance}` (imports a whole Godot, Unreal or interchange project under `dest`; scripts become units in `port/units/`) |
+| `import.report` | | `{dest}` → `{report}`: the import report's entries (info, approximated, dropped, needs agent, blocked) |
+| `translate.list` | | `{source?, ready?}` → `{units: [{id, status, singleton, oracle_suites, dependencies, ready}]}` (translation units; `ready` keeps those whose dependencies are verified) |
+| `translate.inspect` | | `{source, script}` → `{structure, dependencies, dependents}` (a GDScript's versioned structure: classes, exports, signals, functions, sites, API calls with mapping status) |
+| `translate.map` | | `{godot?, idiom?, status?}` → `{entries, idioms}` (how a Godot API or idiom lands in Concordia) |
+| `translate.scaffold` | | `{source, script?, suites?: [{path, name}]}` → `{files: [{path, text}]}` (a typed module skeleton and one failing `todo!` test per suite label; write them yourself) |
+| `translate.verify` | | `{unit?, playtest?}` → `{ok, suites, assertions, passed, failed}` (oracle parity against Godot's baseline, or per-assertion expected/actual diffs of a converted trace) |
+| `translate.mark` | yes | `{unit, status?, reason?, oracle_suites?, actor?}` → `{id, status, oracle_suites, history}` (moving back needs a reason; `Verified` needs green oracles at parity) |
+| `translate.oracle` | yes | `{baseline?: {output?, godot?, source?, args?}, trace?: {trace, inputs?, bindings, name}, actor?}` → `{baseline, suites, replay, playtest, assertions, unconverted}` (Godot's runner baseline; a trace as a replay plus assertions) |
 
 ## Journal
 Every commit, undo, redo, abort and save is appended to `.concordia/journal/<scene-id>.cmdlog.jsonl` with its actor (format: `crates/concordia-command/AGENTS.md`).

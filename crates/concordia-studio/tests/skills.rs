@@ -9,8 +9,8 @@ use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, i
 /// The eight built-in skills the plan names (3.6), plus team comms (3.6b), animation (M2 2.4.5)
 /// navigation (M2 2.5a), sound design and music (M2 2.7a.2), the sample tour (M3 3.9a), and
 /// destruction and garments (M8 8.10b), tuning GI (M9 9.9b), authoring effects (M11 11.12), and
-/// rigging and keyframing (M12 12.14).
-const PLANNED: [&str; 26] = [
+/// rigging and keyframing (M12 12.14), and porting GDScript (M5 5.7).
+const PLANNED: [&str; 27] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
@@ -24,6 +24,7 @@ const PLANNED: [&str; 26] = [
     "concordia-music",
     "concordia-nav-agents",
     "concordia-navigation",
+    "concordia-port-gdscript",
     "concordia-record-replay",
     "concordia-rig-and-keyframe",
     "concordia-sample-lamplight",
@@ -1925,6 +1926,44 @@ fn animation_graphs_skill_keeps_rig_content_out() {
         assert!(
             !text.contains(rig_only),
             "{rig_only} belongs in concordia-rig-and-keyframe (R20)"
+        );
+    }
+}
+
+/// M5 5.7: every translate example in the GDScript porting skill is a real call.
+#[test]
+fn port_gdscript_skill_examples_are_real_params() {
+    use concordia_translate::methods as m;
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(skill("concordia-port-gdscript"), "translate_") {
+        let checked = match tool.as_str() {
+            "translate_list" => {
+                serde_json::from_value::<m::TranslateListParams>(args.clone()).map(|_| ())
+            }
+            "translate_inspect" => {
+                serde_json::from_value::<m::TranslateInspectParams>(args.clone()).map(|_| ())
+            }
+            "translate_map" => {
+                serde_json::from_value::<m::TranslateMapParams>(args.clone()).map(|_| ())
+            }
+            "translate_scaffold" => {
+                serde_json::from_value::<m::TranslateScaffoldParams>(args.clone()).map(|_| ())
+            }
+            "translate_verify" => {
+                serde_json::from_value::<m::TranslateVerifyParams>(args.clone()).map(|_| ())
+            }
+            "translate_mark" => {
+                serde_json::from_value::<m::TranslateMarkParams>(args.clone()).map(|_| ())
+            }
+            other => panic!("no example check for {other}"),
+        };
+        checked.unwrap_or_else(|e| panic!("{tool} {args}: {e}"));
+        seen.insert(tool);
+    }
+    for verb in ["list", "inspect", "map", "scaffold", "verify", "mark"] {
+        assert!(
+            seen.contains(&format!("translate_{verb}")),
+            "the skill shows translate_{verb}: {seen:?}"
         );
     }
 }

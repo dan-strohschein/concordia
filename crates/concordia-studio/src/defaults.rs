@@ -36,7 +36,7 @@ const ROLES: [(&str, &str); 12] = [
 ];
 
 /// Engine skills of the default roster: (name, `SKILL.md`), sorted by name.
-const SKILLS: [(&str, &str); 26] = [
+const SKILLS: [(&str, &str); 27] = [
     (
         "concordia-add-material",
         include_str!("../roster/skills/concordia-add-material/SKILL.md"),
@@ -88,6 +88,10 @@ const SKILLS: [(&str, &str); 26] = [
     (
         "concordia-navigation",
         include_str!("../roster/skills/concordia-navigation/SKILL.md"),
+    ),
+    (
+        "concordia-port-gdscript",
+        include_str!("../roster/skills/concordia-port-gdscript/SKILL.md"),
     ),
     (
         "concordia-record-replay",

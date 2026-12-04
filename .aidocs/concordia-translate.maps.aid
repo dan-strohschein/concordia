@@ -1,0 +1,308 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-translate/maps
+@lang rust
+@version 0.0.0
+@purpose The map tables (`maps/godot-api.map.ron`, `maps/idioms.ron`): how Godot APIs and GDScript idioms translate, each...
+@depends [concordia-reflect, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const API_MAP
+@purpose The Godot API map's text
+@type str
+@value include_str!("../../maps/godot-api.map.ron")
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 21
+
+---
+
+@const IDIOMS
+@purpose The idiom map's text
+@type str
+@value include_str!("../../maps/idioms.ron")
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 23
+
+---
+
+@type ApiStatus
+@kind enum
+@purpose How well a Godot API maps
+@variants
+  | Mapped — The engine has it; translate by the rule
+  | Partial — The engine covers part of it; the notes say what's missing
+  | Unmapped — No engine equivalent yet; the notes say what to do
+  | Unresolved — Not a known API (structure output only; never valid in a map)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 27
+
+---
+
+@type EngineTarget
+@kind enum
+@purpose What an entry translates to
+@variants
+  | Component(str) — A registered component, resource or signal type (`Name` or `Name.field`).
+  | Wit(str) — A name in the gameplay WIT world (`command.despawn`, `tick-context.dt`).
+  | Rust(str) — A Rust item outside the registry (`concordia_translate_harness::GodotRng`); not checked
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 40
+
+---
+
+@type ApiEntry
+@kind struct
+@purpose One Godot API and its translation
+@fields
+  godot: str — `Class.member` (`@GlobalScope.clampi`, `Signal.connect`).
+  status: ApiStatus — How well it maps
+  engine: [EngineTarget] — What it maps to
+  idiom: str? — The idiom it follows (`maps/idioms.ron`), if any
+  rule: str — How to translate it
+  notes: str — Caveats and differences
+  example: str? — A Rust example (compiled as a doc test)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 52
+
+---
+
+@type ApiMap
+@kind struct
+@purpose The Godot API map
+@fields
+  version: u32 — Format version (1)
+  classes: dict[str, str] — Godot classes the map knows, with their parent ("" for a root)
+  entries: [ApiEntry] — The entries
+@methods entry, is_class, ancestors, resolve_member, by_member
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 76
+
+---
+
+@fn ApiMap.entry
+@purpose The entry for `Class.member`.
+@sig (self, key: str) -> ApiEntry?
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 87
+
+---
+
+@fn ApiMap.is_class
+@purpose Whether `name` is a Godot class the map knows
+@sig (self, name: str) -> bool
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 92
+
+---
+
+@fn ApiMap.ancestors
+@purpose `class` and its ancestors, nearest first (stops at an unknown class or a cycle)
+@sig (self, class: str) -> [str]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 97
+
+---
+
+@fn ApiMap.resolve_member
+@purpose The entry for `member` on `class` or its nearest ancestor
+@sig (self, class: str, member: str) -> ApiEntry?
+@calls [ApiMap.ancestors, ApiMap.entry]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 116
+
+---
+
+@fn ApiMap.by_member
+@purpose Entries for `member` on any class (global functions excluded)
+@sig (self, member: str) -> [ApiEntry]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 123
+
+---
+
+@type Idiom
+@kind struct
+@purpose One GDScript idiom and its translation rule
+@fields
+  key: str — Key (`await_timer`)
+  godot: str — The GDScript pattern
+  rule: str — How to translate it
+  engine: [EngineTarget] — What it maps to
+  example: str? — A Rust example (compiled as a doc test)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 135
+
+---
+
+@type IdiomMap
+@kind struct
+@purpose The idiom map
+@fields
+  version: u32 — Format version (1)
+  idioms: [Idiom] — The idioms
+@methods get
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 153
+
+---
+
+@fn IdiomMap.get
+@purpose The idiom with `key`
+@sig (self, key: str) -> Idiom?
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 162
+
+---
+
+@type Maps
+@kind struct
+@purpose Both tables
+@fields
+  api: ApiMap — The Godot API map
+  idioms: IdiomMap — The idiom map
+@methods builtin, parse
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 169
+
+---
+
+@fn Maps.builtin
+@purpose The tables shipped in `maps/`
+@sig () -> Maps ! TranslateError
+@calls [Maps.parse]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 178
+
+---
+
+@fn Maps.parse
+@purpose Tables from their texts
+@sig (api: str, idioms: str) -> Maps ! TranslateError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-translate/src/maps/mod.rs
+@source_line 183
+
+---
+
+@type MapProblem
+@kind enum
+@purpose One problem in the maps
+@variants
+  | Duplicate(key: str) — A key appears twice
+  | InvalidStatus(key: str) — An entry's status isn't one a map may use (`Unresolved`)
+  | UnknownClass(key: str) — An entry's class (or a class's parent) isn't in the class table
+  | UnknownTarget(key: str, target: str) — A target doesn't exist
+  | UnknownIdiom(key: str, idiom: str) — An entry names an idiom the idiom map doesn't have
+  | MappedWithoutTarget(key: str) — A `Mapped` entry (other than a global function) names no checked target
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-translate/src/maps/validate.rs
+@source_line 12
+
+---
+
+@type WitWorld
+@kind struct
+@purpose Dotted names in a WIT package: `host.log`, `tick-context.dt`, `command.despawn`, `phase.physics`, `gameplay.run`.
+@fields
+  names: set[str]
+@methods parse, contains
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-translate/src/maps/wit.rs
+@source_line 11
+
+---
+
+@fn WitWorld.parse
+@purpose Reads `text`; unbalanced braces are an error
+@sig (text: str) -> WitWorld ! TranslateError
+@calls [opened, wit_error, member]
+@source_file crates/concordia-translate/src/maps/wit.rs
+@source_line 17
+
+---
+
+@fn WitWorld.contains
+@purpose Whether the world declares `name`
+@sig (self, name: str) -> bool
+@source_file crates/concordia-translate/src/maps/wit.rs
+@source_line 48
+
+---
+
+@fn examples_markdown
+@purpose The examples page: one section per entry and idiom with an example, in map order
+@sig (maps: Maps) -> str
+@source_file crates/concordia-translate/src/maps/examples.rs
+@source_line 9
+
+---
+
+@fn validate
+@purpose Every problem in `maps`, checked against `registry` and `wit`
+@sig (maps: Maps, registry: TypeRegistry, wit: WitWorld) -> [MapProblem]
+@calls [duplicates, classes, entry, targets]
+@source_file crates/concordia-translate/src/maps/validate.rs
+@source_line 50
+
+---
+
+@fn duplicates
+@sig (keys: impl Iterator[Item=str], out: [MapProblem]) -> None
+@source_file crates/concordia-translate/src/maps/validate.rs
+@source_line 64
+
+---
+
+@fn classes
+@sig (maps: Maps, out: [MapProblem]) -> None
+@calls [ApiMap.is_class]
+@source_file crates/concordia-translate/src/maps/validate.rs
+@source_line 73
+
+---
+
+@fn entry
+@sig (maps: Maps, e: ApiEntry, registry: TypeRegistry, wit: WitWorld, out: [MapProblem]) -> None
+@calls [ApiMap.is_class, IdiomMap.get, targets]
+@source_file crates/concordia-translate/src/maps/validate.rs
+@source_line 81
+
+---
+
+@fn targets
+@sig (key: str, engine: [EngineTarget], registry: TypeRegistry, wit: WitWorld, out: [MapProblem]) -> None
+@calls [concordia-reflect.TypeRegistry.get_by_name, WitWorld.contains]
+@source_file crates/concordia-translate/src/maps/validate.rs
+@source_line 112
+
+---
+
+@fn wit_error
+@sig (line: usize, message: str) -> TranslateError
+@source_file crates/concordia-translate/src/maps/wit.rs
+@source_line 53
+
+---
+
+@fn opened
+@purpose The block a line opens (`record tick-context {` → `tick-context`)
+@sig (line: str) -> str?
+@source_file crates/concordia-translate/src/maps/wit.rs
+@source_line 61
+
+---
+
+@fn member
+@purpose A member's name: `log: func(..)`, `dt: f32,`, `despawn(target),`, `physics,`, `export run: func(..)`.
+@sig (line: str) -> str?
+@source_file crates/concordia-translate/src/maps/wit.rs
+@source_line 75

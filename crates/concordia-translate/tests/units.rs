@@ -1,0 +1,285 @@
+//! Translation units (D4, ADR-0123): `port/units/<id>.unit.ron`, statuses `untranslated →
+//! scaffolded → translated → verified`, `reopen` with a reason, every change by an actor, and
+//! `verified` only with green oracles at parity with the Godot baseline.
+
+mod common;
+
+use common::{ACTOR, Rig};
+use concordia_interchange::{IxScriptLanguage, IxScriptRef, UnitStatus, UnitWriter};
+use concordia_translate::unit::{TranslateUnits, TranslationUnit, UnitError, check_transition};
+use serde_json::json;
+
+const UNIT: &str = "port/units/scripts/weapon.gd.unit.ron";
+
+fn script() -> IxScriptRef {
+    IxScriptRef {
+        unit_id: "scripts/weapon.gd".into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: "scripts/weapon.gd".into(),
+        field_values: Default::default(),
+        singleton: None,
+    }
+}
+
+/// A rig holding the weapon's unit, as an import writes it.
+fn rig() -> Rig {
+    let rig = Rig::new();
+    let file = TranslateUnits.unit(&script()).unwrap();
+    assert_eq!(file.path, UNIT);
+    rig.write(&file.path, &file.text);
+    rig
+}
+
+fn mark(
+    rig: &mut Rig,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, concordia_api::ApiError> {
+    rig.call("translate.mark", params)
+}
+
+#[test]
+fn unit_status_transitions_are_monotonic_unless_reopened() {
+    use UnitStatus::*;
+    for (from, to) in [
+        (Untranslated, Scaffolded),
+        (Scaffolded, Translated),
+        (Translated, Verified),
+        (Untranslated, Translated),
+    ] {
+        check_transition(from, to, None).unwrap_or_else(|e| panic!("{from:?} -> {to:?}: {e}"));
+    }
+    for (from, to) in [
+        (Verified, Translated),
+        (Translated, Untranslated),
+        (Scaffolded, Untranslated),
+    ] {
+        let err = check_transition(from, to, None).unwrap_err();
+        assert!(matches!(err, UnitError::Backward { .. }), "{err}");
+        assert!(err.to_string().contains("reopen"), "{err}");
+        check_transition(from, to, Some("the oracle found a regression")).unwrap();
+        assert!(
+            check_transition(from, to, Some("  ")).is_err(),
+            "a reason is required"
+        );
+    }
+    assert!(matches!(
+        check_transition(Translated, Translated, None),
+        Err(UnitError::Unchanged { .. })
+    ));
+    assert!(
+        check_transition(Scaffolded, Translated, Some("reason")).is_err(),
+        "reopen goes back"
+    );
+}
+
+#[test]
+fn units_are_written_once_with_history_and_read_back() {
+    let file = TranslateUnits.unit(&script()).unwrap();
+    let unit = TranslationUnit::read(&file.text).unwrap();
+    assert_eq!(unit.id, "scripts/weapon.gd");
+    assert_eq!(unit.status, UnitStatus::Untranslated);
+    assert!(unit.history.is_empty() && unit.oracle_suites.is_empty());
+    // A stub from before 5.7 (interchange's `StubUnits`) still reads.
+    let stub = concordia_interchange::StubUnits.unit(&script()).unwrap();
+    assert_eq!(
+        TranslationUnit::read(&stub.text).unwrap().id,
+        "scripts/weapon.gd"
+    );
+}
+
+#[test]
+fn unit_mark_requires_actor_and_is_logged() {
+    let mut rig = rig();
+    let err = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Scaffolded"}),
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::ActorRequired,
+        "{err:?}"
+    );
+    assert!(
+        rig.read(UNIT).contains("Untranslated"),
+        "refused: nothing written"
+    );
+
+    let out = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Scaffolded", "actor": ACTOR}),
+    )
+    .unwrap();
+    assert_eq!(out["status"], "Scaffolded");
+    let unit = TranslationUnit::read(&rig.read(UNIT)).unwrap();
+    assert_eq!(unit.status, UnitStatus::Scaffolded);
+    assert_eq!(unit.history.len(), 1);
+    assert_eq!(unit.history[0].actor, ACTOR);
+    let history = rig.ok("txn.history", json!({}));
+    let entries = history["entries"].as_array().unwrap();
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["label"] == "translate.mark" && e["actor"].to_string().contains("porter")),
+        "{history:#}"
+    );
+    rig.ok("txn.undo", json!({"actor": ACTOR}));
+    assert!(
+        rig.read(UNIT).contains("Untranslated"),
+        "undoable like any edit"
+    );
+
+    let back = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Untranslated", "actor": ACTOR}),
+    );
+    assert!(back.is_err(), "unchanged or backward without a reason");
+    let unknown = mark(
+        &mut rig,
+        json!({"unit": "scripts/nope.gd", "status": "Scaffolded", "actor": ACTOR}),
+    )
+    .unwrap_err();
+    assert!(unknown.message.contains("scripts/nope.gd"), "{unknown:?}");
+}
+
+/// Results the harness writes for `suite`: one file per label.
+fn results(rig: &Rig, suite: &str, labels: &[(&str, u32, bool)]) {
+    for (label, assertions, passed) in labels {
+        let r = concordia_translate_harness::LabelResult {
+            suite: suite.into(),
+            label: (*label).into(),
+            assertions: *assertions,
+            failures: u32::from(!passed),
+            passed: *passed,
+            messages: vec![],
+        };
+        rig.write(
+            &format!("port/oracle/results/{suite}/{label}.json"),
+            &serde_json::to_string(&r).unwrap(),
+        );
+    }
+}
+
+#[test]
+fn unit_verified_requires_green_oracle_and_parity() {
+    let mut rig = rig();
+    let baseline = concordia_translate::oracle::parse_runner_output(&common::mini_file(
+        "tests/runner_output.txt",
+    ))
+    .unwrap();
+    rig.write("port/oracle/baseline.ron", &baseline.to_ron().unwrap());
+    for status in ["Scaffolded", "Translated"] {
+        mark(
+            &mut rig,
+            json!({"unit": "scripts/weapon.gd", "status": status, "actor": ACTOR}),
+        )
+        .unwrap();
+    }
+    let verify = json!({"unit": "scripts/weapon.gd", "status": "Verified", "actor": ACTOR});
+    let err = mark(&mut rig, verify.clone()).unwrap_err();
+    assert!(err.message.contains("no oracle suites"), "{err:?}");
+
+    mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "oracle_suites": ["Weapon"], "actor": ACTOR}),
+    )
+    .unwrap();
+    let err = mark(&mut rig, verify.clone()).unwrap_err();
+    assert!(err.message.contains("Weapon: no results"), "{err:?}");
+
+    results(
+        &rig,
+        "Weapon",
+        &[("plain_hits", 3, true), ("crits", 1, true)],
+    );
+    let err = mark(&mut rig, verify.clone()).unwrap_err();
+    assert!(
+        err.message
+            .contains("Weapon: 4 assertions < 5 in the Godot baseline"),
+        "{err:?}"
+    );
+
+    results(&rig, "Weapon", &[("starter", 2, false)]);
+    let err = mark(&mut rig, verify.clone()).unwrap_err();
+    assert!(err.message.contains("Weapon: failing"), "{err:?}");
+
+    results(&rig, "Weapon", &[("starter", 2, true)]);
+    let out = mark(&mut rig, verify.clone()).unwrap();
+    assert_eq!(out["status"], "Verified");
+
+    let reopened = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Translated", "reason": "crit rolls drifted", "actor": ACTOR}),
+    )
+    .unwrap();
+    assert_eq!(reopened["status"], "Translated");
+    let unit = TranslationUnit::read(&rig.read(UNIT)).unwrap();
+    assert_eq!(
+        unit.history.last().unwrap().reason.as_deref(),
+        Some("crit rolls drifted")
+    );
+
+    // A suite the baseline doesn't know can't prove parity.
+    mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "oracle_suites": ["Ghost"], "actor": ACTOR}),
+    )
+    .unwrap();
+    let err = mark(&mut rig, verify).unwrap_err();
+    assert!(
+        err.message.contains("Ghost: not in the Godot baseline"),
+        "{err:?}"
+    );
+}
+
+/// Parity is "at least the baseline": exactly the baseline's count verifies.
+#[test]
+fn unit_verified_at_exactly_the_baseline_count() {
+    let mut rig = rig();
+    let baseline = concordia_translate::oracle::parse_runner_output(&common::mini_file(
+        "tests/runner_output.txt",
+    ))
+    .unwrap();
+    rig.write("port/oracle/baseline.ron", &baseline.to_ron().unwrap());
+    mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Translated", "oracle_suites": ["Weapon"], "actor": ACTOR}),
+    )
+    .unwrap();
+    results(
+        &rig,
+        "Weapon",
+        &[("plain_hits", 3, true), ("crits", 2, true)],
+    );
+    let out = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "status": "Verified", "actor": ACTOR}),
+    )
+    .unwrap_or_else(|e| panic!("5 assertions = the baseline's 5: {e:?}"));
+    assert_eq!(out["status"], "Verified");
+}
+
+/// Oracle suite names are plain names: empty, path-like and repeated ones are refused.
+#[test]
+fn unit_mark_refuses_bad_and_repeated_suite_names() {
+    let mut rig = rig();
+    for bad in [
+        json!([""]),
+        json!(["a/b"]),
+        json!([".hidden"]),
+        json!(["Weapon", "Weapon"]),
+    ] {
+        let err = mark(
+            &mut rig,
+            json!({"unit": "scripts/weapon.gd", "oracle_suites": bad, "actor": ACTOR}),
+        )
+        .unwrap_err();
+        assert!(err.message.contains("oracle suite"), "{bad}: {err:?}");
+    }
+    let ok = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "oracle_suites": ["Weapon", "Loot"], "actor": ACTOR}),
+    )
+    .unwrap();
+    assert_eq!(ok["oracle_suites"], json!(["Weapon", "Loot"]));
+}

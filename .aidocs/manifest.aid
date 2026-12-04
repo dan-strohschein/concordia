@@ -683,6 +683,42 @@
 
 ---
 
+@package concordia-translate
+@aid_file concordia-translate.aid
+@layer skeleton
+
+---
+
+@package concordia-translate.gdscript
+@aid_file concordia-translate.gdscript.aid
+@layer skeleton
+
+---
+
+@package concordia-translate.maps
+@aid_file concordia-translate.maps.aid
+@layer skeleton
+
+---
+
+@package concordia-translate.methods
+@aid_file concordia-translate.methods.aid
+@layer skeleton
+
+---
+
+@package concordia-translate.scaffold
+@aid_file concordia-translate.scaffold.aid
+@layer skeleton
+
+---
+
+@package concordia-translate-harness
+@aid_file concordia-translate-harness.aid
+@layer skeleton
+
+---
+
 @package concordia-ui
 @aid_file concordia-ui.aid
 @layer l2

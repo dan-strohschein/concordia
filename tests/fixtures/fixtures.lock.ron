@@ -10,11 +10,11 @@ FixturesLock(
                 "tools/godot-oracle/run.sh",
                 "tools/godot-oracle/anim_tree.spec.json",
             ],
-            inputs_sha256: "4725cdbbf5f0cf11d9164ba5d7a5f3a6a95e767534d561fdacc6babdb2f56794",
+            inputs_sha256: "65a9bf8069f842213c55c55520b9c149cd7ba60929bbb67c1e08300357e74e60",
             outputs: [
                 "tests/fixtures/godot/oracle",
             ],
-            outputs_sha256: "023cea8af049e0cefc10559046b21a96e238a968a24beaf03f89fbe93143a467",
+            outputs_sha256: "21818af50f11b6439553e2cdf02f4a518cde96938f2189c89302f37889d5c4a3",
             regenerate: "just godot-sample",
         ),
         "godot-sample": (

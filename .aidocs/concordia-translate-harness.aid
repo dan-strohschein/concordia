@@ -1,0 +1,378 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-translate-harness
+@lang rust
+@version 0.0.0
+@purpose The oracle harness for translated test suites (M5 5.7, ADR-0123): the Godot runner's assertions and message format...
+@aid_version 0.2
+
+---
+
+@const MULTIPLIER
+@purpose PCG32's state multiplier
+@type u64
+@value 6_364_136_223_846_793_005
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 11
+
+---
+
+@const DEFAULT_STREAM
+@purpose The stream Godot seeds every generator on (PCG's default increment)
+@type u64
+@value 1_442_695_040_888_963_407
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 13
+
+---
+
+@const RESULTS_ENV
+@purpose The variable naming the folder results are written to (`port/oracle/results`)
+@type str
+@value "CONCORDIA_ORACLE_RESULTS"
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 12
+
+---
+
+@type GodotRng
+@kind struct
+@purpose Godot's `RandomNumberGenerator`: `seed`, `state`, `randi`, `randf`, `randi_range` and `randf_range`
+@fields
+  seed: u64
+  state: u64
+  inc: u64
+@methods new, from_state, seed, state, next_u32, randi, randf, randi_range, randf_range, bounded
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 18
+
+---
+
+@fn GodotRng.new
+@purpose A generator seeded like `rng.seed = seed`
+@sig (seed: u64) -> GodotRng
+@calls [GodotRng.next_u32]
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 26
+
+---
+
+@fn GodotRng.from_state
+@purpose A generator at a saved `state` (Godot's `state` property)
+@sig (seed: u64, state: u64) -> GodotRng
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 39
+
+---
+
+@fn GodotRng.seed
+@purpose The seed
+@sig (self) -> u64
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 48
+
+---
+
+@fn GodotRng.state
+@purpose The state (Godot's `state`)
+@sig (self) -> u64
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 53
+
+---
+
+@fn GodotRng.next_u32
+@purpose PCG32's next output (XSH-RR)
+@sig (mut self) -> u32
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 58
+
+---
+
+@fn GodotRng.randi
+@purpose `randi()`: a uniform 32-bit integer
+@sig (mut self) -> u32
+@calls [GodotRng.next_u32]
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 67
+
+---
+
+@fn GodotRng.randf
+@purpose `randf()`: a float in [0, 1]
+@sig (mut self) -> f32
+@calls [GodotRng.next_u32]
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 73
+
+---
+
+@fn GodotRng.randi_range
+@purpose `randi_range(from, to)`: uniform over both ends, in either order
+@sig (mut self, from: i32, to: i32) -> i32
+@calls [GodotRng.bounded, GodotRng.next_u32]
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 85
+
+---
+
+@fn GodotRng.randf_range
+@purpose `randf_range(from, to)`: `randf() * (to - from) + from`
+@sig (mut self, from: f32, to: f32) -> f32
+@calls [GodotRng.randf]
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 98
+
+---
+
+@fn GodotRng.bounded
+@purpose A uniform value below `bound` without modulo bias (rejection below the threshold)
+@sig (mut self, bound: u32) -> u32
+@calls [GodotRng.next_u32]
+@source_file crates/concordia-translate-harness/src/rng.rs
+@source_line 103
+
+---
+
+@type LabelResult
+@kind struct
+@purpose One label's outcome
+@fields
+  suite: str — The suite
+  label: str — The label
+  assertions: u32 — Assertions run
+  failures: u32 — Assertions failed (and disallowed errors)
+  passed: bool — It passed: no failures, and at least one assertion
+  messages: [str] — Failure lines in the runner's format
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 17
+
+---
+
+@type HarnessError
+@kind enum
+@purpose Why a result can't be written
+@variants
+  | BadName(str) — A suite or label can't name a file
+  | Io(path: str, message: str) — Writing failed
+@implements [Debug, Error]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 34
+
+---
+
+@type Logged
+@kind struct
+@purpose Errors logged during a label, and the substrings allowed so far
+@fields
+  allowed: [str]
+  errors: [str]
+@implements [Debug, Default]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 50
+
+---
+
+@type Suite
+@kind struct
+@purpose One label's assertions (`Suite::new`, or the closure of [`run`])
+@fields
+  suite: str
+  label: str
+  assertions: u32
+  messages: [str]
+  logged: Arc[Mutex[Logged]]
+@methods new, assert, check, equal, not_equal, is_true, is_false, not_null, greater, in_range, allow_error, finish
+@implements [Debug, Clone]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 57
+
+---
+
+@fn Suite.new
+@purpose A new label in `suite`
+@sig (suite: str, label: str) -> Suite
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 67
+
+---
+
+@fn Suite.assert
+@sig (mut self, ok: bool, message: fn() -> str) -> None
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 77
+
+---
+
+@fn Suite.check
+@purpose `check(condition, message)`
+@sig (mut self, condition: bool, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 86
+
+---
+
+@fn Suite.equal
+@purpose `equal(actual, expected, message)`
+@sig [T: PartialEq + Display](mut self, actual: T, expected: T, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 91
+
+---
+
+@fn Suite.not_equal
+@purpose `not_equal(actual, other, message)`
+@sig [T: PartialEq + Display](mut self, actual: T, other: T, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 98
+
+---
+
+@fn Suite.is_true
+@purpose `is_true(value, message)`
+@sig (mut self, value: bool, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 105
+
+---
+
+@fn Suite.is_false
+@purpose `is_false(value, message)`
+@sig (mut self, value: bool, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 110
+
+---
+
+@fn Suite.not_null
+@purpose `not_null(value, message)`
+@sig [T](mut self, value: T?, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 115
+
+---
+
+@fn Suite.greater
+@purpose `greater(actual, bound, message)`
+@sig [T: PartialOrd + Display](mut self, actual: T, bound: T, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 122
+
+---
+
+@fn Suite.in_range
+@purpose `in_range(actual, low, high, message)`: inclusive
+@sig [T: PartialOrd + Display](mut self, actual: T, low: T, high: T, message: str) -> None
+@calls [Suite.assert]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 129
+
+---
+
+@fn Suite.allow_error
+@purpose `allow_error(substring)`: later error logs containing it don't fail the label
+@sig (mut self, substring: str) -> None
+@calls [lock]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 136
+
+---
+
+@fn Suite.finish
+@purpose The outcome: failed assertions and disallowed error logs fail it, and so does having no assertions
+@sig (self) -> LabelResult
+@calls [lock]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 142
+
+---
+
+@type ErrorLayer
+@kind newtype
+@purpose Records `error`-level events while a label runs
+@fields
+  0: Arc[Mutex[Logged]]
+@methods on_event
+@implements [Layer[S]]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 170
+
+---
+
+@fn ErrorLayer.on_event
+@sig (self, event: Event, _: Context[S]) -> None
+@calls [lock]
+@trait_impl Layer[S]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 173
+
+---
+
+@type MessageText
+@kind newtype
+@purpose An event's `message` field
+@fields
+  0: str
+@methods record_debug
+@implements [Visit]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 191
+
+---
+
+@fn MessageText.record_debug
+@sig (mut self, field: Field, value: dyn Debug) -> None
+@trait_impl Visit
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 194
+
+---
+
+@fn lock
+@sig (m: Mutex[Logged]) -> MutexGuard[Logged]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 165
+
+---
+
+@fn run
+@purpose Runs `body` as `suite`'s `label`, counting error logs on this thread
+@sig (suite: str, label: str, body: fn(Suite) -> None) -> LabelResult
+@calls [Suite.new, Suite.finish]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 202
+
+---
+
+@fn oracle
+@purpose [`run`] for a `#[test]`: writes the result under `$CONCORDIA_ORACLE_RESULTS` when set, then panics with the runner's...
+@sig (suite: str, label: str, body: fn(Suite) -> None) -> None
+@calls [run, write_result]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 211
+
+---
+
+@fn write_result
+@purpose Writes `result` to `<dir>/<suite>/<label as snake_case>.json`.
+@sig (dir: Path, result: LabelResult) -> PathBuf ! HarnessError
+@calls [snake]
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 222
+
+---
+
+@fn snake
+@purpose `Crits double the damage!` → `crits_double_the_damage`
+@sig (label: str) -> str
+@source_file crates/concordia-translate-harness/src/suite.rs
+@source_line 247

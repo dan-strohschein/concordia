@@ -1,0 +1,17 @@
+// How the Godot sample's trace keys (tests/fixtures/godot/oracle/trace.json) read in the imported
+// scene: a test fixture for the converter (5.8 writes the real one for the translated scripts).
+(
+    scene: "imported/grove/scenes/grove.scene.ron",
+    properties: {
+        "player": (select: Name("Player"), field: "Transform.translation", tolerance: 0.05, position: true),
+        "score": (select: Name("GameState"), field: "GameState.score"),
+        "pickup_active": (select: Name("Pickup"), field: "Pickup.active"),
+        "door_yaw": (select: Name("Door"), field: "Door.yaw", tolerance: 0.01),
+    },
+    events: {
+        "pickup_collected": (signal: "PickupCollected", window: 2),
+        "score_changed": (signal: "ScoreChanged", window: 2),
+        "door_opened": (signal: "DoorOpened", window: 2),
+    },
+    ignore: ["pickup_bob", "pickup_yaw"],
+)
