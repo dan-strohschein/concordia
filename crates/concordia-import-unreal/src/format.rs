@@ -38,7 +38,7 @@ impl UnrealFormat {
 
     /// Maps an opened bundle.
     pub fn map(&self, bundle: &Bundle) -> Result<IxDocument, IxError> {
-        let sys = bundle.manifest.coordinate_system.clone();
+        let sys = bundle.manifest.coordinate_system;
         let mut cx = Cx::new(bundle, &self.outlines, &sys).map_err(|problem| IxError::Invalid {
             at: "bundle.json glb_from_unreal".into(),
             problem,
@@ -130,6 +130,9 @@ fn document(
         input: Vec::new(),
         ui: None,
         inventory: Vec::new(),
+        audio_buses: Vec::new(),
+        ui_themes: Vec::new(),
+        data: Vec::new(),
         report,
     }
 }

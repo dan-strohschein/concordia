@@ -48,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 2
+@value 4
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -57,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.2"
+@value "1.4"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -86,7 +86,8 @@
   | Option(option: str, problem: str) — An option is unusable
   | Write(str) — Writing an output file's text failed
   | Source(path: str, reason: str) — Reading a source file failed
-@implements [Debug, Clone, PartialEq, Error]
+@methods from
+@implements [Debug, Clone, PartialEq, Error, From[UnrealError]]
 @source_file crates/concordia-interchange/src/error.rs
 @source_line 5
 
@@ -463,10 +464,10 @@
 @fields
   axes: DMat3 — The axis part: a signed permutation (orthonormal, det ±1)
   scale: f64 — Metres per unit of the source over the target's
-@methods between, matrix, point, length, rotation, sizes, trs, shape_axis, is_identity
+@methods between, matrix, point, length, rotation, sizes, trs, shape_axis, axis, is_identity
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 14
+@source_line 15
 
 ---
 
@@ -475,7 +476,7 @@
 @sig (from: IxCoordSys, to: IxCoordSys) -> Basis ! IxError
 @calls [frame]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -483,7 +484,7 @@
 @purpose The full linear map `B` (axes times scale)
 @sig (self) -> DMat4
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 55
+@source_line 56
 
 ---
 
@@ -491,7 +492,7 @@
 @purpose A position
 @sig (self, p: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -499,7 +500,7 @@
 @purpose A length
 @sig (self, l: f64) -> f64
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 65
+@source_line 66
 
 ---
 
@@ -507,7 +508,7 @@
 @purpose A rotation quaternion [x, y, z, w], conjugated by the axes
 @sig (self, q: [f64; 4]) -> [f64; 4]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -515,7 +516,7 @@
 @purpose Per-axis sizes (scale factors, half extents): permuted with the axes, never negated
 @sig (self, s: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 78
+@source_line 79
 
 ---
 
@@ -524,7 +525,7 @@
 @sig (self, t: IxTrs) -> IxTrs
 @calls [Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 88
+@source_line 89
 
 ---
 
@@ -532,14 +533,23 @@
 @purpose A shape axis
 @sig (self, axis: IxShapeAxis) -> IxShapeAxis
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 97
+@source_line 98
+
+---
+
+@fn Basis.axis
+@purpose A signed axis
+@sig (self, axis: Axis) -> Axis
+@calls [concordia-interchange/model.Axis.vector]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 113
 
 ---
 
 @fn Basis.is_identity
 @sig (self) -> bool
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 111
+@source_line 127
 
 ---
 
@@ -629,6 +639,12 @@
   | Terrain — Terrain
   | Script — A script
   | Trace — A behaviour trace
+  | Navigation — Navigation (since 1.3).
+  | Ui — In-game UI (since 1.3).
+  | Audio — Audio (since 1.3).
+  | Effects — Particle effects (since 1.3).
+  | Environment — Fog, sky and post-processing (since 1.3).
+  | Data — Data documents (since 1.3).
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/report.rs
 @source_line 30
@@ -644,7 +660,7 @@
   property_path: str — The property, if the entry is about one
 @implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 68
+@source_line 80
 
 ---
 
@@ -656,7 +672,7 @@
   args: Value — Its arguments
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 80
+@source_line 92
 
 ---
 
@@ -675,7 +691,7 @@
 @methods new, with_fallback, with_hint, order
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 90
+@source_line 102
 
 ---
 
@@ -684,7 +700,7 @@
 @sig (severity: Severity, category: ReportCategory, source_ref: SourceRef, feature: impl Into[str], message: impl Into[str]) -> ReportEntry
 @calls [entry_key]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 113
+@source_line 125
 
 ---
 
@@ -692,7 +708,7 @@
 @purpose With what was used instead
 @sig (self, fallback: impl Into[str]) -> ReportEntry
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 134
+@source_line 146
 
 ---
 
@@ -700,14 +716,14 @@
 @purpose With a tool call that helps
 @sig (self, tool: str, args: Value) -> ReportEntry
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 140
+@source_line 152
 
 ---
 
 @fn ReportEntry.order
 @sig (self) -> impl Ord
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 148
+@source_line 160
 
 ---
 
@@ -722,7 +738,7 @@
   blocked: u32 — `Blocked` entries
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 178
+@source_line 190
 
 ---
 
@@ -738,7 +754,7 @@
 @methods default, push, finish, about, to_ron
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 194
+@source_line 206
 
 ---
 
@@ -746,7 +762,7 @@
 @sig () -> ImportReport
 @trait_impl Default
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 208
+@source_line 220
 
 ---
 
@@ -754,7 +770,7 @@
 @purpose Adds an entry (call [`ImportReport::finish`] before writing)
 @sig (mut self, entry: ReportEntry) -> None
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 221
+@source_line 233
 
 ---
 
@@ -763,7 +779,7 @@
 @sig (mut self) -> None
 @calls [entry_key]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 226
+@source_line 238
 
 ---
 
@@ -771,7 +787,7 @@
 @purpose Entries about source object `object`
 @sig (self, object: str) -> impl Iterator[Item=ReportEntry]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 246
+@source_line 258
 
 ---
 
@@ -780,7 +796,7 @@
 @sig (self) -> str ! IxError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 253
+@source_line 265
 
 ---
 
@@ -888,7 +904,7 @@
   fn name(self) -> str
   fn describe(self) -> str
   fn read(self, source: Path) -> IxDocument ! IxError
-@implementors [GodotFormat, InterchangeFormat]
+@implementors [GodotFormat, UnrealFormat, InterchangeFormat]
 @source_file crates/concordia-interchange/src/format.rs
 @source_line 10
 
@@ -969,7 +985,7 @@
 @sig (engine: Engine, root: Path, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid, io_error, concordia-assets.Sidecar.path_for]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -978,7 +994,7 @@
 @sig (docs: ProjectDocuments, path: str, text: str) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 115
+@source_line 116
 
 ---
 
@@ -987,7 +1003,7 @@
 @sig (docs: ProjectDocuments, file: PlannedFile, bytes: bytes) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read, text_op, concordia-command.ProjectDocuments.read_bytes, concordia-command.bytes_hash, concordia-command.ProjectDocuments.put_blob]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 127
+@source_line 128
 
 ---
 
@@ -996,7 +1012,7 @@
 @sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 166
+@source_line 167
 
 ---
 
@@ -1004,7 +1020,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 177
+@source_line 178
 
 ---
 
@@ -1012,7 +1028,7 @@
 @sig (path: Path, e: io.Error) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 181
+@source_line 182
 
 ---
 
@@ -1122,16 +1138,33 @@
 @sig (sys: IxCoordSys) -> DMat3 ! IxError
 @calls [concordia-interchange/model.Axis.vector]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 22
+@source_line 23
 
 ---
 
 @fn normalize
 @purpose The document in engine space (unchanged when it already is)
 @sig (doc: IxDocument) -> IxDocument ! IxError
-@calls [Basis.between, check_rotations, Basis.is_identity, node, override_value, Basis.point, trace]
+@calls [Basis.between, check_rotations, Basis.is_identity, default_terrain_axes, terrains, node, override_value, Basis.point, trace]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 117
+@source_line 133
+
+---
+
+@fn default_terrain_axes
+@purpose A terrain's default grid axes: the system's two axes other than up, in X, Y, Z order
+@sig (sys: IxCoordSys) -> [Axis; 2]
+@calls [concordia-interchange/model.Axis.vector]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 166
+
+---
+
+@fn terrains
+@purpose Every terrain component in the document's scenes and prefabs
+@sig (doc: IxDocument) -> impl Iterator[Item=IxTerrain]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 178
 
 ---
 
@@ -1139,7 +1172,7 @@
 @purpose Rotations must be non-zero and finite (they are normalized, not trusted)
 @sig (doc: IxDocument) -> None ! IxError
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 146
+@source_line 194
 
 ---
 
@@ -1147,15 +1180,55 @@
 @sig (b: Basis, n: IxNode) -> None
 @calls [Basis.trs, component, override_value]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 167
+@source_line 215
 
 ---
 
 @fn component
 @sig (b: Basis, c: IxComponent) -> None
-@calls [Basis.trs, Basis.length, camera_lengths, collider_shape, terrain_lengths]
+@calls [Basis.trs, Basis.length, camera_lengths, collider_shape, terrain_lengths, nav_volume, half_extents, particles, environment]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 179
+@source_line 227
+
+---
+
+@fn half_extents
+@sig (b: Basis, h: [f64; 3]) -> [f64; 3]
+@calls [Basis.sizes, Basis.length]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 276
+
+---
+
+@fn nav_volume
+@sig (b: Basis, v: IxNavVolume) -> None
+@calls [half_extents, Basis.length]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 280
+
+---
+
+@fn direction
+@purpose A direction: turned by the axes, never scaled
+@sig (b: Basis, d: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 294
+
+---
+
+@fn particles
+@sig (b: Basis, p: IxParticles) -> None
+@calls [Basis.point, Basis.length, half_extents, direction]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 298
+
+---
+
+@fn environment
+@sig (b: Basis, e: IxEnvironment) -> None
+@calls [Basis.length]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 326
 
 ---
 
@@ -1163,7 +1236,7 @@
 @sig (b: Basis, camera: IxCamera) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 203
+@source_line 334
 
 ---
 
@@ -1171,15 +1244,15 @@
 @sig (b: Basis, collider: IxCollider) -> None
 @calls [Basis.point, Basis.sizes, Basis.length, Basis.shape_axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 217
+@source_line 348
 
 ---
 
 @fn terrain_lengths
 @sig (b: Basis, terrain: IxTerrain) -> None
-@calls [Basis.length]
+@calls [Basis.length, Basis.axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 262
+@source_line 393
 
 ---
 
@@ -1188,7 +1261,7 @@
 @sig (b: Basis, o: IxOverride) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 271
+@source_line 404
 
 ---
 
@@ -1197,7 +1270,7 @@
 @sig (b: Basis, t: IxBehaviorTrace) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 276
+@source_line 409
 
 ---
 
@@ -1206,7 +1279,7 @@
 @sig (b: Basis, path: str, value: Value) -> None
 @calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 283
+@source_line 416
 
 ---
 
@@ -1215,7 +1288,7 @@
 @sig (category: ReportCategory, source_ref: SourceRef, feature: str) -> str
 @calls [concordia-core.DdcKey.of]
 @source_file crates/concordia-interchange/src/report.rs
-@source_line 162
+@source_line 174
 
 ---
 

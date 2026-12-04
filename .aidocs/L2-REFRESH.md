@@ -28,7 +28,11 @@ M12 12.8 merged `EngineModule.documents_changed` (`concordia-api`) and `AssetsMo
 
 `concordia-assets` also gained `AssetSource::artifact` (M11 11.8.1; a default method, `AssetDb` overrides it): its source-trait claims should mention it. `concordia-core`, `concordia-graph`, `concordia-physics`, `concordia-rhi`, `concordia-script` and `concordia-ui` have no stale claims, and their Layer 1 is unchanged apart from `@code_version`.
 
+M5 5.6 (2026-12-03) merged the `data_doc.rs` entries (`DataDoc`, `DataValue`, `DataObject`, `DataDocError`, `read_data_doc`, `write_data_doc`, `DATA_DOC_VERSION`) into `concordia-assets` from Layer 1 by hand, without refreshing `.l1/`; `register_types` now registers `DataDoc` too.
+
 M12 12.6b merged by hand into `concordia-app` (`Manifest.rig`, `RigSection`) and `concordia-script` (`PROCESSORS` is 11 long; `script_writes_a_map_field_by_name`), without refreshing `.l1/`. Still to re-check in `concordia-app`: `Project::modules_for` (the rig module, its importer and its pose source) and `Project::load` (`rig_needs`). M12 12.10b changed `modules_for` again: `[anim]` takes the rig module's `ClipRig` (`AnimModule::with_clip_rig`) when `[rig]` is on, and the renderer gets the anim module's preview pose source before the rig's.
+
+M5 5.11 changed `concordia-app`'s `import_formats` (`project.rs`): it now returns the Godot and Unreal formats (`UnrealFormat::new(outlines)`); re-check its claims in the next pass.
 
 ## Layer 1-only modules that changed most
 
@@ -44,3 +48,5 @@ These are refreshed already, but the render ones are good candidates for promoti
 M5 5.0 (2026-12-03) merged by hand, without refreshing `.l1/`: in `concordia-assets` the slot UV types (`UvSet`, `TextureUv`, `ProjectionSpace`, `NormalBlend`, `Triplanar`, `Slab.uv_slots`, `omit_uv_defaults`, `UV_FIELDS`) and `Slab`'s and `Horizontal`'s new fields; in `concordia-scene` `write_document_with`; in `concordia-render` the `uv1s` fields (`DrawPush`, `ShadowMaterialPush`, `GpuMesh`, `Streams`, `CasterMaterial`), `mesh_row`'s purpose and the `uv`/`texel_density` view modes. Still to re-check there: `prepare_frame` and `build_mesh_table` (they pass `uv1s`), `MaterialProgram`-consuming claims about texture reads (now through each slot's UV entry), and `concordia-assets`' `Slab.check_ranges` and `write_material` notes. `concordia-material`, `concordia-pathtrace`, `concordia-import-gltf`, `concordia-import-fbx` and `ufbx-sys` are Layer 1-only and were replaced.
 
 M5 5.1 (2026-12-03) merged by hand from Layer 1, without refreshing `.l1/`: `name_based` (`concordia-core`); `ChannelSource`, `ChannelMap`, `AssetDb.sidecar_for`, `fresh_sidecar` and `ImageSettings.channels` (`concordia-assets`); `import_formats` (`concordia-app`, which now also pushes `ImportModule` under `[assets]` in `modules`). Still to re-check: `AssetDb.import_at` (a cache hit now fills missing sub-asset ids through the private `cached_sub_ids` from `ImportIndex.sub_paths`; an unreadable index is a miss), `SubIds.id` (`importer.rs`, now via `name_based`) and the image decode workflow (the channel map runs before mips).
+
+- concordia-assets (M5 5.6): `AssetDb::gate_extensions`, `AssetsModule::with_gated_importers` and `AssetError::ModuleOff` were added by hand to the Layer 2 file; line refs in `db.rs` and `module.rs` shifted.

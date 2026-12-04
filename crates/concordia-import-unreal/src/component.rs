@@ -3,9 +3,9 @@
 use std::f64::consts::PI;
 
 use concordia_interchange::{
-    IxBody, IxBodyKind, IxCamera, IxCollider, IxCombine, IxComponent, IxId, IxLight,
-    IxLightIntensity, IxLightKind, IxLightUnit, IxMeshRef, IxNode, IxPhysicsMaterial, IxProjection,
-    IxShape, IxShapeAxis, IxTrs, ReportCategory, Severity,
+    IxBody, IxBodyKind, IxCamera, IxCollider, IxCombine, IxComponent, IxEnvironment, IxFog, IxId,
+    IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxMeshRef, IxNode, IxPhysicsMaterial,
+    IxProjection, IxShape, IxShapeAxis, IxSky, IxTrs, ReportCategory, Severity,
 };
 use glam::{DAffine3, DQuat, DVec3};
 use serde_json::Value;
@@ -50,8 +50,8 @@ pub(crate) fn map(c: &Component<'_>, actor: Option<&Value>, cx: &mut Cx<'_>) -> 
         | "RectLightComponent" => light(c, cx, &mut out),
         "CameraComponent" | "CineCameraComponent" => camera(c, cx, &mut out),
         "AudioComponent" => audio(c, cx, &mut out),
-        "SkyLightComponent" => later(c, "sky_light", cx, &mut out),
-        "ExponentialHeightFogComponent" => later(c, "height_fog", cx, &mut out),
+        "SkyLightComponent" => sky_light(c, cx, &mut out),
+        "ExponentialHeightFogComponent" => height_fog(c, cx, &mut out),
         "LandscapeComponent" | "LandscapeHeightfieldCollisionComponent" => {
             consume_all(c);
             cx.report.add(
@@ -85,19 +85,65 @@ fn unknown(c: &Component<'_>, out: &mut Out) {
     });
 }
 
-/// A component interchange carries from 5.6 on (the world's environment); kept and reported.
-fn later(c: &Component<'_>, feature: &str, cx: &mut Cx<'_>, out: &mut Out) {
+/// A sky light: the environment's sky, its intensity the unitless energy.
+fn sky_light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
+    let color = color(c).unwrap_or([1.0; 3]);
+    light_extras(c, cx);
+    c.props.consume(&["cast_shadows", "real_time_capture"]);
+    let source = c.props.str("source_type").unwrap_or("SLS_CAPTURED_SCENE");
+    let cubemap = c.props.str("cubemap");
     cx.report.add(
-        Severity::NeedsAgent,
-        ReportCategory::Component,
-        &c.at,
-        feature,
+        Severity::Approximated,
+        ReportCategory::Environment,
+        &c.at.with("source_type"),
+        "sky_capture",
         format!(
-            "{} maps to the world's environment once interchange carries it (M5 5.6); kept in provenance",
-            c.class
+            "the sky light's {source} ({}) is not carried; a uniform sky of its colour lights the scene",
+            cubemap.unwrap_or("no cubemap")
         ),
     );
-    unknown(c, out);
+    out.components.push(IxComponent::Environment(IxEnvironment {
+        fog: None,
+        sky: Some(IxSky {
+            panorama: None,
+            color: color.map(f64::from),
+            energy: c.props.f64("intensity").unwrap_or(1.0),
+            background: false,
+        }),
+    }));
+}
+
+/// Exponential height fog: Unreal's density and falloff factors read per metre, at the actor's
+/// height.
+fn height_fog(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
+    let per_metre = cx.metres_per_unit;
+    let albedo = c
+        .props
+        .get("fog_inscattering_luminance")
+        .and_then(|v| serde_json::from_value::<[f64; 4]>(v.clone()).ok())
+        .map(|[r, g, b, _]| [r, g, b].map(|v| v.clamp(0.0, 1.0)))
+        .unwrap_or([1.0; 3]);
+    c.props
+        .consume(&["fog_max_opacity", "start_distance", "enable_volumetric_fog"]);
+    cx.report.add(
+        Severity::Approximated,
+        ReportCategory::Environment,
+        &c.at.with("fog_density"),
+        "fog_scale",
+        "Unreal documents fog density and height falloff as factors; they are read as per-metre \
+         coefficients at the actor's height, and max opacity, start distance and volumetric fog \
+         are not carried",
+    );
+    out.components.push(IxComponent::Environment(IxEnvironment {
+        fog: Some(IxFog {
+            density: c.props.f64("fog_density").unwrap_or(0.02) * per_metre,
+            albedo,
+            anisotropy: 0.0,
+            height_falloff: c.props.f64("fog_height_falloff").unwrap_or(0.2) * per_metre,
+            base_height: c.height,
+        }),
+        sky: None,
+    }));
 }
 
 /// Properties every scene component has.
@@ -297,7 +343,7 @@ fn engine_mesh(
             cast_shadows,
         },
     });
-    let shapes = collision.into_iter().map(|s| Shape::centred(s)).collect();
+    let shapes = collision.into_iter().map(Shape::centred).collect();
     body_and_collision(c, shapes, None, cx, out);
 }
 
@@ -807,6 +853,14 @@ fn shape(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
 // ---------------------------------------------------------------------------------------------
 // Lights, cameras, sound
 
+/// The light colour (sRGB bytes) as linear RGB.
+fn color(c: &Component<'_>) -> Option<[f32; 3]> {
+    c.props
+        .get("light_color")
+        .and_then(|v| serde_json::from_value::<[f64; 4]>(v.clone()).ok())
+        .map(|[r, g, b, _]| [linear(r), linear(g), linear(b)])
+}
+
 /// sRGB 0–255 to linear.
 fn linear(v: f64) -> f32 {
     let c = (v / 255.0).clamp(0.0, 1.0);
@@ -819,12 +873,7 @@ fn linear(v: f64) -> f32 {
 }
 
 fn light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
-    let color = c
-        .props
-        .get("light_color")
-        .and_then(|v| serde_json::from_value::<[f64; 4]>(v.clone()).ok())
-        .map(|[r, g, b, _]| [linear(r), linear(g), linear(b)])
-        .unwrap_or([1.0; 3]);
+    let color = color(c).unwrap_or([1.0; 3]);
     light_extras(c, cx);
     let value = c.props.f64("intensity").unwrap_or(0.0);
     let range = c.props.f64("attenuation_radius").unwrap_or(1000.0);
@@ -1095,24 +1144,6 @@ fn audio(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
             }
         },
     };
-    if let Some(p) = c.props.f64("pitch_multiplier").filter(|p| *p != 1.0) {
-        cx.report.add(
-            Severity::Approximated,
-            ReportCategory::Component,
-            &c.at.with("pitch_multiplier"),
-            "pitch",
-            format!("pitch {p} is not carried"),
-        );
-    }
-    if c.props.bool("auto_activate") == Some(true) {
-        cx.report.add(
-            Severity::Approximated,
-            ReportCategory::Component,
-            &c.at.with("auto_activate"),
-            "autoplay",
-            "the sound plays on start in Unreal; interchange carries autoplay from M5 5.6",
-        );
-    }
     let spatial = c.props.bool("override_attenuation") == Some(true)
         || c.props.get("attenuation_settings").is_some();
     out.components.push(IxComponent::AudioSource {
@@ -1120,5 +1151,11 @@ fn audio(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         volume: c.props.f64("volume_multiplier").unwrap_or(1.0) as f32,
         looping: false,
         spatial,
+        autoplay: c.props.bool("auto_activate").unwrap_or(false),
+        bus: None,
+        pitch: c.props.f64("pitch_multiplier").unwrap_or(1.0) as f32,
+        min_distance: None,
+        max_distance: None,
+        max_instances: None,
     });
 }

@@ -77,7 +77,11 @@ async fn import_scan_over_mcp_returns_counts_by_type() {
         shapes["status"], "Partial",
         "the node table: rotation and scale are reported"
     );
-    assert_eq!(count("Node", "GPUParticles3D")["status"], "Unmapped");
+    assert_eq!(
+        count("Node", "GPUParticles3D")["status"],
+        "Partial",
+        "5.6 maps particles; parameters Sparx lacks are reported"
+    );
     assert_eq!(
         count("Resource", "StandardMaterial3D")["count"],
         6,

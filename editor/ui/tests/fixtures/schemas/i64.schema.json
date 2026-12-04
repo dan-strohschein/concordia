@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "maximum": 9223372036854775807,
+  "minimum": -9223372036854775808,
+  "title": "i64",
+  "type": "integer",
+  "x-concordia-type": "i64"
+}

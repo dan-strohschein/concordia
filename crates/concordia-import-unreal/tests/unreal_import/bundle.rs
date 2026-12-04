@@ -15,9 +15,12 @@ use crate::common::*;
 /// One millimetre in engine units (metres).
 const MM: f64 = 1e-3;
 
+/// A manifest edit.
+type Edit = fn(&mut Value);
+
 #[test]
 fn bundle_rejects_schema_invalid_manifest() {
-    let cases: [(&str, fn(&mut Value)); 3] = [
+    let cases: [(&str, Edit); 3] = [
         ("format", |m| m["format"] = Value::from("zip")),
         ("files", |m| {
             m.as_object_mut().unwrap().remove("files");
@@ -205,8 +208,10 @@ fn terrain_bounds(t: &IxTerrain) -> (DVec3, DVec3) {
     let asset = sample_asset_path(t.heightmap.as_str());
     let bytes = std::fs::read(sample_root().join(asset)).unwrap();
     let values: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     let lo = f64::from(*values.iter().min().unwrap());
     let hi = f64::from(*values.iter().max().unwrap());

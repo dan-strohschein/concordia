@@ -58,6 +58,18 @@ pub enum ReportCategory {
     Script,
     /// A behaviour trace.
     Trace,
+    /// Navigation (since 1.3).
+    Navigation,
+    /// In-game UI (since 1.3).
+    Ui,
+    /// Audio (since 1.3).
+    Audio,
+    /// Particle effects (since 1.3).
+    Effects,
+    /// Fog, sky and post-processing (since 1.3).
+    Environment,
+    /// Data documents (since 1.3).
+    Data,
 }
 
 /// Where in the source a feature is.

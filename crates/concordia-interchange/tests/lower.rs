@@ -935,7 +935,10 @@ fn raw_grid_terrain_lowers_to_trimesh_chunks_and_splat() {
     let plan = lower(&d, &opts(DEST, dir.path())).unwrap();
     assert_no_silent_drop(&d, &plan);
     assert!(
-        !plan.files.iter().any(|f| f.path.ends_with(".r16") || f.path.ends_with(".r8")),
+        !plan
+            .files
+            .iter()
+            .any(|f| f.path.ends_with(".r16") || f.path.ends_with(".r8")),
         "raw maps are read into the terrain, not copied"
     );
     let scene = read_scene(&plan, &format!("{DEST}/scenes/s.scene.ron"));

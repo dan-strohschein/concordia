@@ -1,4 +1,4 @@
-//! Raw-grid terrains (since 1.3) to engine parts: the terrain's triangles as its collider, child
+//! Raw-grid terrains (since 1.4) to engine parts: the terrain's triangles as its collider, child
 //! entities drawing 32-quad chunk meshes (generated GLBs), and a `terrain_splat4` material: up
 //! to four layer slabs blended by chained `Horizontal` nodes whose mix maps are generated from
 //! the weightmaps. PNG heightmaps are not lowered (reported by entity lowering).
@@ -202,8 +202,10 @@ fn read_grid(
     let raw = read(&t.heightmap, 2)?;
     let span = t.height_scale - t.height_base;
     let heights = raw
-        .chunks_exact(2)
-        .map(|c| t.height_base + span * f64::from(u16::from_le_bytes([c[0], c[1]])) / 65535.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| t.height_base + span * f64::from(u16::from_le_bytes(*c)) / 65535.0)
         .collect();
     let weights = t
         .layers

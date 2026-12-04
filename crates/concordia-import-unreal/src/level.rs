@@ -82,6 +82,8 @@ pub(crate) struct Component<'a> {
     pub props: Props<'a>,
     /// Report location.
     pub at: At,
+    /// The actor's height along the document's up axis (document units).
+    pub height: f64,
     /// Product of the scales from the level down to this component (colliders don't scale with
     /// their entity, so shapes bake it in).
     pub world_scale: DVec3,
@@ -111,6 +113,10 @@ pub(crate) struct Cx<'b> {
     outlines: &'b [Arc<dyn OutlineReader>],
     pub glb: GlbAxes,
     pub glb_node: IxTrs,
+    /// Metres per document unit.
+    pub metres_per_unit: f64,
+    /// The document's up axis.
+    up: DVec3,
     pub level_file: String,
     pub assets: BTreeMap<String, (String, concordia_interchange::IxAssetKind)>,
     pub report: Report,
@@ -135,6 +141,8 @@ impl<'b> Cx<'b> {
             outlines,
             glb,
             glb_node,
+            metres_per_unit: sys.meters_per_unit,
+            up: DVec3::from_array(sys.up.vector()),
             level_file: String::new(),
             assets: BTreeMap::new(),
             report: Report::default(),
@@ -396,6 +404,7 @@ fn map_actor(n: &IxNode, scale: DVec3, cx: &mut Cx<'_>) -> Vec<IxNode> {
             node_id: node_id.clone(),
             props: Props::new(raw.properties),
             at: at.with(&format!("components[{}]", raw.name)),
+            height: DVec3::from(n.transform.translation).dot(cx.up),
             world_scale,
         };
         let mapped = component::map(&comp, record.as_ref().map(|r| r.raw), cx);

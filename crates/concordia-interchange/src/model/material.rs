@@ -35,7 +35,7 @@ pub struct IxMaterial {
     #[serde(default)]
     pub source_shader: String,
     /// A material a model asset carries (its importer's `material/<name>` sub-asset), used
-    /// instead of `model` and `fallback`, e.g. one the source's exporter baked (since 1.3).
+    /// instead of `model` and `fallback`, e.g. one the source's exporter baked (since 1.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_model: Option<super::document::IxMeshRef>,
 }

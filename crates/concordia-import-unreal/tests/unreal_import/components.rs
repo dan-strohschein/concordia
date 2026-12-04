@@ -268,3 +268,44 @@ fn sound_cue_reported_needs_agent() {
     });
     assert!(clip.is_none(), "a cue has no clip until an agent picks one");
 }
+
+#[test]
+fn sky_light_and_height_fog_become_environment() {
+    let doc = sample();
+    let env = |id: &str| -> concordia_interchange::IxEnvironment {
+        find(node(&doc, id), |c| match c {
+            IxComponent::Environment(e) => Some(e.clone()),
+            _ => None,
+        })
+    };
+    let sky = env("SkyLight_1").sky.expect("the sky light");
+    assert_eq!((sky.energy, sky.color), (1.0, [1.0; 3]));
+    assert!(sky.panorama.is_none(), "a captured scene has no panorama");
+    let fog = env("ExponentialHeightFog_1").fog.expect("the fog");
+    // Unreal's factors read per metre; the document is in centimetres.
+    assert!(close(fog.density, 0.02 / 100.0, 1e-12), "{fog:?}");
+    assert!(close(fog.height_falloff, 0.2 / 100.0, 1e-12), "{fog:?}");
+    assert!(fog.albedo.iter().all(|a| (0.0..=1.0).contains(a)));
+    for feature in ["sky_capture", "fog_scale"] {
+        assert!(
+            entries(&doc, feature)
+                .iter()
+                .any(|e| e.severity == Severity::Approximated),
+            "{feature}: {:#?}",
+            doc.report.entries
+        );
+    }
+}
+
+#[test]
+fn audio_component_playback_settings_map() {
+    let doc = sample();
+    let (autoplay, pitch) = find(node(&doc, "AmbientSound_1"), |c| match c {
+        IxComponent::AudioSource {
+            autoplay, pitch, ..
+        } => Some((*autoplay, *pitch)),
+        _ => None,
+    });
+    assert!(autoplay, "auto_activate");
+    assert_eq!(pitch, 1.0);
+}

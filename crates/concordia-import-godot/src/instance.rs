@@ -131,11 +131,13 @@ pub trait SceneLoader {
     fn load(&self, ext: &ExtResource) -> Option<(ResPath, &ResourceDocument)>;
 }
 
-/// Parsed scenes by path, resolved through a uid index.
+/// Parsed scenes (and resource files) by path, resolved through a uid index.
 #[derive(Debug, Clone, Default)]
 pub struct SceneLibrary {
     /// The scenes, by path.
     pub scenes: BTreeMap<ResPath, ResourceDocument>,
+    /// The `.tres` resource files, by path (mappers read the resources nodes use).
+    pub resources: BTreeMap<ResPath, ResourceDocument>,
     /// The project's uids.
     pub uids: UidIndex,
 }

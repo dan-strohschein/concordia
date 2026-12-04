@@ -50,7 +50,7 @@ impl GlbAxes {
     }
 
     /// A GLB position in document units and axes.
-    fn to_document(&self, p: DVec3) -> [f64; 3] {
+    fn into_document(self, p: DVec3) -> [f64; 3] {
         (self.axes.transpose() * p / self.scale).to_array()
     }
 
@@ -60,12 +60,12 @@ impl GlbAxes {
     }
 }
 
+/// Vertices and triangles.
+type Soup = (Vec<[f64; 3]>, Vec<[u32; 3]>);
+
 /// Triangles of every mesh in a GLB's default scene, in document units and axes, wound so that
 /// interchange's normalization keeps their facing.
-pub(crate) fn triangles(
-    bytes: &[u8],
-    axes: &GlbAxes,
-) -> Result<(Vec<[f64; 3]>, Vec<[u32; 3]>), String> {
+pub(crate) fn triangles(bytes: &[u8], axes: &GlbAxes) -> Result<Soup, String> {
     let glb = gltf::Gltf::from_slice(bytes).map_err(|e| e.to_string())?;
     let blob = glb.blob.as_deref();
     let scene = glb
@@ -81,8 +81,6 @@ pub(crate) fn triangles(
     }
     Ok(out)
 }
-
-type Soup = (Vec<[f64; 3]>, Vec<[u32; 3]>);
 
 fn collect(
     node: &gltf::Node<'_>,
@@ -109,7 +107,7 @@ fn collect(
             let count = positions.len() as u32;
             out.0.extend(positions.map(|p| {
                 let v = world.transform_point3(DVec3::from(p.map(f64::from)));
-                axes.to_document(v)
+                axes.into_document(v)
             }));
             let indices: Vec<u32> = match reader.read_indices() {
                 Some(i) => i.into_u32().collect(),
@@ -118,7 +116,7 @@ fn collect(
             if indices.iter().any(|&i| i >= count) {
                 return Err("an index is out of range".into());
             }
-            for t in indices.chunks_exact(3) {
+            for t in indices.as_chunks::<3>().0 {
                 let mut tri = [base + t[0], base + t[1], base + t[2]];
                 if axes.mirrors() {
                     tri.swap(1, 2);

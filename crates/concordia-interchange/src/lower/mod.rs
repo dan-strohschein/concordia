@@ -14,6 +14,7 @@ mod material;
 mod names;
 mod terrain;
 mod ui;
+mod world;
 
 use std::path::PathBuf;
 
@@ -111,7 +112,7 @@ pub enum PlannedContent {
     Copy(PathBuf),
     /// Text written only if the file doesn't exist yet (translation units: agents own them).
     TextIfAbsent(String),
-    /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.3).
+    /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.4).
     Bytes(Vec<u8>),
 }
 

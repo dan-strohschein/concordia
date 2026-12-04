@@ -11,7 +11,7 @@ use concordia_interchange::{
 };
 
 use super::scene::entry;
-use super::value::{file_id, number, srgb_to_linear};
+use super::value::{file_asset, file_id, number, srgb_to_linear};
 use super::view::{MapContext, Resolved, ResourceView};
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
@@ -108,12 +108,7 @@ impl Materials {
         let asset = file_id(path);
         let id = IxId::new(format!("{asset}#texture"));
         if !self.textures.contains_key(id.as_str()) {
-            self.assets.push(IxAsset {
-                id: asset.clone(),
-                path: path.relative().to_owned(),
-                kind: IxAssetKind::Image,
-                generate_lods: None,
-            });
+            self.assets.push(file_asset(path, IxAssetKind::Image));
             self.textures.insert(
                 id.to_string(),
                 IxTexture {

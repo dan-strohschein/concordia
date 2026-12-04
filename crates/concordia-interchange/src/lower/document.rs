@@ -13,7 +13,8 @@ use super::input::input_map;
 use super::material::lower_materials;
 use super::names::unique_slugs;
 use super::terrain::{expand, materials as terrain_materials};
-use super::ui::report_ui_scaling;
+use super::ui::{report_ui_scaling, ui_root};
+use super::world::{audio, data, ui};
 use super::{CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedContent, PlannedFile};
 use crate::error::IxError;
 use crate::model::{IxDocument, IxSource};
@@ -37,7 +38,13 @@ pub(crate) fn lower_document(
     let mut materials = lower_materials(doc, &mut assets, &mut ctx);
     let terrain_files =
         terrain_materials(&terrains.pending, &mut assets, &mut materials.ids, &mut ctx);
+    let (theme_files, themes) = ui::themes(doc, &mut ctx);
     let refs = Refs {
+        ui_root: doc
+            .ui
+            .as_ref()
+            .and_then(|s| ui_root(s).ok())
+            .unwrap_or_default(),
         assets: &assets,
         materials: &materials.ids,
         physics_materials: doc
@@ -46,6 +53,7 @@ pub(crate) fn lower_document(
             .iter()
             .map(|m| (m.id.as_str(), m))
             .collect(),
+        themes: &themes,
     };
     let flattener = Flattener::new(&doc.prefabs);
     let mut summary = PlanSummary::default();
@@ -55,6 +63,10 @@ pub(crate) fn lower_document(
     files.extend(terrains.files);
     files.extend(prefabs(doc, &flattener, &refs, &mut ctx, &mut summary)?);
     files.extend(scenes(doc, &flattener, &refs, &mut ctx, &mut summary)?);
+    files.extend(theme_files);
+    files.extend(audio::buses(&doc.audio_buses, &mut ctx));
+    files.extend(data::data_docs(&doc.data, &mut ctx));
+    files.append(&mut ctx.generated);
     let copies = assets.files(&ctx);
     summary.assets = copies.len() as u32;
     files.extend(copies);

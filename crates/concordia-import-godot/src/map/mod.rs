@@ -9,14 +9,17 @@ mod mappers;
 mod material;
 mod model_scene;
 mod physics_layers;
+pub mod project_mapper;
 pub mod registry;
 mod scene;
 mod settings;
 pub mod table;
 pub mod value;
 pub mod view;
+mod world;
 
 pub use format::GodotFormat;
+pub use project_mapper::{ProjectMapper, ProjectView};
 pub use registry::{MapperRegistry, NodeMapper};
 pub use table::{MapStatus, MapTarget, NodeEntry, NodeTable, TableError};
 pub use view::{CollisionBits, MapContext, MappedNode, NodeView, Note, PhysicsDefaults, Resolved};

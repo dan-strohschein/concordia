@@ -66,7 +66,7 @@ pub(crate) fn lower_materials(
     out
 }
 
-/// A material a model asset carries (since 1.3): referenced as the model's sub-asset, no file.
+/// A material a model asset carries (since 1.4): referenced as the model's sub-asset, no file.
 fn model_material(
     m: &IxMaterial,
     model: &crate::model::IxMeshRef,

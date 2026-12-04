@@ -1,0 +1,162 @@
+{
+  "$defs": {
+    "DataObject": {
+      "additionalProperties": false,
+      "description": "A nested typed object.",
+      "properties": {
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#"
+          },
+          "description": "Its fields.",
+          "type": "object"
+        },
+        "type": {
+          "description": "Its type.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "DataObject",
+      "type": "object",
+      "x-concordia-type": "DataObject"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A field value.",
+  "oneOf": [
+    {
+      "const": "Nil",
+      "description": "No value."
+    },
+    {
+      "additionalProperties": false,
+      "description": "A bool.",
+      "properties": {
+        "Bool": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "Bool"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "An integer.",
+      "properties": {
+        "Int": {
+          "maximum": 9223372036854775807,
+          "minimum": -9223372036854775808,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "Int"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A finite number.",
+      "properties": {
+        "Float": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "Float"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Text.",
+      "properties": {
+        "Text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Text"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Bytes as standard base64 (grids stay compact and exact).",
+      "properties": {
+        "Bytes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Bytes"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A list.",
+      "properties": {
+        "List": {
+          "items": {
+            "$ref": "#"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "List"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A map with text keys.",
+      "properties": {
+        "Map": {
+          "additionalProperties": {
+            "$ref": "#"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "Map"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A nested typed object.",
+      "properties": {
+        "Object": {
+          "$ref": "#/$defs/DataObject"
+        }
+      },
+      "required": [
+        "Object"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A project file, by its project-relative path.",
+      "properties": {
+        "File": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "File"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "DataValue",
+  "x-concordia-type": "DataValue"
+}
