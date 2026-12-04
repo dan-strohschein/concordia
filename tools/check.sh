@@ -9,11 +9,11 @@
 #                     root Cargo.toml or Cargo.lock falls back to the full checks.
 #   just check full   a milestone: everything. Builds are memory-bound (an 18 GB Mac; one build at
 #                     CARGO_BUILD_JOBS=6 stays under the 10 GB cap per command), so two builds
-#                     never overlap: the fixtures and the workspace's test build come first; the
-#                     side lane (lint on target/lint, the UI's build then the Tauri clippy, deny
-#                     on every lock) runs with half the jobs while the workspace tests (the gates'
-#                     results are summarised from this run) and doc tests execute; the editor's
-#                     tests last.
+#                     never overlap: the fixtures (and Lamplight's modules) and the workspace's
+#                     test build come first; the side lane (lint on target/lint, the UI's build
+#                     then the Tauri clippy, deny on every lock) runs with half the jobs while the
+#                     workspace tests (the gates' results are summarised from this run) and doc
+#                     tests execute; the editor's tests last.
 #
 # Logs and exit statuses go to target/check/; exits non-zero if any step failed. CHECK_EDITOR=0
 # skips the editor's tests in either mode.
@@ -69,6 +69,9 @@ affected() {
     echo "changed packages: ${packages:-none}"
     echo "tests: $filter"
     step fixtures sh -c 'just wasm && just native-fixtures' || return 0
+    # Lamplight's modules into examples/m2-lamplight/build (lamplight_showcase loads them); after the
+    # fixtures this only copies, so it runs whatever the selection.
+    step lamplight just lamplight-build || return 0
     local clippy=() guest=0 p
     for p in $packages; do
         case "$GUESTS" in *" $p "*) guest=1 ;; *) clippy+=(-p "$p") ;; esac
@@ -100,6 +103,7 @@ affected() {
 
 full() {
 if step fixtures sh -c 'just wasm && just native-fixtures' &&
+    step lamplight just lamplight-build &&
     step build cargo nextest run --workspace --no-run; then
     side &
     side_pid=$!
