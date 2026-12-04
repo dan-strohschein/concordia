@@ -43,7 +43,10 @@ pub(crate) fn report_ui_scaling(doc: &IxDocument, ctx: &mut Ctx<'_>) {
                 root.canvas, root.stretch, root.aspect
             ),
         ),
-        Err(e) => (Severity::Dropped, format!("{e}; UI roots keep the engine's defaults")),
+        Err(e) => (
+            Severity::Dropped,
+            format!("{e}; UI roots keep the engine's defaults"),
+        ),
     };
     ctx.report(entry(
         severity,

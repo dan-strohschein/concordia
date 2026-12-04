@@ -93,7 +93,13 @@ fn shape(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxShape> {
 fn geometry(resource: &ResourceView<'_>, out: &mut MappedNode) -> Option<IxShape> {
     let num = |key: &str, default: f64| resource.get(key).map_or(Some(default), number);
     let approximated = |out: &mut MappedNode, message: String| {
-        out.note(Severity::Approximated, ReportCategory::Physics, "shape", "shape", message);
+        out.note(
+            Severity::Approximated,
+            ReportCategory::Physics,
+            "shape",
+            "shape",
+            message,
+        );
     };
     match resource.type_name {
         "BoxShape3D" => {
@@ -179,7 +185,7 @@ const RAY_RADIUS: f64 = 0.05;
 /// A `ConcavePolygonShape3D`'s triangle soup (three vertices a face). Godot winds front faces
 /// clockwise; the engine winds them counter-clockwise, so each face is flipped.
 fn triangle_soup(soup: &[[f64; 3]]) -> Option<IxShape> {
-    if soup.is_empty() || soup.len() % 3 != 0 {
+    if soup.is_empty() || !soup.len().is_multiple_of(3) {
         return None;
     }
     let faces = u32::try_from(soup.len() / 3).ok()?;
@@ -210,7 +216,13 @@ fn heightmap(resource: &ResourceView<'_>) -> Option<IxShape> {
     let (cx, cz) = (f64::from(w - 1) / 2.0, f64::from(d - 1) / 2.0);
     let vertices = (0..d)
         .flat_map(|z| (0..w).map(move |x| (x, z)))
-        .map(|(x, z)| [f64::from(x) - cx, heights[(z * w + x) as usize], f64::from(z) - cz])
+        .map(|(x, z)| {
+            [
+                f64::from(x) - cx,
+                heights[(z * w + x) as usize],
+                f64::from(z) - cz,
+            ]
+        })
         .collect();
     let at = |x: u32, z: u32| z * w + x;
     let indices = (0..d - 1)

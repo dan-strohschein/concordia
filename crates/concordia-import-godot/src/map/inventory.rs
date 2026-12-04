@@ -20,7 +20,11 @@ const MAPPED: &[&str] = &[
     "ConcavePolygonShape3D",
     "HeightMapShape3D",
 ];
-const PARTIAL: &[&str] = &["ShaderMaterial", "WorldBoundaryShape3D", "SeparationRayShape3D"];
+const PARTIAL: &[&str] = &[
+    "ShaderMaterial",
+    "WorldBoundaryShape3D",
+    "SeparationRayShape3D",
+];
 
 type Counts = BTreeMap<(IxInventoryCategory, String), (u32, IxMapStatus)>;
 
@@ -33,18 +37,29 @@ pub(crate) fn inventory<'a>(
 ) -> Vec<IxInventoryItem> {
     let mut counts = Counts::new();
     let mut add = |category, name: &str, status| {
-        counts.entry((category, name.to_owned())).or_insert((0, status)).0 += 1;
+        counts
+            .entry((category, name.to_owned()))
+            .or_insert((0, status))
+            .0 += 1;
     };
     for doc in scenes {
         for t in doc.nodes.iter().filter_map(|n| n.type_name.as_deref()) {
             add(IxInventoryCategory::Node, t, node_status(t, table));
         }
         for s in &doc.sub_resources {
-            add(IxInventoryCategory::Resource, &s.type_name, resource_status(&s.type_name));
+            add(
+                IxInventoryCategory::Resource,
+                &s.type_name,
+                resource_status(&s.type_name),
+            );
         }
     }
     for doc in resources {
-        let types = doc.header.resource_type.iter().chain(doc.sub_resources.iter().map(|s| &s.type_name));
+        let types = doc
+            .header
+            .resource_type
+            .iter()
+            .chain(doc.sub_resources.iter().map(|s| &s.type_name));
         for t in types {
             add(IxInventoryCategory::Resource, t, resource_status(t));
         }
@@ -61,12 +76,14 @@ pub(crate) fn inventory<'a>(
     }
     counts
         .into_iter()
-        .map(|((category, source_type), (count, status))| IxInventoryItem {
-            category,
-            source_type,
-            count,
-            status,
-        })
+        .map(
+            |((category, source_type), (count, status))| IxInventoryItem {
+                category,
+                source_type,
+                count,
+                status,
+            },
+        )
         .collect()
 }
 
@@ -104,4 +121,3 @@ fn file_kind(ext: &str) -> Option<(IxInventoryCategory, &'static str, IxMapStatu
         _ => return None,
     })
 }
-

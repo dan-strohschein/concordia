@@ -104,7 +104,10 @@ fn project() -> Project {
     }
     p.write("materials/painted.tres", PAINTED);
     p.write("materials/toon.tres", TOON);
-    p.write("shaders/toon.gdshader", "shader_type spatial;\nuniform vec4 base_color : source_color;\n");
+    p.write(
+        "shaders/toon.gdshader",
+        "shader_type spatial;\nuniform vec4 base_color : source_color;\n",
+    );
     p.write("scenes/level.tscn", SCENE);
     p
 }
@@ -134,18 +137,28 @@ fn standard_material_maps_to_substrate() {
     assert_eq!(m.source_shader, "StandardMaterial3D");
     let pbr = m.model.as_ref().expect("PBR inputs");
     let linear_half = srgb(0.5);
-    assert!((pbr.base_color[1] - linear_half).abs() < 1e-4, "{:?}", pbr.base_color);
+    assert!(
+        (pbr.base_color[1] - linear_half).abs() < 1e-4,
+        "{:?}",
+        pbr.base_color
+    );
     assert!((pbr.base_color[3] - 0.8).abs() < 1e-6, "alpha stays linear");
     assert_eq!(pbr.alpha_mode, IxAlphaMode::Mask { cutoff: 0.3 });
     assert!(pbr.double_sided);
     assert_eq!((pbr.metallic, pbr.roughness), (0.4, 0.6));
-    assert_eq!(texture_path(&doc, &pbr.base_color_texture), "textures/grain.png");
+    assert_eq!(
+        texture_path(&doc, &pbr.base_color_texture),
+        "textures/grain.png"
+    );
     let mr = pbr.metallic_roughness_texture.as_ref().unwrap();
     use concordia_assets::ChannelSource as C;
     assert_eq!(mr.channels.swizzle[2], C::B, "metal from blue");
     assert_eq!(mr.channels.swizzle[1], C::G, "roughness from green");
     assert_eq!(pbr.normal_scale, 0.5);
-    assert_eq!(texture_path(&doc, &pbr.normal_texture), "textures/bumps.png");
+    assert_eq!(
+        texture_path(&doc, &pbr.normal_texture),
+        "textures/bumps.png"
+    );
     assert_eq!(pbr.emissive, [1.0; 3]);
     assert_eq!(pbr.emissive_strength, 2.0);
     assert_eq!(pbr.emissive_texture.as_ref().unwrap().uv_set, 1);
@@ -153,7 +166,10 @@ fn standard_material_maps_to_substrate() {
         pbr.emissive_texture.as_ref().unwrap().transform.scale,
         [4.0, 4.0]
     );
-    assert_eq!(texture_path(&doc, &pbr.occlusion_texture), "textures/grain.png");
+    assert_eq!(
+        texture_path(&doc, &pbr.occlusion_texture),
+        "textures/grain.png"
+    );
     let uv1 = pbr.base_color_texture.as_ref().unwrap().transform;
     assert_eq!((uv1.offset, uv1.scale), ([0.5, 0.25], [2.0, 3.0]));
     let tri = pbr.triplanar.expect("triplanar");
@@ -165,8 +181,14 @@ fn standard_material_maps_to_substrate() {
     let moss = material(&doc, "godot:res://scenes/level.tscn::ORM_moss");
     assert_eq!(moss.source_shader, "ORMMaterial3D");
     let orm = moss.model.as_ref().unwrap();
-    assert_eq!(texture_path(&doc, &orm.metallic_roughness_texture), "textures/grain.png");
-    assert_eq!(texture_path(&doc, &orm.occlusion_texture), "textures/grain.png");
+    assert_eq!(
+        texture_path(&doc, &orm.metallic_roughness_texture),
+        "textures/grain.png"
+    );
+    assert_eq!(
+        texture_path(&doc, &orm.occlusion_texture),
+        "textures/grain.png"
+    );
 
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
@@ -190,10 +212,21 @@ fn shader_material_becomes_stand_in_needs_agent() {
     let doc = p.read();
     let m = material(&doc, "godot:res://materials/toon.tres");
     assert!(m.model.is_none());
-    assert_eq!(m.source_shader, "ShaderMaterial:res://shaders/toon.gdshader");
+    assert_eq!(
+        m.source_shader,
+        "ShaderMaterial:res://shaders/toon.gdshader"
+    );
     let fallback = m.fallback.as_ref().expect("a stand-in");
-    assert!(fallback.reason.contains("res://shaders/toon.gdshader"), "{}", fallback.reason);
-    assert!(fallback.reason.contains("bands"), "unguessed uniforms are named: {}", fallback.reason);
+    assert!(
+        fallback.reason.contains("res://shaders/toon.gdshader"),
+        "{}",
+        fallback.reason
+    );
+    assert!(
+        fallback.reason.contains("bands"),
+        "unguessed uniforms are named: {}",
+        fallback.reason
+    );
     assert_eq!(fallback.nearest.base_color, [1.0, 0.0, 0.0, 1.0]);
     assert_eq!(fallback.nearest.roughness, 0.3);
     assert_eq!(
@@ -225,7 +258,10 @@ fn model_import_params_become_model_settings() {
         .unwrap();
     assert_eq!(crate_asset.generate_lods, Some(false));
     let mesh = node(scene(&doc, "scenes/level.tscn"), "Painted/mesh");
-    assert_eq!(mesh.transform.scale, [2.0; 3], "root_scale is baked under the root");
+    assert_eq!(
+        mesh.transform.scale, [2.0; 3],
+        "root_scale is baked under the root"
+    );
     let about = entries(&doc.report.entries, "res://models/crate.glb.import");
     let sev = |prop: &str| {
         about
@@ -236,7 +272,12 @@ fn model_import_params_become_model_settings() {
     };
     assert_eq!(sev("meshes/light_baking"), Severity::Approximated);
     assert_eq!(sev("_subresources"), Severity::NeedsAgent);
-    assert!(about.iter().all(|e| e.source_ref.property_path != "animation/fps"), "defaults are quiet");
+    assert!(
+        about
+            .iter()
+            .all(|e| e.source_ref.property_path != "animation/fps"),
+        "defaults are quiet"
+    );
 }
 
 /// The sRGB transfer function, inverted.

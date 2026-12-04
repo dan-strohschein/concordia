@@ -445,7 +445,7 @@ fn unit_ids_that_leave_the_project_are_refused() {
             language: IxScriptLanguage::GdScript,
             source_path: "evil.gd".into(),
             field_values: Default::default(),
-        singleton: None,
+            singleton: None,
         })
         .unwrap_err();
     assert!(err.to_string().contains("../evil"), "{err}");
@@ -507,9 +507,19 @@ fn import_scan_returns_the_source_inventory() {
         status,
     };
     d.inventory = vec![
-        item(IxInventoryCategory::Node, "OmniLight3D", 1, IxMapStatus::Mapped),
+        item(
+            IxInventoryCategory::Node,
+            "OmniLight3D",
+            1,
+            IxMapStatus::Mapped,
+        ),
         item(IxInventoryCategory::Asset, "Model", 1, IxMapStatus::Mapped),
-        item(IxInventoryCategory::Node, "GPUParticles3D", 1, IxMapStatus::Unmapped),
+        item(
+            IxInventoryCategory::Node,
+            "GPUParticles3D",
+            1,
+            IxMapStatus::Unmapped,
+        ),
     ];
     std::fs::write(&path, to_json(&d).unwrap()).unwrap();
     let p = rig.params();
@@ -518,8 +528,18 @@ fn import_scan_returns_the_source_inventory() {
     assert_eq!(
         counts,
         [
-            item(IxInventoryCategory::Node, "GPUParticles3D", 1, IxMapStatus::Unmapped),
-            item(IxInventoryCategory::Node, "OmniLight3D", 1, IxMapStatus::Mapped),
+            item(
+                IxInventoryCategory::Node,
+                "GPUParticles3D",
+                1,
+                IxMapStatus::Unmapped
+            ),
+            item(
+                IxInventoryCategory::Node,
+                "OmniLight3D",
+                1,
+                IxMapStatus::Mapped
+            ),
             item(IxInventoryCategory::Asset, "Model", 1, IxMapStatus::Mapped),
         ]
     );

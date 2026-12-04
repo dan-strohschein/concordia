@@ -75,7 +75,7 @@ radius = 0.125
 "#;
 
 fn shape_of<'d>(doc: &'d IxDocument, path: &str) -> &'d IxShape {
-    let n = node(scene(&doc, "scenes/shapes.tscn"), path);
+    let n = node(scene(doc, "scenes/shapes.tscn"), path);
     let IxComponent::Collider(c) = component(n, "Collider") else {
         unreachable!()
     };
@@ -124,7 +124,11 @@ fn all_godot_shapes_map_or_approximate() {
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
     assert!(
-        !plan.report.entries.iter().any(|e| e.feature == "mesh_collider"),
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "mesh_collider"),
         "no shape is left for an agent"
     );
 }
@@ -182,13 +186,21 @@ fn nested_bodies_are_hoisted_with_world_transform() {
     let crate_entity = scene
         .entities
         .iter()
-        .find(|e| e.components.get("Name").and_then(|c| c.to_json().ok()) == Some(serde_json::json!("Crate")))
+        .find(|e| {
+            e.components.get("Name").and_then(|c| c.to_json().ok())
+                == Some(serde_json::json!("Crate"))
+        })
         .unwrap();
     assert!(!crate_entity.components.contains_key("Parent"));
     let t = crate_entity.components["Transform"].to_json().unwrap();
     // Cart at x 10 scaled 2: the crate at (1, 0.5, 0) is at (12, 1, 0), scale 2. Godot is
     // Y-up right-handed like the engine, so the numbers carry over.
-    let tr: Vec<f64> = (0..3).map(|i| t["translation"][i].as_f64().unwrap()).collect();
-    assert!(close(tr[0], 12.0) && close(tr[1], 1.0) && close(tr[2], 0.0), "{t}");
+    let tr: Vec<f64> = (0..3)
+        .map(|i| t["translation"][i].as_f64().unwrap())
+        .collect();
+    assert!(
+        close(tr[0], 12.0) && close(tr[1], 1.0) && close(tr[2], 0.0),
+        "{t}"
+    );
     assert!(close(t["scale"][0].as_f64().unwrap(), 2.0), "{t}");
 }

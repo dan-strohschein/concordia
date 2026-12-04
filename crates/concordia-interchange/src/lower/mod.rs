@@ -9,10 +9,10 @@ mod entity;
 mod flatten;
 mod hoist;
 mod input;
-mod ui;
 mod light;
 mod material;
 mod names;
+mod ui;
 
 use std::path::PathBuf;
 

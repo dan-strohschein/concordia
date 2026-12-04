@@ -162,7 +162,8 @@ fn import_format_folder_writes_scene_report_and_provenance() {
 fn import_godot_sample_project() {
     let project = tempfile::tempdir().unwrap();
     std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
-    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/godot-sample");
+    let sample =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/godot-sample");
     let output = run(
         &[
             "import",
@@ -178,7 +179,10 @@ fn import_godot_sample_project() {
     assert!(output.status.success(), "{}", stderr(&output));
     let out = stdout(&output);
     assert!(out.contains("imported/sample/import-report.ron"), "{out}");
-    assert!(!out.contains(" 0 materials"), "the sample's materials import: {out}");
+    assert!(
+        !out.contains(" 0 materials"),
+        "the sample's materials import: {out}"
+    );
     for file in [
         "imported/sample/scenes/grove.scene.ron",
         "imported/sample/scenes/pickup.scene.ron",
@@ -189,9 +193,17 @@ fn import_godot_sample_project() {
     ] {
         assert!(project.path().join(file).is_file(), "{file}\n{out}");
     }
-    let input = std::fs::read_to_string(project.path().join("imported/sample/project.input.ron")).unwrap();
+    let input =
+        std::fs::read_to_string(project.path().join("imported/sample/project.input.ron")).unwrap();
     assert!(input.contains("move_forward"), "{input}");
-    let unit =
-        std::fs::read_to_string(project.path().join("port/units/scripts/game_state.gd.unit.ron")).unwrap();
-    assert!(unit.contains("GameState"), "the autoload is a singleton: {unit}");
+    let unit = std::fs::read_to_string(
+        project
+            .path()
+            .join("port/units/scripts/game_state.gd.unit.ron"),
+    )
+    .unwrap();
+    assert!(
+        unit.contains("GameState"),
+        "the autoload is a singleton: {unit}"
+    );
 }

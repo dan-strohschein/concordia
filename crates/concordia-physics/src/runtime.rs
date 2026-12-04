@@ -496,8 +496,15 @@ fn mesh(vertices: &[Vec3], triangles: &[[u32; 3]], kind: BodyKind) -> Result<(),
             triangles.len()
         ));
     }
-    match triangles.iter().flatten().find(|&&i| i as usize >= vertices.len()) {
-        Some(i) => Err(format!("triangle index {i} is past the mesh's {} vertices", vertices.len())),
+    match triangles
+        .iter()
+        .flatten()
+        .find(|&&i| i as usize >= vertices.len())
+    {
+        Some(i) => Err(format!(
+            "triangle index {i} is past the mesh's {} vertices",
+            vertices.len()
+        )),
         None => Ok(()),
     }
 }

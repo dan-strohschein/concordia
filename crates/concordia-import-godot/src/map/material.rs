@@ -6,9 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{ChannelMap, ChannelSource};
 use concordia_interchange::{
-    IxAlphaMode, IxAsset, IxAssetKind, IxClearcoat, IxFallback, IxId, IxMaterial, IxPbr,
-    IxTexture, IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity,
-    SourceRef,
+    IxAlphaMode, IxAsset, IxAssetKind, IxClearcoat, IxFallback, IxId, IxMaterial, IxPbr, IxTexture,
+    IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::scene::entry;
@@ -91,10 +90,16 @@ impl Materials {
         let path = match r {
             Resolved::External { path, .. } => path,
             Resolved::Internal { resource, .. } => {
-                return Err(format!("{} (an embedded texture) is not an image file", resource.type_name));
+                return Err(format!(
+                    "{} (an embedded texture) is not an image file",
+                    resource.type_name
+                ));
             }
         };
-        let ext = path.relative().rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+        let ext = path
+            .relative()
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase());
         if !ext.is_some_and(|e| IMAGES.contains(&e.as_str())) {
             return Err(format!("{path} is not an image file"));
         }
@@ -196,7 +201,12 @@ struct Reader<'m, 'v, 'a> {
 impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     fn new(out: &'m mut Materials, view: &'v ResourceView<'a>, ctx: &'v MapContext<'a>) -> Self {
         let read = BTreeSet::from(["resource_name", "resource_local_to_scene"]);
-        Self { out, view, ctx, read }
+        Self {
+            out,
+            view,
+            ctx,
+            read,
+        }
     }
 
     fn get(&mut self, key: &'static str) -> Option<&'a GodotVariant> {
@@ -239,20 +249,34 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             object: self.view.id().to_string(),
             property_path: property.to_owned(),
         };
-        self.out
-            .entries
-            .push(entry(severity, ReportCategory::Material, at, feature, message));
+        self.out.entries.push(entry(
+            severity,
+            ReportCategory::Material,
+            at,
+            feature,
+            message,
+        ));
     }
 
     /// The texture `key` names, with UV set and transform.
-    fn texture(&mut self, key: &'static str, uv2: bool, transforms: &[IxUvTransform; 2]) -> Option<IxTextureRef> {
+    fn texture(
+        &mut self,
+        key: &'static str,
+        uv2: bool,
+        transforms: &[IxUvTransform; 2],
+    ) -> Option<IxTextureRef> {
         self.read.insert(key);
         let r = self.view.resource(key, self.ctx);
         let r = match r {
             Some(r) => r,
             None if matches!(self.view.get(key), None | Some(GodotVariant::Nil)) => return None,
             None => {
-                self.report(Severity::Dropped, key, "texture", format!("{key} names no texture"));
+                self.report(
+                    Severity::Dropped,
+                    key,
+                    "texture",
+                    format!("{key} names no texture"),
+                );
                 return None;
             }
         };
@@ -279,7 +303,10 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
     }
 
     fn pbr(&mut self) -> IxPbr {
-        let uvs = [self.uv("uv1_scale", "uv1_offset"), self.uv("uv2_scale", "uv2_offset")];
+        let uvs = [
+            self.uv("uv1_scale", "uv1_offset"),
+            self.uv("uv2_scale", "uv2_offset"),
+        ];
         let albedo = self.color("albedo_color", [1.0; 4]);
         let mut pbr = IxPbr {
             base_color: linear(albedo),
@@ -347,7 +374,8 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
 
     fn emission(&mut self, pbr: &mut IxPbr, uvs: &[IxUvTransform; 2]) {
         if !self.flag("emission_enabled") {
-            self.read.extend(["emission", "emission_energy_multiplier", "emission_texture"]);
+            self.read
+                .extend(["emission", "emission_energy_multiplier", "emission_texture"]);
             return;
         }
         let c = linear(self.color("emission", [0.0, 0.0, 0.0, 1.0]));
@@ -360,7 +388,8 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 Severity::Approximated,
                 "emission_operator",
                 "emission_operator",
-                "Godot adds the emission texture to the colour; the slab multiplies them".to_owned(),
+                "Godot adds the emission texture to the colour; the slab multiplies them"
+                    .to_owned(),
             );
         }
     }
@@ -374,10 +403,18 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             2 => IxAlphaMode::Mask { cutoff },
             mode => {
                 let (alpha, what) = match mode {
-                    3 => (IxAlphaMode::Mask { cutoff: 0.5 }, "alpha hash is alpha-tested at 0.5"),
+                    3 => (
+                        IxAlphaMode::Mask { cutoff: 0.5 },
+                        "alpha hash is alpha-tested at 0.5",
+                    ),
                     _ => (IxAlphaMode::Blend, "depth pre-pass transparency is blended"),
                 };
-                self.report(Severity::Approximated, "transparency", "transparency", what.to_owned());
+                self.report(
+                    Severity::Approximated,
+                    "transparency",
+                    "transparency",
+                    what.to_owned(),
+                );
                 alpha
             }
         };
@@ -429,7 +466,8 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 sharpness: self.num("uv1_triplanar_sharpness", 1.0) as f32,
             });
         }
-        self.read.extend(["uv1_world_triplanar", "uv1_triplanar_sharpness"]);
+        self.read
+            .extend(["uv1_world_triplanar", "uv1_triplanar_sharpness"]);
     }
 
     /// Nearest PBR inputs from shader uniform names, and which names were used.
@@ -447,9 +485,11 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 continue;
             };
             let lower = uniform.to_ascii_lowercase();
-            let colourish = ["albedo", "base", "color", "colour", "tint", "diffuse", "main"]
-                .iter()
-                .any(|w| lower.contains(w));
+            let colourish = [
+                "albedo", "base", "color", "colour", "tint", "diffuse", "main",
+            ]
+            .iter()
+            .any(|w| lower.contains(w));
             let used = match &p.value {
                 GodotVariant::Color(c) if lower.contains("emissi") => {
                     let l = linear(*c);
@@ -460,7 +500,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                     pbr.base_color = linear(*c);
                     true
                 }
-                GodotVariant::Resource(r) if colourish || lower == "texture" || lower.contains("normal") => {
+                GodotVariant::Resource(r)
+                    if colourish || lower == "texture" || lower.contains("normal") =>
+                {
                     let resolved = super::view::resolve(self.view.doc, self.view.file, r, self.ctx);
                     let texture = resolved.and_then(|r| self.out.texture(&r).ok());
                     let slot = if lower.contains("normal") {
@@ -476,8 +518,12 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                     });
                     slot.is_some()
                 }
-                v if lower.contains("metal") => number(v).map(|n| pbr.metallic = n as f32).is_some(),
-                v if lower.contains("rough") => number(v).map(|n| pbr.roughness = n as f32).is_some(),
+                v if lower.contains("metal") => {
+                    number(v).map(|n| pbr.metallic = n as f32).is_some()
+                }
+                v if lower.contains("rough") => {
+                    number(v).map(|n| pbr.roughness = n as f32).is_some()
+                }
                 _ => false,
             };
             match used {

@@ -65,7 +65,10 @@ fn project() -> Project {
     p.write("project.godot", PROJECT);
     p.write("scripts/game_state.gd", "extends Node\nvar score := 0\n");
     p.write("scripts/music.gd", "extends Node\n");
-    p.write("scenes/hud.tscn", "[gd_scene format=3]\n\n[node name=\"Hud\" type=\"Control\"]\n");
+    p.write(
+        "scenes/hud.tscn",
+        "[gd_scene format=3]\n\n[node name=\"Hud\" type=\"Control\"]\n",
+    );
     p
 }
 
@@ -82,7 +85,11 @@ fn project_godot_input_map_maps_to_engine_bindings() {
     let p = project();
     let doc = p.read();
     let names: Vec<&str> = doc.input.iter().map(|a| a.name.as_str()).collect();
-    assert_eq!(names, ["move_forward", "quick_save", "attack"], "same names, same order");
+    assert_eq!(
+        names,
+        ["move_forward", "quick_save", "attack"],
+        "same names, same order"
+    );
     let forward = &doc.input[0];
     assert_eq!(forward.deadzone, Some(0.2));
     assert_eq!(
@@ -147,7 +154,10 @@ fn project_godot_autoloads_become_singleton_resources() {
             .find(|s| s.unit_id == id)
             .unwrap_or_else(|| panic!("no unit {id}: {:?}", doc.scripts))
     };
-    assert_eq!(unit("scripts/game_state.gd").singleton.as_deref(), Some("GameState"));
+    assert_eq!(
+        unit("scripts/game_state.gd").singleton.as_deref(),
+        Some("GameState")
+    );
     assert_eq!(
         unit("scripts/music.gd").singleton,
         None,
@@ -181,5 +191,8 @@ fn layer_names_and_the_physics_tick_go_to_physics_settings() {
     let doc = project().read();
     assert_eq!(doc.physics.layer_names, ["world", "", "props"]);
     assert!((doc.physics.fixed_timestep.unwrap() - 1.0 / 30.0).abs() < 1e-9);
-    assert_eq!(find(&doc, "3d_render/layer_1", "layer_names").severity, Severity::Dropped);
+    assert_eq!(
+        find(&doc, "3d_render/layer_1", "layer_names").severity,
+        Severity::Dropped
+    );
 }

@@ -68,6 +68,18 @@ export type ColliderShape =
          */
         parts: [number, number, number][][];
       };
+    }
+  | {
+      TriMesh: {
+        /**
+         * Vertex indices, three per triangle, counter-clockwise seen from the front.
+         */
+        triangles: [number, number, number][];
+        /**
+         * The vertices.
+         */
+        vertices: [number, number, number][];
+      };
     };
 
 /**

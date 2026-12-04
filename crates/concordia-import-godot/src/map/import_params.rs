@@ -88,7 +88,11 @@ pub(crate) fn model_settings(
     let file = match ImportFile::parse(&text) {
         Ok(f) => f,
         Err(e) => {
-            report(Severity::Dropped, "", format!("{e}; the model imports with defaults"));
+            report(
+                Severity::Dropped,
+                "",
+                format!("{e}; the model imports with defaults"),
+            );
             return ModelSettings::default();
         }
     };
@@ -97,7 +101,11 @@ pub(crate) fn model_settings(
         match (p.key.as_str(), &p.value) {
             ("nodes/root_scale", v) => match number(v).filter(|s| *s > 0.0) {
                 Some(s) => out.root_scale = s,
-                None => report(Severity::Dropped, &p.key, "root_scale is not a positive number".into()),
+                None => report(
+                    Severity::Dropped,
+                    &p.key,
+                    "root_scale is not a positive number".into(),
+                ),
             },
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
             ("_subresources", GodotVariant::Dictionary(d)) if d.is_empty() => {}

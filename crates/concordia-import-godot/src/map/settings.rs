@@ -60,7 +60,9 @@ pub(crate) fn project_parts(settings: &ProjectSettings) -> ProjectParts {
     }
     match settings.layer_names() {
         Ok(names) => parts.layer_names = layer_names(&names, &mut parts.entries),
-        Err(e) => parts.entries.push(unreadable("layer_names", &e.to_string())),
+        Err(e) => parts
+            .entries
+            .push(unreadable("layer_names", &e.to_string())),
     }
     match settings.physics() {
         Ok(p) => parts.fixed_timestep = tick(p.ticks_per_second, &mut parts.entries),
@@ -117,7 +119,11 @@ fn binding(action: &str, e: &InputEvent, entries: &mut Vec<ReportEntry>) -> Opti
             modifiers,
             ..
         } => {
-            let godot = if *physical_keycode != 0 { *physical_keycode } else { *keycode };
+            let godot = if *physical_keycode != 0 {
+                *physical_keycode
+            } else {
+                *keycode
+            };
             match key_code(godot, location(e)) {
                 Some(code) => Some(IxInputBinding::Key {
                     code,
@@ -134,7 +140,9 @@ fn binding(action: &str, e: &InputEvent, entries: &mut Vec<ReportEntry>) -> Opti
                 button,
                 modifiers: ix_modifiers(*modifiers),
             }),
-            None => dropped(format!("Godot mouse button {button_index} has no engine button")),
+            None => dropped(format!(
+                "Godot mouse button {button_index} has no engine button"
+            )),
         },
         InputEventKind::JoypadButton { button_index } => match u32::try_from(*button_index) {
             Ok(button) => Some(IxInputBinding::GamepadButton { button }),
@@ -282,7 +290,10 @@ fn ui_scaling(d: &DisplaySettings, entries: &mut Vec<ReportEntry>) -> IxUiScalin
         Some("keep_height") => IxAspect::KeepHeight,
         Some("expand") => IxAspect::Expand,
         Some(other) => {
-            approximated("window/stretch/aspect", format!("unknown aspect {other}; keep is used"));
+            approximated(
+                "window/stretch/aspect",
+                format!("unknown aspect {other}; keep is used"),
+            );
             IxAspect::Keep
         }
     };
@@ -299,7 +310,10 @@ fn ui_scaling(d: &DisplaySettings, entries: &mut Vec<ReportEntry>) -> IxUiScalin
         );
     }
     IxUiScaling {
-        canvas: [size(d.viewport_width, 1152.0), size(d.viewport_height, 648.0)],
+        canvas: [
+            size(d.viewport_width, 1152.0),
+            size(d.viewport_height, 648.0),
+        ],
         stretch,
         aspect,
     }
@@ -332,7 +346,10 @@ fn autoload(a: &Autoload, entries: &mut Vec<ReportEntry>) -> Option<IxScriptRef>
             ReportCategory::Script,
             at(&a.name, "path"),
             "autoload",
-            format!("autoload {} has no global name (no *); its unit is not a singleton", a.name),
+            format!(
+                "autoload {} has no global name (no *); its unit is not a singleton",
+                a.name
+            ),
         ));
     }
     Some(IxScriptRef {
@@ -354,7 +371,10 @@ fn layer_names(names: &[LayerName], entries: &mut Vec<ReportEntry>) -> Vec<Strin
                 ReportCategory::Document,
                 at(&format!("{}/layer_{}", n.category, n.layer), ""),
                 "layer_names",
-                format!("the engine has no named {} layers; {:?} is not kept", n.category, n.name),
+                format!(
+                    "the engine has no named {} layers; {:?} is not kept",
+                    n.category, n.name
+                ),
             ));
             continue;
         }

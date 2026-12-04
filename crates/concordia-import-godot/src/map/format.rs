@@ -14,12 +14,12 @@ use super::import_params::{ModelSettings, model_settings};
 use super::inventory::inventory;
 use super::material::Materials;
 use super::model_scene::model_scene;
-use super::settings::{ProjectParts, project_parts};
-use super::value::file_id;
 use super::physics_layers::layer_pairs;
 use super::registry::{MapperRegistry, NodeMapper};
 use super::scene::{SceneExtras, entry, map_scene};
+use super::settings::{ProjectParts, project_parts};
 use super::table::{NodeEntry, NodeTable, TableError};
+use super::value::file_id;
 use super::view::{MapContext, PhysicsDefaults};
 use crate::document::{DocumentKind, ResourceDocument};
 use crate::instance::{SceneLibrary, flatten};
@@ -376,7 +376,9 @@ fn add_parts(
     doc.physics.layer_names = parts.layer_names;
     doc.physics.fixed_timestep = parts.fixed_timestep;
     for a in &mut doc.assets {
-        let settings = ResPath::from_relative(&a.path).ok().and_then(|p| models.get(&p));
+        let settings = ResPath::from_relative(&a.path)
+            .ok()
+            .and_then(|p| models.get(&p));
         if let Some(s) = settings {
             a.generate_lods = s.generate_lods;
         }

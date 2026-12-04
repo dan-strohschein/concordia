@@ -53,7 +53,8 @@ async fn import_scan_over_mcp_returns_counts_by_type() {
         .and_then(|p| p.modules())
         .unwrap();
     let client = connect_with(options, Default::default()).await;
-    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/godot-sample");
+    let sample =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/godot-sample");
     let result = common::call(
         &client,
         "import_scan",
@@ -72,11 +73,21 @@ async fn import_scan_over_mcp_returns_counts_by_type() {
     };
     let shapes = count("Node", "CollisionShape3D");
     assert_eq!(shapes["count"], 6);
-    assert_eq!(shapes["status"], "Partial", "the node table: rotation and scale are reported");
+    assert_eq!(
+        shapes["status"], "Partial",
+        "the node table: rotation and scale are reported"
+    );
     assert_eq!(count("Node", "GPUParticles3D")["status"], "Unmapped");
-    assert_eq!(count("Resource", "StandardMaterial3D")["count"], 6, "five files, one embedded");
+    assert_eq!(
+        count("Resource", "StandardMaterial3D")["count"],
+        6,
+        "five files, one embedded"
+    );
     assert_eq!(count("Resource", "ShaderMaterial")["status"], "Partial");
     assert_eq!(count("Script", "GDScript")["status"], "Partial");
     assert_eq!(count("Asset", "glTF")["count"], 8);
-    assert!(!dir.path().join("imported").exists(), "a scan writes nothing");
+    assert!(
+        !dir.path().join("imported").exists(),
+        "a scan writes nothing"
+    );
 }

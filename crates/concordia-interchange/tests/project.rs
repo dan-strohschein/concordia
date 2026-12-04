@@ -56,7 +56,11 @@ fn input_actions_lower_to_an_engine_input_map() {
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     assert_no_silent_drop(&d, &plan);
     let map = InputMap::parse(text(&plan, MAP)).unwrap();
-    let def = |name: &str| map.actions.get(name).unwrap_or_else(|| panic!("{name}: {map:?}"));
+    let def = |name: &str| {
+        map.actions
+            .get(name)
+            .unwrap_or_else(|| panic!("{name}: {map:?}"))
+    };
     assert_eq!(def("move_forward").kind, ActionKind::Button);
     assert_eq!(
         def("move_forward").bindings,
@@ -69,7 +73,10 @@ fn input_actions_lower_to_an_engine_input_map() {
             key: KeyCode::S
         }]
     );
-    assert_eq!(def("attack").bindings, [Binding::MouseButton(MouseButton::Left)]);
+    assert_eq!(
+        def("attack").bindings,
+        [Binding::MouseButton(MouseButton::Left)]
+    );
     assert_eq!(def("skill_1").bindings, [Binding::Key(KeyCode::Digit1)]);
     assert_eq!(def("zoom_in").bindings, [Binding::Key(KeyCode::Equal)]);
     let entry = |object: &str, feature: &str| {
@@ -81,7 +88,10 @@ fn input_actions_lower_to_an_engine_input_map() {
     };
     assert_eq!(entry("attack", "gamepad").severity, Severity::Dropped);
     assert_eq!(entry("skill_1", "key").severity, Severity::Dropped);
-    assert_eq!(entry("Zoom In", "action_name").severity, Severity::Approximated);
+    assert_eq!(
+        entry("Zoom In", "action_name").severity,
+        Severity::Approximated
+    );
     let wire = entry("input", "input_map");
     assert_eq!(wire.severity, Severity::NeedsAgent);
     assert!(wire.message.contains(MAP), "{}", wire.message);
@@ -107,7 +117,12 @@ fn ui_scaling_converts_to_ui_roots() {
     let mut d = doc();
     d.ui = Some(scaling);
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
-    assert!(plan.report.entries.iter().any(|e| e.feature == "ui_scaling"));
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "ui_scaling")
+    );
 }
 
 #[test]

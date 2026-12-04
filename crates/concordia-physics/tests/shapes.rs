@@ -111,7 +111,11 @@ fn floor_mesh(y: f32) -> ColliderShape {
 #[test]
 fn a_static_triangle_mesh_holds_a_falling_body() {
     let mut sim = Sim::new();
-    sim.spawn(Vec3::ZERO, RigidBody::fixed(), Collider::new(floor_mesh(0.0)));
+    sim.spawn(
+        Vec3::ZERO,
+        RigidBody::fixed(),
+        Collider::new(floor_mesh(0.0)),
+    );
     let ball = sim.spawn(
         Vec3::new(0.0, 2.0, 0.0),
         RigidBody::dynamic(),

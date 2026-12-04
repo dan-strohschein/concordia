@@ -12,7 +12,10 @@ use crate::model::{IxDocument, IxInputAction, IxInputBinding, IxModifier, IxMous
 use crate::report::{ReportCategory, Severity};
 
 /// The input map file, if the document has actions.
-pub(crate) fn input_map(doc: &IxDocument, ctx: &mut Ctx<'_>) -> Result<Option<PlannedFile>, IxError> {
+pub(crate) fn input_map(
+    doc: &IxDocument,
+    ctx: &mut Ctx<'_>,
+) -> Result<Option<PlannedFile>, IxError> {
     if doc.input.is_empty() {
         return Ok(None);
     }
@@ -167,9 +170,31 @@ fn key(code: &str) -> Option<KeyCode> {
 fn letters() -> BTreeMap<&'static str, KeyCode> {
     use KeyCode::*;
     BTreeMap::from([
-        ("A", A), ("B", B), ("C", C), ("D", D), ("E", E), ("F", F), ("G", G), ("H", H),
-        ("I", I), ("J", J), ("K", K), ("L", L), ("M", M), ("N", N), ("O", O), ("P", P),
-        ("Q", Q), ("R", R), ("S", S), ("T", T), ("U", U), ("V", V), ("W", W), ("X", X),
-        ("Y", Y), ("Z", Z),
+        ("A", A),
+        ("B", B),
+        ("C", C),
+        ("D", D),
+        ("E", E),
+        ("F", F),
+        ("G", G),
+        ("H", H),
+        ("I", I),
+        ("J", J),
+        ("K", K),
+        ("L", L),
+        ("M", M),
+        ("N", N),
+        ("O", O),
+        ("P", P),
+        ("Q", Q),
+        ("R", R),
+        ("S", S),
+        ("T", T),
+        ("U", U),
+        ("V", V),
+        ("W", W),
+        ("X", X),
+        ("Y", Y),
+        ("Z", Z),
     ])
 }

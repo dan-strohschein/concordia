@@ -701,8 +701,14 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
                     points: corners.clone(),
                 }),
             ),
-            with(with(node("Floor", None), body(IxBodyKind::Static)), shaped(quad())),
-            with(with(node("Raft", None), body(IxBodyKind::Dynamic)), shaped(quad())),
+            with(
+                with(node("Floor", None), body(IxBodyKind::Static)),
+                shaped(quad()),
+            ),
+            with(
+                with(node("Raft", None), body(IxBodyKind::Dynamic)),
+                shaped(quad()),
+            ),
         ],
     ));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -713,7 +719,13 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
         shape("Post"),
         json!({"Cylinder": {"half_height": 2.0, "radius": 0.5}})
     );
-    assert_eq!(shape("Rock")["ConvexHull"]["points"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        shape("Rock")["ConvexHull"]["points"]
+            .as_array()
+            .unwrap()
+            .len(),
+        8
+    );
     assert_eq!(
         shape("Floor"),
         json!({"TriMesh": {
@@ -721,7 +733,13 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
             "triangles": [[0, 2, 1], [0, 3, 2]]
         }})
     );
-    assert_eq!(shape("Raft")["ConvexHull"]["points"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        shape("Raft")["ConvexHull"]["points"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
     let reported = |object: &str, feature: &str| {
         plan.report.entries.iter().any(|e| {
             e.source_ref.object == object
@@ -741,14 +759,22 @@ fn cylinder_hull_and_triangle_shapes_lower_to_engine_colliders() {
 fn nested_bodies_lower_as_roots_at_their_world_transform() {
     let mut d = doc();
     let mut cart = at(node("Cart", None), [10.0, 0.0, 0.0]);
-    cart.transform.rotation = [0.0, std::f64::consts::FRAC_1_SQRT_2, 0.0, std::f64::consts::FRAC_1_SQRT_2];
+    cart.transform.rotation = [
+        0.0,
+        std::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ];
     cart.transform.scale = [2.0, 2.0, 2.0];
     d.scenes.push(scene(
         "godot:level",
         vec![
             cart,
             with(
-                with(at(node("Box", Some("Cart")), [1.0, 0.0, 0.0]), body(IxBodyKind::Dynamic)),
+                with(
+                    at(node("Box", Some("Cart")), [1.0, 0.0, 0.0]),
+                    body(IxBodyKind::Dynamic),
+                ),
                 shaped(IxShape::Sphere { radius: 0.5 }),
             ),
             at(node("Lid", Some("Box")), [0.0, 1.0, 0.0]),
@@ -758,16 +784,25 @@ fn nested_bodies_lower_as_roots_at_their_world_transform() {
     assert_no_silent_drop(&d, &plan);
     let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
     let boxed = entity_named(&s, "Box");
-    assert!(!boxed.components.contains_key("Parent"), "the body is a root");
+    assert!(
+        !boxed.components.contains_key("Parent"),
+        "the body is a root"
+    );
     let t = component(boxed, "Transform");
     let close = |a: &serde_json::Value, b: [f64; 3]| {
         (0..3).all(|i| (a[i].as_f64().unwrap() - b[i]).abs() < 1e-5)
     };
     assert!(close(&t["translation"], [10.0, 0.0, -2.0]), "{t}");
     assert!(close(&t["scale"], [2.0, 2.0, 2.0]), "{t}");
-    assert!((t["rotation"][1].as_f64().unwrap().abs() - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+    assert!(
+        (t["rotation"][1].as_f64().unwrap().abs() - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-5
+    );
     let lid = entity_named(&s, "Lid");
-    assert_eq!(component(lid, "Parent"), json!(boxed.id), "its children stay under it");
+    assert_eq!(
+        component(lid, "Parent"),
+        json!(boxed.id),
+        "its children stay under it"
+    );
     let record = plan
         .provenance
         .records
@@ -775,10 +810,15 @@ fn nested_bodies_lower_as_roots_at_their_world_transform() {
         .find(|r| r.source == "godot:level/Box")
         .unwrap();
     assert_eq!(record.hoisted_from.as_deref(), Some("Cart"));
-    assert!(plan.report.entries.iter().any(|e| e.source_ref.object == "Box"
-        && e.feature == "hoisted_body"
-        && e.severity == Severity::Approximated
-        && e.message.contains("Cart")));
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.object == "Box"
+                && e.feature == "hoisted_body"
+                && e.severity == Severity::Approximated
+                && e.message.contains("Cart"))
+    );
     assert!(component(entity_named(&s, "Cart"), "Transform")["translation"][0] == 10.0);
 }
 
@@ -795,7 +835,12 @@ fn triplanar_materials_are_reported_until_slabs_carry_it() {
     });
     d.materials.push(material("mat:rock", Some(model)));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
-    assert!(plan.report.entries.iter().any(|e| e.source_ref.object == "mat:rock"
-        && e.feature == "triplanar"
-        && e.severity == Severity::Approximated));
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.object == "mat:rock"
+                && e.feature == "triplanar"
+                && e.severity == Severity::Approximated)
+    );
 }

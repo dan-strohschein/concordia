@@ -727,5 +727,8 @@ fn triangle_mesh_floors_are_navmesh_sources() {
     let mesh = ground_area(&level.build());
     let boxed = ground_area(&floor(10.0).build());
     assert!(mesh > 1.0, "the mesh floor gives a navmesh: {mesh}");
-    assert!((mesh - boxed).abs() < 0.05 * boxed, "mesh {mesh}, box {boxed}");
+    assert!(
+        (mesh - boxed).abs() < 0.05 * boxed,
+        "mesh {mesh}, box {boxed}"
+    );
 }

@@ -513,10 +513,7 @@ fn collider(
             }
         }
         IxShape::ConvexPoints { points } => ColliderShape::ConvexHull {
-            points: points
-                .iter()
-                .map(|p| Vec3::from_array(p.map(f)))
-                .collect(),
+            points: points.iter().map(|p| Vec3::from_array(p.map(f))).collect(),
         },
         IxShape::Triangles { vertices, indices } => {
             triangle_shape(vertices, indices, moving, at, ctx)
