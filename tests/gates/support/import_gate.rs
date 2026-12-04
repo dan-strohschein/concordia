@@ -202,6 +202,11 @@ impl ImportGate {
         found[0]["id"].clone()
     }
 
+    /// [`ImportGate::capture`] from `view` (a `concordia_render::View`) instead of a camera.
+    pub fn capture_view(&mut self, view: &Value, (width, height): (u32, u32)) -> Option<RgbaImage> {
+        self.shot(json!({"view": view, "width": width, "height": height}))
+    }
+
     /// `capture.screenshot` of `width` × `height` through camera `camera` (an entity id) in
     /// `view_mode` (None: lit); None with no GPU here (allowed unless `CONCORDIA_REQUIRE_GPU=1`).
     pub fn capture(
@@ -214,6 +219,11 @@ impl ImportGate {
         if let Some(mode) = view_mode {
             params["view_mode"] = json!(mode);
         }
+        self.shot(params)
+    }
+
+    /// `capture.screenshot` with `params`; None with no GPU here.
+    fn shot(&mut self, params: Value) -> Option<RgbaImage> {
         match self.b.screenshot(params) {
             Ok(image) => Some(image),
             Err(e) if e.to_string().contains("GpuUnavailable") => {

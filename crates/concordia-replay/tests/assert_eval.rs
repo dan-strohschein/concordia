@@ -237,6 +237,31 @@ fn assert_eval_over_a_replay_from_another_platform_needs_force() {
     );
 }
 
+/// A sign-agnostic range check (`s >= 0 and (x in a band) or s < 0 and (x in the negated band)`,
+/// as `translate.oracle` writes for a rotation component, either sign of the quaternion) reports
+/// the component its two bands share, so `translate.verify` can measure it (M5 5.14).
+#[test]
+fn a_sign_agnostic_range_check_witnesses_its_shared_left_side() {
+    let mut rig = walked();
+    let key = r#"name("Mover 0").Transform.translation.z"#;
+    let sign = r#"name("Mover 0").Transform.translation.x"#;
+    let check = format!(
+        "at 90 ticks: {sign} >= 0 and ({key} >= 2.9 and {key} <= 3.1) or {sign} < 0 and ({key} >= -3.1 and {key} <= -2.9)"
+    );
+    let r = &eval(&mut rig, &[&check])["results"][0];
+    assert_eq!(r["status"], "passed", "{r}");
+    assert!(near(&r["witness"][key], 3.0), "z = 90/30: {r}");
+    let unshared = format!(
+        "at 90 ticks: {sign} >= 0 and ({key} >= 2.9 and {key} <= 3.1) or {sign} < 0 and ({sign} >= -3.1 and {sign} <= -2.9)"
+    );
+    let r = &eval(&mut rig, &[&unshared])["results"][0];
+    assert_eq!(
+        r["witness"],
+        json!({}),
+        "the bands read different values: {r}"
+    );
+}
+
 /// A range check (`x >= lo and x <= hi`, as `translate.oracle` writes for a tolerance) reports
 /// its shared left side, so a failure shows the value read (M5 5.7).
 #[test]

@@ -105,10 +105,7 @@ pub(crate) fn committed_bp_door_worst_difference() -> f64 {
         assertions.len()
     );
     // The gate: the door's yaw within ±0.5° of the trace (0.004 per quaternion component).
-    let worst = assertions
-        .iter()
-        .filter_map(|a| a["diff"].as_f64())
-        .fold(0.0f64, |w, d| w.max(d.abs()));
+    let worst = worst_rotation_difference(assertions);
     let unit = port.ok("translate.list", json!({}));
     let door = unit["units"]
         .as_array()
@@ -240,4 +237,52 @@ fn unreal_port_bp_door_through_the_translate_tools() {
         example(UNIT_FILE),
         "the committed unit's history"
     );
+}
+
+/// The door's rotation component, read by each rotation assertion.
+const ROTATION: &str = "name(\"DoorMesh\").Transform.rotation.";
+/// The overlap's delivery tick and the tick before it (5.12: the 0.293° tick is the delivery's).
+const DELIVERY: [u64; 2] = [65, 66];
+
+/// The largest |engine − trace| over every rotation component the playtest asserts, comparing
+/// with the trace's quaternion or its negation as the engine's `w` sign says (the assertions
+/// accept either). Every rotation assertion must have read its value, the delivery ticks must be
+/// among them and the door must turn, so the measure can't be vacuous.
+fn worst_rotation_difference(assertions: &[Value]) -> f64 {
+    let rotations: Vec<&Value> = assertions
+        .iter()
+        .filter(|a| {
+            a["subject"]
+                .as_str()
+                .is_some_and(|s| s.starts_with(ROTATION))
+        })
+        .collect();
+    let read = |a: &Value| {
+        a["actual"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("no value read for {}", a["assertion"]))
+    };
+    let w_sign = |tick: &Value| {
+        let w = rotations
+            .iter()
+            .find(|a| &a["tick"] == tick && a["subject"] == format!("{ROTATION}w"))
+            .unwrap_or_else(|| panic!("no w at tick {tick}"));
+        read(w).signum()
+    };
+    for tick in DELIVERY {
+        assert!(
+            rotations.iter().any(|a| a["tick"] == tick),
+            "tick {tick} is compared"
+        );
+    }
+    let turned = rotations
+        .iter()
+        .filter_map(|a| a["expected"].as_f64())
+        .filter(|e| *e < 0.9)
+        .fold(0.0f64, |m, e| m.max(e.abs()));
+    assert!(turned > 0.4, "the trace opens the door: {turned}");
+    rotations
+        .iter()
+        .map(|a| (read(a) - w_sign(&a["tick"]) * a["expected"].as_f64().unwrap()).abs())
+        .fold(0.0f64, f64::max)
 }
