@@ -1,0 +1,30 @@
+Baseline(
+    godot: Some("4.7.2.stable.official.ed1daf0bf"),
+    suites: {
+        "Door": (
+            assertions: 7,
+            failures: 0,
+            messages: [],
+            passed: true,
+        ),
+        "GameState": (
+            assertions: 4,
+            failures: 0,
+            messages: [],
+            passed: true,
+        ),
+        "Mover": (
+            assertions: 10,
+            failures: 0,
+            messages: [],
+            passed: true,
+        ),
+        "Pickup": (
+            assertions: 11,
+            failures: 0,
+            messages: [],
+            passed: true,
+        ),
+    },
+    version: 1,
+)

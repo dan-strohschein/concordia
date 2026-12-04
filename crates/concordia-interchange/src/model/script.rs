@@ -26,6 +26,24 @@ pub struct IxScriptRef {
     pub singleton: Option<String>,
 }
 
+/// The key of a node reference in [`IxScriptRef::field_values`]: `{"node": "<IxId>"}` names a
+/// node of the same scene (since M5 5.8; lowering binds it to that node's entity).
+pub const NODE_REF: &str = "node";
+
+impl IxScriptRef {
+    /// A node reference value for `field_values`.
+    pub fn node_value(id: &IxId) -> serde_json::Value {
+        serde_json::json!({ NODE_REF: id.0 })
+    }
+
+    /// The node a `field_values` value references, if it is a node reference.
+    pub fn node_ref(value: &serde_json::Value) -> Option<IxId> {
+        let object = value.as_object().filter(|o| o.len() == 1)?;
+        let id = object.get(NODE_REF)?.as_str().filter(|s| !s.is_empty())?;
+        Some(IxId::new(id))
+    }
+}
+
 /// A script language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub enum IxScriptLanguage {

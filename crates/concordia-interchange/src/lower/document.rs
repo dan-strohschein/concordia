@@ -57,6 +57,7 @@ pub(crate) fn lower_document(
             .map(|m| (m.id.as_str(), m))
             .collect(),
         themes: &themes,
+        autoloads: super::script::bound_autoloads(&doc.scripts, &ctx),
     };
     let flattener = Flattener::new(&doc.prefabs);
     let mut summary = PlanSummary::default();
@@ -97,6 +98,7 @@ fn prefabs(
             container: p.id.as_str(),
             output: &path,
             id_kind: "entity",
+            autoloads: false,
         };
         let root = nodes
             .iter()
@@ -148,6 +150,7 @@ fn scenes(
             container: s.id.as_str(),
             output: &path,
             id_kind: "entity",
+            autoloads: true,
         };
         let entities = entities(&nodes, &target, refs, ctx);
         summary.scenes += 1;
@@ -166,6 +169,14 @@ fn scenes(
 
 /// Document parts interchange v1 carries but does not lower yet: each is reported.
 fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
+    // A unit bound to a registered component is attached where it is used (`lower::script`).
+    let bound: std::collections::BTreeSet<String> = ctx
+        .opts
+        .scripts
+        .iter()
+        .filter(|(_, a)| a.builder.is_some())
+        .map(|(unit, _)| unit.clone())
+        .collect();
     let mut later = |category, object: &str, feature: &str, step: &str| {
         let at = source("", object, "");
         ctx.report(entry(
@@ -193,7 +204,11 @@ fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
             "Unity import (M17); graphs travel as anim_graphs",
         );
     }
-    for s in &doc.scripts {
+    for s in doc
+        .scripts
+        .iter()
+        .filter(|s| !bound.contains(s.unit_id.as_str()))
+    {
         later(
             ReportCategory::Script,
             &s.unit_id,
@@ -222,15 +237,30 @@ fn physics_settings(doc: &IxDocument, ctx: &mut Ctx<'_>) {
     ];
     for (field, present) in set {
         if present {
+            let message = match field {
+                "layer_pairs" => format!(
+                    "Godot's collision masks become engine layer pairs; set `[physics] layer_pairs = {}` in concordia.toml",
+                    pairs_toml(&p.layer_pairs)
+                ),
+                _ => format!(
+                    "project physics setting {field} is not written by interchange v1; set it in the project"
+                ),
+            };
             ctx.report(entry(
                 Severity::NeedsAgent,
                 ReportCategory::Physics,
                 source("", "physics", field),
                 field,
-                format!("project physics setting {field} is not written by interchange v1; set it in the project"),
+                message,
             ));
         }
     }
+}
+
+/// Layer pairs as a TOML array (`[[0, 1], [1, 3]]`).
+fn pairs_toml(pairs: &[[u32; 2]]) -> String {
+    let inner: Vec<String> = pairs.iter().map(|[a, b]| format!("[{a}, {b}]")).collect();
+    format!("[{}]", inner.join(", "))
 }
 
 fn text_file(path: String, text: String) -> PlannedFile {

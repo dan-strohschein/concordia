@@ -15,7 +15,7 @@ Concordia imports a Godot 4 project's scenes, materials, input and settings (`co
 | Map calls | `translate_map` | The engine equivalent of `Class.member`, or an idiom's rule |
 | Scaffold | `translate_scaffold` | A typed module skeleton and one failing `todo!` test per `test("label")` |
 | Record the oracle | `translate_oracle` | `baseline.ron` from the runner's output (captured, or by running your Godot); traces → replay + assertions |
-| Mark | `translate_mark` | Status and linked suites, with your actor in the history |
+| Mark | `translate_mark` | Status, linked suites and the binding, with your actor in the history |
 | Verify | `translate_verify` | Per-suite parity, or per-assertion expected/actual diffs for a trace |
 
 Port leaves first: base classes, resources and autoloads, then what uses them. `translate.list` with `ready` shows the next frontier, and `translate.inspect` shows what a script depends on and what depends on it.
@@ -25,6 +25,11 @@ Port leaves first: base classes, resources and autoloads, then what uses them. `
 - Keep exported field names, even PascalCase ones (`#[allow(non_snake_case)]`): the importer bound the scenes' values to them.
 - GDScript's `int` and `float` are 64-bit; keep them so.
 - Seeded randomness: `concordia_translate_harness::GodotRng` reproduces `RandomNumberGenerator` (`randi`, `randf`, `randi_range`, `randf_range`) bit for bit for the same seed.
+
+## Attaching translations
+A unit's `binding` (set with `translate_mark`) names the component the script became, e.g. `{"component": "grove.Pickup", "nodes": {"gem": "Gem", "game_state": "/root/GameState"}, "with": {"InputActions": {"watch": ["move_forward"]}}}`. On the next `import_run` (with the module loaded) every node running the script gets that component: exported values by field name, exported `NodePath`s as entity ids, `nodes` paths resolved from the scripted node (`..`, names, `/root/<Autoload>`), and `with` components the translation needs beside its own over their defaults. A bound autoload becomes a root entity named after it in every scene. Anything that can't be set is a `NeedsAgent` report entry naming the field; unbound scripts stay translation work. `examples/godot-sample-port` is the worked example.
+
+The first import also asks for project settings it can't write: `[input] map` and `[audio] buses` (restart and import again, so `InputActions` is registered for `with`), and `[physics] layer_pairs = [[a, b], …]`, Godot's per-object collision masks as the engine's colliding layer pairs. Copy that value from the report: without it every layer collides, so an `Area3D` that masks only the player also fires on the floor it rests on.
 
 ## Oracle suites
 Scaffolded suites use `concordia-translate-harness`: `oracle("Weapon", "crits double the damage", |t| { t.equal(dmg, 10, "crit"); })`. Failures read exactly like the GDScript runner's (`[Weapon] crits double the damage: crit — expected 10, got 5`), a label with no assertions fails, and an error log fails it unless `t.allow_error("…")` allowed it first. Run them with `CONCORDIA_ORACLE_RESULTS=port/oracle/results cargo nextest run` so `translate.verify` can count them against the baseline.

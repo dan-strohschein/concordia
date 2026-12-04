@@ -23,7 +23,7 @@
 //! - Every test ends with no error logs.
 
 #[path = "support/lamplight.rs"]
-mod lamplight;
+pub(crate) mod lamplight;
 
 use base64::Engine as _;
 use concordia_testkit::golden::{RgbaImage, assert_golden};

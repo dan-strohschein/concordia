@@ -1254,6 +1254,7 @@ dependencies = [
  "concordia-rig",
  "concordia-scene",
  "concordia-sparx",
+ "concordia-terra",
  "concordia-ui",
  "glam",
  "image",
@@ -3013,6 +3014,17 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "grove-port"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "concordia-translate-harness",
+ "serde",
 ]
 
 [[package]]

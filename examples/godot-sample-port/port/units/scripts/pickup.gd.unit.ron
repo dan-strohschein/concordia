@@ -1,0 +1,35 @@
+TranslationUnit(
+    binding: Some((
+        component: "grove.Pickup",
+        nodes: {
+            "game_state": "/root/GameState",
+            "gem": "Gem",
+            "gem_mesh": "Gem/mesh",
+            "sound": "Sound",
+        },
+    )),
+    history: [
+        (
+            actor: "agent:gate",
+            from: Untranslated,
+            to: Scaffolded,
+        ),
+        (
+            actor: "agent:gate",
+            from: Scaffolded,
+            to: Translated,
+        ),
+        (
+            actor: "agent:gate",
+            from: Translated,
+            to: Verified,
+        ),
+    ],
+    id: "scripts/pickup.gd",
+    language: GdScript,
+    oracle_suites: [
+        "Pickup",
+    ],
+    source: "scripts/pickup.gd",
+    status: Verified,
+)

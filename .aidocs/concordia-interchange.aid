@@ -238,7 +238,7 @@
   units: Arc[dyn UnitWriter] — Writes scripts' translation units
 @implements [Clone]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -251,7 +251,7 @@
 @methods fmt, default, new, with_units, with_format, name, methods, engine_state
 @implements [Clone, Debug, Default, EngineModule]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 34
+@source_line 35
 
 ---
 
@@ -260,7 +260,7 @@
 @calls [IxFormat.name]
 @trait_impl Debug
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 40
+@source_line 41
 
 ---
 
@@ -269,7 +269,7 @@
 @calls [ImportModule.new]
 @trait_impl Default
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 50
+@source_line 51
 
 ---
 
@@ -277,7 +277,7 @@
 @purpose A module with the built-in interchange format
 @sig () -> ImportModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 57
+@source_line 58
 
 ---
 
@@ -285,7 +285,7 @@
 @purpose Writes translation units with `units` instead of the stub (`concordia-translate`)
 @sig (self, units: Arc[dyn UnitWriter]) -> ImportModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 65
+@source_line 66
 
 ---
 
@@ -294,7 +294,7 @@
 @sig (self, format: Arc[dyn IxFormat]) -> ImportModule
 @calls [IxFormat.name]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 71
+@source_line 72
 
 ---
 
@@ -302,7 +302,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 79
+@source_line 80
 
 ---
 
@@ -311,7 +311,7 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -319,7 +319,7 @@
 @sig (self) -> dyn Any + Send?
 @trait_impl EngineModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 92
+@source_line 93
 
 ---
 
@@ -329,7 +329,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 102
+@source_line 103
 
 ---
 
@@ -338,7 +338,7 @@
 @calls [plan_for]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 135
+@source_line 136
 
 ---
 
@@ -351,7 +351,7 @@
   dest: str — The project-relative folder the import writes under, e.g. "imported/level1"
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -365,7 +365,7 @@
   counts: [IxInventoryItem] — What the source holds, counted by category and type with how each maps
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 118
+@source_line 119
 
 ---
 
@@ -375,7 +375,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 158
+@source_line 159
 
 ---
 
@@ -384,7 +384,7 @@
 @calls [plan_with_licenses, apply, report_path]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 205
+@source_line 206
 
 ---
 
@@ -400,7 +400,7 @@
   fab_cache: str? — The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 163
+@source_line 164
 
 ---
 
@@ -417,7 +417,7 @@
   licenses: LicenseSummary — The licence report's counts by origin (it informs; import never waits on it)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 182
+@source_line 183
 
 ---
 
@@ -427,7 +427,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 230
+@source_line 231
 
 ---
 
@@ -436,7 +436,7 @@
 @calls [concordia-interchange/lower.LowerOptions.new, report_path, concordia-api.Engine.read_text, module::invalid, concordia-scene.read_document]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 253
+@source_line 254
 
 ---
 
@@ -447,7 +447,7 @@
   dest: str — The import's project-relative folder
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 235
+@source_line 236
 
 ---
 
@@ -458,7 +458,7 @@
   report: ImportReport — The report
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 242
+@source_line 243
 
 ---
 
@@ -470,7 +470,7 @@
   fab_cache: str?
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 278
+@source_line 314
 
 ---
 
@@ -480,7 +480,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 408
+@source_line 445
 
 ---
 
@@ -489,7 +489,7 @@
 @calls [read_source, license_report]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 439
+@source_line 476
 
 ---
 
@@ -503,7 +503,7 @@
   fab_cache: str? — The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 413
+@source_line 450
 
 ---
 
@@ -514,7 +514,7 @@
   report: LicenseReport — The report `import.run` would write as `license-report.ron`.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 428
+@source_line 465
 
 ---
 
@@ -872,6 +872,19 @@
 
 ---
 
+@type ScriptBinding
+@kind struct
+@purpose How a translated script attaches to the entities that carried it (M5 5.8): the component it became, which takes the...
+@fields
+  component: str — The registered component the script became (`<module>.<Type>`).
+  nodes: dict[str, str] — Entity fields by name: the node path each resolves to
+  with: dict[str, Value] — Engine components the translation needs beside its own, by name, with their values over the defaults (e.g....
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/units.rs
+@source_line 42
+
+---
+
 @type UnitStatus
 @kind enum
 @purpose A unit's translation status (ADR-0123: `untranslated → scaffolded → translated → verified`)
@@ -882,7 +895,7 @@
   | Verified — Verified: oracles green with parity
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 32
+@source_line 56
 
 ---
 
@@ -897,7 +910,7 @@
   singleton: str? — The global name the project runs it under, if it is a singleton (Godot autoloads)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 46
+@source_line 70
 
 ---
 
@@ -907,7 +920,7 @@
 @methods unit
 @implements [Debug, Clone, Copy, Default, UnitWriter]
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 62
+@source_line 86
 
 ---
 
@@ -916,7 +929,7 @@
 @calls [unit_path, concordia-scene.write_document]
 @trait_impl UnitWriter
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 65
+@source_line 89
 
 ---
 
@@ -1009,6 +1022,8 @@
 @extends Send, Sync, Debug
 @requires
   fn unit(self, script: IxScriptRef) -> UnitFile ! IxError
+@provided
+  fn binding(self, _text: str) -> ScriptBinding? ! IxError
 @implementors [StubUnits, TranslateUnits]
 @source_file crates/concordia-interchange/src/units.rs
 @source_line 25
@@ -1020,6 +1035,14 @@
 @sig (self, script: IxScriptRef) -> UnitFile ! IxError
 @source_file crates/concordia-interchange/src/units.rs
 @source_line 27
+
+---
+
+@fn UnitWriter.binding
+@purpose The binding recorded in an existing unit file's `text`, if its script is translated and bound (M5 5.8); units...
+@sig (self, _text: str) -> ScriptBinding? ! IxError
+@source_file crates/concordia-interchange/src/units.rs
+@source_line 31
 
 ---
 
@@ -1182,7 +1205,7 @@
 @fn report_path
 @sig (dest: str) -> str
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 268
+@source_line 269
 
 ---
 
@@ -1190,7 +1213,16 @@
 @sig (e: impl Display) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 272
+@source_line 273
+
+---
+
+@fn attachments
+@purpose The bound scripts: each existing unit's binding, with its component's builder from the registry (`None` when no...
+@sig (engine: Engine, scripts: [IxScriptRef], units: dyn UnitWriter) -> dict[str, ScriptAttachment] ! ApiError
+@calls [UnitWriter.unit, concordia-api.Engine.read_text, UnitWriter.binding, concordia-api.Engine.registry, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.json_builder]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 279
 
 ---
 
@@ -1199,7 +1231,7 @@
 @sig (engine: Engine, format: str) -> Arc[dyn IxFormat] ! ApiError
 @calls [concordia-api.Engine.state, module::invalid]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 284
+@source_line 320
 
 ---
 
@@ -1208,7 +1240,7 @@
 @sig (engine: Engine, format: str, source: str) -> (Arc[dyn IxFormat], PathBuf, IxDocument) ! ApiError
 @calls [format_named, module::invalid, concordia-api.Engine.project, IxFormat.read]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 303
+@source_line 339
 
 ---
 
@@ -1217,16 +1249,16 @@
 @sig (engine: Engine, format: str, source: str, dest: str, opt_in: CacheOptIn) -> ImportPlan ! ApiError
 @calls [plan_with_licenses]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 318
+@source_line 354
 
 ---
 
 @fn plan_with_licenses
 @purpose The plan with its licence report files, and the report
 @sig (engine: Engine, format: str, source: str, dest: str, opt_in: CacheOptIn) -> (ImportPlan, LicenseReport) ! ApiError
-@calls [read_source, concordia-api.Engine.state, module::invalid, concordia-interchange/lower.LowerOptions.new, IxFormat.name, concordia-interchange/lower.lower, license_report, concordia-interchange/license.Implications.standard]
+@calls [read_source, concordia-api.Engine.state, module::invalid, concordia-interchange/lower.LowerOptions.new, IxFormat.name, attachments, concordia-interchange/lower.lower, license_report, concordia-interchange/license.Implications.standard]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 329
+@source_line 365
 
 ---
 
@@ -1235,7 +1267,7 @@
 @sig (engine: Engine, reader: dyn IxFormat, source: Path, doc: IxDocument, opt_in: CacheOptIn) -> LicenseReport ! ApiError
 @calls [concordia-interchange/license.LicenseDeclarations.load, concordia-api.Engine.project, license_scan, IxFormat.license_evidence, concordia-interchange/lower.source_label, IxFormat.name, concordia-interchange/license.build_report]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 351
+@source_line 388
 
 ---
 
@@ -1244,7 +1276,7 @@
 @sig (engine: Engine, declarations: LicenseDeclarations, opt_in: CacheOptIn) -> LicenseScan ! ApiError
 @calls [module::invalid, concordia-api.Engine.project]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 371
+@source_line 408
 
 ---
 
@@ -1457,4 +1489,4 @@
 @sig (id: str) -> str ! IxError
 @calls [concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/units.rs
-@source_line 81
+@source_line 105

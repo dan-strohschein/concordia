@@ -1,0 +1,28 @@
+[package]
+name = "grove-port"
+description = "The Godot sample's GDScripts translated (M5 5.8): the pickup, the mover, the door and the GameState autoload, as the native module `grove`."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# Export the native module C ABI from the cdylib (ADR-0061); the port loads this module natively.
+dylib = []
+
+[dependencies]
+concordia-core.workspace = true
+concordia-reflect.workspace = true
+concordia-script-guest.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+concordia-translate-harness.workspace = true
+
+[lints]
+workspace = true

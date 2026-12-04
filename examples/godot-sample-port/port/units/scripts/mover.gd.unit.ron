@@ -1,0 +1,40 @@
+TranslationUnit(
+    binding: Some((
+        component: "grove.Mover",
+        with: {
+            "CharacterMotion": {},
+            "InputActions": {
+                "watch": [
+                    "move_back",
+                    "move_forward",
+                    "move_left",
+                    "move_right",
+                ],
+            },
+        },
+    )),
+    history: [
+        (
+            actor: "agent:gate",
+            from: Untranslated,
+            to: Scaffolded,
+        ),
+        (
+            actor: "agent:gate",
+            from: Scaffolded,
+            to: Translated,
+        ),
+        (
+            actor: "agent:gate",
+            from: Translated,
+            to: Verified,
+        ),
+    ],
+    id: "scripts/mover.gd",
+    language: GdScript,
+    oracle_suites: [
+        "Mover",
+    ],
+    source: "scripts/mover.gd",
+    status: Verified,
+)
