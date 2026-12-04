@@ -4,11 +4,14 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::anim::{IxAnimController, IxAnimation, IxSkeleton};
+use super::audio::IxAudioBus;
 use super::coords::IxCoordSys;
+use super::data::IxDataDoc;
 use super::material::{IxMaterial, IxTexture};
 use super::physics::IxPhysicsSettings;
 use super::scene::{IxPrefab, IxScene};
 use super::script::{IxBehaviorTrace, IxScriptRef};
+use super::ui::IxUiTheme;
 use crate::id::IxId;
 use crate::report::ImportReport;
 
@@ -55,6 +58,15 @@ pub struct IxDocument {
     /// Behaviour traces recorded in the source editor (converted by `translate`, M5 5.7).
     #[serde(default)]
     pub traces: Vec<IxBehaviorTrace>,
+    /// The project's audio buses (since 1.2; empty: the engine's default layout).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_buses: Vec<IxAudioBus>,
+    /// UI themes (since 1.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ui_themes: Vec<IxUiTheme>,
+    /// Typed data documents (since 1.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data: Vec<IxDataDoc>,
     /// What the format importer itself could not express (merged into the import report).
     #[serde(default)]
     pub report: ImportReport,

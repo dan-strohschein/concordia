@@ -8,6 +8,7 @@ use super::table::NodeTable;
 
 use crate::document::{ResourceDocument, SubResource};
 use crate::instance::{FlatProperty, SceneLibrary};
+use crate::project::DisplaySettings;
 use crate::res_path::ResPath;
 use crate::text::{GodotVariant, ResourceRef};
 
@@ -24,6 +25,8 @@ pub struct MapContext<'a> {
     pub table: &'a NodeTable,
     /// Project physics defaults.
     pub physics: PhysicsDefaults,
+    /// The project's `[display]` settings (UI canvases).
+    pub display: &'a DisplaySettings,
 }
 
 /// Project-wide physics defaults bodies combine with.
@@ -44,12 +47,26 @@ impl Default for PhysicsDefaults {
     }
 }
 
-impl MapContext<'_> {
+impl<'a> MapContext<'a> {
     /// Whether `godot_type` is `base` or derives from it, by the table.
     pub fn is_a(&self, godot_type: &str, base: &str) -> bool {
         self.table
             .chain(godot_type)
             .is_ok_and(|c| c.iter().any(|e| e.godot_type == base))
+    }
+
+    /// A parsed scene or resource file.
+    pub fn file(&self, path: &ResPath) -> Option<&'a ResourceDocument> {
+        let library = self.library;
+        library
+            .scenes
+            .get(path)
+            .or_else(|| library.resources.get(path))
+    }
+
+    /// `r` as written in the file at `file`.
+    pub fn resolve(&self, file: &'a ResPath, r: &ResourceRef) -> Option<Resolved<'a>> {
+        resolve(self.file(file)?, file, r, self.library)
     }
 }
 
@@ -104,8 +121,7 @@ impl<'a> NodeView<'a> {
             return None;
         };
         let file = self.ctx.sources.get(p.source.0)?;
-        let doc = self.ctx.library.scenes.get(file)?;
-        resolve(doc, file, r, self.ctx)
+        self.ctx.resolve(file, r)
     }
 }
 
@@ -114,12 +130,12 @@ fn resolve<'a>(
     doc: &'a ResourceDocument,
     file: &'a ResPath,
     r: &ResourceRef,
-    files: &MapContext<'a>,
+    library: &SceneLibrary,
 ) -> Option<Resolved<'a>> {
     match r {
         ResourceRef::External(id) => {
             let ext = doc.ext_resource(id)?;
-            let path = files.library.uids.resolve(ext.uid.as_ref(), &ext.path).path;
+            let path = library.uids.resolve(ext.uid.as_ref(), &ext.path).path;
             Some(Resolved::External {
                 path,
                 type_name: &ext.type_name,

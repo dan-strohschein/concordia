@@ -1,0 +1,13 @@
+//! concordia-import-godot integration tests for world systems (M5 5.6): navigation, UI, audio,
+//! particles, the environment and data resources. Every fixture is written by the tests, and
+//! every mapped output is loaded back through its engine loader.
+
+mod audio;
+mod data;
+mod engine;
+mod environment;
+mod nav;
+mod particles;
+#[path = "../godot_map/support.rs"]
+mod support;
+mod ui;

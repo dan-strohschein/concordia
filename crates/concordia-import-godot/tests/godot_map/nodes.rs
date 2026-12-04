@@ -357,9 +357,9 @@ const ODDITIES: &str = r#"[gd_scene format=3]
 
 [node name="Root" type="Node3D"]
 
-[node name="Sparks" type="GPUParticles3D" parent="."]
+[node name="Ladder" type="NavigationLink3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
-amount = 16
+bidirectional = false
 
 [node name="Gizmo" type="FancyGizmo3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
@@ -389,13 +389,13 @@ fn unmapped_node_type_is_reported_not_dropped() {
     let p = oddities();
     let doc = p.read();
     let odd = scene(&doc, "scenes/odd.tscn");
-    let sparks = node(odd, "Sparks");
+    let sparks = node(odd, "Ladder");
     assert_eq!(sparks.transform.translation, [0.0, 3.0, 0.0]);
     assert_eq!(
         sparks.components,
         [IxComponent::Unknown {
-            source_type: "GPUParticles3D".into(),
-            raw: json!({"amount": 16}),
+            source_type: "NavigationLink3D".into(),
+            raw: json!({"bidirectional": false}),
         }]
     );
     let gizmo = node(odd, "Gizmo");
@@ -430,7 +430,7 @@ fn unmapped_node_type_is_reported_not_dropped() {
         .report
         .entries
         .iter()
-        .find(|e| e.source_ref.object == "Sparks" && e.feature == "Unknown:GPUParticles3D")
+        .find(|e| e.source_ref.object == "Ladder" && e.feature == "Unknown:NavigationLink3D")
         .expect("the report names the unmapped node");
     assert_eq!(sparks_entry.severity, Severity::Dropped);
     assert_eq!(sparks_entry.source_ref.file, "godot:res://scenes/odd.tscn");
@@ -440,7 +440,7 @@ fn unmapped_node_type_is_reported_not_dropped() {
         .find(|f| f.path == format!("{DEST}/scenes/odd.scene.ron"))
         .map(|f| format!("{:?}", f.content))
         .unwrap();
-    assert!(text.contains("Sparks"), "the entity exists: {text}");
+    assert!(text.contains("Ladder"), "the entity exists: {text}");
 }
 
 /// Properties no mapper reads stay verbatim (as JSON, or Godot text) in provenance, beside

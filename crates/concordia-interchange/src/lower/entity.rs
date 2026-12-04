@@ -322,6 +322,12 @@ fn component(
         IxComponent::AudioSource { .. } => later("AudioSource", "M5 5.6 maps emitters and cues"),
         IxComponent::Animator(_) => later("Animator", "M5 5.5 maps animation"),
         IxComponent::Terrain(_) => later("Terrain", "M5 5.11 maps landscapes"),
+        IxComponent::NavVolume(_)
+        | IxComponent::NavArea(_)
+        | IxComponent::NavAgent(_)
+        | IxComponent::Ui(_)
+        | IxComponent::Particles(_)
+        | IxComponent::Environment(_) => later(c.kind(), "M5 5.6"),
         IxComponent::Script(s) => not_mapped(
             entry(
                 Severity::NeedsAgent,

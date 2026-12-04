@@ -26,6 +26,9 @@ pub fn doc() -> IxDocument {
         physics: IxPhysicsSettings::default(),
         scripts: Vec::new(),
         traces: Vec::new(),
+        audio_buses: Vec::new(),
+        ui_themes: Vec::new(),
+        data: Vec::new(),
         report: ImportReport::default(),
     }
 }

@@ -6,10 +6,14 @@ use serde::{Deserialize, Serialize};
 use super::anim::IxAnimatorRef;
 use super::coords::IxTrs;
 use super::document::IxMeshRef;
+use super::effects::IxParticles;
+use super::environment::IxEnvironment;
 use super::light::{IxCamera, IxLight};
+use super::nav::{IxNavAgent, IxNavArea, IxNavVolume};
 use super::physics::{IxBody, IxCollider};
 use super::script::IxScriptRef;
 use super::terrain::IxTerrain;
+use super::ui::IxUiElement;
 use crate::id::IxId;
 
 /// A level: a flat list of nodes linked by `parent`.
@@ -126,6 +130,24 @@ pub enum IxComponent {
         /// Positional (3D) sound.
         #[serde(default)]
         spatial: bool,
+        /// Starts playing with the scene (since 1.2).
+        #[serde(default)]
+        autoplay: bool,
+        /// The mixer bus (none: the engine's effects bus; since 1.2).
+        #[serde(default)]
+        bus: Option<String>,
+        /// Playback-rate ratio (since 1.2).
+        #[serde(default = "one")]
+        pitch: f32,
+        /// Full volume up to this distance, in document units (since 1.2).
+        #[serde(default)]
+        min_distance: Option<f64>,
+        /// No quieter past this distance, in document units (since 1.2).
+        #[serde(default)]
+        max_distance: Option<f64>,
+        /// The most plays at once (none: unlimited; since 1.2).
+        #[serde(default)]
+        max_instances: Option<u16>,
     },
     /// An animation player or controller.
     Animator(IxAnimatorRef),
@@ -133,6 +155,18 @@ pub enum IxComponent {
     Terrain(IxTerrain),
     /// A gameplay script.
     Script(IxScriptRef),
+    /// A navmesh build volume (since 1.2).
+    NavVolume(IxNavVolume),
+    /// A navigation cost or block box (since 1.2).
+    NavArea(IxNavArea),
+    /// A navigation agent (since 1.2).
+    NavAgent(IxNavAgent),
+    /// A UI node (since 1.2).
+    Ui(IxUiElement),
+    /// A particle emitter (since 1.2).
+    Particles(IxParticles),
+    /// Fog and sky light (since 1.2).
+    Environment(IxEnvironment),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -162,6 +196,12 @@ impl IxComponent {
             Self::Animator(_) => "Animator",
             Self::Terrain(_) => "Terrain",
             Self::Script(_) => "Script",
+            Self::NavVolume(_) => "NavVolume",
+            Self::NavArea(_) => "NavArea",
+            Self::NavAgent(_) => "NavAgent",
+            Self::Ui(_) => "Ui",
+            Self::Particles(_) => "Particles",
+            Self::Environment(_) => "Environment",
             Self::Unknown { .. } => "Unknown",
         }
     }

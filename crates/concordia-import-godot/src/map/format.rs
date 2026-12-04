@@ -12,13 +12,14 @@ use concordia_interchange::{
 
 use super::model_scene::model_scene;
 use super::physics_layers::layer_pairs;
+use super::project_mapper::{ProjectMapper, ProjectView};
 use super::registry::{MapperRegistry, NodeMapper};
 use super::scene::{SceneExtras, entry, map_scene};
 use super::table::{NodeEntry, NodeTable, TableError};
 use super::view::{MapContext, PhysicsDefaults};
 use crate::document::{DocumentKind, ResourceDocument};
 use crate::instance::{SceneLibrary, flatten};
-use crate::project::ProjectSettings;
+use crate::project::{DisplaySettings, ProjectSettings};
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
 use crate::uid::{UidIndex, project_files};
@@ -29,6 +30,7 @@ pub struct GodotFormat {
     outlines: Vec<Arc<dyn OutlineReader>>,
     table: NodeTable,
     mappers: MapperRegistry,
+    projects: Vec<Arc<dyn ProjectMapper>>,
 }
 
 impl std::fmt::Debug for GodotFormat {
@@ -47,7 +49,14 @@ impl GodotFormat {
             outlines,
             table: NodeTable::standard()?,
             mappers: MapperRegistry::standard(),
+            projects: super::world::project_mappers(),
         })
+    }
+
+    /// Adds a project mapper (files no node owns), run after the scenes in order.
+    pub fn with_project_mapper(mut self, mapper: Arc<dyn ProjectMapper>) -> Self {
+        self.projects.push(mapper);
+        self
     }
 
     /// Adds a mapper (5.5 and 5.6 register theirs here).
@@ -94,13 +103,29 @@ impl IxFormat for GodotFormat {
         };
         let files = project_files(source);
         let scenes = read_scenes(source, &files, &mut library, &mut report);
+        read_resources(source, &files, &mut library, &mut report);
         let models = self.read_models(source, &files, &mut library, &mut report);
+        let display = settings.display().unwrap_or_else(|e| {
+            report.push(entry(
+                Severity::Approximated,
+                ReportCategory::Document,
+                SourceRef {
+                    file: "res://project.godot".into(),
+                    object: String::new(),
+                    property_path: "display".into(),
+                },
+                "display",
+                format!("{e}; UI canvases use Godot's defaults"),
+            ));
+            DisplaySettings::default()
+        });
         let ctx = MapContext {
             sources: &[],
             library: &library,
             models: &models,
             table: &self.table,
             physics: physics_defaults(&settings),
+            display: &display,
         };
         let mut extras = SceneExtras::default();
         let mut ix_scenes = Vec::new();
@@ -110,7 +135,17 @@ impl IxFormat for GodotFormat {
             }
         }
         report.append(&mut extras.entries);
-        Ok(document(&settings, ix_scenes, extras, report))
+        let mut doc = document(&settings, ix_scenes, extras, report);
+        let project = ProjectView {
+            root: source,
+            settings: &settings,
+            library: &library,
+        };
+        for mapper in &self.projects {
+            mapper.map(&project, &mut doc);
+        }
+        doc.report.finish();
+        Ok(doc)
     }
 }
 
@@ -228,6 +263,36 @@ fn scan_uids(source: &Path, report: &mut Vec<ReportEntry>) -> Result<UidIndex, I
     Ok(scan.index)
 }
 
+/// Parses every `.tres` into the library; one that doesn't parse is reported.
+fn read_resources(
+    root: &Path,
+    files: &[std::path::PathBuf],
+    library: &mut SceneLibrary,
+    report: &mut Vec<ReportEntry>,
+) {
+    for file in files
+        .iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "tres"))
+    {
+        let Some(path) = ResPath::from_fs(root, file) else {
+            continue;
+        };
+        let parsed = std::fs::read_to_string(file)
+            .map_err(|e| e.to_string())
+            .and_then(|t| ResourceDocument::parse(&t).map_err(|e| e.to_string()));
+        match parsed {
+            Ok(doc) => {
+                library.resources.insert(path, doc);
+            }
+            Err(e) => report.push(blocked(
+                &path,
+                "resource",
+                format!("{e}; nothing reads this resource"),
+            )),
+        }
+    }
+}
+
 /// Parses every `.tscn`; returns the scene paths, sorted.
 fn read_scenes(
     root: &Path,
@@ -331,6 +396,9 @@ fn document(
         },
         scripts,
         traces: Vec::new(),
+        audio_buses: Vec::new(),
+        ui_themes: Vec::new(),
+        data: Vec::new(),
         report,
     }
 }

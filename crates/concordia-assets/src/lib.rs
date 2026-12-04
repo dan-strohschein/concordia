@@ -9,6 +9,7 @@ mod anim_graph_migrate;
 mod builtin;
 mod cloth;
 mod data;
+mod data_doc;
 mod db;
 mod embedding;
 mod error;
@@ -41,6 +42,9 @@ pub use data::{
     AlphaMode, CameraData, Channel, ChannelPath, ClipData, ClipEvent, Interpolation, LightData,
     MeshData, MeshRenderer, Mobility, PieceRenderer, SkinData, Skinned, TextureData, TextureFormat,
     validate_events,
+};
+pub use data_doc::{
+    DATA_DOC_VERSION, DataDoc, DataDocError, DataObject, DataValue, read_data_doc, write_data_doc,
 };
 pub use db::{AssetDb, AssetInfo, FileChanges, ImportReport, prefab_doc};
 pub use embedding::{
@@ -79,7 +83,7 @@ pub use source::AssetSource;
 pub use weld::{Welded, weld_positions};
 
 /// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`) and the
-/// `Material` and `AnimGraph` types (for `schema.get`).
+/// `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
@@ -88,5 +92,6 @@ pub fn register_types(
     concordia_terra::register_component::<PieceRenderer>(registry)?;
     concordia_terra::register_component::<ClothRenderer>(registry)?;
     registry.register::<Material>()?;
+    registry.register::<DataDoc>()?;
     registry.register::<AnimGraph>().map(|_| ())
 }

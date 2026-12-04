@@ -18,9 +18,9 @@ use super::value::number;
 use super::view::{MappedNode, NodeView};
 use crate::text::GodotVariant;
 
-/// Every mapper 5.4 registers.
+/// Every mapper 5.4 registers, then 5.6's.
 pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
-    vec![
+    let own: Vec<Arc<dyn NodeMapper>> = vec![
         Arc::new(node3d::Node3d),
         Arc::new(mesh::MeshInstance),
         Arc::new(light::Light),
@@ -29,7 +29,8 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(physics::Body),
         Arc::new(physics::Area),
         Arc::new(shape::CollisionShape),
-    ]
+    ];
+    own.into_iter().chain(super::world::node_mappers()).collect()
 }
 
 /// A number property, `default` when absent; a value of another type is rejected.
