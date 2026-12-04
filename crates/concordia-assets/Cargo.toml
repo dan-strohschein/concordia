@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 half = "2.7.1"
 libm.workspace = true
 concordia-api.workspace = true

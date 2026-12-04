@@ -1,6 +1,6 @@
 //! Godot values in interchange terms: ids, transforms, colours and raw values for provenance.
 
-use concordia_interchange::{IxId, IxTrs};
+use concordia_interchange::{IxAsset, IxAssetKind, IxId, IxTrs};
 use glam::{DMat3, DQuat, DVec3};
 
 use crate::res_path::ResPath;
@@ -9,6 +9,16 @@ use crate::text::{Format, GodotVariant, emit_variant};
 /// The interchange id of a project file: `godot:res://...`.
 pub fn file_id(path: &ResPath) -> IxId {
     IxId::new(format!("godot:{path}"))
+}
+
+/// A project file as a document asset (its id is [`file_id`]).
+pub fn file_asset(path: &ResPath, kind: IxAssetKind) -> IxAsset {
+    IxAsset {
+        id: file_id(path),
+        path: path.relative().to_owned(),
+        kind,
+        generate_lods: None,
+    }
 }
 
 /// A `Transform3D`'s twelve values (basis rows, then origin) as translation, rotation and

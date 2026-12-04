@@ -1,0 +1,443 @@
+//! UI: a `Control` tree becomes `concordia-ui` widgets (anchors, containers, labels, buttons,
+//! pictures, colour boxes, panels, progress bars), a `Theme` becomes a `.theme.ron`, and
+//! controls the engine has no widget for are reported.
+
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+use concordia_ui::{
+    Anchored, Aspect, Grow, Layout, Length, Position, Stretch, UiImage, UiNode, UiProgress, UiRoot,
+    UiStyle, UiText, UiThemed,
+};
+
+use crate::engine::*;
+use crate::support::*;
+
+const THEME: &str = r#"[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_normal"]
+bg_color = Color(0.2, 0.2, 0.2, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hover"]
+bg_color = Color(0.4, 0.4, 0.4, 1)
+shadow_size = 4
+
+[resource]
+default_font_size = 18
+Button/colors/font_color = Color(0.9, 0.9, 0.9, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/font_sizes/font_size = 20
+Button/styles/normal = SubResource("StyleBoxFlat_normal")
+Button/styles/hover = SubResource("StyleBoxFlat_hover")
+Label/colors/font_color = Color(1, 1, 0.8, 1)
+Label/constants/outline_size = 2
+"#;
+
+const HUD: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://ui/hud_theme.tres" id="1_theme"]
+[ext_resource type="Texture2D" path="res://textures/icon.png" id="2_icon"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_box"]
+bg_color = Color(0.1, 0.2, 0.3, 0.8)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+
+[node name="World" type="Node3D"]
+
+[node name="HUD" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("1_theme")
+
+[node name="Score" type="Label" parent="HUD"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 216.0
+offset_bottom = 48.0
+text = "Score: 0"
+horizontal_alignment = 1
+
+[node name="Health" type="ProgressBar" parent="HUD"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 56.0
+offset_right = 216.0
+offset_bottom = 80.0
+value = 80.0
+show_percentage = false
+
+[node name="Menu" type="VBoxContainer" parent="HUD"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -100.0
+offset_top = -60.0
+offset_right = 100.0
+offset_bottom = 60.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="Play" type="Button" parent="HUD/Menu"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Play"
+
+[node name="Icon" type="TextureRect" parent="HUD/Menu"]
+layout_mode = 2
+custom_minimum_size = Vector2(32, 32)
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Swatch" type="ColorRect" parent="HUD/Menu"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 8)
+color = Color(1, 0, 0, 1)
+
+[node name="Row" type="HBoxContainer" parent="HUD/Menu"]
+layout_mode = 2
+
+[node name="Quit" type="Button" parent="HUD/Menu/Row"]
+layout_mode = 2
+text = "Quit"
+theme_override_font_sizes/font_size = 14
+
+[node name="Box" type="PanelContainer" parent="HUD"]
+layout_mode = 0
+offset_left = 900.0
+offset_top = 16.0
+offset_right = 1000.0
+offset_bottom = 116.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_box")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Box"]
+layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
+
+[node name="Grid" type="GridContainer" parent="HUD/Box/Margin"]
+layout_mode = 2
+columns = 2
+
+[node name="A" type="Panel" parent="HUD/Box/Margin/Grid"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+
+[node name="B" type="Panel" parent="HUD/Box/Margin/Grid"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+
+[node name="Centre" type="CenterContainer" parent="HUD"]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+visible = false
+
+[node name="Rich" type="RichTextLabel" parent="HUD"]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+text = "[b]hi[/b]"
+"#;
+
+fn hud_project() -> Project {
+    let p = Project::new();
+    p.write(
+        "project.godot",
+        "config_version=5\n\n[application]\n\nconfig/features=PackedStringArray(\"4.7\")\n\n[display]\n\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"expand\"\n",
+    );
+    p.write("ui/hud_theme.tres", THEME);
+    p.bytes("textures/icon.png", b"\x89PNG fixture bytes");
+    p.write("scenes/hud.tscn", HUD);
+    p
+}
+
+fn ui<'s>(level: &'s IxScene, path: &str) -> &'s IxUiElement {
+    match component(node(level, path), "Ui") {
+        IxComponent::Ui(u) => u,
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn control_tree_maps_to_ui_widgets() {
+    let p = hud_project();
+    let doc = p.read();
+    let level = scene(&doc, "scenes/hud.tscn");
+    let entries = &doc.report.entries;
+
+    // The interchange: anchors, flow, layouts and widgets as Godot lays them out.
+    let hud = ui(level, "HUD");
+    assert!(hud.root, "a Control under no Control tops a UI tree");
+    assert_eq!(hud.pointer, IxUiPointer::Ignore);
+    assert_eq!(hud.theme, Some(IxId::new("godot:res://ui/hud_theme.tres")));
+    assert!(!ui(level, "HUD/Score").root, "only the top is a root");
+    assert_eq!(
+        ui(level, "HUD/Menu").layout,
+        IxUiLayout::Column { gap: 8.0 }
+    );
+    assert_eq!(
+        ui(level, "HUD/Menu/Row").layout,
+        IxUiLayout::Row { gap: 4.0 }
+    );
+    assert_eq!(
+        ui(level, "HUD/Box/Margin/Grid").layout,
+        IxUiLayout::Grid {
+            columns: 2,
+            gap: [4.0, 4.0]
+        }
+    );
+    assert_eq!(ui(level, "HUD/Box/Margin").padding, [6.0; 4]);
+    assert_eq!(ui(level, "HUD/Centre").layout, IxUiLayout::Center);
+    assert!(!ui(level, "HUD/Centre").visible);
+    assert_eq!(
+        ui(level, "HUD/Menu/Play").placement,
+        IxUiPlacement::InFlow {
+            min_size: [0.0, 0.0],
+            expand_h: true,
+            expand_v: false
+        }
+    );
+    assert_eq!(ui(level, "HUD/Menu/Play").class, "Button");
+    assert_reported(entries, "HUD/Rich", "type:RichTextLabel", Severity::Info);
+    assert_reported(entries, "HUD/Health", "show_percentage", Severity::Info);
+    let theme = doc
+        .ui_themes
+        .iter()
+        .find(|t| t.id.as_str() == "godot:res://ui/hud_theme.tres")
+        .expect("the theme is in the document");
+    assert!(theme.classes.contains_key("Button"));
+    assert!(
+        doc.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.file == "godot:res://ui/hud_theme.tres"
+                && e.feature.contains("outline_size")),
+        "theme items with no engine style are reported"
+    );
+
+    // Lowered: a snapshot of the widgets, then every one read back and checked by the engine.
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let icon = doc
+        .assets
+        .iter()
+        .find(|a| a.id.as_str() == "godot:res://textures/icon.png")
+        .expect("the picture is a document asset");
+    assert_eq!(icon.kind, IxAssetKind::Image);
+    assert_eq!(icon.generate_lods, None, "LODs are for models");
+    insta::assert_snapshot!(
+        "hud_scene",
+        text(&plan, &format!("{DEST}/scenes/hud.scene.ron"))
+    );
+    let s = read_scene(&plan, "hud");
+    let root: UiRoot = get(entity(&s, "HUD"), "UiRoot");
+    assert_eq!(
+        (root.stretch, root.aspect),
+        (Stretch::Scale, Aspect::Expand),
+        "the root takes the project's UI scaling"
+    );
+    assert_eq!(root.canvas, [1280.0, 720.0]);
+    for e in &s.entities {
+        if has(e, "UiNode") {
+            get::<UiNode>(e, "UiNode").check().unwrap();
+        }
+    }
+    let score: UiNode = get(entity(&s, "Score"), "UiNode");
+    let Position::Anchored(Anchored { offsets, .. }) = score.position else {
+        panic!("{score:?}")
+    };
+    assert_eq!(
+        [offsets.left, offsets.top, offsets.right, offsets.bottom],
+        [16.0, 16.0, 216.0, 48.0]
+    );
+    let menu: UiNode = get(entity(&s, "Menu"), "UiNode");
+    let Position::Anchored(a) = menu.position else {
+        panic!("{menu:?}")
+    };
+    assert_eq!((a.grow_h, a.grow_v), (Grow::Both, Grow::Both));
+    assert!(matches!(menu.layout, Layout::Flex(_)));
+    let icon: UiNode = get(entity(&s, "Icon"), "UiNode");
+    assert_eq!(icon.min_width, Length::Px(32.0));
+    let image: UiImage = get(entity(&s, "Icon"), "UiImage");
+    image.check().unwrap();
+    assert_eq!(
+        path_of(&plan, &image.image),
+        format!("{DEST}/assets/textures/icon.png")
+    );
+    let label: UiText = get(entity(&s, "Score"), "UiText");
+    label.check().unwrap();
+    assert_eq!(label.runs[0].text, "Score: 0");
+    let play: UiText = get(entity(&s, "Play"), "UiText");
+    assert_eq!(play.runs[0].text, "Play");
+    assert!(has(entity(&s, "Play"), "UiButton"));
+    let bar: UiProgress = get(entity(&s, "Health"), "UiProgress");
+    bar.check().unwrap();
+    assert_eq!((bar.value, bar.min, bar.max), (80.0, 0.0, 100.0));
+    let swatch: UiStyle = get(entity(&s, "Swatch"), "UiStyle");
+    swatch.check().unwrap();
+    assert!(swatch.background.is_some());
+    let quit: UiStyle = get(entity(&s, "Quit"), "UiStyle");
+    assert_eq!(quit.font_size, Some(14.0));
+    let themed: UiThemed = get(entity(&s, "Play"), "UiThemed");
+    themed.check().unwrap();
+    assert_eq!(themed.class, "Button");
+    let theme_path = path_of(&plan, &themed.theme);
+    assert!(theme_path.ends_with(".theme.ron"), "{theme_path}");
+    let theme = concordia_ui::read_theme(text(&plan, &theme_path)).unwrap();
+    let button = &theme.classes["Button"];
+    assert_eq!(button.base.font_size, Some(20.0));
+    assert!(button.base.background.is_some() && button.hover.background.is_some());
+    assert_eq!(button.base.radius, Some([3.0; 4]));
+    assert!(!has(entity(&s, "Score"), "UiThemed") || theme.classes.contains_key("Label"));
+}
+
+const EDGE_THEME: &str = r#"[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hover"]
+bg_color = Color(0.4, 0.4, 0.4, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pressed"]
+bg_color = Color(0, 0, 1, 1)
+
+[resource]
+Button/colors/font_color = Color(0.9, 0.9, 0.9, 1)
+Button/colors/font_hover_color = Color(1, 0, 0, 1)
+Button/styles/hover = SubResource("StyleBoxFlat_hover")
+Button/styles/pressed = SubResource("StyleBoxFlat_pressed")
+"#;
+
+const EDGES: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://ui/edge_theme.tres" id="1_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_uneven"]
+border_width_left = 1
+border_width_top = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_plain"]
+bg_color = Color(0, 0, 0, 1)
+
+[node name="Edges" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1_theme")
+
+[node name="Under" type="Button" parent="."]
+layout_mode = 0
+z_index = -5000
+
+[node name="Over" type="Button" parent="."]
+layout_mode = 0
+z_index = 7
+
+[node name="Uneven" type="PanelContainer" parent="."]
+layout_mode = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_uneven")
+
+[node name="Plain" type="PanelContainer" parent="."]
+layout_mode = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_plain")
+
+[node name="List" type="GridContainer" parent="."]
+layout_mode = 0
+columns = 1
+"#;
+
+fn edges_project(stretch: &str) -> Project {
+    let p = Project::new();
+    p.write(
+        "project.godot",
+        &format!(
+            "config_version=5\n\n[application]\n\nconfig/features=PackedStringArray(\"4.7\")\n\n\
+             [display]\n\nwindow/stretch/mode=\"{stretch}\"\n"
+        ),
+    );
+    p.write("ui/edge_theme.tres", EDGE_THEME);
+    p.write("scenes/edges.tscn", EDGES);
+    p
+}
+
+#[test]
+fn control_tree_maps_to_ui_widgets_at_the_edges() {
+    for (mode, stretch) in [
+        ("viewport", Stretch::Scale),
+        ("disabled", Stretch::Disabled),
+    ] {
+        let p = edges_project(mode);
+        let doc = p.read();
+        assert!(ui(scene(&doc, "scenes/edges.tscn"), ".").root);
+        let s = read_scene(&p.lower(&doc), "edges");
+        let root: UiRoot = get(entity(&s, "Edges"), "UiRoot");
+        assert_eq!(root.stretch, stretch, "stretch mode {mode}");
+    }
+
+    let p = edges_project("viewport");
+    let doc = p.read();
+    let edges = scene(&doc, "scenes/edges.tscn");
+    assert_eq!(
+        ui(edges, "Under").z,
+        -4096,
+        "z_index clamps to Godot's range"
+    );
+    assert_eq!(ui(edges, "Over").z, 7);
+
+    let uneven = ui(edges, "Uneven").style.clone().unwrap();
+    assert_eq!(uneven.border_width, Some(3.0), "the widest side wins");
+    assert!(
+        doc.report
+            .entries
+            .iter()
+            .any(|e| e.severity == Severity::Dropped && e.feature.ends_with("border_width_left")),
+        "unequal borders are reported: {:#?}",
+        doc.report.entries
+    );
+    let plain = ui(edges, "Plain").style.clone().unwrap();
+    assert!(plain.background.is_some());
+    assert_eq!(
+        (plain.border_width, plain.border_color),
+        (None, None),
+        "a box with no border width draws none"
+    );
+
+    let theme = doc
+        .ui_themes
+        .iter()
+        .find(|t| t.id.as_str() == "godot:res://ui/edge_theme.tres")
+        .expect("the theme maps");
+    let button = &theme.classes["Button"];
+    let linear = |c: f64| ((c + 0.055) / 1.055).powf(2.4);
+    let base = button.base.color.expect("font_color is the resting colour");
+    assert!(near(base[0], linear(0.9)), "{base:?}");
+    assert_eq!(button.hover.color, Some([1.0, 0.0, 0.0, 1.0]));
+    assert_eq!(button.pressed.background, Some([0.0, 0.0, 1.0, 1.0]));
+    let hover = button.hover.background.expect("hover box");
+    assert!(near(hover[2], linear(0.4)), "{hover:?}");
+
+    let plan = p.lower(&doc);
+    let s = read_scene(&plan, "edges");
+    let Layout::Grid(list) = get::<UiNode>(entity(&s, "List"), "UiNode").layout else {
+        panic!("a grid container lowers to a grid")
+    };
+    assert_eq!(list.columns.len(), 1, "one column stays one track");
+}

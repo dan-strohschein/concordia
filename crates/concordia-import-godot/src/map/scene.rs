@@ -288,6 +288,7 @@ fn script(
         language,
         source_path: path.relative().to_owned(),
         field_values: BTreeMap::new(),
+        singleton: None,
     };
     if !extras.scripts.iter().any(|s| s.unit_id == unit.unit_id) {
         extras.scripts.push(unit.clone());

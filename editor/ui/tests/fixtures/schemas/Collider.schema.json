@@ -177,6 +177,53 @@
             "Compound"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A triangle mesh in body space (static or kinematic bodies only: it has no volume; M5 5.4b).",
+          "properties": {
+            "TriMesh": {
+              "additionalProperties": false,
+              "properties": {
+                "triangles": {
+                  "description": "Vertex indices, three per triangle, counter-clockwise seen from the front.",
+                  "items": {
+                    "items": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "vertices": {
+                  "description": "The vertices.",
+                  "items": {
+                    "description": "3D vector as [x, y, z].",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "vertices",
+                "triangles"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "TriMesh"
+          ],
+          "type": "object"
         }
       ],
       "title": "ColliderShape",

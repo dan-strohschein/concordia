@@ -17,7 +17,7 @@ use std::sync::Arc;
 use super::registry::NodeMapper;
 
 pub use clips::{RESET, looping_by_name};
-pub use curve::{fade_curve, mirrored};
+pub use curve::mirrored;
 pub use expression::{ExpressionOutcome, godot_to_grammar, map_expression};
 pub use graph::UNMAPPED_NODES;
 

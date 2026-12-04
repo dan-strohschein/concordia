@@ -9,8 +9,12 @@ use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::entity::{Refs, Target, entities, entity_id};
 use super::flatten::Flattener;
+use super::hoist::hoist_bodies;
+use super::input::input_map;
 use super::material::lower_materials;
 use super::names::unique_slugs;
+use super::ui::{report_ui_scaling, ui_root};
+use super::world::{audio, data, ui};
 use super::{CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedContent, PlannedFile};
 use crate::error::IxError;
 use crate::model::{IxDocument, IxSource};
@@ -26,7 +30,13 @@ pub(crate) fn lower_document(doc: &IxDocument, opts: &LowerOptions) -> Result<Im
     }
     let mut assets = Assets::new(doc, &mut ctx);
     let materials = lower_materials(doc, &mut assets, &mut ctx);
+    let (theme_files, themes) = ui::themes(doc, &mut ctx);
     let refs = Refs {
+        ui_root: doc
+            .ui
+            .as_ref()
+            .and_then(|s| ui_root(s).ok())
+            .unwrap_or_default(),
         assets: &assets,
         materials: &materials.ids,
         physics_materials: doc
@@ -35,6 +45,7 @@ pub(crate) fn lower_document(doc: &IxDocument, opts: &LowerOptions) -> Result<Im
             .iter()
             .map(|m| (m.id.as_str(), m))
             .collect(),
+        themes: &themes,
     };
     let flattener = Flattener::new(&doc.prefabs);
     let mut summary = PlanSummary::default();
@@ -43,9 +54,15 @@ pub(crate) fn lower_document(doc: &IxDocument, opts: &LowerOptions) -> Result<Im
     files.extend(prefabs(doc, &flattener, &refs, &mut ctx, &mut summary)?);
     files.extend(scenes(doc, &flattener, &refs, &mut ctx, &mut summary)?);
     files.extend(lower_anim(doc, &assets, &mut ctx));
+    files.extend(theme_files);
+    files.extend(audio::buses(&doc.audio_buses, &mut ctx));
+    files.extend(data::data_docs(&doc.data, &mut ctx));
+    files.append(&mut ctx.generated);
     let copies = assets.files(&ctx);
     summary.assets = copies.len() as u32;
     files.extend(copies);
+    files.extend(input_map(doc, &mut ctx)?);
+    report_ui_scaling(doc, &mut ctx);
     unlowered(doc, &mut ctx);
     finish(doc, ctx, files, summary)
 }
@@ -61,7 +78,8 @@ fn prefabs(
     let mut out = Vec::new();
     for (p, name) in doc.prefabs.iter().zip(names) {
         let path = format!("{}/prefabs/{name}.prefab.ron", ctx.opts.dest);
-        let nodes = flattener.prefab(p.id.as_str(), ctx);
+        let mut nodes = flattener.prefab(p.id.as_str(), ctx);
+        hoist_bodies(p.id.as_str(), &mut nodes, ctx);
         let target = Target {
             container: p.id.as_str(),
             output: &path,
@@ -111,7 +129,8 @@ fn scenes(
         let Ok(id) = ctx.id::<SceneId>("scene", s.id.as_str()) else {
             continue;
         };
-        let nodes = flattener.scene(s.id.as_str(), &s.nodes, ctx);
+        let mut nodes = flattener.scene(s.id.as_str(), &s.nodes, ctx);
+        hoist_bodies(s.id.as_str(), &mut nodes, ctx);
         let target = Target {
             container: s.id.as_str(),
             output: &path,
@@ -255,6 +274,8 @@ fn finish(
     summary.files = files.len() as u32;
     let mut coverage = ctx.coverage;
     coverage.sort();
+    let mut inventory = doc.inventory.clone();
+    inventory.sort();
     Ok(ImportPlan {
         dest,
         files,
@@ -262,5 +283,6 @@ fn finish(
         provenance,
         coverage,
         summary,
+        inventory,
     })
 }

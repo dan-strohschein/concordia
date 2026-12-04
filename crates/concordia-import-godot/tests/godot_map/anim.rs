@@ -362,7 +362,7 @@ fn reset_track_becomes_additive_reference() {
         panic!("{r}")
     };
     let index: usize = name.parse().unwrap();
-    assert!(ix.animations[index].as_str().ends_with("#Animation_reset"));
+    assert!(ix.animations[index].as_str().ends_with("::Animation_reset"));
     let plan = p.lower(&doc);
     file(&plan, "RESET.clip.ron");
     let text = file(&plan, ".animgraph.ron");

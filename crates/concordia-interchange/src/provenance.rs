@@ -31,6 +31,9 @@ pub struct ProvenanceRecord {
     pub instance_of: Vec<String>,
     /// What did not map, with the report entry about it.
     pub unmapped: Vec<UnmappedItem>,
+    /// The source parent of a body lowering lifted to the root (since 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hoisted_from: Option<String>,
 }
 
 /// A feature kept only here.

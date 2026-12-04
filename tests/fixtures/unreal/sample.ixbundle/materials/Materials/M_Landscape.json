@@ -1,0 +1,111 @@
+{
+  "graph": {
+    "expressions": [
+      {
+        "class": "MaterialExpressionTextureSample",
+        "id": "MaterialExpressionTextureSample_0",
+        "inputs": {},
+        "outputs": [
+          "RGB",
+          "R",
+          "G",
+          "B",
+          "A",
+          "RGBA"
+        ],
+        "properties": {
+          "sampler_type": "SAMPLERTYPE_COLOR",
+          "texture": "/Game/Textures/T_Ground_D.T_Ground_D"
+        }
+      },
+      {
+        "class": "MaterialExpressionTextureSample",
+        "id": "MaterialExpressionTextureSample_1",
+        "inputs": {},
+        "outputs": [
+          "RGB",
+          "R",
+          "G",
+          "B",
+          "A",
+          "RGBA"
+        ],
+        "properties": {
+          "sampler_type": "SAMPLERTYPE_COLOR",
+          "texture": "/Game/Textures/T_Dirt_D.T_Dirt_D"
+        }
+      },
+      {
+        "class": "MaterialExpressionLandscapeLayerBlend",
+        "id": "MaterialExpressionLandscapeLayerBlend_0",
+        "inputs": {
+          "Layer Dirt": {
+            "expression": "MaterialExpressionTextureSample_1",
+            "output": 0
+          },
+          "Layer Grass": {
+            "expression": "MaterialExpressionTextureSample_0",
+            "output": 0
+          }
+        },
+        "outputs": [
+          "Output"
+        ],
+        "properties": {
+          "layers": [
+            {
+              "blend_type": "LB_WEIGHT_BLEND",
+              "layer_name": "Grass",
+              "preview_weight": 1.0
+            },
+            {
+              "blend_type": "LB_WEIGHT_BLEND",
+              "layer_name": "Dirt",
+              "preview_weight": 0.0
+            }
+          ]
+        }
+      },
+      {
+        "class": "MaterialExpressionConstant",
+        "id": "MaterialExpressionConstant_0",
+        "inputs": {},
+        "outputs": [
+          "Output"
+        ],
+        "properties": {
+          "r": 0.9
+        }
+      }
+    ],
+    "root": {
+      "BaseColor": {
+        "expression": "MaterialExpressionLandscapeLayerBlend_0",
+        "output": 0
+      },
+      "Roughness": {
+        "expression": "MaterialExpressionConstant_0",
+        "output": 0
+      }
+    }
+  },
+  "kind": "material",
+  "object_path": "/Game/Materials/M_Landscape.M_Landscape",
+  "parameters": {
+    "scalars": {},
+    "static_switches": {},
+    "textures": {},
+    "vectors": {}
+  },
+  "parent": null,
+  "properties": {
+    "blend_mode": "BLEND_OPAQUE",
+    "opacity_mask_clip_value": 0.3333,
+    "shading_model": "MSM_DEFAULT_LIT",
+    "two_sided": false
+  },
+  "references": [
+    "/Game/Textures/T_Dirt_D.T_Dirt_D",
+    "/Game/Textures/T_Ground_D.T_Ground_D"
+  ]
+}

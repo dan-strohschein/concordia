@@ -3,8 +3,8 @@
 
 use concordia_assets::{CurvePoint, FadeCurve};
 
-use crate::map::resource::ResourceView;
 use crate::map::value::number;
+use crate::map::world::res::Res;
 use crate::text::GodotVariant;
 
 /// `Curve.TangentMode.TANGENT_LINEAR`: the tangent points at the neighbouring point.
@@ -24,7 +24,7 @@ struct GodotPoint {
 }
 
 /// The fade curve of `curve` (none: linear), as Godot's one-shot fades read it.
-pub fn fade_curve(curve: Option<&ResourceView<'_>>) -> Result<FadeCurve, String> {
+pub(crate) fn fade_curve(curve: Option<&Res<'_>>) -> Result<FadeCurve, String> {
     let Some(curve) = curve else {
         return Ok(FadeCurve::Linear);
     };
@@ -56,7 +56,7 @@ pub fn mirrored(curve: FadeCurve) -> FadeCurve {
     }
 }
 
-fn points(curve: &ResourceView<'_>) -> Result<Vec<GodotPoint>, String> {
+fn points(curve: &Res<'_>) -> Result<Vec<GodotPoint>, String> {
     let data = match curve.get("_data") {
         Some(GodotVariant::Array(items)) => items,
         None => return Err("the curve has no points".into()),
@@ -88,7 +88,7 @@ fn points(curve: &ResourceView<'_>) -> Result<Vec<GodotPoint>, String> {
 }
 
 /// `min_domain`..`max_domain` (Godot's defaults 0 and 1).
-fn domain(curve: &ResourceView<'_>) -> Result<(f64, f64), String> {
+fn domain(curve: &Res<'_>) -> Result<(f64, f64), String> {
     let get = |k: &str, d: f64| curve.get(k).and_then(number).unwrap_or(d);
     let (min, max) = (get("min_domain", 0.0), get("max_domain", 1.0));
     match max > min {

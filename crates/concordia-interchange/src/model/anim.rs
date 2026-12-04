@@ -43,7 +43,7 @@ pub struct IxAnimation {
     /// Loops.
     #[serde(default)]
     pub looping: bool,
-    /// Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (1.2).
+    /// Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (since 1.4).
     #[serde(default)]
     pub sampled: Option<IxSampledClip>,
 }
@@ -76,7 +76,7 @@ pub struct IxBoneSamples {
 /// The `kind` of the built-in references an [`IxAnimGraph`] uses for its clips.
 pub const ANIMATION_REF_KIND: &str = "animation";
 
-/// An animation graph in the engine's `.animgraph.ron` model (1.2); its clip references are
+/// An animation graph in the engine's `.animgraph.ron` model (since 1.4); its clip references are
 /// `builtin:animation/<n>`, the n-th of `animations`, resolved when lowered.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -92,7 +92,7 @@ pub struct IxAnimGraph {
     pub animations: Vec<IxId>,
 }
 
-/// A procedural rig in the engine's `.rig.ron` model (1.2), bound to a model's skin.
+/// A procedural rig in the engine's `.rig.ron` model (since 1.4), bound to a model's skin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxRig {

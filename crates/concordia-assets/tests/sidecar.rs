@@ -62,3 +62,27 @@ fn unknown_extensions_and_paths_outside_the_project_are_errors() {
         Err(AssetError::Io(_))
     ));
 }
+
+#[test]
+fn files_a_disabled_module_imports_name_that_module() {
+    let mut p = Project::new();
+    p.db.gate_extensions(&["vfx.ron", "vfxmod.ron"], "[vfx]");
+    std::fs::write(p.path("spark.vfx.ron"), "Effect()").unwrap();
+    let err = p.db.import(Path::new("spark.vfx.ron")).unwrap_err();
+    let AssetError::ModuleOff { module, .. } = &err else {
+        panic!("{err:?}")
+    };
+    assert_eq!(module, "[vfx]");
+    let text = err.to_string();
+    for part in ["spark.vfx.ron", "`.vfx.ron`", "[vfx]", "concordia.toml"] {
+        assert!(text.contains(part), "{part} in: {text}");
+    }
+    std::fs::write(p.path("notes.xyz"), "x").unwrap();
+    assert!(
+        matches!(
+            p.db.import(Path::new("notes.xyz")),
+            Err(AssetError::NoImporter { .. })
+        ),
+        "ungated extensions keep the plain error"
+    );
+}

@@ -20,6 +20,10 @@ pub struct IxScriptRef {
     /// Exported field values set on this instance.
     #[serde(default)]
     pub field_values: BTreeMap<String, serde_json::Value>,
+    /// The global name it runs under when the project makes it a singleton (Godot autoloads;
+    /// since 1.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub singleton: Option<String>,
 }
 
 /// A script language.

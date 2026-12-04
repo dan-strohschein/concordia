@@ -41,6 +41,7 @@ typedef enum CjShapeKind {
     CJ_SHAPE_CYLINDER = 3, /* dims[0] = half height, dims[1] = radius */
     CJ_SHAPE_CONVEX_HULL = 4, /* points (x, y, z) in body space, point_count of them */
     CJ_SHAPE_COMPOUND = 5,    /* convex hulls: part i is points [part_ends[i-1], part_ends[i]) */
+    CJ_SHAPE_MESH = 6,        /* triangles: points are vertices, part_ends 3 vertex indices each */
 } CjShapeKind;
 
 typedef enum CjMotion {
@@ -68,9 +69,10 @@ typedef struct CjBodyDesc {
     float linear_damping;
     float angular_damping;
     float gravity_scale;
-    const float* points;       /* CONVEX_HULL and COMPOUND: 3 floats per point (else null) */
+    const float* points;       /* CONVEX_HULL, COMPOUND and MESH: 3 floats per point (else null) */
     uint32_t point_count;
-    const uint32_t* part_ends; /* COMPOUND: increasing end indices into points (else null) */
+    const uint32_t* part_ends; /* COMPOUND: increasing end indices into points; MESH: triangle
+                                  vertex indices (else null) */
     uint32_t part_count;
 } CjBodyDesc;
 

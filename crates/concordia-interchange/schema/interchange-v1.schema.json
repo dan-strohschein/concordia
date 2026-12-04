@@ -1021,7 +1021,7 @@
     },
     "IxAnimGraph": {
       "additionalProperties": false,
-      "description": "An animation graph in the engine's `.animgraph.ron` model (1.2); its clip references are\n`builtin:animation/<n>`, the n-th of `animations`, resolved when lowered.",
+      "description": "An animation graph in the engine's `.animgraph.ron` model (since 1.4); its clip references are\n`builtin:animation/<n>`, the n-th of `animations`, resolved when lowered.",
       "properties": {
         "animations": {
           "description": "The clips its references name, by index.",
@@ -1249,7 +1249,7 @@
               "$ref": "#/$defs/IxSampledClip"
             }
           ],
-          "description": "Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (1.2)."
+          "description": "Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (since 1.4)."
         },
         "source": {
           "anyOf": [
@@ -1302,10 +1302,48 @@
       "type": "object",
       "x-concordia-type": "IxAnimatorRef"
     },
+    "IxAspect": {
+      "description": "How a scaled canvas keeps its shape.",
+      "oneOf": [
+        {
+          "const": "Ignore",
+          "description": "Stretched to fill."
+        },
+        {
+          "const": "Keep",
+          "description": "Uniform, with bars."
+        },
+        {
+          "const": "KeepWidth",
+          "description": "Uniform; taller windows show more height."
+        },
+        {
+          "const": "KeepHeight",
+          "description": "Uniform; wider windows show more width."
+        },
+        {
+          "const": "Expand",
+          "description": "Uniform; every window shows more, no bars."
+        }
+      ],
+      "title": "IxAspect",
+      "x-concordia-type": "IxAspect"
+    },
     "IxAsset": {
       "additionalProperties": false,
       "description": "A source file to copy into the project with an `.import.ron` sidecar.",
       "properties": {
+        "generate_lods": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Models: build level-of-detail clusters for its meshes (none: the engine's default;\nsince 1.2)."
+        },
         "id": {
           "$ref": "#/$defs/IxId",
           "description": "Source-stable id."
@@ -1354,6 +1392,41 @@
       ],
       "title": "IxAssetKind",
       "x-concordia-type": "IxAssetKind"
+    },
+    "IxAudioBus": {
+      "additionalProperties": false,
+      "description": "One mixer bus.",
+      "properties": {
+        "mute": {
+          "description": "Silenced.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Unique name (\"Master\" is the root).",
+          "type": "string"
+        },
+        "send": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The bus it feeds (none: Master; Master itself has none)."
+        },
+        "volume_db": {
+          "description": "Gain in decibels.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "IxAudioBus",
+      "type": "object",
+      "x-concordia-type": "IxAudioBus"
     },
     "IxBehaviorTrace": {
       "additionalProperties": false,
@@ -1840,6 +1913,21 @@
             "AudioSource": {
               "additionalProperties": false,
               "properties": {
+                "autoplay": {
+                  "description": "Starts playing with the scene (since 1.3).",
+                  "type": "boolean"
+                },
+                "bus": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The mixer bus (none: the engine's effects bus; since 1.3)."
+                },
                 "clip": {
                   "anyOf": [
                     {
@@ -1854,6 +1942,45 @@
                 "looping": {
                   "description": "Loops.",
                   "type": "boolean"
+                },
+                "max_distance": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "No quieter past this distance, in document units (since 1.3)."
+                },
+                "max_instances": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 65535,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ],
+                  "description": "The most plays at once (none: unlimited; since 1.3)."
+                },
+                "min_distance": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Full volume up to this distance, in document units (since 1.3)."
+                },
+                "pitch": {
+                  "description": "Playback-rate ratio (since 1.3).",
+                  "type": "number"
                 },
                 "spatial": {
                   "description": "Positional (3D) sound.",
@@ -1908,6 +2035,84 @@
           },
           "required": [
             "Script"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A navmesh build volume (since 1.3).",
+          "properties": {
+            "NavVolume": {
+              "$ref": "#/$defs/IxNavVolume"
+            }
+          },
+          "required": [
+            "NavVolume"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A navigation cost or block box (since 1.3).",
+          "properties": {
+            "NavArea": {
+              "$ref": "#/$defs/IxNavArea"
+            }
+          },
+          "required": [
+            "NavArea"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A navigation agent (since 1.3).",
+          "properties": {
+            "NavAgent": {
+              "$ref": "#/$defs/IxNavAgent"
+            }
+          },
+          "required": [
+            "NavAgent"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A UI node (since 1.3).",
+          "properties": {
+            "Ui": {
+              "$ref": "#/$defs/IxUiElement"
+            }
+          },
+          "required": [
+            "Ui"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A particle emitter (since 1.3).",
+          "properties": {
+            "Particles": {
+              "$ref": "#/$defs/IxParticles"
+            }
+          },
+          "required": [
+            "Particles"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Fog and sky light (since 1.3).",
+          "properties": {
+            "Environment": {
+              "$ref": "#/$defs/IxEnvironment"
+            }
+          },
+          "required": [
+            "Environment"
           ],
           "type": "object"
         },
@@ -1995,6 +2200,325 @@
       "type": "object",
       "x-concordia-type": "IxCoordSys"
     },
+    "IxDataDoc": {
+      "additionalProperties": false,
+      "description": "A typed data document (a balance table, level data, an item list).",
+      "properties": {
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IxDataValue"
+          },
+          "description": "Fields by name.",
+          "type": "object"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name (also the file name).",
+          "type": "string"
+        },
+        "type_name": {
+          "description": "The type's name (e.g. a script class).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type_name"
+      ],
+      "title": "IxDataDoc",
+      "type": "object",
+      "x-concordia-type": "IxDataDoc"
+    },
+    "IxDataValue": {
+      "description": "A field value.",
+      "oneOf": [
+        {
+          "const": "Nil",
+          "description": "No value."
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bool.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An integer.",
+          "properties": {
+            "Int": {
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Int"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Text.",
+          "properties": {
+            "Text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Bytes as standard base64 (grids stay compact and exact).",
+          "properties": {
+            "Bytes": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Bytes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A list.",
+          "properties": {
+            "List": {
+              "items": {
+                "$ref": "#/$defs/IxDataValue"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "List"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A map with text keys.",
+          "properties": {
+            "Map": {
+              "additionalProperties": {
+                "$ref": "#/$defs/IxDataValue"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "Map"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A nested typed object.",
+          "properties": {
+            "Object": {
+              "additionalProperties": false,
+              "properties": {
+                "fields": {
+                  "additionalProperties": {
+                    "$ref": "#/$defs/IxDataValue"
+                  },
+                  "description": "Its fields.",
+                  "type": "object"
+                },
+                "type_name": {
+                  "description": "Its type.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type_name",
+                "fields"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Object"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another file of the source, by its source path.",
+          "properties": {
+            "File": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "File"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxDataValue",
+      "x-concordia-type": "IxDataValue"
+    },
+    "IxEmission": {
+      "description": "Where particles spawn.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "At one point.",
+          "properties": {
+            "Point": {
+              "additionalProperties": false,
+              "properties": {
+                "offset": {
+                  "description": "The point.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "Point"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Inside a sphere.",
+          "properties": {
+            "Sphere": {
+              "additionalProperties": false,
+              "properties": {
+                "offset": {
+                  "description": "Its centre.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "radius": {
+                  "description": "Its radius.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "radius"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Sphere"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Inside a box.",
+          "properties": {
+            "Box": {
+              "additionalProperties": false,
+              "properties": {
+                "half_extents": {
+                  "description": "Half its size along each axis.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "offset": {
+                  "description": "Its centre.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "half_extents"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Box"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxEmission",
+      "x-concordia-type": "IxEmission"
+    },
+    "IxEnvironment": {
+      "additionalProperties": false,
+      "description": "Fog and sky light for the whole world (the first in a scene is used).",
+      "properties": {
+        "fog": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxFog"
+            }
+          ],
+          "description": "Height fog."
+        },
+        "sky": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxSky"
+            }
+          ],
+          "description": "Sky light and background."
+        }
+      },
+      "title": "IxEnvironment",
+      "type": "object",
+      "x-concordia-type": "IxEnvironment"
+    },
     "IxFallback": {
       "additionalProperties": false,
       "description": "The stand-in for a material that can't be expressed (a custom shader).",
@@ -2016,11 +2540,292 @@
       "type": "object",
       "x-concordia-type": "IxFallback"
     },
+    "IxFog": {
+      "additionalProperties": false,
+      "description": "Participating-media fog (lengths in document units).",
+      "properties": {
+        "albedo": {
+          "description": "Fraction of extinction that scatters (linear RGB).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "anisotropy": {
+          "description": "Henyey–Greenstein asymmetry (−0.95..0.95).",
+          "type": "number"
+        },
+        "base_height": {
+          "description": "The height where density is `density`.",
+          "type": "number"
+        },
+        "density": {
+          "description": "Extinction per unit length at `base_height`.",
+          "type": "number"
+        },
+        "height_falloff": {
+          "description": "Density falls by e every 1 / this much height (0: uniform).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "density",
+        "albedo"
+      ],
+      "title": "IxFog",
+      "type": "object",
+      "x-concordia-type": "IxFog"
+    },
+    "IxGradientStop": {
+      "additionalProperties": false,
+      "description": "One stop of a colour gradient.",
+      "properties": {
+        "color": {
+          "description": "The colour there.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "offset": {
+          "description": "Where (0..1).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset",
+        "color"
+      ],
+      "title": "IxGradientStop",
+      "type": "object",
+      "x-concordia-type": "IxGradientStop"
+    },
     "IxId": {
       "description": "A source-stable id, e.g. `godot:uid://b2x/Level.tscn:Door` or\n`unreal:/Game/Maps/Courtyard.Courtyard:PersistentLevel.BP_Door_2`.",
       "title": "IxId",
       "type": "string",
       "x-concordia-type": "IxId"
+    },
+    "IxInputAction": {
+      "additionalProperties": false,
+      "description": "A named input action and what drives it.",
+      "properties": {
+        "bindings": {
+          "description": "Inputs that drive it (any of them).",
+          "items": {
+            "$ref": "#/$defs/IxInputBinding"
+          },
+          "type": "array"
+        },
+        "deadzone": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Analog inputs below this strength don't count (none: the engine's)."
+        },
+        "name": {
+          "description": "The action's name, as scripts use it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "bindings"
+      ],
+      "title": "IxInputAction",
+      "type": "object",
+      "x-concordia-type": "IxInputAction"
+    },
+    "IxInputBinding": {
+      "description": "A device input.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A physical key, by its UI Events `code` name (\"KeyW\", \"Digit1\", \"ArrowUp\", \"Space\").",
+          "properties": {
+            "Key": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "description": "The key's `code`.",
+                  "type": "string"
+                },
+                "modifiers": {
+                  "description": "Modifiers that must be held.",
+                  "items": {
+                    "$ref": "#/$defs/IxModifier"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Key"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A mouse button.",
+          "properties": {
+            "MouseButton": {
+              "additionalProperties": false,
+              "properties": {
+                "button": {
+                  "$ref": "#/$defs/IxMouseButton",
+                  "description": "The button."
+                },
+                "modifiers": {
+                  "description": "Modifiers that must be held.",
+                  "items": {
+                    "$ref": "#/$defs/IxModifier"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "button"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MouseButton"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad button, by its SDL game-controller index (A = 0).",
+          "properties": {
+            "GamepadButton": {
+              "additionalProperties": false,
+              "properties": {
+                "button": {
+                  "description": "The button index.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "button"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadButton"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad axis pushed one way, by its SDL game-controller index (left x = 0).",
+          "properties": {
+            "GamepadAxis": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "description": "The axis index.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "direction": {
+                  "description": "The direction: -1 or 1.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "axis",
+                "direction"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadAxis"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxInputBinding",
+      "x-concordia-type": "IxInputBinding"
+    },
+    "IxInventoryCategory": {
+      "description": "What kind of thing an inventory item counts.",
+      "oneOf": [
+        {
+          "const": "Node",
+          "description": "Scene nodes."
+        },
+        {
+          "const": "Resource",
+          "description": "Resources (materials, shapes, textures, data)."
+        },
+        {
+          "const": "Script",
+          "description": "Scripts."
+        },
+        {
+          "const": "Shader",
+          "description": "Shaders."
+        },
+        {
+          "const": "Asset",
+          "description": "Asset files."
+        }
+      ],
+      "title": "IxInventoryCategory",
+      "x-concordia-type": "IxInventoryCategory"
+    },
+    "IxInventoryItem": {
+      "additionalProperties": false,
+      "description": "How many of one source type there are, and how they map.",
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/IxInventoryCategory",
+          "description": "What kind of thing it is."
+        },
+        "count": {
+          "description": "How many the source holds.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source_type": {
+          "description": "The source's type name, e.g. \"MeshInstance3D\" or \"StandardMaterial3D\".",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/IxMapStatus",
+          "description": "How the type maps."
+        }
+      },
+      "required": [
+        "category",
+        "source_type",
+        "count",
+        "status"
+      ],
+      "title": "IxInventoryItem",
+      "type": "object",
+      "x-concordia-type": "IxInventoryItem"
     },
     "IxLight": {
       "additionalProperties": false,
@@ -2191,6 +2996,25 @@
       "title": "IxLightUnit",
       "x-concordia-type": "IxLightUnit"
     },
+    "IxMapStatus": {
+      "description": "How a source type maps.",
+      "oneOf": [
+        {
+          "const": "Mapped",
+          "description": "Fully."
+        },
+        {
+          "const": "Partial",
+          "description": "In part; the rest is reported."
+        },
+        {
+          "const": "Unmapped",
+          "description": "Not at all; reported."
+        }
+      ],
+      "title": "IxMapStatus",
+      "x-concordia-type": "IxMapStatus"
+    },
     "IxMaterial": {
       "additionalProperties": false,
       "description": "A material: PBR inputs, or only a fallback when the source shader has no PBR form.",
@@ -2257,6 +3081,29 @@
       "title": "IxMeshRef",
       "type": "object",
       "x-concordia-type": "IxMeshRef"
+    },
+    "IxModifier": {
+      "description": "A modifier key, either side.",
+      "oneOf": [
+        {
+          "const": "Shift",
+          "description": "Shift."
+        },
+        {
+          "const": "Control",
+          "description": "Control."
+        },
+        {
+          "const": "Alt",
+          "description": "Alt / Option."
+        },
+        {
+          "const": "Super",
+          "description": "Super / Command / Meta."
+        }
+      ],
+      "title": "IxModifier",
+      "x-concordia-type": "IxModifier"
     },
     "IxMotion": {
       "description": "What a state plays.",
@@ -2358,6 +3205,174 @@
       ],
       "title": "IxMotion",
       "x-concordia-type": "IxMotion"
+    },
+    "IxMouseButton": {
+      "description": "A mouse button.",
+      "oneOf": [
+        {
+          "const": "Left",
+          "description": "Primary."
+        },
+        {
+          "const": "Right",
+          "description": "Secondary."
+        },
+        {
+          "const": "Middle",
+          "description": "Wheel."
+        },
+        {
+          "const": "Back",
+          "description": "Back side button."
+        },
+        {
+          "const": "Forward",
+          "description": "Forward side button."
+        },
+        {
+          "const": "WheelUp",
+          "description": "Wheel up one notch."
+        },
+        {
+          "const": "WheelDown",
+          "description": "Wheel down one notch."
+        }
+      ],
+      "title": "IxMouseButton",
+      "x-concordia-type": "IxMouseButton"
+    },
+    "IxNavAgent": {
+      "additionalProperties": false,
+      "description": "An agent that walks navmesh paths (lengths in document units, speeds per second).",
+      "properties": {
+        "height": {
+          "description": "Agent height.",
+          "type": "number"
+        },
+        "max_speed": {
+          "description": "Walking speed.",
+          "type": "number"
+        },
+        "path_desired_distance": {
+          "description": "A path corner counts as reached within this distance.",
+          "type": "number"
+        },
+        "path_max_distance": {
+          "description": "Farther than this from its path, the agent plans again.",
+          "type": "number"
+        },
+        "radius": {
+          "description": "Agent radius.",
+          "type": "number"
+        },
+        "target_desired_distance": {
+          "description": "The target counts as reached within this distance.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "radius",
+        "height",
+        "max_speed",
+        "path_desired_distance",
+        "target_desired_distance",
+        "path_max_distance"
+      ],
+      "title": "IxNavAgent",
+      "type": "object",
+      "x-concordia-type": "IxNavAgent"
+    },
+    "IxNavArea": {
+      "additionalProperties": false,
+      "description": "A box (centred on the node, axis-aligned) whose walkable ground is blocked or costs more.",
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Travel cost multiplier (≥ 1); none blocks the area."
+        },
+        "half_extents": {
+          "description": "Half the box's size along each axis.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "half_extents"
+      ],
+      "title": "IxNavArea",
+      "type": "object",
+      "x-concordia-type": "IxNavArea"
+    },
+    "IxNavVolume": {
+      "additionalProperties": false,
+      "description": "A navmesh built inside a box centred on the node, from the static colliders it holds, for\none agent size (lengths in document units).",
+      "properties": {
+        "agent_height": {
+          "description": "Agent height: the clearance a walkable surface needs.",
+          "type": "number"
+        },
+        "agent_max_climb": {
+          "description": "Tallest step an agent climbs.",
+          "type": "number"
+        },
+        "agent_max_slope_deg": {
+          "description": "Steepest walkable slope, degrees.",
+          "type": "number"
+        },
+        "agent_radius": {
+          "description": "Agent radius: walls are kept this far away.",
+          "type": "number"
+        },
+        "cell_height": {
+          "description": "Voxel height.",
+          "type": "number"
+        },
+        "cell_size": {
+          "description": "Voxel size on the ground plane.",
+          "type": "number"
+        },
+        "edge_max_error": {
+          "description": "How far outlines may cut inside walls, in cells.",
+          "type": "number"
+        },
+        "half_extents": {
+          "description": "Half the box's size along each axis.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "travel_cost": {
+          "description": "Travel cost multiplier inside the volume (1: normal).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "half_extents",
+        "agent_radius",
+        "agent_height",
+        "agent_max_climb",
+        "agent_max_slope_deg",
+        "cell_size",
+        "cell_height",
+        "edge_max_error"
+      ],
+      "title": "IxNavVolume",
+      "type": "object",
+      "x-concordia-type": "IxNavVolume"
     },
     "IxNode": {
       "additionalProperties": false,
@@ -2468,6 +3483,172 @@
       "title": "IxOverride",
       "type": "object",
       "x-concordia-type": "IxOverride"
+    },
+    "IxParticles": {
+      "additionalProperties": false,
+      "description": "A particle emitter on a node.",
+      "properties": {
+        "amount": {
+          "description": "Most particles alive at once.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bounds": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 6,
+              "minItems": 6,
+              "type": "array"
+            }
+          ],
+          "description": "A box holding every particle, relative to the node: min then max."
+        },
+        "color": {
+          "description": "Colour at spawn.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "color_ramp": {
+          "description": "Colour multiplier over normalized age (empty: constant).",
+          "items": {
+            "$ref": "#/$defs/IxGradientStop"
+          },
+          "type": "array"
+        },
+        "damping": {
+          "description": "Speed lost per second `[min, max]`.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "direction": {
+          "description": "The direction particles start in.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "emission": {
+          "$ref": "#/$defs/IxEmission",
+          "description": "Where particles spawn, relative to the node."
+        },
+        "emitting": {
+          "description": "Emitting when the scene starts.",
+          "type": "boolean"
+        },
+        "explosiveness": {
+          "description": "Fraction (0..1) of a cycle's particles that spawn at its start.",
+          "type": "number"
+        },
+        "gravity": {
+          "description": "Constant acceleration.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "lifetime": {
+          "description": "Seconds each particle lives.",
+          "type": "number"
+        },
+        "lifetime_randomness": {
+          "description": "Fraction (0..1) by which a particle's lifetime may be shorter.",
+          "type": "number"
+        },
+        "local_coords": {
+          "description": "Particles move with the node.",
+          "type": "boolean"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The particles' material (none: the engine default)."
+        },
+        "one_shot": {
+          "description": "Emits one cycle, then stops.",
+          "type": "boolean"
+        },
+        "scale": {
+          "description": "Scale `[min, max]`.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "scale_curve": {
+          "description": "Scale over normalized age, `(age, factor)` keys (empty: constant).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "size": {
+          "description": "Size `[width, height]` at scale 1.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "speed": {
+          "description": "Start speed `[min, max]`.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "spread_deg": {
+          "description": "Half-angle around `direction`, degrees.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "amount",
+        "lifetime",
+        "emission",
+        "direction",
+        "spread_deg",
+        "speed",
+        "gravity",
+        "size"
+      ],
+      "title": "IxParticles",
+      "type": "object",
+      "x-concordia-type": "IxParticles"
     },
     "IxPbr": {
       "additionalProperties": false,
@@ -2588,6 +3769,17 @@
         "transmission": {
           "description": "Transmission 0..1 (glass-like see-through).",
           "type": "number"
+        },
+        "triplanar": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTriplanar"
+            }
+          ],
+          "description": "Project textures from three axes instead of reading UVs (since 1.2)."
         },
         "unlit": {
           "description": "Ignore lighting.",
@@ -2873,7 +4065,7 @@
     },
     "IxRig": {
       "additionalProperties": false,
-      "description": "A procedural rig in the engine's `.rig.ron` model (1.2), bound to a model's skin.",
+      "description": "A procedural rig in the engine's `.rig.ron` model (since 1.4), bound to a model's skin.",
       "properties": {
         "id": {
           "$ref": "#/$defs/IxId",
@@ -2995,6 +4187,17 @@
         "language": {
           "$ref": "#/$defs/IxScriptLanguage",
           "description": "The source language."
+        },
+        "singleton": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The global name it runs under when the project makes it a singleton (Godot autoloads;\nsince 1.2)."
         },
         "source_path": {
           "description": "Path relative to the source root.",
@@ -3149,6 +4352,116 @@
         },
         {
           "additionalProperties": false,
+          "description": "A cylinder along a local axis (since 1.2).",
+          "properties": {
+            "Cylinder": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "$ref": "#/$defs/IxShapeAxis",
+                  "description": "The local axis it runs along."
+                },
+                "half_height": {
+                  "description": "Half the height.",
+                  "type": "number"
+                },
+                "radius": {
+                  "description": "Radius.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "radius",
+                "half_height",
+                "axis"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Cylinder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The convex hull of points in the node's space (since 1.2).",
+          "properties": {
+            "ConvexPoints": {
+              "additionalProperties": false,
+              "properties": {
+                "points": {
+                  "description": "The points.",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "points"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ConvexPoints"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A triangle soup in the node's space, counter-clockwise seen from the front (since 1.2).",
+          "properties": {
+            "Triangles": {
+              "additionalProperties": false,
+              "properties": {
+                "indices": {
+                  "description": "Vertex indices, three per triangle.",
+                  "items": {
+                    "items": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "vertices": {
+                  "description": "The vertices.",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "vertices",
+                "indices"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Triangles"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A terrain's heightfield.",
           "properties": {
             "Heightfield": {
@@ -3231,6 +4544,46 @@
       "title": "IxSkeleton",
       "type": "object",
       "x-concordia-type": "IxSkeleton"
+    },
+    "IxSky": {
+      "additionalProperties": false,
+      "description": "Light from the sky.",
+      "properties": {
+        "background": {
+          "description": "Drawn behind everything.",
+          "type": "boolean"
+        },
+        "color": {
+          "description": "Linear RGB tint (the uniform sky's colour).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "energy": {
+          "description": "Brightness, unitless (the source pipeline's scale, like `Unitless` lights).",
+          "type": "number"
+        },
+        "panorama": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "An equirectangular image asset (none: a uniform sky of `color`)."
+        }
+      },
+      "required": [
+        "energy"
+      ],
+      "title": "IxSky",
+      "type": "object",
+      "x-concordia-type": "IxSky"
     },
     "IxSource": {
       "description": "The engine or tool a document came from.",
@@ -3335,6 +4688,21 @@
       ],
       "title": "IxSource",
       "x-concordia-type": "IxSource"
+    },
+    "IxStretch": {
+      "description": "Whether a UI canvas scales with the window.",
+      "oneOf": [
+        {
+          "const": "Disabled",
+          "description": "UI pixels are window pixels."
+        },
+        {
+          "const": "Scale",
+          "description": "The canvas scales to the window."
+        }
+      ],
+      "title": "IxStretch",
+      "x-concordia-type": "IxStretch"
     },
     "IxTerrain": {
       "additionalProperties": false,
@@ -3544,6 +4912,37 @@
       "type": "object",
       "x-concordia-type": "IxTraceSample"
     },
+    "IxTriplanar": {
+      "additionalProperties": false,
+      "description": "Triplanar projection: textures tile in space along each axis, blended by the normal.",
+      "properties": {
+        "scale": {
+          "description": "Texture repeats per unit along each axis.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sharpness": {
+          "description": "Blend sharpness between the axes (higher is sharper).",
+          "type": "number"
+        },
+        "world_space": {
+          "description": "Project in world space (else the object's).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "world_space",
+        "scale",
+        "sharpness"
+      ],
+      "title": "IxTriplanar",
+      "type": "object",
+      "x-concordia-type": "IxTriplanar"
+    },
     "IxTrs": {
       "additionalProperties": false,
       "description": "A local transform: translation, rotation and scale.",
@@ -3584,6 +4983,702 @@
       "title": "IxTrs",
       "type": "object",
       "x-concordia-type": "IxTrs"
+    },
+    "IxUiElement": {
+      "additionalProperties": false,
+      "description": "One UI node: its box, how it lays out its children and what it shows.",
+      "properties": {
+        "class": {
+          "description": "The class its theme look comes from (e.g. \"Button\").",
+          "type": "string"
+        },
+        "clip": {
+          "description": "Clips the children to the box.",
+          "type": "boolean"
+        },
+        "layout": {
+          "$ref": "#/$defs/IxUiLayout",
+          "description": "How the children lay out."
+        },
+        "padding": {
+          "description": "Space inside the box around the children `[left, top, right, bottom]`.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "placement": {
+          "$ref": "#/$defs/IxUiPlacement",
+          "description": "Where the box goes."
+        },
+        "pointer": {
+          "$ref": "#/$defs/IxUiPointer",
+          "description": "Whether the pointer stops here."
+        },
+        "root": {
+          "description": "The top of a UI tree: it gets a root with the document's `ui` scaling.",
+          "type": "boolean"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxUiStyle"
+            }
+          ],
+          "description": "Its own look, over the theme's."
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The theme this node sets for itself and its descendants."
+        },
+        "visible": {
+          "description": "Drawn and laid out.",
+          "type": "boolean"
+        },
+        "widget": {
+          "$ref": "#/$defs/IxUiWidget",
+          "description": "What it shows."
+        },
+        "z": {
+          "description": "Draw order among siblings (higher on top).",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "placement"
+      ],
+      "title": "IxUiElement",
+      "type": "object",
+      "x-concordia-type": "IxUiElement"
+    },
+    "IxUiGrow": {
+      "description": "Which way a too-small anchored box grows.",
+      "oneOf": [
+        {
+          "const": "Begin",
+          "description": "Toward the left or top."
+        },
+        {
+          "const": "End",
+          "description": "Toward the right or bottom."
+        },
+        {
+          "const": "Both",
+          "description": "Both ways."
+        }
+      ],
+      "title": "IxUiGrow",
+      "x-concordia-type": "IxUiGrow"
+    },
+    "IxUiImageMode": {
+      "description": "How a picture fills its box.",
+      "oneOf": [
+        {
+          "const": "Scale",
+          "description": "Stretched."
+        },
+        {
+          "const": "Tile",
+          "description": "Repeated at its own size."
+        },
+        {
+          "const": "Keep",
+          "description": "Its own size at the top left."
+        },
+        {
+          "const": "KeepCentered",
+          "description": "Its own size, centred."
+        },
+        {
+          "const": "KeepAspect",
+          "description": "Fit inside, top left."
+        },
+        {
+          "const": "KeepAspectCentered",
+          "description": "Fit inside, centred."
+        },
+        {
+          "const": "KeepAspectCovered",
+          "description": "Cover the box, centred."
+        }
+      ],
+      "title": "IxUiImageMode",
+      "x-concordia-type": "IxUiImageMode"
+    },
+    "IxUiLayout": {
+      "description": "How a node lays out its in-flow children.",
+      "oneOf": [
+        {
+          "const": "Free",
+          "description": "Children place themselves (anchored)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Left to right.",
+          "properties": {
+            "Row": {
+              "additionalProperties": false,
+              "properties": {
+                "gap": {
+                  "description": "Gap between children.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gap"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Row"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Top to bottom.",
+          "properties": {
+            "Column": {
+              "additionalProperties": false,
+              "properties": {
+                "gap": {
+                  "description": "Gap between children.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gap"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Column"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Rows of `columns` cells sized to their content.",
+          "properties": {
+            "Grid": {
+              "additionalProperties": false,
+              "properties": {
+                "columns": {
+                  "description": "Columns (≥ 1).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "gap": {
+                  "description": "Gaps `[between columns, between rows]`.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "columns",
+                "gap"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Grid"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Stack",
+          "description": "Children overlap, each filling the box."
+        },
+        {
+          "const": "Center",
+          "description": "Children centred at their own size."
+        }
+      ],
+      "title": "IxUiLayout",
+      "x-concordia-type": "IxUiLayout"
+    },
+    "IxUiPlacement": {
+      "description": "Where a box goes.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Pinned in the parent: each edge at `anchor × parent size + offset`.",
+          "properties": {
+            "Anchored": {
+              "additionalProperties": false,
+              "properties": {
+                "anchors": {
+                  "description": "Anchor fractions `[left, top, right, bottom]`.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "grow_h": {
+                  "$ref": "#/$defs/IxUiGrow",
+                  "description": "Which side moves when too narrow."
+                },
+                "grow_v": {
+                  "$ref": "#/$defs/IxUiGrow",
+                  "description": "Which side moves when too short."
+                },
+                "offsets": {
+                  "description": "Pixel offsets `[left, top, right, bottom]`.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "anchors",
+                "offsets",
+                "grow_h",
+                "grow_v"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Anchored"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Laid out by the parent's layout.",
+          "properties": {
+            "InFlow": {
+              "additionalProperties": false,
+              "properties": {
+                "expand_h": {
+                  "description": "Takes spare width.",
+                  "type": "boolean"
+                },
+                "expand_v": {
+                  "description": "Takes spare height.",
+                  "type": "boolean"
+                },
+                "min_size": {
+                  "description": "Minimum `[width, height]`.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "InFlow"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxUiPlacement",
+      "x-concordia-type": "IxUiPlacement"
+    },
+    "IxUiPointer": {
+      "description": "Whether the pointer stops at a node.",
+      "oneOf": [
+        {
+          "const": "Stop",
+          "description": "Stops it."
+        },
+        {
+          "const": "Pass",
+          "description": "Takes it, and lets what is below take it too."
+        },
+        {
+          "const": "Ignore",
+          "description": "Never takes it."
+        }
+      ],
+      "title": "IxUiPointer",
+      "x-concordia-type": "IxUiPointer"
+    },
+    "IxUiScaling": {
+      "additionalProperties": false,
+      "description": "How a UI designed at one size scales to the window.",
+      "properties": {
+        "aspect": {
+          "$ref": "#/$defs/IxAspect",
+          "description": "How a scaled canvas keeps its shape."
+        },
+        "canvas": {
+          "description": "The size the UI was designed at, in pixels.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "stretch": {
+          "$ref": "#/$defs/IxStretch",
+          "description": "Whether it scales."
+        }
+      },
+      "required": [
+        "canvas",
+        "stretch",
+        "aspect"
+      ],
+      "title": "IxUiScaling",
+      "type": "object",
+      "x-concordia-type": "IxUiScaling"
+    },
+    "IxUiStyle": {
+      "additionalProperties": false,
+      "description": "A look; unset fields come from the theme.",
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "The box's fill."
+        },
+        "border_color": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Border colour."
+        },
+        "border_width": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Border width."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Text colour."
+        },
+        "font_size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Text size."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Corner radii `[top left, top right, bottom right, bottom left]`."
+        }
+      },
+      "title": "IxUiStyle",
+      "type": "object",
+      "x-concordia-type": "IxUiStyle"
+    },
+    "IxUiText": {
+      "additionalProperties": false,
+      "description": "Text in a box.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/IxUiTextAlign",
+          "description": "Horizontal alignment."
+        },
+        "text": {
+          "description": "The text.",
+          "type": "string"
+        },
+        "valign": {
+          "$ref": "#/$defs/IxUiTextVAlign",
+          "description": "Vertical alignment."
+        },
+        "wrap": {
+          "description": "Breaks lines at words.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "IxUiText",
+      "type": "object",
+      "x-concordia-type": "IxUiText"
+    },
+    "IxUiTextAlign": {
+      "description": "Horizontal text alignment.",
+      "oneOf": [
+        {
+          "const": "Start",
+          "description": "Left."
+        },
+        {
+          "const": "Center",
+          "description": "Centred."
+        },
+        {
+          "const": "End",
+          "description": "Right."
+        },
+        {
+          "const": "Justify",
+          "description": "Both edges."
+        }
+      ],
+      "title": "IxUiTextAlign",
+      "x-concordia-type": "IxUiTextAlign"
+    },
+    "IxUiTextVAlign": {
+      "description": "Vertical text alignment.",
+      "oneOf": [
+        {
+          "const": "Top",
+          "description": "Top."
+        },
+        {
+          "const": "Center",
+          "description": "Centred."
+        },
+        {
+          "const": "Bottom",
+          "description": "Bottom."
+        }
+      ],
+      "title": "IxUiTextVAlign",
+      "x-concordia-type": "IxUiTextVAlign"
+    },
+    "IxUiTheme": {
+      "additionalProperties": false,
+      "description": "A theme: looks by class name.",
+      "properties": {
+        "classes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IxUiThemeClass"
+          },
+          "description": "Class name → looks.",
+          "type": "object"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name (also the file name).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxUiTheme",
+      "type": "object",
+      "x-concordia-type": "IxUiTheme"
+    },
+    "IxUiThemeClass": {
+      "additionalProperties": false,
+      "description": "One class's look and what each state changes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/IxUiStyle",
+          "description": "Always applies."
+        },
+        "disabled": {
+          "$ref": "#/$defs/IxUiStyle",
+          "description": "Disabled."
+        },
+        "focused": {
+          "$ref": "#/$defs/IxUiStyle",
+          "description": "Focused."
+        },
+        "hover": {
+          "$ref": "#/$defs/IxUiStyle",
+          "description": "Under the pointer."
+        },
+        "pressed": {
+          "$ref": "#/$defs/IxUiStyle",
+          "description": "Held down."
+        }
+      },
+      "title": "IxUiThemeClass",
+      "type": "object",
+      "x-concordia-type": "IxUiThemeClass"
+    },
+    "IxUiWidget": {
+      "description": "What a node shows.",
+      "oneOf": [
+        {
+          "const": "None",
+          "description": "Nothing (a box or container)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "A label.",
+          "properties": {
+            "Text": {
+              "$ref": "#/$defs/IxUiText"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A clickable button with a label.",
+          "properties": {
+            "Button": {
+              "$ref": "#/$defs/IxUiText"
+            }
+          },
+          "required": [
+            "Button"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A picture.",
+          "properties": {
+            "Image": {
+              "additionalProperties": false,
+              "properties": {
+                "image": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/IxId"
+                    }
+                  ],
+                  "description": "The image asset (none: nothing drawn)."
+                },
+                "mode": {
+                  "$ref": "#/$defs/IxUiImageMode",
+                  "description": "How it fills the box."
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "Image"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bar between `min` and `max`.",
+          "properties": {
+            "Progress": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "description": "The full end.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "The empty end.",
+                  "type": "number"
+                },
+                "value": {
+                  "description": "The value.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Progress"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxUiWidget",
+      "x-concordia-type": "IxUiWidget"
     },
     "IxUvTransform": {
       "additionalProperties": false,
@@ -3809,6 +5904,30 @@
         {
           "const": "Trace",
           "description": "A behaviour trace."
+        },
+        {
+          "const": "Navigation",
+          "description": "Navigation (since 1.3)."
+        },
+        {
+          "const": "Ui",
+          "description": "In-game UI (since 1.3)."
+        },
+        {
+          "const": "Audio",
+          "description": "Audio (since 1.3)."
+        },
+        {
+          "const": "Effects",
+          "description": "Particle effects (since 1.3)."
+        },
+        {
+          "const": "Environment",
+          "description": "Fog, sky and post-processing (since 1.3)."
+        },
+        {
+          "const": "Data",
+          "description": "Data documents (since 1.3)."
         }
       ],
       "title": "ReportCategory",
@@ -5651,7 +7770,7 @@
       "type": "array"
     },
     "anim_graphs": {
-      "description": "Animation graphs in the engine's model, written as `.animgraph.ron` (1.2).",
+      "description": "Animation graphs in the engine's model, written as `.animgraph.ron` (since 1.4).",
       "items": {
         "$ref": "#/$defs/IxAnimGraph"
       },
@@ -5671,9 +7790,37 @@
       },
       "type": "array"
     },
+    "audio_buses": {
+      "description": "The project's audio buses (since 1.3; empty: the engine's default layout).",
+      "items": {
+        "$ref": "#/$defs/IxAudioBus"
+      },
+      "type": "array"
+    },
     "coordinate_system": {
       "$ref": "#/$defs/IxCoordSys",
       "description": "The coordinate system every transform and length in the document uses."
+    },
+    "data": {
+      "description": "Typed data documents (since 1.3).",
+      "items": {
+        "$ref": "#/$defs/IxDataDoc"
+      },
+      "type": "array"
+    },
+    "input": {
+      "description": "Input actions and their bindings (since 1.2).",
+      "items": {
+        "$ref": "#/$defs/IxInputAction"
+      },
+      "type": "array"
+    },
+    "inventory": {
+      "description": "What the source holds, counted by type with how it maps (since 1.2; `import.scan`).",
+      "items": {
+        "$ref": "#/$defs/IxInventoryItem"
+      },
+      "type": "array"
     },
     "materials": {
       "description": "Materials.",
@@ -5698,7 +7845,7 @@
       "description": "What the format importer itself could not express (merged into the import report)."
     },
     "rigs": {
-      "description": "Procedural rigs in the engine's model, written as `.rig.ron` (1.2).",
+      "description": "Procedural rigs in the engine's model, written as `.rig.ron` (since 1.4).",
       "items": {
         "$ref": "#/$defs/IxRig"
       },
@@ -5746,6 +7893,24 @@
         "$ref": "#/$defs/IxBehaviorTrace"
       },
       "type": "array"
+    },
+    "ui": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/IxUiScaling"
+        }
+      ],
+      "description": "How UI canvases scale to the window (since 1.2)."
+    },
+    "ui_themes": {
+      "description": "UI themes (since 1.3).",
+      "items": {
+        "$ref": "#/$defs/IxUiTheme"
+      },
+      "type": "array"
     }
   },
   "required": [
@@ -5755,6 +7920,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.2",
+  "x-concordia-schema-version": "1.4",
   "x-concordia-type": "IxDocument"
 }

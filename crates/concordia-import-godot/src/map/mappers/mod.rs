@@ -18,9 +18,9 @@ use super::value::number;
 use super::view::{MappedNode, NodeView};
 use crate::text::GodotVariant;
 
-/// Every mapper 5.4 registers, then 5.5's animation mappers.
+/// Every mapper 5.4 registers, then 5.5's animation mappers and 5.6's.
 pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
-    let mut all: Vec<Arc<dyn NodeMapper>> = vec![
+    let own: Vec<Arc<dyn NodeMapper>> = vec![
         Arc::new(node3d::Node3d),
         Arc::new(mesh::MeshInstance),
         Arc::new(light::Light),
@@ -30,8 +30,10 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(physics::Area),
         Arc::new(shape::CollisionShape),
     ];
-    all.extend(crate::map::anim::mappers());
-    all
+    own.into_iter()
+        .chain(crate::map::anim::mappers())
+        .chain(super::world::node_mappers())
+        .collect()
 }
 
 /// A number property, `default` when absent; a value of another type is rejected.

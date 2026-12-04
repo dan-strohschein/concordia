@@ -4,6 +4,7 @@
 #include "concordia_jolt_ext.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <atomic>
 #include <map>
@@ -28,6 +29,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
@@ -278,6 +280,31 @@ RefConst<Shape> make_compound(const CjBodyDesc& d) {
     return result.Get();
 }
 
+/// A triangle mesh (`points` vertices, `part_ends` indices). Its input is validated once, by
+/// concordia-physics (`check_triangle_mesh`); the shim only asserts it in debug builds.
+RefConst<Shape> make_mesh(const CjBodyDesc& d) {
+    if (d.points == nullptr || d.part_ends == nullptr) return nullptr;
+    assert(d.part_count > 0 && d.part_count % 3 == 0);
+    VertexList vertices;
+    vertices.reserve(d.point_count);
+    for (uint32_t i = 0; i < d.point_count; ++i) {
+        const float* p = d.points + 3 * size_t(i);
+        assert(std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]));
+        vertices.push_back(Float3(p[0], p[1], p[2]));
+    }
+    IndexedTriangleList triangles;
+    triangles.reserve(d.part_count / 3);
+    for (uint32_t i = 0; i < d.part_count; i += 3) {
+        const uint32_t* t = d.part_ends + i;
+        assert(t[0] < d.point_count && t[1] < d.point_count && t[2] < d.point_count);
+        triangles.push_back(IndexedTriangle(t[0], t[1], t[2]));
+    }
+    MeshShapeSettings settings(std::move(vertices), std::move(triangles));
+    ShapeSettings::ShapeResult result = settings.Create();
+    if (result.HasError()) return nullptr;
+    return result.Get();
+}
+
 RefConst<Shape> make_shape(const CjBodyDesc& d) {
     RefConst<Shape> base;
     switch (d.shape) {
@@ -303,6 +330,11 @@ RefConst<Shape> make_shape(const CjBodyDesc& d) {
             break;
         case CJ_SHAPE_COMPOUND:
             base = make_compound(d);
+            if (base == nullptr) return nullptr;
+            break;
+        case CJ_SHAPE_MESH:
+            assert(d.motion != CJ_MOTION_DYNAMIC);
+            base = make_mesh(d);
             if (base == nullptr) return nullptr;
             break;
         default:

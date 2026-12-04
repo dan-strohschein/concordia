@@ -283,6 +283,19 @@ impl Project {
             .map_err(|e| manifest_error(&self.root.join("concordia.toml"), format!("[rig]: {e}")))
     }
 
+    /// Files whose importers come with a module that is off (`[vfx]`, `[anim]`) are refused
+    /// naming that module.
+    fn gate_off_module_importers(&self, assets: AssetsModule) -> AssetsModule {
+        let assets = match self.manifest.vfx {
+            Some(_) => assets,
+            None => assets.with_gated_importers("[vfx]", &concordia_sparx::engine::importers()),
+        };
+        match self.manifest.anim {
+            Some(_) => assets,
+            None => assets.with_gated_importers("[anim]", &concordia_anim::importers()),
+        }
+    }
+
     /// The `vfx` module: kernels compile for the project's backend when the Slang toolchain is
     /// found (else `vfx.validate` generates without compiling, and says so), and the SDF
     /// clipmap's interfaces are available only with Photon's GI.
@@ -368,6 +381,7 @@ impl Project {
                 .chain(anim)
                 .chain(rig_importer)
                 .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
+            let assets = self.gate_off_module_importers(assets);
             // Imported emission converts at the main camera's exposure unless a sidecar says
             // otherwise (ADR-0102).
             let assets = match self.watch_files {

@@ -1,4 +1,4 @@
-//! Animation (1.2, M5 5.5): sampled clips → `.clip.ron`, graphs → `.animgraph.ron` (their
+//! Animation (1.4, M5 5.5): sampled clips → `.clip.ron`, graphs → `.animgraph.ron` (their
 //! `builtin:animation/<n>` references resolved to the clips' sub-assets), rigs → `.rig.ron`
 //! bound to their model's skin. Each written file is an asset with a deterministic id.
 

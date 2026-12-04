@@ -16,6 +16,7 @@ pub const LEVEL: &str = r#"[gd_scene format=3]
 [ext_resource type="PackedScene" path="res://models/crate.glb" id="1_crate"]
 [ext_resource type="Material" path="res://materials/wood.tres" id="2_wood"]
 [ext_resource type="PackedScene" path="res://models/body.glb" id="3_body"]
+[ext_resource type="AudioStream" path="res://sounds/hum.wav" id="4_hum"]
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(2, 4, 6)
@@ -29,6 +30,16 @@ height = 1.8
 
 [sub_resource type="AnimationNodeAnimation" id="Wave"]
 animation = &"wave"
+
+[sub_resource type="NavigationMesh" id="Walkable"]
+vertices = PackedVector3Array(-2, 0, -2, 2, 0, -2, 2, 0, 2, -2, 0, 2)
+polygons = [PackedInt32Array(3, 2, 1, 0)]
+
+[sub_resource type="ParticleProcessMaterial" id="Drift"]
+direction = Vector3(0, 1, 0)
+
+[sub_resource type="Environment" id="Haze"]
+fog_enabled = true
 
 [node name="Level" type="Node3D"]
 
@@ -116,10 +127,66 @@ bone_name = "tip"
 [node name="Moves" type="AnimationTree" parent="."]
 tree_root = SubResource("Wave")
 anim_player = NodePath("../Body/AnimationPlayer")
+
+[node name="Walkway" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("Walkable")
+
+[node name="Guide" type="NavigationAgent3D" parent="."]
+max_speed = 4.0
+
+[node name="Post" type="NavigationObstacle3D" parent="."]
+vertices = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1)
+affect_navigation_mesh = true
+avoidance_enabled = false
+
+[node name="Motes" type="GPUParticles3D" parent="."]
+process_material = SubResource("Drift")
+
+[node name="Embers" type="CPUParticles3D" parent="."]
+amount = 4
+
+[node name="Hum" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4_hum")
+
+[node name="Ping" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("4_hum")
+
+[node name="Air" type="WorldEnvironment" parent="."]
+environment = SubResource("Haze")
+
+[node name="Hud" type="Control" parent="."]
+
+[node name="Title" type="Label" parent="Hud"]
+text = "Level"
+
+[node name="Go" type="Button" parent="Hud"]
+text = "Go"
+
+[node name="Logo" type="TextureRect" parent="Hud"]
+
+[node name="Tint" type="ColorRect" parent="Hud"]
+
+[node name="Frame" type="Panel" parent="Hud"]
+
+[node name="Bar" type="ProgressBar" parent="Hud"]
+value = 50.0
+
+[node name="Column" type="VBoxContainer" parent="Hud"]
+
+[node name="Line" type="HBoxContainer" parent="Hud"]
+
+[node name="Cells" type="GridContainer" parent="Hud"]
+columns = 3
+
+[node name="Inset" type="MarginContainer" parent="Hud"]
+
+[node name="Card" type="PanelContainer" parent="Hud"]
+
+[node name="Middle" type="CenterContainer" parent="Hud"]
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 18] = [
+const FIXTURES: [(&str, &str); 39] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -138,12 +205,34 @@ const FIXTURES: [(&str, &str); 18] = [
     ("LookAtModifier3D", "Body/Skeleton3D/Look"),
     ("AnimationPlayer", "Body/AnimationPlayer"),
     ("AnimationTree", "Moves"),
+    ("NavigationRegion3D", "Walkway"),
+    ("NavigationAgent3D", "Guide"),
+    ("NavigationObstacle3D", "Post"),
+    ("GPUParticles3D", "Motes"),
+    ("CPUParticles3D", "Embers"),
+    ("AudioStreamPlayer", "Hum"),
+    ("AudioStreamPlayer3D", "Ping"),
+    ("WorldEnvironment", "Air"),
+    ("Control", "Hud"),
+    ("Label", "Hud/Title"),
+    ("Button", "Hud/Go"),
+    ("TextureRect", "Hud/Logo"),
+    ("ColorRect", "Hud/Tint"),
+    ("Panel", "Hud/Frame"),
+    ("ProgressBar", "Hud/Bar"),
+    ("VBoxContainer", "Hud/Column"),
+    ("HBoxContainer", "Hud/Line"),
+    ("GridContainer", "Hud/Cells"),
+    ("MarginContainer", "Hud/Inset"),
+    ("PanelContainer", "Hud/Card"),
+    ("CenterContainer", "Hud/Middle"),
 ];
 
 pub fn level_project() -> Project {
     let p = Project::new();
     p.cube_glb("models/crate.glb");
     p.skinned_glb("models/body.glb");
+    p.bytes("sounds/hum.wav", b"RIFF fixture");
     p.write("scenes/level.tscn", LEVEL);
     p
 }
@@ -379,9 +468,9 @@ const ODDITIES: &str = r#"[gd_scene format=3]
 
 [node name="Root" type="Node3D"]
 
-[node name="Sparks" type="GPUParticles3D" parent="."]
+[node name="Ladder" type="NavigationLink3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
-amount = 16
+bidirectional = false
 
 [node name="Gizmo" type="FancyGizmo3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
@@ -411,13 +500,13 @@ fn unmapped_node_type_is_reported_not_dropped() {
     let p = oddities();
     let doc = p.read();
     let odd = scene(&doc, "scenes/odd.tscn");
-    let sparks = node(odd, "Sparks");
+    let sparks = node(odd, "Ladder");
     assert_eq!(sparks.transform.translation, [0.0, 3.0, 0.0]);
     assert_eq!(
         sparks.components,
         [IxComponent::Unknown {
-            source_type: "GPUParticles3D".into(),
-            raw: json!({"amount": 16}),
+            source_type: "NavigationLink3D".into(),
+            raw: json!({"bidirectional": false}),
         }]
     );
     let gizmo = node(odd, "Gizmo");
@@ -452,7 +541,7 @@ fn unmapped_node_type_is_reported_not_dropped() {
         .report
         .entries
         .iter()
-        .find(|e| e.source_ref.object == "Sparks" && e.feature == "Unknown:GPUParticles3D")
+        .find(|e| e.source_ref.object == "Ladder" && e.feature == "Unknown:NavigationLink3D")
         .expect("the report names the unmapped node");
     assert_eq!(sparks_entry.severity, Severity::Dropped);
     assert_eq!(sparks_entry.source_ref.file, "godot:res://scenes/odd.tscn");
@@ -462,7 +551,7 @@ fn unmapped_node_type_is_reported_not_dropped() {
         .find(|f| f.path == format!("{DEST}/scenes/odd.scene.ron"))
         .map(|f| format!("{:?}", f.content))
         .unwrap();
-    assert!(text.contains("Sparks"), "the entity exists: {text}");
+    assert!(text.contains("Ladder"), "the entity exists: {text}");
 }
 
 /// Properties no mapper reads stay verbatim (as JSON, or Godot text) in provenance, beside

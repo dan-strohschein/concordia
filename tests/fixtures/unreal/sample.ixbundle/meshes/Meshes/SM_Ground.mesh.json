@@ -1,0 +1,14 @@
+{
+  "body_setup": {
+    "boxes": [],
+    "collision_trace_flag": "CTF_USE_COMPLEX_AS_SIMPLE",
+    "convex": [],
+    "phys_material": null,
+    "spheres": [],
+    "sphyls": []
+  },
+  "glb": "meshes/Meshes/SM_Ground.glb",
+  "kind": "mesh_info",
+  "object_path": "/Game/Meshes/SM_Ground.SM_Ground",
+  "references": []
+}

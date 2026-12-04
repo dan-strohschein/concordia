@@ -9,6 +9,7 @@ use super::clips::player_clips;
 use super::graph::{Builder, Inputs};
 use crate::map::registry::NodeMapper;
 use crate::map::view::{MappedNode, NodeView};
+use crate::map::world::res::Res;
 use crate::text::GodotVariant;
 
 /// Maps `AnimationTree`.
@@ -21,7 +22,7 @@ impl NodeMapper for AnimationTree {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let c = ReportCategory::Animation;
-        let Some(root) = node.resource_view("tree_root") else {
+        let Some(root) = Res::of_node(node, "tree_root") else {
             if node.get("tree_root").is_some() {
                 out.reject(
                     c,

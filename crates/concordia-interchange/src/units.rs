@@ -52,6 +52,9 @@ pub struct UnitStub {
     pub source: String,
     /// Where translation stands.
     pub status: UnitStatus,
+    /// The global name the project runs it under, if it is a singleton (Godot autoloads).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub singleton: Option<String>,
 }
 
 /// Writes [`UnitStub`]s until `concordia-translate` registers its own writer.
@@ -66,6 +69,7 @@ impl UnitWriter for StubUnits {
             language: script.language,
             source: script.source_path.clone(),
             status: UnitStatus::Untranslated,
+            singleton: script.singleton.clone(),
         };
         let text =
             concordia_scene::write_document(&stub).map_err(|e| IxError::Write(e.to_string()))?;

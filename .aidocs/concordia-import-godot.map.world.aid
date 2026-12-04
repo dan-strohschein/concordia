@@ -1,0 +1,1204 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/map/world
+@lang rust
+@version 0.0.0
+@purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment and data resources, mapped onto...
+@depends [concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-interchange]
+@aid_version 0.2
+
+---
+
+@const audio::C
+@type ReportCategory
+@value ReportCategory::Audio
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 20
+
+---
+
+@const MAX_DEPTH
+@purpose How deep nested resources may go (Godot files can't cycle, but a bad one could)
+@type usize
+@value 32
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 20
+
+---
+
+@const environment::C
+@type ReportCategory
+@value ReportCategory::Environment
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 16
+
+---
+
+@const READ
+@purpose `Environment` properties the mapper reads
+@type [str; 16]
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 19
+
+---
+
+@const POST
+@purpose Post-processing the engine adds in M16 (by property prefix)
+@type [str; 8]
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 39
+
+---
+
+@const M16
+@type str
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 83
+
+---
+
+@const nav::C
+@type ReportCategory
+@value ReportCategory::Navigation
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 17
+
+---
+
+@const MESH_DEFAULTS
+@purpose `NavigationMesh` properties the volume takes, with Godot 4.7's defaults
+@type [(str, f64); 7]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 20
+
+---
+
+@const MESH_BOUNDS
+@purpose `NavigationMesh` properties read for the volume's bounds
+@type [str; 2]
+@value ["vertices", "polygons"]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 31
+
+---
+
+@const AGENT_DEFAULTS
+@purpose `NavigationAgent3D` properties with Godot 4.7's defaults, in `IxNavAgent` order
+@type [(str, f64); 6]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 199
+
+---
+
+@const particles::C
+@type ReportCategory
+@value ReportCategory::Effects
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 18
+
+---
+
+@const DEFAULT_AABB
+@purpose Godot's default `visibility_aabb` (position then size)
+@type [f64; 6]
+@value [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 21
+
+---
+
+@const PROCESS_KEYS
+@purpose Process parameters the emitter reads, shared by both node types (CPU names its scale range `scale_amount_*`)
+@type [str; 18]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 25
+
+---
+
+@const FLAT_KEYS
+@purpose `StyleBoxFlat` properties `stylebox` reads
+@type [str; 11]
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 19
+
+---
+
+@const ui::C
+@type ReportCategory
+@value ReportCategory::Ui
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 19
+
+---
+
+@const BOX_STYLES
+@purpose Style boxes that are a control's resting look
+@type [str; 3]
+@value ["panel", "normal", "background"]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 202
+
+---
+
+@const MARGINS
+@purpose `MarginContainer`'s constants, in `IxUiElement::padding` order
+@type [str; 4]
+@value ["margin_left", "margin_top", "margin_right", "margin_bottom"]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 457
+
+---
+
+@type StreamPlayer
+@kind struct
+@purpose Maps `AudioStreamPlayer` and `AudioStreamPlayer3D`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 23
+
+---
+
+@fn StreamPlayer.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 26
+
+---
+
+@fn StreamPlayer.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [stream, concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map/mappers.float, concordia-import-godot/map.NodeView.get, concordia-import-godot/map/mappers.int, distances, concordia-import-godot/text.GodotVariant.as_int, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/mappers.boolean]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 30
+
+---
+
+@type BusLayout
+@kind struct
+@purpose Maps the project's bus layout (`audio/buses/default_bus_layout`)
+@methods name, map
+@implements [ProjectMapper]
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 112
+
+---
+
+@fn BusLayout.name
+@sig (self) -> str
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 115
+
+---
+
+@fn BusLayout.map
+@sig (self, project: ProjectView, doc: IxDocument) -> None
+@calls [concordia-import-godot.ProjectSettings.audio, concordia-import-godot.ResPath.new, Res.of_file, concordia-import-godot/map.file_id, buses]
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 119
+
+---
+
+@type DataResources
+@kind struct
+@purpose Maps every script-class resource in the project
+@methods name, map
+@implements [ProjectMapper]
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 23
+
+---
+
+@fn DataResources.name
+@sig (self) -> str
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 26
+
+---
+
+@fn DataResources.map
+@sig (self, project: ProjectView, doc: IxDocument) -> None
+@calls [Res.of_file, Reader.fields, concordia-import-godot/map.file_id, stem]
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 30
+
+---
+
+@type Reader
+@kind struct
+@purpose Converts one data file's values, collecting what doesn't carry
+@fields
+  root: Path
+  file: ResPath
+  entries: [ReportEntry]
+@methods fields, value, resource, class_of, unsupported
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 56
+
+---
+
+@fn Reader.fields
+@purpose A resource's properties, its script aside (the script is the type)
+@sig (mut self, res: Res, depth: usize) -> dict[str, IxDataValue]
+@calls [Reader.value]
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 64
+
+---
+
+@fn Reader.value
+@sig (mut self, res: Res, key: str, v: GodotVariant, depth: usize) -> IxDataValue
+@calls [dict_key, Reader.resource, Reader.unsupported]
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 72
+
+---
+
+@fn Reader.resource
+@purpose A nested sub-resource as an object, a file reference as its path
+@sig (mut self, res: Res, key: str, r: ResourceRef, depth: usize) -> IxDataValue
+@calls [Res.external_path, concordia-import-godot.ResPath.relative, Res.follow, Reader.unsupported, Reader.class_of, Reader.fields]
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 121
+
+---
+
+@fn Reader.class_of
+@purpose The script class of a nested resource, else its Godot type
+@sig (self, sub: Res) -> str
+@calls [Res.get, Res.external_path, class_name]
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 141
+
+---
+
+@fn Reader.unsupported
+@sig (mut self, key: str, v: GodotVariant) -> IxDataValue
+@calls [concordia-import-godot/text.emit_variant, concordia-interchange.ReportEntry.new, concordia-import-godot/map.file_id]
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 149
+
+---
+
+@type WorldEnvironment
+@kind struct
+@purpose Maps `WorldEnvironment`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 51
+
+---
+
+@fn WorldEnvironment.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 54
+
+---
+
+@fn WorldEnvironment.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, Res.of_node, concordia-import-godot/map.MappedNode.reject, Res.keep_unread, fog, sky]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 58
+
+---
+
+@type NavRegion
+@kind struct
+@purpose Maps `NavigationRegion3D`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 34
+
+---
+
+@fn NavRegion.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 37
+
+---
+
+@fn NavRegion.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, Res.of_node, Res.float, nav::bounds, concordia-import-godot/map.MappedNode.note, Res.keep_unread]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 41
+
+---
+
+@type NavObstacle
+@kind struct
+@purpose Maps `NavigationObstacle3D`: one that affects the navmesh blocks its footprint
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 141
+
+---
+
+@fn NavObstacle.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 144
+
+---
+
+@fn NavObstacle.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map/mappers.boolean, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, footprint, concordia-import-godot/map.MappedNode.reject]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 148
+
+---
+
+@type NavAgentMapper
+@kind struct
+@purpose Maps `NavigationAgent3D` onto the body it moves (its `CharacterBody3D` parent), else itself
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 209
+
+---
+
+@fn NavAgentMapper.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 212
+
+---
+
+@fn NavAgentMapper.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MapContext.is_a]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 216
+
+---
+
+@type Params
+@kind enum
+@purpose Where an emitter's process parameters live
+@variants
+  | Node(NodeView) — On the node (`CPUParticles3D`)
+  | Material(Res) — On its process material (`GPUParticles3D`)
+@methods get, sub, float, vec3, at
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 47
+
+---
+
+@fn Params.get
+@sig (self, key: str) -> GodotVariant?
+@calls [concordia-import-godot/map.NodeView.get, Res.get]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 55
+
+---
+
+@fn Params.sub
+@sig (self, key: str) -> Res?
+@calls [Res.of_node, Res.sub]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 62
+
+---
+
+@fn Params.float
+@sig (self, key: str, default: f64) -> f64
+@calls [Params.get]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 69
+
+---
+
+@fn Params.vec3
+@sig (self, key: str, default: [f64; 3]) -> [f64; 3]
+@calls [Params.get]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 73
+
+---
+
+@fn Params.at
+@purpose Report-entry prefix for a parameter
+@sig (self, key: str) -> str
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 81
+
+---
+
+@type Particles
+@kind struct
+@purpose Maps `GPUParticles3D` and `CPUParticles3D`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 90
+
+---
+
+@fn Particles.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 93
+
+---
+
+@fn Particles.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.MapContext.is_a, Res.of_node, concordia-import-godot/map.MappedNode.reject, emitter]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 97
+
+---
+
+@type Res
+@kind struct
+@purpose One resource's properties in the file that declares it, with the context to follow its references
+@fields
+  view: ResourceView
+  file: ResPath — The file declaring it
+  type_name: str — Its Godot class
+  properties: [Property] — Its properties, in source order
+  ctx: MapContext
+@methods of_node, of_file, from_resolved, id, get, sub, follow, follow_value, external_path, float, int, boolean, color, keep_unread
+@implements [Clone, Copy]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 16
+
+---
+
+@fn Res.of_node
+@purpose The resource node property `key` names (a sub-resource or a `.tres` file)
+@sig (node: NodeView, key: str) -> Res?
+@calls [Res.from_resolved, concordia-import-godot/map.NodeView.resource]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 29
+
+---
+
+@fn Res.of_file
+@purpose The main `[resource]` of the `.tres` file at `path`
+@sig (ctx: MapContext, path: ResPath) -> Res?
+@calls [Res.from_resolved]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 34
+
+---
+
+@fn Res.from_resolved
+@purpose The resource `resolved` names, if it loads
+@sig (resolved: Resolved, ctx: MapContext) -> Res?
+@calls [concordia-import-godot/map.MapContext.load]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 43
+
+---
+
+@fn Res.id
+@purpose Its interchange id (`godot:res://file` or `godot:res://file::sub_id`)
+@sig (self) -> IxId
+@calls [concordia-import-godot/map.ResourceView.id]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 55
+
+---
+
+@fn Res.get
+@purpose The value of `key` (the last of duplicate keys, as Godot reads them)
+@sig (self, key: str) -> GodotVariant?
+@calls [concordia-import-godot/map.ResourceView.get]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 60
+
+---
+
+@fn Res.sub
+@purpose The resource property `key` names, in this resource's file
+@sig (self, key: str) -> Res?
+@calls [Res.from_resolved, concordia-import-godot/map.ResourceView.resource]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 65
+
+---
+
+@fn Res.follow
+@purpose The resource `r` (written in this resource's file) names
+@sig (self, r: ResourceRef) -> Res?
+@calls [Res.from_resolved, concordia-import-godot/map.MapContext.resolve]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 70
+
+---
+
+@fn Res.follow_value
+@purpose The resource a reference value (written in this resource's file) names
+@sig (self, value: GodotVariant) -> Res?
+@calls [Res.follow]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 75
+
+---
+
+@fn Res.external_path
+@purpose The file an `ExtResource` value names
+@sig (self, value: GodotVariant) -> ResPath?
+@calls [concordia-import-godot/map.MapContext.resolve]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 83
+
+---
+
+@fn Res.float
+@purpose A number, `default` when absent or not a number
+@sig (self, key: str, default: f64) -> f64
+@calls [Res.get]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 94
+
+---
+
+@fn Res.int
+@purpose An integer, `default` when absent or not an integer
+@sig (self, key: str, default: i64) -> i64
+@calls [Res.get]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 99
+
+---
+
+@fn Res.boolean
+@purpose A bool, `default` when absent or not a bool
+@sig (self, key: str, default: bool) -> bool
+@calls [Res.get]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 106
+
+---
+
+@fn Res.color
+@purpose A `Color`, `default` when absent
+@sig (self, key: str, default: [f64; 4]) -> [f64; 4]
+@calls [Res.get]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 114
+
+---
+
+@fn Res.keep_unread
+@purpose Reports every property not in `read` (each an entry at `<prefix>/<key>` whose severity and reason `judge` gives) and...
+@sig (self, read: set[str], prefix: str, category: ReportCategory, judge: dyn fn(str) -> (Severity, str), out: MappedNode) -> None
+@calls [concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.raw_json]
+@source_file crates/concordia-import-godot/src/map/world/res.rs
+@source_line 124
+
+---
+
+@type StyleBox
+@kind struct
+@purpose What a style box gives a look, and what of it doesn't map
+@fields
+  style: IxUiStyle — The look
+  unmapped: [(str, str)] — Properties (or the whole box, `""`) with no engine equivalent, with why
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 34
+
+---
+
+@type Themes
+@kind struct
+@purpose Maps every `Theme` `.tres` in the project
+@methods name, map
+@implements [ProjectMapper]
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 19
+
+---
+
+@fn Themes.name
+@sig (self) -> str
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 22
+
+---
+
+@fn Themes.map
+@sig (self, project: ProjectView, doc: IxDocument) -> None
+@calls [Res.of_file, theme::theme]
+@trait_impl ProjectMapper
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 26
+
+---
+
+@type State
+@kind enum
+@purpose Which state a theme item styles
+@variants
+  | Base
+  | Hover
+  | Pressed
+  | Disabled
+  | Focused
+@implements [Clone, Copy]
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 43
+
+---
+
+@type Control
+@kind struct
+@purpose Maps the `Control` base: placement, visibility, input, theme and inline overrides
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 30
+
+---
+
+@fn Control.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 33
+
+---
+
+@fn Control.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.MapContext.is_a, in_flow, anchored, concordia-import-godot/map/mappers.boolean, pointer, concordia-import-godot/map/mappers.int, overrides, ui::theme]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 37
+
+---
+
+@type Label
+@kind struct
+@purpose Maps `Label`: its text
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 224
+
+---
+
+@fn Label.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 227
+
+---
+
+@fn Label.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [text, element]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 231
+
+---
+
+@type Button
+@kind struct
+@purpose Maps `Button`: a pressable box with a centred label
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 240
+
+---
+
+@fn Button.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 243
+
+---
+
+@fn Button.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [text, element]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 247
+
+---
+
+@type TextureRect
+@kind struct
+@purpose Maps `TextureRect`: a picture and how it fits
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 287
+
+---
+
+@fn TextureRect.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 290
+
+---
+
+@fn TextureRect.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/mappers.int, element]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 294
+
+---
+
+@type ColorRect
+@kind struct
+@purpose Maps `ColorRect`: a box filled with its colour
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 328
+
+---
+
+@fn ColorRect.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 331
+
+---
+
+@fn ColorRect.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.NodeView.get, element, linear]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 335
+
+---
+
+@type ProgressBar
+@kind struct
+@purpose Maps `ProgressBar` (and `Range`'s value, min and max)
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 348
+
+---
+
+@fn ProgressBar.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 351
+
+---
+
+@fn ProgressBar.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map/mappers.boolean, concordia-import-godot/map.MappedNode.note, element]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 355
+
+---
+
+@type Container
+@kind struct
+@purpose Maps the containers: how each lays out its children
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 382
+
+---
+
+@fn Container.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 385
+
+---
+
+@fn Container.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MappedNode.reject, element]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 389
+
+---
+
+@fn stream
+@purpose The stream's file, registered as an audio asset
+@sig (node: NodeView, out: MappedNode) -> IxId?
+@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 69
+
+---
+
+@fn distances
+@purpose A 3D player's full-volume and silent distances (Godot's `unit_size` and `max_distance`)
+@sig (node: NodeView, out: MappedNode) -> (f64?, f64?)
+@calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 97
+
+---
+
+@fn buses
+@purpose The buses in index order (bus 0 is the master)
+@sig (res: Res, at: dyn fn(str) -> SourceRef) -> ([IxAudioBus], [ReportEntry])
+@calls [concordia-interchange.ReportEntry.new, concordia-import-godot/text.GodotVariant.as_str, concordia-import-godot/map.number]
+@source_file crates/concordia-import-godot/src/map/world/audio.rs
+@source_line 142
+
+---
+
+@fn dict_key
+@purpose A dictionary key as text
+@sig (k: GodotVariant) -> str
+@calls [concordia-import-godot/text.GodotVariant.as_str, concordia-import-godot/text.emit_variant]
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 167
+
+---
+
+@fn class_name
+@purpose The `class_name` a GDScript declares
+@sig (src: str) -> str?
+@source_file crates/concordia-import-godot/src/map/world/data.rs
+@source_line 173
+
+---
+
+@fn judge
+@purpose The severity of an `Environment` property no field takes
+@sig (key: str) -> (Severity, str)
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 88
+
+---
+
+@fn fog
+@purpose Volumetric fog when enabled, else Godot's depth fog as the nearest volumetric look
+@sig (env: Res, out: MappedNode) -> IxFog?
+@calls [Res.boolean, Res.float, rgb, Res.color, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 99
+
+---
+
+@fn rgb
+@sig (c: [f64; 4]) -> [f64; 3]
+@calls [linear]
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 132
+
+---
+
+@fn sky
+@purpose The sky's light: a panorama when the background is a panorama sky, else the ambient colour
+@sig (env: Res, out: MappedNode) -> IxSky?
+@calls [Res.int, Res.get, concordia-import-godot/map.MappedNode.note, Res.sub, panorama, rgb, Res.color, Res.float]
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 138
+
+---
+
+@fn panorama
+@purpose A `PanoramaSkyMaterial`'s image (registered as an asset) and energy
+@sig (material: Res, out: MappedNode) -> (IxId, f64)?
+@calls [concordia-import-godot/map.MappedNode.note, Res.external_path, Res.get, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset, Res.float]
+@source_file crates/concordia-import-godot/src/map/world/environment.rs
+@source_line 171
+
+---
+
+@fn node_mappers
+@purpose The node mappers 5.6 registers
+@sig () -> [Arc[dyn NodeMapper]]
+@source_file crates/concordia-import-godot/src/map/world/mod.rs
+@source_line 20
+
+---
+
+@fn project_mappers
+@purpose The project mappers 5.6 registers
+@sig () -> [Arc[dyn ProjectMapper]]
+@source_file crates/concordia-import-godot/src/map/world/mod.rs
+@source_line 39
+
+---
+
+@fn nav::bounds
+@purpose Half extents of a box about the node holding the navmesh's vertices, plus the agent's height above them (the...
+@sig (mesh: Res, agent_height: f64, out: MappedNode) -> [f64; 3]
+@calls [Res.get, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 102
+
+---
+
+@fn footprint
+@purpose Half extents of the obstacle's outline (x, z) and its height (y) about the node
+@sig (node: NodeView, height: f64) -> [f64; 3]?
+@calls [concordia-import-godot/map.NodeView.get]
+@source_file crates/concordia-import-godot/src/map/world/nav.rs
+@source_line 190
+
+---
+
+@fn emitter
+@sig (node: NodeView, p: Params, gpu: bool, out: MappedNode) -> IxParticles
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map/mappers.float, draw_pass, concordia-import-godot/map/mappers.int, Params.float, concordia-import-godot/map/mappers.boolean, particles::bounds, emission, Params.vec3, range, range_or, linear, Params.get, ramp]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 134
+
+---
+
+@fn range
+@sig (p: Params, prefix: str) -> [f64; 2]
+@calls [range_or]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 181
+
+---
+
+@fn range_or
+@sig (p: Params, prefix: str, default: f64) -> [f64; 2]
+@calls [Params.float]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 185
+
+---
+
+@fn particles::bounds
+@purpose The visibility box as min then max
+@sig (node: NodeView) -> [f64; 6]
+@calls [concordia-import-godot/map.NodeView.get]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 192
+
+---
+
+@fn emission
+@purpose Where particles start
+@sig (p: Params, out: MappedNode) -> IxEmission
+@calls [Params.vec3, Params.get, Params.at, concordia-import-godot/map.MappedNode.note, Params.float]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 205
+
+---
+
+@fn ramp
+@purpose The colour gradient over each particle's life
+@sig (p: Params, out: MappedNode) -> [IxGradientStop]
+@calls [Params.get, Params.sub, gradient, Params.at, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 251
+
+---
+
+@fn gradient
+@sig (g: Res) -> [IxGradientStop]
+@calls [Res.get, linear]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 277
+
+---
+
+@fn draw_pass
+@purpose The quad size particles draw at, and the draw mesh's material
+@sig (node: NodeView, gpu: bool, out: MappedNode) -> ([f64; 2], IxId?)
+@calls [Res.of_node, Res.get, concordia-import-godot/map.MappedNode.note, Res.sub, Res.id]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 298
+
+---
+
+@fn linear
+@purpose A Godot `Color` (nonlinear sRGB, linear alpha) as linear RGBA
+@sig (c: [f64; 4]) -> [f64; 4]
+@calls [concordia-import-godot/map.srgb_to_linear]
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 9
+
+---
+
+@fn stylebox
+@purpose A `StyleBoxFlat` (or `StyleBoxEmpty`) as a look
+@sig (r: Res) -> StyleBox
+@calls [flat]
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 42
+
+---
+
+@fn flat
+@sig (r: Res, unmapped: [(str, str)]) -> IxUiStyle
+@calls [Res.boolean, linear, Res.color, Res.float]
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 74
+
+---
+
+@fn theme::theme
+@sig (path: ResPath, res: Res, entries: [ReportEntry]) -> IxUiTheme
+@calls [concordia-import-godot/map.file_id, concordia-interchange.ReportEntry.new, concordia-import-godot/map.number, item_into, stem]
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 51
+
+---
+
+@fn item_into
+@purpose One `<Class>/<kind>/<item>` entry into its class; `Err` says why it doesn't map
+@sig (res: Res, key: str, kind: str, item: str, value: GodotVariant, class: IxUiThemeClass, report: dyn fn(str, Severity, str) -> None) -> None ! str
+@calls [font_color_state, style, linear, concordia-import-godot/map.number, box_state, stylebox, Res.follow]
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 106
+
+---
+
+@fn font_color_state
+@sig (item: str) -> State?
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 146
+
+---
+
+@fn box_state
+@sig (item: str) -> State?
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 157
+
+---
+
+@fn style
+@sig (class: IxUiThemeClass, state: State) -> IxUiStyle
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 168
+
+---
+
+@fn stem
+@purpose A file's name without folders or extensions
+@sig (path: ResPath) -> str
+@calls [concordia-import-godot.ResPath.relative]
+@source_file crates/concordia-import-godot/src/map/world/theme.rs
+@source_line 179
+
+---
+
+@fn element
+@purpose The element the `control` mapper made, for the mappers that run after it
+@sig (out: MappedNode) -> IxUiElement?
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 22
+
+---
+
+@fn in_flow
+@purpose A child of a container: laid out by it, with its minimum size and expand flags
+@sig (node: NodeView, out: MappedNode) -> IxUiPlacement
+@calls [concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note, vec2]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 66
+
+---
+
+@fn anchored
+@purpose A free child: anchors, offsets and grow directions
+@sig (node: NodeView, out: MappedNode) -> IxUiPlacement
+@calls [concordia-import-godot/map/mappers.float, vec2, concordia-import-godot/map.MappedNode.note, grow]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 88
+
+---
+
+@fn grow
+@sig (node: NodeView, out: MappedNode, key: str) -> IxUiGrow
+@calls [concordia-import-godot/map/mappers.int]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 110
+
+---
+
+@fn vec2
+@sig (node: NodeView, key: str) -> [f64; 2]
+@calls [concordia-import-godot/map.NodeView.get]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 118
+
+---
+
+@fn pointer
+@purpose `mouse_filter`: 0 stop, 1 pass, 2 ignore (by default Labels ignore, and pictures and containers other than panels...
+@sig (node: NodeView, out: MappedNode) -> IxUiPointer
+@calls [concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map/mappers.int, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 127
+
+---
+
+@fn ui::theme
+@purpose The theme file the control sets (its descendants inherit it)
+@sig (node: NodeView, out: MappedNode) -> IxId?
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 154
+
+---
+
+@fn overrides
+@purpose Inline `theme_override_*` values as the element's own look
+@sig (node: NodeView, out: MappedNode) -> IxUiStyle?
+@calls [concordia-import-godot/map.MapContext.is_a, linear, concordia-import-godot/map.number, merge_box, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 170
+
+---
+
+@fn merge_box
+@sig (node: NodeView, key: str, style: IxUiStyle, out: MappedNode) -> None
+@calls [Res.of_node, concordia-import-godot/map.MappedNode.reject, stylebox, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 204
+
+---
+
+@fn text
+@purpose A label's or button's text and alignment (Godot's `alignment` is the button's)
+@sig (node: NodeView, out: MappedNode, default: IxUiTextAlign) -> IxUiText
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map/mappers.int]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 256

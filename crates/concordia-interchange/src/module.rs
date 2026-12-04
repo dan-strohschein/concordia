@@ -115,6 +115,8 @@ pub struct ImportScanResult {
     pub files: Vec<String>,
     /// The import report it would write.
     pub report: ImportReport,
+    /// What the source holds, counted by category and type with how each maps.
+    pub counts: Vec<crate::model::IxInventoryItem>,
 }
 
 impl Method for ImportScan {
@@ -133,6 +135,7 @@ impl Method for ImportScan {
             summary: plan.summary.clone(),
             files: plan.files.iter().map(|f| f.path.clone()).collect(),
             report: plan.report,
+            counts: plan.inventory,
         })
     }
 }

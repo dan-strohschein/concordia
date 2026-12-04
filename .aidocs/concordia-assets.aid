@@ -1749,7 +1749,7 @@
   memory: ArtifactMemory — Small artifacts already read, by asset and sub-asset
   setting_defaults: dict[str, Value] — The project's values for import settings importers declare as `null`
   derived_meshes: dict[AssetRef, MeshData] — Meshes made at runtime from other derived data (`insert_derived_mesh`)
-@methods fmt, new, set_setting_default, effective_settings, register, scan, import, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, subs_and_settings, list, meshlet_stats, mesh, material, texture
+@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, subs_and_settings, list, meshlet_stats, mesh, material, texture
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 64
@@ -1870,7 +1870,7 @@
 @source_file crates/concordia-assets/src/db.rs
 @source_line 388
 @post Matches the whole lowercased file name against `.<ext>` suffixes, so two-part extensions like `material.ron` work. The first match in list order wins, and the most recently registered importer comes first [src: crates/concordia-assets/src/db.rs:337-354] [src: crates/concordia-assets/src/db.rs:196-198]
-@errors AssetError::NoImporter, carrying only the last extension and the list of known extensions [src: crates/concordia-assets/src/db.rs:342-366]
+@errors AssetError::ModuleOff when the name has an extension `gate_extensions` registered (the module to enable); else @errors AssetError::NoImporter, carrying only the last extension and the list of known extensions [src: crates/concordia-assets/src/db.rs:342-366]
 
 ---
 
@@ -2416,6 +2416,7 @@
   | Io(str) — A file could not be read or written
   | Path(str) — A path is absolute or leaves the project
   | NoImporter(path: PathBuf, extension: str, known: str) — No importer handles the file's extension
+  | ModuleOff(path: PathBuf, extension: str, module: str) — The file's importer belongs to a project module that is off
   | Import(path: PathBuf, reason: str) — An importer rejected the source
   | Sidecar(path: PathBuf, reason: str) — A sidecar is malformed
   | NotFound(str) — A reference names nothing known
@@ -3231,7 +3232,7 @@
   importers: [Arc[dyn Importer]]
   setting_defaults: [(str, Value)]
   watch: WatchFactory? — Starts the project's file watcher (`with_watch`); drained by `poll`
-@methods fmt, new, with_importer, with_watch, with_setting_default, name, register_types, methods, poll, poll_interval, engine_state
+@methods fmt, new, with_importer, with_watch, with_gated_importers, with_setting_default, name, register_types, methods, poll, poll_interval, engine_state
 @implements [Clone, Debug, EngineModule]
 @source_file crates/concordia-assets/src/module.rs
 @source_line 18
@@ -4277,3 +4278,106 @@
   ApiErrorKind::SceneIo — material.set could not create directories or write the file | recoverable | write_file | check permissions [src: crates/concordia-assets/src/material_method.rs:136-143]
   ApiErrorKind::EntityNotFound — prefab.instantiate parent missing (at /parent) | recoverable | check_parent | pass an existing edit-world entity [src: crates/concordia-assets/src/prefab_method.rs:78-87]
   ApiErrorKind::InvalidParams — project.files dir escapes the project or doesn't exist (at /dir) | recoverable | checked_dir | pass a relative existing directory [src: crates/concordia-assets/src/files.rs:98-114] [src: crates/concordia-assets/src/files.rs:162-164]
+
+---
+// M5 5.6: typed data documents, merged from Layer 1 by hand (not yet reviewed).
+@const DATA_DOC_VERSION
+@purpose The only data document version this engine reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 11
+---
+@type DataDoc
+@kind struct
+@purpose A typed data document
+@fields
+  version: u32 — Format version (1)
+  r#type: str — The document's type (e.g. the source's script class)
+  fields: dict[str, DataValue] — Fields by name
+@methods validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 16
+---
+@fn DataDoc.validate
+@purpose Checks the version, type names, numbers and base64
+@sig (self) -> None ! DataDocError
+@calls [field, check_type, check_fields]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 80
+---
+@type DataValue
+@kind enum
+@purpose A field value
+@variants
+  | Nil — No value
+  | Bool(bool) — A bool
+  | Int(i64) — An integer
+  | Float(f64) — A finite number
+  | Text(str) — Text
+  | Bytes(str) — Bytes as standard base64 (grids stay compact and exact)
+  | List([DataValue]) — A list
+  | Map(dict[str, DataValue]) — A map with text keys
+  | Object(DataObject) — A nested typed object
+  | File(str) — A project file, by its project-relative path
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 28
+---
+@type DataObject
+@kind struct
+@purpose A nested typed object
+@fields
+  r#type: str — Its type
+  fields: dict[str, DataValue] — Its fields
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 54
+---
+@type DataDocError
+@kind enum
+@purpose Why a data document is invalid
+@variants
+  | Read(str) — The text is not a data document
+  | Field(at: str, reason: str) — A field breaks a rule
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 64
+---
+@fn field
+@sig (at: str, reason: str) -> DataDocError
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 92
+---
+@fn check_type
+@sig (at: str, name: str) -> None ! DataDocError
+@calls [field]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 99
+---
+@fn check_fields
+@sig (at: str, fields: dict[str, DataValue]) -> None ! DataDocError
+@calls [check_value]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 106
+---
+@fn check_value
+@sig (at: str, value: DataValue) -> None ! DataDocError
+@calls [field, check_fields, check_type]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 112
+---
+@fn read_data_doc
+@purpose Reads and validates `.data.ron` text
+@sig (text: str) -> DataDoc ! DataDocError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 136
+---
+@fn write_data_doc
+@purpose Writes a data document as canonical `.data.ron` text
+@sig (doc: DataDoc) -> str ! DataDocError
+@calls [DataDoc.validate, concordia-scene.write_document]
+@source_file crates/concordia-assets/src/data_doc.rs
+@source_line 144

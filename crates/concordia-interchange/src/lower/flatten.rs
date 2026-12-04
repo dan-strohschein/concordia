@@ -24,6 +24,8 @@ pub(crate) struct FlatNode {
     pub instance_of: Vec<String>,
     /// Changes that could not apply, kept for provenance.
     pub unmapped: Vec<UnmappedItem>,
+    /// The parent it had in the source, when lowering lifted it to the root (bodies).
+    pub hoisted_from: Option<String>,
 }
 
 /// Unmapped items by prefab-local node id.
@@ -117,6 +119,7 @@ impl<'d> Flattener<'d> {
                 },
                 instance_of: [&scope.instance_of[..], &n.instance_of[..]].concat(),
                 unmapped,
+                hoisted_from: None,
             };
             match n.prefab_instance.take() {
                 Some(instance) => self.instance(container, flat, &instance, scope, ctx, out),

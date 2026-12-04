@@ -124,6 +124,25 @@ godot-sample:
     cargo run -q -p concordia-tests --bin godot_sample_build -- lock \
         --editor "Godot $("$godot" --version | tail -n 1)" --date "$(date -u +%F)"
 
+# Regenerates the synthetic Unreal bundle (M5 5.10, D11: tests/fixtures/unreal/sample.ixbundle)
+# with make_bundle.py, which uses the exporter plugin's own writer, and records it in
+# tests/fixtures/fixtures.lock.ron. No Unreal editor needed.
+unreal-bundle:
+    python3 -I -B tools/fixtures/unreal/make_bundle.py
+    cargo run -q -p concordia-tests --bin unreal_bundle_build -- lock --date "$(date -u +%F)"
+
+# The Python tool tests (M5 5.10): the Unreal exporter's pytest suite against a stub `unreal`
+# module. Needs pytest (CI pins it; locally `python3 -m pip install pytest` in a venv).
+test-tools:
+    python3 -B -m pytest -q -p no:cacheprovider tools/unreal-exporter/tests
+
+# Exports levels from an Unreal project with the exporter's commandlet (M5 5.10; local only).
+# Needs UE_EDITOR (UnrealEditor-Cmd) and tools/unreal-exporter/ConcordiaExporter copied into the
+# project's Plugins/. Example: just unreal-export ~/P/P.uproject /Game/Courtyard target/P.ixbundle
+unreal-export project levels out:
+    "${UE_EDITOR:?set UE_EDITOR to UnrealEditor-Cmd}" "{{project}}" -run=ConcordiaExport \
+        -Levels="{{levels}}" -Out="$(python3 -I -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' '{{out}}')" -unattended -nosplash -stdout
+
 # Parses every tscn, tres, project.godot, .import and .uid file of the private reference port
 # (M5 5.2). Needs CONCORDIA_PORT_SRC; fails, never skips, without it.
 corpus:

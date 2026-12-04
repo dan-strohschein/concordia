@@ -1,0 +1,54 @@
+---
+source: crates/concordia-import-godot/tests/godot_map/materials.rs
+expression: text
+---
+Material(
+    alpha_mode: Mask(
+        cutoff: 0.3,
+    ),
+    double_sided: true,
+    nodes: {
+        "base": Slab((
+            base_color: (1.0, 0.21404114, 0.05087609, 0.8),
+            base_color_texture: Some("asset:1eefeafc-7e58-5f70-8f91-8a8ef0d9f03f"),
+            base_color_uv: (
+                offset: (0.5, 0.25),
+                scale: (2.0, 3.0),
+            ),
+            emissive: (1.0, 1.0, 1.0),
+            emissive_strength: 2.0,
+            emissive_texture: Some("asset:dae52823-0049-5f8e-bb13-3e4061953269"),
+            emissive_uv: (
+                scale: (4.0, 4.0),
+                set: Uv1,
+            ),
+            fuzz: None,
+            haze: None,
+            metallic: 0.4,
+            metallic_roughness_texture: Some("asset:16c10d5a-c651-5820-9677-4dbaa7de8a9b"),
+            metallic_roughness_uv: (
+                offset: (0.5, 0.25),
+                scale: (2.0, 3.0),
+            ),
+            normal_scale: 0.5,
+            normal_texture: Some("asset:768666f1-4e46-5a57-a336-5127080232ba"),
+            normal_uv: (
+                offset: (0.5, 0.25),
+                scale: (2.0, 3.0),
+            ),
+            occlusion_strength: 1.0,
+            occlusion_texture: Some("asset:16c10d5a-c651-5820-9677-4dbaa7de8a9b"),
+            occlusion_uv: (
+                offset: (0.5, 0.25),
+                scale: (2.0, 3.0),
+            ),
+            roughness: 0.6,
+            specular: 0.5,
+            subsurface: None,
+            thin_film: None,
+            transmittance: (0.0, 0.0, 0.0),
+        )),
+    },
+    root: "base",
+    unlit: false,
+)

@@ -1,4 +1,4 @@
-//! Animation lowering (1.2, M5 5.5): sampled clips → `.clip.ron`, graphs → `.animgraph.ron` with
+//! Animation lowering (1.4, M5 5.5): sampled clips → `.clip.ron`, graphs → `.animgraph.ron` with
 //! their clip placeholders resolved, rigs → `.rig.ron` on their model's skin.
 
 mod common;
@@ -40,6 +40,7 @@ fn model_clip(d: &mut IxDocument) -> IxAnimation {
         id: id("model:hero"),
         path: "hero.glb".into(),
         kind: IxAssetKind::Model,
+        generate_lods: None,
     });
     IxAnimation {
         id: id("clip:wave"),

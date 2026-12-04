@@ -5,8 +5,9 @@ use glam::{DMat3, DMat4, DQuat, DVec3};
 
 use crate::error::IxError;
 use crate::model::{
-    IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxLightKind,
-    IxNode, IxOverride, IxProjection, IxShape, IxShapeAxis, IxTerrain, IxTrs,
+    IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxEmission,
+    IxEnvironment, IxLightKind, IxNavVolume, IxNode, IxOverride, IxParticles, IxProjection,
+    IxShape, IxShapeAxis, IxTerrain, IxTrs,
 };
 
 /// A change of basis between two coordinate systems.
@@ -221,13 +222,96 @@ fn component(b: &Basis, c: &mut IxComponent) {
         IxComponent::Camera(camera) => camera_lengths(b, camera),
         IxComponent::Collider(collider) => collider_shape(b, collider),
         IxComponent::Terrain(terrain) => terrain_lengths(b, terrain),
+        IxComponent::AudioSource {
+            min_distance,
+            max_distance,
+            ..
+        } => {
+            for d in [min_distance, max_distance].into_iter().flatten() {
+                *d = b.length(*d);
+            }
+        }
+        IxComponent::NavVolume(v) => nav_volume(b, v),
+        IxComponent::NavArea(a) => a.half_extents = half_extents(b, a.half_extents),
+        IxComponent::NavAgent(a) => {
+            for l in [
+                &mut a.radius,
+                &mut a.height,
+                &mut a.max_speed,
+                &mut a.path_desired_distance,
+                &mut a.target_desired_distance,
+                &mut a.path_max_distance,
+            ] {
+                *l = b.length(*l);
+            }
+        }
+        IxComponent::Particles(p) => particles(b, p),
+        IxComponent::Environment(e) => environment(b, e),
         IxComponent::MeshRenderer { .. }
         | IxComponent::SkinnedMesh { .. }
         | IxComponent::RigidBody(_)
-        | IxComponent::AudioSource { .. }
         | IxComponent::Animator(_)
         | IxComponent::Script(_)
+        | IxComponent::Ui(_)
         | IxComponent::Unknown { .. } => {}
+    }
+}
+
+fn half_extents(b: &Basis, h: [f64; 3]) -> [f64; 3] {
+    b.sizes(h).map(|l| b.length(l))
+}
+
+fn nav_volume(b: &Basis, v: &mut IxNavVolume) {
+    v.half_extents = half_extents(b, v.half_extents);
+    for l in [
+        &mut v.agent_radius,
+        &mut v.agent_height,
+        &mut v.agent_max_climb,
+        &mut v.cell_size,
+        &mut v.cell_height,
+    ] {
+        *l = b.length(*l);
+    }
+}
+
+/// A direction: turned by the axes, never scaled.
+fn direction(b: &Basis, d: [f64; 3]) -> [f64; 3] {
+    (b.axes * DVec3::from_array(d)).to_array()
+}
+
+fn particles(b: &Basis, p: &mut IxParticles) {
+    if let Some(bounds) = &mut p.bounds {
+        let lo = DVec3::from_array(b.point([bounds[0], bounds[1], bounds[2]]));
+        let hi = DVec3::from_array(b.point([bounds[3], bounds[4], bounds[5]]));
+        let (min, max) = (lo.min(hi), lo.max(hi));
+        *bounds = [min.x, min.y, min.z, max.x, max.y, max.z];
+    }
+    match &mut p.emission {
+        IxEmission::Point { offset } => *offset = b.point(*offset),
+        IxEmission::Sphere { offset, radius } => {
+            *offset = b.point(*offset);
+            *radius = b.length(*radius);
+        }
+        IxEmission::Box {
+            offset,
+            half_extents: h,
+        } => {
+            *offset = b.point(*offset);
+            *h = half_extents(b, *h);
+        }
+    }
+    p.direction = direction(b, p.direction);
+    p.speed = p.speed.map(|s| b.length(s));
+    p.gravity = b.point(p.gravity);
+    p.damping = p.damping.map(|d| b.length(d));
+    p.size = p.size.map(|s| b.length(s));
+}
+
+fn environment(b: &Basis, e: &mut IxEnvironment) {
+    if let Some(fog) = &mut e.fog {
+        fog.density /= b.scale;
+        fog.height_falloff /= b.scale;
+        fog.base_height = b.length(fog.base_height);
     }
 }
 
@@ -260,6 +344,31 @@ fn collider_shape(b: &Basis, collider: &mut IxCollider) {
             *radius = b.length(*radius);
             *half_height = b.length(*half_height);
             *axis = b.shape_axis(*axis);
+        }
+        IxShape::Cylinder {
+            radius,
+            half_height,
+            axis,
+        } => {
+            *radius = b.length(*radius);
+            *half_height = b.length(*half_height);
+            *axis = b.shape_axis(*axis);
+        }
+        IxShape::ConvexPoints { points } => {
+            for p in points.iter_mut() {
+                *p = b.point(*p);
+            }
+        }
+        IxShape::Triangles { vertices, indices } => {
+            for v in vertices.iter_mut() {
+                *v = b.point(*v);
+            }
+            // A mirroring basis turns counter-clockwise into clockwise.
+            if b.axes.determinant() < 0.0 {
+                for t in indices.iter_mut() {
+                    t.swap(1, 2);
+                }
+            }
         }
         IxShape::ConvexMesh { .. } | IxShape::TriMesh { .. } | IxShape::Heightfield { .. } => {}
     }

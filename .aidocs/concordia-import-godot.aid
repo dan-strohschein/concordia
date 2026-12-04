@@ -36,7 +36,7 @@
 @type str
 @value "."
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 174
+@source_line 176
 
 ---
 
@@ -529,9 +529,10 @@
 
 @type SceneLibrary
 @kind struct
-@purpose Parsed scenes by path, resolved through a uid index
+@purpose Parsed scenes (and resource files) by path, resolved through a uid index
 @fields
   scenes: dict[ResPath, ResourceDocument] — The scenes, by path
+  resources: dict[ResPath, ResourceDocument] — The `.tres` resource files, by path (mappers read the resources nodes use)
   uids: UidIndex — The project's uids
 @methods load
 @implements [Debug, Clone, Default, SceneLoader]
@@ -545,7 +546,7 @@
 @calls [UidIndex.resolve]
 @trait_impl SceneLoader
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 144
+@source_line 146
 
 ---
 
@@ -559,14 +560,14 @@
   stack: [ResPath]
 @methods source_id, expand, place, instance, push
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 199
+@source_line 201
 
 ---
 
 @fn Flattener.source_id
 @sig (mut self, path: ResPath) -> SourceId
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 207
+@source_line 209
 
 ---
 
@@ -575,7 +576,7 @@
 @sig (mut self, path: ResPath, doc: ResourceDocument, mount: str) -> SourceId ! InstanceError
 @calls [Flattener.source_id, join, local_path, Flattener.place]
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 216
+@source_line 218
 
 ---
 
@@ -583,7 +584,7 @@
 @sig (mut self, node: Node, full: str, source: SourceId, doc_path: ResPath, doc: ResourceDocument) -> None ! InstanceError
 @calls [Flattener.instance, merge, parent_of, Flattener.push, new_node]
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 250
+@source_line 252
 
 ---
 
@@ -591,14 +592,14 @@
 @sig (mut self, node: Node, full: str, id: str, source: SourceId, doc_path: ResPath, doc: ResourceDocument) -> None ! InstanceError
 @calls [ResourceDocument.ext_resource, Flattener.expand, merge]
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 279
+@source_line 281
 
 ---
 
 @fn Flattener.push
 @sig (mut self, node: FlatNode) -> None
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 316
+@source_line 318
 
 ---
 
@@ -1230,7 +1231,7 @@
 @sig (path: ResPath, scene: ResourceDocument, loader: impl SceneLoader) -> FlatScene ! InstanceError
 @calls [Flattener.expand]
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 153
+@source_line 155
 
 ---
 
@@ -1238,7 +1239,7 @@
 @purpose A node's path inside its own scene
 @sig (node: Node) -> str
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 177
+@source_line 179
 
 ---
 
@@ -1246,7 +1247,7 @@
 @purpose `rel` (a path inside an instanced scene) under the node at `mount`
 @sig (mount: str, rel: str) -> str
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 186
+@source_line 188
 
 ---
 
@@ -1254,7 +1255,7 @@
 @purpose The parent of a non-root path
 @sig (path: str) -> str
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 195
+@source_line 197
 
 ---
 
@@ -1262,7 +1263,7 @@
 @sig (node: Node, path: str, source: SourceId) -> FlatNode
 @calls [merge]
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 322
+@source_line 324
 
 ---
 
@@ -1270,7 +1271,7 @@
 @purpose Applies `node`'s properties, groups and id over `flat`: same keys replace in place
 @sig (flat: FlatNode, node: Node, source: SourceId) -> None
 @source_file crates/concordia-import-godot/src/instance.rs
-@source_line 339
+@source_line 341
 
 ---
 

@@ -1,0 +1,31 @@
+{
+  "body_setup": {
+    "boxes": [
+      {
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "x": 20.0,
+        "y": 200.0,
+        "z": 260.0
+      }
+    ],
+    "collision_trace_flag": "CTF_USE_DEFAULT",
+    "convex": [],
+    "phys_material": null,
+    "spheres": [],
+    "sphyls": []
+  },
+  "glb": "meshes/Meshes/SM_Door.glb",
+  "kind": "mesh_info",
+  "object_path": "/Game/Meshes/SM_Door.SM_Door",
+  "references": []
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "physical_material",
+  "object_path": "/Game/Physics/PM_Wood.PM_Wood",
+  "properties": {
+    "density": 0.6,
+    "friction": 0.6,
+    "friction_combine_mode": "AVERAGE",
+    "override_friction_combine_mode": false,
+    "override_restitution_combine_mode": false,
+    "restitution": 0.2,
+    "restitution_combine_mode": "AVERAGE",
+    "static_friction": 0.0
+  }
+}

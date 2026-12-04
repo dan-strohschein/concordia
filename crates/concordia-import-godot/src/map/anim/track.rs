@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use concordia_interchange::{IxAnimation, IxBoneSamples, IxSampledClip, ReportCategory, Severity};
 use glam::DQuat;
 
-use crate::map::resource::ResourceView;
 use crate::map::value::number;
 use crate::map::view::MappedNode;
+use crate::map::world::res::Res;
 use crate::text::GodotVariant;
 
 /// Rates tried, in order, for one that puts every key on a frame.
@@ -60,11 +60,7 @@ impl Part {
 }
 
 /// `anim` (named `name` by its library) as a sampled clip; `None` when it has no bone tracks.
-pub(crate) fn sampled(
-    anim: &ResourceView<'_>,
-    name: &str,
-    out: &mut MappedNode,
-) -> Option<IxAnimation> {
+pub(crate) fn sampled(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Option<IxAnimation> {
     let length = anim.get("length").and_then(number).unwrap_or(1.0).max(0.0);
     let looping = loop_mode(anim, name, out);
     let tracks = tracks(anim, name, out);
@@ -105,7 +101,7 @@ pub(crate) fn sampled(
     })
 }
 
-fn loop_mode(anim: &ResourceView<'_>, name: &str, out: &mut MappedNode) -> bool {
+fn loop_mode(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> bool {
     match anim
         .get("loop_mode")
         .and_then(GodotVariant::as_int)
@@ -127,7 +123,7 @@ fn loop_mode(anim: &ResourceView<'_>, name: &str, out: &mut MappedNode) -> bool 
 }
 
 /// The animation's bone tracks, in track order; other tracks are reported.
-fn tracks(anim: &ResourceView<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys> {
+fn tracks(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys> {
     let mut found = Vec::new();
     for i in 0.. {
         let key = |k: &str| format!("tracks/{i}/{k}");

@@ -1,0 +1,200 @@
+//! Input actions to the engine's input map (`<dest>/project.input.ron`): every action a button
+//! with the same name, keys and mouse buttons as bindings; what the engine can't read is reported.
+
+use std::collections::BTreeMap;
+
+use concordia_input::{ActionDef, ActionKind, Binding, InputMap, KeyCode, Modifier, MouseButton};
+
+use super::ctx::{Ctx, entry, source};
+use super::{PlannedContent, PlannedFile};
+use crate::error::IxError;
+use crate::model::{IxDocument, IxInputAction, IxInputBinding, IxModifier, IxMouseButton};
+use crate::report::{ReportCategory, Severity};
+
+/// The input map file, if the document has actions.
+pub(crate) fn input_map(
+    doc: &IxDocument,
+    ctx: &mut Ctx<'_>,
+) -> Result<Option<PlannedFile>, IxError> {
+    if doc.input.is_empty() {
+        return Ok(None);
+    }
+    let mut map = InputMap::default();
+    for action in &doc.input {
+        let name = action_name(action, ctx);
+        let bindings = action
+            .bindings
+            .iter()
+            .filter_map(|b| binding(&action.name, b, ctx))
+            .collect();
+        map.actions.insert(
+            name,
+            ActionDef {
+                kind: ActionKind::Button,
+                bindings,
+            },
+        );
+    }
+    let path = format!("{}/project.input.ron", ctx.opts.dest);
+    let text = map
+        .validate()
+        .and_then(|()| map.to_ron())
+        .map_err(|e| IxError::Write(format!("{path}: {e}")))?;
+    ctx.report(
+        entry(
+            Severity::NeedsAgent,
+            ReportCategory::Document,
+            source("", "input", ""),
+            "input_map",
+            format!(
+                "{} input actions are in {path}; set `[input] map = \"{path}\"` in concordia.toml \
+                 to use them",
+                map.actions.len()
+            ),
+        )
+        .with_fallback("no input map"),
+    );
+    Ok(Some(PlannedFile {
+        path,
+        content: PlannedContent::Text(text),
+        asset: None,
+    }))
+}
+
+/// The engine's name for an action: lowercase `[a-z][a-z0-9_]*`, reported when it changes.
+fn action_name(action: &IxInputAction, ctx: &mut Ctx<'_>) -> String {
+    let mut name: String = action
+        .name
+        .chars()
+        .map(|c| match c.is_ascii_alphanumeric() {
+            true => c.to_ascii_lowercase(),
+            false => '_',
+        })
+        .collect();
+    if !name.starts_with(|c: char| c.is_ascii_lowercase()) {
+        name.insert_str(0, "action_");
+    }
+    if name != action.name {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Document,
+            source("", &action.name, ""),
+            "action_name",
+            format!(
+                "engine action names are lowercase letters, digits and _; {} is {name}",
+                action.name
+            ),
+        ));
+    }
+    name
+}
+
+fn binding(action: &str, b: &IxInputBinding, ctx: &mut Ctx<'_>) -> Option<Binding> {
+    let dropped = |ctx: &mut Ctx<'_>, feature: &str, message: String| {
+        ctx.report(entry(
+            Severity::Dropped,
+            ReportCategory::Document,
+            source("", action, "bindings"),
+            feature,
+            message,
+        ));
+        None
+    };
+    match b {
+        IxInputBinding::Key { code, modifiers } => match key(code) {
+            Some(key) if modifiers.is_empty() => Some(Binding::Key(key)),
+            Some(key) => Some(Binding::Chord {
+                modifiers: modifiers.iter().map(|m| modifier(*m)).collect(),
+                key,
+            }),
+            None => dropped(ctx, "key", format!("the engine has no key {code}")),
+        },
+        IxInputBinding::MouseButton { button, modifiers } => match mouse(*button) {
+            Some(m) if modifiers.is_empty() => Some(Binding::MouseButton(m)),
+            Some(_) => dropped(
+                ctx,
+                "mouse_chord",
+                format!("engine chords are keys; {button:?} with {modifiers:?} is not kept"),
+            ),
+            None => dropped(
+                ctx,
+                "mouse_wheel",
+                format!("{button:?} is the wheel; bind the action to Scroll instead"),
+            ),
+        },
+        IxInputBinding::GamepadButton { .. } | IxInputBinding::GamepadAxis { .. } => dropped(
+            ctx,
+            "gamepad",
+            format!("the engine has no gamepad input yet; {b:?} is not kept"),
+        ),
+    }
+}
+
+fn modifier(m: IxModifier) -> Modifier {
+    match m {
+        IxModifier::Shift => Modifier::Shift,
+        IxModifier::Control => Modifier::Control,
+        IxModifier::Alt => Modifier::Alt,
+        IxModifier::Super => Modifier::Super,
+    }
+}
+
+fn mouse(b: IxMouseButton) -> Option<MouseButton> {
+    Some(match b {
+        IxMouseButton::Left => MouseButton::Left,
+        IxMouseButton::Right => MouseButton::Right,
+        IxMouseButton::Middle => MouseButton::Middle,
+        IxMouseButton::Back => MouseButton::Back,
+        IxMouseButton::Forward => MouseButton::Forward,
+        IxMouseButton::WheelUp | IxMouseButton::WheelDown => return None,
+    })
+}
+
+/// A UI Events `code` name as an engine key.
+fn key(code: &str) -> Option<KeyCode> {
+    if let Some(letter) = code.strip_prefix("Key") {
+        return letters().get(letter).copied();
+    }
+    match code {
+        "MetaLeft" => return Some(KeyCode::SuperLeft),
+        "MetaRight" => return Some(KeyCode::SuperRight),
+        _ => {}
+    }
+    let json = serde_json::Value::String(code.to_owned());
+    serde_json::from_value::<KeyCode>(json).ok().filter(|k| {
+        // Letters are spelled `KeyA` in `code`; the engine's bare `A` isn't a `code` name.
+        !letters().values().any(|l| l == k)
+    })
+}
+
+fn letters() -> BTreeMap<&'static str, KeyCode> {
+    use KeyCode::*;
+    BTreeMap::from([
+        ("A", A),
+        ("B", B),
+        ("C", C),
+        ("D", D),
+        ("E", E),
+        ("F", F),
+        ("G", G),
+        ("H", H),
+        ("I", I),
+        ("J", J),
+        ("K", K),
+        ("L", L),
+        ("M", M),
+        ("N", N),
+        ("O", O),
+        ("P", P),
+        ("Q", Q),
+        ("R", R),
+        ("S", S),
+        ("T", T),
+        ("U", U),
+        ("V", V),
+        ("W", W),
+        ("X", X),
+        ("Y", Y),
+        ("Z", Z),
+    ])
+}

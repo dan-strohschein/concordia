@@ -6,12 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use concordia_gen::glb::{GlbModel, write_glb_model};
-use concordia_gen::{GenContext, ProviderRegistry};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::fixtures_lock::SetSpec;
+pub use crate::gen_assets::GeneratedFile;
+use crate::gen_assets::{GenAsset, write_file, write_provider_assets};
 use crate::rig_fixtures;
 
 /// The sample, relative to the repository root.
@@ -32,6 +33,7 @@ pub const LOCK_SETS: [SetSpec; 2] = [
             "tools/fixtures/godot/make_sample.py",
             "tests/tools/godot_sample_build.rs",
             "tests/src/godot_sample.rs",
+            "tests/src/gen_assets.rs",
             "tests/src/rig_fixtures.rs",
         ],
         outputs: &[SAMPLE],
@@ -55,16 +57,6 @@ pub fn root() -> PathBuf {
     crate::repo_root().join(SAMPLE)
 }
 
-/// One generated file: where it is and what made it (its licence provenance).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-#[serde(deny_unknown_fields)]
-pub struct GeneratedFile {
-    /// Path relative to the sample.
-    pub path: String,
-    /// What made it (`make_sample.py`, or `concordia-gen <provider>`).
-    pub source: String,
-}
-
 /// `GENERATED.ron`: every file the generator wrote (Godot's sidecars aside).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -86,23 +78,15 @@ impl Manifest {
     }
 }
 
-/// One binary asset: its path in the sample, the provider, the request and the seed.
-struct Asset {
-    path: String,
-    provider: &'static str,
-    request: Value,
-    seed: u64,
-}
-
 /// The sample's `concordia-gen` assets: meshes, textures and sounds (the mannequin aside).
-fn assets() -> Vec<Asset> {
-    let mesh = |path: &str, request: Value| Asset {
+fn assets() -> Vec<GenAsset> {
+    let mesh = |path: &str, request: Value| GenAsset {
         path: format!("assets/{path}.glb"),
         provider: "mesh",
         request,
         seed: 0,
     };
-    let texture = |path: &str, request: Value, seed| Asset {
+    let texture = |path: &str, request: Value, seed| GenAsset {
         path: format!("textures/{path}.png"),
         provider: "texture",
         request,
@@ -149,7 +133,7 @@ fn assets() -> Vec<Asset> {
                    "mask": "Radial"}),
             0,
         ),
-        Asset {
+        GenAsset {
             path: "sounds/pickup.wav".to_owned(),
             provider: "sfx",
             request: json!({"preset": "pickup"}),
@@ -163,22 +147,8 @@ pub const CHARACTER: &str = "assets/mannequin.glb";
 
 /// Writes every binary asset under `sample`; the manifest entries for them, sorted by path.
 pub fn write_assets(sample: &Path) -> Result<Vec<GeneratedFile>, String> {
-    let registry = ProviderRegistry::procedural();
-    let mut out = Vec::new();
-    for asset in assets() {
-        let provider = registry
-            .get(asset.provider)
-            .ok_or_else(|| format!("no concordia-gen provider {}", asset.provider))?;
-        let made = provider
-            .generate(&asset.request, asset.seed, &GenContext::new(sample))
-            .map_err(|e| format!("{}: {e}", asset.path))?;
-        write(sample, &asset.path, &made.bytes)?;
-        out.push(GeneratedFile {
-            source: format!("concordia-gen {} {}", asset.provider, asset.request),
-            path: asset.path,
-        });
-    }
-    write(sample, CHARACTER, &character_glb()?)?;
+    let mut out = write_provider_assets(sample, &assets())?;
+    write_file(sample, CHARACTER, &character_glb()?)?;
     out.push(GeneratedFile {
         path: CHARACTER.to_owned(),
         source: "concordia-gen glb::write_glb_model (concordia-tests rig_fixtures::mannequin, \
@@ -205,12 +175,4 @@ fn character_glb() -> Result<Vec<u8>, String> {
         base_color: None,
     })
     .map_err(error)
-}
-
-fn write(sample: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
-    let path = sample.join(relative);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    std::fs::write(&path, bytes).map_err(|e| format!("{relative}: {e}"))
 }

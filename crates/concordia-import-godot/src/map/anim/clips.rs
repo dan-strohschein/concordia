@@ -10,9 +10,9 @@ use concordia_interchange::{
 
 use super::track::sampled;
 use crate::map::model_scene::MODEL_CLIP;
-use crate::map::resource::ResourceView;
 use crate::map::value::file_id;
 use crate::map::view::{MappedNode, NodeView};
+use crate::map::world::res::Res;
 use crate::text::GodotVariant;
 
 /// The animation Godot treats as every track's reset value (and the additive reference).
@@ -73,25 +73,16 @@ pub(crate) fn player_clips(player: &NodeView<'_>, out: &mut MappedNode) -> Playe
 }
 
 /// The library `value` names, resolved in the file that wrote the player's `libraries`.
-fn player_library<'a>(player: &NodeView<'a>, value: &GodotVariant) -> Option<ResourceView<'a>> {
+fn player_library<'a>(player: &NodeView<'a>, value: &GodotVariant) -> Option<Res<'a>> {
     let p = player.property("libraries")?;
     let file = player.ctx.sources.get(p.source.0)?;
-    let doc = player.ctx.library.scenes.get(file)?;
     let GodotVariant::Resource(r) = value else {
         return None;
     };
-    ResourceView::of(
-        crate::map::view::resolve(doc, file, r, player.ctx)?,
-        player.ctx,
-    )
+    Res::from_resolved(&player.ctx.resolve(file, r)?, player.ctx)
 }
 
-fn library_clips(
-    library: &ResourceView<'_>,
-    prefix: &str,
-    out: &mut MappedNode,
-    found: &mut PlayerClips,
-) {
+fn library_clips(library: &Res<'_>, prefix: &str, out: &mut MappedNode, found: &mut PlayerClips) {
     let Some(GodotVariant::Dictionary(data)) = library.get("_data") else {
         return;
     };
@@ -101,7 +92,7 @@ fn library_clips(
             "" => name.to_owned(),
             p => format!("{p}/{name}"),
         };
-        let Some(anim) = library.follow(value) else {
+        let Some(anim) = library.follow_value(value) else {
             out.note(
                 Severity::Dropped,
                 ReportCategory::Animation,
@@ -119,7 +110,7 @@ fn library_clips(
 
 /// One `Animation`: a model's clip by sub-path, or a resource's tracks sampled.
 fn clip(
-    anim: &ResourceView<'_>,
+    anim: &Res<'_>,
     name: &str,
     out: &mut MappedNode,
     found: &mut PlayerClips,
@@ -130,6 +121,7 @@ fn clip(
             id: asset.clone(),
             path: anim.file.relative().to_owned(),
             kind: IxAssetKind::Model,
+            generate_lods: None,
         });
         return Some(IxAnimation {
             id: anim.id(),

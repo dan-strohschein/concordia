@@ -1,0 +1,13 @@
+{
+  "image": "textures/Textures/T_Ground_D.png",
+  "kind": "texture_info",
+  "object_path": "/Game/Textures/T_Ground_D.T_Ground_D",
+  "properties": {
+    "address_x": "TA_WRAP",
+    "address_y": "TA_WRAP",
+    "compression_settings": "TC_DEFAULT",
+    "filter": "TF_DEFAULT",
+    "lod_group": "TEXTUREGROUP_WORLD",
+    "srgb": true
+  }
+}
