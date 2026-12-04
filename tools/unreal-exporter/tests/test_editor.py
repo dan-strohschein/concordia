@@ -1,0 +1,79 @@
+"""Reading editor values into records (`editor.py`): conventions per Unreal's public Python API.
+
+FRotator is (Pitch about Y, Yaw about Z, Roll about X), and Python's `unreal.Rotator` takes
+(roll, pitch, yaw); FTransform holds translation, rotation (a quaternion) and scale3d."""
+
+import pytest
+
+import unreal
+from concordia_exporter import editor, tables
+
+
+def _refs():
+    refs = editor.References()
+    refs.push()
+    return refs
+
+
+def test_rotators_and_transforms_keep_unreal_field_meanings():
+    rot = unreal.Rotator(roll=1.0, pitch=2.0, yaw=3.0)
+    assert editor.to_json(rot, _refs()) == {"pitch": 2.0, "yaw": 3.0, "roll": 1.0}
+    t = unreal.Transform(unreal.Vector(1, 2, 3), unreal.Quat(0, 0, 0.6, 0.8), unreal.Vector(4, 5, 6))
+    assert editor.to_json(t, _refs()) == {"translation": [1.0, 2.0, 3.0], "rotation": [0.0, 0.0, 0.6, 0.8],
+                                          "scale": [4.0, 5.0, 6.0]}
+    trs = editor.trs_of_transform(t)
+    assert (trs.translation, trs.rotation, trs.scale) == ((1.0, 2.0, 3.0), (0.0, 0.0, 0.6, 0.8),
+                                                          (4.0, 5.0, 6.0))
+
+
+def test_enums_are_written_by_name():
+    assert editor.to_json(unreal.LightUnits("CANDELAS"), _refs()) == "CANDELAS"
+
+
+def test_unreadable_properties_are_listed_sorted_and_dotted_keys_flattened():
+    body = unreal.Object("/Game/X.X:Body", mass_in_kg_override=12.0)
+    comp = unreal.ActorComponent("/Game/X.X:C", "/Script/Engine.StaticMeshComponent",
+                                 body_instance=body, simulate_physics=True, cast_shadow=False)
+    names = ("zeta", "cast_shadow", "alpha", "body_instance.mass_in_kg_override",
+             "simulate_physics=is_simulating_physics", "collision_profile_name=get_collision_profile_name")
+    out = editor.read_properties(comp, names, _refs())
+    assert out == {"cast_shadow": False, "body_instance_mass_in_kg_override": 12.0,
+                   "simulate_physics": True,
+                   "_unread": ["alpha", "collision_profile_name", "zeta"]}
+
+
+def _component(cls, class_path, **props):
+    return cls("/Game/X.X:PersistentLevel.A.C", class_path, **props)
+
+
+def test_unlisted_classes_take_their_nearest_listed_base():
+    cine = _component(unreal.CineCameraComponent, "/Game/BP_Cam.BP_Cam_C", relative_location=unreal.Vector())
+    assert editor.table_for(cine) == tables.PROPERTIES["CineCameraComponent"]
+    light = _component(unreal.PointLightComponent, "/Game/BP_L.BP_L_C", relative_location=unreal.Vector())
+    assert editor.table_for(light) == tables.PROPERTIES["PointLightComponent"]
+    scene = _component(unreal.ActorComponent, "/Game/BP_S.BP_S_C", relative_location=unreal.Vector())
+    assert editor.table_for(scene) == tables.PROPERTIES["SceneComponent"]
+    plain = _component(unreal.ActorComponent, "/Game/BP_M.BP_M_C")
+    assert editor.table_for(plain) == ()
+
+
+def test_attach_parents_outside_the_actor_are_not_named():
+    other = unreal.ActorComponent("/Game/X.X:PersistentLevel.B.Root", "/Script/Engine.SceneComponent")
+    comp = unreal.ActorComponent("/Game/X.X:PersistentLevel.A.Leaf", "/Script/Engine.SceneComponent",
+                                 attach_parent=other)
+    assert editor.component_record(comp, {"Leaf"}, _refs()).attach_parent is None
+    assert editor.component_record(comp, {"Leaf", "Root"}, _refs()).attach_parent == "Root"
+
+
+@pytest.mark.parametrize("cls,yes", [("Landscape", True), ("LandscapeProxy", True),
+                                     ("LandscapeStreamingProxy", True), ("StaticMeshActor", False)])
+def test_landscapes_and_their_proxies_are_recognised(cls, yes):
+    actor = unreal.Actor("/Game/X.X:PersistentLevel.L", "L", "/Script/Landscape." + cls)
+    assert editor.is_landscape(actor) is yes
+
+
+def test_bounds_include_non_colliding_components():
+    actor = unreal.Actor("/Game/X.X:PersistentLevel.A", "A",
+                         bounds=(unreal.Vector(1, 2, 3), unreal.Vector(10, 10, 10)),
+                         _colliding_bounds=(unreal.Vector(), unreal.Vector(1, 1, 1)))
+    assert editor.actor_bounds(actor) == ([1.0, 2.0, 3.0], [10.0, 10.0, 10.0])

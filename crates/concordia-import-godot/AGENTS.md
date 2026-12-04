@@ -1,7 +1,7 @@
 # concordia-import-godot: agent guide
 
 ## Purpose
-Reads Godot 4 text formats into a typed document model: tscn and tres (`ResourceDocument`), `project.godot` (`ProjectSettings`), `.import` sidecars (`ImportFile`) and `uid://` references (`UidIndex`) (M5 5.2). The `map` module (5.4) maps that model onto interchange v1 as the `godot` import format (`GodotFormat`); interchange lowers it to the engine. Animation and world systems (5.5, 5.6) add mappers to its registry.
+Reads Godot 4 text formats into a typed document model: tscn and tres (`ResourceDocument`), `project.godot` (`ProjectSettings`), `.import` sidecars (`ImportFile`) and `uid://` references (`UidIndex`) (M5 5.2). The `map` module (5.4) maps that model onto interchange v1 as the `godot` import format (`GodotFormat`); interchange lowers it to the engine. Animation and world systems (5.5, 5.6) add mappers to its registry; 5.6's live in `map/world/` (navigation, UI, audio, particles, environment, plus project mappers for bus layouts, themes and data resources).
 
 ## Public entry points
 - `text::parse_variant`, `text::emit_variant`, `text::GodotVariant`: one value literal, both ways.
@@ -13,6 +13,8 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - `ImportFile::parse`: `[remap]`, `[deps]`, `[params]`.
 - `map::GodotFormat::new(outline_readers)`: the `IxFormat` named `godot` (registered in `concordia_app::import_formats()`); `with_mapper` and `with_entries` add types and mappers.
 - `map::NodeTable` (`mappings/nodes.ron`: Godot type, base, mapper, components, target, property map, status, notes) and `map::NodeMapper`/`MapperRegistry`.
+- `map::ProjectMapper`/`ProjectView`: mappers for files no node owns (the bus layout, `Theme` and script-class `.tres`), run after the scenes; `GodotFormat::with_project_mapper` adds one.
+- `instance::SceneLibrary::resources`: every parsed `.tres`, so mappers follow `ExtResource`s into them (`MapContext::resolve`).
 
 ## Invariants
 - Readers never panic: every failure is a `ParseError { kind, span }` whose span lies inside the input. Nesting is capped at `MAX_DEPTH` (128), so hostile input cannot overflow the stack.
@@ -31,9 +33,12 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - Shapes: every Godot 3D shape maps (`CylinderShape3D`, `ConvexPolygonShape3D`, `ConcavePolygonShape3D` with faces flipped to counter-clockwise, `HeightMapShape3D` as triangles) or is approximated and reported (`WorldBoundaryShape3D` as a 2 km box, `SeparationRayShape3D` as a thin capsule). Shapes saved as `.tres` load like sub-resources (`MapContext::load`); binary `.res` don't.
 - A model's `.import` `[params]` (`map/import_params.rs`): `nodes/root_scale` is baked into the model's top nodes, `meshes/generate_lods` goes on the asset, a non-empty `_subresources` is `NeedsAgent`, and any other change from Godot 4.7's defaults is `Approximated`.
 - The table's mapped types and its mappers stay in step: `node_table_parses_and_every_mapper_is_registered`.
+- World mappers write Godot's defaults explicitly (measured with the prebuilt 4.7 binary) and report what has no engine equivalent: a resource's unread properties become `<prefix>/<key>` entries plus an `Unknown "<Type>:properties"` (`world::res::Res::keep_unread`).
+- A `NavigationAgent3D` goes on its `CharacterBody3D` parent (the engine's agent drives that entity's controller), else on itself. `target_position` is NeedsAgent: Godot agents move only when a script follows the path.
+- A `Control` whose parent is not a `Control` is a UI root sized by `[display]`; children of containers flow, others are anchored. Colours are converted sRGB → linear here.
 
 ## How to test
-`cargo nextest run -p concordia-import-godot`: binaries `godot_text` (readers; fixtures in `tests/fixtures/`, hand-written in Godot 4.7's layout) and `godot_map` (mapping; each test writes its own fixture project). The sample against Godot's capture: `cargo nextest run -p concordia-tests --test integration -E 'test(/^godot_import::/)'`. `just corpus` parses the private reference port (needs `CONCORDIA_PORT_SRC`; fails without it).
+`cargo nextest run -p concordia-import-godot`: binaries `godot_text` (readers; fixtures in `tests/fixtures/`, hand-written in Godot 4.7's layout) and `godot_map` (mapping; each test writes its own fixture project) and `godot_world` (5.6's world systems; each output is read back through its engine loader; `hud_scene` is an insta snapshot). The sample against Godot's capture: `cargo nextest run -p concordia-tests --test integration -E 'test(/^godot_import::/)'`. `just corpus` parses the private reference port (needs `CONCORDIA_PORT_SRC`; fails without it).
 
 ## Common tasks
 - **A new variant literal:** add the `GodotVariant` case, its parse arm in `text/parser.rs`, its emit arm in `text/emit.rs`, a line in `CANONICAL` and a case in the proptest strategy.
@@ -49,9 +54,10 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - Godot docs (MIT, stable 4.7): "TSCN file format" and the class reference (`ProjectSettings`, `InputEventKey`, `ResourceUID`, `ResourceLoader`).
 - Measured output of the prebuilt Godot 4.7.2 binary on a scratch project (float, string, dictionary, `Object(...)` and `binds=` layouts; format 4 base64 byte arrays; `.uid` and `.import` files). No Godot source was read.
 - Mapping (5.4): the class reference for each mapped node (defaults: `Camera3D`, `Light3D`, `RigidBody3D` damp modes, `CollisionObject3D` layers), "Importing 3D scenes" for how a glb becomes a scene, and the sample's `scene_bounds` capture. 5.4b: the class reference for `ProjectSettings` (input, display, layer names), `InputEventKey`/`@GlobalScope` `Key` and `MouseButton`, `BaseMaterial3D`, `ORMMaterial3D`, `ShaderMaterial` and every `Shape3D`, and "Import configuration" for scene `.import` params. No Godot source was read.
+- World systems (5.6): the class reference for `NavigationRegion3D`/`NavigationMesh`/`NavigationAgent3D`/`NavigationObstacle3D`, `Control` (anchors, offsets, grow, size flags, mouse filter), the containers, `Theme` and `StyleBoxFlat`, `AudioStreamPlayer(3D)` and `AudioBusLayout`, `GPUParticles3D`/`CPUParticles3D`/`ParticleProcessMaterial`, `Environment`/`PanoramaSkyMaterial`, and "Resources" (script classes). Defaults were measured with the prebuilt 4.7 binary (a headless script printing `new()` values). No Godot source was read.
 
 ## Status
-M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts), 5.4b (project settings, `.import` params, materials, every shape, the inventory `import.scan` counts). Next: 5.5 (animation), 5.6 (world systems).
+M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts), 5.4b (project settings, `.import` params, materials, every shape, the inventory `import.scan` counts), 5.6 (navigation, UI and themes, audio and buses, particles, environment, data resources). Next: 5.5 (animation). `NavigationLink3D`, rich text and bus effects stay unmapped and reported.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

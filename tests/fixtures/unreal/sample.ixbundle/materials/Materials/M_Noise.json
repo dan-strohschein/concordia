@@ -1,0 +1,137 @@
+{
+  "graph": {
+    "expressions": [
+      {
+        "class": "MaterialExpressionWorldPosition",
+        "id": "MaterialExpressionWorldPosition_0",
+        "inputs": {},
+        "outputs": [
+          "XYZ",
+          "XY",
+          "Z"
+        ],
+        "properties": {
+          "world_position_shader_offset": "WPT_DEFAULT"
+        }
+      },
+      {
+        "class": "MaterialExpressionNoise",
+        "id": "MaterialExpressionNoise_0",
+        "inputs": {
+          "Position": {
+            "expression": "MaterialExpressionWorldPosition_0",
+            "output": 0
+          }
+        },
+        "outputs": [
+          "Output"
+        ],
+        "properties": {
+          "levels": 4,
+          "noise_function": "NOISEFUNCTION_SIMPLEX_TEX",
+          "output_max": 1.0,
+          "output_min": 0.0,
+          "quality": 1,
+          "scale": 0.01
+        }
+      },
+      {
+        "class": "MaterialExpressionConstant3Vector",
+        "id": "MaterialExpressionConstant3Vector_0",
+        "inputs": {},
+        "outputs": [
+          "RGB",
+          "R",
+          "G",
+          "B"
+        ],
+        "properties": {
+          "constant": [
+            0.12,
+            0.24,
+            0.63,
+            1.0
+          ]
+        }
+      },
+      {
+        "class": "MaterialExpressionConstant3Vector",
+        "id": "MaterialExpressionConstant3Vector_1",
+        "inputs": {},
+        "outputs": [
+          "RGB",
+          "R",
+          "G",
+          "B"
+        ],
+        "properties": {
+          "constant": [
+            0.86,
+            0.47,
+            0.16,
+            1.0
+          ]
+        }
+      },
+      {
+        "class": "MaterialExpressionLinearInterpolate",
+        "id": "MaterialExpressionLinearInterpolate_0",
+        "inputs": {
+          "A": {
+            "expression": "MaterialExpressionConstant3Vector_0",
+            "output": 0
+          },
+          "Alpha": {
+            "expression": "MaterialExpressionNoise_0",
+            "output": 0
+          },
+          "B": {
+            "expression": "MaterialExpressionConstant3Vector_1",
+            "output": 0
+          }
+        },
+        "outputs": [
+          "Output"
+        ],
+        "properties": {}
+      },
+      {
+        "class": "MaterialExpressionConstant",
+        "id": "MaterialExpressionConstant_0",
+        "inputs": {},
+        "outputs": [
+          "Output"
+        ],
+        "properties": {
+          "r": 0.4
+        }
+      }
+    ],
+    "root": {
+      "BaseColor": {
+        "expression": "MaterialExpressionLinearInterpolate_0",
+        "output": 0
+      },
+      "Roughness": {
+        "expression": "MaterialExpressionConstant_0",
+        "output": 0
+      }
+    }
+  },
+  "kind": "material",
+  "object_path": "/Game/Materials/M_Noise.M_Noise",
+  "parameters": {
+    "scalars": {},
+    "static_switches": {},
+    "textures": {},
+    "vectors": {}
+  },
+  "parent": null,
+  "properties": {
+    "blend_mode": "BLEND_OPAQUE",
+    "opacity_mask_clip_value": 0.3333,
+    "shading_model": "MSM_DEFAULT_LIT",
+    "two_sided": false
+  },
+  "references": []
+}

@@ -1,0 +1,1033 @@
+{
+  "$defs": {
+    "Blueprint": {
+      "additionalProperties": false,
+      "description": "blueprints/<path>.json: a Blueprint's components, variables, graphs and timelines as the C++ module dumps them.",
+      "properties": {
+        "components": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "class": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parent": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "properties": {
+                "$ref": "#/$defs/Properties"
+              },
+              "relative_transform": {
+                "$ref": "#/$defs/Trs"
+              }
+            },
+            "required": [
+              "class",
+              "name",
+              "parent",
+              "properties",
+              "relative_transform"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "generated_class": {
+          "type": "string"
+        },
+        "graphs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ubergraph",
+                  "function",
+                  "macro"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "nodes": {
+                "items": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "class": {
+                      "pattern": "^K2Node",
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "member": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "parent": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "parent"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "pins": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "default": {
+                            "oneOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "direction": {
+                            "enum": [
+                              "input",
+                              "output"
+                            ]
+                          },
+                          "links": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "node": {
+                                  "type": "string"
+                                },
+                                "pin": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "node",
+                                "pin"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "category": {
+                                "type": "string"
+                              },
+                              "container": {
+                                "enum": [
+                                  "none",
+                                  "array",
+                                  "set",
+                                  "map"
+                                ]
+                              },
+                              "object": {
+                                "oneOf": [
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "sub_category": {
+                                "oneOf": [
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "category",
+                              "container",
+                              "object",
+                              "sub_category"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "default",
+                          "direction",
+                          "links",
+                          "name",
+                          "type"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "position": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "class",
+                    "id",
+                    "member",
+                    "pins",
+                    "position"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "nodes"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "blueprint"
+        },
+        "object_path": {
+          "$ref": "#/$defs/ObjectPath"
+        },
+        "parent_class": {
+          "type": "string"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "type": "array"
+        },
+        "timelines": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "auto_play": {
+                "type": "boolean"
+              },
+              "length": {
+                "type": "number"
+              },
+              "loop": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "tracks": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "keys": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "interp": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "value": {}
+                        },
+                        "required": [
+                          "interp",
+                          "time",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "kind": {
+                      "enum": [
+                        "float",
+                        "vector",
+                        "color",
+                        "event"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "keys",
+                    "kind",
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "auto_play",
+              "length",
+              "loop",
+              "name",
+              "tracks"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "variables": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "default": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "flags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "additionalProperties": false,
+                "properties": {
+                  "category": {
+                    "type": "string"
+                  },
+                  "container": {
+                    "enum": [
+                      "none",
+                      "array",
+                      "set",
+                      "map"
+                    ]
+                  },
+                  "object": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "sub_category": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "category",
+                  "container",
+                  "object",
+                  "sub_category"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "default",
+              "flags",
+              "name",
+              "type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "components",
+        "generated_class",
+        "graphs",
+        "kind",
+        "object_path",
+        "parent_class",
+        "references",
+        "timelines",
+        "variables"
+      ],
+      "type": "object"
+    },
+    "Bounds": {
+      "additionalProperties": false,
+      "description": "oracle/bounds.json: each actor's world bounds (centre, half size) and transform as the editor measures them.",
+      "properties": {
+        "kind": {
+          "const": "bounds"
+        },
+        "levels": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "actors": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "extent": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array"
+                    },
+                    "id": {
+                      "pattern": "^unreal:",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "origin": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array"
+                    },
+                    "world_transform": {
+                      "$ref": "#/$defs/Trs"
+                    }
+                  },
+                  "required": [
+                    "extent",
+                    "id",
+                    "name",
+                    "origin",
+                    "world_transform"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "level": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "actors",
+              "level"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "space": {
+          "const": "unreal_world"
+        },
+        "units": {
+          "const": "cm"
+        }
+      },
+      "required": [
+        "kind",
+        "levels",
+        "space",
+        "units"
+      ],
+      "type": "object"
+    },
+    "BundlePath": {
+      "description": "A /-separated path inside the bundle.",
+      "pattern": "^[^/\\\\][^\\\\]*$",
+      "type": "string"
+    },
+    "Manifest": {
+      "additionalProperties": false,
+      "description": "bundle.json: what the bundle holds and which versions it uses.",
+      "properties": {
+        "bundle_version": {
+          "pattern": "^1\\.[0-9]+$",
+          "type": "string"
+        },
+        "coordinate_system": {
+          "additionalProperties": false,
+          "properties": {
+            "forward": {
+              "const": "PosX"
+            },
+            "handedness": {
+              "const": "Left"
+            },
+            "meters_per_unit": {
+              "const": 0.01
+            },
+            "up": {
+              "const": "PosZ"
+            }
+          },
+          "required": [
+            "forward",
+            "handedness",
+            "meters_per_unit",
+            "up"
+          ],
+          "type": "object"
+        },
+        "engine_refs": {
+          "items": {
+            "pattern": "^/(Engine|Script)/",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "engine_version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "exporter": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "editor",
+                "commandlet",
+                "synthetic"
+              ]
+            },
+            "name": {
+              "const": "ConcordiaExporter"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode",
+            "name",
+            "version"
+          ],
+          "type": "object"
+        },
+        "files": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/BundlePath"
+              },
+              "sha256": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "size": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "source": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "path",
+              "sha256",
+              "size",
+              "source"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "format": {
+          "const": "concordia-ixbundle"
+        },
+        "glb_from_unreal": {
+          "items": {
+            "items": {
+              "enum": [
+                -1,
+                0,
+                1
+              ]
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "interchange_version": {
+          "pattern": "^1\\.[0-9]+$",
+          "type": "string"
+        },
+        "levels": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "$ref": "#/$defs/BundlePath"
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "object_path": {
+                "$ref": "#/$defs/ObjectPath"
+              }
+            },
+            "required": [
+              "file",
+              "name",
+              "object_path"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "project": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "skipped": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "object_path": {
+                "$ref": "#/$defs/ObjectPath"
+              },
+              "reason": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "object_path",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "bundle_version",
+        "coordinate_system",
+        "engine_refs",
+        "engine_version",
+        "exporter",
+        "files",
+        "format",
+        "glb_from_unreal",
+        "interchange_version",
+        "levels",
+        "project",
+        "skipped"
+      ],
+      "type": "object"
+    },
+    "Material": {
+      "additionalProperties": false,
+      "description": "materials/<path>.json: a material's graph, or an instance's parent and parameter values.",
+      "properties": {
+        "graph": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/MaterialGraph"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "material",
+            "material_instance"
+          ]
+        },
+        "object_path": {
+          "$ref": "#/$defs/ObjectPath"
+        },
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "scalars": {
+              "type": "object"
+            },
+            "static_switches": {
+              "type": "object"
+            },
+            "textures": {
+              "type": "object"
+            },
+            "vectors": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "scalars",
+            "static_switches",
+            "textures",
+            "vectors"
+          ],
+          "type": "object"
+        },
+        "parent": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Reference"
+            }
+          ]
+        },
+        "properties": {
+          "$ref": "#/$defs/Properties"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "graph",
+        "kind",
+        "object_path",
+        "parameters",
+        "parent",
+        "properties",
+        "references"
+      ],
+      "type": "object"
+    },
+    "MaterialGraph": {
+      "additionalProperties": false,
+      "description": "A material's expression graph as the C++ module dumps it.",
+      "properties": {
+        "expressions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "class": {
+                "pattern": "^MaterialExpression",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "inputs": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "expression": {
+                      "type": "string"
+                    },
+                    "output": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "expression",
+                    "output"
+                  ],
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              "outputs": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "properties": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "class",
+              "id",
+              "inputs",
+              "outputs",
+              "properties"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "root": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "expression": {
+                "type": "string"
+              },
+              "output": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "expression",
+              "output"
+            ],
+            "type": "object"
+          },
+          "description": "Material root inputs (BaseColor, Metallic, Roughness, Normal, EmissiveColor, Opacity, ...).",
+          "type": "object"
+        }
+      },
+      "required": [
+        "expressions",
+        "root"
+      ],
+      "type": "object"
+    },
+    "MeshInfo": {
+      "additionalProperties": false,
+      "description": "meshes/<path>.mesh.json: a static mesh's GLB and simple collision (body setup, cm).",
+      "properties": {
+        "body_setup": {
+          "additionalProperties": false,
+          "properties": {
+            "boxes": {
+              "type": "array"
+            },
+            "collision_trace_flag": {
+              "type": "string"
+            },
+            "convex": {
+              "type": "array"
+            },
+            "phys_material": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/Reference"
+                }
+              ]
+            },
+            "spheres": {
+              "type": "array"
+            },
+            "sphyls": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "boxes",
+            "collision_trace_flag",
+            "convex",
+            "phys_material",
+            "spheres",
+            "sphyls"
+          ],
+          "type": "object"
+        },
+        "glb": {
+          "$ref": "#/$defs/BundlePath"
+        },
+        "kind": {
+          "const": "mesh_info"
+        },
+        "object_path": {
+          "$ref": "#/$defs/ObjectPath"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "body_setup",
+        "glb",
+        "kind",
+        "object_path",
+        "references"
+      ],
+      "type": "object"
+    },
+    "ObjectPath": {
+      "description": "An Unreal object path, /Mount/Folder/Asset.Object.",
+      "pattern": "^/[A-Za-z0-9_\\-]+(/[A-Za-z0-9_\\-]+)+\\.[A-Za-z0-9_\\-]+$",
+      "type": "string"
+    },
+    "PhysicalMaterial": {
+      "additionalProperties": false,
+      "description": "physics/<path>.json: a physical material.",
+      "properties": {
+        "kind": {
+          "const": "physical_material"
+        },
+        "object_path": {
+          "$ref": "#/$defs/ObjectPath"
+        },
+        "properties": {
+          "$ref": "#/$defs/Properties"
+        }
+      },
+      "required": [
+        "kind",
+        "object_path",
+        "properties"
+      ],
+      "type": "object"
+    },
+    "Properties": {
+      "description": "Raw editor properties by snake_case name; _unread lists those the export could not read.",
+      "type": "object"
+    },
+    "Reference": {
+      "description": "A reference: an object path, or engine_ref:<object path> for /Engine and /Script content (never exported).",
+      "pattern": "^(engine_ref:)?/[A-Za-z0-9_@\\-]+(/[A-Za-z0-9_\\-]+)+\\.[A-Za-z0-9_\\-]+$",
+      "type": "string"
+    },
+    "TextureInfo": {
+      "additionalProperties": false,
+      "description": "textures/<path>.texture.json: a texture's image and settings (sRGB, compression, address modes).",
+      "properties": {
+        "image": {
+          "$ref": "#/$defs/BundlePath"
+        },
+        "kind": {
+          "const": "texture_info"
+        },
+        "object_path": {
+          "$ref": "#/$defs/ObjectPath"
+        },
+        "properties": {
+          "$ref": "#/$defs/Properties"
+        }
+      },
+      "required": [
+        "image",
+        "kind",
+        "object_path",
+        "properties"
+      ],
+      "type": "object"
+    },
+    "Trs": {
+      "additionalProperties": false,
+      "description": "Translation (cm), rotation quaternion [x, y, z, w] and scale, in Unreal space.",
+      "properties": {
+        "rotation": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "scale": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "translation": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "rotation",
+        "scale",
+        "translation"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://concordia.dev/schema/ixbundle-v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Every JSON file of an Unreal .ixbundle except levels/*.level.json, which are interchange v1 documents (interchange-v1.schema.json). Written by hand with the exporter (tools/unreal-exporter); bump bundle_version's minor for additive changes.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Manifest"
+    },
+    {
+      "$ref": "#/$defs/Material"
+    },
+    {
+      "$ref": "#/$defs/MeshInfo"
+    },
+    {
+      "$ref": "#/$defs/TextureInfo"
+    },
+    {
+      "$ref": "#/$defs/PhysicalMaterial"
+    },
+    {
+      "$ref": "#/$defs/Blueprint"
+    },
+    {
+      "$ref": "#/$defs/Bounds"
+    }
+  ],
+  "title": "ixbundle v1"
+}

@@ -38,6 +38,23 @@ jobs:
       - name: Build WASM fixtures
         run: just wasm
 
+  tools:
+    # M5 5.10: the Python tool tests (the Unreal exporter against a stub `unreal` module).
+    name: tool tests (python)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: just
+      - name: pytest in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pytest==9.2.0
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Tool tests
+        run: just test-tools
+
   supply-chain:
     name: supply chain
     runs-on: ubuntu-24.04

@@ -19,6 +19,7 @@ pub struct AssetsModule {
     root: PathBuf,
     importers: Vec<Arc<dyn Importer>>,
     setting_defaults: Vec<(String, serde_json::Value)>,
+    gated: Vec<(Vec<&'static str>, String)>,
     watch: Option<WatchFactory>,
 }
 
@@ -47,6 +48,7 @@ impl AssetsModule {
             root: root.to_path_buf(),
             importers: Vec::new(),
             setting_defaults: Vec::new(),
+            gated: Vec::new(),
             watch: None,
         }
     }
@@ -61,6 +63,16 @@ impl AssetsModule {
     /// (`concordia run`, headless and MCP engines; tests leave it off).
     pub fn with_watch(mut self, watch: WatchFactory) -> Self {
         self.watch = Some(watch);
+        self
+    }
+
+    /// Files `importers` would import name `module` (e.g. `[vfx]`) while it is off (see
+    /// [`AssetDb::gate_extensions`]).
+    pub fn with_gated_importers(mut self, module: &str, importers: &[Arc<dyn Importer>]) -> Self {
+        let extensions = importers
+            .iter()
+            .flat_map(|i| i.extensions().iter().copied());
+        self.gated.push((extensions.collect(), module.to_owned()));
         self
     }
 
@@ -134,6 +146,9 @@ impl EngineModule for AssetsModule {
                 self.importers
                     .iter()
                     .for_each(|i| db.register(Arc::clone(i)));
+                for (extensions, module) in &self.gated {
+                    db.gate_extensions(extensions, module);
+                }
                 for (key, value) in &self.setting_defaults {
                     db.set_setting_default(key, value.clone());
                 }
@@ -176,6 +191,7 @@ pub(crate) fn api_error(e: AssetError) -> ApiError {
     let kind = match e {
         AssetError::Path(_)
         | AssetError::NoImporter { .. }
+        | AssetError::ModuleOff { .. }
         | AssetError::Io(_)
         | AssetError::Reference { .. }
         | AssetError::NotFound(_) => ApiErrorKind::InvalidParams,

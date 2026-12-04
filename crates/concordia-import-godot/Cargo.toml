@@ -26,12 +26,17 @@ thiserror.workspace = true
 
 [dev-dependencies]
 concordia-api.workspace = true
+concordia-assets.workspace = true
+concordia-audio.workspace = true
 concordia-core.workspace = true
 concordia-gen.workspace = true
 concordia-import-gltf.workspace = true
 concordia-input.workspace = true
+concordia-nav.workspace = true
 concordia-physics.workspace = true
 concordia-render-types.workspace = true
+concordia-sparx.workspace = true
+concordia-ui.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 insta.workspace = true
 proptest.workspace = true

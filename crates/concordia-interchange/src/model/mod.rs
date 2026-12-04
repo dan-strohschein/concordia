@@ -1,28 +1,39 @@
 //! The interchange v1 types: engine-neutral, reflected, the same on the JSON wire and in RON.
 
 pub mod anim;
+pub mod audio;
 pub mod coords;
+pub mod data;
 pub mod document;
+pub mod effects;
+pub mod environment;
 pub mod light;
 pub mod material;
+pub mod nav;
 pub mod physics;
 pub mod project;
 pub mod scene;
 pub mod script;
 pub mod terrain;
+pub mod ui;
 
 pub use anim::{
     IxAnimCondition, IxAnimController, IxAnimLayer, IxAnimParameter, IxAnimParameterKind,
     IxAnimState, IxAnimTransition, IxAnimation, IxAnimatorRef, IxBlendChild, IxCompare, IxMotion,
     IxSkeleton,
 };
+pub use audio::IxAudioBus;
 pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};
+pub use data::{IxDataDoc, IxDataValue};
 pub use document::{IxAsset, IxAssetKind, IxDocument, IxMeshRef, IxSource};
+pub use effects::{IxEmission, IxGradientStop, IxParticles};
+pub use environment::{IxEnvironment, IxFog, IxSky};
 pub use light::{IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection};
 pub use material::{
     IxAlphaMode, IxClearcoat, IxFallback, IxMaterial, IxPbr, IxTexture, IxTextureRef, IxTriplanar,
     IxUvTransform,
 };
+pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
     IxBody, IxBodyKind, IxCollider, IxCombine, IxPhysicsMaterial, IxPhysicsSettings, IxShape,
     IxShapeAxis,
@@ -36,3 +47,7 @@ pub use scene::{
 };
 pub use script::{IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample};
 pub use terrain::{IxTerrain, IxTerrainLayer};
+pub use ui::{
+    IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer, IxUiStyle,
+    IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme, IxUiThemeClass, IxUiWidget,
+};

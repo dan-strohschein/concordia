@@ -1,0 +1,31 @@
+{
+  "graph": null,
+  "kind": "material_instance",
+  "object_path": "/Game/Materials/MI_Crate.MI_Crate",
+  "parameters": {
+    "scalars": {
+      "Roughness": 0.8
+    },
+    "static_switches": {},
+    "textures": {
+      "BaseColorTex": "/Game/Textures/T_Crate_D.T_Crate_D",
+      "NormalTex": "/Game/Textures/T_Crate_N.T_Crate_N"
+    },
+    "vectors": {
+      "Tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "parent": "/Game/Materials/M_Master.M_Master",
+  "properties": {
+    "base_property_overrides_blend_mode": "BLEND_OPAQUE",
+    "base_property_overrides_override_blend_mode": false,
+    "base_property_overrides_override_two_sided": false,
+    "base_property_overrides_two_sided": false
+  },
+  "references": []
+}

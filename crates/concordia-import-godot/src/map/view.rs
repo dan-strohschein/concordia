@@ -55,6 +55,11 @@ impl<'a> MapContext<'a> {
             .or_else(|| self.resources.get(path))
     }
 
+    /// `r` as written in the file at `file`.
+    pub fn resolve(&self, file: &'a ResPath, r: &ResourceRef) -> Option<Resolved<'a>> {
+        resolve(self.document(file)?, file, r, self)
+    }
+
     /// The resource `resolved` names, with its properties: a resource file's main resource or a
     /// sub-resource.
     pub fn load(&self, resolved: &Resolved<'a>) -> Option<ResourceView<'a>> {

@@ -13,6 +13,7 @@ mod light;
 mod material;
 mod names;
 mod ui;
+mod world;
 
 use std::path::PathBuf;
 

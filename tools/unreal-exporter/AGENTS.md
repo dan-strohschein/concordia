@@ -1,0 +1,41 @@
+# AGENTS.md: tools/unreal-exporter
+
+## Purpose
+Concordia's Unreal Engine 5.4+ editor plugin (ADR-0124): exports levels to an `.ixbundle` (GLB
+per asset plus JSON) for `concordia-import-unreal` (M5 5.11). It only records what the editor
+holds; all mapping is Rust's.
+
+## Invariants
+- `/Engine` and `/Script` content is never written to a bundle; references to it are
+  `engine_ref:<object path>` and listed in `bundle.json`'s `engine_refs`.
+- No silent drops: referenced content that isn't written is in `skipped` with a reason; editor
+  properties that can't be read are in `_unread`.
+- Every JSON file is canonical (`canonical.dumps`); same editor state, same bytes.
+- The pure modules (`canonical`, `paths`, `tables`, `level`, `materials`, `oracle`, `manifest`,
+  `bundle`) never import `unreal`: the synthetic bundle generator and the tests use them.
+- `paths.KINDS` and the JSON shapes are the contract with the Rust importer: a change needs a new
+  `manifest.BUNDLE_VERSION` (minor for additive changes), `schema/ixbundle-v1.schema.json` updated
+  and `just unreal-bundle` rerun.
+- What is read per class lives only in `tables.py`, shared with `make_bundle.py`, which fails if
+  its synthetic properties differ from the tables.
+
+## How to test
+- `just test-tools` (pytest against `tests/stub/unreal.py`).
+- The bundle: `cargo nextest run -p concordia-tests --test integration -E 'test(/^unreal_bundle::/)'`.
+- The C++ module and real editor calls can't be tested here (no Unreal); they are on the
+  pre-release list.
+
+## References (public documentation only; never Unreal Engine source)
+- Unreal Engine Python API reference: `unreal.EditorActorSubsystem`, `LevelEditorSubsystem`,
+  `EditorAssetLibrary`, `MaterialEditingLibrary`, `AssetExportTask`, `Exporter`,
+  `GLTFExporter`/`GLTFExportOptions`, `ToolMenus`, `SystemLibrary`, the math structs.
+- Unreal Engine documentation: "Scripting the Unreal Editor Using Python", "glTF Exporter",
+  "Commandlets", "Plugins" (`.uplugin` descriptors), "Coordinate System and Spaces", "Physical
+  Lighting Units", "Landscape Technical Guide" (heightmap format), "Simple versus Complex
+  Collision".
+- Unreal Engine C++ API reference (docs.unrealengine.com): `UBlueprintFunctionLibrary`,
+  `UCommandlet`, `UBlueprint`, `USimpleConstructionScript`/`USCS_Node`, `UEdGraph`/`UEdGraphPin`,
+  `UK2Node_*`, `UTimelineTemplate`, `UMaterial`/`UMaterialExpression`/`FExpressionInput`,
+  `UBodySetup`/`FKAggregateGeom`, `ULandscapeInfo`/`FLandscapeEditDataInterface`,
+  `IPythonScriptPlugin`, `FJsonObject`.
+- glTF 2.0 specification (Khronos): axes (+Y up, +Z front), units (metres).

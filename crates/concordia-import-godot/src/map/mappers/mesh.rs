@@ -1,12 +1,10 @@
 //! `MeshInstance3D` → a mesh renderer (or a skinned mesh) drawing a model's mesh.
 
-use concordia_interchange::{
-    IxAsset, IxAssetKind, IxComponent, IxId, IxMeshRef, ReportCategory, Severity,
-};
+use concordia_interchange::{IxAssetKind, IxComponent, IxId, IxMeshRef, ReportCategory, Severity};
 
 use super::int;
 use crate::map::registry::NodeMapper;
-use crate::map::value::file_id;
+use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MappedNode, NodeView, Resolved};
 use crate::text::GodotVariant;
 
@@ -101,12 +99,7 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxMeshRef> {
         );
     }
     let asset = file_id(file);
-    out.assets.push(IxAsset {
-        id: asset.clone(),
-        path: file.relative().to_owned(),
-        kind: IxAssetKind::Model,
-        generate_lods: None,
-    });
+    out.assets.push(file_asset(file, IxAssetKind::Model));
     Some(IxMeshRef {
         asset,
         sub_path: (*first).to_owned(),
