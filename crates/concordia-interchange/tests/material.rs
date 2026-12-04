@@ -341,3 +341,60 @@ fn transmission_is_reported_approximated() {
             .any(|e| e.feature == "transmission")
     );
 }
+
+/// A texture slot's UV set and transform reach the material's slot (M5 5.0): no report for sets
+/// 0 and 1; a set past 1 falls back to set 0, reported approximated.
+#[test]
+fn texture_slot_uv_sets_and_transforms_are_written_to_the_slab() {
+    use concordia_assets::{TextureUv, UvSet};
+    let mut d = with_texture(doc());
+    let mut model = pbr();
+    let mut normal = texture_ref("tex:normal");
+    normal.uv_set = 1;
+    normal.transform = IxUvTransform {
+        offset: [0.25, 0.5],
+        rotation: 0.3,
+        scale: [2.0, 4.0],
+    };
+    model.normal_texture = Some(normal);
+    let mut occlusion = texture_ref("tex:normal");
+    occlusion.uv_set = 2;
+    model.occlusion_texture = Some(occlusion);
+    model.base_color_texture = Some(texture_ref("tex:normal"));
+    d.materials.push(material("mat:uv", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let m = read_material(&plan, "imported/materials/mat-uv.material.ron");
+    m.validate().unwrap();
+    let MaterialNode::Slab(base) = &m.nodes["base"] else {
+        panic!("base is a slab: {m:?}")
+    };
+    assert_eq!(
+        base.normal_uv,
+        TextureUv {
+            set: UvSet::Uv1,
+            offset: [0.25, 0.5],
+            rotation: 0.3,
+            scale: [2.0, 4.0],
+        }
+    );
+    assert_eq!(base.base_color_uv, TextureUv::default());
+    assert_eq!(base.occlusion_uv, TextureUv::default(), "set 2 falls back");
+    let uv_entries: Vec<_> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "uv_set")
+        .collect();
+    assert_eq!(uv_entries.len(), 1, "{:?}", plan.report.entries);
+    assert_eq!(uv_entries[0].severity, Severity::Approximated);
+    assert_eq!(uv_entries[0].source_ref.object, "mat:uv");
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "uv_set_transform"),
+        "transforms are applied, not reported"
+    );
+}

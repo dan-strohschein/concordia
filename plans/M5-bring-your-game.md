@@ -248,6 +248,7 @@ Decisions:
 - The budget merge keeps each kept texture's UV settings with it and picks the heavier slab's projection, reporting `<node>.triplanar` when one is dropped.
 - The path tracer still applies no normal maps (unchanged by design); `texture_transform_matches_the_cpu_reference` compares at MSAA ×4 so edges match the tracer's samples, and checks the plane texel by texel against `concordia_material::uv`.
 - The FBX two-UV fixture is hand-written ASCII FBX 7.4 in the test (Blender isn't on the build machine).
+- Interchange lowering (5.1's TODO, done after merging main): each `IxTextureRef`'s `uv_set` and `transform` are written to the slab's slot UVs (`lower::assets::slot_uv`, test `texture_slot_uv_sets_and_transforms_are_written_to_the_slab`); the `uv_set_transform` Approximated entry is gone, and only a set past 1 (`uv_set`) or a non-finite transform (`uv_transform`) is still reported Approximated, falling back to set 0 or the identity.
 - `texel_density` measures the first closure's first texture (base, normal, metallic-roughness, occlusion, then emissive) at mip 0 through its slot, against 512 texels/m (blue at ¼ or less, green on target, red at 4× or more; grey untextured).
 
 Known gaps: none asserted. Left open: FBX per-texture `uv_set`/UV transforms aren't mapped (the mesh's second set is); goldens `render/view_mode_uv` and `render/view_mode_texel_density` await blessing.

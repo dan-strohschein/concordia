@@ -46,7 +46,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - JSON Pointer, RFC 6901 (unknown-field paths).
 
 ## Status
-M5 step 5.1 (interchange v1 core). Godot and Unreal formats land in 5.4 and 5.11; UV sets and texture transforms wait on 5.0 (reported as `Approximated` until then).
+M5 step 5.1 (interchange v1 core). Godot and Unreal formats land in 5.4 and 5.11; Texture slots' UV sets and transforms are written to the slab's slot UVs since 5.0 (`lower::assets::slot_uv`); a set past 1 or a non-finite transform falls back to set 0 or the identity, reported `Approximated` (`uv_set`, `uv_transform`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
