@@ -5,6 +5,11 @@ pub fn candela(lumens: f32) -> f32 {
     lumens / (4.0 * std::f32::consts::PI)
 }
 
+/// Luminous power (lm) of a uniform source of `candela` (the inverse of [`candela`]).
+pub fn lumens(candela: f32) -> f32 {
+    candela * 4.0 * std::f32::consts::PI
+}
+
 /// Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the
 /// renderer's `distance_attenuation` (d² floored at 1e-4).
 pub fn distance_window(d2: f32, range: f32) -> f32 {

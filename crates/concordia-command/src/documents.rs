@@ -4,12 +4,40 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
+use concordia_core::ddc::{Ddc, DdcKey};
+
 /// Text files by project-relative path (`/`-separated, inside the project).
 pub trait Documents: Send + Sync + std::fmt::Debug {
     /// The file's text (`None`: absent).
     fn read(&self, path: &str) -> Result<Option<String>, String>;
     /// Writes the file (`None`: deletes it), creating folders as needed.
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String>;
+    /// The file's bytes (`None`: absent).
+    fn read_bytes(&self, path: &str) -> Result<Option<Vec<u8>>, String> {
+        Err(format!("{path}: this document store holds text only"))
+    }
+    /// Writes the file's bytes (`None`: deletes it), creating folders as needed.
+    fn write_bytes(&self, path: &str, _bytes: Option<&[u8]>) -> Result<(), String> {
+        Err(format!("{path}: this document store holds text only"))
+    }
+    /// Keeps `bytes` in the blob store and returns their hash (`bytes_hash`).
+    fn put_blob(&self, _bytes: &[u8]) -> Result<String, String> {
+        Err("this document store has no blob store".into())
+    }
+    /// The bytes stored under `key`, if any.
+    fn get_blob(&self, _key: &str) -> Result<Option<Vec<u8>>, String> {
+        Err("this document store has no blob store".into())
+    }
+}
+
+/// The content hash file ops and blobs use: the DDC key of the bytes, as hex.
+pub fn bytes_hash(bytes: &[u8]) -> String {
+    DdcKey::of(&[bytes]).to_string()
+}
+
+fn ddc_key(key: &str) -> Result<DdcKey, String> {
+    key.parse()
+        .map_err(|e: concordia_core::ddc::DdcError| e.to_string())
 }
 
 /// BLAKE3 of `text`, as hex (how conflicts name texts).
@@ -72,11 +100,58 @@ impl Documents for ProjectDocuments {
                 }
                 std::fs::write(&file, text).map_err(io)
             }
-            None => match std::fs::remove_file(&file) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
-                _ => Ok(()),
-            },
+            None => remove(&file).map_err(io),
         }
+    }
+
+    fn read_bytes(&self, path: &str) -> Result<Option<Vec<u8>>, String> {
+        let file = self.file(path)?;
+        match std::fs::read(&file) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{path}: {e}")),
+        }
+    }
+
+    fn write_bytes(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), String> {
+        let file = self.file(path)?;
+        let io = |e: std::io::Error| format!("{path}: {e}");
+        match bytes {
+            Some(bytes) => {
+                if let Some(dir) = file.parent() {
+                    std::fs::create_dir_all(dir).map_err(io)?;
+                }
+                std::fs::write(&file, bytes).map_err(io)
+            }
+            None => remove(&file).map_err(io),
+        }
+    }
+
+    fn put_blob(&self, bytes: &[u8]) -> Result<String, String> {
+        let key = bytes_hash(bytes);
+        self.blobs()
+            .put(&ddc_key(&key)?, bytes)
+            .map_err(|e| e.to_string())?;
+        Ok(key)
+    }
+
+    fn get_blob(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        self.blobs().get(&ddc_key(key)?).map_err(|e| e.to_string())
+    }
+}
+
+impl ProjectDocuments {
+    /// Blobs live in the project's DDC (binary data stays in `.concordia/ddc`).
+    fn blobs(&self) -> Ddc {
+        Ddc::new(self.root.join(".concordia/ddc"))
+    }
+}
+
+/// Removes a file; absent is fine.
+fn remove(file: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }
 
@@ -84,6 +159,8 @@ impl Documents for ProjectDocuments {
 #[derive(Debug, Default)]
 pub struct MemoryDocuments {
     files: Mutex<BTreeMap<String, String>>,
+    binary: Mutex<BTreeMap<String, Vec<u8>>>,
+    blobs: Mutex<BTreeMap<String, Vec<u8>>>,
 }
 
 impl Documents for MemoryDocuments {
@@ -106,4 +183,34 @@ impl Documents for MemoryDocuments {
         };
         Ok(())
     }
+
+    fn read_bytes(&self, path: &str) -> Result<Option<Vec<u8>>, String> {
+        check_document_path(path)?;
+        Ok(locked(&self.binary).get(path).cloned())
+    }
+
+    fn write_bytes(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), String> {
+        check_document_path(path)?;
+        let mut files = locked(&self.binary);
+        match bytes {
+            Some(bytes) => files.insert(path.to_owned(), bytes.to_vec()),
+            None => files.remove(path),
+        };
+        Ok(())
+    }
+
+    fn put_blob(&self, bytes: &[u8]) -> Result<String, String> {
+        let key = bytes_hash(bytes);
+        locked(&self.blobs).insert(key.clone(), bytes.to_vec());
+        Ok(key)
+    }
+
+    fn get_blob(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        ddc_key(key)?;
+        Ok(locked(&self.blobs).get(key).cloned())
+    }
+}
+
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }

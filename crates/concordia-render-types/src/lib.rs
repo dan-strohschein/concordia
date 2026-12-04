@@ -16,7 +16,7 @@ pub use components::{
 };
 pub use fog::Fog;
 pub use shadow_settings::{CascadeSettings, LocalShadowSettings, PcfKernel};
-pub use units::{SpotCone, candela, distance_window};
+pub use units::{SpotCone, candela, distance_window, lumens};
 
 /// Registers the render components (`RenderModule` does this in a project; hosts without the
 /// renderer, like the path tracer's tests, call it directly).

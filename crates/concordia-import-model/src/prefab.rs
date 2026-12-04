@@ -47,8 +47,8 @@ pub struct ModelTree {
 
 /// A deterministic id under the asset.
 fn derived<T: TypedId>(asset: AssetId, key: &str) -> Result<T, AssetError> {
-    let uuid = uuid::Uuid::new_v5(&asset.as_uuid(), key.as_bytes());
-    T::try_from_uuid(uuid).map_err(|e| AssetError::Decode(e.to_string()))
+    concordia_core::id::name_based(asset.as_uuid(), key.as_bytes())
+        .map_err(|e| AssetError::Decode(e.to_string()))
 }
 
 /// A component by stable name, as a prefab entity holds it.

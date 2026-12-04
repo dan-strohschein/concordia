@@ -23,6 +23,7 @@ impl TextureUsage {
             },
             generate_mips: true,
             normal_map: self == Self::Normal,
+            ..ImageSettings::default()
         }
     }
 }

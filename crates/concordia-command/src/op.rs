@@ -57,9 +57,28 @@ pub enum EditOp {
         /// The text it will hold.
         after: Option<String>,
     },
+    /// Replace a project file's bytes (M5 5.1: copied binary assets): `before` and `after` are
+    /// content hashes (`bytes_hash`, `None`: absent) and the bytes live in the documents' blob
+    /// store, so the journal stays small. Undo is byte-exact while the blobs are kept.
+    File {
+        /// Project-relative path (`/`-separated, inside the project).
+        path: String,
+        /// Hash of the bytes it holds now.
+        before: Option<String>,
+        /// Hash of the bytes it will hold (stored with `Documents::put_blob` first).
+        after: Option<String>,
+    },
 }
 
 impl EditOp {
+    /// The project file the op writes, if any.
+    pub fn document_path(&self) -> Option<&str> {
+        match self {
+            Self::Document { path, .. } | Self::File { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+
     /// The entity the op touches (`None` for a type migration, which touches every entity with
     /// the component).
     pub fn entity(&self) -> Option<EntityId> {
@@ -68,7 +87,7 @@ impl EditOp {
             | Self::Despawn { id }
             | Self::SetComponent { id, .. }
             | Self::RemoveComponent { id, .. } => Some(*id),
-            Self::MigrateType { .. } | Self::Document { .. } => None,
+            Self::MigrateType { .. } | Self::Document { .. } | Self::File { .. } => None,
         }
     }
 
@@ -81,6 +100,7 @@ impl EditOp {
             Self::RemoveComponent { .. } => "remove_component",
             Self::MigrateType { .. } => "migrate_type",
             Self::Document { .. } => "document",
+            Self::File { .. } => "file",
         }
     }
 }

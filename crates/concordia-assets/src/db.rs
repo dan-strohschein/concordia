@@ -325,14 +325,13 @@ impl AssetDb {
             .next_uuid()
             .map_err(|e| AssetError::Io(e.to_string()))?;
         let id = AssetId::try_from_uuid(uuid).map_err(|e| AssetError::Io(e.to_string()))?;
-        Ok(Sidecar {
-            id,
-            importer: importer.name().to_owned(),
-            importer_version: importer.version(),
-            settings: importer.default_settings(),
-            sub_assets: BTreeMap::new(),
-            provenance: None,
-        })
+        Ok(fresh_sidecar(importer, id))
+    }
+
+    /// A new sidecar for `rel` with asset id `id` and its importer's default settings (e.g. for
+    /// an import that assigns deterministic ids).
+    pub fn sidecar_for(&self, rel: &Path, id: AssetId) -> Result<Sidecar, AssetError> {
+        Ok(fresh_sidecar(self.importer_for(rel)?.as_ref(), id))
     }
 
     /// Runs the importer and stores its artifacts plus their index; returns the sub-asset ids.
@@ -861,4 +860,16 @@ pub fn prefab_doc(
     let text = String::from_utf8(bytes).map_err(|e| AssetError::Decode(e.to_string()))?;
     concordia_scene::read_prefab(&text, registry)
         .map_err(|e| AssetError::Decode(format!("{reference}: {e}")))
+}
+
+/// A sidecar with `id` and `importer`'s defaults, before its first import.
+fn fresh_sidecar(importer: &dyn Importer, id: AssetId) -> Sidecar {
+    Sidecar {
+        id,
+        importer: importer.name().to_owned(),
+        importer_version: importer.version(),
+        settings: importer.default_settings(),
+        sub_assets: BTreeMap::new(),
+        provenance: None,
+    }
 }

@@ -90,3 +90,19 @@ fn malformed_id_text_is_a_parse_error() {
         Err(IdError::Parse { .. })
     ));
 }
+
+#[test]
+fn name_based_ids_are_v5_deterministic_and_namespaced() {
+    use concordia_core::id::{AssetId, name_based};
+    let ns = uuid::Uuid::from_u128(0x1234);
+    let a: EntityId = name_based(ns, b"godot:level:/root/Door").unwrap();
+    let again: EntityId = name_based(ns, b"godot:level:/root/Door").unwrap();
+    let other_ns: EntityId =
+        name_based(uuid::Uuid::from_u128(0x5678), b"godot:level:/root/Door").unwrap();
+    assert_eq!(a, again);
+    assert_ne!(a, other_ns);
+    assert_eq!(a.as_uuid().get_version_num(), 5);
+    // The same scheme as sub-asset ids (UUIDv5 of the parent and the sub-path).
+    let asset: AssetId = name_based(ns, b"mesh/Body").unwrap();
+    assert_eq!(asset.as_uuid(), uuid::Uuid::new_v5(&ns, b"mesh/Body"));
+}

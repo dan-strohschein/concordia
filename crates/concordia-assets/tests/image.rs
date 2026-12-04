@@ -119,3 +119,29 @@ fn importing_changed_content_bumps_the_generation_once() {
     p.db.on_files_changed(&[p.path("t.png")]);
     assert_eq!(p.db.generation(id), first + 2, "hot reload bumps it once");
 }
+
+#[test]
+fn channel_map_swizzles_and_inverts_before_mips() {
+    use concordia_assets::{ChannelMap, ChannelSource as Channel, ImageSettings, decode_image};
+    let mut png = Vec::new();
+    let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([10, 20, 30, 40]));
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let settings = ImageSettings {
+        channels: ChannelMap {
+            swizzle: [Channel::B, Channel::G, Channel::R, Channel::One],
+            invert: [false, true, false, false],
+        },
+        ..ImageSettings::default()
+    };
+    let tex = decode_image(&png, &settings).unwrap();
+    assert_eq!(&tex.mips[0][..4], &[30, 235, 10, 255]);
+    assert_eq!(tex.mips.last().unwrap()[..4], [30, 235, 10, 255]);
+}
+
+#[test]
+fn identity_channel_map_is_omitted_from_image_settings() {
+    use concordia_assets::ImageSettings;
+    let json = serde_json::to_value(ImageSettings::default()).unwrap();
+    assert!(json.get("channels").is_none(), "{json}");
+}
