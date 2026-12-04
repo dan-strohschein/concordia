@@ -307,3 +307,133 @@ fn control_tree_maps_to_ui_widgets() {
     assert_eq!(button.base.radius, Some([3.0; 4]));
     assert!(!has(entity(&s, "Score"), "UiThemed") || theme.classes.contains_key("Label"));
 }
+
+const EDGE_THEME: &str = r#"[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hover"]
+bg_color = Color(0.4, 0.4, 0.4, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pressed"]
+bg_color = Color(0, 0, 1, 1)
+
+[resource]
+Button/colors/font_color = Color(0.9, 0.9, 0.9, 1)
+Button/colors/font_hover_color = Color(1, 0, 0, 1)
+Button/styles/hover = SubResource("StyleBoxFlat_hover")
+Button/styles/pressed = SubResource("StyleBoxFlat_pressed")
+"#;
+
+const EDGES: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://ui/edge_theme.tres" id="1_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_uneven"]
+border_width_left = 1
+border_width_top = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_plain"]
+bg_color = Color(0, 0, 0, 1)
+
+[node name="Edges" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1_theme")
+
+[node name="Under" type="Button" parent="."]
+layout_mode = 0
+z_index = -5000
+
+[node name="Over" type="Button" parent="."]
+layout_mode = 0
+z_index = 7
+
+[node name="Uneven" type="PanelContainer" parent="."]
+layout_mode = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_uneven")
+
+[node name="Plain" type="PanelContainer" parent="."]
+layout_mode = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_plain")
+
+[node name="List" type="GridContainer" parent="."]
+layout_mode = 0
+columns = 1
+"#;
+
+fn edges_project(stretch: &str) -> Project {
+    let p = Project::new();
+    p.write(
+        "project.godot",
+        &format!(
+            "config_version=5\n\n[application]\n\nconfig/features=PackedStringArray(\"4.7\")\n\n\
+             [display]\n\nwindow/stretch/mode=\"{stretch}\"\n"
+        ),
+    );
+    p.write("ui/edge_theme.tres", EDGE_THEME);
+    p.write("scenes/edges.tscn", EDGES);
+    p
+}
+
+#[test]
+fn control_tree_maps_to_ui_widgets_at_the_edges() {
+    for (mode, stretch) in [("viewport", true), ("disabled", false)] {
+        let doc = edges_project(mode).read();
+        let root = ui(scene(&doc, "scenes/edges.tscn"), ".").root.clone();
+        assert_eq!(
+            root.map(|r| r.stretch),
+            Some(stretch),
+            "stretch mode {mode}"
+        );
+    }
+
+    let p = edges_project("viewport");
+    let doc = p.read();
+    let edges = scene(&doc, "scenes/edges.tscn");
+    assert_eq!(
+        ui(edges, "Under").z,
+        -4096,
+        "z_index clamps to Godot's range"
+    );
+    assert_eq!(ui(edges, "Over").z, 7);
+
+    let uneven = ui(edges, "Uneven").style.clone().unwrap();
+    assert_eq!(uneven.border_width, Some(3.0), "the widest side wins");
+    assert!(
+        doc.report
+            .entries
+            .iter()
+            .any(|e| e.severity == Severity::Dropped && e.feature.ends_with("border_width_left")),
+        "unequal borders are reported: {:#?}",
+        doc.report.entries
+    );
+    let plain = ui(edges, "Plain").style.clone().unwrap();
+    assert!(plain.background.is_some());
+    assert_eq!(
+        (plain.border_width, plain.border_color),
+        (None, None),
+        "a box with no border width draws none"
+    );
+
+    let theme = doc
+        .ui_themes
+        .iter()
+        .find(|t| t.id.as_str() == "godot:res://ui/edge_theme.tres")
+        .expect("the theme maps");
+    let button = &theme.classes["Button"];
+    let linear = |c: f64| ((c + 0.055) / 1.055).powf(2.4);
+    let base = button.base.color.expect("font_color is the resting colour");
+    assert!(near(base[0], linear(0.9)), "{base:?}");
+    assert_eq!(button.hover.color, Some([1.0, 0.0, 0.0, 1.0]));
+    assert_eq!(button.pressed.background, Some([0.0, 0.0, 1.0, 1.0]));
+    let hover = button.hover.background.expect("hover box");
+    assert!(near(hover[2], linear(0.4)), "{hover:?}");
+
+    let plan = p.lower(&doc);
+    let s = read_scene(&plan, "edges");
+    let Layout::Grid(list) = get::<UiNode>(entity(&s, "List"), "UiNode").layout else {
+        panic!("a grid container lowers to a grid")
+    };
+    assert_eq!(list.columns.len(), 1, "one column stays one track");
+}

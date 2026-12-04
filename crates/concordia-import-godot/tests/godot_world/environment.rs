@@ -133,10 +133,39 @@ fn world_environment_fog_maps_and_glow_reported() {
     assert!(env.intensity > 0.0);
     let dusk: Environment = get(entity(&s, "Dusk"), "Environment");
     assert!(dusk.skybox);
+    let nits = 2.0 * concordia_interchange::lower::UNITLESS_LUX / std::f64::consts::PI;
+    assert!(
+        (f64::from(dusk.intensity) / nits - 1.0).abs() < 1e-4,
+        "the panorama's energy scales its brightness: {}",
+        dusk.intensity
+    );
     assert_eq!(
         path_of(&plan, &dusk.map),
         format!("{DEST}/assets/sky/dusk.hdr")
     );
     let fog: Fog = get(entity(&s, "Dusk"), "Fog");
     assert_eq!(fog.anisotropy, 0.4);
+}
+
+#[test]
+fn world_environment_fog_maps_default_density() {
+    let p = Project::new();
+    p.write(
+        "scenes/mist.tscn",
+        "[gd_scene format=3]\n\n[sub_resource type=\"Environment\" id=\"Environment_mist\"]\n\
+         fog_enabled = true\n\n[node name=\"Mist\" type=\"Node3D\"]\n\n\
+         [node name=\"Env\" type=\"WorldEnvironment\" parent=\".\"]\n\
+         environment = SubResource(\"Environment_mist\")\n",
+    );
+    let doc = p.read();
+    let IxComponent::Environment(env) =
+        component(node(scene(&doc, "scenes/mist.tscn"), "Env"), "Environment")
+    else {
+        unreachable!()
+    };
+    let fog = env.fog.as_ref().expect("fog maps");
+    assert!(
+        near(fog.density, 0.01),
+        "Godot 4.7's fog_density default: {fog:?}"
+    );
 }

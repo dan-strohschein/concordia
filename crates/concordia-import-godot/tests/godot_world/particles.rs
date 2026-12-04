@@ -17,7 +17,7 @@ const SPARKLES: &str = r#"[gd_scene format=3]
 
 [sub_resource type="Gradient" id="Gradient_fade"]
 offsets = PackedFloat32Array(0, 1)
-colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+colors = PackedColorArray(1, 1, 1, 1, 0.5, 0.5, 0.5, 0)
 
 [sub_resource type="GradientTexture1D" id="GradientTexture1D_fade"]
 gradient = SubResource("Gradient_fade")
@@ -139,6 +139,12 @@ fn gpu_particles_map_to_vfx_effect() {
     assert_eq!(sparkles.bounds, Some([-1.0, -1.0, -1.0, 1.0, 1.5, 1.0]));
     assert_eq!(sparkles.size, [0.15, 0.15]);
     assert_eq!(sparkles.color_ramp.len(), 2);
+    let srgb_half = ((0.5f64 + 0.055) / 1.055).powf(2.4);
+    let last = sparkles.color_ramp[1].color;
+    assert!(
+        (last[0] - srgb_half).abs() < 1e-6 && last[3] == 0.0,
+        "ramp stops are stored linear: {last:?}"
+    );
 
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);

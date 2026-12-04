@@ -61,6 +61,21 @@ fn invalid_data_docs_name_the_field() {
         fields: BTreeMap::new(),
     });
     assert_eq!(at(doc(vec![("o", blank)])), "fields/o/type");
+    assert_eq!(
+        at(doc(vec![("icon", DataValue::File(" ".into()))])),
+        "fields/icon"
+    );
+    assert_eq!(
+        at(doc(vec![("inf", DataValue::Float(f64::INFINITY))])),
+        "fields/inf"
+    );
+    let map = BTreeMap::from([("bad".to_owned(), DataValue::Float(f64::NEG_INFINITY))]);
+    assert_eq!(at(doc(vec![("m", DataValue::Map(map))])), "fields/m/bad");
+    let inner = DataValue::Object(DataObject {
+        r#type: "Item".into(),
+        fields: BTreeMap::from([("w".to_owned(), DataValue::Float(f64::NAN))]),
+    });
+    assert_eq!(at(doc(vec![("o", inner)])), "fields/o/fields/w");
     let mut d = doc(Vec::new());
     d.r#type = String::new();
     assert_eq!(at(d), "type");

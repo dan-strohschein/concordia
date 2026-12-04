@@ -14,6 +14,7 @@ extends Resource
 @export var weights: PackedInt32Array = PackedInt32Array()
 @export var best: ItemData
 @export var walkable: PackedByteArray
+@export var rolls: int = 1
 "#;
 
 const LOOT: &str = r#"[gd_resource type="Resource" script_class="LootTable" format=3]
@@ -38,6 +39,7 @@ weights = PackedInt32Array(1, 5, 2)
 best = SubResource("Resource_best")
 walkable = PackedByteArray("AAEBAA==")
 spawn = Vector3(1, 0, -2)
+rolls = 3
 "#;
 
 #[test]
@@ -92,6 +94,7 @@ fn script_class_resource_becomes_typed_data_doc() {
         ])
     );
     assert_eq!(data.fields["walkable"], DataValue::Bytes("AAEBAA==".into()));
+    assert_eq!(data.fields["rolls"], DataValue::Int(3));
     assert_eq!(
         data.fields["spawn"],
         DataValue::List(vec![
