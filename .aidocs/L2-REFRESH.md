@@ -20,7 +20,8 @@ aid-gen-l2 stale --aid .aidocs/<module>.aid --project-root .
 | `concordia-scene` | 5 | `read_document`/`write_document` errors, `SceneError`, and the new `document_json`. |
 | `concordia-api` | 0 | Layer 1 changed only by adding `RenderSetFog` to the method implementors. Add it to the method lists. |
 
-| `concordia-assets` | 2 | M11 11.11a: `asset_load` workflow line refs moved (`db.rs`); the new entries (`Importer.dependencies`, `AssetDb.source_key`/`revision`/`import_dependencies`/`dependency_ids`, dependency-aware `on_files_changed`) were merged in from Layer 1 by hand; a hot-reload workflow (dependencies re-imported round by round) is still to write. |
+| `concordia-assets` | 2 | M5 5.5 merged `AnimNode::OneShot.reference` into the `AnimNode` variant line by hand (also `clips`, `check_simple`'s Add-only rule, `V2_ONLY` gaining `reference`, `AnimGraphImporter` version 3), without refreshing `.l1/`. |
+| `concordia-assets` (earlier) | 2 | M11 11.11a: `asset_load` workflow line refs moved (`db.rs`); the new entries (`Importer.dependencies`, `AssetDb.source_key`/`revision`/`import_dependencies`/`dependency_ids`, dependency-aware `on_files_changed`) were merged in from Layer 1 by hand; a hot-reload workflow (dependencies re-imported round by round) is still to write. |
 
 M11 11.11a also merged `Engine.after_sim` (now run after `sim.step` too) into `concordia-api` and `Project.vfx_module` into `concordia-app` from Layer 1 by hand, and updated their `.l1/` snapshots with them.
 

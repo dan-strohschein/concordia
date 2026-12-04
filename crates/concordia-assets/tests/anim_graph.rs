@@ -124,6 +124,7 @@ fn character() -> AnimGraph {
                 autorestart_delay: 1.0,
                 autorestart_random_delay: 0.0,
                 mix: concordia_assets::MixMode::Blend,
+                reference: None,
             },
         ),
         (
@@ -523,8 +524,8 @@ fn v1_files_migrate_with_break_loop_at_end_true() {
     assert_eq!(ANIMGRAPH_VERSION, 2);
     assert_eq!(
         AnimGraphImporter.version(),
-        2,
-        "v2 re-imports cached graphs"
+        3,
+        "v2, then the one-shot reference (M5 5.5), re-import cached graphs"
     );
 
     let graph = read_animgraph(&v1_text()).unwrap();

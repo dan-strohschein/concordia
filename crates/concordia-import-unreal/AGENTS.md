@@ -21,7 +21,36 @@ The `unreal` import format (M5 5.11, ADR-0124): `Bundle::open` validates an `.ix
 ## How to test
 `cargo nextest run -p concordia-import-unreal` (binary `unreal_import`; the fixture is 5.10's `tests/fixtures/unreal/sample.ixbundle`, and tests edit copies with refreshed hashes through `common::edited`). End to end: `cargo nextest run -p concordia-cli --test cli_import -E 'test(import_unreal_sample_bundle)'`.
 
+## Common tasks
+- **A new component class:** add its arm to `component::map` (read its properties through `Props`, so unread ones stay in the `<Class>:properties` leftovers), a fixture edit in a test under `tests/unreal_import/`, and the Unreal doc page to References.
+- **A new material expression:** add the class to `material::TRACED` and its arm to `Tracer`; untraced classes fall back to the baked material and are named in the report.
+- **A new bundle file kind:** add its `$defs` entry to the bundle schema (5.10's exporter owns it) and its arm to `Bundle::read_file`.
+
+## Don'ts
+- Don't read or port Unreal source; public documentation only (`docs/clean-room.md`).
+- Don't convert coordinates here: the document stays in Unreal space and interchange's `normalize` does the one basis change.
+- Don't drop data silently: every unmapped property, class or reference goes to the report (`assert_no_silent_drop`).
+- Don't edit the sample bundle by hand; regenerate it through 5.10's generator.
+
 ## References (clean room: public documentation only, never Unreal source)
 - Unreal Engine documentation: "Coordinate System and Spaces", "Using Physical Lighting Units" (1 cd = 625 unitless; lumens over the light's solid angle), "Cine Camera Actor" (filmback, focal length), "Simple versus Complex Collision", "Collision Overview" and collision profiles, "Physical Materials", "Instanced Static Mesh Component", "Landscape Technical Guide" (heightmap 16-bit, 128 units per height step at scale 100, raw r16/r8 export), "Material Expressions Reference" (Constant, Vector/Scalar parameters, TextureSample, ComponentMask, Multiply, OneMinus, TextureCoordinate, LandscapeLayerBlend), "Material Instances", "glTF Exporter".
 - Khronos glTF 2.0 specification (axes, metres).
 - ADR-0124 and `tools/unreal-exporter/AGENTS.md` (bundle layout and conventions).
+
+## Status
+M5 5.11: bundle validation, levels, actors and components (meshes, instanced meshes, lights, cameras, audio, sky light, height fog, collision and bodies), materials and instances, landscapes (raw grids lowered by interchange 1.5), `/Engine` references, the Blueprint graph model. Blueprint translation is 5.12's.
+
+## Engineering rules
+These apply to every change, by humans and agents alike.
+1. **TDD on every phase.** Write the tests first, see them fail, implement, then refactor.
+2. **SOLID.** Depend on abstractions at crate boundaries; extend through traits rather than by editing callers.
+3. **No duplicate functionality.** Before writing any implementation, search for existing functionality (grep, `cargo doc`, crate `AGENTS.md` files). Extend or refactor what exists; never write a parallel version.
+4. **Single responsibility at every level:** function, type, module and crate.
+5. **Small functions** that do one thing.
+6. **Validate parameters.** Every function checks its inputs:
+   - Rust: encode invariants in types (newtypes, enums, `NonZero*`); validate at boundaries and return `Result` with a descriptive error; use `debug_assert!` for internal invariants. Public APIs never panic on bad input.
+   - TypeScript: strict types, plus runtime validation at API and IPC boundaries.
+7. **Short comments.** One-line doc comments on public items; no essays, and no comments that restate the code.
+8. **Idiomatic code.**
+   - Rust: follow the Rust API Guidelines and keep it clippy-clean; `thiserror` in libraries, `anyhow` only in binaries and tests.
+   - Editor UI: idiomatic React and TypeScript, with function components, hooks, strict mode, ESLint and Prettier.

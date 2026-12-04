@@ -1,0 +1,327 @@
+//! Animation (1.4, M5 5.5): sampled clips → `.clip.ron`, graphs → `.animgraph.ron` (their
+//! `builtin:animation/<n>` references resolved to the clips' sub-assets), rigs → `.rig.ron`
+//! bound to their model's skin. Each written file is an asset with a deterministic id.
+
+use std::collections::BTreeMap;
+
+use concordia_anim::{BoneTrack, CLIP_VERSION, Clip, describe_clip as describe, write_clip};
+use concordia_assets::{AnimNode, AssetRef, write_animgraph};
+use concordia_core::id::AssetId;
+use concordia_rig::{validate as validate_rig, write_rig};
+
+use super::assets::Assets;
+use super::ctx::{Ctx, entry, source};
+use super::names::unique_slugs;
+use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
+use crate::model::{
+    ANIMATION_REF_KIND, IxAnimGraph, IxAnimation, IxDocument, IxRig, IxSampledClip,
+};
+use crate::report::{ReportCategory, Severity, SourceRef};
+
+/// The folder animation files go in, under the import's destination.
+const FOLDER: &str = "anim";
+
+/// The files for the document's clips, graphs and rigs.
+pub(crate) fn lower_anim(
+    doc: &IxDocument,
+    assets: &Assets<'_>,
+    ctx: &mut Ctx<'_>,
+) -> Vec<PlannedFile> {
+    let mut files = Vec::new();
+    let clips = clips(doc, assets, ctx, &mut files);
+    graphs(doc, &clips, ctx, &mut files);
+    rigs(doc, assets, ctx, &mut files);
+    files
+}
+
+/// Each clip's engine reference, by interchange id; sampled clips are written.
+fn clips(
+    doc: &IxDocument,
+    assets: &Assets<'_>,
+    ctx: &mut Ctx<'_>,
+    files: &mut Vec<PlannedFile>,
+) -> BTreeMap<String, AssetRef> {
+    let slugs = stems(doc.animations.iter().map(|a| a.name.as_str()));
+    let mut refs = BTreeMap::new();
+    for (a, stem) in doc.animations.iter().zip(slugs) {
+        let at = source("", a.id.as_str(), "");
+        let found = match (&a.source, &a.sampled) {
+            (Some(model), _) => model_clip(a, model, assets, &at, ctx),
+            (None, Some(sampled)) => clip_file(a, sampled, &stem, &at, ctx, files),
+            (None, None) => {
+                report(
+                    ctx,
+                    Severity::Dropped,
+                    at.clone(),
+                    "animation",
+                    format!("clip {} has neither a model nor samples", a.name),
+                );
+                None
+            }
+        };
+        ctx.cover(
+            at,
+            if found.is_some() {
+                CoverageOutcome::Mapped
+            } else {
+                CoverageOutcome::Reported
+            },
+        );
+        if let Some(r) = found {
+            refs.insert(a.id.to_string(), r);
+        }
+    }
+    refs
+}
+
+/// A model's clip by sub-path (the model is copied as an asset).
+fn model_clip(
+    a: &IxAnimation,
+    model: &crate::model::IxMeshRef,
+    assets: &Assets<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Option<AssetRef> {
+    let Some(id) = assets.plain(ctx, model.asset.as_str()) else {
+        report(
+            ctx,
+            Severity::Dropped,
+            at.clone(),
+            "animation",
+            format!(
+                "clip {}'s model {} is not in the document",
+                a.name, model.asset
+            ),
+        );
+        return None;
+    };
+    Some(AssetRef::Asset {
+        id,
+        sub: Some(model.sub_path.clone()),
+    })
+}
+
+/// A sampled clip written as `<dest>/anim/<stem>.clip.ron` (sub-asset `clip/<stem>`).
+fn clip_file(
+    a: &IxAnimation,
+    sampled: &IxSampledClip,
+    stem: &str,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+    files: &mut Vec<PlannedFile>,
+) -> Option<AssetRef> {
+    let clip = Clip {
+        version: CLIP_VERSION,
+        rate: sampled.rate,
+        frames: sampled.frames,
+        looping: a.looping,
+        rig: None,
+        curves: BTreeMap::new(),
+        bones: sampled
+            .bones
+            .iter()
+            .map(|(bone, s)| {
+                let track = BoneTrack {
+                    translation: s.translation.iter().map(|v| v.map(|c| c as f32)).collect(),
+                    rotation: s.rotation.iter().map(|v| v.map(|c| c as f32)).collect(),
+                    scale: s.scale.iter().map(|v| v.map(|c| c as f32)).collect(),
+                };
+                (bone.clone(), track)
+            })
+            .collect(),
+        events: BTreeMap::new(),
+    };
+    let text = match write_clip(&clip) {
+        Ok(t) => t,
+        Err(problems) => {
+            report(
+                ctx,
+                Severity::Blocked,
+                at.clone(),
+                "animation",
+                format!(
+                    "clip {} is not a valid .clip.ron: {}",
+                    a.name,
+                    describe(&problems)
+                ),
+            );
+            return None;
+        }
+    };
+    let id = written(ctx, a.id.as_str(), &format!("{stem}.clip.ron"), text, files)?;
+    Some(AssetRef::Asset {
+        id,
+        sub: Some(format!("clip/{stem}")),
+    })
+}
+
+fn graphs(
+    doc: &IxDocument,
+    clips: &BTreeMap<String, AssetRef>,
+    ctx: &mut Ctx<'_>,
+    files: &mut Vec<PlannedFile>,
+) {
+    let slugs = stems(doc.anim_graphs.iter().map(|g| g.name.as_str()));
+    for (g, stem) in doc.anim_graphs.iter().zip(slugs) {
+        let at = source("", g.id.as_str(), "");
+        let text =
+            resolved(g, clips).and_then(|graph| write_animgraph(&graph).map_err(|e| e.to_string()));
+        let outcome = match text {
+            Ok(text) => match written(
+                ctx,
+                g.id.as_str(),
+                &format!("{stem}.animgraph.ron"),
+                text,
+                files,
+            ) {
+                Some(_) => CoverageOutcome::Mapped,
+                None => CoverageOutcome::Reported,
+            },
+            Err(why) => {
+                report(
+                    ctx,
+                    Severity::Blocked,
+                    at.clone(),
+                    "anim_graph",
+                    format!("graph {} is not written: {why}", g.name),
+                );
+                CoverageOutcome::Reported
+            }
+        };
+        ctx.cover(at, outcome);
+    }
+}
+
+/// `g`'s graph with every `builtin:animation/<n>` reference replaced by the clip's asset.
+fn resolved(
+    g: &IxAnimGraph,
+    clips: &BTreeMap<String, AssetRef>,
+) -> Result<concordia_assets::AnimGraph, String> {
+    let resolve = |r: &mut AssetRef| -> Result<(), String> {
+        let AssetRef::Builtin { kind, name } = &*r else {
+            return Ok(());
+        };
+        if kind != ANIMATION_REF_KIND {
+            return Ok(());
+        }
+        let index: usize = name
+            .parse()
+            .map_err(|_| format!("{r} names no clip index"))?;
+        let id = g
+            .animations
+            .get(index)
+            .ok_or_else(|| format!("{r}: the graph lists {} clips", g.animations.len()))?;
+        *r = clips
+            .get(id.as_str())
+            .cloned()
+            .ok_or_else(|| format!("clip {id} was not imported"))?;
+        Ok(())
+    };
+    let mut graph = g.graph.clone();
+    for node in graph.nodes.values_mut() {
+        match node {
+            AnimNode::Clip { clip, .. } => resolve(clip)?,
+            AnimNode::OneShot {
+                reference: Some(r), ..
+            } => resolve(r)?,
+            _ => {}
+        }
+    }
+    Ok(graph)
+}
+
+fn rigs(doc: &IxDocument, assets: &Assets<'_>, ctx: &mut Ctx<'_>, files: &mut Vec<PlannedFile>) {
+    let slugs = stems(doc.rigs.iter().map(|r| r.name.as_str()));
+    for (r, stem) in doc.rigs.iter().zip(slugs) {
+        let at = source("", r.id.as_str(), "");
+        let outcome = match rig_text(r, assets, ctx) {
+            Ok(text) => {
+                match written(ctx, r.id.as_str(), &format!("{stem}.rig.ron"), text, files) {
+                    Some(_) => CoverageOutcome::Mapped,
+                    None => CoverageOutcome::Reported,
+                }
+            }
+            Err(why) => {
+                report(
+                    ctx,
+                    Severity::Blocked,
+                    at.clone(),
+                    "rig",
+                    format!("rig {} is not written: {why}", r.name),
+                );
+                CoverageOutcome::Reported
+            }
+        };
+        ctx.cover(at, outcome);
+    }
+}
+
+/// The rig bound to its skin, as canonical text.
+fn rig_text(r: &IxRig, assets: &Assets<'_>, ctx: &Ctx<'_>) -> Result<String, String> {
+    let model = assets
+        .plain(ctx, r.skin.asset.as_str())
+        .ok_or_else(|| format!("its model {} is not in the document", r.skin.asset))?;
+    let mut rig = r.rig.clone();
+    rig.skeleton = AssetRef::Asset {
+        id: model,
+        sub: Some(r.skin.sub_path.clone()),
+    };
+    let problems = validate_rig(&rig);
+    if !problems.is_empty() {
+        let lines: Vec<String> = problems
+            .iter()
+            .map(|p| format!("{}: {}", p.path, p.message))
+            .collect();
+        return Err(lines.join("; "));
+    }
+    write_rig(&rig).map_err(|e| e.to_string())
+}
+
+/// Plans `<dest>/anim/<file>` as the asset of interchange item `item`; its id, or none if the
+/// id can't be made (reported).
+fn written(
+    ctx: &mut Ctx<'_>,
+    item: &str,
+    file: &str,
+    text: String,
+    files: &mut Vec<PlannedFile>,
+) -> Option<AssetId> {
+    match ctx.id::<AssetId>("asset", item) {
+        Ok(id) => {
+            files.push(PlannedFile {
+                path: format!("{}/{FOLDER}/{file}", ctx.opts.dest),
+                content: PlannedContent::Text(text),
+                asset: Some(PlannedAsset { id, settings: None }),
+            });
+            Some(id)
+        }
+        Err(e) => {
+            report(
+                ctx,
+                Severity::Blocked,
+                source("", item, ""),
+                "id",
+                e.to_string(),
+            );
+            None
+        }
+    }
+}
+
+/// File stems: unique slugs without dots (a stem names the clip sub-asset).
+fn stems<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    unique_slugs(names)
+        .into_iter()
+        .map(|s| s.replace('.', "-"))
+        .collect()
+}
+
+fn report(ctx: &mut Ctx<'_>, severity: Severity, at: SourceRef, feature: &str, message: String) {
+    ctx.report(entry(
+        severity,
+        ReportCategory::Animation,
+        at,
+        feature,
+        message,
+    ));
+}

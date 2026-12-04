@@ -15,7 +15,7 @@ use concordia_anim::curve::{Curve, CurveKey, Interp, Tangent};
 use concordia_assets::{AnimGraph, Parameter};
 use serde::{Deserialize, Serialize};
 
-pub use build::{Built, build, glb};
+pub use build::{Built, build, build_model, glb};
 pub use spec::{
     AlignSpec, BoneSpec, ClipSpec, CurvePointSpec, CurveSpec, GraphSpec, OracleSpec, ParamValue,
     SampleSpec, ScriptEntry, TrackPath, TrackSpec, clip_ref,
@@ -255,22 +255,37 @@ fn dump(name: &str, ours: &[TickSample]) -> Result<(), String> {
 
 /// Plays a validated graph case through `concordia-anim`, sampling as the spec asks: each sample
 /// is labelled with Godot's tick and holds the engine's pose at its aligned tick
-/// ([`GraphSpec::engine_tick`]).
+/// ([`SampleSpec::engine_tick`]).
 pub fn play(spec: &GraphSpec) -> Result<Vec<TickSample>, String> {
     let built = build(spec)?;
+    play_built(&built, spec.fps, spec.ticks, &spec.script, &spec.sample)
+}
+
+/// Plays `built` at `fps` for `ticks` ticks with `script`, sampling as `sample` asks (bones by
+/// name in the built skeleton): the graph cases' player, also used for imported graphs (M5 5.5).
+pub fn play_built(
+    built: &Built,
+    fps: u32,
+    ticks: u32,
+    script: &[ScriptEntry],
+    sample: &SampleSpec,
+) -> Result<Vec<TickSample>, String> {
+    if fps == 0 {
+        return Err("fps must be positive".into());
+    }
     let mut player = AnimGraphPlayer::new(built.file.clone());
     let mut state = built.bound.initial_state();
     let mut pose = built.skeleton.rest_pose();
-    let dt = 1.0 / spec.fps as f32;
+    let dt = 1.0 / fps as f32;
     // Godot's random restart delay isn't reproducible, so cases use none and any seed will do.
     let entity = "018bcfe5-6800-7000-a424-6c55076b1380"
         .parse()
         .map_err(|e| format!("oracle entity id: {e}"))?;
     let seed = concordia_anim::GraphSeed::new([0; 32], entity);
-    let wanted: Vec<u32> = (1..=spec.ticks).filter(|t| spec.sampled(*t)).collect();
+    let wanted: Vec<u32> = (1..=ticks).filter(|t| sample.sampled(*t)).collect();
     let mut poses = BTreeMap::new();
-    for tick in 1..=spec.ticks {
-        for entry in spec.script.iter().filter(|e| e.tick == tick) {
+    for tick in 1..=ticks {
+        for entry in script.iter().filter(|e| e.tick == tick) {
             apply(entry, &built.graph, &mut player);
         }
         built
@@ -284,18 +299,18 @@ pub fn play(spec: &GraphSpec) -> Result<Vec<TickSample>, String> {
                 &mut pose,
             )
             .map_err(|e| format!("tick {tick}: {e}"))?;
-        if wanted.iter().any(|g| spec.engine_tick(*g) == tick) {
+        if wanted.iter().any(|g| sample.engine_tick(*g) == tick) {
             poses.insert(tick, pose.clone());
         }
     }
     wanted
         .iter()
         .map(|g| {
-            let at = spec.engine_tick(*g);
+            let at = sample.engine_tick(*g);
             let pose = poses
                 .get(&at)
                 .ok_or(format!("no engine pose at tick {at}"))?;
-            Ok(sample(spec, *g, pose))
+            Ok(sampled(&built.skeleton, sample, *g, pose))
         })
         .collect()
 }
@@ -323,13 +338,17 @@ pub fn apply(entry: &ScriptEntry, graph: &AnimGraph, player: &mut AnimGraphPlaye
         .extend(entry.travel.iter().map(|(m, s)| (m.clone(), s.clone())));
 }
 
-fn sample(spec: &GraphSpec, tick: u32, pose: &concordia_anim::Pose) -> TickSample {
-    let bones = spec
-        .sample
+fn sampled(
+    skeleton: &concordia_anim::Skeleton,
+    sample: &SampleSpec,
+    tick: u32,
+    pose: &concordia_anim::Pose,
+) -> TickSample {
+    let bones = sample
         .bones
         .iter()
         .filter_map(|name| {
-            let b = pose.bones.get(spec.bone(name)?)?;
+            let b = pose.bones.get(skeleton.index_of(name)?)?;
             let pose = BonePose {
                 t: b.translation.to_array(),
                 r: b.rotation.to_array(),

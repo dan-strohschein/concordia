@@ -92,18 +92,28 @@ pub(crate) enum Node {
 pub(crate) enum Mix {
     /// Blend the shot over the base.
     Blend,
-    /// Add the shot's offset from `reference`, the skeleton's rest pose, bound once (Q7).
+    /// Add the shot's offset from `reference`: the skeleton's rest pose (Q7), overwritten by the
+    /// reference clip's first frame where it has tracks (Godot's `RESET`), bound once.
     Add { reference: Pose },
 }
 
 impl Mix {
-    fn bind(mode: MixMode, skeleton: &Skeleton) -> Self {
-        match mode {
+    fn bind(
+        mode: MixMode,
+        skeleton: &Skeleton,
+        reference: Option<&BoundClip>,
+    ) -> Result<Self, String> {
+        Ok(match mode {
             MixMode::Blend => Self::Blend,
-            MixMode::Add => Self::Add {
-                reference: skeleton.rest_pose(),
-            },
-        }
+            MixMode::Add => {
+                let mut pose = skeleton.rest_pose();
+                if let Some(clip) = reference {
+                    clip.sample(0.0, &mut pose)
+                        .map_err(|e| format!("reference: {e}"))?;
+                }
+                Self::Add { reference: pose }
+            }
+        })
     }
 
     /// The format's mode.
@@ -346,6 +356,16 @@ impl BoundGraph {
     }
 }
 
+/// The one-shot's reference clip, bound (none without one).
+fn bound_reference(
+    reference: Option<&AssetRef>,
+    clips: &mut dyn FnMut(&AssetRef) -> Result<BoundClip, AnimError>,
+) -> Result<Option<BoundClip>, String> {
+    reference
+        .map(|r| clips(r).map_err(|e| format!("reference {r}: {e}")))
+        .transpose()
+}
+
 /// Binds one node: names become indices, clips are bound, filters become joint masks; a clip
 /// that can't be bound is the reason returned.
 fn bind_node(
@@ -394,6 +414,7 @@ fn bind_node(
             autorestart_delay,
             autorestart_random_delay,
             mix,
+            reference,
         } => Node::OneShot {
             base: index(base),
             shot: index(shot),
@@ -411,7 +432,11 @@ fn bind_node(
                 delay: *autorestart_delay,
                 random: *autorestart_random_delay,
             }),
-            mix: Mix::bind(*mix, skeleton),
+            mix: Mix::bind(
+                *mix,
+                skeleton,
+                bound_reference(reference.as_ref(), clips)?.as_ref(),
+            )?,
         },
         AnimNode::TimeScale { input, scale } => Node::TimeScale {
             input: index(input),

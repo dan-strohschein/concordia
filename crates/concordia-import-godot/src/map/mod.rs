@@ -1,7 +1,9 @@
 //! Godot projects mapped onto interchange v1 (M5 5.4a): the node table and its mappers,
 //! instanced scenes and models flattened by [`crate::instance::flatten`], and the `godot`
-//! import format.
+//! import format. 5.5 adds animation (`anim`): players' clips, trees as graphs, skeleton
+//! modifiers as rigs.
 
+pub mod anim;
 mod format;
 mod import_params;
 mod inventory;

@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The mappers 5.4 ships, and the typed property readers they share
-@depends [concordia-import-godot/map, concordia-import-godot/map/world, concordia-interchange]
+@depends [concordia-import-godot/map, concordia-import-godot/map/anim, concordia-import-godot/map/world, concordia-interchange]
 @aid_version 0.2
 
 ---
@@ -382,9 +382,9 @@
 ---
 
 @fn standard
-@purpose Every mapper 5.4 registers, then 5.6's.
+@purpose Every mapper 5.4 registers, then 5.5's animation mappers and 5.6's.
 @sig () -> [Arc[dyn NodeMapper]]
-@calls [concordia-import-godot/map/world.node_mappers]
+@calls [concordia-import-godot/map/anim.mappers, concordia-import-godot/map/world.node_mappers]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
 @source_line 22
 
@@ -395,7 +395,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: f64) -> f64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.number, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 39
+@source_line 40
 
 ---
 
@@ -404,7 +404,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: i64) -> i64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -413,7 +413,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: bool) -> bool
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 82
+@source_line 83
 
 ---
 

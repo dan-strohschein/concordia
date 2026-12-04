@@ -2,6 +2,7 @@
 //! Instances are flattened with overrides applied in document order (ADR-0122), materials
 //! become Substrate slabs (ADR-0068), and what doesn't map goes to the report and provenance.
 
+mod anim;
 mod assets;
 mod ctx;
 mod document;
@@ -112,7 +113,7 @@ pub enum PlannedContent {
     Copy(PathBuf),
     /// Text written only if the file doesn't exist yet (translation units: agents own them).
     TextIfAbsent(String),
-    /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.4).
+    /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
     Bytes(Vec<u8>),
 }
 

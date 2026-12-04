@@ -472,8 +472,10 @@ fn document(
         textures: Vec::new(),
         materials: Vec::new(),
         skeletons: Vec::new(),
-        animations: Vec::new(),
+        animations: unique(extras.animations, |a| a.id.to_string()),
         anim_controllers: Vec::new(),
+        anim_graphs: unique(extras.anim_graphs, |g| g.id.to_string()),
+        rigs: unique(extras.rigs, |r| r.id.to_string()),
         prefabs: Vec::new(),
         scenes,
         physics: IxPhysicsSettings {
@@ -490,6 +492,15 @@ fn document(
         data: Vec::new(),
         report,
     }
+}
+
+/// Items several nodes may emit, once each by id (the first wins), in id order.
+fn unique<T>(items: Vec<T>, id: impl Fn(&T) -> String) -> Vec<T> {
+    let mut by_id: BTreeMap<String, T> = BTreeMap::new();
+    for item in items {
+        by_id.entry(id(&item)).or_insert(item);
+    }
+    by_id.into_values().collect()
 }
 
 fn blocked(path: &ResPath, feature: &str, message: impl Into<String>) -> ReportEntry {

@@ -23,14 +23,14 @@ pub struct IxTerrain {
     /// Hole mask asset.
     #[serde(default)]
     pub holes: Option<IxId>,
-    /// Raw sample grids instead of PNGs (since 1.4): the heightmap is little-endian `u16` and
+    /// Raw sample grids instead of PNGs (since 1.5): the heightmap is little-endian `u16` and
     /// weightmaps are `u8`, row-major, `columns` samples per row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid: Option<IxTerrainGrid>,
-    /// Height at the heightmap's minimum (since 1.4).
+    /// Height at the heightmap's minimum (since 1.5).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub height_base: f64,
-    /// The axes columns and rows run along (since 1.4; none: the document's two axes other than
+    /// The axes columns and rows run along (since 1.5; none: the document's two axes other than
     /// up, in X, Y, Z order).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub axes: Option<[Axis; 2]>,
@@ -40,7 +40,7 @@ fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
-/// The size of a raw terrain grid (since 1.4).
+/// The size of a raw terrain grid (since 1.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxTerrainGrid {

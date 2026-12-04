@@ -250,6 +250,7 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                     autorestart_delay: 1.0,
                     autorestart_random_delay: 0.0,
                     mix: concordia_assets::MixMode::Blend,
+                    reference: None,
                 },
             ),
         ],

@@ -6,11 +6,15 @@
 #   trace:        the main scene at a fixed 60 Hz with its scripted input, sampled every 10th
 #                 physics frame and on event frames (positions, the pickup, the door, the score
 #                 and the character's locomotion state)
+#   anim_tree:    the Player's AnimationTree alone (the scene's processing off), stepped by manual
+#                 advance at `anim_tree.spec.json`'s fps with its parameter script, every bone's
+#                 local pose sampled every `every` ticks (M5 5.5's imported-graph oracle)
 # Each returns a Dictionary (an "error" key on failure). Deterministic: no clocks, no randomness
 # but a seeded RandomNumberGenerator.
 extends RefCounted
 
-const KINDS = ["scene_bounds", "probe", "trace"]
+const KINDS = ["scene_bounds", "probe", "trace", "anim_tree"]
+const ANIM_TREE_SPEC = "anim_tree.spec.json"
 const TRACE_FRAMES = 300
 const TRACE_EVERY = 10
 const MAIN_SCENE = "res://scenes/grove.tscn"
@@ -26,6 +30,8 @@ func run(kind: String, tree: SceneTree, script_path: String) -> Dictionary:
 			return await _probe(tree, script_path)
 		"trace":
 			return await _trace(tree)
+		"anim_tree":
+			return await _anim_tree(tree, script_path)
 	return {"error": "unknown sample capture %s (known: %s)" % [kind, KINDS]}
 
 
@@ -237,3 +243,55 @@ class TraceSampler extends Node:
 			"anim_state": str(scene.get_node("Player/AnimationTree").get("parameters/locomotion/playback").get_current_node()),
 			"score": get_tree().root.get_node("GameState").score,
 		}
+
+
+# ---- anim_tree ----------------------------------------------------------------------------
+
+func _anim_tree(tree: SceneTree, script_path: String) -> Dictionary:
+	var spec_path := script_path.get_base_dir().path_join(ANIM_TREE_SPEC)
+	var spec = JSON.parse_string(FileAccess.get_file_as_string(spec_path))
+	if typeof(spec) != TYPE_DICTIONARY:
+		return {"error": "%s is not a JSON object" % spec_path}
+	var scene := (load(MAIN_SCENE) as PackedScene).instantiate()
+	# Only the tree moves: no scripts, physics or navigation drive its parameters.
+	scene.process_mode = Node.PROCESS_MODE_DISABLED
+	tree.root.add_child(scene)
+	await tree.process_frame
+	var anim: AnimationTree = scene.get_node("Player/AnimationTree")
+	var skeleton: Skeleton3D = scene.get_node("Player/Character/Skeleton3D")
+	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	# As the graph cases do: a zero advance lines Godot's timeline up with the engine's (README).
+	anim.advance(0.0)
+	var dt := 1.0 / float(spec["fps"])
+	var every := int(spec["every"])
+	var samples := []
+	for tick in range(1, int(spec["ticks"]) + 1):
+		for entry in spec["script"]:
+			if int(entry["tick"]) != tick:
+				continue
+			var sets: Dictionary = entry["set"]
+			for path in sets:
+				anim.set(path, _godot_value(sets[path]))
+		anim.advance(dt)
+		if tick % every == 0:
+			samples.append({"tick": tick, "bones": _bone_poses(skeleton)})
+	scene.free()
+	return {"case": "anim_tree", "fps": int(spec["fps"]), "samples": samples}
+
+
+## JSON numbers are floats; whole ones are Godot ints (the one-shot `request` enum).
+func _godot_value(value):
+	if typeof(value) == TYPE_FLOAT and value == floor(value):
+		return int(value)
+	return value
+
+
+## Every bone's local pose by name.
+func _bone_poses(skeleton: Skeleton3D) -> Dictionary:
+	var out := {}
+	for i in skeleton.get_bone_count():
+		var t := skeleton.get_bone_pose_position(i)
+		var r := skeleton.get_bone_pose_rotation(i)
+		var s := skeleton.get_bone_pose_scale(i)
+		out[skeleton.get_bone_name(i)] = {"t": [t.x, t.y, t.z], "r": [r.x, r.y, r.z, r.w], "s": [s.x, s.y, s.z]}
+	return out

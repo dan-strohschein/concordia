@@ -151,6 +151,7 @@ impl Shot {
             autorestart_delay: self.delay,
             autorestart_random_delay: self.random_delay,
             mix: concordia_assets::MixMode::Blend,
+            reference: None,
         }
     }
 

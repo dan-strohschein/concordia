@@ -532,7 +532,7 @@
 @fields
   axes: DMat3 — A signed permutation
   scale: f64 — glTF units per document unit
-@methods from_rows, correction, to_document, mirrors
+@methods from_rows, correction, into_document, mirrors
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-import-unreal/src/glb.rs
 @source_line 10
@@ -556,7 +556,7 @@
 
 ---
 
-@fn GlbAxes.to_document
+@fn GlbAxes.into_document
 @purpose A GLB position in document units and axes
 @sig (self, p: DVec3) -> [f64; 3]
 @source_file crates/concordia-import-unreal/src/glb.rs
@@ -574,10 +574,11 @@
 
 @type Soup
 @kind alias
+@purpose Vertices and triangles
 @fields
   (alias): ([f64], [u32])
 @source_file crates/concordia-import-unreal/src/glb.rs
-@source_line 85
+@source_line 64
 
 ---
 
@@ -1435,7 +1436,7 @@
 
 @fn engine_mesh
 @sig (c: Component, path: str, materials: [str], cast_shadows: bool, instances: [IxTrs]?, cx: Cx, out: Out) -> None
-@calls [At.with, mesh, Report.add, body_and_collision, report, concordia-interchange.IxId.new, mesh_materials, Shape.centred]
+@calls [At.with, mesh, Report.add, body_and_collision, report, concordia-interchange.IxId.new, mesh_materials]
 @source_file crates/concordia-import-unreal/src/component.rs
 @source_line 305
 
@@ -1647,18 +1648,18 @@
 
 @fn triangles
 @purpose Triangles of every mesh in a GLB's default scene, in document units and axes, wound so that interchange's...
-@sig (bytes: bytes, axes: GlbAxes) -> ([f64], [u32]) ! str
+@sig (bytes: bytes, axes: GlbAxes) -> Soup ! str
 @calls [collect]
 @source_file crates/concordia-import-unreal/src/glb.rs
-@source_line 65
+@source_line 68
 
 ---
 
 @fn collect
 @sig (node: Node, parent: DMat4, blob: bytes?, axes: GlbAxes, out: Soup) -> None ! str
-@calls [GlbAxes.to_document, GlbAxes.mirrors]
+@calls [GlbAxes.into_document, GlbAxes.mirrors]
 @source_file crates/concordia-import-unreal/src/glb.rs
-@source_line 87
+@source_line 85
 
 ---
 

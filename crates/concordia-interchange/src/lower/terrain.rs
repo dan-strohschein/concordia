@@ -1,4 +1,4 @@
-//! Raw-grid terrains (since 1.4) to engine parts: the terrain's triangles as its collider, child
+//! Raw-grid terrains (since 1.5) to engine parts: the terrain's triangles as its collider, child
 //! entities drawing 32-quad chunk meshes (generated GLBs), and a `terrain_splat4` material: up
 //! to four layer slabs blended by chained `Horizontal` nodes whose mix maps are generated from
 //! the weightmaps. PNG heightmaps are not lowered (reported by entity lowering).

@@ -46,6 +46,7 @@ pub const LOCK_SETS: [SetSpec; 2] = [
             "tools/godot-oracle/oracle.gd",
             "tools/godot-oracle/sample_capture.gd",
             "tools/godot-oracle/run.sh",
+            "tools/godot-oracle/anim_tree.spec.json",
         ],
         outputs: &[ORACLE],
     },

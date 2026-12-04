@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 blake3.workspace = true
+concordia-anim.workspace = true
 concordia-api.workspace = true
 concordia-assets.workspace = true
 concordia-audio.workspace = true
@@ -24,6 +25,7 @@ concordia-input.workspace = true
 concordia-nav.workspace = true
 concordia-physics.workspace = true
 concordia-reflect.workspace = true
+concordia-rig.workspace = true
 concordia-render-types.workspace = true
 concordia-scene.workspace = true
 concordia-sparx.workspace = true

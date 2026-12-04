@@ -366,7 +366,10 @@ fn component(
         }]),
         IxComponent::Camera(cam) => Lowered::Mapped(vec![named(camera(cam, at, ctx))]),
         IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
-        IxComponent::SkinnedMesh { .. } => later("SkinnedMesh", "M5 5.5 maps skins"),
+        IxComponent::SkinnedMesh { .. } => later(
+            "SkinnedMesh",
+            "skins are wired with the playable sample, M5 5.8",
+        ),
         IxComponent::InstancedMesh { .. } => later("InstancedMesh", "M5 5.4 maps multimeshes"),
         IxComponent::AudioSource {
             clip,
@@ -394,7 +397,11 @@ fn component(
             };
             audio::emitter(&source, refs.assets, at, ctx)
         }
-        IxComponent::Animator(_) => later("Animator", "M5 5.5 maps animation"),
+        IxComponent::Animator(_) => later(
+            "Animator",
+            "its graph is written to anim/; a player on the skinned entity is wired with the \
+             playable sample, M5 5.8",
+        ),
         IxComponent::Terrain(_) => later(
             "Terrain",
             "terrains with PNG heightmaps; raw grids are lowered",
@@ -517,7 +524,7 @@ fn mesh_renderer(
     })])
 }
 
-/// An engine built-in named `builtin:<kind>/<name>` (since 1.4: format importers map engine
+/// An engine built-in named `builtin:<kind>/<name>` (since 1.5: format importers map engine
 /// content to built-ins).
 fn builtin(asset: &str) -> Option<AssetRef> {
     let (kind, name) = asset.strip_prefix("builtin:")?.split_once('/')?;

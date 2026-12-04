@@ -21,6 +21,8 @@ pub fn doc() -> IxDocument {
         skeletons: Vec::new(),
         animations: Vec::new(),
         anim_controllers: Vec::new(),
+        anim_graphs: Vec::new(),
+        rigs: Vec::new(),
         prefabs: Vec::new(),
         scenes: Vec::new(),
         physics: IxPhysicsSettings::default(),

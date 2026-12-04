@@ -22,7 +22,7 @@ if [ "${1:-}" = sample ]; then
     sample="${GODOT_SAMPLE:-$root/examples/godot-sample}"
     out="${GODOT_ORACLE_OUT:-$root/tests/fixtures/godot/oracle}"
     kinds=("$@")
-    [ ${#kinds[@]} -eq 0 ] && kinds=(scene_bounds probe trace)
+    [ ${#kinds[@]} -eq 0 ] && kinds=(scene_bounds probe trace anim_tree)
     mkdir -p "$out"
     log="$(mktemp)"
     trap 'rm -f "$log"' EXIT

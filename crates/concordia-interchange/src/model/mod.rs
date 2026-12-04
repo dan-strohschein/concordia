@@ -18,8 +18,9 @@ pub mod terrain;
 pub mod ui;
 
 pub use anim::{
-    IxAnimCondition, IxAnimController, IxAnimLayer, IxAnimParameter, IxAnimParameterKind,
-    IxAnimState, IxAnimTransition, IxAnimation, IxAnimatorRef, IxBlendChild, IxCompare, IxMotion,
+    ANIMATION_REF_KIND, IxAnimCondition, IxAnimController, IxAnimGraph, IxAnimLayer,
+    IxAnimParameter, IxAnimParameterKind, IxAnimState, IxAnimTransition, IxAnimation,
+    IxAnimatorRef, IxBlendChild, IxBoneSamples, IxCompare, IxMotion, IxRig, IxSampledClip,
     IxSkeleton,
 };
 pub use audio::IxAudioBus;
