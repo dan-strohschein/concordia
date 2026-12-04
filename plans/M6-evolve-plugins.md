@@ -1,6 +1,8 @@
 # M6: Evolve (plugin system)
 Status: Planned · Depends on: M0 (reflection, command log, Engine API, MCP), M2 (tier-1 native hot-reload host `concordia-script-native`, WASM component host `concordia-script-wasm`, importer framework); can run in parallel with M3 · Detail level: **Needs refinement after M2** · Estimated effort: ~10 weeks (range 8–13), author plus agents
 
+> **From M5's refinement (2026-12-03):** M5's importers keep unmapped source components out of scenes, in an `import-provenance.ron` sidecar (ADR-0122), and leave unknown-component preservation in scenes to M6. They are built on today's `Importer` trait and methods, so M6's `Registrar::importer` can wrap them without changing their tests. A GDExtension on the reference port's path is stubbed in Rust by M5; native plugins are M6's.
+
 > Outline plan. Phases, tests-first lists and the gate are set; APIs and file layouts are refined when M2's two script hosts exist, because Evolve reuses them rather than building new loaders (no duplicate functionality).
 
 ## Goal & context

@@ -136,7 +136,7 @@ Refine 16.2–16.8 against the code as it then stands. 16.1 is refined below and
 - **View modes:** bloom only, the luminance histogram and metering, the circle of confusion, and velocity.
 - **`render.stats`:** each post pass's GPU time and settings.
 - **The tech artist:** given the post settings in its scope (the tool-budget rule, ADR-0073), and a `concordia-tune-post` skill.
-- **M5 mapping:** a note in M5's plan mapping Godot's `WorldEnvironment` glow, auto-exposure and adjustments onto these settings.
+- **M5 mapping:** a note in M5's plan mapping Godot's `WorldEnvironment` glow, auto-exposure and adjustments onto these settings. *(M5 refinement, 2026-12-03, D6: until M16 lands, M5's importer reports them as `NeedsAgent` naming M16; 16.7 adds the mapping to `concordia-import-godot`.)*
 - **Tests:** `view_modes_render_goldens` for the new modes; `tech_artist_can_tune_post_over_mcp` (scripted); the skill tests.
 
 ### Phase 16.8: Gate
