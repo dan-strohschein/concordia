@@ -313,6 +313,7 @@ fn unit_binding_is_set_by_mark_and_read_by_the_import() {
         json!({"component": "Weapon"}),
         json!({"component": "arena.Weapon", "nodes": {"holder": ""}}),
         json!({"component": "arena.Weapon", "nodes": {"": "Gem"}}),
+        json!({"component": "arena.Weapon", "with": {" ": {}}}),
     ] {
         let err = mark(
             &mut rig,

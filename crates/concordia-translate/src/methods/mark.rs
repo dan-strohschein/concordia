@@ -115,14 +115,17 @@ pub(crate) fn check_binding(binding: &ScriptBinding) -> Result<(), String> {
             "binding component {c:?} must be a module type, `<module>.<Type>`"
         ));
     }
-    match binding
+    if let Some((f, p)) = binding
         .nodes
         .iter()
         .find(|(f, p)| f.trim().is_empty() || p.trim().is_empty())
     {
-        Some((f, p)) => Err(format!(
+        return Err(format!(
             "binding node {f:?} → {p:?}: fields and node paths can't be empty"
-        )),
+        ));
+    }
+    match binding.with.keys().find(|k| k.trim().is_empty()) {
+        Some(k) => Err(format!("binding with {k:?}: a component needs a name")),
         None => Ok(()),
     }
 }

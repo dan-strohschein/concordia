@@ -105,8 +105,9 @@ fn script_references_become_translation_units() {
         entry.agent_hint.as_ref().map(|h| (&h.tool, &h.args)),
         Some((
             &"translate_inspect".to_owned(),
-            &json!({"unit": "scripts/door.gd"})
-        ))
+            &json!({"script": "scripts/door.gd"})
+        )),
+        "translate.inspect takes the script (it has no unit param)"
     );
 }
 

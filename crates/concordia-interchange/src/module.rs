@@ -259,14 +259,22 @@ fn attachments(
             continue;
         };
         if let Some(binding) = units.binding(&text).map_err(invalid)? {
-            let builder = engine
-                .registry()
-                .get_by_name(&binding.component)
-                .map(|r| r.json_builder());
-            out.insert(
-                script.unit_id.clone(),
-                ScriptAttachment { binding, builder },
-            );
+            let builder = |name: &str| {
+                engine
+                    .registry()
+                    .get_by_name(name)
+                    .map(|r| r.json_builder())
+            };
+            let attachment = ScriptAttachment {
+                builder: builder(&binding.component),
+                with: binding
+                    .with
+                    .keys()
+                    .map(|k| (k.clone(), builder(k)))
+                    .collect(),
+                binding,
+            };
+            out.insert(script.unit_id.clone(), attachment);
         }
     }
     Ok(out)

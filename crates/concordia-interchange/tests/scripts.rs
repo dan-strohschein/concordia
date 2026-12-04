@@ -29,6 +29,14 @@ struct Door {
     state: Option<EntityId>,
 }
 
+/// An engine component a translation needs beside its own.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "test.Watch", default)]
+struct Watch {
+    names: Vec<String>,
+    every: u32,
+}
+
 /// What the `GameState` autoload became.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(name = "test.State", default)]
@@ -40,6 +48,7 @@ fn registry() -> TypeRegistry {
     let mut reg = common::registry();
     concordia_terra::register_component::<Door>(&mut reg).unwrap();
     concordia_terra::register_component::<State>(&mut reg).unwrap();
+    concordia_terra::register_component::<Watch>(&mut reg).unwrap();
     reg
 }
 
@@ -83,15 +92,27 @@ fn level() -> IxDocument {
 }
 
 fn bound(reg: &TypeRegistry, component: &str, nodes: &[(&str, &str)]) -> ScriptAttachment {
+    let with: BTreeMap<String, serde_json::Value> = match component {
+        "test.Door" => BTreeMap::from([
+            ("test.Watch".to_owned(), json!({"names": ["open"]})),
+            ("test.Missing".to_owned(), json!({})),
+        ]),
+        _ => BTreeMap::new(),
+    };
     ScriptAttachment {
+        builder: reg.get_by_name(component).map(|r| r.json_builder()),
+        with: with
+            .keys()
+            .map(|k| (k.clone(), reg.get_by_name(k).map(|r| r.json_builder())))
+            .collect(),
         binding: ScriptBinding {
             component: component.into(),
             nodes: nodes
                 .iter()
                 .map(|(f, p)| ((*f).to_owned(), (*p).to_owned()))
                 .collect(),
+            with,
         },
-        builder: reg.get_by_name(component).map(|r| r.json_builder()),
     }
 }
 
@@ -159,6 +180,11 @@ fn bound_scripts_lower_to_their_component_with_values_and_entities() {
             "state": state.id.to_string(),
         })
     );
+    assert_eq!(
+        value(named(&s, "door"), "test.Watch"),
+        json!({"names": ["open"], "every": 0}),
+        "a component the translation needs beside its own, defaults filled"
+    );
     let door = plan
         .report
         .entries
@@ -176,6 +202,15 @@ fn bound_scripts_lower_to_their_component_with_values_and_entities() {
         .expect("the value with no engine form is reported");
     assert_eq!(loot.severity, Severity::NeedsAgent);
     assert!(loot.message.contains("test.Door"), "{}", loot.message);
+    let missing = door
+        .iter()
+        .find(|e| e.feature == "Script.with.test.Missing")
+        .expect("a component the registry lacks is reported");
+    assert!(
+        missing.message.contains("not registered"),
+        "{}",
+        missing.message
+    );
     // Deterministic: a second lowering is identical.
     assert_eq!(plan, lower(&level(), &o).unwrap());
 }

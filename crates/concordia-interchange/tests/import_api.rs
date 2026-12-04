@@ -598,6 +598,7 @@ impl UnitWriter for BoundUnits {
         Ok(text.contains("Translated").then(|| ScriptBinding {
             component: "doorgame.Door".into(),
             nodes: Default::default(),
+            with: Default::default(),
         }))
     }
 }

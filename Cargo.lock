@@ -1234,6 +1234,7 @@ dependencies = [
  "concordia-rig",
  "concordia-scene",
  "concordia-sparx",
+ "concordia-terra",
  "concordia-ui",
  "glam",
  "image",

@@ -80,9 +80,10 @@ pub(crate) fn autoload_entities(
         for (k, v) in [named(Name((*name).to_owned())), named(Transform::default())] {
             components.insert(k, v);
         }
-        let attachment = &ctx.opts.scripts[*unit];
-        if let Some(c) = bound(attachment, &BTreeMap::new(), None, scope, &at, ctx) {
+        let attachment = ctx.opts.scripts[*unit].clone();
+        if let Some(c) = bound(&attachment, &BTreeMap::new(), None, scope, &at, ctx) {
             components.insert(c.0, c.1);
+            components.extend(beside(&attachment, &at, ctx));
         }
         ctx.records.push(ProvenanceRecord {
             source: autoload_key(target, name),
@@ -123,13 +124,62 @@ pub(crate) fn lower(
             )
             .with_hint(
                 "translate_inspect",
-                serde_json::json!({ "unit": s.unit_id }),
+                serde_json::json!({ "script": s.source_path }),
             ),
         );
     }
     match bound(&attachment, &s.field_values, Some(n), scope, at, ctx) {
-        Some(c) => Lowered::Mapped(vec![c]),
+        Some(c) => {
+            let mut out = vec![c];
+            out.extend(beside(&attachment, at, ctx));
+            Lowered::Mapped(out)
+        }
         None => not_mapped(to_translate(s, at)),
+    }
+}
+
+/// The binding's `with` components: each value over its type's defaults; one the registry
+/// lacks, or whose value doesn't fit, is reported.
+fn beside(
+    attachment: &ScriptAttachment,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Vec<(String, Box<dyn DynReflect>)> {
+    let mut out = Vec::new();
+    for (name, value) in &attachment.binding.with {
+        let built = match attachment.with.get(name).copied().flatten() {
+            None => Err("not registered (load the module that defines it)".to_owned()),
+            Some(builder) => {
+                let mut json = defaults(builder.info());
+                if let Value::Object(fields) = value {
+                    json.extend(fields.clone());
+                }
+                builder
+                    .from_json(Value::Object(json))
+                    .map_err(|e| format!("its value doesn't fit: {e}"))
+            }
+        };
+        match built {
+            Ok(v) => out.push((name.clone(), v)),
+            Err(why) => {
+                ctx.report(entry(
+                    Severity::NeedsAgent,
+                    ReportCategory::Script,
+                    at.clone(),
+                    &format!("Script.with.{name}"),
+                    format!("{name}, which the translation needs beside it, is {why}"),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// A type's default as a JSON object (empty if it has none).
+fn defaults(info: &TypeInfo) -> Map<String, Value> {
+    match info.default.map(|d| d.get()) {
+        Some(Value::Object(o)) => o,
+        _ => Map::new(),
     }
 }
 
@@ -147,7 +197,7 @@ fn to_translate(s: &IxScriptRef, at: &SourceRef) -> ReportEntry {
     )
     .with_hint(
         "translate_inspect",
-        serde_json::json!({ "unit": s.unit_id }),
+        serde_json::json!({ "script": s.source_path }),
     )
 }
 
@@ -165,10 +215,7 @@ fn bound(
     let info = builder.info();
     let component = info.name;
     let fields = field_names(info);
-    let mut json = match info.default.map(|d| d.get()) {
-        Some(Value::Object(o)) => o,
-        _ => Map::new(),
-    };
+    let mut json = defaults(info);
     let miss = |field: &str, why: String, ctx: &mut Ctx<'_>| {
         ctx.report(entry(
             Severity::NeedsAgent,

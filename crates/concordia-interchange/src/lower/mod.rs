@@ -55,12 +55,20 @@ pub struct ScriptAttachment {
     pub binding: crate::units::ScriptBinding,
     /// Builds the component from JSON, if the registry has it.
     pub builder: Option<JsonBuilder>,
+    /// Builds each of the binding's `with` components, if the registry has it.
+    pub with: BTreeMap<String, Option<JsonBuilder>>,
 }
 
 impl PartialEq for ScriptAttachment {
     fn eq(&self, other: &Self) -> bool {
         let name = |b: &Option<JsonBuilder>| b.map(|b| b.info().name);
-        self.binding == other.binding && name(&self.builder) == name(&other.builder)
+        let names = |m: &BTreeMap<String, Option<JsonBuilder>>| -> Vec<Option<&str>> {
+            m.values().map(name).collect()
+        };
+        self.binding == other.binding
+            && name(&self.builder) == name(&other.builder)
+            && self.with.keys().eq(other.with.keys())
+            && names(&self.with) == names(&other.with)
     }
 }
 

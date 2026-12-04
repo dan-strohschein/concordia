@@ -36,7 +36,7 @@ pub trait UnitWriter: Send + Sync + std::fmt::Debug {
 /// How a translated script attaches to the entities that carried it (M5 5.8): the component it
 /// became, which takes the node's exported values by field name, and the fields that hold other
 /// entities, each by node path from the scripted node (`Gem`, `../Door`) or an autoload
-/// (`/root/GameState`).
+/// (`/root/GameState`), and the engine components it needs beside it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct ScriptBinding {
@@ -45,6 +45,10 @@ pub struct ScriptBinding {
     /// Entity fields by name: the node path each resolves to.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub nodes: std::collections::BTreeMap<String, String>,
+    /// Engine components the translation needs beside its own, by name, with their values over
+    /// the defaults (e.g. `InputActions` watching the actions Godot's `Input` read).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub with: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// A unit's translation status (ADR-0123: `untranslated → scaffolded → translated → verified`).
