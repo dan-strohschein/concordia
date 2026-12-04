@@ -1,0 +1,208 @@
+//! What a mapper sees of one node, and what it hands back.
+
+use std::collections::BTreeSet;
+
+use concordia_interchange::{IxAsset, IxComponent, IxTrs, ReportCategory, Severity};
+
+use super::table::NodeTable;
+
+use crate::document::{ResourceDocument, SubResource};
+use crate::instance::{FlatProperty, SceneLibrary};
+use crate::res_path::ResPath;
+use crate::text::{GodotVariant, ResourceRef};
+
+/// What mappers may consult besides the node: the files its values refer to, the table and
+/// project defaults.
+pub struct MapContext<'a> {
+    /// The files by `SourceId` (`FlatScene::sources`).
+    pub sources: &'a [ResPath],
+    /// Every parsed scene (model scenes included) and the project's uids.
+    pub library: &'a SceneLibrary,
+    /// Model files (glTF, FBX) read as scenes.
+    pub models: &'a BTreeSet<ResPath>,
+    /// The node table.
+    pub table: &'a NodeTable,
+    /// Project physics defaults.
+    pub physics: PhysicsDefaults,
+}
+
+/// Project-wide physics defaults bodies combine with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhysicsDefaults {
+    /// `physics/3d/default_linear_damp` (Godot's default 0.1).
+    pub linear_damp: f64,
+    /// `physics/3d/default_angular_damp` (Godot's default 0.1).
+    pub angular_damp: f64,
+}
+
+impl Default for PhysicsDefaults {
+    fn default() -> Self {
+        Self {
+            linear_damp: 0.1,
+            angular_damp: 0.1,
+        }
+    }
+}
+
+impl MapContext<'_> {
+    /// Whether `godot_type` is `base` or derives from it, by the table.
+    pub fn is_a(&self, godot_type: &str, base: &str) -> bool {
+        self.table
+            .chain(godot_type)
+            .is_ok_and(|c| c.iter().any(|e| e.godot_type == base))
+    }
+}
+
+/// A resource a property names, resolved through its file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Resolved<'a> {
+    /// An `ExtResource`: another file.
+    External {
+        /// The file (resolved through its uid).
+        path: ResPath,
+        /// Its declared type.
+        type_name: &'a str,
+    },
+    /// A `SubResource` of `file`.
+    Internal {
+        /// The file declaring it.
+        file: &'a ResPath,
+        /// The resource.
+        resource: &'a SubResource,
+    },
+}
+
+/// One flattened node, as a mapper sees it.
+pub struct NodeView<'a> {
+    /// The node path from the scene root (`.` for the root).
+    pub path: &'a str,
+    /// The Godot class.
+    pub type_name: &'a str,
+    /// The parent's Godot class, if it has a parent.
+    pub parent_type: Option<&'a str>,
+    /// Its merged properties.
+    pub properties: &'a [FlatProperty],
+    /// What else mappers may consult.
+    pub ctx: &'a MapContext<'a>,
+}
+
+impl<'a> NodeView<'a> {
+    /// The property `key`.
+    pub fn property(&self, key: &str) -> Option<&'a FlatProperty> {
+        self.properties.iter().find(|p| p.key == key)
+    }
+
+    /// The value of `key`.
+    pub fn get(&self, key: &str) -> Option<&'a GodotVariant> {
+        self.property(key).map(|p| &p.value)
+    }
+
+    /// The resource `key` names, if it is a reference that resolves.
+    pub fn resource(&self, key: &str) -> Option<Resolved<'a>> {
+        let p = self.property(key)?;
+        let GodotVariant::Resource(r) = &p.value else {
+            return None;
+        };
+        let file = self.ctx.sources.get(p.source.0)?;
+        let doc = self.ctx.library.scenes.get(file)?;
+        resolve(doc, file, r, self.ctx)
+    }
+}
+
+/// `r` as written in `doc` (the file at `file`).
+fn resolve<'a>(
+    doc: &'a ResourceDocument,
+    file: &'a ResPath,
+    r: &ResourceRef,
+    files: &MapContext<'a>,
+) -> Option<Resolved<'a>> {
+    match r {
+        ResourceRef::External(id) => {
+            let ext = doc.ext_resource(id)?;
+            let path = files
+                .library
+                .uids
+                .resolve(ext.uid.as_ref(), &ext.path)
+                .path;
+            Some(Resolved::External {
+                path,
+                type_name: &ext.type_name,
+            })
+        }
+        ResourceRef::Internal(id) => Some(Resolved::Internal {
+            file,
+            resource: doc.sub_resource(id)?,
+        }),
+    }
+}
+
+/// A physics object's layer and mask bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CollisionBits {
+    /// `collision_layer`.
+    pub layer: u32,
+    /// `collision_mask`.
+    pub mask: u32,
+}
+
+/// Something a mapper reports about the node.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Note {
+    /// How bad.
+    pub severity: Severity,
+    /// What kind of feature.
+    pub category: ReportCategory,
+    /// The property it is about (empty: the node).
+    pub property: String,
+    /// The feature.
+    pub feature: String,
+    /// What happened.
+    pub message: String,
+}
+
+/// What mappers produced for one node.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MappedNode {
+    /// The local transform (none: identity).
+    pub transform: Option<IxTrs>,
+    /// Whether it is active (none: yes).
+    pub active: Option<bool>,
+    /// Components on the node.
+    pub components: Vec<IxComponent>,
+    /// Components for the node's parent (collision shapes).
+    pub parent_components: Vec<IxComponent>,
+    /// Layer and mask bits, for physics objects.
+    pub collision: Option<CollisionBits>,
+    /// Model files the components use.
+    pub assets: Vec<IxAsset>,
+    /// Properties the table names that could not map: they go to provenance with the rest.
+    pub rejected: Vec<String>,
+    /// Report entries.
+    pub notes: Vec<Note>,
+}
+
+impl MappedNode {
+    /// Reports something about `property`.
+    pub fn note(
+        &mut self,
+        severity: Severity,
+        category: ReportCategory,
+        property: &str,
+        feature: &str,
+        message: impl Into<String>,
+    ) {
+        self.notes.push(Note {
+            severity,
+            category,
+            property: property.to_owned(),
+            feature: feature.to_owned(),
+            message: message.into(),
+        });
+    }
+
+    /// Sends `property` to provenance, with an entry saying why.
+    pub fn reject(&mut self, category: ReportCategory, property: &str, message: impl Into<String>) {
+        self.rejected.push(property.to_owned());
+        self.note(Severity::Dropped, category, property, property, message);
+    }
+}

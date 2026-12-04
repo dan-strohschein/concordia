@@ -15,6 +15,7 @@ pub mod provenance;
 pub mod report;
 pub mod schema;
 pub mod testing;
+pub mod units;
 pub mod version;
 
 pub use apply::{AppliedImport, apply, plan_ops};
@@ -35,4 +36,5 @@ pub use report::{
     entry_key,
 };
 pub use schema::interchange_schema;
+pub use units::{StubUnits, UnitFile, UnitStatus, UnitStub, UnitWriter, unit_path};
 pub use version::{CURRENT_VERSION, SchemaVersion};

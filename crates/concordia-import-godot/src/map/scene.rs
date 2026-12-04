@@ -1,0 +1,402 @@
+//! One flattened Godot scene → an interchange scene: each node through the table's mappers,
+//! with what no mapper read kept for provenance.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use concordia_interchange::{
+    IxAsset, IxComponent, IxId, IxNode, IxScene, IxScriptLanguage, IxScriptRef, IxTrs,
+    ReportCategory, ReportEntry, Severity, SourceRef,
+};
+
+use super::registry::MapperRegistry;
+use super::table::{MapStatus, names_property};
+use super::value::{file_id, raw_json};
+use super::view::{CollisionBits, MapContext, MappedNode, NodeView, Resolved};
+use crate::instance::{FlatNode, FlatScene};
+use crate::res_path::ResPath;
+use crate::text::GodotVariant;
+
+/// What mapping a scene adds to the document besides the scene.
+#[derive(Debug, Default)]
+pub(crate) struct SceneExtras {
+    /// Model files used.
+    pub assets: Vec<IxAsset>,
+    /// Scripts used (one per file).
+    pub scripts: Vec<IxScriptRef>,
+    /// Report entries.
+    pub entries: Vec<ReportEntry>,
+    /// Physics objects' layer and mask bits, by node.
+    pub collision: Vec<(SourceRef, CollisionBits)>,
+}
+
+/// Maps `flat` (the scene at `path`).
+pub(crate) fn map_scene(
+    path: &ResPath,
+    flat: &FlatScene,
+    ctx: &MapContext<'_>,
+    mappers: &MapperRegistry,
+    extras: &mut SceneExtras,
+) -> IxScene {
+    let id = file_id(path);
+    let types: BTreeMap<&str, &str> = flat
+        .nodes
+        .iter()
+        .map(|n| (n.path.as_str(), type_of(n)))
+        .collect();
+    let mut nodes: Vec<IxNode> = Vec::new();
+    let mut index = BTreeMap::new();
+    for n in &flat.nodes {
+        let parent = parent_path(&n.path);
+        let view = NodeView {
+            path: &n.path,
+            type_name: type_of(n),
+            parent_type: parent.and_then(|p| types.get(p).copied()),
+            properties: &n.properties,
+            ctx,
+        };
+        let at = |property: &str| SourceRef {
+            file: id.to_string(),
+            object: n.path.clone(),
+            property_path: property.to_owned(),
+        };
+        let (node, parent_components) = map_node(n, &view, mappers, extras, &at);
+        match (parent.and_then(|p| index.get(p).copied()), parent_components.is_empty()) {
+            (_, true) => {}
+            (Some(p), false) => {
+                let parent_node: &mut IxNode = &mut nodes[p];
+                parent_node.components.extend(parent_components);
+            }
+            (None, false) => extras.entries.push(entry(
+                Severity::Dropped,
+                ReportCategory::Physics,
+                at(""),
+                "orphan_shape",
+                "a collision shape at the scene root has no body to add its collider to",
+            )),
+        }
+        index.insert(n.path.as_str(), nodes.len());
+        nodes.push(node);
+    }
+    add_instance_origins(flat, &mut nodes);
+    report_leftovers(&id, flat, extras);
+    IxScene {
+        id: id.clone(),
+        name: stem(path),
+        nodes,
+    }
+}
+
+/// The node's Godot class (`Node` when the scene doesn't say).
+fn type_of(n: &FlatNode) -> &str {
+    n.type_name.as_deref().unwrap_or("Node")
+}
+
+fn parent_path(path: &str) -> Option<&str> {
+    match path {
+        "." => None,
+        p => Some(p.rsplit_once('/').map_or(".", |(parent, _)| parent)),
+    }
+}
+
+/// One node: its mappers' output plus the hierarchy, tags, script and leftovers.
+fn map_node(
+    n: &FlatNode,
+    view: &NodeView<'_>,
+    mappers: &MapperRegistry,
+    extras: &mut SceneExtras,
+    at: &dyn Fn(&str) -> SourceRef,
+) -> (IxNode, Vec<IxComponent>) {
+    let plan = Plan::for_node(view, mappers, extras, at);
+    let mut out = MappedNode::default();
+    for mapper in &plan.mappers {
+        mapper.map(view, &mut out);
+    }
+    for note in &out.notes {
+        extras.entries.push(entry(
+            note.severity,
+            note.category,
+            at(&note.property),
+            &note.feature,
+            note.message.clone(),
+        ));
+    }
+    extras.assets.extend(out.assets.iter().cloned());
+    if let Some(bits) = out.collision {
+        extras.collision.push((at(""), bits));
+    }
+    let rejected: BTreeSet<&str> = out.rejected.iter().map(String::as_str).collect();
+    let leftovers: Vec<(&str, &GodotVariant)> = n
+        .properties
+        .iter()
+        .filter(|p| p.key != "script")
+        .filter(|p| rejected.contains(p.key.as_str()) || !plan.reads(&p.key))
+        .map(|p| (p.key.as_str(), &p.value))
+        .collect();
+    let mut components = out.components;
+    let script = script(view, extras, at);
+    let (fields, raw): (Vec<_>, Vec<_>) = leftovers
+        .into_iter()
+        .partition(|(k, _)| script.is_some() && !rejected.contains(k) && plan.mapped);
+    if let Some(mut s) = script {
+        s.field_values = fields.iter().map(|(k, v)| ((*k).to_owned(), raw_json(v))).collect();
+        components.push(IxComponent::Script(s));
+    }
+    if !plan.mapped || !raw.is_empty() {
+        components.push(IxComponent::Unknown {
+            source_type: match plan.mapped {
+                true => format!("{}:properties", view.type_name),
+                false => view.type_name.to_owned(),
+            },
+            raw: raw.iter().map(|(k, v)| ((*k).to_owned(), raw_json(v))).collect(),
+        });
+    }
+    let parent_components = out.parent_components;
+    let node = IxNode {
+        id: IxId::new(n.path.clone()),
+        name: n.name.clone(),
+        parent: parent_path(&n.path).map(IxId::new),
+        transform: out.transform.unwrap_or(IxTrs::IDENTITY),
+        active: out.active.unwrap_or(true),
+        tags: n.groups.clone(),
+        layer: out.collision.and_then(|b| layer(b, at, extras)),
+        components,
+        prefab_instance: None,
+        instance_of: Vec::new(),
+    };
+    (node, parent_components)
+}
+
+/// Which mappers run on a node and which properties they read.
+struct Plan<'r> {
+    mappers: Vec<&'r std::sync::Arc<dyn super::registry::NodeMapper>>,
+    property_maps: Vec<&'r BTreeMap<String, String>>,
+    /// Whether the type maps at all (else every property is reported).
+    mapped: bool,
+}
+
+impl<'r> Plan<'r> {
+    fn for_node(
+        view: &NodeView<'r>,
+        mappers: &'r MapperRegistry,
+        extras: &mut SceneExtras,
+        at: &dyn Fn(&str) -> SourceRef,
+    ) -> Self {
+        let table = view.ctx.table;
+        let mut chain = table.chain(view.type_name).unwrap_or_default();
+        let leaf_mapped = chain.last().is_some_and(|e| e.status != MapStatus::Unmapped);
+        if chain.is_empty() {
+            let spatial = matches!(view.get("transform"), Some(GodotVariant::Transform3D(_)));
+            extras.entries.push(entry(
+                Severity::Info,
+                ReportCategory::Node,
+                at(""),
+                &format!("type:{}", view.type_name),
+                format!(
+                    "{} is not in the node table{}",
+                    view.type_name,
+                    if spatial { "; its transform is kept as a Node3D's" } else { "" }
+                ),
+            ));
+            if spatial {
+                chain = table.chain("Node3D").unwrap_or_default();
+            }
+        }
+        let used: Vec<_> = chain
+            .iter()
+            .filter(|e| e.status != MapStatus::Unmapped)
+            .copied()
+            .collect();
+        let mut plan = Self {
+            mappers: Vec::new(),
+            property_maps: used.iter().map(|e| &e.property_map).collect(),
+            mapped: leaf_mapped,
+        };
+        for e in used {
+            let Some(name) = &e.mapper else { continue };
+            match mappers.get(name) {
+                Some(m) => plan.mappers.push(m),
+                None => extras.entries.push(entry(
+                    Severity::NeedsAgent,
+                    ReportCategory::Node,
+                    at(""),
+                    &format!("mapper:{name}"),
+                    format!("the table maps {} with mapper {name}, which is not registered", e.godot_type),
+                )),
+            }
+        }
+        plan
+    }
+
+    fn reads(&self, key: &str) -> bool {
+        self.property_maps.iter().any(|m| names_property(m, key))
+    }
+}
+
+/// The node's script as a translation unit reference (field values filled by the caller).
+fn script(
+    view: &NodeView<'_>,
+    extras: &mut SceneExtras,
+    at: &dyn Fn(&str) -> SourceRef,
+) -> Option<IxScriptRef> {
+    view.get("script")?;
+    let path = match view.resource("script") {
+        Some(Resolved::External { path, .. }) => path,
+        _ => {
+            extras.entries.push(entry(
+                Severity::NeedsAgent,
+                ReportCategory::Script,
+                at("script"),
+                "script",
+                "built-in (sub-resource) scripts are not translation units yet; move the script to a file",
+            ));
+            return None;
+        }
+    };
+    let language = match path.relative().rsplit_once('.').map(|(_, ext)| ext) {
+        Some("gd") => IxScriptLanguage::GdScript,
+        Some("cs") => IxScriptLanguage::CSharp,
+        _ => {
+            extras.entries.push(entry(
+                Severity::NeedsAgent,
+                ReportCategory::Script,
+                at("script"),
+                "script",
+                format!("{path} is not a GDScript or C# file"),
+            ));
+            return None;
+        }
+    };
+    let unit = IxScriptRef {
+        unit_id: path.relative().to_owned(),
+        language,
+        source_path: path.relative().to_owned(),
+        field_values: BTreeMap::new(),
+    };
+    if !extras.scripts.iter().any(|s| s.unit_id == unit.unit_id) {
+        extras.scripts.push(unit.clone());
+    }
+    Some(unit)
+}
+
+/// The engine layer of a physics object: the lowest set bit (Godot layer n is engine n − 1).
+fn layer(bits: CollisionBits, at: &dyn Fn(&str) -> SourceRef, extras: &mut SceneExtras) -> Option<u32> {
+    let c = ReportCategory::Physics;
+    match bits.layer.count_ones() {
+        0 => {
+            extras.entries.push(entry(
+                Severity::Approximated,
+                c,
+                at("collision_layer"),
+                "collision_layer",
+                "the object is on no layer (it only detects others); engine colliders need one, \
+                 so it is on engine layer 0",
+            ));
+            None
+        }
+        1 => Some(bits.layer.trailing_zeros()),
+        _ => {
+            let l = bits.layer.trailing_zeros();
+            extras.entries.push(entry(
+                Severity::Approximated,
+                c,
+                at("collision_layer"),
+                "collision_layer",
+                format!(
+                    "collision_layer {:#b} sets several layers; an engine collider has one, so the \
+                     lowest (Godot layer {}, engine layer {l}) is used",
+                    bits.layer,
+                    l + 1
+                ),
+            ));
+            Some(l)
+        }
+    }
+}
+
+/// Each node's instance origins (instanced scenes it came from, outermost first).
+fn add_instance_origins(flat: &FlatScene, nodes: &mut [IxNode]) {
+    let by_path: BTreeMap<&str, &FlatNode> = flat.nodes.iter().map(|n| (n.path.as_str(), n)).collect();
+    // The files each instance root's subtree was expanded from.
+    let mut expanded: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+    for n in flat.nodes.iter().filter(|n| !n.instances.is_empty()) {
+        let set: BTreeSet<usize> = flat
+            .nodes
+            .iter()
+            .filter(|m| within(&m.path, &n.path))
+            .flat_map(|m| m.instances.iter().map(|s| s.0))
+            .collect();
+        expanded.insert(n.path.as_str(), set);
+    }
+    for (node, flat_node) in nodes.iter_mut().zip(&flat.nodes) {
+        let mut chain = Vec::new();
+        let mut at = Some(flat_node.path.as_str());
+        let mut ancestors = Vec::new();
+        while let Some(p) = at {
+            ancestors.push(p);
+            at = parent_path(p);
+        }
+        for a in ancestors.into_iter().rev() {
+            let Some(root) = by_path.get(a) else { continue };
+            let Some(files) = expanded.get(a) else { continue };
+            if a == flat_node.path || files.contains(&flat_node.source.0) {
+                chain.extend(root.instances.iter().filter_map(|s| flat.sources.get(s.0)).map(|p| file_id(p).to_string()));
+            }
+        }
+        node.instance_of = chain;
+    }
+}
+
+/// Whether `path` is `root` or below it.
+fn within(path: &str, root: &str) -> bool {
+    root == "." || path == root || path.starts_with(&format!("{root}/"))
+}
+
+/// Signal connections and overrides that name no node, reported.
+fn report_leftovers(id: &IxId, flat: &FlatScene, extras: &mut SceneExtras) {
+    for c in &flat.connections {
+        extras.entries.push(entry(
+            Severity::NeedsAgent,
+            ReportCategory::Script,
+            SourceRef {
+                file: id.to_string(),
+                object: c.from.clone(),
+                property_path: format!("signal:{}", c.signal),
+            },
+            "connection",
+            format!(
+                "signal {} is connected to {}.{}() in Godot; wire it when translating",
+                c.signal, c.to, c.method
+            ),
+        ));
+    }
+    for u in &flat.unresolved {
+        let file = flat.sources.get(u.source.0).map_or_else(String::new, ToString::to_string);
+        extras.entries.push(entry(
+            Severity::Dropped,
+            ReportCategory::Prefab,
+            SourceRef {
+                file: id.to_string(),
+                object: u.path.clone(),
+                property_path: String::new(),
+            },
+            "override",
+            format!("{file} overrides {}, which the instanced scene does not have", u.path),
+        ));
+    }
+}
+
+/// A scene's display name: its file stem.
+fn stem(path: &ResPath) -> String {
+    let name = path.relative().rsplit('/').next().unwrap_or(path.relative());
+    name.split_once('.').map_or(name, |(stem, _)| stem).to_owned()
+}
+
+pub(crate) fn entry(
+    severity: Severity,
+    category: ReportCategory,
+    at: SourceRef,
+    feature: &str,
+    message: impl Into<String>,
+) -> ReportEntry {
+    ReportEntry::new(severity, category, at, feature, message)
+}

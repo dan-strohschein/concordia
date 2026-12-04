@@ -16,16 +16,20 @@ pub(crate) fn prefab(
     sub_ids: &SubIds,
     out: &mut ImportOutput,
 ) -> Result<Vec<EntityId>, AssetError> {
+    write_prefab(&tree(doc, names), stem, sub_ids, out)
+}
+
+/// The node tree of the default scene (else the first), with the import's names.
+pub(crate) fn tree(doc: &gltf::Document, names: &Names) -> ModelTree {
     let scene = doc.default_scene().or_else(|| doc.scenes().next());
-    let tree = ModelTree {
+    ModelTree {
         nodes: doc.nodes().map(|n| node(&n, names)).collect(),
         roots: scene
             .iter()
             .flat_map(|s| s.nodes())
             .map(|n| n.index())
             .collect(),
-    };
-    write_prefab(&tree, stem, sub_ids, out)
+    }
 }
 
 fn node(node: &gltf::Node<'_>, names: &Names) -> ModelNode {

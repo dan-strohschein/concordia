@@ -12,15 +12,22 @@ use crate::apply::apply;
 use crate::format::{InterchangeFormat, IxFormat};
 use crate::lower::{ImportPlan, LowerOptions, PlanSummary, lower};
 use crate::report::ImportReport;
+use crate::units::{StubUnits, UnitWriter};
 
-/// The registered source formats (engine state).
+/// The registered source formats and unit writer (engine state).
 #[derive(Clone)]
-pub struct Formats(pub Vec<Arc<dyn IxFormat>>);
+pub struct Formats {
+    /// The source formats.
+    pub formats: Vec<Arc<dyn IxFormat>>,
+    /// Writes scripts' translation units.
+    pub units: Arc<dyn UnitWriter>,
+}
 
 /// Adds the `import.*` methods with the given formats (the interchange format is built in).
 #[derive(Clone)]
 pub struct ImportModule {
     formats: Vec<Arc<dyn IxFormat>>,
+    units: Arc<dyn UnitWriter>,
 }
 
 impl std::fmt::Debug for ImportModule {
@@ -28,6 +35,7 @@ impl std::fmt::Debug for ImportModule {
         let names: Vec<&str> = self.formats.iter().map(|x| x.name()).collect();
         f.debug_struct("ImportModule")
             .field("formats", &names)
+            .field("units", &self.units)
             .finish()
     }
 }
@@ -43,7 +51,14 @@ impl ImportModule {
     pub fn new() -> Self {
         Self {
             formats: vec![Arc::new(InterchangeFormat)],
+            units: Arc::new(StubUnits),
         }
+    }
+
+    /// Writes translation units with `units` instead of the stub (`concordia-translate`).
+    pub fn with_units(mut self, units: Arc<dyn UnitWriter>) -> Self {
+        self.units = units;
+        self
     }
 
     /// Adds a source format (a later one with the same name replaces it).
@@ -68,7 +83,10 @@ impl EngineModule for ImportModule {
     }
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
-        Some(Box::new(Formats(self.formats.clone())))
+        Some(Box::new(Formats {
+            formats: self.formats.clone(),
+            units: self.units.clone(),
+        }))
     }
 }
 
@@ -234,12 +252,12 @@ fn plan_for(
         .state::<Formats>()
         .ok_or_else(|| invalid("the import module is not loaded"))?;
     let reader = formats
-        .0
+        .formats
         .iter()
         .find(|f| f.name() == format)
         .cloned()
         .ok_or_else(|| {
-            let names: Vec<&str> = formats.0.iter().map(|f| f.name()).collect();
+            let names: Vec<&str> = formats.formats.iter().map(|f| f.name()).collect();
             invalid(format!(
                 "unknown import format {format:?}; known: {}",
                 names.join(", ")
@@ -251,5 +269,8 @@ fn plan_for(
     let source = engine.project().join(source);
     let opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
     let doc = reader.read(&source).map_err(invalid)?;
-    lower(&doc, &opts).map_err(invalid)
+    let mut plan = lower(&doc, &opts).map_err(invalid)?;
+    plan.add_units(&doc.scripts, formats.units.as_ref())
+        .map_err(invalid)?;
+    Ok(plan)
 }

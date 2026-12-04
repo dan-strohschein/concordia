@@ -44,7 +44,9 @@ fn ix_rejects_unknown_major_version() {
     assert_eq!(found, "2.0");
     assert!(supported.contains("1."), "{supported}");
     assert!(err.to_string().contains("1.x"), "{err}");
-    let ron = to_ron(&doc()).unwrap().replace("\"1.0\"", "\"2.0\"");
+    let ron = to_ron(&doc())
+        .unwrap()
+        .replace(&format!("{CURRENT_VERSION:?}"), "\"2.0\"");
     assert!(matches!(
         from_ron(&ron),
         Err(IxError::UnsupportedVersion { .. })
@@ -166,9 +168,10 @@ fn arb_node() -> impl Strategy<Value = IxNode> {
         proptest::collection::vec(arb_text(), 0..3),
         proptest::option::of(0u32..32),
         proptest::collection::vec(arb_component(), 0..3),
+        proptest::collection::vec(arb_text(), 0..2),
     )
         .prop_map(
-            |(id, name, parent, transform, active, tags, layer, components)| IxNode {
+            |(id, name, parent, transform, active, tags, layer, components, instance_of)| IxNode {
                 id: IxId::new(id),
                 name,
                 parent: parent.map(IxId::new),
@@ -178,6 +181,7 @@ fn arb_node() -> impl Strategy<Value = IxNode> {
                 layer,
                 components,
                 prefab_instance: None,
+                instance_of,
             },
         )
 }

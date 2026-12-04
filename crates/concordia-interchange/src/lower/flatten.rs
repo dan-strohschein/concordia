@@ -115,7 +115,7 @@ impl<'d> Flattener<'d> {
                     prefab_instance: None,
                     ..n.clone()
                 },
-                instance_of: scope.instance_of.clone(),
+                instance_of: [&scope.instance_of[..], &n.instance_of[..]].concat(),
                 unmapped,
             };
             match n.prefab_instance.take() {

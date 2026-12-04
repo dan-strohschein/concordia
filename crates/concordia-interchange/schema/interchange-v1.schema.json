@@ -1535,6 +1535,13 @@
           "$ref": "#/$defs/IxId",
           "description": "Source-stable id, unique in its scene or prefab."
         },
+        "instance_of": {
+          "description": "Instances the format importer already flattened this node out of, outermost first\n(e.g. Godot scene paths); provenance keeps them (since 1.1).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "layer": {
           "anyOf": [
             {
@@ -3040,6 +3047,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.0",
+  "x-concordia-schema-version": "1.1",
   "x-concordia-type": "IxDocument"
 }

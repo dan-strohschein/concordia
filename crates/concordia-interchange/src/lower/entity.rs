@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::{AssetRef, MeshRenderer};
 use concordia_core::id::{AssetId, EntityId};
 use concordia_core::math::{Quat, Vec3};
-use concordia_physics::{BodyKind, Collider, ColliderShape, PhysicsLayer, RigidBody};
+use concordia_physics::{
+    BodyKind, CharacterController, Collider, ColliderShape, PhysicsLayer, RigidBody,
+};
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::EntityDoc;
 use concordia_scene::builtin::{Name, Parent, Tags, Transform};
@@ -212,13 +214,21 @@ fn component_list(
     ctx: &mut Ctx<'_>,
 ) {
     let mut first_collider = true;
+    let capsule = character_capsule(&n.node);
     for (i, c) in n.node.components.iter().enumerate() {
         let at = source(target.container, &n.id, &format!("components[{i}]"));
         let lowered = match c {
             IxComponent::Collider(col) if !first_collider => not_mapped(extra_collider(&at, col)),
+            IxComponent::Collider(_) if capsule.is_some() => {
+                first_collider = false;
+                Lowered::Mapped(Vec::new())
+            }
             IxComponent::Collider(col) => {
                 first_collider = false;
                 collider(col, n.node.layer, &at, ctx)
+            }
+            IxComponent::RigidBody(body) if body.kind == IxBodyKind::Character => {
+                character(capsule, n.node.layer, &at, ctx)
             }
             other => component(other, n, refs, &at, ctx),
         };
@@ -454,23 +464,9 @@ fn collider(col: &IxCollider, layer: Option<u32>, at: &SourceRef, ctx: &mut Ctx<
             ));
         }
     };
-    let layer = match layer {
-        None => PhysicsLayer(0),
-        Some(l) if l < 16 => PhysicsLayer(l as u8),
-        Some(l) => {
-            ctx.report(entry(
-                Severity::Approximated,
-                ReportCategory::Physics,
-                at.clone(),
-                "layer",
-                format!("layer {l} is beyond the engine's 16 layers; layer 0 is used"),
-            ));
-            PhysicsLayer(0)
-        }
-    };
     Lowered::Mapped(vec![named(Collider {
         shape,
-        layer,
+        layer: engine_layer(layer, at, ctx),
         is_sensor: col.is_sensor,
         offset: Vec3::from_array(col.offset.map(f)),
     })])
@@ -487,15 +483,7 @@ fn rigid_body(
         IxBodyKind::Static => BodyKind::Static,
         IxBodyKind::Dynamic => BodyKind::Dynamic,
         IxBodyKind::Kinematic => BodyKind::Kinematic,
-        IxBodyKind::Character => {
-            return not_mapped(entry(
-                Severity::NeedsAgent,
-                ReportCategory::Physics,
-                at.clone(),
-                "character",
-                "character bodies map to a CharacterController with the format importer (M5 5.4)",
-            ));
-        }
+        IxBodyKind::Character => unreachable!("characters are lowered by component_list"),
     };
     let mut rb = RigidBody {
         kind,
@@ -527,4 +515,83 @@ fn rigid_body(
         }
     }
     Lowered::Mapped(vec![named(rb)])
+}
+
+/// The capsule a character body stands in: its node's first collider, if that is a Y capsule.
+fn character_capsule(node: &crate::model::IxNode) -> Option<&IxCollider> {
+    let is_character = node.components.iter().any(
+        |c| matches!(c, IxComponent::RigidBody(b) if b.kind == IxBodyKind::Character),
+    );
+    let first = node.components.iter().find_map(|c| match c {
+        IxComponent::Collider(col) => Some(col),
+        _ => None,
+    })?;
+    let upright = matches!(first.shape, IxShape::Capsule { axis: IxShapeAxis::Y, .. });
+    (is_character && upright).then_some(first)
+}
+
+/// A character body: a `CharacterController` from its capsule, feet at the entity's origin.
+fn character(
+    capsule: Option<&IxCollider>,
+    layer: Option<u32>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let Some(col) = capsule else {
+        return not_mapped(entry(
+            Severity::NeedsAgent,
+            ReportCategory::Physics,
+            at.clone(),
+            "character",
+            "a character body needs an upright capsule as its first collider to become a \
+             CharacterController; give it one",
+        ));
+    };
+    let IxShape::Capsule {
+        radius,
+        half_height,
+        ..
+    } = col.shape
+    else {
+        unreachable!("character_capsule returns capsules only");
+    };
+    let feet = half_height + radius;
+    if (col.offset[0].abs() + col.offset[2].abs() + (col.offset[1] - feet).abs()) > 1e-4 {
+        ctx.report(entry(
+            Severity::Approximated,
+            ReportCategory::Physics,
+            at.clone(),
+            "character_offset",
+            format!(
+                "the capsule's centre is at {:?}; a CharacterController's feet are at the \
+                 entity's origin, so it stands {feet} below its centre",
+                col.offset
+            ),
+        ));
+    }
+    let controller = CharacterController {
+        height: ctx.clamp(ReportCategory::Physics, at, "height", 2.0 * feet, (0.1, 100.0)),
+        radius: ctx.clamp(ReportCategory::Physics, at, "radius", radius, (0.01, 50.0)),
+        layer: engine_layer(layer, at, ctx),
+        ..CharacterController::default()
+    };
+    Lowered::Mapped(vec![named(controller)])
+}
+
+/// The engine layer of a source layer index; one beyond the engine's 16 is reported.
+fn engine_layer(layer: Option<u32>, at: &SourceRef, ctx: &mut Ctx<'_>) -> PhysicsLayer {
+    match layer {
+        None => PhysicsLayer(0),
+        Some(l) if l < u32::from(PhysicsLayer::COUNT) => PhysicsLayer(l as u8),
+        Some(l) => {
+            ctx.report(entry(
+                Severity::Approximated,
+                ReportCategory::Physics,
+                at.clone(),
+                "layer",
+                format!("layer {l} is beyond the engine's 16 layers; layer 0 is used"),
+            ));
+            PhysicsLayer(0)
+        }
+    }
 }

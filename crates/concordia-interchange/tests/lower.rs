@@ -448,3 +448,98 @@ fn plan_files_and_provenance_are_in_canonical_order() {
     assert!(keys.is_sorted(), "by output, then source: {keys:?}");
     assert!(keys.first().unwrap().0.contains("/prefabs/"), "{keys:?}");
 }
+
+/// A format that flattened its own instances (Godot, M5 5.4a) names their origins on the node;
+/// they reach provenance, outermost first, ahead of any interchange instancing.
+#[test]
+fn format_flattened_instance_origins_reach_provenance() {
+    let mut d = doc();
+    let mut gem = node("Gem/mesh", Some("Gem"));
+    gem.instance_of = vec!["godot:res://pickup.tscn".into(), "godot:res://gem.glb".into()];
+    d.scenes
+        .push(scene("godot:level", vec![node("Gem", None), gem]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_eq!(
+        record(&plan, "godot:level/Gem/mesh").instance_of,
+        ["godot:res://pickup.tscn", "godot:res://gem.glb"]
+    );
+    assert!(record(&plan, "godot:level/Gem").instance_of.is_empty());
+}
+
+fn capsule(offset_y: f64) -> IxComponent {
+    IxComponent::Collider(IxCollider {
+        shape: IxShape::Capsule {
+            radius: 0.4,
+            half_height: 0.5,
+            axis: IxShapeAxis::Y,
+        },
+        offset: [0.0, offset_y, 0.0],
+        is_sensor: false,
+        material: None,
+    })
+}
+
+fn character() -> IxComponent {
+    IxComponent::RigidBody(IxBody {
+        kind: IxBodyKind::Character,
+        mass: None,
+        linear_damping: 0.0,
+        angular_damping: 0.0,
+        gravity_scale: 1.0,
+        ccd: false,
+    })
+}
+
+/// A character body with a capsule becomes a `CharacterController` (feet at the origin) on
+/// the capsule's layer; the capsule is the controller's, so no separate collider or body.
+#[test]
+fn character_body_lowers_to_character_controller() {
+    let mut d = doc();
+    let mut player = with(with(node("Player", None), character()), capsule(0.9));
+    player.layer = Some(1);
+    let mut lifted = with(with(node("Lifted", None), character()), capsule(1.5));
+    lifted.layer = Some(1);
+    let bare = with(node("Bare", None), character());
+    d.scenes
+        .push(scene("godot:level", vec![player, lifted, bare]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let p = entity_named(&s, "Player");
+    let c = component(p, "CharacterController");
+    assert!((c["height"].as_f64().unwrap() - 1.8).abs() < 1e-6, "{c}");
+    assert!((c["radius"].as_f64().unwrap() - 0.4).abs() < 1e-6, "{c}");
+    assert_eq!(c["layer"], 1);
+    assert!(!p.components.contains_key("Collider"), "the capsule is the controller's");
+    assert!(!p.components.contains_key("RigidBody"));
+    let entries = |object: &str| -> Vec<&ReportEntry> {
+        plan.report
+            .entries
+            .iter()
+            .filter(|e| e.source_ref.object == object)
+            .collect()
+    };
+    assert!(
+        entries("Player").iter().all(|e| e.severity < Severity::Dropped),
+        "{:?}",
+        entries("Player")
+    );
+    // A capsule not standing on the origin is approximated: the controller's feet are there.
+    assert!(
+        entries("Lifted")
+            .iter()
+            .any(|e| e.feature == "character_offset" && e.severity == Severity::Approximated),
+        "{:?}",
+        entries("Lifted")
+    );
+    assert!(entity_named(&s, "Lifted").components.contains_key("CharacterController"));
+    // Without a capsule there is nothing to build the controller from: reported, not guessed.
+    assert!(
+        entries("Bare")
+            .iter()
+            .any(|e| e.feature == "character" && e.severity == Severity::NeedsAgent),
+        "{:?}",
+        entries("Bare")
+    );
+    assert!(!entity_named(&s, "Bare").components.contains_key("CharacterController"));
+}

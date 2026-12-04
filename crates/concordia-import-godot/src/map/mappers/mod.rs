@@ -1,0 +1,86 @@
+//! The mappers 5.4 ships, and the typed property readers they share.
+
+mod camera;
+mod light;
+mod mesh;
+mod node3d;
+mod physics;
+mod shape;
+
+pub(crate) use mesh::SURFACES;
+
+use std::sync::Arc;
+
+use concordia_interchange::ReportCategory;
+
+use super::registry::NodeMapper;
+use super::value::number;
+use super::view::{MappedNode, NodeView};
+use crate::text::GodotVariant;
+
+/// Every mapper 5.4 registers.
+pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
+    vec![
+        Arc::new(node3d::Node3d),
+        Arc::new(mesh::MeshInstance),
+        Arc::new(light::Light),
+        Arc::new(camera::Camera),
+        Arc::new(physics::CollisionObject),
+        Arc::new(physics::Body),
+        Arc::new(physics::Area),
+        Arc::new(shape::CollisionShape),
+    ]
+}
+
+/// A number property, `default` when absent; a value of another type is rejected.
+pub(crate) fn float(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+    category: ReportCategory,
+    key: &str,
+    default: f64,
+) -> f64 {
+    match node.get(key) {
+        None => default,
+        Some(v) => number(v).unwrap_or_else(|| {
+            out.reject(category, key, format!("{key} should be a finite number; {default} is used"));
+            default
+        }),
+    }
+}
+
+/// An integer property (enums, bit masks), `default` when absent.
+pub(crate) fn int(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+    category: ReportCategory,
+    key: &str,
+    default: i64,
+) -> i64 {
+    match node.get(key) {
+        None => default,
+        Some(GodotVariant::Int(i)) => *i,
+        Some(_) => {
+            out.reject(category, key, format!("{key} should be an integer; {default} is used"));
+            default
+        }
+    }
+}
+
+/// A bool property, `default` when absent.
+pub(crate) fn boolean(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+    category: ReportCategory,
+    key: &str,
+    default: bool,
+) -> bool {
+    match node.get(key) {
+        None => default,
+        Some(GodotVariant::Bool(b)) => *b,
+        Some(_) => {
+            out.reject(category, key, format!("{key} should be a bool; {default} is used"));
+            default
+        }
+    }
+}

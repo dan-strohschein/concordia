@@ -1143,8 +1143,19 @@ name = "concordia-import-godot"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "concordia-assets",
+ "concordia-core",
+ "concordia-gen",
+ "concordia-import-gltf",
+ "concordia-import-model",
+ "concordia-interchange",
+ "concordia-reflect",
+ "concordia-scene",
+ "glam",
  "ignore",
  "proptest",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
 ]
