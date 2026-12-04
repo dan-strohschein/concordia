@@ -235,6 +235,52 @@ This section supersedes the outline below wherever they differ. It comes from re
 - the real Unreal export (`just export-fixtures unreal`) and its oracle checks
 - the private gate, if the port never reached this machine
 
+### As built (one entry per step, written by its implementer: what was built, Decisions with reasons, known gaps)
+#### 5.0
+_Not started._
+
+#### 5.1
+_Not started._
+
+#### 5.2
+_Not started._
+
+#### 5.3
+_Not started._
+
+#### 5.4
+_Not started._
+
+#### 5.5
+_Not started._
+
+#### 5.6
+_Not started._
+
+#### 5.7
+_Not started._
+
+#### 5.8
+_Not started._
+
+#### 5.9
+_Not started._
+
+#### 5.10
+_Not started._
+
+#### 5.11
+_Not started._
+
+#### 5.12
+_Not started._
+
+#### 5.13
+_Not started._
+
+#### 5.14
+_Not started._
+
 ### ADRs (block 0120–0139; written as Proposed stubs in this plans PR, completed by their steps)
 | ADR | Subject | Step |
 |---|---|---|
