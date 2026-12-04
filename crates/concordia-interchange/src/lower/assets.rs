@@ -1,0 +1,201 @@
+//! Copied assets and texture variants: an image used with different decode settings (color,
+//! data, normal map, channel map) is copied once per settings, each with its own sidecar.
+
+use std::collections::BTreeMap;
+
+use concordia_assets::{AssetRef, ImageSettings};
+use concordia_core::id::AssetId;
+use concordia_import_model::TextureUsage;
+
+use super::ctx::{Ctx, entry, source};
+use super::names::safe_relative;
+use super::{PlannedAsset, PlannedContent, PlannedFile};
+use crate::model::{IxAsset, IxAssetKind, IxDocument, IxTexture, IxTextureRef, IxUvTransform};
+use crate::report::{ReportCategory, Severity, SourceRef};
+
+/// One copy of an asset with its settings.
+struct Variant {
+    path: String,
+    id: AssetId,
+    settings: Option<serde_json::Value>,
+}
+
+/// The document's assets and textures, and the copies materials asked for.
+pub(crate) struct Assets<'d> {
+    assets: Vec<&'d IxAsset>,
+    textures: BTreeMap<&'d str, &'d IxTexture>,
+    variants: BTreeMap<&'d str, Vec<Variant>>,
+}
+
+impl<'d> Assets<'d> {
+    /// Indexes the document's assets; unsafe paths are blocked.
+    pub fn new(doc: &'d IxDocument, ctx: &mut Ctx<'_>) -> Self {
+        let mut assets = Vec::new();
+        for asset in &doc.assets {
+            match safe_relative(&asset.path) {
+                true => assets.push(asset),
+                false => {
+                    ctx.report(entry(
+                        Severity::Blocked,
+                        ReportCategory::Asset,
+                        source("", asset.id.as_str(), "path"),
+                        "path",
+                        format!(
+                            "asset path {:?} must be relative and stay inside the source",
+                            asset.path
+                        ),
+                    ));
+                }
+            }
+        }
+        let textures = doc.textures.iter().map(|t| (t.id.as_str(), t)).collect();
+        Self {
+            assets,
+            textures,
+            variants: BTreeMap::new(),
+        }
+    }
+
+    fn asset(&self, id: &str) -> Option<&'d IxAsset> {
+        self.assets.iter().copied().find(|a| a.id.as_str() == id)
+    }
+
+    /// The asset id of `asset`'s plain copy (meshes, sounds), if it is in the document.
+    pub fn plain(&self, ctx: &Ctx<'_>, asset: &str) -> Option<AssetId> {
+        self.asset(asset)?;
+        ctx.id("asset", asset).ok()
+    }
+
+    /// The asset a texture slot reads, decoded for `usage`; problems are reported at `at`.
+    pub fn texture(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        at: &SourceRef,
+        slot: &IxTextureRef,
+        usage: TextureUsage,
+    ) -> Option<AssetRef> {
+        let Some(image) = self.image_of(slot) else {
+            ctx.report(entry(
+                Severity::Dropped,
+                ReportCategory::Texture,
+                at.clone(),
+                "texture",
+                format!(
+                    "texture {} is not an image asset in the document; the slot is empty",
+                    slot.texture
+                ),
+            ));
+            return None;
+        };
+        report_uvs(ctx, at, slot);
+        let settings = ImageSettings {
+            channels: slot.channels,
+            ..usage.settings()
+        };
+        let id = self.variant(ctx, image, settings)?;
+        Some(AssetRef::Asset { id, sub: None })
+    }
+
+    fn image_of(&self, slot: &IxTextureRef) -> Option<&'d IxAsset> {
+        let texture = self.textures.get(slot.texture.as_str())?;
+        self.asset(texture.asset.as_str())
+            .filter(|a| a.kind == IxAssetKind::Image)
+    }
+
+    /// The copy of `image` with `settings`, created if new (the first keeps the plain path).
+    fn variant(
+        &mut self,
+        ctx: &Ctx<'_>,
+        image: &'d IxAsset,
+        settings: ImageSettings,
+    ) -> Option<AssetId> {
+        let settings = serde_json::to_value(settings).ok()?;
+        let variants = self.variants.entry(image.id.as_str()).or_default();
+        if let Some(v) = variants
+            .iter()
+            .find(|v| v.settings.as_ref() == Some(&settings))
+        {
+            return Some(v.id);
+        }
+        let first = variants.is_empty();
+        let (path, id) = match first {
+            true => (
+                asset_path(ctx, &image.path, None),
+                ctx.id("asset", image.id.as_str()).ok()?,
+            ),
+            false => {
+                let tag = blake3::hash(settings.to_string().as_bytes()).to_hex()[..8].to_owned();
+                (
+                    asset_path(ctx, &image.path, Some(&tag)),
+                    ctx.id("asset", &format!("{}#{settings}", image.id)).ok()?,
+                )
+            }
+        };
+        variants.push(Variant {
+            path,
+            id,
+            settings: Some(settings),
+        });
+        Some(id)
+    }
+
+    /// Every copy, in document order.
+    pub fn files(&self, ctx: &Ctx<'_>) -> Vec<PlannedFile> {
+        let mut out = Vec::new();
+        for asset in &self.assets {
+            let from = ctx.opts.source_root.join(&asset.path);
+            match self.variants.get(asset.id.as_str()) {
+                Some(variants) => out.extend(variants.iter().map(|v| PlannedFile {
+                    path: v.path.clone(),
+                    content: PlannedContent::Copy(from.clone()),
+                    asset: Some(PlannedAsset {
+                        id: v.id,
+                        settings: v.settings.clone(),
+                    }),
+                })),
+                None => {
+                    if let Ok(id) = ctx.id("asset", asset.id.as_str()) {
+                        out.push(PlannedFile {
+                            path: asset_path(ctx, &asset.path, None),
+                            content: PlannedContent::Copy(from),
+                            asset: Some(PlannedAsset { id, settings: None }),
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// `<dest>/assets/<path>`, with `.<tag>` before the extension for a variant.
+fn asset_path(ctx: &Ctx<'_>, path: &str, tag: Option<&str>) -> String {
+    let path = match (tag, path.rsplit_once('.')) {
+        (Some(tag), Some((stem, ext))) if !stem.ends_with('/') => format!("{stem}.{tag}.{ext}"),
+        (Some(tag), _) => format!("{path}.{tag}"),
+        (None, _) => path.to_owned(),
+    };
+    format!("{}/assets/{path}", ctx.opts.dest)
+}
+
+/// UV sets and transforms are kept in the interchange but not lowered yet.
+fn report_uvs(ctx: &mut Ctx<'_>, at: &SourceRef, slot: &IxTextureRef) {
+    // TODO(M5 5.0): Substrate texture slots gain a UV set and transform in 5.0; write them
+    // here instead of reporting.
+    if slot.uv_set != 0 || slot.transform != IxUvTransform::IDENTITY {
+        ctx.report(
+            entry(
+                Severity::Approximated,
+                ReportCategory::Texture,
+                at.clone(),
+                "uv_set_transform",
+                format!(
+                    "UV set {} and transform {:?} are not applied yet (M5 5.0 adds them to \
+                     material texture slots); UV set 0 untransformed is used",
+                    slot.uv_set, slot.transform
+                ),
+            )
+            .with_fallback("uv set 0, identity transform"),
+        );
+    }
+}

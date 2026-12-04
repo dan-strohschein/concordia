@@ -29,6 +29,8 @@ concordia-cluster.workspace = true
 concordia-gen.workspace = true
 # src/anim_oracle.rs (M13 13.0): the oracle cases' .glb imported as the engine imports it.
 concordia-import-gltf.workspace = true
+# src/godot_oracle.rs (M5 5.3): the Godot sample's scenes read with 5.2's tscn reader.
+concordia-import-godot.workspace = true
 concordia-import-model.workspace = true
 # src/rig_fixtures.rs (M12 12.0a): the gate characters, in f64 scalar maths and libm so their
 # bytes are the same on every platform.
@@ -54,6 +56,8 @@ rmcp.workspace = true
 # src/known_gap.rs: a gate's known gaps, read from text (M9 9.6c).
 serde.workspace = true
 serde_json.workspace = true
+# src/fixtures_lock.rs (M5 5.3): fixture sets' SHA-256, as `shasum -a 256` prints it.
+sha2.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 toml.workspace = true
@@ -67,6 +71,7 @@ concordia-audio.workspace = true
 concordia-destruction.workspace = true
 concordia-fracture.workspace = true
 concordia-physics.workspace = true
+concordia-interchange.workspace = true
 concordia-input.workspace = true
 concordia-mcp.workspace = true
 concordia-rhi-metal.workspace = true
@@ -81,7 +86,6 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 regex.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 wasmparser.workspace = true
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
@@ -113,6 +117,10 @@ path = "tools/quarry_build.rs"
 [[bin]]
 name = "rig_build"
 path = "tools/rig_build.rs"
+
+[[bin]]
+name = "godot_sample_build"
+path = "tools/godot_sample_build.rs"
 
 # One binary for the integration tests and milestone gates (2026-11-27): each test binary links
 # the whole engine (about 200 MB). Test names start with their file's module (`m0_headless_mcp::`),

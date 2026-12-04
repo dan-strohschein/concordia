@@ -10,7 +10,7 @@ use concordia_terra::{
 use serde_json::Value;
 
 use crate::documents::Documents;
-use crate::documents::text_hash;
+use crate::documents::{bytes_hash, text_hash};
 use crate::error::{CommandError, DocumentConflict};
 use crate::op::{AppliedOp, EditOp};
 
@@ -136,7 +136,59 @@ pub(crate) fn apply(
             before,
             after,
         } => document(docs, path, before.as_deref(), after.as_deref())?,
+        EditOp::File {
+            path,
+            before,
+            after,
+        } => file(docs, path, before.as_deref(), after.as_deref())?,
     })
+}
+
+/// Replaces a file's bytes if it still hashes to `before`; `after` comes from the blob store.
+fn file(
+    docs: Docs<'_>,
+    path: &str,
+    before: Option<&str>,
+    after: Option<&str>,
+) -> Result<Vec<EditOp>, ApplyError> {
+    let fail = |reason: String| ApplyError::Document {
+        path: path.to_owned(),
+        reason,
+        conflict: None,
+    };
+    let inverse = vec![EditOp::File {
+        path: path.to_owned(),
+        before: after.map(str::to_owned),
+        after: before.map(str::to_owned),
+    }];
+    let docs = match docs {
+        Docs::Skip => return Ok(inverse),
+        Docs::Missing => return Err(fail("no documents are attached to this command log".into())),
+        Docs::Use(docs) => docs,
+    };
+    let now = docs.read_bytes(path).map_err(&fail)?;
+    let found = now.as_deref().map(bytes_hash);
+    if found.as_deref() != before {
+        return Err(ApplyError::Document {
+            path: path.to_owned(),
+            reason: "changed since it was read (another edit happened); read it again and retry"
+                .into(),
+            conflict: Some(DocumentConflict {
+                expected: before.map(str::to_owned),
+                found,
+            }),
+        });
+    }
+    let bytes = match after {
+        None => None,
+        Some(key) => Some(docs.get_blob(key).map_err(&fail)?.ok_or_else(|| {
+            fail(format!(
+                "its blob {key} is not in the blob store (.concordia/ddc was cleared?)"
+            ))
+        })?),
+    };
+    docs.write_bytes(path, bytes.as_deref()).map_err(fail)?;
+    Ok(inverse)
 }
 
 /// Replaces a document if it still holds `before`; the inverse swaps the texts.

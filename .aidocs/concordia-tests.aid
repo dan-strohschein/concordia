@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Shared helpers for Concordia's cross-crate and gate tests
-@depends [concordia-anim, concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-rig, concordia-rig/engine, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit, concordia-tests/anim_oracle]
+@depends [concordia-anim, concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-import-godot, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-rig, concordia-rig/engine, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit, concordia-tests/anim_oracle]
 @env
   CARGO: str — read by ensure_built, build, test
   CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project, sparx::project
@@ -12,6 +12,7 @@
   CONCORDIA_GOLDEN_KEEP: str — read by keep
   CONCORDIA_ORACLE_DUMP: str — read by dump
   CONCORDIA_REVIEW_DIR: str — read by keep_for_review
+  GODOT_BIN: str — read by godot_bin
 @aid_version 0.2
 
 ---
@@ -210,6 +211,95 @@
 
 ---
 
+@const fixtures_lock::LOCK
+@purpose The lock file, relative to the repository root
+@type str
+@value "tests/fixtures/fixtures.lock.ron"
+@source_file tests/src/fixtures_lock.rs
+@source_line 14
+
+---
+
+@const SKIPPED_DIRS
+@purpose Folder names never hashed: editor caches (Godot's `.godot/` import cache is git-ignored)
+@type [str; 1]
+@value [".godot"]
+@source_file tests/src/fixtures_lock.rs
+@source_line 17
+
+---
+
+@const GODOT_SIDECARS
+@purpose Godot's own sidecars beside imported files and scripts, the only files the script doesn't write
+@type [str; 2]
+@value [".import", ".uid"]
+@source_file tests/src/godot_oracle.rs
+@source_line 15
+
+---
+
+@const CAPTURES
+@purpose The capture kinds `tools/godot-oracle/run.sh sample` writes, one `<kind>.json` each
+@type [str; 3]
+@value ["scene_bounds", "probe", "trace"]
+@source_file tests/src/godot_oracle.rs
+@source_line 18
+
+---
+
+@const SAMPLE
+@purpose The sample, relative to the repository root
+@type str
+@value "examples/godot-sample"
+@source_file tests/src/godot_sample.rs
+@source_line 18
+
+---
+
+@const MANIFEST
+@purpose Its manifest of generated files, relative to the sample
+@type str
+@value "GENERATED.ron"
+@source_file tests/src/godot_sample.rs
+@source_line 20
+
+---
+
+@const ORACLE
+@purpose The committed oracle captures, relative to the repository root
+@type str
+@value "tests/fixtures/godot/oracle"
+@source_file tests/src/godot_sample.rs
+@source_line 22
+
+---
+
+@const REGENERATE
+@purpose The command that regenerates the sample and its captures
+@type str
+@value "just godot-sample"
+@source_file tests/src/godot_sample.rs
+@source_line 24
+
+---
+
+@const LOCK_SETS
+@purpose The lock's sets: the sample (from the generator) and its captures (from the sample and harness)
+@type [SetSpec; 2]
+@source_file tests/src/godot_sample.rs
+@source_line 27
+
+---
+
+@const CHARACTER
+@purpose The skinned character's path in the sample (M12's mannequin: idle and walk clips)
+@type str
+@value "assets/mannequin.glb"
+@source_file tests/src/godot_sample.rs
+@source_line 161
+
+---
+
 @const TASK
 @purpose The task the gate is about
 @type str
@@ -272,7 +362,7 @@
 
 ---
 
-@const LOCK
+@const m3_fixture::LOCK
 @purpose The lock file in each build folder; its mtime is the build's last use
 @type str
 @value ".gate-lock"
@@ -1324,6 +1414,194 @@
 @sig (self) -> Path
 @source_file tests/src/caped.rs
 @source_line 351
+
+---
+
+@type SetSpec
+@kind struct
+@purpose What a fixture set is made from and makes, as the code that generates it declares it
+@fields
+  name: str — The set's name (a key of [`FixturesLock::sets`])
+  regenerate: str — The command that regenerates it
+  inputs: [str] — Repository-relative files and folders it is generated from
+  outputs: [str] — Repository-relative files and folders it writes
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file tests/src/fixtures_lock.rs
+@source_line 21
+
+---
+
+@type FixtureSet
+@kind struct
+@purpose One recorded set
+@fields
+  regenerate: str — The command that regenerates it
+  inputs: [str] — Files and folders it is generated from
+  inputs_sha256: str — [`tree_sha256`] of `inputs`
+  outputs: [str] — Files and folders it writes
+  outputs_sha256: str — [`tree_sha256`] of `outputs`
+  editor: str — The editor that made it (e.g. `Godot 4.7.2.stable.official.ed1daf0bf`).
+  date: str — When it was last regenerated with a change (YYYY-MM-DD)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file tests/src/fixtures_lock.rs
+@source_line 35
+
+---
+
+@type FixturesLock
+@kind struct
+@purpose The whole lock: every set by name
+@fields
+  sets: dict[str, FixtureSet] — The sets, by name
+@methods read, write, refresh, drift
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file tests/src/fixtures_lock.rs
+@source_line 55
+
+---
+
+@fn FixturesLock.read
+@purpose Reads the lock under `root` (an empty lock if there is none yet)
+@sig (root: Path) -> FixturesLock ! str
+@calls [concordia-scene.read_document]
+@source_file tests/src/fixtures_lock.rs
+@source_line 62
+
+---
+
+@fn FixturesLock.write
+@purpose Writes the lock under `root` as canonical RON
+@sig (self, root: Path) -> None ! str
+@calls [concordia-scene.write_document]
+@source_file tests/src/fixtures_lock.rs
+@source_line 72
+
+---
+
+@fn FixturesLock.refresh
+@purpose Records `spec` as it is now under `root`; the date changes only when a hash did
+@sig (mut self, root: Path, spec: SetSpec, editor: str, date: str) -> None ! str
+@calls [check_date, owned, tree_sha256, same_content]
+@source_file tests/src/fixtures_lock.rs
+@source_line 82
+
+---
+
+@fn FixturesLock.drift
+@purpose Every way `spec` differs from the lock under `root`; each names the regenerate command
+@sig (self, root: Path, spec: SetSpec) -> [str]
+@calls [owned, tree_sha256]
+@source_file tests/src/fixtures_lock.rs
+@source_line 109
+
+---
+
+@type CapturedNode
+@kind struct
+@purpose A node in `scene_bounds.json`.
+@fields
+  class: str — Its Godot class
+  transform: [f64; 12]? — Its global transform (basis columns x, y, z, then origin), for `Node3D`s
+  aabb: [f64; 6]? — Its world AABB (position, size), for `VisualInstance3D`s
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file tests/src/godot_oracle.rs
+@source_line 151
+
+---
+
+@type SceneBounds
+@kind struct
+@purpose `scene_bounds.json`: every scene's nodes by path, instanced scenes' nodes included
+@fields
+  kind: str — The capture's kind (`scene_bounds`)
+  godot: str — Godot's version string
+  scenes: dict[str, dict[str, CapturedNode]] — Scene `res://` path → node path → node
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file tests/src/godot_oracle.rs
+@source_line 163
+
+---
+
+@type TraceSample
+@kind struct
+@purpose One sampled physics frame of `trace.json`.
+@fields
+  frame: u32 — The physics frame (1 = the first)
+  events: [str] — Events that happened on this frame (e.g. `pickup_collected`)
+  player: [f64; 3] — The player's global position
+  pickup_bob: f64 — The pickup's bob height above its rest
+  pickup_yaw: f64 — The pickup's yaw (radians)
+  pickup_active: bool — Whether the pickup is still active
+  door_yaw: f64 — The door's yaw (radians)
+  score: i64 — `GameState.score`.
+  anim_state: str — The character's locomotion state (`idle` or `walk`)
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file tests/src/godot_oracle.rs
+@source_line 175
+
+---
+
+@type Trace
+@kind struct
+@purpose `trace.json`: the level run at a fixed 60 Hz with the scripted input
+@fields
+  kind: str — The capture's kind (`trace`)
+  godot: str — Godot's version string
+  hz: u32 — Physics ticks per second
+  frames: u32 — Frames run
+  every: u32 — Every frame sampled: every `every`th one, plus event frames
+  samples: [TraceSample] — The samples, by frame
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file tests/src/godot_oracle.rs
+@source_line 199
+
+---
+
+@type GeneratedFile
+@kind struct
+@purpose One generated file: where it is and what made it (its licence provenance)
+@fields
+  path: str — Path relative to the sample
+  source: str — What made it (`make_sample.py`, or `concordia-gen <provider>`)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file tests/src/godot_sample.rs
+@source_line 60
+
+---
+
+@type Manifest
+@kind struct
+@purpose `GENERATED.ron`: every file the generator wrote (Godot's sidecars aside)
+@fields
+  generator: str — The generator script
+  license: str — The licence of everything listed
+  files: [GeneratedFile] — The files, sorted by path
+@methods read
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file tests/src/godot_sample.rs
+@source_line 70
+
+---
+
+@fn Manifest.read
+@purpose Reads `<sample>/GENERATED.ron`.
+@sig (sample: Path) -> Manifest ! str
+@calls [concordia-scene.read_document]
+@source_file tests/src/godot_sample.rs
+@source_line 81
+
+---
+
+@type Asset
+@kind struct
+@purpose One binary asset: its path in the sample, the provider, the request and the seed
+@fields
+  path: str
+  provider: str
+  request: Value
+  seed: u64
+@source_file tests/src/godot_sample.rs
+@source_line 89
 
 ---
 
@@ -2687,9 +2965,9 @@
 ---
 
 @fn play
-@purpose Plays a validated graph case through `concordia-anim`, sampling as the spec asks: each sample is labelled with Godot's tick and holds the engine's pose at its aligned tick
+@purpose Plays a validated graph case through `concordia-anim`, sampling as the spec asks: each sample is labelled with...
 @sig (spec: GraphSpec) -> [TickSample] ! str
-@calls [concordia-anim.AnimGraphPlayer.new, apply, concordia-tests/anim_oracle.GraphSpec.sampled, concordia-tests/anim_oracle.GraphSpec.engine_tick, sample]
+@calls [concordia-anim.AnimGraphPlayer.new, concordia-anim.GraphSeed.new, concordia-tests/anim_oracle.GraphSpec.sampled, apply, concordia-tests/anim_oracle.GraphSpec.engine_tick, sample]
 @source_file tests/src/anim_oracle.rs
 @source_line 259
 
@@ -2699,7 +2977,7 @@
 @purpose A script entry's sets, triggers and travel on the player (types from the graph)
 @sig (entry: ScriptEntry, graph: AnimGraph, player: AnimGraphPlayer) -> None
 @source_file tests/src/anim_oracle.rs
-@source_line 274
+@source_line 304
 
 ---
 
@@ -2707,7 +2985,7 @@
 @sig (spec: GraphSpec, tick: u32, pose: Pose) -> TickSample
 @calls [concordia-tests/anim_oracle.GraphSpec.bone]
 @source_file tests/src/anim_oracle.rs
-@source_line 296
+@source_line 326
 
 ---
 
@@ -2716,7 +2994,7 @@
 @sig (case: str, godot: [TickSample], ours: [TickSample]) -> CaseCheck ! str
 @calls [compare_bone]
 @source_file tests/src/anim_oracle.rs
-@source_line 315
+@source_line 345
 
 ---
 
@@ -2724,7 +3002,7 @@
 @sig (check: CaseCheck, tick: u32, bone: str, godot: BonePose, ours: BonePose) -> None
 @calls [CaseCheck.record]
 @source_file tests/src/anim_oracle.rs
-@source_line 346
+@source_line 376
 
 ---
 
@@ -2733,7 +3011,7 @@
 @sig (case: str, spec: CurveSpec, godot: CurveOutput) -> CaseCheck ! str
 @calls [concordia-anim.Curve.new, CaseCheck.record]
 @source_file tests/src/anim_oracle.rs
-@source_line 369
+@source_line 399
 
 ---
 
@@ -2936,6 +3214,170 @@
 
 ---
 
+@fn tree_sha256
+@purpose SHA-256 over `paths` (files, or folders walked recursively) under `root`: one line per file, sorted by path,...
+@sig (root: Path, paths: [str]) -> str ! str
+@calls [collect, file_line, hex]
+@source_file tests/src/fixtures_lock.rs
+@source_line 134
+
+---
+
+@fn file_line
+@purpose `<sha256>  <relative path>\n` for one file
+@sig (root: Path, file: Path) -> str ! str
+@calls [hex]
+@source_file tests/src/fixtures_lock.rs
+@source_line 156
+
+---
+
+@fn collect
+@purpose Every file at or under `path`, skipping editor caches
+@sig (path: Path, out: [PathBuf]) -> None ! str
+@source_file tests/src/fixtures_lock.rs
+@source_line 173
+
+---
+
+@fn same_content
+@sig (a: FixtureSet, b: FixtureSet) -> bool
+@source_file tests/src/fixtures_lock.rs
+@source_line 190
+
+---
+
+@fn check_date
+@sig (date: str) -> None ! str
+@source_file tests/src/fixtures_lock.rs
+@source_line 200
+
+---
+
+@fn owned
+@sig (paths: [str]) -> [str]
+@source_file tests/src/fixtures_lock.rs
+@source_line 216
+
+---
+
+@fn hex
+@sig (bytes: bytes) -> str
+@source_file tests/src/fixtures_lock.rs
+@source_line 220
+
+---
+
+@fn sample_files
+@purpose Every file under `sample` (relative, `/`-separated, sorted), skipping Godot's `.godot` cache
+@sig (sample: Path) -> [str] ! str
+@calls [godot_oracle::walk]
+@source_file tests/src/godot_oracle.rs
+@source_line 21
+
+---
+
+@fn godot_oracle::walk
+@sig (root: Path, dir: Path, out: [str]) -> None ! str
+@source_file tests/src/godot_oracle.rs
+@source_line 28
+
+---
+
+@fn audit
+@purpose Problems with the sample's files: any not in the manifest (Godot's sidecars of listed files aside), listed but...
+@sig (sample: Path) -> [str] ! str
+@calls [Manifest.read, sample_files, audit_file]
+@source_file tests/src/godot_oracle.rs
+@source_line 51
+
+---
+
+@fn audit_file
+@purpose One file's problem, if any
+@sig (sample: Path, file: str, listed: dict[str, str]) -> str?
+@source_file tests/src/godot_oracle.rs
+@source_line 76
+
+---
+
+@fn tscn_node_paths
+@purpose Node paths (relative to the scene root, `.` for the root) declared in a `.tscn`'s text, read with...
+@sig (text: str) -> [str] ! str
+@calls [concordia-import-godot.ResourceDocument.parse]
+@source_file tests/src/godot_oracle.rs
+@source_line 96
+
+---
+
+@fn godot_bin
+@purpose `GODOT_BIN`, else the toolchain's prebuilt Godot 4.7; `None` when it isn't there
+@sig () -> PathBuf?
+@calls [repo_root]
+@source_file tests/src/godot_oracle.rs
+@source_line 110
+
+---
+
+@fn check_capture_kind
+@purpose `Ok` when `kind` is one of [`CAPTURES`], else an error naming them (checked before Godot runs)
+@sig (kind: str) -> None ! str
+@source_file tests/src/godot_oracle.rs
+@source_line 119
+
+---
+
+@fn capture
+@purpose Runs `tools/godot-oracle/run.sh sample <kind>` on the sample at `sample`, writing to `out`
+@sig (godot: Path, sample: Path, out: Path, kind: str) -> None ! str
+@calls [check_capture_kind, repo_root]
+@source_file tests/src/godot_oracle.rs
+@source_line 127
+
+---
+
+@fn root
+@purpose The sample's root
+@sig () -> PathBuf
+@calls [repo_root]
+@source_file tests/src/godot_sample.rs
+@source_line 53
+
+---
+
+@fn assets
+@purpose The sample's `concordia-gen` assets: meshes, textures and sounds (the mannequin aside)
+@sig () -> [Asset]
+@source_file tests/src/godot_sample.rs
+@source_line 97
+
+---
+
+@fn write_assets
+@purpose Writes every binary asset under `sample`; the manifest entries for them, sorted by path
+@sig (sample: Path) -> [GeneratedFile] ! str
+@calls [concordia-gen.ProviderRegistry.procedural, assets, concordia-gen.ProviderRegistry.get, concordia-gen.GenContext.new, write, character_glb]
+@source_file tests/src/godot_sample.rs
+@source_line 164
+
+---
+
+@fn character_glb
+@purpose M12's mannequin without its embedded palette, which Godot's import would extract into an extra PNG beside it; the...
+@sig () -> bytes ! str
+@calls [mannequin, Character.skin, Character.mesh, concordia-gen/glb.write_glb_model]
+@source_file tests/src/godot_sample.rs
+@source_line 193
+
+---
+
+@fn write
+@sig (sample: Path, relative: str, bytes: bytes) -> None ! str
+@source_file tests/src/godot_sample.rs
+@source_line 209
+
+---
+
 @fn judge
 @purpose The verdict on view `name` scoring `value` against `limit`, given its known gap (if any) and the noise `margin`:...
 @sig (name: str, value: f32, limit: f32, gap: KnownGap?, margin: f32) -> str ! str
@@ -2957,7 +3399,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 28
+@source_line 31
 
 ---
 
@@ -2966,7 +3408,7 @@
 @sig () -> bool
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/lib.rs
-@source_line 39
+@source_line 42
 
 ---
 
@@ -2975,7 +3417,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 55
+@source_line 58
 
 ---
 
@@ -2984,7 +3426,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 62
+@source_line 65
 
 ---
 
@@ -2993,7 +3435,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 68
+@source_line 71
 
 ---
 
@@ -3002,7 +3444,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 84
+@source_line 87
 
 ---
 
@@ -3010,7 +3452,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 93
+@source_line 96
 
 ---
 
@@ -3018,7 +3460,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 112
+@source_line 115
 
 ---
 
@@ -3027,7 +3469,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 127
+@source_line 130
 
 ---
 
@@ -3036,7 +3478,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 139
+@source_line 142
 
 ---
 
@@ -3045,7 +3487,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 150
+@source_line 153
 
 ---
 
@@ -3700,7 +4142,7 @@
 @fn mannequin
 @purpose The 22-bone biped, 1.8 m tall, facing +Z, arms down; walk and idle clips
 @sig () -> Character
-@calls [Character.new, Character.bone, mirror, walk, idle]
+@calls [Character.new, Character.bone, mirror, rig_fixtures::walk, idle]
 @source_file tests/src/rig_fixtures.rs
 @source_line 269
 
@@ -3731,7 +4173,7 @@
 
 ---
 
-@fn walk
+@fn rig_fixtures::walk
 @purpose The looping walk: legs and arms swing in opposition, knees bend, the pelvis bobs twice a loop
 @sig (c: Character) -> GlbClip
 @calls [swing, Character.index, phase]

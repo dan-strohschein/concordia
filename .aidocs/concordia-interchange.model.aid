@@ -1,0 +1,924 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-interchange/model
+@lang rust
+@version 0.0.0
+@purpose The interchange v1 types: engine-neutral, reflected, the same on the JSON wire and in RON
+@aid_version 0.2
+
+---
+
+@type IxSkeleton
+@kind struct
+@purpose A skeleton
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name
+  source: IxMeshRef? — The skin it comes from, if it lives in a model
+  bones: [str] — Bone names, parents first
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 12
+
+---
+
+@type IxAnimation
+@kind struct
+@purpose An animation clip
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name
+  source: IxMeshRef? — The clip inside a model or clip asset
+  duration_s: f64 — Length in seconds
+  looping: bool — Loops
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 28
+
+---
+
+@type IxAnimatorRef
+@kind struct
+@purpose A node's animation player or controller
+@fields
+  controller: IxId? — The controller
+  skeleton: IxId? — The skeleton
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 47
+
+---
+
+@type IxAnimController
+@kind struct
+@purpose An animation state machine with parameters and layers
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name
+  parameters: [IxAnimParameter] — Parameters
+  layers: [IxAnimLayer] — Layers, each with its machine
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 59
+
+---
+
+@type IxAnimParameter
+@kind struct
+@purpose A controller parameter
+@fields
+  name: str — Name
+  kind: IxAnimParameterKind — Type
+  default: f64 — Default value (booleans and triggers: 0 or 1)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 75
+
+---
+
+@type IxAnimParameterKind
+@kind enum
+@purpose A parameter's type
+@variants
+  | Float — Float
+  | Int — Integer
+  | Bool — Boolean
+  | Trigger — A trigger reset after use
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 87
+
+---
+
+@type IxAnimLayer
+@kind struct
+@purpose A controller layer
+@fields
+  name: str — Name
+  weight: f64 — Weight 0..1.
+  states: [IxAnimState] — States
+  transitions: [IxAnimTransition] — Transitions
+  default_state: IxId? — The state it starts in
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 101
+
+---
+
+@type IxAnimState
+@kind struct
+@purpose A state and what it plays
+@fields
+  id: IxId — Source-stable id
+  name: str — Name
+  motion: IxMotion — What it plays
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 121
+
+---
+
+@type IxMotion
+@kind enum
+@purpose What a state plays
+@variants
+  | None — Nothing
+  | Clip(animation: IxId) — One clip
+  | Blend1d(parameter: str, children: [IxBlendChild]) — Clips blended along one parameter
+  | Blend2d(parameter_x: str, parameter_y: str, children: [IxBlendChild]) — Clips blended over two parameters
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 132
+
+---
+
+@type IxBlendChild
+@kind struct
+@purpose A blend child: a clip at a position (1D uses `position[0]`)
+@fields
+  animation: IxId — The clip
+  position: [f64; 2] — Where it sits
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 161
+
+---
+
+@type IxAnimTransition
+@kind struct
+@purpose A transition between states
+@fields
+  from: IxId? — From (none: any state)
+  to: IxId — To
+  conditions: [IxAnimCondition] — All must hold
+  exit_time: f64? — Normalized exit time, if it waits for one
+  duration_s: f64 — Cross-fade seconds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 171
+
+---
+
+@type IxAnimCondition
+@kind struct
+@purpose A transition condition
+@fields
+  parameter: str — The parameter
+  op: IxCompare — The comparison
+  threshold: f64 — The value compared against
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 191
+
+---
+
+@type IxCompare
+@kind enum
+@purpose A comparison
+@variants
+  | Greater — Greater than
+  | Less — Less than
+  | Equal — Equal
+  | NotEqual — Not equal
+  | If — True (booleans, triggers)
+  | IfNot — False
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 203
+
+---
+
+@type IxCoordSys
+@kind struct
+@purpose A coordinate system
+@fields
+  handedness: Handedness — Right- or left-handed
+  up: Axis — The up axis
+  forward: Axis — The axis cameras and lights look along
+  meters_per_unit: f64 — Metres per unit (0.01 for centimetres)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-interchange/src/model/coords.rs
+@source_line 9
+
+---
+
+@fn IxCoordSys.default
+@sig () -> IxCoordSys
+@trait_impl Default
+@source_file crates/concordia-interchange/src/model/coords.rs
+@source_line 90
+
+---
+
+@type Handedness
+@kind enum
+@purpose Handedness of a coordinate system
+@variants
+  | Right — Right-handed
+  | Left — Left-handed
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/coords.rs
+@source_line 22
+
+---
+
+@type Axis
+@kind enum
+@purpose A signed axis
+@variants
+  | PosX — +X
+  | NegX — -X
+  | PosY — +Y
+  | NegY — -Y
+  | PosZ — +Z
+  | NegZ — -Z
+@methods vector
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/coords.rs
+@source_line 31
+
+---
+
+@fn Axis.vector
+@purpose The axis as a unit vector
+@sig (self) -> [f64; 3]
+@source_file crates/concordia-interchange/src/model/coords.rs
+@source_line 48
+
+---
+
+@type IxTrs
+@kind struct
+@purpose A local transform: translation, rotation and scale
+@fields
+  translation: [f64; 3] — Translation, in document units
+  rotation: [f64; 4] — Rotation quaternion as [x, y, z, w]
+  scale: [f64; 3] — Per-axis scale
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-interchange/src/model/coords.rs
+@source_line 98
+
+---
+
+@fn IxTrs.default
+@sig () -> IxTrs
+@trait_impl Default
+@source_file crates/concordia-interchange/src/model/coords.rs
+@source_line 117
+
+---
+
+@type IxDocument
+@kind struct
+@purpose An interchange v1 document: one source project's content in engine-neutral form
+@fields
+  schema_version: str — `major.minor`, e.g. "1.0" (minor versions are additive; see AGENTS.md).
+  source: IxSource — Which engine or tool produced it
+  coordinate_system: IxCoordSys — The coordinate system every transform and length in the document uses
+  assets: [IxAsset] — Source files to copy into the project (models, images, audio)
+  textures: [IxTexture] — Images used as textures
+  materials: [IxMaterial] — Materials
+  skeletons: [IxSkeleton] — Skeletons
+  animations: [IxAnimation] — Animation clips
+  anim_controllers: [IxAnimController] — Animation state machines (best effort)
+  prefabs: [IxPrefab] — Reusable node trees (Godot scenes used as instances, Unity prefabs, Blueprint actors)
+  scenes: [IxScene] — Levels
+  physics: IxPhysicsSettings — Project physics settings
+  scripts: [IxScriptRef] — Gameplay scripts, each a translation unit
+  traces: [IxBehaviorTrace] — Behaviour traces recorded in the source editor (converted by `translate`, M5 5.7).
+  report: ImportReport — What the format importer itself could not express (merged into the import report)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/document.rs
+@source_line 18
+
+---
+
+@type IxSource
+@kind enum
+@purpose The engine or tool a document came from
+@variants
+  | Godot(engine_version: str) — A Godot 4 project
+  | Unreal(engine_version: str) — An Unreal Engine project, through the exporter plugin
+  | Unity(editor_version: str, pipeline: str) — A Unity project (M17)
+  | Other(name: str) — Anything else (hand-written documents, other tools)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/document.rs
+@source_line 65
+
+---
+
+@type IxAsset
+@kind struct
+@purpose A source file to copy into the project with an `.import.ron` sidecar
+@fields
+  id: IxId — Source-stable id
+  path: str — Path relative to the source root, `/`-separated (kept under the import's `assets/`)
+  kind: IxAssetKind — What the file holds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/document.rs
+@source_line 93
+
+---
+
+@type IxAssetKind
+@kind enum
+@purpose What an asset file holds
+@variants
+  | Model — A model (glTF, FBX)
+  | Image — An image
+  | Audio — A sound
+  | Font — A font
+  | Other — Anything else, copied as is
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/document.rs
+@source_line 104
+
+---
+
+@type IxMeshRef
+@kind struct
+@purpose A mesh inside a model asset
+@fields
+  asset: IxId — The model asset
+  sub_path: str — The engine sub-asset path, e.g. "mesh/Body" (empty: the asset itself)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/document.rs
+@source_line 120
+
+---
+
+@type IxLight
+@kind struct
+@purpose A light; it shines along the document's `forward` axis
+@fields
+  kind: IxLightKind — Directional, point or spot
+  color: [f32; 3] — Linear color
+  intensity: IxLightIntensity — Brightness with its unit
+  shadows: bool — Casts shadows
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/light.rs
+@source_line 9
+
+---
+
+@type IxLightKind
+@kind enum
+@purpose The shape of a light
+@variants
+  | Directional — A sun
+  | Point(range: f64) — Omnidirectional
+  | Spot(range: f64, inner_angle: f64, outer_angle: f64) — A cone
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/light.rs
+@source_line 23
+
+---
+
+@type IxLightIntensity
+@kind struct
+@purpose A light's brightness and the unit it is in
+@fields
+  value: f64 — The value
+  unit: IxLightUnit — Its unit
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/light.rs
+@source_line 45
+
+---
+
+@type IxLightUnit
+@kind enum
+@purpose Photometric units, or a pipeline-specific unitless scale
+@variants
+  | Lux — Illuminance (directional lights)
+  | Lumen — Luminous power (point and spot lights)
+  | Candela — Luminous intensity (point and spot lights)
+  | Nits — Luminance (area and emissive lights)
+  | Unitless(source_pipeline: str) — A unitless multiplier (Godot without physical units, Unity built-in)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/light.rs
+@source_line 54
+
+---
+
+@type IxCamera
+@kind struct
+@purpose A camera; it looks along the document's `forward` axis
+@fields
+  projection: IxProjection — Projection
+  priority: i32 — The highest priority camera is the default view
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/light.rs
+@source_line 73
+
+---
+
+@type IxProjection
+@kind enum
+@purpose How a camera projects (lengths in document units)
+@variants
+  | Perspective(fov_y: f64, near: f64, far: f64) — Perspective
+  | Orthographic(height: f64, near: f64, far: f64) — Orthographic
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/light.rs
+@source_line 83
+
+---
+
+@type IxTexture
+@kind struct
+@purpose An image used as a texture
+@fields
+  id: IxId — Source-stable id
+  asset: IxId — The image asset
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 13
+
+---
+
+@type IxMaterial
+@kind struct
+@purpose A material: PBR inputs, or only a fallback when the source shader has no PBR form
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name (also the file name)
+  model: IxPbr? — The PBR inputs (none: use `fallback`)
+  fallback: IxFallback? — What to use when the source can't be expressed (custom shaders)
+  source_shader: str — The source shader's name, e.g. "StandardMaterial3D" or "ShaderMaterial:toon.gdshader".
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 23
+
+---
+
+@type IxPbr
+@kind struct
+@purpose Metallic-roughness PBR inputs (glTF 2.0 plus emissive strength, clearcoat and transmission)
+@fields
+  base_color: [f32; 4] — Linear base color and opacity
+  base_color_texture: IxTextureRef? — Base color texture (sRGB)
+  metallic: f32 — Metalness 0..1.
+  roughness: f32 — Perceptual roughness 0..1.
+  metallic_roughness_texture: IxTextureRef? — Metallic (B) and roughness (G) texture
+  normal_texture: IxTextureRef? — Tangent-space normal map (OpenGL convention after its channel map)
+  normal_scale: f32 — Normal map strength
+  occlusion_texture: IxTextureRef? — Occlusion texture (R)
+  occlusion_strength: f32 — Occlusion strength 0..1.
+  emissive: [f32; 3] — Linear emissive color
+  emissive_strength: f32 — Emissive multiplier
+  emissive_texture: IxTextureRef? — Emissive texture (sRGB)
+  clearcoat: IxClearcoat? — Clear coat
+  transmission: f32 — Transmission 0..1 (glass-like see-through)
+  alpha_mode: IxAlphaMode — Alpha handling
+  double_sided: bool — Render both faces
+  unlit: bool — Ignore lighting
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 42
+
+---
+
+@fn IxPbr.default
+@sig () -> IxPbr
+@trait_impl Default
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 98
+
+---
+
+@type IxClearcoat
+@kind struct
+@purpose A clear coat layer
+@fields
+  factor: f32 — Coverage 0..1.
+  roughness: f32 — Coat roughness 0..1.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 124
+
+---
+
+@type IxAlphaMode
+@kind enum
+@purpose Alpha handling
+@variants
+  | Opaque — Opaque
+  | Mask(cutoff: f32) — Alpha-tested
+  | Blend — Alpha-blended
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 133
+
+---
+
+@type IxTextureRef
+@kind struct
+@purpose A texture slot: which texture, which UV set, its UV transform and channel repacking
+@fields
+  texture: IxId — The texture
+  uv_set: u32 — UV set 0 or 1
+  transform: IxUvTransform — UV transform (`KHR_texture_transform` order: offset, rotation, scale)
+  channels: ChannelMap — Swizzle and invert, e.g. a DirectX normal map's green
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 149
+
+---
+
+@type IxUvTransform
+@kind struct
+@purpose A UV transform
+@fields
+  offset: [f32; 2] — UV offset
+  rotation: f32 — Rotation in radians
+  scale: [f32; 2] — UV scale
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 166
+
+---
+
+@fn IxUvTransform.default
+@sig () -> IxUvTransform
+@trait_impl Default
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 185
+
+---
+
+@type IxFallback
+@kind struct
+@purpose The stand-in for a material that can't be expressed (a custom shader)
+@fields
+  reason: str — Why it is a fallback
+  nearest: IxPbr — The closest PBR inputs
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 193
+
+---
+
+@type IxCollider
+@kind struct
+@purpose A collision shape on a node
+@fields
+  shape: IxShape — Geometry
+  offset: [f64; 3] — Offset from the node, in document units
+  is_sensor: bool — Detects overlaps without pushing
+  material: IxId? — The physics material
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 12
+
+---
+
+@type IxShape
+@kind enum
+@purpose Collision geometry (lengths in document units)
+@variants
+  | Box(half_extents: [f64; 3]) — A box
+  | Sphere(radius: f64) — A sphere
+  | Capsule(radius: f64, half_height: f64, axis: IxShapeAxis) — A capsule along a local axis
+  | ConvexMesh(mesh: IxMeshRef) — The convex hull of a mesh
+  | TriMesh(mesh: IxMeshRef) — A triangle mesh (static only)
+  | Heightfield(terrain: IxId) — A terrain's heightfield
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 28
+
+---
+
+@type IxShapeAxis
+@kind enum
+@purpose A local axis of a shape
+@variants
+  | X — X
+  | Y — Y
+  | Z — Z
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 67
+
+---
+
+@type IxBody
+@kind struct
+@purpose A rigid body
+@fields
+  kind: IxBodyKind — How it moves
+  mass: f64? — Mass in kg (none: from the shape)
+  linear_damping: f64 — Linear damping per second
+  angular_damping: f64 — Angular damping per second
+  gravity_scale: f64 — Multiplier on gravity
+  ccd: bool — Continuous collision detection
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 79
+
+---
+
+@type IxBodyKind
+@kind enum
+@purpose How a body moves
+@variants
+  | Static — Never moves
+  | Dynamic — Simulated
+  | Kinematic — Moved by its transform
+  | Character — A character controller (Godot `CharacterBody3D`, Unity `CharacterController`)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 105
+
+---
+
+@type IxPhysicsMaterial
+@kind struct
+@purpose Friction and bounciness
+@fields
+  id: IxId — Source-stable id
+  friction: f64 — Friction coefficient
+  restitution: f64 — Restitution 0..1.
+  friction_combine: IxCombine — How two frictions combine
+  restitution_combine: IxCombine — How two restitutions combine
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 119
+
+---
+
+@type IxCombine
+@kind enum
+@purpose How two materials' values combine
+@variants
+  | Default — The engine's own rule
+  | Average — The average
+  | Minimum — The smaller
+  | Maximum — The larger
+  | Multiply — The product
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 136
+
+---
+
+@type IxPhysicsSettings
+@kind struct
+@purpose Project-wide physics settings
+@fields
+  gravity: [f64; 3]? — Gravity in document units per second squared (none: the engine's)
+  layer_names: [str] — Layer names by index
+  layer_pairs: [u32] — Pairs of layers that collide
+  materials: [IxPhysicsMaterial] — Physics materials
+  fixed_timestep: f64? — Fixed step in seconds (none: the engine's)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 153
+
+---
+
+@type IxScene
+@kind struct
+@purpose A level: a flat list of nodes linked by `parent`
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name (also the file name)
+  nodes: [IxNode] — Nodes, parents before children or in any order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 18
+
+---
+
+@type IxNode
+@kind struct
+@purpose One object in a scene or prefab
+@fields
+  id: IxId — Source-stable id, unique in its scene or prefab
+  name: str — Display name
+  parent: IxId? — Parent node (none: a root)
+  transform: IxTrs — Local transform
+  active: bool — Whether the node is active (inactive nodes import with a report entry)
+  tags: [str] — Tags and groups
+  layer: u32? — Physics layer index
+  components: [IxComponent] — Components, in source order
+  prefab_instance: IxPrefabInstance? — Set when the node instances a prefab
+  instance_of: [str] — Instances the format importer already flattened this node out of, outermost first (e.g. Godot scene paths);...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 31
+
+---
+
+@type IxComponent
+@kind enum
+@purpose Everything a node can carry
+@variants
+  | MeshRenderer(mesh: IxMeshRef, materials: [IxId], cast_shadows: bool) — A static mesh
+  | SkinnedMesh(mesh: IxMeshRef, materials: [IxId], skeleton: IxId?) — A skinned mesh
+  | InstancedMesh(mesh: IxMeshRef, materials: [IxId], instances: [IxTrs]) — Many copies of one mesh
+  | Light(IxLight) — A light
+  | Camera(IxCamera) — A camera
+  | Collider(IxCollider) — A collision shape
+  | RigidBody(IxBody) — A rigid body
+  | AudioSource(clip: IxId?, volume: f32, looping: bool, spatial: bool) — A sound source
+  | Animator(IxAnimatorRef) — An animation player or controller
+  | Terrain(IxTerrain) — A terrain or landscape
+  | Script(IxScriptRef) — A gameplay script
+  | Unknown(source_type: str, raw: Value) — A component no variant expresses, kept for the report and provenance
+@methods kind
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 73
+
+---
+
+@fn IxComponent.kind
+@purpose The variant name (report features and provenance use it)
+@sig (self) -> str
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 152
+
+---
+
+@type IxPrefab
+@kind struct
+@purpose A reusable node tree
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name (also the file name)
+  nodes: [IxNode] — Nodes; roots have no parent
+  variant_of: IxId? — The prefab this one is a variant of
+  overrides: [IxOverride] — Property changes to the base's nodes, applied in order
+  removed_components: [IxComponentRemoval] — Components removed from the base's nodes
+  added_nodes: [IxNode] — Nodes added under the base's nodes
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 173
+
+---
+
+@type IxPrefabInstance
+@kind struct
+@purpose A node that instances a prefab
+@fields
+  prefab: IxId — The prefab
+  overrides: [IxOverride] — Property changes to the prefab's nodes (targets are prefab node ids), applied in order
+  removed_components: [IxComponentRemoval] — Components removed from the prefab's nodes
+  added_nodes: [IxNode] — Nodes added under the prefab's nodes (parents are prefab node ids)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 199
+
+---
+
+@type IxOverride
+@kind struct
+@purpose One property change
+@fields
+  target: IxId — The node, by its id in the prefab
+  property_path: str — Which property
+  value: Value — The new value, as the property's JSON
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 217
+
+---
+
+@type IxComponentRemoval
+@kind struct
+@purpose A component removed from a prefab node
+@fields
+  target: IxId — The node, by its id in the prefab
+  index: u32 — The component's index in the node's source list
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 229
+
+---
+
+@type IxScriptRef
+@kind struct
+@purpose A script attached to a node or project; each is a translation unit
+@fields
+  unit_id: str — The translation unit's id
+  language: IxScriptLanguage — The source language
+  source_path: str — Path relative to the source root
+  field_values: dict[str, Value] — Exported field values set on this instance
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 13
+
+---
+
+@type IxScriptLanguage
+@kind enum
+@purpose A script language
+@variants
+  | GdScript — GDScript (Godot)
+  | Blueprint — Blueprint (Unreal)
+  | CSharp — C# (Unity, Godot .NET).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 27
+
+---
+
+@type IxBehaviorTrace
+@kind struct
+@purpose Input and sampled properties recorded at a fixed rate in the source editor
+@fields
+  id: IxId — Source-stable id
+  name: str — Name
+  tick_rate_hz: f64 — Ticks per second
+  frames: [IxTraceFrame] — Frames in tick order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 39
+
+---
+
+@type IxTraceFrame
+@kind struct
+@purpose One recorded tick
+@fields
+  tick: u64 — Tick number
+  inputs: dict[str, f64] — Input actions and their values
+  samples: [IxTraceSample] — Sampled properties
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 54
+
+---
+
+@type IxTraceSample
+@kind struct
+@purpose One sampled property
+@fields
+  object: IxId — The node
+  property_path: str — The property
+  value: Value — Its value
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 68
+
+---
+
+@type IxTerrain
+@kind struct
+@purpose A heightmap terrain (lengths in document units)
+@fields
+  heightmap: IxId — The heightmap (a 16-bit PNG asset)
+  size: [f64; 2] — Width and depth
+  height_scale: f64 — Height at the heightmap's maximum
+  layers: [IxTerrainLayer] — Paint layers, bottom first
+  holes: IxId? — Hole mask asset
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/terrain.rs
+@source_line 12
+
+---
+
+@type IxTerrainLayer
+@kind struct
+@purpose One paint layer
+@fields
+  albedo: IxTextureRef? — Albedo
+  normal: IxTextureRef? — Normal map
+  weightmap: IxId? — Weight map asset
+  tile_size: [f64; 2] — Texture tile size in document units
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/terrain.rs
+@source_line 30
+
+---
+
+@fn material::one
+@sig () -> f32
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 93
+
+---
+
+@fn physics::one
+@sig () -> f64
+@source_file crates/concordia-interchange/src/model/physics.rs
+@source_line 99
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 63
+
+---
+
+@fn scene::one
+@sig () -> f32
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 146

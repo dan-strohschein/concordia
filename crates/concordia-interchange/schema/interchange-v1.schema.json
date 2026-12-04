@@ -1,0 +1,3052 @@
+{
+  "$defs": {
+    "AgentHint": {
+      "additionalProperties": false,
+      "description": "A tool call an agent can make about an entry.",
+      "properties": {
+        "args": {
+          "description": "Its arguments.\n\nAny JSON value."
+        },
+        "tool": {
+          "description": "The MCP tool, e.g. \"translate_inspect\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "args"
+      ],
+      "title": "AgentHint",
+      "type": "object",
+      "x-concordia-type": "AgentHint"
+    },
+    "Axis": {
+      "description": "A signed axis.",
+      "oneOf": [
+        {
+          "const": "PosX",
+          "description": "+X."
+        },
+        {
+          "const": "NegX",
+          "description": "-X."
+        },
+        {
+          "const": "PosY",
+          "description": "+Y."
+        },
+        {
+          "const": "NegY",
+          "description": "-Y."
+        },
+        {
+          "const": "PosZ",
+          "description": "+Z."
+        },
+        {
+          "const": "NegZ",
+          "description": "-Z."
+        }
+      ],
+      "title": "Axis",
+      "x-concordia-type": "Axis"
+    },
+    "ChannelMap": {
+      "additionalProperties": false,
+      "description": "Swizzle plus per-channel invert (`1 - x`), e.g. a DirectX normal map's inverted green.",
+      "properties": {
+        "invert": {
+          "description": "Invert the output's R, G, B and A after the swizzle.",
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "swizzle": {
+          "description": "Source of the output's R, G, B and A.",
+          "items": {
+            "$ref": "#/$defs/ChannelSource"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "swizzle",
+        "invert"
+      ],
+      "title": "ChannelMap",
+      "type": "object",
+      "x-concordia-type": "ChannelMap"
+    },
+    "ChannelSource": {
+      "description": "Where an output channel comes from.",
+      "oneOf": [
+        {
+          "const": "R",
+          "description": "The source's red channel."
+        },
+        {
+          "const": "G",
+          "description": "The source's green channel."
+        },
+        {
+          "const": "B",
+          "description": "The source's blue channel."
+        },
+        {
+          "const": "A",
+          "description": "The source's alpha channel."
+        },
+        {
+          "const": "Zero",
+          "description": "Constant 0."
+        },
+        {
+          "const": "One",
+          "description": "Constant 1 (255)."
+        }
+      ],
+      "title": "ChannelSource",
+      "x-concordia-type": "ChannelSource"
+    },
+    "Handedness": {
+      "description": "Handedness of a coordinate system.",
+      "oneOf": [
+        {
+          "const": "Right",
+          "description": "Right-handed."
+        },
+        {
+          "const": "Left",
+          "description": "Left-handed."
+        }
+      ],
+      "title": "Handedness",
+      "x-concordia-type": "Handedness"
+    },
+    "ImportReport": {
+      "additionalProperties": false,
+      "description": "The import report.",
+      "properties": {
+        "entries": {
+          "description": "Entries in canonical order.",
+          "items": {
+            "$ref": "#/$defs/ReportEntry"
+          },
+          "type": "array"
+        },
+        "importer": {
+          "description": "The format importer, e.g. \"godot\".",
+          "type": "string"
+        },
+        "schema_version": {
+          "description": "The interchange version it was made with.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The source project or file.",
+          "type": "string"
+        },
+        "summary": {
+          "$ref": "#/$defs/ReportSummary",
+          "description": "Counts by severity."
+        }
+      },
+      "required": [
+        "schema_version",
+        "importer",
+        "source",
+        "summary",
+        "entries"
+      ],
+      "title": "ImportReport",
+      "type": "object",
+      "x-concordia-type": "ImportReport"
+    },
+    "IxAlphaMode": {
+      "description": "Alpha handling.",
+      "oneOf": [
+        {
+          "const": "Opaque",
+          "description": "Opaque."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Alpha-tested.",
+          "properties": {
+            "Mask": {
+              "additionalProperties": false,
+              "properties": {
+                "cutoff": {
+                  "description": "Cutoff.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "cutoff"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Mask"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Blend",
+          "description": "Alpha-blended."
+        }
+      ],
+      "title": "IxAlphaMode",
+      "x-concordia-type": "IxAlphaMode"
+    },
+    "IxAnimCondition": {
+      "additionalProperties": false,
+      "description": "A transition condition.",
+      "properties": {
+        "op": {
+          "$ref": "#/$defs/IxCompare",
+          "description": "The comparison."
+        },
+        "parameter": {
+          "description": "The parameter.",
+          "type": "string"
+        },
+        "threshold": {
+          "description": "The value compared against.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "parameter",
+        "op"
+      ],
+      "title": "IxAnimCondition",
+      "type": "object",
+      "x-concordia-type": "IxAnimCondition"
+    },
+    "IxAnimController": {
+      "additionalProperties": false,
+      "description": "An animation state machine with parameters and layers.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "layers": {
+          "description": "Layers, each with its machine.",
+          "items": {
+            "$ref": "#/$defs/IxAnimLayer"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "parameters": {
+          "description": "Parameters.",
+          "items": {
+            "$ref": "#/$defs/IxAnimParameter"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxAnimController",
+      "type": "object",
+      "x-concordia-type": "IxAnimController"
+    },
+    "IxAnimLayer": {
+      "additionalProperties": false,
+      "description": "A controller layer.",
+      "properties": {
+        "default_state": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The state it starts in."
+        },
+        "name": {
+          "description": "Name.",
+          "type": "string"
+        },
+        "states": {
+          "description": "States.",
+          "items": {
+            "$ref": "#/$defs/IxAnimState"
+          },
+          "type": "array"
+        },
+        "transitions": {
+          "description": "Transitions.",
+          "items": {
+            "$ref": "#/$defs/IxAnimTransition"
+          },
+          "type": "array"
+        },
+        "weight": {
+          "description": "Weight 0..1.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "IxAnimLayer",
+      "type": "object",
+      "x-concordia-type": "IxAnimLayer"
+    },
+    "IxAnimParameter": {
+      "additionalProperties": false,
+      "description": "A controller parameter.",
+      "properties": {
+        "default": {
+          "description": "Default value (booleans and triggers: 0 or 1).",
+          "type": "number"
+        },
+        "kind": {
+          "$ref": "#/$defs/IxAnimParameterKind",
+          "description": "Type."
+        },
+        "name": {
+          "description": "Name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "IxAnimParameter",
+      "type": "object",
+      "x-concordia-type": "IxAnimParameter"
+    },
+    "IxAnimParameterKind": {
+      "description": "A parameter's type.",
+      "oneOf": [
+        {
+          "const": "Float",
+          "description": "Float."
+        },
+        {
+          "const": "Int",
+          "description": "Integer."
+        },
+        {
+          "const": "Bool",
+          "description": "Boolean."
+        },
+        {
+          "const": "Trigger",
+          "description": "A trigger reset after use."
+        }
+      ],
+      "title": "IxAnimParameterKind",
+      "x-concordia-type": "IxAnimParameterKind"
+    },
+    "IxAnimState": {
+      "additionalProperties": false,
+      "description": "A state and what it plays.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "motion": {
+          "$ref": "#/$defs/IxMotion",
+          "description": "What it plays."
+        },
+        "name": {
+          "description": "Name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "motion"
+      ],
+      "title": "IxAnimState",
+      "type": "object",
+      "x-concordia-type": "IxAnimState"
+    },
+    "IxAnimTransition": {
+      "additionalProperties": false,
+      "description": "A transition between states.",
+      "properties": {
+        "conditions": {
+          "description": "All must hold.",
+          "items": {
+            "$ref": "#/$defs/IxAnimCondition"
+          },
+          "type": "array"
+        },
+        "duration_s": {
+          "description": "Cross-fade seconds.",
+          "type": "number"
+        },
+        "exit_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Normalized exit time, if it waits for one."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "From (none: any state)."
+        },
+        "to": {
+          "$ref": "#/$defs/IxId",
+          "description": "To."
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "title": "IxAnimTransition",
+      "type": "object",
+      "x-concordia-type": "IxAnimTransition"
+    },
+    "IxAnimation": {
+      "additionalProperties": false,
+      "description": "An animation clip.",
+      "properties": {
+        "duration_s": {
+          "description": "Length in seconds.",
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "looping": {
+          "description": "Loops.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxMeshRef"
+            }
+          ],
+          "description": "The clip inside a model or clip asset."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxAnimation",
+      "type": "object",
+      "x-concordia-type": "IxAnimation"
+    },
+    "IxAnimatorRef": {
+      "additionalProperties": false,
+      "description": "A node's animation player or controller.",
+      "properties": {
+        "controller": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The controller."
+        },
+        "skeleton": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The skeleton."
+        }
+      },
+      "title": "IxAnimatorRef",
+      "type": "object",
+      "x-concordia-type": "IxAnimatorRef"
+    },
+    "IxAsset": {
+      "additionalProperties": false,
+      "description": "A source file to copy into the project with an `.import.ron` sidecar.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "kind": {
+          "$ref": "#/$defs/IxAssetKind",
+          "description": "What the file holds."
+        },
+        "path": {
+          "description": "Path relative to the source root, `/`-separated (kept under the import's `assets/`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "kind"
+      ],
+      "title": "IxAsset",
+      "type": "object",
+      "x-concordia-type": "IxAsset"
+    },
+    "IxAssetKind": {
+      "description": "What an asset file holds.",
+      "oneOf": [
+        {
+          "const": "Model",
+          "description": "A model (glTF, FBX)."
+        },
+        {
+          "const": "Image",
+          "description": "An image."
+        },
+        {
+          "const": "Audio",
+          "description": "A sound."
+        },
+        {
+          "const": "Font",
+          "description": "A font."
+        },
+        {
+          "const": "Other",
+          "description": "Anything else, copied as is."
+        }
+      ],
+      "title": "IxAssetKind",
+      "x-concordia-type": "IxAssetKind"
+    },
+    "IxBehaviorTrace": {
+      "additionalProperties": false,
+      "description": "Input and sampled properties recorded at a fixed rate in the source editor.",
+      "properties": {
+        "frames": {
+          "description": "Frames in tick order.",
+          "items": {
+            "$ref": "#/$defs/IxTraceFrame"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Name.",
+          "type": "string"
+        },
+        "tick_rate_hz": {
+          "description": "Ticks per second.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "tick_rate_hz"
+      ],
+      "title": "IxBehaviorTrace",
+      "type": "object",
+      "x-concordia-type": "IxBehaviorTrace"
+    },
+    "IxBlendChild": {
+      "additionalProperties": false,
+      "description": "A blend child: a clip at a position (1D uses `position[0]`).",
+      "properties": {
+        "animation": {
+          "$ref": "#/$defs/IxId",
+          "description": "The clip."
+        },
+        "position": {
+          "description": "Where it sits.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "animation",
+        "position"
+      ],
+      "title": "IxBlendChild",
+      "type": "object",
+      "x-concordia-type": "IxBlendChild"
+    },
+    "IxBody": {
+      "additionalProperties": false,
+      "description": "A rigid body.",
+      "properties": {
+        "angular_damping": {
+          "description": "Angular damping per second.",
+          "type": "number"
+        },
+        "ccd": {
+          "description": "Continuous collision detection.",
+          "type": "boolean"
+        },
+        "gravity_scale": {
+          "description": "Multiplier on gravity.",
+          "type": "number"
+        },
+        "kind": {
+          "$ref": "#/$defs/IxBodyKind",
+          "description": "How it moves."
+        },
+        "linear_damping": {
+          "description": "Linear damping per second.",
+          "type": "number"
+        },
+        "mass": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Mass in kg (none: from the shape)."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "IxBody",
+      "type": "object",
+      "x-concordia-type": "IxBody"
+    },
+    "IxBodyKind": {
+      "description": "How a body moves.",
+      "oneOf": [
+        {
+          "const": "Static",
+          "description": "Never moves."
+        },
+        {
+          "const": "Dynamic",
+          "description": "Simulated."
+        },
+        {
+          "const": "Kinematic",
+          "description": "Moved by its transform."
+        },
+        {
+          "const": "Character",
+          "description": "A character controller (Godot `CharacterBody3D`, Unity `CharacterController`)."
+        }
+      ],
+      "title": "IxBodyKind",
+      "x-concordia-type": "IxBodyKind"
+    },
+    "IxCamera": {
+      "additionalProperties": false,
+      "description": "A camera; it looks along the document's `forward` axis.",
+      "properties": {
+        "priority": {
+          "description": "The highest priority camera is the default view.",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        },
+        "projection": {
+          "$ref": "#/$defs/IxProjection",
+          "description": "Projection."
+        }
+      },
+      "required": [
+        "projection"
+      ],
+      "title": "IxCamera",
+      "type": "object",
+      "x-concordia-type": "IxCamera"
+    },
+    "IxClearcoat": {
+      "additionalProperties": false,
+      "description": "A clear coat layer.",
+      "properties": {
+        "factor": {
+          "description": "Coverage 0..1.",
+          "type": "number"
+        },
+        "roughness": {
+          "description": "Coat roughness 0..1.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "factor",
+        "roughness"
+      ],
+      "title": "IxClearcoat",
+      "type": "object",
+      "x-concordia-type": "IxClearcoat"
+    },
+    "IxCollider": {
+      "additionalProperties": false,
+      "description": "A collision shape on a node.",
+      "properties": {
+        "is_sensor": {
+          "description": "Detects overlaps without pushing.",
+          "type": "boolean"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The physics material."
+        },
+        "offset": {
+          "description": "Offset from the node, in document units.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "shape": {
+          "$ref": "#/$defs/IxShape",
+          "description": "Geometry."
+        }
+      },
+      "required": [
+        "shape"
+      ],
+      "title": "IxCollider",
+      "type": "object",
+      "x-concordia-type": "IxCollider"
+    },
+    "IxCombine": {
+      "description": "How two materials' values combine.",
+      "oneOf": [
+        {
+          "const": "Default",
+          "description": "The engine's own rule."
+        },
+        {
+          "const": "Average",
+          "description": "The average."
+        },
+        {
+          "const": "Minimum",
+          "description": "The smaller."
+        },
+        {
+          "const": "Maximum",
+          "description": "The larger."
+        },
+        {
+          "const": "Multiply",
+          "description": "The product."
+        }
+      ],
+      "title": "IxCombine",
+      "x-concordia-type": "IxCombine"
+    },
+    "IxCompare": {
+      "description": "A comparison.",
+      "oneOf": [
+        {
+          "const": "Greater",
+          "description": "Greater than."
+        },
+        {
+          "const": "Less",
+          "description": "Less than."
+        },
+        {
+          "const": "Equal",
+          "description": "Equal."
+        },
+        {
+          "const": "NotEqual",
+          "description": "Not equal."
+        },
+        {
+          "const": "If",
+          "description": "True (booleans, triggers)."
+        },
+        {
+          "const": "IfNot",
+          "description": "False."
+        }
+      ],
+      "title": "IxCompare",
+      "x-concordia-type": "IxCompare"
+    },
+    "IxComponent": {
+      "description": "Everything a node can carry. `Unknown` keeps what nothing else expresses.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A static mesh.",
+          "properties": {
+            "MeshRenderer": {
+              "additionalProperties": false,
+              "properties": {
+                "cast_shadows": {
+                  "description": "Casts shadows.",
+                  "type": "boolean"
+                },
+                "materials": {
+                  "description": "Materials per primitive (the engine draws one).",
+                  "items": {
+                    "$ref": "#/$defs/IxId"
+                  },
+                  "type": "array"
+                },
+                "mesh": {
+                  "$ref": "#/$defs/IxMeshRef",
+                  "description": "The mesh."
+                }
+              },
+              "required": [
+                "mesh"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MeshRenderer"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A skinned mesh.",
+          "properties": {
+            "SkinnedMesh": {
+              "additionalProperties": false,
+              "properties": {
+                "materials": {
+                  "description": "Materials per primitive.",
+                  "items": {
+                    "$ref": "#/$defs/IxId"
+                  },
+                  "type": "array"
+                },
+                "mesh": {
+                  "$ref": "#/$defs/IxMeshRef",
+                  "description": "The mesh."
+                },
+                "skeleton": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/IxId"
+                    }
+                  ],
+                  "description": "The skeleton."
+                }
+              },
+              "required": [
+                "mesh"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SkinnedMesh"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Many copies of one mesh.",
+          "properties": {
+            "InstancedMesh": {
+              "additionalProperties": false,
+              "properties": {
+                "instances": {
+                  "description": "Each copy's transform, relative to the node.",
+                  "items": {
+                    "$ref": "#/$defs/IxTrs"
+                  },
+                  "type": "array"
+                },
+                "materials": {
+                  "description": "Materials per primitive.",
+                  "items": {
+                    "$ref": "#/$defs/IxId"
+                  },
+                  "type": "array"
+                },
+                "mesh": {
+                  "$ref": "#/$defs/IxMeshRef",
+                  "description": "The mesh."
+                }
+              },
+              "required": [
+                "mesh"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "InstancedMesh"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A light.",
+          "properties": {
+            "Light": {
+              "$ref": "#/$defs/IxLight"
+            }
+          },
+          "required": [
+            "Light"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A camera.",
+          "properties": {
+            "Camera": {
+              "$ref": "#/$defs/IxCamera"
+            }
+          },
+          "required": [
+            "Camera"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A collision shape.",
+          "properties": {
+            "Collider": {
+              "$ref": "#/$defs/IxCollider"
+            }
+          },
+          "required": [
+            "Collider"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rigid body.",
+          "properties": {
+            "RigidBody": {
+              "$ref": "#/$defs/IxBody"
+            }
+          },
+          "required": [
+            "RigidBody"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A sound source.",
+          "properties": {
+            "AudioSource": {
+              "additionalProperties": false,
+              "properties": {
+                "clip": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/IxId"
+                    }
+                  ],
+                  "description": "The sound asset."
+                },
+                "looping": {
+                  "description": "Loops.",
+                  "type": "boolean"
+                },
+                "spatial": {
+                  "description": "Positional (3D) sound.",
+                  "type": "boolean"
+                },
+                "volume": {
+                  "description": "Linear volume.",
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "AudioSource"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An animation player or controller.",
+          "properties": {
+            "Animator": {
+              "$ref": "#/$defs/IxAnimatorRef"
+            }
+          },
+          "required": [
+            "Animator"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A terrain or landscape.",
+          "properties": {
+            "Terrain": {
+              "$ref": "#/$defs/IxTerrain"
+            }
+          },
+          "required": [
+            "Terrain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gameplay script.",
+          "properties": {
+            "Script": {
+              "$ref": "#/$defs/IxScriptRef"
+            }
+          },
+          "required": [
+            "Script"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A component no variant expresses, kept for the report and provenance.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "raw": {
+                  "description": "Its raw properties.\n\nAny JSON value."
+                },
+                "source_type": {
+                  "description": "The source type name, e.g. \"GPUParticles3D\".",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source_type"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxComponent",
+      "x-concordia-type": "IxComponent"
+    },
+    "IxComponentRemoval": {
+      "additionalProperties": false,
+      "description": "A component removed from a prefab node.",
+      "properties": {
+        "index": {
+          "description": "The component's index in the node's source list.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target": {
+          "$ref": "#/$defs/IxId",
+          "description": "The node, by its id in the prefab."
+        }
+      },
+      "required": [
+        "target",
+        "index"
+      ],
+      "title": "IxComponentRemoval",
+      "type": "object",
+      "x-concordia-type": "IxComponentRemoval"
+    },
+    "IxCoordSys": {
+      "additionalProperties": false,
+      "description": "A coordinate system. `forward` is the way cameras and lights look along.",
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/Axis",
+          "description": "The axis cameras and lights look along."
+        },
+        "handedness": {
+          "$ref": "#/$defs/Handedness",
+          "description": "Right- or left-handed."
+        },
+        "meters_per_unit": {
+          "description": "Metres per unit (0.01 for centimetres).",
+          "type": "number"
+        },
+        "up": {
+          "$ref": "#/$defs/Axis",
+          "description": "The up axis."
+        }
+      },
+      "required": [
+        "handedness",
+        "up",
+        "forward",
+        "meters_per_unit"
+      ],
+      "title": "IxCoordSys",
+      "type": "object",
+      "x-concordia-type": "IxCoordSys"
+    },
+    "IxFallback": {
+      "additionalProperties": false,
+      "description": "The stand-in for a material that can't be expressed (a custom shader).",
+      "properties": {
+        "nearest": {
+          "$ref": "#/$defs/IxPbr",
+          "description": "The closest PBR inputs."
+        },
+        "reason": {
+          "description": "Why it is a fallback.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "nearest"
+      ],
+      "title": "IxFallback",
+      "type": "object",
+      "x-concordia-type": "IxFallback"
+    },
+    "IxId": {
+      "description": "A source-stable id, e.g. `godot:uid://b2x/Level.tscn:Door` or\n`unreal:/Game/Maps/Courtyard.Courtyard:PersistentLevel.BP_Door_2`.",
+      "title": "IxId",
+      "type": "string",
+      "x-concordia-type": "IxId"
+    },
+    "IxLight": {
+      "additionalProperties": false,
+      "description": "A light; it shines along the document's `forward` axis.",
+      "properties": {
+        "color": {
+          "description": "Linear color.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "intensity": {
+          "$ref": "#/$defs/IxLightIntensity",
+          "description": "Brightness with its unit."
+        },
+        "kind": {
+          "$ref": "#/$defs/IxLightKind",
+          "description": "Directional, point or spot."
+        },
+        "shadows": {
+          "description": "Casts shadows.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "color",
+        "intensity"
+      ],
+      "title": "IxLight",
+      "type": "object",
+      "x-concordia-type": "IxLight"
+    },
+    "IxLightIntensity": {
+      "additionalProperties": false,
+      "description": "A light's brightness and the unit it is in.",
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/IxLightUnit",
+          "description": "Its unit."
+        },
+        "value": {
+          "description": "The value.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "IxLightIntensity",
+      "type": "object",
+      "x-concordia-type": "IxLightIntensity"
+    },
+    "IxLightKind": {
+      "description": "The shape of a light.",
+      "oneOf": [
+        {
+          "const": "Directional",
+          "description": "A sun."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Omnidirectional.",
+          "properties": {
+            "Point": {
+              "additionalProperties": false,
+              "properties": {
+                "range": {
+                  "description": "Distance where it fades out, in document units.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "range"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Point"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A cone.",
+          "properties": {
+            "Spot": {
+              "additionalProperties": false,
+              "properties": {
+                "inner_angle": {
+                  "description": "Half-angle of full intensity, radians.",
+                  "type": "number"
+                },
+                "outer_angle": {
+                  "description": "Half-angle where it reaches zero, radians.",
+                  "type": "number"
+                },
+                "range": {
+                  "description": "Distance where it fades out, in document units.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "range",
+                "inner_angle",
+                "outer_angle"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Spot"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxLightKind",
+      "x-concordia-type": "IxLightKind"
+    },
+    "IxLightUnit": {
+      "description": "Photometric units, or a pipeline-specific unitless scale.",
+      "oneOf": [
+        {
+          "const": "Lux",
+          "description": "Illuminance (directional lights)."
+        },
+        {
+          "const": "Lumen",
+          "description": "Luminous power (point and spot lights)."
+        },
+        {
+          "const": "Candela",
+          "description": "Luminous intensity (point and spot lights)."
+        },
+        {
+          "const": "Nits",
+          "description": "Luminance (area and emissive lights)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unitless multiplier (Godot without physical units, Unity built-in).",
+          "properties": {
+            "Unitless": {
+              "additionalProperties": false,
+              "properties": {
+                "source_pipeline": {
+                  "description": "The pipeline whose scale it is, e.g. \"godot-energy\".",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source_pipeline"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unitless"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxLightUnit",
+      "x-concordia-type": "IxLightUnit"
+    },
+    "IxMaterial": {
+      "additionalProperties": false,
+      "description": "A material: PBR inputs, or only a fallback when the source shader has no PBR form.",
+      "properties": {
+        "fallback": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxFallback"
+            }
+          ],
+          "description": "What to use when the source can't be expressed (custom shaders)."
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxPbr"
+            }
+          ],
+          "description": "The PBR inputs (none: use `fallback`)."
+        },
+        "name": {
+          "description": "Display name (also the file name).",
+          "type": "string"
+        },
+        "source_shader": {
+          "description": "The source shader's name, e.g. \"StandardMaterial3D\" or \"ShaderMaterial:toon.gdshader\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxMaterial",
+      "type": "object",
+      "x-concordia-type": "IxMaterial"
+    },
+    "IxMeshRef": {
+      "additionalProperties": false,
+      "description": "A mesh inside a model asset.",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/IxId",
+          "description": "The model asset."
+        },
+        "sub_path": {
+          "description": "The engine sub-asset path, e.g. \"mesh/Body\" (empty: the asset itself).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset"
+      ],
+      "title": "IxMeshRef",
+      "type": "object",
+      "x-concordia-type": "IxMeshRef"
+    },
+    "IxMotion": {
+      "description": "What a state plays.",
+      "oneOf": [
+        {
+          "const": "None",
+          "description": "Nothing."
+        },
+        {
+          "additionalProperties": false,
+          "description": "One clip.",
+          "properties": {
+            "Clip": {
+              "additionalProperties": false,
+              "properties": {
+                "animation": {
+                  "$ref": "#/$defs/IxId",
+                  "description": "The clip."
+                }
+              },
+              "required": [
+                "animation"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Clip"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Clips blended along one parameter.",
+          "properties": {
+            "Blend1d": {
+              "additionalProperties": false,
+              "properties": {
+                "children": {
+                  "description": "Clips at thresholds.",
+                  "items": {
+                    "$ref": "#/$defs/IxBlendChild"
+                  },
+                  "type": "array"
+                },
+                "parameter": {
+                  "description": "The parameter.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "parameter",
+                "children"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Blend1d"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Clips blended over two parameters.",
+          "properties": {
+            "Blend2d": {
+              "additionalProperties": false,
+              "properties": {
+                "children": {
+                  "description": "Clips at positions.",
+                  "items": {
+                    "$ref": "#/$defs/IxBlendChild"
+                  },
+                  "type": "array"
+                },
+                "parameter_x": {
+                  "description": "The X parameter.",
+                  "type": "string"
+                },
+                "parameter_y": {
+                  "description": "The Y parameter.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "parameter_x",
+                "parameter_y",
+                "children"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Blend2d"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxMotion",
+      "x-concordia-type": "IxMotion"
+    },
+    "IxNode": {
+      "additionalProperties": false,
+      "description": "One object in a scene or prefab.",
+      "properties": {
+        "active": {
+          "description": "Whether the node is active (inactive nodes import with a report entry).",
+          "type": "boolean"
+        },
+        "components": {
+          "description": "Components, in source order.",
+          "items": {
+            "$ref": "#/$defs/IxComponent"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id, unique in its scene or prefab."
+        },
+        "instance_of": {
+          "description": "Instances the format importer already flattened this node out of, outermost first\n(e.g. Godot scene paths); provenance keeps them (since 1.1).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "layer": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "Physics layer index."
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Parent node (none: a root)."
+        },
+        "prefab_instance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxPrefabInstance"
+            }
+          ],
+          "description": "Set when the node instances a prefab."
+        },
+        "tags": {
+          "description": "Tags and groups.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "transform": {
+          "$ref": "#/$defs/IxTrs",
+          "description": "Local transform."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxNode",
+      "type": "object",
+      "x-concordia-type": "IxNode"
+    },
+    "IxOverride": {
+      "additionalProperties": false,
+      "description": "One property change. Paths: `name`, `active`, `tags`, `layer`, `transform`,\n`transform.translation|rotation|scale`, `components[<index>]`.",
+      "properties": {
+        "property_path": {
+          "description": "Which property.",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/IxId",
+          "description": "The node, by its id in the prefab."
+        },
+        "value": {
+          "description": "The new value, as the property's JSON.\n\nAny JSON value."
+        }
+      },
+      "required": [
+        "target",
+        "property_path",
+        "value"
+      ],
+      "title": "IxOverride",
+      "type": "object",
+      "x-concordia-type": "IxOverride"
+    },
+    "IxPbr": {
+      "additionalProperties": false,
+      "description": "Metallic-roughness PBR inputs (glTF 2.0 plus emissive strength, clearcoat and transmission).",
+      "properties": {
+        "alpha_mode": {
+          "$ref": "#/$defs/IxAlphaMode",
+          "description": "Alpha handling."
+        },
+        "base_color": {
+          "description": "Linear base color and opacity.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "base_color_texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "Base color texture (sRGB)."
+        },
+        "clearcoat": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxClearcoat"
+            }
+          ],
+          "description": "Clear coat."
+        },
+        "double_sided": {
+          "description": "Render both faces.",
+          "type": "boolean"
+        },
+        "emissive": {
+          "description": "Linear emissive color.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "emissive_strength": {
+          "description": "Emissive multiplier.",
+          "type": "number"
+        },
+        "emissive_texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "Emissive texture (sRGB)."
+        },
+        "metallic": {
+          "description": "Metalness 0..1.",
+          "type": "number"
+        },
+        "metallic_roughness_texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "Metallic (B) and roughness (G) texture."
+        },
+        "normal_scale": {
+          "description": "Normal map strength.",
+          "type": "number"
+        },
+        "normal_texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "Tangent-space normal map (OpenGL convention after its channel map)."
+        },
+        "occlusion_strength": {
+          "description": "Occlusion strength 0..1.",
+          "type": "number"
+        },
+        "occlusion_texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "Occlusion texture (R)."
+        },
+        "roughness": {
+          "description": "Perceptual roughness 0..1.",
+          "type": "number"
+        },
+        "transmission": {
+          "description": "Transmission 0..1 (glass-like see-through).",
+          "type": "number"
+        },
+        "unlit": {
+          "description": "Ignore lighting.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "base_color",
+        "metallic",
+        "roughness"
+      ],
+      "title": "IxPbr",
+      "type": "object",
+      "x-concordia-type": "IxPbr"
+    },
+    "IxPhysicsMaterial": {
+      "additionalProperties": false,
+      "description": "Friction and bounciness.",
+      "properties": {
+        "friction": {
+          "description": "Friction coefficient.",
+          "type": "number"
+        },
+        "friction_combine": {
+          "$ref": "#/$defs/IxCombine",
+          "description": "How two frictions combine."
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "restitution": {
+          "description": "Restitution 0..1.",
+          "type": "number"
+        },
+        "restitution_combine": {
+          "$ref": "#/$defs/IxCombine",
+          "description": "How two restitutions combine."
+        }
+      },
+      "required": [
+        "id",
+        "friction",
+        "restitution"
+      ],
+      "title": "IxPhysicsMaterial",
+      "type": "object",
+      "x-concordia-type": "IxPhysicsMaterial"
+    },
+    "IxPhysicsSettings": {
+      "additionalProperties": false,
+      "description": "Project-wide physics settings.",
+      "properties": {
+        "fixed_timestep": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Fixed step in seconds (none: the engine's)."
+        },
+        "gravity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "Gravity in document units per second squared (none: the engine's)."
+        },
+        "layer_names": {
+          "description": "Layer names by index.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "layer_pairs": {
+          "description": "Pairs of layers that collide.",
+          "items": {
+            "items": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "materials": {
+          "description": "Physics materials.",
+          "items": {
+            "$ref": "#/$defs/IxPhysicsMaterial"
+          },
+          "type": "array"
+        }
+      },
+      "title": "IxPhysicsSettings",
+      "type": "object",
+      "x-concordia-type": "IxPhysicsSettings"
+    },
+    "IxPrefab": {
+      "additionalProperties": false,
+      "description": "A reusable node tree. A variant starts from `variant_of` and applies its own changes.",
+      "properties": {
+        "added_nodes": {
+          "description": "Nodes added under the base's nodes.",
+          "items": {
+            "$ref": "#/$defs/IxNode"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name (also the file name).",
+          "type": "string"
+        },
+        "nodes": {
+          "description": "Nodes; roots have no parent.",
+          "items": {
+            "$ref": "#/$defs/IxNode"
+          },
+          "type": "array"
+        },
+        "overrides": {
+          "description": "Property changes to the base's nodes, applied in order.",
+          "items": {
+            "$ref": "#/$defs/IxOverride"
+          },
+          "type": "array"
+        },
+        "removed_components": {
+          "description": "Components removed from the base's nodes.",
+          "items": {
+            "$ref": "#/$defs/IxComponentRemoval"
+          },
+          "type": "array"
+        },
+        "variant_of": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The prefab this one is a variant of."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxPrefab",
+      "type": "object",
+      "x-concordia-type": "IxPrefab"
+    },
+    "IxPrefabInstance": {
+      "additionalProperties": false,
+      "description": "A node that instances a prefab. With one prefab root, the node is that root (it takes the\nroot's components and children); with several, they become its children.",
+      "properties": {
+        "added_nodes": {
+          "description": "Nodes added under the prefab's nodes (parents are prefab node ids).",
+          "items": {
+            "$ref": "#/$defs/IxNode"
+          },
+          "type": "array"
+        },
+        "overrides": {
+          "description": "Property changes to the prefab's nodes (targets are prefab node ids), applied in order.",
+          "items": {
+            "$ref": "#/$defs/IxOverride"
+          },
+          "type": "array"
+        },
+        "prefab": {
+          "$ref": "#/$defs/IxId",
+          "description": "The prefab."
+        },
+        "removed_components": {
+          "description": "Components removed from the prefab's nodes.",
+          "items": {
+            "$ref": "#/$defs/IxComponentRemoval"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "prefab"
+      ],
+      "title": "IxPrefabInstance",
+      "type": "object",
+      "x-concordia-type": "IxPrefabInstance"
+    },
+    "IxProjection": {
+      "description": "How a camera projects (lengths in document units).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Perspective.",
+          "properties": {
+            "Perspective": {
+              "additionalProperties": false,
+              "properties": {
+                "far": {
+                  "description": "Far plane.",
+                  "type": "number"
+                },
+                "fov_y": {
+                  "description": "Vertical field of view, radians.",
+                  "type": "number"
+                },
+                "near": {
+                  "description": "Near plane.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "fov_y",
+                "near",
+                "far"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Perspective"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Orthographic.",
+          "properties": {
+            "Orthographic": {
+              "additionalProperties": false,
+              "properties": {
+                "far": {
+                  "description": "Far plane.",
+                  "type": "number"
+                },
+                "height": {
+                  "description": "Visible height.",
+                  "type": "number"
+                },
+                "near": {
+                  "description": "Near plane.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "height",
+                "near",
+                "far"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Orthographic"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxProjection",
+      "x-concordia-type": "IxProjection"
+    },
+    "IxScene": {
+      "additionalProperties": false,
+      "description": "A level: a flat list of nodes linked by `parent`.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name (also the file name).",
+          "type": "string"
+        },
+        "nodes": {
+          "description": "Nodes, parents before children or in any order.",
+          "items": {
+            "$ref": "#/$defs/IxNode"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxScene",
+      "type": "object",
+      "x-concordia-type": "IxScene"
+    },
+    "IxScriptLanguage": {
+      "description": "A script language.",
+      "oneOf": [
+        {
+          "const": "GdScript",
+          "description": "GDScript (Godot)."
+        },
+        {
+          "const": "Blueprint",
+          "description": "Blueprint (Unreal)."
+        },
+        {
+          "const": "CSharp",
+          "description": "C# (Unity, Godot .NET)."
+        }
+      ],
+      "title": "IxScriptLanguage",
+      "x-concordia-type": "IxScriptLanguage"
+    },
+    "IxScriptRef": {
+      "additionalProperties": false,
+      "description": "A script attached to a node or project; each is a translation unit.",
+      "properties": {
+        "field_values": {
+          "additionalProperties": {
+            "description": "Any JSON value."
+          },
+          "description": "Exported field values set on this instance.",
+          "type": "object"
+        },
+        "language": {
+          "$ref": "#/$defs/IxScriptLanguage",
+          "description": "The source language."
+        },
+        "source_path": {
+          "description": "Path relative to the source root.",
+          "type": "string"
+        },
+        "unit_id": {
+          "description": "The translation unit's id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "language",
+        "source_path"
+      ],
+      "title": "IxScriptRef",
+      "type": "object",
+      "x-concordia-type": "IxScriptRef"
+    },
+    "IxShape": {
+      "description": "Collision geometry (lengths in document units).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A box.",
+          "properties": {
+            "Box": {
+              "additionalProperties": false,
+              "properties": {
+                "half_extents": {
+                  "description": "Half the size along each axis.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "half_extents"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Box"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A sphere.",
+          "properties": {
+            "Sphere": {
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Radius.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "radius"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Sphere"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A capsule along a local axis.",
+          "properties": {
+            "Capsule": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "$ref": "#/$defs/IxShapeAxis",
+                  "description": "The local axis it runs along."
+                },
+                "half_height": {
+                  "description": "Half the height of the cylindrical part.",
+                  "type": "number"
+                },
+                "radius": {
+                  "description": "Radius.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "radius",
+                "half_height",
+                "axis"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Capsule"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The convex hull of a mesh.",
+          "properties": {
+            "ConvexMesh": {
+              "additionalProperties": false,
+              "properties": {
+                "mesh": {
+                  "$ref": "#/$defs/IxMeshRef",
+                  "description": "The mesh."
+                }
+              },
+              "required": [
+                "mesh"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ConvexMesh"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A triangle mesh (static only).",
+          "properties": {
+            "TriMesh": {
+              "additionalProperties": false,
+              "properties": {
+                "mesh": {
+                  "$ref": "#/$defs/IxMeshRef",
+                  "description": "The mesh."
+                }
+              },
+              "required": [
+                "mesh"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "TriMesh"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A terrain's heightfield.",
+          "properties": {
+            "Heightfield": {
+              "additionalProperties": false,
+              "properties": {
+                "terrain": {
+                  "$ref": "#/$defs/IxId",
+                  "description": "The terrain node."
+                }
+              },
+              "required": [
+                "terrain"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Heightfield"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxShape",
+      "x-concordia-type": "IxShape"
+    },
+    "IxShapeAxis": {
+      "description": "A local axis of a shape.",
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "X."
+        },
+        {
+          "const": "Y",
+          "description": "Y."
+        },
+        {
+          "const": "Z",
+          "description": "Z."
+        }
+      ],
+      "title": "IxShapeAxis",
+      "x-concordia-type": "IxShapeAxis"
+    },
+    "IxSkeleton": {
+      "additionalProperties": false,
+      "description": "A skeleton.",
+      "properties": {
+        "bones": {
+          "description": "Bone names, parents first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxMeshRef"
+            }
+          ],
+          "description": "The skin it comes from, if it lives in a model."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "IxSkeleton",
+      "type": "object",
+      "x-concordia-type": "IxSkeleton"
+    },
+    "IxSource": {
+      "description": "The engine or tool a document came from.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A Godot 4 project.",
+          "properties": {
+            "Godot": {
+              "additionalProperties": false,
+              "properties": {
+                "engine_version": {
+                  "description": "Engine version, e.g. \"4.7.2\".",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "engine_version"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Godot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An Unreal Engine project, through the exporter plugin.",
+          "properties": {
+            "Unreal": {
+              "additionalProperties": false,
+              "properties": {
+                "engine_version": {
+                  "description": "Engine version, e.g. \"5.4\".",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "engine_version"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unreal"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A Unity project (M17).",
+          "properties": {
+            "Unity": {
+              "additionalProperties": false,
+              "properties": {
+                "editor_version": {
+                  "description": "Editor version, e.g. \"6000.0.23f1\".",
+                  "type": "string"
+                },
+                "pipeline": {
+                  "description": "Render pipeline: \"builtin\", \"urp\" or \"hdrp\".",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "editor_version",
+                "pipeline"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unity"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Anything else (hand-written documents, other tools).",
+          "properties": {
+            "Other": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "The tool's name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Other"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxSource",
+      "x-concordia-type": "IxSource"
+    },
+    "IxTerrain": {
+      "additionalProperties": false,
+      "description": "A heightmap terrain (lengths in document units).",
+      "properties": {
+        "height_scale": {
+          "description": "Height at the heightmap's maximum.",
+          "type": "number"
+        },
+        "heightmap": {
+          "$ref": "#/$defs/IxId",
+          "description": "The heightmap (a 16-bit PNG asset)."
+        },
+        "holes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Hole mask asset."
+        },
+        "layers": {
+          "description": "Paint layers, bottom first.",
+          "items": {
+            "$ref": "#/$defs/IxTerrainLayer"
+          },
+          "type": "array"
+        },
+        "size": {
+          "description": "Width and depth.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "heightmap",
+        "size",
+        "height_scale"
+      ],
+      "title": "IxTerrain",
+      "type": "object",
+      "x-concordia-type": "IxTerrain"
+    },
+    "IxTerrainLayer": {
+      "additionalProperties": false,
+      "description": "One paint layer.",
+      "properties": {
+        "albedo": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "Albedo."
+        },
+        "normal": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextureRef"
+            }
+          ],
+          "description": "Normal map."
+        },
+        "tile_size": {
+          "description": "Texture tile size in document units.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "weightmap": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Weight map asset."
+        }
+      },
+      "title": "IxTerrainLayer",
+      "type": "object",
+      "x-concordia-type": "IxTerrainLayer"
+    },
+    "IxTexture": {
+      "additionalProperties": false,
+      "description": "An image used as a texture.",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/IxId",
+          "description": "The image asset."
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        }
+      },
+      "required": [
+        "id",
+        "asset"
+      ],
+      "title": "IxTexture",
+      "type": "object",
+      "x-concordia-type": "IxTexture"
+    },
+    "IxTextureRef": {
+      "additionalProperties": false,
+      "description": "A texture slot: which texture, which UV set, its UV transform and channel repacking.",
+      "properties": {
+        "channels": {
+          "$ref": "#/$defs/ChannelMap",
+          "description": "Swizzle and invert, e.g. a DirectX normal map's green."
+        },
+        "texture": {
+          "$ref": "#/$defs/IxId",
+          "description": "The texture."
+        },
+        "transform": {
+          "$ref": "#/$defs/IxUvTransform",
+          "description": "UV transform (`KHR_texture_transform` order: offset, rotation, scale)."
+        },
+        "uv_set": {
+          "description": "UV set 0 or 1.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "texture"
+      ],
+      "title": "IxTextureRef",
+      "type": "object",
+      "x-concordia-type": "IxTextureRef"
+    },
+    "IxTraceFrame": {
+      "additionalProperties": false,
+      "description": "One recorded tick.",
+      "properties": {
+        "inputs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Input actions and their values.",
+          "type": "object"
+        },
+        "samples": {
+          "description": "Sampled properties.",
+          "items": {
+            "$ref": "#/$defs/IxTraceSample"
+          },
+          "type": "array"
+        },
+        "tick": {
+          "description": "Tick number.",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tick"
+      ],
+      "title": "IxTraceFrame",
+      "type": "object",
+      "x-concordia-type": "IxTraceFrame"
+    },
+    "IxTraceSample": {
+      "additionalProperties": false,
+      "description": "One sampled property.",
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/IxId",
+          "description": "The node."
+        },
+        "property_path": {
+          "description": "The property.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Its value.\n\nAny JSON value."
+        }
+      },
+      "required": [
+        "object",
+        "property_path",
+        "value"
+      ],
+      "title": "IxTraceSample",
+      "type": "object",
+      "x-concordia-type": "IxTraceSample"
+    },
+    "IxTrs": {
+      "additionalProperties": false,
+      "description": "A local transform: translation, rotation and scale.",
+      "properties": {
+        "rotation": {
+          "description": "Rotation quaternion as [x, y, z, w].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "scale": {
+          "description": "Per-axis scale.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "translation": {
+          "description": "Translation, in document units.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "translation",
+        "rotation",
+        "scale"
+      ],
+      "title": "IxTrs",
+      "type": "object",
+      "x-concordia-type": "IxTrs"
+    },
+    "IxUvTransform": {
+      "additionalProperties": false,
+      "description": "A UV transform.",
+      "properties": {
+        "offset": {
+          "description": "UV offset.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "rotation": {
+          "description": "Rotation in radians.",
+          "type": "number"
+        },
+        "scale": {
+          "description": "UV scale.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "offset",
+        "rotation",
+        "scale"
+      ],
+      "title": "IxUvTransform",
+      "type": "object",
+      "x-concordia-type": "IxUvTransform"
+    },
+    "ReportCategory": {
+      "description": "What kind of source feature an entry is about.",
+      "oneOf": [
+        {
+          "const": "Document",
+          "description": "The document itself (versions, unknown fields)."
+        },
+        {
+          "const": "Asset",
+          "description": "A copied asset."
+        },
+        {
+          "const": "Texture",
+          "description": "A texture."
+        },
+        {
+          "const": "Material",
+          "description": "A material."
+        },
+        {
+          "const": "Scene",
+          "description": "A scene or its hierarchy."
+        },
+        {
+          "const": "Prefab",
+          "description": "A prefab, instance or override."
+        },
+        {
+          "const": "Node",
+          "description": "A node's own properties."
+        },
+        {
+          "const": "Component",
+          "description": "A component."
+        },
+        {
+          "const": "Light",
+          "description": "A light."
+        },
+        {
+          "const": "Camera",
+          "description": "A camera."
+        },
+        {
+          "const": "Physics",
+          "description": "Physics."
+        },
+        {
+          "const": "Animation",
+          "description": "Animation."
+        },
+        {
+          "const": "Terrain",
+          "description": "Terrain."
+        },
+        {
+          "const": "Script",
+          "description": "A script."
+        },
+        {
+          "const": "Trace",
+          "description": "A behaviour trace."
+        }
+      ],
+      "title": "ReportCategory",
+      "x-concordia-type": "ReportCategory"
+    },
+    "ReportEntry": {
+      "additionalProperties": false,
+      "description": "One report entry.",
+      "properties": {
+        "agent_hint": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/AgentHint"
+            }
+          ],
+          "description": "A tool call that helps."
+        },
+        "category": {
+          "$ref": "#/$defs/ReportCategory",
+          "description": "What kind of feature."
+        },
+        "fallback_applied": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "What was used instead, if anything."
+        },
+        "feature": {
+          "description": "The feature, e.g. \"Unknown:GPUParticles3D\" or \"uv_transform\".",
+          "type": "string"
+        },
+        "key": {
+          "description": "Stable key: a hash of the category, source ref and feature (the same across runs).",
+          "type": "string"
+        },
+        "message": {
+          "description": "What happened, for people.",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity",
+          "description": "What happened."
+        },
+        "source_ref": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "Where it is."
+        }
+      },
+      "required": [
+        "key",
+        "severity",
+        "category",
+        "source_ref",
+        "feature",
+        "message"
+      ],
+      "title": "ReportEntry",
+      "type": "object",
+      "x-concordia-type": "ReportEntry"
+    },
+    "ReportSummary": {
+      "additionalProperties": false,
+      "description": "Entry counts by severity.",
+      "properties": {
+        "approximated": {
+          "description": "`Approximated` entries.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blocked": {
+          "description": "`Blocked` entries.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dropped": {
+          "description": "`Dropped` entries.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "info": {
+          "description": "`Info` entries.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "needs_agent": {
+          "description": "`NeedsAgent` entries.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "info",
+        "approximated",
+        "dropped",
+        "needs_agent",
+        "blocked"
+      ],
+      "title": "ReportSummary",
+      "type": "object",
+      "x-concordia-type": "ReportSummary"
+    },
+    "Severity": {
+      "description": "What happened to one source feature.",
+      "oneOf": [
+        {
+          "const": "Info",
+          "description": "Mapped; worth knowing."
+        },
+        {
+          "const": "Approximated",
+          "description": "Mapped approximately (a conversion with a scale or a nearest equivalent)."
+        },
+        {
+          "const": "Dropped",
+          "description": "Not imported; kept in provenance."
+        },
+        {
+          "const": "NeedsAgent",
+          "description": "Needs an agent (translation, a custom shader, a later mapping)."
+        },
+        {
+          "const": "Blocked",
+          "description": "The import could not continue for this object."
+        }
+      ],
+      "title": "Severity",
+      "x-concordia-type": "Severity"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "description": "Where in the source a feature is.",
+      "properties": {
+        "file": {
+          "description": "The source file (or document) it is in.",
+          "type": "string"
+        },
+        "object": {
+          "description": "The object's source id.",
+          "type": "string"
+        },
+        "property_path": {
+          "description": "The property, if the entry is about one.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "object",
+        "property_path"
+      ],
+      "title": "SourceRef",
+      "type": "object",
+      "x-concordia-type": "SourceRef"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An interchange v1 document: one source project's content in engine-neutral form.",
+  "properties": {
+    "anim_controllers": {
+      "description": "Animation state machines (best effort).",
+      "items": {
+        "$ref": "#/$defs/IxAnimController"
+      },
+      "type": "array"
+    },
+    "animations": {
+      "description": "Animation clips.",
+      "items": {
+        "$ref": "#/$defs/IxAnimation"
+      },
+      "type": "array"
+    },
+    "assets": {
+      "description": "Source files to copy into the project (models, images, audio).",
+      "items": {
+        "$ref": "#/$defs/IxAsset"
+      },
+      "type": "array"
+    },
+    "coordinate_system": {
+      "$ref": "#/$defs/IxCoordSys",
+      "description": "The coordinate system every transform and length in the document uses."
+    },
+    "materials": {
+      "description": "Materials.",
+      "items": {
+        "$ref": "#/$defs/IxMaterial"
+      },
+      "type": "array"
+    },
+    "physics": {
+      "$ref": "#/$defs/IxPhysicsSettings",
+      "description": "Project physics settings."
+    },
+    "prefabs": {
+      "description": "Reusable node trees (Godot scenes used as instances, Unity prefabs, Blueprint actors).",
+      "items": {
+        "$ref": "#/$defs/IxPrefab"
+      },
+      "type": "array"
+    },
+    "report": {
+      "$ref": "#/$defs/ImportReport",
+      "description": "What the format importer itself could not express (merged into the import report)."
+    },
+    "scenes": {
+      "description": "Levels.",
+      "items": {
+        "$ref": "#/$defs/IxScene"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "description": "`major.minor`, e.g. \"1.0\" (minor versions are additive; see AGENTS.md).",
+      "type": "string"
+    },
+    "scripts": {
+      "description": "Gameplay scripts, each a translation unit.",
+      "items": {
+        "$ref": "#/$defs/IxScriptRef"
+      },
+      "type": "array"
+    },
+    "skeletons": {
+      "description": "Skeletons.",
+      "items": {
+        "$ref": "#/$defs/IxSkeleton"
+      },
+      "type": "array"
+    },
+    "source": {
+      "$ref": "#/$defs/IxSource",
+      "description": "Which engine or tool produced it."
+    },
+    "textures": {
+      "description": "Images used as textures.",
+      "items": {
+        "$ref": "#/$defs/IxTexture"
+      },
+      "type": "array"
+    },
+    "traces": {
+      "description": "Behaviour traces recorded in the source editor (converted by `translate`, M5 5.7).",
+      "items": {
+        "$ref": "#/$defs/IxBehaviorTrace"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "source",
+    "coordinate_system"
+  ],
+  "title": "IxDocument",
+  "type": "object",
+  "x-concordia-schema-version": "1.1",
+  "x-concordia-type": "IxDocument"
+}

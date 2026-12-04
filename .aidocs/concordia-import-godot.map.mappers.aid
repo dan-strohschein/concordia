@@ -1,0 +1,432 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/map/mappers
+@lang rust
+@version 0.0.0
+@purpose The mappers 5.4 ships, and the typed property readers they share
+@depends [concordia-import-godot/map, concordia-interchange]
+@aid_version 0.2
+
+---
+
+@const PERSPECTIVE
+@purpose `Camera3D.projection` values
+@type i64
+@value 0
+@source_file crates/concordia-import-godot/src/map/mappers/camera.rs
+@source_line 10
+
+---
+
+@const ORTHOGONAL
+@type i64
+@value 1
+@source_file crates/concordia-import-godot/src/map/mappers/camera.rs
+@source_line 11
+
+---
+
+@const KEEP_WIDTH
+@purpose `Camera3D.keep_aspect`: `KEEP_WIDTH`
+@type i64
+@value 0
+@source_file crates/concordia-import-godot/src/map/mappers/camera.rs
+@source_line 13
+
+---
+
+@const GODOT_ENERGY
+@purpose The unitless scale light energy is reported in
+@type str
+@value "godot-energy"
+@source_file crates/concordia-import-godot/src/map/mappers/light.rs
+@source_line 14
+
+---
+
+@const SHADOWS_OFF
+@purpose `GeometryInstance3D.cast_shadow` values
+@type i64
+@value 0
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 14
+
+---
+
+@const SHADOWS_DOUBLE_SIDED
+@type i64
+@value 2
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 15
+
+---
+
+@const SHADOWS_ONLY
+@type i64
+@value 3
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 16
+
+---
+
+@const SURFACES
+@purpose The model scenes' mesh resources list their parts' sub-paths here
+@type str
+@value "surfaces"
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 19
+
+---
+
+@const DAMP_REPLACE
+@purpose `RigidBody3D.linear_damp_mode`: `DAMP_MODE_REPLACE`
+@type i64
+@value 1
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 10
+
+---
+
+@type Camera
+@kind struct
+@purpose Maps `Camera3D`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/camera.rs
+@source_line 16
+
+---
+
+@fn Camera.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/camera.rs
+@source_line 19
+
+---
+
+@fn Camera.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [float, int, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MappedNode.reject, boolean]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/camera.rs
+@source_line 23
+
+---
+
+@type Light
+@kind struct
+@purpose Maps Godot's three light types
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/light.rs
+@source_line 17
+
+---
+
+@fn Light.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/light.rs
+@source_line 20
+
+---
+
+@fn Light.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [kind, color, float, boolean]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/light.rs
+@source_line 24
+
+---
+
+@type MeshInstance
+@kind struct
+@purpose Maps `MeshInstance3D`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 22
+
+---
+
+@fn MeshInstance.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 25
+
+---
+
+@fn MeshInstance.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [mesh, materials, cast_shadows, concordia-import-godot/map.NodeView.get]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 29
+
+---
+
+@type Node3d
+@kind struct
+@purpose Maps `transform` and `visible`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/node3d.rs
+@source_line 12
+
+---
+
+@fn Node3d.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/node3d.rs
+@source_line 15
+
+---
+
+@fn Node3d.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.trs, concordia-import-godot/map.MappedNode.reject, boolean]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/node3d.rs
+@source_line 19
+
+---
+
+@type CollisionObject
+@kind struct
+@purpose `CollisionObject3D`: `collision_layer` and `collision_mask`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 13
+
+---
+
+@fn CollisionObject.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 16
+
+---
+
+@fn CollisionObject.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [int, concordia-import-godot/map.MappedNode.reject]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 20
+
+---
+
+@type Body
+@kind struct
+@purpose Static, animatable, rigid and character bodies
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 36
+
+---
+
+@fn Body.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 39
+
+---
+
+@fn Body.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.MappedNode.note, rigid, still]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 43
+
+---
+
+@type Area
+@kind struct
+@purpose `Area3D`: a kinematic body whose shapes are sensors
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 105
+
+---
+
+@fn Area.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 108
+
+---
+
+@fn Area.map
+@sig (self, _: NodeView, out: MappedNode) -> None
+@calls [still]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 112
+
+---
+
+@type CollisionShape
+@kind struct
+@purpose Maps `CollisionShape3D`
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/shape.rs
+@source_line 15
+
+---
+
+@fn CollisionShape.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/shape.rs
+@source_line 18
+
+---
+
+@fn CollisionShape.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [boolean, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map.MapContext.is_a, shape, offset]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/shape.rs
+@source_line 22
+
+---
+
+@fn kind
+@sig (node: NodeView, out: MappedNode) -> IxLightKind?
+@calls [float, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/mappers/light.rs
+@source_line 43
+
+---
+
+@fn color
+@purpose `light_color` (nonlinear sRGB) as linear
+@sig (node: NodeView, out: MappedNode) -> [f32; 3]
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.srgb_to_linear, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/light.rs
+@source_line 80
+
+---
+
+@fn mesh
+@purpose The mesh of an instanced model, else `None` (rejected unless absent)
+@sig (node: NodeView, out: MappedNode) -> IxMeshRef?
+@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.file_id]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 52
+
+---
+
+@fn materials
+@purpose The material ids: `material_override`, else the surface overrides in surface order
+@sig (node: NodeView, out: MappedNode) -> [IxId]
+@calls [concordia-import-godot/map.NodeView.get, material, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 116
+
+---
+
+@fn material
+@purpose The material property `key` names, as an interchange id
+@sig (node: NodeView, out: MappedNode, key: str) -> IxId?
+@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-interchange.IxId.new, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 151
+
+---
+
+@fn cast_shadows
+@sig (node: NodeView, out: MappedNode) -> bool
+@calls [int, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 170
+
+---
+
+@fn standard
+@purpose Every mapper 5.4 registers
+@sig () -> [Arc[dyn NodeMapper]]
+@source_file crates/concordia-import-godot/src/map/mappers/mod.rs
+@source_line 22
+
+---
+
+@fn float
+@purpose A number property, `default` when absent; a value of another type is rejected
+@sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: f64) -> f64
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.number, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/mod.rs
+@source_line 36
+
+---
+
+@fn int
+@purpose An integer property (enums, bit masks), `default` when absent
+@sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: i64) -> i64
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/mod.rs
+@source_line 57
+
+---
+
+@fn boolean
+@purpose A bool property, `default` when absent
+@sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: bool) -> bool
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/mod.rs
+@source_line 79
+
+---
+
+@fn still
+@purpose A body with no simulation settings
+@sig (kind: IxBodyKind) -> IxBody
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 69
+
+---
+
+@fn rigid
+@purpose A `RigidBody3D`: Godot's damping combines with the project default unless replaced (written explicitly, D12)
+@sig (node: NodeView, out: MappedNode) -> IxBody
+@calls [float, int, boolean]
+@source_file crates/concordia-import-godot/src/map/mappers/physics.rs
+@source_line 82
+
+---
+
+@fn shape
+@purpose The shape resource as interchange geometry (rejected if it isn't one that maps)
+@sig (node: NodeView, out: MappedNode) -> IxShape?
+@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MappedNode.reject, geometry]
+@source_file crates/concordia-import-godot/src/map/mappers/shape.rs
+@source_line 52
+
+---
+
+@fn geometry
+@purpose Box, sphere and capsule resources, with Godot's defaults
+@sig (resource: SubResource) -> IxShape?
+@source_file crates/concordia-import-godot/src/map/mappers/shape.rs
+@source_line 88
+
+---
+
+@fn offset
+@purpose The shape node's position; its rotation and scale can't carry over, and are reported
+@sig (node: NodeView, out: MappedNode) -> [f64; 3]
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.trs, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/mappers/shape.rs
+@source_line 125

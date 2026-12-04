@@ -279,10 +279,10 @@
 @purpose Documents in a project folder
 @fields
   root: PathBuf
-@methods new, file, read, write
+@methods new, file, read, write, read_bytes, write_bytes, put_blob, get_blob, blobs
 @implements [Debug, Clone, Documents]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 39
+@source_line 66
 
 ---
 
@@ -290,7 +290,7 @@
 @purpose Documents under `root`
 @sig (root: impl Into[PathBuf]) -> ProjectDocuments
 @source_file crates/concordia-command/src/documents.rs
-@source_line 45
+@source_line 72
 
 ---
 
@@ -298,7 +298,7 @@
 @sig (self, path: str) -> PathBuf ! str
 @calls [check_document_path]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 49
+@source_line 76
 
 ---
 
@@ -307,16 +307,61 @@
 @calls [ProjectDocuments.file]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 56
+@source_line 83
 
 ---
 
 @fn ProjectDocuments.write
 @sig (self, path: str, text: str?) -> None ! str
+@calls [ProjectDocuments.file, documents::remove]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 92
+
+---
+
+@fn ProjectDocuments.read_bytes
+@sig (self, path: str) -> bytes? ! str
 @calls [ProjectDocuments.file]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 65
+@source_line 106
+
+---
+
+@fn ProjectDocuments.write_bytes
+@sig (self, path: str, bytes: bytes?) -> None ! str
+@calls [ProjectDocuments.file, documents::remove]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 115
+
+---
+
+@fn ProjectDocuments.put_blob
+@sig (self, bytes: bytes) -> str ! str
+@calls [bytes_hash, ProjectDocuments.blobs, concordia-core.Ddc.put, ddc_key]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 129
+
+---
+
+@fn ProjectDocuments.get_blob
+@sig (self, key: str) -> bytes? ! str
+@calls [ProjectDocuments.blobs, concordia-core.Ddc.get, ddc_key]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 137
+
+---
+
+@fn ProjectDocuments.blobs
+@purpose Blobs live in the project's DDC (binary data stays in `.concordia/ddc`).
+@sig (self) -> Ddc
+@calls [concordia-core.Ddc.new]
+@source_file crates/concordia-command/src/documents.rs
+@source_line 144
 
 ---
 
@@ -325,10 +370,12 @@
 @purpose Documents in memory (tests, tools)
 @fields
   files: Mutex[dict[str, str]]
-@methods read, write
+  binary: Mutex[dict[str, bytes]]
+  blobs: Mutex[dict[str, bytes]]
+@methods read, write, read_bytes, write_bytes, put_blob, get_blob
 @implements [Debug, Default, Documents]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 85
+@source_line 159
 
 ---
 
@@ -337,7 +384,7 @@
 @calls [check_document_path]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 90
+@source_line 166
 
 ---
 
@@ -346,7 +393,43 @@
 @calls [check_document_path]
 @trait_impl Documents
 @source_file crates/concordia-command/src/documents.rs
-@source_line 100
+@source_line 176
+
+---
+
+@fn MemoryDocuments.read_bytes
+@sig (self, path: str) -> bytes? ! str
+@calls [check_document_path, locked]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 186
+
+---
+
+@fn MemoryDocuments.write_bytes
+@sig (self, path: str, bytes: bytes?) -> None ! str
+@calls [check_document_path, locked]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 191
+
+---
+
+@fn MemoryDocuments.put_blob
+@sig (self, bytes: bytes) -> str ! str
+@calls [bytes_hash, locked]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 201
+
+---
+
+@fn MemoryDocuments.get_blob
+@sig (self, key: str) -> bytes? ! str
+@calls [ddc_key, locked]
+@trait_impl Documents
+@source_file crates/concordia-command/src/documents.rs
+@source_line 207
 
 ---
 
@@ -811,10 +894,19 @@
   | RemoveComponent(id: EntityId, component: str) — Remove one component (it must be present)
   | MigrateType(component: str, to: Value) — Move a script (dynamic) component type to a new version: the registry takes the new description and every stored...
   | Document(path: str, before: str?, after: str?) — Replace a project text file (M4 4.10c): `before` must match what it holds now (`None`: absent); `after` is the new...
-@methods entity, default_label
+  | File(path: str, before: str?, after: str?) — Replace a project file's bytes (M5 5.1: copied binary assets): `before` and `after` are content hashes...
+@methods document_path, entity, default_label
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-command/src/op.rs
 @source_line 12
+
+---
+
+@fn EditOp.document_path
+@purpose The project file the op writes, if any
+@sig (self) -> str?
+@source_file crates/concordia-command/src/op.rs
+@source_line 75
 
 ---
 
@@ -822,7 +914,7 @@
 @purpose The entity the op touches (`None` for a type migration, which touches every entity with the component)
 @sig (self) -> EntityId?
 @source_file crates/concordia-command/src/op.rs
-@source_line 65
+@source_line 84
 
 ---
 
@@ -830,7 +922,7 @@
 @purpose Label for an implicit single-op transaction
 @sig (self) -> str
 @source_file crates/concordia-command/src/op.rs
-@source_line 76
+@source_line 95
 
 ---
 
@@ -842,7 +934,7 @@
   inverse: [EditOp] — Applying these in order reverts `op`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-command/src/op.rs
-@source_line 90
+@source_line 110
 
 ---
 
@@ -948,9 +1040,14 @@
 @requires
   fn read(self, path: str) -> str? ! str
   fn write(self, path: str, text: str?) -> None ! str
+@provided
+  fn read_bytes(self, path: str) -> bytes? ! str
+  fn write_bytes(self, path: str, _bytes: bytes?) -> None ! str
+  fn put_blob(self, _bytes: bytes) -> str ! str
+  fn get_blob(self, _key: str) -> bytes? ! str
 @implementors [ProjectDocuments, MemoryDocuments]
 @source_file crates/concordia-command/src/documents.rs
-@source_line 8
+@source_line 10
 
 ---
 
@@ -958,7 +1055,7 @@
 @purpose The file's text (`None`: absent)
 @sig (self, path: str) -> str? ! str
 @source_file crates/concordia-command/src/documents.rs
-@source_line 10
+@source_line 12
 
 ---
 
@@ -966,7 +1063,39 @@
 @purpose Writes the file (`None`: deletes it), creating folders as needed
 @sig (self, path: str, text: str?) -> None ! str
 @source_file crates/concordia-command/src/documents.rs
-@source_line 12
+@source_line 14
+
+---
+
+@fn Documents.read_bytes
+@purpose The file's bytes (`None`: absent)
+@sig (self, path: str) -> bytes? ! str
+@source_file crates/concordia-command/src/documents.rs
+@source_line 16
+
+---
+
+@fn Documents.write_bytes
+@purpose Writes the file's bytes (`None`: deletes it), creating folders as needed
+@sig (self, path: str, _bytes: bytes?) -> None ! str
+@source_file crates/concordia-command/src/documents.rs
+@source_line 20
+
+---
+
+@fn Documents.put_blob
+@purpose Keeps `bytes` in the blob store and returns their hash (`bytes_hash`)
+@sig (self, _bytes: bytes) -> str ! str
+@source_file crates/concordia-command/src/documents.rs
+@source_line 24
+
+---
+
+@fn Documents.get_blob
+@purpose The bytes stored under `key`, if any
+@sig (self, _key: str) -> bytes? ! str
+@source_file crates/concordia-command/src/documents.rs
+@source_line 28
 
 ---
 
@@ -995,9 +1124,17 @@
 @fn apply
 @purpose Applies `op`; on error the world (and any document) is unchanged
 @sig (world: World, reg: TypeRegistry, docs: Docs, op: EditOp) -> [EditOp] ! ApplyError
-@calls [spawn, despawn, set, remove, migrate_type, document]
+@calls [spawn, despawn, set, apply::remove, migrate_type, document, file]
 @source_file crates/concordia-command/src/apply.rs
 @source_line 118
+
+---
+
+@fn file
+@purpose Replaces a file's bytes if it still hashes to `before`; `after` comes from the blob store
+@sig (docs: Docs, path: str, before: str?, after: str?) -> [EditOp] ! ApplyError
+@source_file crates/concordia-command/src/apply.rs
+@source_line 148
 
 ---
 
@@ -1005,7 +1142,7 @@
 @purpose Replaces a document if it still holds `before`; the inverse swaps the texts
 @sig (docs: Docs, path: str, before: str?, after: str?) -> [EditOp] ! ApplyError
 @source_file crates/concordia-command/src/apply.rs
-@source_line 143
+@source_line 195
 
 ---
 
@@ -1014,7 +1151,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: [AppliedOp]) -> None ! RunError
 @calls [run]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 181
+@source_line 233
 
 ---
 
@@ -1023,7 +1160,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: [AppliedOp]) -> None ! RunError
 @calls [run]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 191
+@source_line 243
 
 ---
 
@@ -1032,7 +1169,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: impl IntoIterator[Item=EditOp]) -> None ! RunError
 @calls [apply, unwind]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 201
+@source_line 253
 
 ---
 
@@ -1041,7 +1178,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, done: [[EditOp]]) -> None ! ApplyError
 @calls [apply]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 223
+@source_line 275
 
 ---
 
@@ -1049,7 +1186,7 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, components: dict[str, Value]) -> [EditOp] ! EcsError
 @calls [concordia-terra.component_from_json, concordia-terra.World.spawn_with_id, concordia-terra.World.insert_dyn, concordia-terra.World.despawn]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 235
+@source_line 287
 
 ---
 
@@ -1057,7 +1194,7 @@
 @sig (world: World, id: EntityId) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.component_names, concordia-terra.World.get_json, concordia-terra.World.despawn]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 255
+@source_line 307
 
 ---
 
@@ -1065,15 +1202,15 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, component: str, value: Value) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.set_json]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 267
+@source_line 319
 
 ---
 
-@fn remove
+@fn apply::remove
 @sig (world: World, reg: TypeRegistry, id: EntityId, component: str) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.remove_dyn, concordia-terra.World.insert_dyn]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 288
+@source_line 340
 
 ---
 
@@ -1082,7 +1219,7 @@
 @sig (world: World, reg: TypeRegistry, component: str, to: Value) -> [EditOp] ! EcsError
 @calls [current_description, concordia-terra.DynamicQuery.run, concordia-terra.World.get_json, concordia-terra.register_dynamic_component, concordia-terra.World.migrate_dynamic, concordia-reflect.migrate, restore_ops]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 315
+@source_line 367
 
 ---
 
@@ -1090,7 +1227,7 @@
 @purpose Undoes a migration without converting back (which can't invent removed fields): remove the component, return the...
 @sig (component: str, old: Value, before: [(EntityId, Value)]) -> [EditOp]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 355
+@source_line 407
 
 ---
 
@@ -1099,7 +1236,23 @@
 @sig (reg: TypeRegistry, component: str) -> TypeDesc ! EcsError
 @calls [concordia-reflect.TypeRegistry.get_by_name]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 380
+@source_line 432
+
+---
+
+@fn bytes_hash
+@purpose The content hash file ops and blobs use: the DDC key of the bytes, as hex
+@sig (bytes: bytes) -> str
+@calls [concordia-core.DdcKey.of]
+@source_file crates/concordia-command/src/documents.rs
+@source_line 34
+
+---
+
+@fn ddc_key
+@sig (key: str) -> DdcKey ! str
+@source_file crates/concordia-command/src/documents.rs
+@source_line 38
 
 ---
 
@@ -1107,7 +1260,7 @@
 @purpose BLAKE3 of `text`, as hex (how conflicts name texts)
 @sig (text: str) -> str
 @source_file crates/concordia-command/src/documents.rs
-@source_line 16
+@source_line 43
 
 ---
 
@@ -1115,7 +1268,22 @@
 @purpose Checks a document path: relative, `/`-separated, no `..`, not empty
 @sig (path: str) -> None ! str
 @source_file crates/concordia-command/src/documents.rs
-@source_line 21
+@source_line 48
+
+---
+
+@fn documents::remove
+@purpose Removes a file; absent is fine
+@sig (file: Path) -> None ! io.Error
+@source_file crates/concordia-command/src/documents.rs
+@source_line 150
+
+---
+
+@fn locked
+@sig [T](m: Mutex[T]) -> MutexGuard[T]
+@source_file crates/concordia-command/src/documents.rs
+@source_line 213
 
 ---
 

@@ -1,0 +1,142 @@
+(
+    files: [
+        (
+            path: ".gitignore",
+            source: "make_sample.py",
+        ),
+        (
+            path: "LICENSE",
+            source: "make_sample.py",
+        ),
+        (
+            path: "README.md",
+            source: "make_sample.py",
+        ),
+        (
+            path: "assets/boulder.glb",
+            source: "concordia-gen mesh {\"Sphere\":{\"radius\":0.8,\"rings\":8,\"segments\":16}}",
+        ),
+        (
+            path: "assets/crate.glb",
+            source: "concordia-gen mesh {\"Box\":{\"size\":[1.0,1.0,1.0]}}",
+        ),
+        (
+            path: "assets/door.glb",
+            source: "concordia-gen mesh {\"Box\":{\"size\":[2.0,2.6,0.2]}}",
+        ),
+        (
+            path: "assets/gem.glb",
+            source: "concordia-gen mesh {\"Lathe\":{\"profile\":[[0.0,0.0],[0.25,0.3],[0.0,0.6]],\"segments\":6}}",
+        ),
+        (
+            path: "assets/ground.glb",
+            source: "concordia-gen mesh {\"Box\":{\"size\":[24.0,0.5,24.0]}}",
+        ),
+        (
+            path: "assets/mannequin.glb",
+            source: "concordia-gen glb::write_glb_model (concordia-tests rig_fixtures::mannequin, untextured)",
+        ),
+        (
+            path: "assets/pillar.glb",
+            source: "concordia-gen mesh {\"Cylinder\":{\"height\":3.0,\"radius\":0.4,\"segments\":16}}",
+        ),
+        (
+            path: "assets/wall.glb",
+            source: "concordia-gen mesh {\"Box\":{\"size\":[6.0,3.0,0.5]}}",
+        ),
+        (
+            path: "data/loot.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "default_bus_layout.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "input/walk.inputs",
+            source: "make_sample.py",
+        ),
+        (
+            path: "materials/character.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "materials/crate.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "materials/gem.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "materials/ground.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "materials/rock.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "materials/toon.tres",
+            source: "make_sample.py",
+        ),
+        (
+            path: "project.godot",
+            source: "make_sample.py",
+        ),
+        (
+            path: "scenes/grove.tscn",
+            source: "make_sample.py",
+        ),
+        (
+            path: "scenes/pickup.tscn",
+            source: "make_sample.py",
+        ),
+        (
+            path: "scripts/door.gd",
+            source: "make_sample.py",
+        ),
+        (
+            path: "scripts/game_state.gd",
+            source: "make_sample.py",
+        ),
+        (
+            path: "scripts/loot_table.gd",
+            source: "make_sample.py",
+        ),
+        (
+            path: "scripts/mover.gd",
+            source: "make_sample.py",
+        ),
+        (
+            path: "scripts/pickup.gd",
+            source: "make_sample.py",
+        ),
+        (
+            path: "shaders/toon.gdshader",
+            source: "make_sample.py",
+        ),
+        (
+            path: "sounds/pickup.wav",
+            source: "concordia-gen sfx {\"preset\":\"pickup\"}",
+        ),
+        (
+            path: "textures/crate_albedo.png",
+            source: "concordia-gen texture {\"colors\":[[120,84,48,255],[160,116,70,255]],\"pattern\":{\"Checker\":{\"cells\":4}},\"size\":64}",
+        ),
+        (
+            path: "textures/ground_albedo.png",
+            source: "concordia-gen texture {\"colors\":[[52,78,40,255],[104,132,70,255]],\"pattern\":{\"Noise\":{\"cells\":8,\"kind\":\"Value\",\"octaves\":3}},\"size\":128}",
+        ),
+        (
+            path: "textures/rock_albedo.png",
+            source: "concordia-gen texture {\"colors\":[[90,88,84,255],[150,146,138,255]],\"pattern\":{\"Noise\":{\"cells\":8,\"kind\":\"Worley\",\"octaves\":2}},\"size\":128}",
+        ),
+        (
+            path: "textures/spark.png",
+            source: "concordia-gen texture {\"colors\":[[255,220,120,0],[255,220,120,255]],\"mask\":\"Radial\",\"pattern\":\"Flat\",\"size\":32}",
+        ),
+    ],
+    generator: "tools/fixtures/godot/make_sample.py",
+    license: "MIT",
+)

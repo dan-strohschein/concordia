@@ -1,0 +1,487 @@
+//! `import.scan`, `import.run` and `import.report` through the Engine API (M5 5.1): one
+//! attributed transaction that `txn.undo` removes whole, with the report and provenance beside
+//! the import.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use common::*;
+use concordia_api::{Engine, EngineConfig};
+use concordia_assets::AssetsModule;
+use concordia_core::id::SessionId;
+use concordia_interchange::*;
+use serde_json::{Value, json};
+
+const ACTOR: &str = "agent:porter#1";
+const DEST: &str = "imported/level1";
+
+struct Rig {
+    project: tempfile::TempDir,
+    source: tempfile::TempDir,
+    engine: Engine,
+    session: SessionId,
+}
+
+/// A source folder holding an interchange document, a texture and a model.
+fn write_source(dir: &Path) {
+    std::fs::create_dir_all(dir.join("textures")).unwrap();
+    std::fs::create_dir_all(dir.join("models")).unwrap();
+    std::fs::write(dir.join("textures/crate.png"), png([200, 100, 50, 255])).unwrap();
+    let glb = concordia_gen::glb::write_glb(&concordia_assets::shapes::sphere(1.0, 8, 4)).unwrap();
+    std::fs::write(dir.join("models/ball.glb"), glb).unwrap();
+    let mut d = doc();
+    d.source = IxSource::Godot {
+        engine_version: "4.7.2".into(),
+    };
+    d.assets = vec![
+        IxAsset {
+            id: id("res://textures/crate.png"),
+            path: "textures/crate.png".into(),
+            kind: IxAssetKind::Image,
+        },
+        IxAsset {
+            id: id("res://models/ball.glb"),
+            path: "models/ball.glb".into(),
+            kind: IxAssetKind::Model,
+        },
+    ];
+    d.textures.push(IxTexture {
+        id: id("tex:crate"),
+        asset: id("res://textures/crate.png"),
+    });
+    let mut model = pbr();
+    model.base_color_texture = Some(texture_ref("tex:crate"));
+    d.materials.push(material("mat:crate", Some(model)));
+    let ball = with(
+        node("ball", Some("root")),
+        IxComponent::MeshRenderer {
+            mesh: IxMeshRef {
+                asset: id("res://models/ball.glb"),
+                sub_path: "mesh/0".into(),
+            },
+            materials: vec![id("mat:crate")],
+            cast_shadows: true,
+        },
+    );
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            node("root", None),
+            ball,
+            with(node("lamp", Some("root")), point_light(800.0)),
+            with(node("fx", Some("root")), unknown("GPUParticles3D")),
+        ],
+    ));
+    std::fs::write(dir.join("interchange.json"), to_json(&d).unwrap()).unwrap();
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self::with_module(ImportModule::new())
+    }
+
+    fn with_module(module: ImportModule) -> Self {
+        let project = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        write_source(source.path());
+        let mut config = EngineConfig::new(project.path());
+        config.modules = vec![
+            Arc::new(
+                AssetsModule::new(project.path())
+                    .with_importer(Arc::new(concordia_import_gltf::GltfImporter)),
+            ),
+            Arc::new(module),
+        ];
+        let mut engine = Engine::new(config).unwrap();
+        let session = engine.open_session();
+        let mut rig = Self {
+            project,
+            source,
+            engine,
+            session,
+        };
+        rig.ok(
+            "scene.new",
+            json!({"path": "scenes/main.scene.ron", "name": "Main", "actor": ACTOR}),
+        );
+        rig.ok("scene.save", json!({"actor": ACTOR}));
+        rig
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, concordia_api::ApiError> {
+        self.engine.call(self.session, method, params)
+    }
+
+    fn ok(&mut self, method: &str, params: Value) -> Value {
+        self.call(method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
+    }
+
+    fn params(&self) -> Value {
+        json!({
+            "format": "interchange",
+            "source": self.source.path().to_string_lossy(),
+            "dest": DEST,
+        })
+    }
+
+    fn run(&mut self) -> Value {
+        let mut p = self.params();
+        p["actor"] = ACTOR.into();
+        self.ok("import.run", p)
+    }
+
+    /// Every project file outside `.concordia`, with its bytes.
+    fn tree(&self) -> BTreeMap<String, Vec<u8>> {
+        let mut out = BTreeMap::new();
+        walk(self.project.path(), self.project.path(), &mut out);
+        out
+    }
+}
+
+fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let rel = path
+            .strip_prefix(root)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        if rel.starts_with(".concordia") {
+            continue;
+        }
+        match path.is_dir() {
+            true => walk(root, &path, out),
+            false => {
+                out.insert(rel, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+}
+
+fn commits(rig: &mut Rig) -> Vec<Value> {
+    rig.ok("txn.history", json!({}))["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "commit")
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn import_scan_does_not_mutate_project() {
+    let mut rig = Rig::new();
+    let before = rig.tree();
+    let params = rig.params();
+    let scan = rig.ok("import.scan", params);
+    assert_eq!(rig.tree(), before, "the project tree is unchanged");
+    assert!(commits(&mut rig).is_empty(), "nothing was committed");
+    assert_eq!(scan["summary"]["scenes"], 1);
+    assert_eq!(scan["summary"]["materials"], 1);
+    assert_eq!(scan["summary"]["assets"], 2);
+    let files: Vec<&str> = scan["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_str().unwrap())
+        .collect();
+    assert!(
+        files.contains(&"imported/level1/scenes/godot-level.scene.ron"),
+        "{files:?}"
+    );
+    assert!(
+        scan["report"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["feature"] == "Unknown:GPUParticles3D"),
+        "{scan}"
+    );
+}
+
+#[test]
+fn apply_is_single_transaction_with_actor() {
+    let mut rig = Rig::new();
+    let before = rig.tree();
+    let run = rig.run();
+    assert!(run["files_written"].as_u64().unwrap() > 0, "{run}");
+    let after = rig.tree();
+    assert!(after.len() > before.len());
+    let commits = commits(&mut rig);
+    assert_eq!(commits.len(), 1, "one transaction: {commits:?}");
+    assert_eq!(commits[0]["actor"], ACTOR);
+    assert_eq!(commits[0]["label"], "import.run");
+    // The imported scene reads back, and its mesh resolves through the copied asset.
+    let scene =
+        String::from_utf8(after["imported/level1/scenes/godot-level.scene.ron"].clone()).unwrap();
+    let ball_sidecar =
+        String::from_utf8(after["imported/level1/assets/models/ball.glb.import.ron"].clone())
+            .unwrap();
+    assert!(
+        ball_sidecar.contains("mesh/"),
+        "sub-assets are in the sidecar: {ball_sidecar}"
+    );
+    assert!(scene.contains("MeshRenderer"), "{scene}");
+    rig.ok("txn.undo", json!({"actor": ACTOR}));
+    assert_eq!(
+        rig.tree(),
+        before,
+        "undo removes every file the import created"
+    );
+    rig.ok("txn.redo", json!({"actor": ACTOR}));
+    assert_eq!(rig.tree(), after, "redo writes them back byte for byte");
+    // Imports need an actor.
+    let err = rig.call("import.run", rig.params()).unwrap_err();
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::ActorRequired,
+        "{err:?}"
+    );
+}
+
+#[test]
+fn import_run_writes_report_and_provenance_sidecars() {
+    let mut rig = Rig::new();
+    let run = rig.run();
+    assert_eq!(run["report"], "imported/level1/import-report.ron");
+    assert_eq!(run["provenance"], "imported/level1/import-provenance.ron");
+    let tree = rig.tree();
+    for path in [
+        "imported/level1/import-report.ron",
+        "imported/level1/import-provenance.ron",
+        "imported/level1/materials/mat-crate.material.ron",
+        "imported/level1/materials/mat-crate.material.ron.import.ron",
+        "imported/level1/assets/textures/crate.png",
+        "imported/level1/assets/textures/crate.png.import.ron",
+        "imported/level1/assets/models/ball.glb",
+    ] {
+        assert!(
+            tree.contains_key(path),
+            "{path} written; tree: {:?}",
+            tree.keys()
+        );
+    }
+    assert_eq!(
+        tree["imported/level1/assets/models/ball.glb"],
+        std::fs::read(rig.source.path().join("models/ball.glb")).unwrap(),
+        "copied byte for byte"
+    );
+    let report = rig.ok("import.report", json!({"dest": DEST}))["report"].clone();
+    let on_disk: ImportReport = concordia_scene::read_document(
+        std::str::from_utf8(&tree["imported/level1/import-report.ron"]).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(serde_json::to_value(&on_disk).unwrap(), report);
+    assert_eq!(on_disk.importer, "interchange");
+    let provenance = std::str::from_utf8(&tree["imported/level1/import-provenance.ron"]).unwrap();
+    assert!(provenance.contains("GPUParticles3D"), "{provenance}");
+    // Re-import is a deterministic overwrite: nothing changes, nothing is committed.
+    let again = rig.run();
+    assert_eq!(again["files_written"], 0, "{again}");
+    assert_eq!(rig.tree(), tree, "byte-identical");
+    assert_eq!(commits(&mut rig).len(), 1);
+    // The material resolves through the asset database.
+    let material = rig.ok(
+        "material.get",
+        json!({"path": "imported/level1/materials/mat-crate.material.ron"}),
+    );
+    assert!(material["id"].is_string(), "{material}");
+    let err = rig
+        .call("import.report", json!({"dest": "imported/none"}))
+        .unwrap_err();
+    assert_eq!(err.code(), -32602, "{err:?}");
+}
+
+#[test]
+fn import_methods_name_unknown_formats_and_bad_folders() {
+    let mut rig = Rig::new();
+    let mut p = rig.params();
+    p["format"] = "blender".into();
+    let err = rig.call("import.scan", p).unwrap_err();
+    assert!(
+        err.message.contains("interchange"),
+        "lists the formats: {err:?}"
+    );
+    let mut p = rig.params();
+    p["dest"] = "../outside".into();
+    assert_eq!(rig.call("import.scan", p).unwrap_err().code(), -32602);
+}
+
+#[test]
+fn import_run_writes_planned_texture_settings_and_cleans_its_staging() {
+    let mut rig = Rig::new();
+    // Use the crate image as a normal map too: a second copy with its own decode settings.
+    let path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&path).unwrap())
+        .unwrap()
+        .document;
+    let mut model = pbr();
+    model.normal_texture = Some(texture_ref("tex:crate"));
+    d.materials.push(material("mat:bumpy", Some(model)));
+    std::fs::write(&path, to_json(&d).unwrap()).unwrap();
+    rig.run();
+    assert!(
+        !rig.project
+            .path()
+            .join(".concordia/import-staging")
+            .exists(),
+        "staging copies are removed"
+    );
+    let tree = rig.tree();
+    let normal = tree
+        .keys()
+        .find(|k| {
+            k.starts_with("imported/level1/assets/textures/crate.")
+                && k.ends_with(".png.import.ron")
+                && *k != "imported/level1/assets/textures/crate.png.import.ron"
+        })
+        .unwrap_or_else(|| panic!("a normal-map copy: {:?}", tree.keys()));
+    let sidecar: concordia_assets::Sidecar =
+        concordia_scene::read_document(std::str::from_utf8(&tree[normal]).unwrap()).unwrap();
+    assert_eq!(
+        sidecar.settings["normal_map"], true,
+        "{:?}",
+        sidecar.settings
+    );
+    assert_eq!(sidecar.settings["color_space"], "Linear");
+}
+
+/// Adds a script (a translation unit) to the rig's source document.
+fn add_script(rig: &Rig) {
+    let path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&path).unwrap())
+        .unwrap()
+        .document;
+    d.scripts.push(IxScriptRef {
+        unit_id: "scripts/door.gd".into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: "scripts/door.gd".into(),
+        field_values: Default::default(),
+    });
+    std::fs::write(&path, to_json(&d).unwrap()).unwrap();
+}
+
+const UNIT: &str = "port/units/scripts/door.gd.unit.ron";
+
+/// Each script gets a translation unit stub in the import's transaction; a re-import never
+/// overwrites a unit, so an agent's progress on it survives.
+#[test]
+fn script_units_are_written_once_and_kept_on_reimport() {
+    let mut rig = Rig::new();
+    add_script(&rig);
+    let p = rig.params();
+    let scan = rig.ok("import.scan", p);
+    assert!(
+        scan["files"].as_array().unwrap().iter().any(|f| f == UNIT),
+        "{scan}"
+    );
+    rig.run();
+    let tree = rig.tree();
+    let stub: UnitStub =
+        concordia_scene::read_document(std::str::from_utf8(&tree[UNIT]).unwrap()).unwrap();
+    assert_eq!(
+        stub,
+        UnitStub {
+            id: "scripts/door.gd".into(),
+            language: IxScriptLanguage::GdScript,
+            source: "scripts/door.gd".into(),
+            status: UnitStatus::Untranslated,
+        }
+    );
+    // An agent moves the unit on; the next import leaves it alone and commits nothing.
+    let advanced = std::str::from_utf8(&tree[UNIT])
+        .unwrap()
+        .replace("Untranslated", "Scaffolded");
+    std::fs::write(rig.project.path().join(UNIT), &advanced).unwrap();
+    let again = rig.run();
+    assert_eq!(again["files_written"], 0, "{again}");
+    assert_eq!(
+        std::fs::read_to_string(rig.project.path().join(UNIT)).unwrap(),
+        advanced
+    );
+    assert_eq!(commits(&mut rig).len(), 1);
+}
+
+/// `concordia-translate` (M5 5.7) writes its own unit format through `UnitWriter`.
+#[derive(Debug)]
+struct CustomUnits;
+
+impl UnitWriter for CustomUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        Ok(UnitFile {
+            path: format!("port/custom/{}.txt", script.unit_id),
+            text: format!("unit {}\n", script.unit_id),
+        })
+    }
+}
+
+#[test]
+fn a_registered_unit_writer_replaces_the_stub() {
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(CustomUnits)));
+    add_script(&rig);
+    rig.run();
+    let tree = rig.tree();
+    assert_eq!(
+        tree["port/custom/scripts/door.gd.txt"],
+        b"unit scripts/door.gd\n"
+    );
+    assert!(!tree.contains_key(UNIT));
+}
+
+/// A unit path outside the project is refused before anything is written.
+#[test]
+fn unit_ids_that_leave_the_project_are_refused() {
+    let err = StubUnits
+        .unit(&IxScriptRef {
+            unit_id: "../evil".into(),
+            language: IxScriptLanguage::GdScript,
+            source_path: "evil.gd".into(),
+            field_values: Default::default(),
+        })
+        .unwrap_err();
+    assert!(err.to_string().contains("../evil"), "{err}");
+}
+
+/// A unit writer that refuses every script.
+#[derive(Debug)]
+struct RefusingUnits;
+
+impl UnitWriter for RefusingUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        Err(IxError::Invalid {
+            at: format!("unit {}", script.unit_id),
+            problem: "no translator for this script".into(),
+        })
+    }
+}
+
+/// The registered writer decides what `import.scan` lists, and its failure stops the import
+/// before anything is written.
+#[test]
+fn a_registered_unit_writer_is_used_by_scan_and_its_errors_stop_the_run() {
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(CustomUnits)));
+    add_script(&rig);
+    let p = rig.params();
+    let scan = rig.ok("import.scan", p);
+    let files: Vec<&str> = scan["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(files.contains(&"port/custom/scripts/door.gd.txt"), "{scan}");
+    assert!(!files.contains(&UNIT), "{scan}");
+
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(RefusingUnits)));
+    add_script(&rig);
+    let before = rig.tree();
+    let mut p = rig.params();
+    p["actor"] = ACTOR.into();
+    let err = rig.call("import.run", p).unwrap_err();
+    assert!(err.to_string().contains("no translator"), "{err}");
+    assert_eq!(rig.tree(), before, "nothing is written");
+}

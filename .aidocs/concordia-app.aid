@@ -1292,6 +1292,15 @@
 
 ---
 
+@fn import_formats
+@purpose The source formats `import.*` and `concordia import` read beside the built-in interchange document: Godot (M5 5.4),...
+@sig () -> [Arc[dyn IxFormat]]
+@calls [concordia-import-godot/map.GodotFormat.new]
+@source_file crates/concordia-app/src/project.rs
+@source_line 100
+
+---
+
 @workflow project_to_engine
 @purpose From a project directory to a running, shared engine (headless tools and `concordia run`)
 @steps

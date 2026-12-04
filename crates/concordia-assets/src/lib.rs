@@ -48,7 +48,9 @@ pub use embedding::{
 };
 pub use error::AssetError;
 pub use files::{FileKind, ProjectFile, ProjectFiles};
-pub use image_importer::{ColorSpace, ImageImporter, ImageSettings, decode as decode_image};
+pub use image_importer::{
+    ChannelMap, ChannelSource, ColorSpace, ImageImporter, ImageSettings, decode as decode_image,
+};
 pub use importer::{
     Artifact, AssetKind, DerivedCache, ImportInput, ImportOutput, Importer, NoDerivedCache, SubIds,
     decode, encode, import_jobs,

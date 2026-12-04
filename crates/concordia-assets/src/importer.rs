@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use concordia_core::ddc::{Ddc, DdcKey};
-use concordia_core::id::{AssetId, TypedId};
+use concordia_core::id::AssetId;
 use concordia_core::jobs::JobSystem;
 use serde::{Deserialize, Serialize};
 
@@ -86,8 +86,8 @@ impl SubIds {
     pub fn id(&mut self, sub_path: &str) -> AssetId {
         let parent = self.parent;
         *self.ids.entry(sub_path.to_owned()).or_insert_with(|| {
-            let uuid = uuid::Uuid::new_v5(&parent.as_uuid(), sub_path.as_bytes());
-            AssetId::try_from_uuid(uuid).expect("v5 UUIDs are valid asset ids")
+            concordia_core::id::name_based(parent.as_uuid(), sub_path.as_bytes())
+                .expect("v5 UUIDs are valid asset ids")
         })
     }
 

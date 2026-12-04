@@ -1,0 +1,234 @@
+//! Scenes, nodes, components and prefabs (with instances and overrides).
+
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+use super::anim::IxAnimatorRef;
+use super::coords::IxTrs;
+use super::document::IxMeshRef;
+use super::light::{IxCamera, IxLight};
+use super::physics::{IxBody, IxCollider};
+use super::script::IxScriptRef;
+use super::terrain::IxTerrain;
+use crate::id::IxId;
+
+/// A level: a flat list of nodes linked by `parent`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxScene {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name (also the file name).
+    pub name: String,
+    /// Nodes, parents before children or in any order.
+    #[serde(default)]
+    pub nodes: Vec<IxNode>,
+}
+
+/// One object in a scene or prefab.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxNode {
+    /// Source-stable id, unique in its scene or prefab.
+    pub id: IxId,
+    /// Display name.
+    pub name: String,
+    /// Parent node (none: a root).
+    #[serde(default)]
+    pub parent: Option<IxId>,
+    /// Local transform.
+    #[serde(default)]
+    pub transform: IxTrs,
+    /// Whether the node is active (inactive nodes import with a report entry).
+    #[serde(default = "yes")]
+    pub active: bool,
+    /// Tags and groups.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Physics layer index.
+    #[serde(default)]
+    pub layer: Option<u32>,
+    /// Components, in source order.
+    #[serde(default)]
+    pub components: Vec<IxComponent>,
+    /// Set when the node instances a prefab.
+    #[serde(default)]
+    pub prefab_instance: Option<IxPrefabInstance>,
+    /// Instances the format importer already flattened this node out of, outermost first
+    /// (e.g. Godot scene paths); provenance keeps them (since 1.1).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instance_of: Vec<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Everything a node can carry. `Unknown` keeps what nothing else expresses.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "components are data on the wire; reflection has no Box"
+)]
+pub enum IxComponent {
+    /// A static mesh.
+    MeshRenderer {
+        /// The mesh.
+        mesh: IxMeshRef,
+        /// Materials per primitive (the engine draws one).
+        #[serde(default)]
+        materials: Vec<IxId>,
+        /// Casts shadows.
+        #[serde(default = "yes")]
+        cast_shadows: bool,
+    },
+    /// A skinned mesh.
+    SkinnedMesh {
+        /// The mesh.
+        mesh: IxMeshRef,
+        /// Materials per primitive.
+        #[serde(default)]
+        materials: Vec<IxId>,
+        /// The skeleton.
+        #[serde(default)]
+        skeleton: Option<IxId>,
+    },
+    /// Many copies of one mesh.
+    InstancedMesh {
+        /// The mesh.
+        mesh: IxMeshRef,
+        /// Materials per primitive.
+        #[serde(default)]
+        materials: Vec<IxId>,
+        /// Each copy's transform, relative to the node.
+        #[serde(default)]
+        instances: Vec<IxTrs>,
+    },
+    /// A light.
+    Light(IxLight),
+    /// A camera.
+    Camera(IxCamera),
+    /// A collision shape.
+    Collider(IxCollider),
+    /// A rigid body.
+    RigidBody(IxBody),
+    /// A sound source.
+    AudioSource {
+        /// The sound asset.
+        #[serde(default)]
+        clip: Option<IxId>,
+        /// Linear volume.
+        #[serde(default = "one")]
+        volume: f32,
+        /// Loops.
+        #[serde(default)]
+        looping: bool,
+        /// Positional (3D) sound.
+        #[serde(default)]
+        spatial: bool,
+    },
+    /// An animation player or controller.
+    Animator(IxAnimatorRef),
+    /// A terrain or landscape.
+    Terrain(IxTerrain),
+    /// A gameplay script.
+    Script(IxScriptRef),
+    /// A component no variant expresses, kept for the report and provenance.
+    Unknown {
+        /// The source type name, e.g. "GPUParticles3D".
+        source_type: String,
+        /// Its raw properties.
+        #[serde(default)]
+        raw: serde_json::Value,
+    },
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl IxComponent {
+    /// The variant name (report features and provenance use it).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::MeshRenderer { .. } => "MeshRenderer",
+            Self::SkinnedMesh { .. } => "SkinnedMesh",
+            Self::InstancedMesh { .. } => "InstancedMesh",
+            Self::Light(_) => "Light",
+            Self::Camera(_) => "Camera",
+            Self::Collider(_) => "Collider",
+            Self::RigidBody(_) => "RigidBody",
+            Self::AudioSource { .. } => "AudioSource",
+            Self::Animator(_) => "Animator",
+            Self::Terrain(_) => "Terrain",
+            Self::Script(_) => "Script",
+            Self::Unknown { .. } => "Unknown",
+        }
+    }
+}
+
+/// A reusable node tree. A variant starts from `variant_of` and applies its own changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPrefab {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name (also the file name).
+    pub name: String,
+    /// Nodes; roots have no parent.
+    #[serde(default)]
+    pub nodes: Vec<IxNode>,
+    /// The prefab this one is a variant of.
+    #[serde(default)]
+    pub variant_of: Option<IxId>,
+    /// Property changes to the base's nodes, applied in order.
+    #[serde(default)]
+    pub overrides: Vec<IxOverride>,
+    /// Components removed from the base's nodes.
+    #[serde(default)]
+    pub removed_components: Vec<IxComponentRemoval>,
+    /// Nodes added under the base's nodes.
+    #[serde(default)]
+    pub added_nodes: Vec<IxNode>,
+}
+
+/// A node that instances a prefab. With one prefab root, the node is that root (it takes the
+/// root's components and children); with several, they become its children.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPrefabInstance {
+    /// The prefab.
+    pub prefab: IxId,
+    /// Property changes to the prefab's nodes (targets are prefab node ids), applied in order.
+    #[serde(default)]
+    pub overrides: Vec<IxOverride>,
+    /// Components removed from the prefab's nodes.
+    #[serde(default)]
+    pub removed_components: Vec<IxComponentRemoval>,
+    /// Nodes added under the prefab's nodes (parents are prefab node ids).
+    #[serde(default)]
+    pub added_nodes: Vec<IxNode>,
+}
+
+/// One property change. Paths: `name`, `active`, `tags`, `layer`, `transform`,
+/// `transform.translation|rotation|scale`, `components[<index>]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxOverride {
+    /// The node, by its id in the prefab.
+    pub target: IxId,
+    /// Which property.
+    pub property_path: String,
+    /// The new value, as the property's JSON.
+    pub value: serde_json::Value,
+}
+
+/// A component removed from a prefab node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxComponentRemoval {
+    /// The node, by its id in the prefab.
+    pub target: IxId,
+    /// The component's index in the node's source list.
+    pub index: u32,
+}

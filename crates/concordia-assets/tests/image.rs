@@ -5,7 +5,7 @@ mod common;
 use std::path::Path;
 
 use common::Project;
-use concordia_assets::{AssetRef, TextureFormat};
+use concordia_assets::{AssetRef, Sidecar, TextureFormat};
 
 #[test]
 fn png_imports_as_srgb_rgba8_with_a_full_mip_chain() {
@@ -118,4 +118,52 @@ fn importing_changed_content_bumps_the_generation_once() {
     p.png("t.png", 8, 180);
     p.db.on_files_changed(&[p.path("t.png")]);
     assert_eq!(p.db.generation(id), first + 2, "hot reload bumps it once");
+}
+
+#[test]
+fn channel_map_swizzles_and_inverts_before_mips() {
+    use concordia_assets::{ChannelMap, ChannelSource as Channel, ImageSettings, decode_image};
+    let mut png = Vec::new();
+    let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([10, 20, 30, 40]));
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let settings = ImageSettings {
+        channels: ChannelMap {
+            swizzle: [Channel::B, Channel::G, Channel::R, Channel::One],
+            invert: [false, true, false, false],
+        },
+        ..ImageSettings::default()
+    };
+    let tex = decode_image(&png, &settings).unwrap();
+    assert_eq!(&tex.mips[0][..4], &[30, 235, 10, 255]);
+    assert_eq!(tex.mips.last().unwrap()[..4], [30, 235, 10, 255]);
+}
+
+#[test]
+fn identity_channel_map_is_omitted_from_image_settings() {
+    use concordia_assets::ImageSettings;
+    let json = serde_json::to_value(ImageSettings::default()).unwrap();
+    assert!(json.get("channels").is_none(), "{json}");
+}
+
+#[test]
+fn channel_map_on_an_hdr_image_is_refused() {
+    let mut p = Project::new();
+    let pixels: Vec<image::Rgb<f32>> = (0..64).map(|_| image::Rgb([1.0, 2.0, 3.0])).collect();
+    let file = std::fs::File::create(p.path("sky.hdr")).unwrap();
+    image::codecs::hdr::HdrEncoder::new(file)
+        .encode(&pixels, 8, 8)
+        .unwrap();
+    let id = p.db.import(Path::new("sky.hdr")).unwrap().id;
+    let mut sidecar = Sidecar::read(&Sidecar::path_for(&p.path("sky.hdr"))).unwrap();
+    sidecar.settings["channels"] = serde_json::json!({
+        "swizzle": ["R", "G", "B", "A"],
+        "invert": [false, true, false, false],
+    });
+    sidecar
+        .write(&Sidecar::path_for(&p.path("sky.hdr")))
+        .unwrap();
+    let err = p.db.import(Path::new("sky.hdr")).unwrap_err();
+    assert!(err.to_string().contains("HDR"), "{err}");
+    assert_eq!(sidecar.id, id);
 }

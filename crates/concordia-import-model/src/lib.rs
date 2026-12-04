@@ -7,6 +7,7 @@
 mod mesh;
 mod meshlets;
 mod names;
+mod outline;
 mod prefab;
 mod settings;
 mod skin;
@@ -15,6 +16,7 @@ mod texture;
 pub use mesh::{finish_mesh, generate_tangents};
 pub use meshlets::{AUTO_MIN_TRIANGLES, MeshletContext, MeshletMode, attach_meshlets};
 pub use names::unique_names;
+pub use outline::{ModelOutline, OutlineReader};
 pub use prefab::{
     EntitySummary, MeshPart, ModelNode, ModelTree, PrefabSummary, load_prefab, load_prefab_doc,
     write_prefab,

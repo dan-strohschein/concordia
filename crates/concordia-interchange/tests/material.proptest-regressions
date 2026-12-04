@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5a22679010612116fbc64c36c3167b5795274684dcfdf55f11ab40933286eeb9 # shrinks to nearest = IxPbr { base_color: [0.0, 0.0, 0.0, 0.0], base_color_texture: None, metallic: 0.0, roughness: 0.0, metallic_roughness_texture: None, normal_texture: None, normal_scale: 0.0, occlusion_texture: None, occlusion_strength: 0.0, emissive: [0.0, 0.0, 0.0], emissive_strength: -0.0, emissive_texture: None, clearcoat: None, transmission: 0.0, alpha_mode: Opaque, double_sided: false, unlit: false }, missing_texture = false

@@ -17,6 +17,31 @@ just godot-oracle time_scale   # one case
 runs `godot --headless --path tools/godot-oracle -s res://oracle.gd -- --cases <dir> [--case <name>]`.
 Reruns write the same bytes (sorted keys, full-precision floats).
 
+## The Godot sample captures (M5 5.3)
+
+```sh
+just godot-sample                      # regenerate the sample, capture all three, update the lock
+tools/godot-oracle/run.sh sample probe # one capture
+```
+
+`run.sh sample [kind...]` imports `examples/godot-sample` (`GODOT_SAMPLE` names another copy), then
+runs `oracle.gd` from **outside** the project (`--path <sample> -s <abs>/oracle.gd -- --sample
+<kind> --out <dir>`, with `--fixed-fps 60`), writing `<kind>.json` to `tests/fixtures/godot/oracle`
+(`GODOT_ORACLE_OUT`). Any Godot error line fails the run, except Godot's own leak report at exit
+(headless, the dummy audio driver never releases the pickup sound's playback). `oracle.gd` loads its
+helpers relative to itself, so the same entry point serves both projects. The kinds
+(`sample_capture.gd`):
+
+| Kind | Output |
+|---|---|
+| `scene_bounds` | `{scenes: {res path: {node path: {class, transform, aabb}}}}`: every `.tscn` instanced and added to the tree; `transform` is a `Node3D`'s global transform (basis x, y, z columns, then origin), `aabb` a `VisualInstance3D`'s world AABB (position, size); `null` otherwise. Instanced scenes' nodes are included. |
+| `probe` | What a headless `--script` sees: `script_outside_project` (D8: true), project name, main scene, physics tick and engine, autoloads (settings and nodes), input actions, layer names, global classes, `rng` (a `RandomNumberGenerator` seeded 12345: 8 `randi`, 4 `randf`) and `navigation_path` (`map_get_path` across the grove). |
+| `trace` | The grove for 300 physics frames at 60 Hz, the player driven by `input/walk.inputs`: `{hz, frames, every: 10, samples: [{frame, events, player, pickup_bob, pickup_yaw, pickup_active, door_yaw, score, anim_state}]}`, every 10th frame plus frames with events (`score_changed`, `pickup_collected`, `door_opened`), sampled after every other node's physics tick. |
+
+Every output also has `kind` and `godot` (the version string). `tests/integration/godot_sample.rs`
+checks they parse and cover every node the scenes declare, and (when the binary is present) that
+the probe runs and two traces are identical.
+
 ## Adding a case
 
 1. Write `tests/fixtures/anim/oracle/<case>.spec.json` (the format below).

@@ -1,0 +1,26 @@
+//! A model's outline: its node tree, the nodes skins use as joints and its clip names, read
+//! without decoding meshes or images, so scene importers (Godot's instanced `.glb`) can place
+//! a model's nodes the way its own importer does.
+
+use std::collections::BTreeSet;
+
+use crate::prefab::ModelTree;
+
+/// What a model file holds, as its importer names it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ModelOutline {
+    /// The nodes, with the same names and mesh sub-paths the importer gives them.
+    pub tree: ModelTree,
+    /// Indices of the nodes that are skin joints.
+    pub joints: BTreeSet<usize>,
+    /// Clip names, in file order.
+    pub clips: Vec<String>,
+}
+
+/// Reads model outlines; implemented by each model importer.
+pub trait OutlineReader: Send + Sync {
+    /// The file extensions it reads, lowercase, without the dot.
+    fn outline_extensions(&self) -> &'static [&'static str];
+    /// The outline of a model file's bytes.
+    fn outline(&self, bytes: &[u8]) -> Result<ModelOutline, String>;
+}

@@ -37,7 +37,7 @@
 @purpose Channel ids for `Bake::keys`
 @type [u32; 3]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 388
+@source_line 386
 
 ---
 
@@ -67,7 +67,6 @@
   skin: usize?
   has_normals: bool
   has_uvs: bool
-  has_uv1: bool
 @source_file crates/concordia-import-fbx/src/ffi.rs
 @source_line 28
 
@@ -80,7 +79,7 @@
   bone: usize
   geometry_to_bone: [f32; 16]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 38
+@source_line 37
 
 ---
 
@@ -98,7 +97,7 @@
   normal_texture: usize?
   emissive_texture: usize?
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 44
+@source_line 43
 
 ---
 
@@ -109,7 +108,7 @@
   relative_filename: str
   content: bytes
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 57
+@source_line 56
 
 ---
 
@@ -119,7 +118,7 @@
 @fields
   name: str
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 63
+@source_line 62
 
 ---
 
@@ -132,7 +131,7 @@
 @methods load, ptr, frames_per_second, nodes, node, meshes, corners, clusters, weights, materials, texture_files, stacks, bake, drop
 @implements [Drop]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 68
+@source_line 67
 
 ---
 
@@ -141,14 +140,14 @@
 @sig (data: bytes) -> Scene ! str
 @calls [message]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 129
+@source_line 128
 
 ---
 
 @fn Scene.ptr
 @sig (self) -> *cu_scene
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 141
+@source_line 140
 
 ---
 
@@ -157,7 +156,7 @@
 @sig (self) -> f64
 @calls [get, Scene.ptr]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 146
+@source_line 145
 
 ---
 
@@ -166,7 +165,7 @@
 @sig (self) -> [Node] ! str
 @calls [Scene.ptr, Scene.node, refused]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 153
+@source_line 152
 
 ---
 
@@ -174,7 +173,7 @@
 @sig (self, i: usize) -> Node?
 @calls [get, Scene.ptr, index, text]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 161
+@source_line 160
 
 ---
 
@@ -183,7 +182,7 @@
 @sig (self) -> [Mesh] ! str
 @calls [Scene.ptr, get, refused, text, index]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 181
+@source_line 180
 
 ---
 
@@ -192,7 +191,7 @@
 @sig (self, mesh: usize, part: usize, triangles: usize) -> [Corner]
 @calls [fill_vec, Scene.ptr]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 206
+@source_line 204
 
 ---
 
@@ -201,7 +200,7 @@
 @sig (self, skin: usize) -> [Cluster]?
 @calls [get, Scene.ptr, index]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 215
+@source_line 213
 
 ---
 
@@ -210,7 +209,7 @@
 @sig (self, skin: usize, vertex: u32) -> [(u32, f32)]
 @calls [Scene.ptr, fill_vec]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 232
+@source_line 230
 
 ---
 
@@ -219,7 +218,7 @@
 @sig (self) -> [MaterialValues] ! str
 @calls [Scene.ptr, get, refused, text, index]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 248
+@source_line 246
 
 ---
 
@@ -228,7 +227,7 @@
 @sig (self) -> [TextureFile] ! str
 @calls [Scene.ptr, get, refused, text, bytes]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 273
+@source_line 271
 
 ---
 
@@ -237,7 +236,7 @@
 @sig (self) -> [Stack] ! str
 @calls [Scene.ptr, get, refused, text]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 291
+@source_line 289
 
 ---
 
@@ -246,7 +245,7 @@
 @sig (self, stack: usize, rate: f64) -> Bake ! str
 @calls [Scene.ptr, message]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 305
+@source_line 303
 
 ---
 
@@ -254,7 +253,7 @@
 @sig (mut self) -> None
 @trait_impl Drop
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 320
+@source_line 318
 
 ---
 
@@ -266,7 +265,7 @@
   node: usize
   keys: [usize; 3]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 327
+@source_line 325
 
 ---
 
@@ -279,14 +278,14 @@
 @methods ptr, duration, nodes, keys, drop
 @implements [Drop]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 334
+@source_line 332
 
 ---
 
 @fn Bake.ptr
 @sig (self) -> *cu_bake
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 340
+@source_line 338
 
 ---
 
@@ -295,7 +294,7 @@
 @sig (self) -> f64
 @calls [Bake.ptr]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 345
+@source_line 343
 
 ---
 
@@ -304,7 +303,7 @@
 @sig (self) -> [BakedNode]
 @calls [Bake.ptr, get, index]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 351
+@source_line 349
 
 ---
 
@@ -313,7 +312,7 @@
 @sig (self, node: BakedNode, channel: usize) -> [Key]
 @calls [fill_vec, Bake.ptr]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 369
+@source_line 367
 
 ---
 
@@ -321,17 +320,17 @@
 @sig (mut self) -> None
 @trait_impl Drop
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 381
+@source_line 379
 
 ---
 
 @type FbxImporter
 @kind struct
 @purpose The FBX importer
-@methods name, version, extensions, default_settings, import
-@implements [Debug, Clone, Copy, Default, Importer]
+@methods name, version, extensions, default_settings, import, outline_extensions, outline
+@implements [Debug, Clone, Copy, Default, Importer, OutlineReader]
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -339,7 +338,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -347,7 +346,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -374,6 +373,23 @@
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
 @source_line 45
+
+---
+
+@fn FbxImporter.outline_extensions
+@sig (self) -> [str]
+@trait_impl OutlineReader
+@source_file crates/concordia-import-fbx/src/outline.rs
+@source_line 13
+
+---
+
+@fn FbxImporter.outline
+@sig (self, bytes: bytes) -> ModelOutline ! str
+@calls [Scene.load, Names.of, indexed_tree]
+@trait_impl OutlineReader
+@source_file crates/concordia-import-fbx/src/outline.rs
+@source_line 17
 
 ---
 
@@ -428,21 +444,21 @@
 @fn index
 @sig (i: i32) -> usize?
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 73
+@source_line 72
 
 ---
 
 @fn message
 @sig (buffer: [c_char]) -> str
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 77
+@source_line 76
 
 ---
 
 @fn refused
 @sig (what: str, i: usize) -> str
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 89
+@source_line 88
 
 ---
 
@@ -450,7 +466,7 @@
 @purpose Copies shim text; a null pointer is the empty string
 @sig (s: cu_str) -> str
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 94
+@source_line 93
 
 ---
 
@@ -458,7 +474,7 @@
 @purpose Copies shim bytes; a null pointer is empty
 @sig (b: cu_bytes) -> bytes
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 104
+@source_line 103
 
 ---
 
@@ -466,7 +482,7 @@
 @purpose Calls a shim getter that fills `T`, or `None` when it refuses
 @sig [T: Copy](fill: fn(*T) -> bool) -> T?
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 113
+@source_line 112
 
 ---
 
@@ -474,7 +490,7 @@
 @purpose Fills a buffer of `len` items from a shim writer, keeping what it wrote
 @sig [T: Copy + Default](len: usize, write: fn(*T, usize) -> usize) -> [T]
 @source_file crates/concordia-import-fbx/src/ffi.rs
-@source_line 120
+@source_line 119
 
 ---
 
@@ -550,14 +566,14 @@
 @sig (corners: [Corner]) -> (MeshData, [u32]) ! str
 @calls [key]
 @source_file crates/concordia-import-fbx/src/mesh.rs
-@source_line 84
+@source_line 81
 
 ---
 
 @fn key
-@sig (c: Corner) -> [u32; 11]
+@sig (c: Corner) -> [u32; 9]
 @source_file crates/concordia-import-fbx/src/mesh.rs
-@source_line 112
+@source_line 107
 
 ---
 
@@ -566,7 +582,7 @@
 @sig (scene: Scene, skin: usize, clusters: usize, logical: [u32], data: MeshData) -> None
 @calls [Scene.weights, concordia-import-model.reduce_influences]
 @source_file crates/concordia-import-fbx/src/mesh.rs
-@source_line 121
+@source_line 115
 
 ---
 
@@ -581,9 +597,18 @@
 @fn prefab
 @purpose Builds the prefab and returns each FBX node's entity id (`None` for the implicit root)
 @sig (nodes: [Node], meshes: [Mesh], names: Names, stem: str, sub_ids: SubIds, out: ImportOutput) -> [EntityId?] ! AssetError
-@calls [model_indices, concordia-import-model.write_prefab, tree]
+@calls [indexed_tree, concordia-import-model.write_prefab]
 @source_file crates/concordia-import-fbx/src/prefab.rs
 @source_line 14
+
+---
+
+@fn indexed_tree
+@purpose The tree, and each FBX node's index in it (`None` for the implicit root)
+@sig (nodes: [Node], meshes: [Mesh], names: Names) -> (ModelTree, [usize?])
+@calls [model_indices, tree]
+@source_file crates/concordia-import-fbx/src/prefab.rs
+@source_line 28
 
 ---
 
@@ -591,7 +616,7 @@
 @purpose Each FBX node's index in the tree (`None` for the implicit root, which is skipped)
 @sig (nodes: [Node]) -> [usize?]
 @source_file crates/concordia-import-fbx/src/prefab.rs
-@source_line 28
+@source_line 38
 
 ---
 
@@ -599,14 +624,14 @@
 @sig (nodes: [Node], index: [usize?], meshes: [Mesh], names: Names) -> ModelTree
 @calls [transform, parts]
 @source_file crates/concordia-import-fbx/src/prefab.rs
-@source_line 37
+@source_line 47
 
 ---
 
 @fn transform
 @sig (node: Node) -> Transform
 @source_file crates/concordia-import-fbx/src/prefab.rs
-@source_line 59
+@source_line 69
 
 ---
 
@@ -615,7 +640,7 @@
 @sig (node: Node, meshes: [Mesh], names: Names) -> [MeshPart]
 @calls [part_sub]
 @source_file crates/concordia-import-fbx/src/prefab.rs
-@source_line 68
+@source_line 78
 
 ---
 

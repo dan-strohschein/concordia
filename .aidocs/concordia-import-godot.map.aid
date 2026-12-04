@@ -1,0 +1,897 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/map
+@lang rust
+@version 0.0.0
+@purpose Godot projects mapped onto interchange v1 (M5 5.4a): the node table and its mappers, instanced scenes and models...
+@depends [concordia-import-godot, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-import-model, concordia-interchange, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const SKELETON
+@purpose The skeleton node's name, as Godot's importer writes it
+@type str
+@value "Skeleton3D"
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 16
+
+---
+
+@const PLAYER
+@purpose The animation player's name, as Godot's importer writes it
+@type str
+@value "AnimationPlayer"
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 18
+
+---
+
+@const ENGINE_LAYERS
+@purpose The engine's layer count
+@type u32
+@value 16
+@source_file crates/concordia-import-godot/src/map/physics_layers.rs
+@source_line 15
+
+---
+
+@const STANDARD
+@purpose The table shipped with the crate
+@type str
+@value include_str!("../../mappings/nodes.ron")
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 10
+
+---
+
+@type GodotFormat
+@kind struct
+@purpose Reads Godot 4 projects for `import.*` and `concordia import godot`
+@fields
+  outlines: [Arc[dyn OutlineReader]]
+  table: NodeTable
+  mappers: MapperRegistry
+@methods fmt, new, with_mapper, with_entries, table, mappers, name, describe, read, scene, read_models, reader_for
+@implements [Clone, Debug, IxFormat]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 28
+
+---
+
+@fn GodotFormat.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 35
+
+---
+
+@fn GodotFormat.new
+@purpose The standard table and mappers; `outlines` read the models scenes instance
+@sig (outlines: [Arc[dyn OutlineReader]]) -> GodotFormat ! TableError
+@calls [NodeTable.standard, MapperRegistry.standard]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 45
+
+---
+
+@fn GodotFormat.with_mapper
+@purpose Adds a mapper (5.5 and 5.6 register theirs here)
+@sig (self, mapper: Arc[dyn NodeMapper]) -> GodotFormat
+@calls [MapperRegistry.with]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 54
+
+---
+
+@fn GodotFormat.with_entries
+@purpose Adds table entries (replacing entries of the same type)
+@sig (self, entries: impl IntoIterator[Item=NodeEntry]) -> GodotFormat ! TableError
+@calls [NodeTable.extend]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 60
+
+---
+
+@fn GodotFormat.table
+@purpose The node table in use
+@sig (self) -> NodeTable
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 69
+
+---
+
+@fn GodotFormat.mappers
+@purpose The registered mappers
+@sig (self) -> MapperRegistry
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 74
+
+---
+
+@fn GodotFormat.name
+@sig (self) -> str
+@trait_impl IxFormat
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 80
+
+---
+
+@fn GodotFormat.describe
+@sig (self) -> str
+@trait_impl IxFormat
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 84
+
+---
+
+@fn GodotFormat.read
+@sig (self, source: Path) -> IxDocument ! IxError
+@calls [read_project, scan_uids, concordia-import-godot.project_files, read_scenes, GodotFormat.read_models, physics_defaults, GodotFormat.scene, document]
+@trait_impl IxFormat
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 88
+
+---
+
+@fn GodotFormat.scene
+@purpose One scene, flattened and mapped; a scene that can't flatten is reported
+@sig (self, path: ResPath, ctx: MapContext, extras: SceneExtras) -> IxScene?
+@calls [concordia-import-godot.flatten, map_scene, blocked]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 119
+
+---
+
+@fn GodotFormat.read_models
+@purpose Every model file a reader knows, as Godot's importer would make it a scene
+@sig (self, root: Path, files: [PathBuf], library: SceneLibrary, report: [ReportEntry]) -> set[ResPath]
+@calls [GodotFormat.reader_for, concordia-import-godot.ResPath.from_fs, concordia-import-model.OutlineReader.outline, blocked, concordia-import-godot.ResourceDocument.parse, model_scene]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 146
+
+---
+
+@fn GodotFormat.reader_for
+@sig (self, file: Path) -> Arc[dyn OutlineReader]?
+@calls [concordia-import-model.OutlineReader.outline_extensions]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 188
+
+---
+
+@type Entry
+@kind enum
+@purpose One node of the model scene, in the order it is written (parents first)
+@variants
+  | Node(index: usize, path: str) — A model node at `path`
+  | Skeleton(path: str) — The skeleton holding the joints
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 137
+
+---
+
+@type MapperRegistry
+@kind struct
+@purpose The registered mappers
+@fields
+  mappers: dict[str, Arc[dyn NodeMapper]]
+@methods fmt, standard, with, get, names
+@implements [Clone, Default, Debug]
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 20
+
+---
+
+@fn MapperRegistry.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 25
+
+---
+
+@fn MapperRegistry.standard
+@purpose The mappers 5.4 ships: nodes, meshes, lights, cameras, bodies, areas and shapes
+@sig () -> MapperRegistry
+@calls [concordia-import-godot/map/mappers.standard]
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 32
+
+---
+
+@fn MapperRegistry.with
+@purpose Adds a mapper (one with the same name is replaced)
+@sig (self, mapper: Arc[dyn NodeMapper]) -> MapperRegistry
+@calls [NodeMapper.name]
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 39
+
+---
+
+@fn MapperRegistry.get
+@purpose The mapper named `name`
+@sig (self, name: str) -> Arc[dyn NodeMapper]?
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 45
+
+---
+
+@fn MapperRegistry.names
+@purpose The registered names
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 50
+
+---
+
+@type SceneExtras
+@kind struct
+@purpose What mapping a scene adds to the document besides the scene
+@fields
+  assets: [IxAsset] — Model files used
+  scripts: [IxScriptRef] — Scripts used (one per file)
+  entries: [ReportEntry] — Report entries
+  collision: [(SourceRef, CollisionBits)] — Physics objects' layer and mask bits, by node
+@implements [Debug, Default]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 21
+
+---
+
+@type Plan
+@kind struct
+@purpose Which mappers run on a node and which properties they read
+@fields
+  mappers: [Arc[dyn NodeMapper]]
+  property_maps: [dict[str, str]]
+  mapped: bool — Whether the type maps at all (else every property is reported)
+@methods for_node, reads
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 168
+
+---
+
+@fn Plan.for_node
+@sig (view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> Plan
+@calls [NodeTable.chain, NodeView.get, entry, MapperRegistry.get]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 176
+
+---
+
+@fn Plan.reads
+@sig (self, key: str) -> bool
+@calls [names_property]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 237
+
+---
+
+@type MapStatus
+@kind enum
+@purpose How far a type maps
+@variants
+  | Mapped — Everything the type carries maps
+  | Partial — Some properties map; the rest are reported
+  | Unmapped — Nothing maps yet: nodes become entities and their data is reported
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 14
+
+---
+
+@type MapTarget
+@kind enum
+@purpose Where a type's components go
+@variants
+  | Node — The node itself
+  | Parent — The node's parent (collision shapes add colliders to their body)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 25
+
+---
+
+@type NodeEntry
+@kind struct
+@purpose One Godot class
+@fields
+  godot_type: str — The Godot class name
+  inherits: str? — The base class entry whose properties and mapper also apply
+  abstract_class: bool — A base class no scene instantiates
+  mapper: str? — The registered mapper that reads this class's properties
+  components: [str] — Interchange component kinds a node of this type gets (`IxComponent::kind`)
+  target: MapTarget — Where the components go
+  property_map: dict[str, str] — Every property the mappers read (a trailing `*` matches any suffix), with what it maps to
+  status: MapStatus — How far it maps
+  notes: str — Notes for people and agents
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 36
+
+---
+
+@type NodeTable
+@kind struct
+@purpose The parsed table
+@fields
+  version: u32 — Format version
+  nodes: [NodeEntry] — The entries
+@methods standard, parse, extend, check, get, chain
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 64
+
+---
+
+@fn NodeTable.standard
+@purpose The table shipped with the crate (`mappings/nodes.ron`).
+@sig () -> NodeTable ! TableError
+@calls [NodeTable.parse]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 95
+
+---
+
+@fn NodeTable.parse
+@purpose Parses and checks a table
+@sig (text: str) -> NodeTable ! TableError
+@calls [concordia-scene.read_document, NodeTable.check]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 100
+
+---
+
+@fn NodeTable.extend
+@purpose Adds entries (5.5 and 5.6 extend the standard table); a later entry replaces one of the same type
+@sig (mut self, entries: impl IntoIterator[Item=NodeEntry]) -> None ! TableError
+@calls [NodeTable.check]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 109
+
+---
+
+@fn NodeTable.check
+@sig (self) -> None ! TableError
+@calls [NodeTable.chain]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 120
+
+---
+
+@fn NodeTable.get
+@purpose The entry for `godot_type`
+@sig (self, godot_type: str) -> NodeEntry?
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 134
+
+---
+
+@fn NodeTable.chain
+@purpose `godot_type`'s entry and its bases, base first (empty if it is not listed)
+@sig (self, godot_type: str) -> [NodeEntry] ! TableError
+@calls [NodeTable.get]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 139
+
+---
+
+@type TableError
+@kind enum
+@purpose Why a table is unusable
+@variants
+  | Parse(str) — The text is not a table
+  | Duplicate(str) — A type is listed twice
+  | UnknownBase(child: str, base: str) — A base class is not in the table
+  | Cycle(str) — The inheritance chain loops
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 73
+
+---
+
+@type MapContext
+@kind struct
+@purpose What mappers may consult besides the node: the files its values refer to, the table and project defaults
+@fields
+  sources: [ResPath] — The files by `SourceId` (`FlatScene::sources`)
+  library: SceneLibrary — Every parsed scene (model scenes included) and the project's uids
+  models: set[ResPath] — Model files (glTF, FBX) read as scenes
+  table: NodeTable — The node table
+  physics: PhysicsDefaults — Project physics defaults
+@methods is_a
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 16
+
+---
+
+@fn MapContext.is_a
+@purpose Whether `godot_type` is `base` or derives from it, by the table
+@sig (self, godot_type: str, base: str) -> bool
+@calls [NodeTable.chain]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 49
+
+---
+
+@type PhysicsDefaults
+@kind struct
+@purpose Project-wide physics defaults bodies combine with
+@fields
+  linear_damp: f64 — `physics/3d/default_linear_damp` (Godot's default 0.1).
+  angular_damp: f64 — `physics/3d/default_angular_damp` (Godot's default 0.1).
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 31
+
+---
+
+@fn PhysicsDefaults.default
+@sig () -> PhysicsDefaults
+@trait_impl Default
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 39
+
+---
+
+@type Resolved
+@kind enum
+@purpose A resource a property names, resolved through its file
+@variants
+  | External(path: ResPath, type_name: str) — An `ExtResource`: another file
+  | Internal(file: ResPath, resource: SubResource) — A `SubResource` of `file`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 58
+
+---
+
+@type NodeView
+@kind struct
+@purpose One flattened node, as a mapper sees it
+@fields
+  path: str — The node path from the scene root (`.` for the root)
+  type_name: str — The Godot class
+  parent_type: str? — The parent's Godot class, if it has a parent
+  properties: [FlatProperty] — Its merged properties
+  ctx: MapContext — What else mappers may consult
+@methods property, get, resource
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 76
+
+---
+
+@fn NodeView.property
+@purpose The property `key`
+@sig (self, key: str) -> FlatProperty?
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 91
+
+---
+
+@fn NodeView.get
+@purpose The value of `key`
+@sig (self, key: str) -> GodotVariant?
+@calls [NodeView.property]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 96
+
+---
+
+@fn NodeView.resource
+@purpose The resource `key` names, if it is a reference that resolves
+@sig (self, key: str) -> Resolved?
+@calls [NodeView.property, resolve]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 101
+
+---
+
+@type CollisionBits
+@kind struct
+@purpose A physics object's layer and mask bits
+@fields
+  layer: u32 — `collision_layer`
+  mask: u32 — `collision_mask`
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 137
+
+---
+
+@type Note
+@kind struct
+@purpose Something a mapper reports about the node
+@fields
+  severity: Severity — How bad
+  category: ReportCategory — What kind of feature
+  property: str — The property it is about (empty: the node)
+  feature: str — The feature
+  message: str — What happened
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 146
+
+---
+
+@type MappedNode
+@kind struct
+@purpose What mappers produced for one node
+@fields
+  transform: IxTrs? — The local transform (none: identity)
+  active: bool? — Whether it is active (none: yes)
+  components: [IxComponent] — Components on the node
+  parent_components: [IxComponent] — Components for the node's parent (collision shapes)
+  collision: CollisionBits? — Layer and mask bits, for physics objects
+  assets: [IxAsset] — Model files the components use
+  rejected: [str] — Properties the table names that could not map: they go to provenance with the rest
+  notes: [Note] — Report entries
+@methods note, reject
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 161
+
+---
+
+@fn MappedNode.note
+@purpose Reports something about `property`
+@sig (mut self, severity: Severity, category: ReportCategory, property: str, feature: str, message: impl Into[str]) -> None
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 182
+
+---
+
+@fn MappedNode.reject
+@purpose Sends `property` to provenance, with an entry saying why
+@sig (mut self, category: ReportCategory, property: str, message: impl Into[str]) -> None
+@calls [MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 200
+
+---
+
+@trait NodeMapper
+@purpose Maps the properties one table entry names onto interchange data
+@extends Send, Sync
+@requires
+  fn name(self) -> str
+  fn map(self, node: NodeView, out: MappedNode) -> None
+@implementors [Camera, Light, MeshInstance, Node3d, CollisionObject, Body, Area, CollisionShape]
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 11
+
+---
+
+@fn NodeMapper.name
+@purpose The name `nodes.ron`'s `mapper` field uses
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 13
+
+---
+
+@fn NodeMapper.map
+@purpose Reads `node`'s properties into `out` (problems become notes, never panics)
+@sig (self, node: NodeView, out: MappedNode) -> None
+@source_file crates/concordia-import-godot/src/map/registry.rs
+@source_line 15
+
+---
+
+@fn read_project
+@sig (source: Path) -> ProjectSettings ! IxError
+@calls [concordia-import-godot.ProjectSettings.parse]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 196
+
+---
+
+@fn scan_uids
+@sig (source: Path, report: [ReportEntry]) -> UidIndex ! IxError
+@calls [concordia-import-godot.UidIndex.scan, concordia-import-godot.ResPath.from_fs, entry]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 208
+
+---
+
+@fn read_scenes
+@purpose Parses every `.tscn`; returns the scene paths, sorted
+@sig (root: Path, files: [PathBuf], library: SceneLibrary, report: [ReportEntry]) -> [ResPath]
+@calls [concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResourceDocument.parse, blocked]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 232
+
+---
+
+@fn physics_defaults
+@sig (settings: ProjectSettings) -> PhysicsDefaults
+@calls [concordia-import-godot.ProjectSettings.get, PhysicsDefaults.default]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 266
+
+---
+
+@fn engine_version
+@purpose The engine version the project was saved for (`config/features`), e.g. "4.7".
+@sig (settings: ProjectSettings) -> str
+@calls [concordia-import-godot.ProjectSettings.get]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 280
+
+---
+
+@fn document
+@sig (settings: ProjectSettings, scenes: [IxScene], extras: SceneExtras, entries: [ReportEntry]) -> IxDocument
+@calls [layer_pairs, concordia-interchange.ImportReport.default, concordia-interchange.ImportReport.push, concordia-interchange.ImportReport.finish, engine_version]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 294
+
+---
+
+@fn blocked
+@sig (path: ResPath, feature: str, message: impl Into[str]) -> ReportEntry
+@calls [entry]
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 338
+
+---
+
+@fn model_scene
+@purpose The tscn text of `outline`'s scene; its root is named `root_name`
+@sig (root_name: str, outline: ModelOutline) -> str
+@calls [write_meshes, node_name, layout, write_node, write_typed]
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 21
+
+---
+
+@fn write_meshes
+@purpose One `ArrayMesh` sub-resource per mesh, listing its parts' sub-paths
+@sig (text: str, outline: ModelOutline) -> None
+@calls [mesh_id, concordia-import-godot/text.emit_variant]
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 44
+
+---
+
+@fn mesh_id
+@purpose `mesh/<name>/<part>` → `mesh/<name>`
+@sig (part: str) -> str
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 74
+
+---
+
+@fn write_node
+@sig (text: str, path: str, node: ModelNode) -> None
+@calls [write_header, transform, mesh_id]
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 80
+
+---
+
+@fn write_typed
+@sig (text: str, path: str, kind: str) -> None
+@calls [write_header]
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 97
+
+---
+
+@fn write_header
+@purpose `[node name=... type=... parent=...]` for the node at `path` (never the root)
+@sig (text: str, path: str, kind: str) -> None
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 103
+
+---
+
+@fn transform
+@purpose A node's local transform as Godot text (basis rows, then origin)
+@sig (node: ModelNode) -> str
+@calls [concordia-import-godot/text.emit_variant]
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 112
+
+---
+
+@fn round
+@purpose Rounds away float noise from f32 → f64 (Godot stores 32-bit floats)
+@sig (v: f64) -> f64
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 125
+
+---
+
+@fn node_name
+@purpose A name Godot accepts: `.`, `:`, `@`, `/`, `"` and `%` become `_`
+@sig (name: str) -> str
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 130
+
+---
+
+@fn layout
+@purpose Where each model node goes: joints become the skeleton's bones (not nodes); skinned meshes, and anything else...
+@sig (outline: ModelOutline) -> [Entry]
+@calls [join, node_name]
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 146
+
+---
+
+@fn join
+@sig (parent: str, name: str) -> str
+@source_file crates/concordia-import-godot/src/map/model_scene.rs
+@source_line 246
+
+---
+
+@fn layer_pairs
+@purpose The colliding layer pairs (engine indices, `[low, high]`, sorted) and entries about what could not carry over
+@sig (objects: [(SourceRef, CollisionBits)]) -> ([u32], [ReportEntry])
+@calls [entry, with_path]
+@source_file crates/concordia-import-godot/src/map/physics_layers.rs
+@source_line 19
+
+---
+
+@fn with_path
+@sig (at: SourceRef, property: str) -> SourceRef
+@source_file crates/concordia-import-godot/src/map/physics_layers.rs
+@source_line 65
+
+---
+
+@fn map_scene
+@purpose Maps `flat` (the scene at `path`)
+@sig (path: ResPath, flat: FlatScene, ctx: MapContext, mappers: MapperRegistry, extras: SceneExtras) -> IxScene
+@calls [file_id, type_of, parent_path, map_node, add_instance_origins, report_leftovers, stem]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 33
+
+---
+
+@fn type_of
+@purpose The node's Godot class (`Node` when the scene doesn't say)
+@sig (n: FlatNode) -> str
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 82
+
+---
+
+@fn parent_path
+@sig (path: str) -> str?
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 86
+
+---
+
+@fn map_node
+@purpose One node: its mappers' output plus the hierarchy, tags, script and leftovers
+@sig (n: FlatNode, view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> (IxNode, [IxComponent])
+@calls [Plan.for_node, NodeMapper.map, entry, Plan.reads, script, raw_json, concordia-interchange.IxId.new, parent_path, layer]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 94
+
+---
+
+@fn script
+@purpose The node's script as a translation unit reference (field values filled by the caller)
+@sig (view: NodeView, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> IxScriptRef?
+@calls [NodeView.get, NodeView.resource, entry]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 243
+
+---
+
+@fn layer
+@purpose The engine layer of a physics object: the lowest set bit (Godot layer n is engine n − 1)
+@sig (bits: CollisionBits, at: dyn fn(str) -> SourceRef, extras: SceneExtras) -> u32?
+@calls [entry]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 289
+
+---
+
+@fn add_instance_origins
+@purpose Each node's instance origins (instanced scenes it came from, outermost first)
+@sig (flat: FlatScene, nodes: [IxNode]) -> None
+@calls [within, parent_path, file_id]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 328
+
+---
+
+@fn within
+@purpose Whether `path` is `root` or below it
+@sig (path: str, root: str) -> bool
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 369
+
+---
+
+@fn report_leftovers
+@purpose Signal connections and overrides that name no node, reported
+@sig (id: IxId, flat: FlatScene, extras: SceneExtras) -> None
+@calls [entry]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 374
+
+---
+
+@fn stem
+@purpose A scene's display name: its file stem
+@sig (path: ResPath) -> str
+@calls [concordia-import-godot.ResPath.relative]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 414
+
+---
+
+@fn entry
+@sig (severity: Severity, category: ReportCategory, at: SourceRef, feature: str, message: impl Into[str]) -> ReportEntry
+@calls [concordia-interchange.ReportEntry.new]
+@source_file crates/concordia-import-godot/src/map/scene.rs
+@source_line 425
+
+---
+
+@fn names_property
+@purpose Whether `key` is named by `property_map` (a pattern ending in `*` matches any suffix)
+@sig (property_map: dict[str, str], key: str) -> bool
+@source_file crates/concordia-import-godot/src/map/table.rs
+@source_line 164
+
+---
+
+@fn file_id
+@purpose The interchange id of a project file: `godot:res://...`.
+@sig (path: ResPath) -> IxId
+@calls [concordia-interchange.IxId.new]
+@source_file crates/concordia-import-godot/src/map/value.rs
+@source_line 10
+
+---
+
+@fn trs
+@purpose A `Transform3D`'s twelve values (basis rows, then origin) as translation, rotation and scale; `None` if they aren't...
+@sig (values: [f64; 12]) -> IxTrs?
+@source_file crates/concordia-import-godot/src/map/value.rs
+@source_line 16
+
+---
+
+@fn srgb_to_linear
+@purpose A nonlinear sRGB channel as linear (IEC 61966-2-1)
+@sig (c: f64) -> f64
+@source_file crates/concordia-import-godot/src/map/value.rs
+@source_line 46
+
+---
+
+@fn raw_json
+@purpose A value as JSON for provenance and script fields: scalars and strings natively, anything else as `{"godot": "<its...
+@sig (value: GodotVariant) -> Value
+@source_file crates/concordia-import-godot/src/map/value.rs
+@source_line 56
+
+---
+
+@fn number
+@purpose A number, from a float or an int
+@sig (value: GodotVariant) -> f64?
+@source_file crates/concordia-import-godot/src/map/value.rs
+@source_line 72
+
+---
+
+@fn resolve
+@purpose `r` as written in `doc` (the file at `file`)
+@sig (doc: ResourceDocument, file: ResPath, r: ResourceRef, files: MapContext) -> Resolved?
+@calls [concordia-import-godot.ResourceDocument.ext_resource, concordia-import-godot.UidIndex.resolve, concordia-import-godot.ResourceDocument.sub_resource]
+@source_file crates/concordia-import-godot/src/map/view.rs
+@source_line 113

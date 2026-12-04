@@ -27,6 +27,81 @@ pub struct ImageSettings {
     pub generate_mips: bool,
     /// Treat as a normal map (linear, renormalized mips).
     pub normal_map: bool,
+    /// Channel repacking applied to 8-bit images before mips (identity: omitted).
+    #[serde(skip_serializing_if = "ChannelMap::is_identity")]
+    pub channels: ChannelMap,
+}
+
+/// Where an output channel comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum ChannelSource {
+    /// The source's red channel.
+    R,
+    /// The source's green channel.
+    G,
+    /// The source's blue channel.
+    B,
+    /// The source's alpha channel.
+    A,
+    /// Constant 0.
+    Zero,
+    /// Constant 1 (255).
+    One,
+}
+
+/// Swizzle plus per-channel invert (`1 - x`), e.g. a DirectX normal map's inverted green.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct ChannelMap {
+    /// Source of the output's R, G, B and A.
+    pub swizzle: [ChannelSource; 4],
+    /// Invert the output's R, G, B and A after the swizzle.
+    pub invert: [bool; 4],
+}
+
+impl Default for ChannelMap {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+impl ChannelMap {
+    /// RGBA unchanged.
+    pub const IDENTITY: Self = Self {
+        swizzle: [
+            ChannelSource::R,
+            ChannelSource::G,
+            ChannelSource::B,
+            ChannelSource::A,
+        ],
+        invert: [false; 4],
+    };
+
+    /// Whether it leaves pixels unchanged.
+    pub fn is_identity(&self) -> bool {
+        *self == Self::IDENTITY
+    }
+
+    /// Repacks RGBA8 pixels in place.
+    pub fn apply_rgba8(&self, pixels: &mut [u8]) {
+        if self.is_identity() {
+            return;
+        }
+        for texel in pixels.as_chunks_mut::<4>().0 {
+            let src = *texel;
+            for (c, out) in texel.iter_mut().enumerate() {
+                let v = match self.swizzle[c] {
+                    ChannelSource::R => src[0],
+                    ChannelSource::G => src[1],
+                    ChannelSource::B => src[2],
+                    ChannelSource::A => src[3],
+                    ChannelSource::Zero => 0,
+                    ChannelSource::One => 255,
+                };
+                *out = if self.invert[c] { 255 - v } else { v };
+            }
+        }
+    }
 }
 
 impl Default for ImageSettings {
@@ -35,6 +110,7 @@ impl Default for ImageSettings {
             color_space: ColorSpace::Srgb,
             generate_mips: true,
             normal_map: false,
+            channels: ChannelMap::IDENTITY,
         }
     }
 }
@@ -90,6 +166,9 @@ pub fn decode(bytes: &[u8], settings: &ImageSettings) -> Result<TextureData, Str
         image.color(),
         image::ColorType::Rgb32F | image::ColorType::Rgba32F
     );
+    if hdr && !settings.channels.is_identity() {
+        return Err("channel maps apply to 8-bit images only, not HDR".into());
+    }
     let (format, mip0) = match hdr {
         true => (
             TextureFormat::Rgba16Float,
@@ -103,7 +182,11 @@ pub fn decode(bytes: &[u8], settings: &ImageSettings) -> Result<TextureData, Str
                 } else {
                     TextureFormat::Rgba8Srgb
                 },
-                image.to_rgba8().into_raw(),
+                {
+                    let mut pixels = image.to_rgba8().into_raw();
+                    settings.channels.apply_rgba8(&mut pixels);
+                    pixels
+                },
             )
         }
     };

@@ -8,6 +8,7 @@ mod extras;
 mod material;
 mod mesh;
 mod names;
+mod outline;
 mod prefab;
 mod source;
 

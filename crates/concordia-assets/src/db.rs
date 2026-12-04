@@ -15,7 +15,7 @@ use crate::builtin::{Builtin, BuiltinAsset};
 use crate::data::{MeshData, TextureData};
 use crate::error::{AssetError, io};
 use crate::image_importer::ImageImporter;
-use crate::importer::{Artifact, AssetKind, ImportInput, Importer, SubIds, encode};
+use crate::importer::{Artifact, AssetKind, ImportInput, Importer, SubIds, decode, encode};
 use crate::key::{PLATFORM, artifact_key, import_key};
 use crate::material::Material;
 use crate::material_importer::MaterialImporter;
@@ -52,6 +52,8 @@ pub struct AssetInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct ImportIndex {
     artifacts: Vec<(String, AssetKind)>,
+    /// Every sub-path the importer gave an id, so a cache hit can name the same sub-assets.
+    sub_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -282,12 +284,16 @@ impl AssetDb {
             &self.effective_settings(importer.as_ref(), &sidecar.settings),
             &self.keyed_bytes(importer.as_ref(), &rel, &bytes, 0)?,
         );
-        let cached = self
+        // An index this build can't read (an older format) is a miss: the import runs again.
+        let index = self
             .ddc
             .get(&key)
             .map_err(|e| AssetError::Io(e.to_string()))?
-            .is_some();
-        if !cached {
+            .and_then(|bytes| decode::<ImportIndex>(&bytes).ok());
+        let cached = index.is_some();
+        if let Some(index) = index {
+            sidecar.sub_assets = cached_sub_ids(&sidecar, &index);
+        } else {
             sidecar.sub_assets = self.run(
                 importer.as_ref(),
                 &rel,
@@ -325,14 +331,13 @@ impl AssetDb {
             .next_uuid()
             .map_err(|e| AssetError::Io(e.to_string()))?;
         let id = AssetId::try_from_uuid(uuid).map_err(|e| AssetError::Io(e.to_string()))?;
-        Ok(Sidecar {
-            id,
-            importer: importer.name().to_owned(),
-            importer_version: importer.version(),
-            settings: importer.default_settings(),
-            sub_assets: BTreeMap::new(),
-            provenance: None,
-        })
+        Ok(fresh_sidecar(importer, id))
+    }
+
+    /// A new sidecar for `rel` with asset id `id` and its importer's default settings (e.g. for
+    /// an import that assigns deterministic ids).
+    pub fn sidecar_for(&self, rel: &Path, id: AssetId) -> Result<Sidecar, AssetError> {
+        Ok(fresh_sidecar(self.importer_for(rel)?.as_ref(), id))
     }
 
     /// Runs the importer and stores its artifacts plus their index; returns the sub-asset ids.
@@ -367,16 +372,18 @@ impl AssetDb {
                 .put(&artifact_key(key, sub), &artifact.bytes)
                 .map_err(ddc_err)?;
         }
+        let sub_ids = sub_ids.into_map();
         let index = ImportIndex {
             artifacts: output
                 .artifacts
                 .iter()
                 .map(|(s, a)| (s.clone(), a.kind))
                 .collect(),
+            sub_paths: sub_ids.keys().cloned().collect(),
         };
         self.ddc.put(key, &encode(&index)?).map_err(ddc_err)?;
         tracing::debug!(target: "concordia::assets", path = %rel.display(), artifacts = index.artifacts.len(), "imported");
-        Ok(sub_ids.into_map())
+        Ok(sub_ids)
     }
 
     /// The importer that would import `rel` (by extension), if any.
@@ -861,4 +868,26 @@ pub fn prefab_doc(
     let text = String::from_utf8(bytes).map_err(|e| AssetError::Decode(e.to_string()))?;
     concordia_scene::read_prefab(&text, registry)
         .map_err(|e| AssetError::Decode(format!("{reference}: {e}")))
+}
+
+/// A sidecar with `id` and `importer`'s defaults, before its first import.
+fn fresh_sidecar(importer: &dyn Importer, id: AssetId) -> Sidecar {
+    Sidecar {
+        id,
+        importer: importer.name().to_owned(),
+        importer_version: importer.version(),
+        settings: importer.default_settings(),
+        sub_assets: BTreeMap::new(),
+        provenance: None,
+    }
+}
+
+/// The sub-asset ids of a cache hit: the sidecar's, plus the importer's for any sub-path it
+/// named that the sidecar lacks (a copy of cached bytes, or a sidecar with a chosen id).
+fn cached_sub_ids(sidecar: &Sidecar, index: &ImportIndex) -> BTreeMap<String, AssetId> {
+    let mut ids = SubIds::new(sidecar.id, sidecar.sub_assets.clone());
+    for path in &index.sub_paths {
+        ids.id(path);
+    }
+    ids.into_map()
 }

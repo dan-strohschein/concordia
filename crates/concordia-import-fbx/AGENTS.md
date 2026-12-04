@@ -5,6 +5,7 @@ The FBX importer (`.fbx`, through `ufbx-sys`): meshes, materials (one `Slab` eac
 
 ## Public entry points
 - `FbxImporter` (an `concordia_assets::Importer`, name `fbx`, version 1)
+- `FbxImporter` as `concordia_import_model::OutlineReader` (M5 5.4a): the node tree, skin joints and animation stacks, named as the import names them
 
 ## Invariants
 - Sub-asset paths: `mesh/<mesh>/<part>` (one per non-empty material part), `material/<name>`, `texture/<file stem>`, `skin/<index>`, `clip/<stack name>`. Names come from the file (`/` → `_`); missing names use the index and duplicates get `#<index>`.

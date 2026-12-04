@@ -359,10 +359,10 @@ impl CommandLog {
     /// Remembers the documents `ops` wrote, attributed to `actor` (one entry per path, latest actor).
     fn note_changed<'o>(&mut self, ops: impl Iterator<Item = &'o EditOp>, actor: &Actor) {
         for op in ops {
-            if let EditOp::Document { path, .. } = op {
-                self.changed.retain(|c| &c.path != path);
+            if let Some(path) = op.document_path() {
+                self.changed.retain(|c| c.path != path);
                 self.changed.push(DocumentChange {
-                    path: path.clone(),
+                    path: path.to_owned(),
                     actor: actor.clone(),
                 });
             }

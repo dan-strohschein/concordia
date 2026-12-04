@@ -1,0 +1,198 @@
+//! Textures and materials: glTF-style metallic-roughness inputs on the wire (D2), lowered to a
+//! Substrate slab.
+
+use concordia_assets::ChannelMap;
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+use crate::id::IxId;
+
+/// An image used as a texture.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTexture {
+    /// Source-stable id.
+    pub id: IxId,
+    /// The image asset.
+    pub asset: IxId,
+}
+
+/// A material: PBR inputs, or only a fallback when the source shader has no PBR form.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxMaterial {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name (also the file name).
+    pub name: String,
+    /// The PBR inputs (none: use `fallback`).
+    #[serde(default)]
+    pub model: Option<IxPbr>,
+    /// What to use when the source can't be expressed (custom shaders).
+    #[serde(default)]
+    pub fallback: Option<IxFallback>,
+    /// The source shader's name, e.g. "StandardMaterial3D" or "ShaderMaterial:toon.gdshader".
+    #[serde(default)]
+    pub source_shader: String,
+}
+
+/// Metallic-roughness PBR inputs (glTF 2.0 plus emissive strength, clearcoat and transmission).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPbr {
+    /// Linear base color and opacity.
+    pub base_color: [f32; 4],
+    /// Base color texture (sRGB).
+    #[serde(default)]
+    pub base_color_texture: Option<IxTextureRef>,
+    /// Metalness 0..1.
+    pub metallic: f32,
+    /// Perceptual roughness 0..1.
+    pub roughness: f32,
+    /// Metallic (B) and roughness (G) texture.
+    #[serde(default)]
+    pub metallic_roughness_texture: Option<IxTextureRef>,
+    /// Tangent-space normal map (OpenGL convention after its channel map).
+    #[serde(default)]
+    pub normal_texture: Option<IxTextureRef>,
+    /// Normal map strength.
+    #[serde(default = "one")]
+    pub normal_scale: f32,
+    /// Occlusion texture (R).
+    #[serde(default)]
+    pub occlusion_texture: Option<IxTextureRef>,
+    /// Occlusion strength 0..1.
+    #[serde(default = "one")]
+    pub occlusion_strength: f32,
+    /// Linear emissive color.
+    #[serde(default)]
+    pub emissive: [f32; 3],
+    /// Emissive multiplier.
+    #[serde(default = "one")]
+    pub emissive_strength: f32,
+    /// Emissive texture (sRGB).
+    #[serde(default)]
+    pub emissive_texture: Option<IxTextureRef>,
+    /// Clear coat.
+    #[serde(default)]
+    pub clearcoat: Option<IxClearcoat>,
+    /// Transmission 0..1 (glass-like see-through).
+    #[serde(default)]
+    pub transmission: f32,
+    /// Alpha handling.
+    #[serde(default)]
+    pub alpha_mode: IxAlphaMode,
+    /// Render both faces.
+    #[serde(default)]
+    pub double_sided: bool,
+    /// Ignore lighting.
+    #[serde(default)]
+    pub unlit: bool,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Default for IxPbr {
+    fn default() -> Self {
+        Self {
+            base_color: [1.0; 4],
+            base_color_texture: None,
+            metallic: 1.0,
+            roughness: 1.0,
+            metallic_roughness_texture: None,
+            normal_texture: None,
+            normal_scale: 1.0,
+            occlusion_texture: None,
+            occlusion_strength: 1.0,
+            emissive: [0.0; 3],
+            emissive_strength: 1.0,
+            emissive_texture: None,
+            clearcoat: None,
+            transmission: 0.0,
+            alpha_mode: IxAlphaMode::Opaque,
+            double_sided: false,
+            unlit: false,
+        }
+    }
+}
+
+/// A clear coat layer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxClearcoat {
+    /// Coverage 0..1.
+    pub factor: f32,
+    /// Coat roughness 0..1.
+    pub roughness: f32,
+}
+
+/// Alpha handling.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxAlphaMode {
+    /// Opaque.
+    #[default]
+    Opaque,
+    /// Alpha-tested.
+    Mask {
+        /// Cutoff.
+        cutoff: f32,
+    },
+    /// Alpha-blended.
+    Blend,
+}
+
+/// A texture slot: which texture, which UV set, its UV transform and channel repacking.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTextureRef {
+    /// The texture.
+    pub texture: IxId,
+    /// UV set 0 or 1.
+    #[serde(default)]
+    pub uv_set: u32,
+    /// UV transform (`KHR_texture_transform` order: offset, rotation, scale).
+    #[serde(default)]
+    pub transform: IxUvTransform,
+    /// Swizzle and invert, e.g. a DirectX normal map's green.
+    #[serde(default)]
+    pub channels: ChannelMap,
+}
+
+/// A UV transform.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxUvTransform {
+    /// UV offset.
+    pub offset: [f32; 2],
+    /// Rotation in radians.
+    pub rotation: f32,
+    /// UV scale.
+    pub scale: [f32; 2],
+}
+
+impl IxUvTransform {
+    /// No change.
+    pub const IDENTITY: Self = Self {
+        offset: [0.0; 2],
+        rotation: 0.0,
+        scale: [1.0; 2],
+    };
+}
+
+impl Default for IxUvTransform {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+/// The stand-in for a material that can't be expressed (a custom shader).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxFallback {
+    /// Why it is a fallback.
+    pub reason: String,
+    /// The closest PBR inputs.
+    pub nearest: IxPbr,
+}
