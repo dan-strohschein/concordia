@@ -1,0 +1,87 @@
+---
+source: crates/concordia-assets/tests/material_uv.rs
+assertion_line: 66
+expression: text
+---
+Material(
+    alpha_mode: Opaque,
+    double_sided: false,
+    nodes: {
+        "mixed": Horizontal(
+            a: "rock",
+            b: "moss",
+            mix: 0.5,
+            mix_texture: None,
+            mix_uv: (
+                scale: (8.0, 8.0),
+                set: Uv1,
+            ),
+        ),
+        "moss": Slab((
+            base_color: (0.8, 0.8, 0.8, 1.0),
+            base_color_texture: None,
+            emissive: (0.0, 0.0, 0.0),
+            emissive_strength: 1.0,
+            emissive_texture: None,
+            fuzz: None,
+            haze: None,
+            metallic: 0.0,
+            metallic_roughness_texture: None,
+            normal_scale: 1.0,
+            normal_texture: None,
+            occlusion_strength: 1.0,
+            occlusion_texture: None,
+            roughness: 0.5,
+            specular: 0.5,
+            subsurface: None,
+            thin_film: None,
+            transmittance: (0.0, 0.0, 0.0),
+        )),
+        "rock": Slab((
+            base_color: (0.8, 0.8, 0.8, 1.0),
+            base_color_texture: None,
+            base_color_uv: (
+                offset: (0.25, 0.5),
+                rotation: 0.5,
+                scale: (2.0, 3.0),
+                set: Uv1,
+            ),
+            emissive: (0.0, 0.0, 0.0),
+            emissive_strength: 1.0,
+            emissive_texture: None,
+            emissive_uv: (
+                rotation: 1.0,
+            ),
+            fuzz: None,
+            haze: None,
+            metallic: 0.0,
+            metallic_roughness_texture: None,
+            metallic_roughness_uv: (
+                offset: (0.1, 0.0),
+            ),
+            normal_scale: 1.0,
+            normal_texture: None,
+            normal_uv: (
+                scale: (4.0, 4.0),
+            ),
+            occlusion_strength: 1.0,
+            occlusion_texture: None,
+            occlusion_uv: (
+                set: Uv1,
+            ),
+            roughness: 0.5,
+            specular: 0.5,
+            subsurface: None,
+            thin_film: None,
+            transmittance: (0.0, 0.0, 0.0),
+            triplanar: Some((
+                normal_blend: Reoriented,
+                scale: 0.5,
+                sharpness: 4.0,
+                space: Object,
+            )),
+        )),
+    },
+    root: "mixed",
+    unlit: false,
+)

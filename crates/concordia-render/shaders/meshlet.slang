@@ -25,7 +25,8 @@ static const uint HEADER_WORDS = 12;
 static const uint RECORD_WORDS = 8;
 // Threads per dispatch row: the cull passes run up to 65 535 groups of 64 along x, then more rows.
 static const uint CULL_ROW = 65535 * 64;
-// Mesh-table rows per mesh (`meshlet::mesh_row`): blob and streams, UVs and counts, box lo, box hi.
+// Mesh-table rows per mesh (`meshlet::mesh_row`): blob and streams; UVs, counts and the second
+// UV set; box lo, box hi.
 static const uint MESH_ROWS = 4;
 
 // Cull codes (`cull.rs`'s `CullCode`), one per entry.
@@ -334,12 +335,12 @@ uint mesh_vertex(MeshletAt at, uint local) {
 }
 
 // Mesh vertex `v`, read from the streams and placed by `inst`, as corner `corner` (wireframe).
-VsOut meshlet_surface(Frame* frame, Instance* inst, MeshletAt at, uint v, uint corner, uint2 ids) {
+VsOut meshlet_surface(Frame* frame, Instance* inst, uint instance, MeshletAt at, uint v, uint corner, uint2 ids) {
     float3 position = read3(at.row_a.y, v);
     float3 n = read3(at.row_a.z, v);
     float4 t = ((float4*)g_buffers.ptr[at.row_a.w])[v];
-    float2 uv = ((float2*)g_buffers.ptr[at.row_b.x])[v];
-    return surface_vertex(frame, inst, position, position, n, t, uv, corner, ids);
+    float4 uv = float4(((float2*)g_buffers.ptr[at.row_b.x])[v], ((float2*)g_buffers.ptr[at.row_b.w])[v]);
+    return surface_vertex(frame, inst, instance, position, position, n, t, uv, corner, ids);
 }
 
 // The meshlet view's id of an instance's meshlet.
@@ -370,7 +371,7 @@ VsOut meshlet_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform Meshl
     Instance* inst = ((Instance*)g_buffers.ptr[push.instances]) + p.instance;
     uint meshlet = meshlet_id(p.instance, p.meshlet);
     uint2 ids = uint2(meshlet, mix_id(meshlet) ^ mix_id(vid / 3 + 0x9e3779b9));
-    VsOut o = meshlet_surface(frame, inst, p.at, p.v, vid % 3, ids);
+    VsOut o = meshlet_surface(frame, inst, p.instance, p.at, p.v, vid % 3, ids);
     o.pass = drawing_pass(push.pass);
     if (!p.valid) { o.position = NOWHERE; }
     return o;
@@ -447,7 +448,7 @@ void meshlet_mesh(uint lane : SV_GroupThreadID, uint group : SV_GroupID, in payl
     // Shared vertices carry no triangle id (the `triangles` view takes the compute path).
     uint meshlet = meshlet_id(entry.x, entry.y);
     if (lane < vertex_count) {
-        VsOut v = meshlet_surface(frame, inst, at, mesh_vertex(at, lane), 0, uint2(meshlet, meshlet));
+        VsOut v = meshlet_surface(frame, inst, entry.x, at, mesh_vertex(at, lane), 0, uint2(meshlet, meshlet));
         v.pass = drawing_pass(push.pass);
         vertices[lane] = v;
     }

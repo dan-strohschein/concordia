@@ -66,6 +66,9 @@ fn part(
     if !mesh.has_uvs {
         data.uv0.clear();
     }
+    if !mesh.has_uv1 {
+        data.uv1.clear();
+    }
     if let Some(skin) = mesh.skin {
         let count = clusters
             .get(&skin)
@@ -81,13 +84,14 @@ fn part(
 fn weld(corners: &[Corner]) -> Result<(MeshData, Vec<u32>), String> {
     let mut data = MeshData::default();
     let mut logical = Vec::new();
-    let mut seen: HashMap<[u32; 9], u32> = HashMap::new();
+    let mut seen: HashMap<[u32; 11], u32> = HashMap::new();
     for c in corners {
         if !c
             .position
             .iter()
             .chain(&c.normal)
             .chain(&c.uv)
+            .chain(&c.uv1)
             .all(|v| v.is_finite())
         {
             return Err(format!("vertex {} has a non-finite attribute", c.vertex));
@@ -96,6 +100,7 @@ fn weld(corners: &[Corner]) -> Result<(MeshData, Vec<u32>), String> {
             data.positions.push(c.position);
             data.normals.push(c.normal);
             data.uv0.push([c.uv[0], 1.0 - c.uv[1]]);
+            data.uv1.push([c.uv1[0], 1.0 - c.uv1[1]]);
             logical.push(c.vertex);
             (logical.len() - 1) as u32
         });
@@ -104,11 +109,12 @@ fn weld(corners: &[Corner]) -> Result<(MeshData, Vec<u32>), String> {
     Ok((data, logical))
 }
 
-fn key(c: &Corner) -> [u32; 9] {
+fn key(c: &Corner) -> [u32; 11] {
     let [px, py, pz] = c.position.map(f32::to_bits);
     let [nx, ny, nz] = c.normal.map(f32::to_bits);
     let [u, v] = c.uv.map(f32::to_bits);
-    [px, py, pz, nx, ny, nz, u, v, c.vertex]
+    let [u1, v1] = c.uv1.map(f32::to_bits);
+    [px, py, pz, nx, ny, nz, u, v, u1, v1, c.vertex]
 }
 
 /// The four largest influences of each vertex; joint indices are cluster indices.

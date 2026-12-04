@@ -39,7 +39,8 @@ impl Importer for GltfImporter {
         // 3 (2.4.1): `Skinned` on skinned renderers, bone names on clip channels.
         // 4 (2.4.4): clip events from the import settings.
         // 5 (M4 4.2): meshlets (`meshlets: auto | true | false`).
-        5
+        // 6 (M5 5.0): texture slots' UV sets and `KHR_texture_transform`.
+        6
     }
 
     fn extensions(&self) -> &'static [&'static str] {

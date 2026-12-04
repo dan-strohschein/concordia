@@ -145,6 +145,7 @@ bool cu_mesh_get(const cu_scene *scene, size_t mesh, cu_mesh *out) {
     }
     out->has_normals = m->vertex_normal.exists;
     out->has_uvs = m->vertex_uv.exists;
+    out->has_uv1 = m->uv_sets.count > 1 && m->uv_sets.data[1].vertex_uv.exists;
     return true;
 }
 
@@ -190,6 +191,10 @@ static cu_corner corner_at(const ufbx_mesh *m, uint32_t index) {
     vec3_at(&m->vertex_position, index, c.position);
     vec3_at(&m->vertex_normal, index, c.normal);
     vec2_at(&m->vertex_uv, index, c.uv);
+    c.uv1[0] = c.uv1[1] = 0.0f;
+    if (m->uv_sets.count > 1) {
+        vec2_at(&m->uv_sets.data[1].vertex_uv, index, c.uv1);
+    }
     c.vertex = index < m->vertex_indices.count ? m->vertex_indices.data[index] : 0;
     return c;
 }

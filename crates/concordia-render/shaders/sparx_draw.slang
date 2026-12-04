@@ -254,8 +254,11 @@ float soft_fade(Frame* frame, SpriteRow r, SpriteOut i) {
 Closure sprite_closure(Frame* frame, uint4* rows, SpriteOut i, float3 v, float fade) {
     uint4* r = rows + 1 + rows[0].y;
     Closure c = closure_factors(r, closure_features(r, 0));
-    apply_texels(c, sample_or(r[7].x, i.uv, float4(1.0)), sample_or(r[6].w, i.uv, float4(1.0)),
-                 sample_or(r[7].y, i.uv, float4(1.0)));
+    UvPoint at = flat_point(i.uv, i.world, i.normal);
+    Projection pr = projection_of(r);
+    float4 one = float4(1.0);
+    apply_texels(c, read_tex(rows, r[7].x, r[8].x, pr, at, one), read_tex(rows, r[6].w, r[9].x, pr, at, one),
+                 read_tex(rows, r[7].y, r[8].y, pr, at, one));
     c.base *= i.tint.rgb;
     c.emissive *= i.tint.rgb;
     c.alpha *= i.tint.a * fade;
@@ -424,14 +427,16 @@ SparxShadowOut sparx_page_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, u
 // What particle fragment `i` of the material at `rows` lets through (`t`); false where it covers
 // nothing (alpha 0, or below one half when it clips).
 bool particle_transmittance(SpriteRow r, uint4* rows, SparxShadowOut i, out float3 t) {
-    float alpha = saturate(program_alpha(rows, i.uv) * i.tint.a);
+    // Shadow quads carry no position: a projected particle material reads its first projection.
+    UvPoint at = flat_point(i.uv, float3(0.0), float3(1.0, 0.0, 0.0));
+    float alpha = saturate(program_alpha(rows, at) * i.tint.a);
     t = float3(1.0);
     if ((r.shape.w & SPRITE_CLIP) != 0u) {
         if (alpha < 0.5) { return false; }
         alpha = 1.0;
     }
     if (alpha <= 0.0) { return false; }
-    t = blended_transmittance(program_tint(rows, i.uv) * i.tint.rgb, alpha);
+    t = blended_transmittance(program_tint(rows, at) * i.tint.rgb, alpha);
     return true;
 }
 

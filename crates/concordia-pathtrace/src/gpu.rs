@@ -224,7 +224,7 @@ struct Packed {
     meshes: Vec<u8>,
     /// `concordia-bvh`'s instance rows (world → object, mesh).
     instances: Vec<u8>,
-    /// Per instance: the normal matrix (3 rows) and `[mesh, material]`.
+    /// Per instance: the normal matrix (3 rows), `[mesh, material]` and object → world (3 rows).
     shading: Vec<u8>,
     mtab: Vec<u8>,
     mrows: Vec<u8>,
@@ -235,7 +235,7 @@ struct Packed {
     env: Vec<u8>,
     erows: Vec<u8>,
     ecols: Vec<u8>,
-    /// Corner texture coordinates, parallel to `tris`.
+    /// Corner texture coordinates (uv0 in xy, uv1 in zw), parallel to `tris`.
     uvs: Vec<u8>,
     /// Per texture: first texel, width, height.
     ttab: Vec<u8>,
@@ -269,8 +269,9 @@ impl Packed {
                 normals.extend(n.map(|v| f4([v.x, v.y, v.z, 0.0])));
             }
             for prim in 0..bvh.triangles().len() {
-                let corners = scene.uvs[m].get(prim).copied().unwrap_or_default();
-                uvs.extend(corners.map(|t| f4([t.x, t.y, 0.0, 0.0])));
+                let uv0 = scene.uvs[m].get(prim).copied().unwrap_or_default();
+                let uv1 = scene.uv1s[m].get(prim).copied().unwrap_or(uv0);
+                uvs.extend((0..3).map(|k| f4([uv0[k].x, uv0[k].y, uv1[k].x, uv1[k].y])));
             }
         }
         let shading = shading_rows(scene);
@@ -413,6 +414,8 @@ fn shading_rows(scene: &Scene) -> Vec<Row> {
     for (placed, shading) in scene.accel.instances().iter().zip(&scene.instances) {
         rows.extend((0..3).map(|r| f4(row3(&shading.normals, r))));
         rows.push([placed.mesh, shading.material, 0, 0]);
+        let world = placed.world.transpose();
+        rows.extend([world.x_axis, world.y_axis, world.z_axis].map(|r| f4(r.to_array())));
     }
     rows
 }

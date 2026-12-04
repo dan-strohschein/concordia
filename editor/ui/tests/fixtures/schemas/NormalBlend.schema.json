@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How triplanar normal maps are combined with the surface normal per axis.",
+  "oneOf": [
+    {
+      "const": "Whiteout",
+      "description": "Whiteout blend (cheap)."
+    },
+    {
+      "const": "Reoriented",
+      "description": "Reoriented normal mapping (RNM)."
+    }
+  ],
+  "title": "NormalBlend",
+  "x-concordia-type": "NormalBlend"
+}

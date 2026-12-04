@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{AssetRef, ImageSettings};
+use concordia_assets::{AssetRef, ImageSettings, TextureUv, UvSet};
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
 
@@ -87,7 +87,6 @@ impl<'d> Assets<'d> {
             ));
             return None;
         };
-        report_uvs(ctx, at, slot);
         let settings = ImageSettings {
             channels: slot.channels,
             ..usage.settings()
@@ -178,24 +177,59 @@ fn asset_path(ctx: &Ctx<'_>, path: &str, tag: Option<&str>) -> String {
     format!("{}/assets/{path}", ctx.opts.dest)
 }
 
-/// UV sets and transforms are kept in the interchange but not lowered yet.
-fn report_uvs(ctx: &mut Ctx<'_>, at: &SourceRef, slot: &IxTextureRef) {
-    // TODO(M5 5.0): Substrate texture slots gain a UV set and transform in 5.0; write them
-    // here instead of reporting.
-    if slot.uv_set != 0 || slot.transform != IxUvTransform::IDENTITY {
+/// A slot's UV set and transform as the material's slot reads them (M5 5.0): sets past 1 and
+/// non-finite transforms fall back to set 0 and the identity, reported approximated at `at`.
+pub(crate) fn slot_uv(ctx: &mut Ctx<'_>, at: &SourceRef, slot: &IxTextureRef) -> TextureUv {
+    let set = match slot.uv_set {
+        0 => UvSet::Uv0,
+        1 => UvSet::Uv1,
+        n => {
+            ctx.report(
+                entry(
+                    Severity::Approximated,
+                    ReportCategory::Texture,
+                    at.clone(),
+                    "uv_set",
+                    format!("UV set {n} is past the engine's two; UV set 0 is used"),
+                )
+                .with_fallback("uv set 0"),
+            );
+            UvSet::Uv0
+        }
+    };
+    let IxUvTransform {
+        offset,
+        rotation,
+        scale,
+    } = slot.transform;
+    if !offset
+        .iter()
+        .chain(&scale)
+        .chain([&rotation])
+        .all(|v| v.is_finite())
+    {
         ctx.report(
             entry(
                 Severity::Approximated,
                 ReportCategory::Texture,
                 at.clone(),
-                "uv_set_transform",
+                "uv_transform",
                 format!(
-                    "UV set {} and transform {:?} are not applied yet (M5 5.0 adds them to \
-                     material texture slots); UV set 0 untransformed is used",
-                    slot.uv_set, slot.transform
+                    "UV transform {:?} is not finite; the identity is used",
+                    slot.transform
                 ),
             )
-            .with_fallback("uv set 0, identity transform"),
+            .with_fallback("identity transform"),
         );
+        return TextureUv {
+            set,
+            ..TextureUv::default()
+        };
+    }
+    TextureUv {
+        set,
+        offset,
+        rotation,
+        scale,
     }
 }

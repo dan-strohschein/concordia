@@ -2,7 +2,8 @@
 //! parameter blending (mixes first, then layers), and each merge is reported.
 
 use concordia_assets::{
-    AssetRef, Fuzz, Haze, Material, MaterialError, MaterialNode, Slab, Subsurface, ThinFilm,
+    AssetRef, Fuzz, Haze, Material, MaterialError, MaterialNode, Slab, Subsurface, TextureUv,
+    ThinFilm,
 };
 use concordia_core::math::Vec3;
 
@@ -315,30 +316,51 @@ fn blend(a: &Covered, b: &Covered, t: f32) -> (Slab, Vec<String>) {
     let emitted = |z: &Slab| Vec3::from_array(z.emissive) * z.emissive_strength;
     s.emissive = emitted(x).lerp(emitted(y), t).to_array();
     let mut texture =
-        |field: &str, p: &Option<AssetRef>, q: &Option<AssetRef>| -> Option<AssetRef> {
+        |field: &str, p: Option<(AssetRef, TextureUv)>, q: Option<(AssetRef, TextureUv)>| {
             let (kept, lost) = pick(p.as_ref(), q.as_ref(), t, &a.name, &b.name);
             if let Some(name) = lost {
                 dropped.push(format!("{name}.{field}"));
             }
             kept.cloned()
+                .map_or((None, TextureUv::default()), |(r, uv)| (Some(r), uv))
         };
-    s.base_color_texture = texture(
+    let slot = |r: &Option<AssetRef>, uv: TextureUv| r.clone().map(|r| (r, uv));
+    (s.base_color_texture, s.base_color_uv) = texture(
         "base_color_texture",
-        &x.base_color_texture,
-        &y.base_color_texture,
+        slot(&x.base_color_texture, x.base_color_uv),
+        slot(&y.base_color_texture, y.base_color_uv),
     );
-    s.metallic_roughness_texture = texture(
+    (s.metallic_roughness_texture, s.metallic_roughness_uv) = texture(
         "metallic_roughness_texture",
-        &x.metallic_roughness_texture,
-        &y.metallic_roughness_texture,
+        slot(&x.metallic_roughness_texture, x.metallic_roughness_uv),
+        slot(&y.metallic_roughness_texture, y.metallic_roughness_uv),
     );
-    s.normal_texture = texture("normal_texture", &x.normal_texture, &y.normal_texture);
-    s.occlusion_texture = texture(
+    (s.normal_texture, s.normal_uv) = texture(
+        "normal_texture",
+        slot(&x.normal_texture, x.normal_uv),
+        slot(&y.normal_texture, y.normal_uv),
+    );
+    (s.occlusion_texture, s.occlusion_uv) = texture(
         "occlusion_texture",
-        &x.occlusion_texture,
-        &y.occlusion_texture,
+        slot(&x.occlusion_texture, x.occlusion_uv),
+        slot(&y.occlusion_texture, y.occlusion_uv),
     );
-    s.emissive_texture = texture("emissive_texture", &x.emissive_texture, &y.emissive_texture);
+    (s.emissive_texture, s.emissive_uv) = texture(
+        "emissive_texture",
+        slot(&x.emissive_texture, x.emissive_uv),
+        slot(&y.emissive_texture, y.emissive_uv),
+    );
+    let (projection, lost) = pick(
+        x.triplanar.as_ref(),
+        y.triplanar.as_ref(),
+        t,
+        &a.name,
+        &b.name,
+    );
+    s.triplanar = projection.copied();
+    if let Some(name) = lost {
+        dropped.push(format!("{name}.triplanar"));
+    }
     s.haze = feature(
         x.haze,
         y.haze,

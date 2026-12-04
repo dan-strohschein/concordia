@@ -1,6 +1,6 @@
 // Hand-written bindings for `shim/concordia_ufbx.h`. `tests/smoke.rs` checks the header's blake3
 // and every struct's size against the C compiler's; update both when the header changes.
-// header blake3: 3b6a642dd23655dcb4107b05224303873b9893906ef99a013e9e10dacb4d5fd8
+// header blake3: 3041daee6c0eba5dc83c80a8ebde7bc48c2b3c19be6fffd0a8dd41c553033dbd
 
 use std::os::raw::c_char;
 
@@ -69,6 +69,7 @@ pub struct cu_mesh {
     pub skin: i32,
     pub has_normals: bool,
     pub has_uvs: bool,
+    pub has_uv1: bool,
 }
 
 #[repr(C)]
@@ -77,6 +78,7 @@ pub struct cu_corner {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     pub uv: [f32; 2],
+    pub uv1: [f32; 2],
     pub vertex: u32,
 }
 

@@ -54,6 +54,36 @@
       "type": "object",
       "x-concordia-type": "Haze"
     },
+    "NormalBlend": {
+      "description": "How triplanar normal maps are combined with the surface normal per axis.",
+      "oneOf": [
+        {
+          "const": "Whiteout",
+          "description": "Whiteout blend (cheap)."
+        },
+        {
+          "const": "Reoriented",
+          "description": "Reoriented normal mapping (RNM)."
+        }
+      ],
+      "title": "NormalBlend",
+      "x-concordia-type": "NormalBlend"
+    },
+    "ProjectionSpace": {
+      "description": "The space triplanar projection works in.",
+      "oneOf": [
+        {
+          "const": "World",
+          "description": "World positions and normals: textures stay put as the object moves."
+        },
+        {
+          "const": "Object",
+          "description": "The object's own positions and normals: textures move with it."
+        }
+      ],
+      "title": "ProjectionSpace",
+      "x-concordia-type": "ProjectionSpace"
+    },
     "Slab": {
       "additionalProperties": false,
       "description": "A slab: an interface (specular) over a medium (diffuse), with optional features.",
@@ -80,6 +110,10 @@
             }
           ],
           "description": "Base color texture (sRGB)."
+        },
+        "base_color_uv": {
+          "$ref": "#/$defs/TextureUv",
+          "description": "The UV set and transform `base_color_texture` is read with."
         },
         "emissive": {
           "description": "Linear emissive color.",
@@ -109,6 +143,10 @@
             }
           ],
           "description": "Emissive texture (sRGB)."
+        },
+        "emissive_uv": {
+          "$ref": "#/$defs/TextureUv",
+          "description": "The UV set and transform `emissive_texture` is read with."
         },
         "fuzz": {
           "anyOf": [
@@ -151,6 +189,10 @@
           ],
           "description": "Metallic (B) and roughness (G) texture (linear)."
         },
+        "metallic_roughness_uv": {
+          "$ref": "#/$defs/TextureUv",
+          "description": "The UV set and transform `metallic_roughness_texture` is read with."
+        },
         "normal_scale": {
           "description": "Normal map strength.",
           "maximum": 10.0,
@@ -170,6 +212,10 @@
           ],
           "description": "Tangent-space normal map (linear)."
         },
+        "normal_uv": {
+          "$ref": "#/$defs/TextureUv",
+          "description": "The UV set and transform `normal_texture` is read with."
+        },
         "occlusion_strength": {
           "description": "Occlusion strength.",
           "maximum": 1.0,
@@ -188,6 +234,10 @@
             }
           ],
           "description": "Ambient occlusion texture (R, linear)."
+        },
+        "occlusion_uv": {
+          "$ref": "#/$defs/TextureUv",
+          "description": "The UV set and transform `occlusion_texture` is read with."
         },
         "roughness": {
           "description": "Perceptual roughness 0..1.",
@@ -232,6 +282,17 @@
           "minItems": 3,
           "type": "array",
           "x-concordia-widget": "color"
+        },
+        "triplanar": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Triplanar"
+            }
+          ],
+          "description": "Project the slab's textures along the three axes instead of reading a UV set."
         }
       },
       "title": "Slab",
@@ -259,6 +320,41 @@
       "type": "object",
       "x-concordia-type": "Subsurface"
     },
+    "TextureUv": {
+      "additionalProperties": false,
+      "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
+      "properties": {
+        "offset": {
+          "description": "Added last, in UV units.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "rotation": {
+          "description": "Counter-clockwise rotation about the UV origin, in radians.",
+          "type": "number"
+        },
+        "scale": {
+          "description": "Applied first, per axis.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "set": {
+          "$ref": "#/$defs/UvSet",
+          "description": "The UV set read."
+        }
+      },
+      "title": "TextureUv",
+      "type": "object",
+      "x-concordia-type": "TextureUv"
+    },
     "ThinFilm": {
       "additionalProperties": false,
       "description": "A thin dielectric film on the interface (soap bubbles, oil, anodized metal).",
@@ -283,6 +379,50 @@
       "title": "ThinFilm",
       "type": "object",
       "x-concordia-type": "ThinFilm"
+    },
+    "Triplanar": {
+      "additionalProperties": false,
+      "description": "Triplanar projection: each texture is read along the three axes and blended by the normal.",
+      "properties": {
+        "normal_blend": {
+          "$ref": "#/$defs/NormalBlend",
+          "description": "How normal maps are blended."
+        },
+        "scale": {
+          "description": "Texture repeats per metre (before each slot's transform).",
+          "maximum": 10000.0,
+          "minimum": 0.0001,
+          "type": "number"
+        },
+        "sharpness": {
+          "description": "Blend exponent on the normal's components (higher is a sharper change of axis).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "space": {
+          "$ref": "#/$defs/ProjectionSpace",
+          "description": "World or object space."
+        }
+      },
+      "title": "Triplanar",
+      "type": "object",
+      "x-concordia-type": "Triplanar"
+    },
+    "UvSet": {
+      "description": "Which of a mesh's UV sets a texture reads.",
+      "oneOf": [
+        {
+          "const": "Uv0",
+          "description": "The first set (`uv0`)."
+        },
+        {
+          "const": "Uv1",
+          "description": "The second set (`uv1`; meshes without one use `uv0`)."
+        }
+      ],
+      "title": "UvSet",
+      "x-concordia-type": "UvSet"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -362,6 +502,10 @@
                 }
               ],
               "description": "Per-pixel mix (R, linear), multiplied by `mix`."
+            },
+            "mix_uv": {
+              "$ref": "#/$defs/TextureUv",
+              "description": "The UV set and transform `mix_texture` is read with."
             }
           },
           "required": [

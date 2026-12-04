@@ -175,6 +175,7 @@ fn quad_corners_come_triangulated_with_attributes() {
         let mut mesh = std::mem::zeroed::<u::cu_mesh>();
         assert!(u::cu_mesh_get(scene.0, 0, &mut mesh));
         assert!(mesh.has_normals && mesh.has_uvs);
+        assert!(!mesh.has_uv1, "one UV set");
         assert_eq!(
             (mesh.num_parts, mesh.num_vertices, mesh.skin),
             (1, 4, u::CU_NONE)
@@ -191,6 +192,10 @@ fn quad_corners_come_triangulated_with_attributes() {
             "cap"
         );
         assert!(corners.iter().take(6).all(|c| c.normal == [0.0, 1.0, 0.0]));
+        assert!(
+            corners.iter().take(6).all(|c| c.uv1 == [0.0, 0.0]),
+            "no second set: zeros"
+        );
     }
 }
 

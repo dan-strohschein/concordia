@@ -823,10 +823,18 @@
 @fn write_document
 @purpose Writes `value` as canonical RON: sorted fields and map keys, 4-space indent, trailing commas
 @sig [T: Reflect](value: T) -> str ! SceneError
+@calls [write_document_with]
+@source_file crates/concordia-scene/src/document.rs
+@source_line 36
+@errors As `write_document_with` with an edit that changes nothing [src: crates/concordia-scene/src/document.rs:36-38]
+---
+@fn write_document_with
+@purpose [`write_document`], letting `edit` change the JSON form first (to leave out default fields; `concordia-assets`' `write_material` prunes default texture-slot UVs and `triplanar: None` with it, M5 5.0)
+@sig [T: Reflect](value: T, edit: fn(Value) -> None) -> str ! SceneError
 @calls [concordia-reflect.Reflect.type_info, concordia-reflect.find_non_finite, document]
 @source_file crates/concordia-scene/src/document.rs
-@source_line 27
-@errors NonFiniteValue {document: type name} [src: crates/concordia-scene/src/document.rs:29-34]; Parse with line 0 / col 0 if serde serialization fails [src: crates/concordia-scene/src/document.rs:35-39]
+@source_line 41
+@errors NonFiniteValue {document: type name}; Parse with line 0 / col 0 if serde serialization fails [src: crates/concordia-scene/src/document.rs:41-60]
 ---
 @fn instantiate_prefab
 @source_file crates/concordia-scene/src/prefab.rs

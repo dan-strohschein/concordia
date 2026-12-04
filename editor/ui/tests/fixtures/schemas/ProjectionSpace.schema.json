@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The space triplanar projection works in.",
+  "oneOf": [
+    {
+      "const": "World",
+      "description": "World positions and normals: textures stay put as the object moves."
+    },
+    {
+      "const": "Object",
+      "description": "The object's own positions and normals: textures move with it."
+    }
+  ],
+  "title": "ProjectionSpace",
+  "x-concordia-type": "ProjectionSpace"
+}

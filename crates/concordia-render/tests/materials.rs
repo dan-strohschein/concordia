@@ -75,6 +75,7 @@ fn horizontal(a: &str, b: &str, mix: f32) -> MaterialNode {
         b: b.into(),
         mix,
         mix_texture: None,
+        mix_uv: Default::default(),
     }
 }
 
