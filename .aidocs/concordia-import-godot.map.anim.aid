@@ -1166,7 +1166,7 @@
 @sig (tracks: [Keys], length: f64, name: str, out: MappedNode) -> u32
 @calls [concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/anim/track.rs
-@source_line 220
+@source_line 221
 
 ---
 
@@ -1174,21 +1174,21 @@
 @purpose The track's value at `t`, holding the ends (linear, or the key before for nearest)
 @sig (k: Keys, t: f64) -> [f64]
 @source_file crates/concordia-import-godot/src/map/anim/track.rs
-@source_line 240
+@source_line 241
 
 ---
 
 @fn vec3
 @sig (v: [f64]) -> [f64; 3]
 @source_file crates/concordia-import-godot/src/map/anim/track.rs
-@source_line 263
+@source_line 264
 
 ---
 
 @fn quat
 @sig (v: [f64]) -> [f64; 4]
 @source_file crates/concordia-import-godot/src/map/anim/track.rs
-@source_line 267
+@source_line 268
 
 ---
 
