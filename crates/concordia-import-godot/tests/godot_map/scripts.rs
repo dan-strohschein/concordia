@@ -59,7 +59,8 @@ fn script_references_become_translation_units() {
     assert_eq!(s.source_path, "scripts/door.gd");
     assert_eq!(
         serde_json::to_value(&s.field_values).unwrap(),
-        json!({"speed": 4.0, "target": {"godot": "NodePath(\"../Door2\")"}, "label": "front"})
+        json!({"speed": 4.0, "target": {"node": "Door2"}, "label": "front"}),
+        "a node path is a reference to the node it names (M5 5.8)"
     );
     // One unit per script file, however many nodes use it.
     assert_eq!(doc.scripts.len(), 1);
@@ -123,4 +124,64 @@ fn scripts_on_unmapped_types_are_kept_once() {
             raw: json!({"level": 2}),
         }
     );
+}
+
+const PATHS: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/door.gd" id="1_door"]
+
+[node name="Root" type="Node3D"]
+
+[node name="Door" type="Node3D" parent="."]
+script = ExtResource("1_door")
+child = NodePath("Hinge/Panel")
+itself = NodePath(".")
+root = NodePath("..")
+cousin = NodePath("../Wall/Mesh")
+absolute = NodePath("/root/GameState")
+property = NodePath("Hinge:rotation")
+empty = NodePath("")
+escape = NodePath("../../Outside")
+
+[node name="Hinge" type="Node3D" parent="Door"]
+
+[node name="Panel" type="Node3D" parent="Door/Hinge"]
+
+[node name="Wall" type="Node3D" parent="."]
+
+[node name="Mesh" type="Node3D" parent="Wall"]
+"#;
+
+/// Node paths in exported values resolve against the scripted node to the flattened node ids
+/// (`{"node": <id>}`, M5 5.8), so lowering can bind them to entities; absolute paths (autoloads),
+/// property paths, empty paths and paths above the scene's root stay raw.
+#[test]
+fn script_node_paths_become_node_references() {
+    let p = Project::new();
+    p.write("scripts/door.gd", "extends Node3D\n");
+    p.write("scenes/paths.tscn", PATHS);
+    let doc = p.read();
+    let door = node(scene(&doc, "scenes/paths.tscn"), "Door");
+    let IxComponent::Script(s) = component(door, "Script") else {
+        unreachable!()
+    };
+    assert_eq!(
+        serde_json::to_value(&s.field_values).unwrap(),
+        json!({
+            "child": {"node": "Door/Hinge/Panel"},
+            "itself": {"node": "Door"},
+            "root": {"node": "."},
+            "cousin": {"node": "Wall/Mesh"},
+            "absolute": {"godot": "NodePath(\"/root/GameState\")"},
+            "property": {"godot": "NodePath(\"Hinge:rotation\")"},
+            "empty": {"godot": "NodePath(\"\")"},
+            "escape": {"godot": "NodePath(\"../../Outside\")"},
+        })
+    );
+    assert_eq!(
+        IxScriptRef::node_ref(&s.field_values["child"]),
+        Some(IxId::new("Door/Hinge/Panel"))
+    );
+    assert_eq!(IxScriptRef::node_ref(&json!({"node": 3})), None);
+    assert_eq!(IxScriptRef::node_ref(&json!("Door")), None);
 }

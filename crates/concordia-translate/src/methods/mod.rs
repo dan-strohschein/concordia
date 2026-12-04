@@ -12,6 +12,7 @@ pub use inspect::{
     TranslateMapResult, TranslateScaffold, TranslateScaffoldParams, TranslateScaffoldResult,
     UnitSummary,
 };
+pub(crate) use mark::check_binding;
 pub use mark::{TranslateMark, TranslateMarkParams, TranslateMarkResult};
 pub use oracle::{
     BaselineRequest, TraceRequest, TranslateOracle, TranslateOracleParams, TranslateOracleResult,

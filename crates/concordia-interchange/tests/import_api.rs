@@ -86,6 +86,14 @@ impl Rig {
     }
 
     fn with_module(module: ImportModule) -> Self {
+        Self::with_modules(module, Vec::new())
+    }
+
+    /// The rig with `extra` modules loaded after the import module.
+    fn with_modules(
+        module: ImportModule,
+        extra: Vec<Arc<dyn concordia_api::EngineModule>>,
+    ) -> Self {
         let project = tempfile::tempdir().unwrap();
         let source = tempfile::tempdir().unwrap();
         write_source(source.path());
@@ -97,6 +105,7 @@ impl Rig {
             ),
             Arc::new(module),
         ];
+        config.modules.extend(extra);
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut rig = Self {
@@ -542,5 +551,96 @@ fn import_scan_returns_the_source_inventory() {
             ),
             item(IxInventoryCategory::Asset, "Model", 1, IxMapStatus::Mapped),
         ]
+    );
+}
+
+/// What the translated door script became, registered by a game module.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+    concordia_reflect::Reflect,
+)]
+#[reflect(name = "doorgame.Door", default)]
+struct DoorComponent {
+    speed: f64,
+}
+
+#[derive(Debug)]
+struct DoorGame;
+
+impl concordia_api::EngineModule for DoorGame {
+    fn name(&self) -> &'static str {
+        "doorgame"
+    }
+
+    fn register_types(
+        &self,
+        registry: &mut concordia_reflect::TypeRegistry,
+    ) -> Result<(), concordia_reflect::RegistryError> {
+        concordia_terra::register_component::<DoorComponent>(registry)
+    }
+}
+
+/// Units that record the door as translated and bound to `doorgame.Door`.
+#[derive(Debug)]
+struct BoundUnits;
+
+impl UnitWriter for BoundUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        StubUnits.unit(script)
+    }
+
+    fn binding(&self, text: &str) -> Result<Option<ScriptBinding>, IxError> {
+        Ok(text.contains("Translated").then(|| ScriptBinding {
+            component: "doorgame.Door".into(),
+            nodes: Default::default(),
+        }))
+    }
+}
+
+/// `import.run` reads each existing unit's binding (M5 5.8): once the unit says the door is
+/// translated and bound, re-importing attaches its component with the node's exported values.
+#[test]
+fn import_run_attaches_scripts_through_their_units() {
+    let mut rig = Rig::with_modules(
+        ImportModule::new().with_units(Arc::new(BoundUnits)),
+        vec![Arc::new(DoorGame)],
+    );
+    let path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&path).unwrap())
+        .unwrap()
+        .document;
+    let door = IxScriptRef {
+        unit_id: "scripts/door.gd".into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: "scripts/door.gd".into(),
+        field_values: [("speed".to_owned(), json!(2.5))].into(),
+        singleton: None,
+    };
+    d.scenes[0].nodes.push(with(
+        node("door", Some("root")),
+        IxComponent::Script(door.clone()),
+    ));
+    d.scripts.push(IxScriptRef {
+        field_values: Default::default(),
+        ..door
+    });
+    std::fs::write(&path, to_json(&d).unwrap()).unwrap();
+    let scene = "imported/level1/scenes/godot-level.scene.ron";
+    rig.run();
+    let first = String::from_utf8(rig.tree()[scene].clone()).unwrap();
+    assert!(!first.contains("doorgame.Door"), "not bound yet");
+    let unit = rig.project.path().join(UNIT);
+    let text = std::fs::read_to_string(&unit).unwrap();
+    std::fs::write(&unit, text.replace("Untranslated", "Translated")).unwrap();
+    rig.run();
+    let bound = String::from_utf8(rig.tree()[scene].clone()).unwrap();
+    assert!(
+        bound.contains("\"doorgame.Door\": (\n                    speed: 2.5"),
+        "{bound}"
     );
 }

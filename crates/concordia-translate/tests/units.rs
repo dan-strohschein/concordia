@@ -283,3 +283,43 @@ fn unit_mark_refuses_bad_and_repeated_suite_names() {
     .unwrap();
     assert_eq!(ok["oracle_suites"], json!(["Weapon", "Loot"]));
 }
+
+/// A unit is bound to the component its script became with `translate.mark` (M5 5.8), and the
+/// import reads that binding back to attach the component; a stub has none, and a component
+/// that isn't a module type or an empty node path is refused.
+#[test]
+fn unit_binding_is_set_by_mark_and_read_by_the_import() {
+    let mut rig = rig();
+    assert_eq!(TranslateUnits.binding(&rig.read(UNIT)).unwrap(), None);
+    let binding =
+        json!({"component": "arena.Weapon", "nodes": {"holder": "..", "state": "/root/Score"}});
+    let out = mark(
+        &mut rig,
+        json!({"unit": "scripts/weapon.gd", "binding": binding, "actor": ACTOR}),
+    )
+    .unwrap();
+    assert_eq!(out["binding"], binding);
+    let unit = TranslationUnit::read(&rig.read(UNIT)).unwrap();
+    assert_eq!(
+        unit.status,
+        UnitStatus::Untranslated,
+        "binding is no status change"
+    );
+    let read = TranslateUnits.binding(&rig.read(UNIT)).unwrap().unwrap();
+    assert_eq!(read.component, "arena.Weapon");
+    assert_eq!(read.nodes["state"], "/root/Score");
+    for bad in [
+        json!({"component": ""}),
+        json!({"component": "Weapon"}),
+        json!({"component": "arena.Weapon", "nodes": {"holder": ""}}),
+        json!({"component": "arena.Weapon", "nodes": {"": "Gem"}}),
+    ] {
+        let err = mark(
+            &mut rig,
+            json!({"unit": "scripts/weapon.gd", "binding": bad, "actor": ACTOR}),
+        )
+        .unwrap_err();
+        assert!(err.message.contains("binding"), "{bad}: {err:?}");
+    }
+    assert!(TranslateUnits.binding("not a unit").is_err());
+}

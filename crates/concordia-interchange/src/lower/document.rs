@@ -46,6 +46,7 @@ pub(crate) fn lower_document(doc: &IxDocument, opts: &LowerOptions) -> Result<Im
             .map(|m| (m.id.as_str(), m))
             .collect(),
         themes: &themes,
+        autoloads: super::script::bound_autoloads(&doc.scripts, &ctx),
     };
     let flattener = Flattener::new(&doc.prefabs);
     let mut summary = PlanSummary::default();
@@ -84,6 +85,7 @@ fn prefabs(
             container: p.id.as_str(),
             output: &path,
             id_kind: "entity",
+            autoloads: false,
         };
         let root = nodes
             .iter()
@@ -135,6 +137,7 @@ fn scenes(
             container: s.id.as_str(),
             output: &path,
             id_kind: "entity",
+            autoloads: true,
         };
         let entities = entities(&nodes, &target, refs, ctx);
         summary.scenes += 1;

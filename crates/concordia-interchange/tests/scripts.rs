@@ -1,0 +1,244 @@
+//! Translated scripts attach through their units (M5 5.8): a script whose unit names the
+//! component it became lowers to that component, with the node's exported values, node
+//! references as entity ids, and a bound autoload as a named entity in every scene.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use common::*;
+use concordia_core::id::EntityId;
+use concordia_interchange::*;
+use concordia_reflect::{Reflect, TypeRegistry};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+const DEST: &str = "imported/level1";
+const SCENE: &str = "imported/level1/scenes/godot-level.scene.ron";
+
+/// What a translated door script became.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "test.Door", default)]
+struct Door {
+    speed: f64,
+    label: String,
+    open: bool,
+    target: Option<EntityId>,
+    panel: Option<EntityId>,
+    state: Option<EntityId>,
+}
+
+/// What the `GameState` autoload became.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(name = "test.State", default)]
+struct State {
+    score: i64,
+}
+
+fn registry() -> TypeRegistry {
+    let mut reg = common::registry();
+    concordia_terra::register_component::<Door>(&mut reg).unwrap();
+    concordia_terra::register_component::<State>(&mut reg).unwrap();
+    reg
+}
+
+fn script(unit: &str, singleton: Option<&str>, values: serde_json::Value) -> IxScriptRef {
+    IxScriptRef {
+        unit_id: unit.into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: unit.into(),
+        field_values: serde_json::from_value(values).unwrap(),
+        singleton: singleton.map(str::to_owned),
+    }
+}
+
+/// A level with a scripted door (a panel under it, a lamp beside it) and the GameState autoload.
+fn level() -> IxDocument {
+    let mut d = doc();
+    let door = script(
+        "scripts/door.gd",
+        None,
+        json!({
+            "speed": 4.0,
+            "label": "front",
+            "target": {"node": "lamp"},
+            "loot": {"godot": "ExtResource(\"2_loot\")"},
+        }),
+    );
+    d.scenes.push(scene(
+        "godot:level",
+        vec![
+            node("root", None),
+            with(node("door", Some("root")), IxComponent::Script(door)),
+            node("panel", Some("door")),
+            with(node("lamp", Some("root")), point_light(800.0)),
+        ],
+    ));
+    d.scripts = vec![
+        script("scripts/door.gd", None, json!({})),
+        script("scripts/game_state.gd", Some("GameState"), json!({})),
+    ];
+    d
+}
+
+fn bound(reg: &TypeRegistry, component: &str, nodes: &[(&str, &str)]) -> ScriptAttachment {
+    ScriptAttachment {
+        binding: ScriptBinding {
+            component: component.into(),
+            nodes: nodes
+                .iter()
+                .map(|(f, p)| ((*f).to_owned(), (*p).to_owned()))
+                .collect(),
+        },
+        builder: reg.get_by_name(component).map(|r| r.json_builder()),
+    }
+}
+
+fn options(reg: &TypeRegistry, door_nodes: &[(&str, &str)]) -> LowerOptions {
+    let mut o = opts(DEST, Path::new("/src"));
+    o.scripts = BTreeMap::from([
+        (
+            "scripts/door.gd".to_owned(),
+            bound(reg, "test.Door", door_nodes),
+        ),
+        (
+            "scripts/game_state.gd".to_owned(),
+            bound(reg, "test.State", &[]),
+        ),
+    ]);
+    o
+}
+
+fn entity_id(o: &LowerOptions, node: &str) -> EntityId {
+    o.namespace
+        .derive("entity", &format!("godot:level/{node}"))
+        .unwrap()
+}
+
+fn scene_doc(plan: &ImportPlan, reg: &TypeRegistry) -> concordia_scene::SceneDoc {
+    concordia_scene::read_scene(text(plan, SCENE), reg)
+        .unwrap_or_else(|e| panic!("the scene reads back: {e}\n{}", text(plan, SCENE)))
+}
+
+fn named<'s>(s: &'s concordia_scene::SceneDoc, name: &str) -> &'s concordia_scene::EntityDoc {
+    s.entities
+        .iter()
+        .find(|e| e.components.get("Name").and_then(|c| c.to_json().ok()) == Some(json!(name)))
+        .unwrap_or_else(|| panic!("no entity named {name}"))
+}
+
+fn value(e: &concordia_scene::EntityDoc, component: &str) -> serde_json::Value {
+    e.components
+        .get(component)
+        .unwrap_or_else(|| panic!("no {component}"))
+        .to_json()
+        .unwrap()
+}
+
+#[test]
+fn bound_scripts_lower_to_their_component_with_values_and_entities() {
+    let reg = registry();
+    let o = options(&reg, &[("panel", "panel"), ("state", "/root/GameState")]);
+    let plan = lower(&level(), &o).unwrap();
+    let s = scene_doc(&plan, &reg);
+    let state = named(&s, "GameState");
+    assert_eq!(value(state, "test.State"), json!({"score": 0}));
+    assert!(
+        !state.components.contains_key("Parent"),
+        "an autoload is a root"
+    );
+    assert_eq!(
+        value(named(&s, "door"), "test.Door"),
+        json!({
+            "speed": 4.0,
+            "label": "front",
+            "open": false,
+            "target": entity_id(&o, "lamp").to_string(),
+            "panel": entity_id(&o, "panel").to_string(),
+            "state": state.id.to_string(),
+        })
+    );
+    let door = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.source_ref.object == "door")
+        .collect::<Vec<_>>();
+    assert!(
+        door.iter()
+            .all(|e| !(e.feature == "Script" && e.severity == Severity::NeedsAgent)),
+        "an attached script is no longer work to do: {door:?}"
+    );
+    let loot = door
+        .iter()
+        .find(|e| e.feature == "Script.loot")
+        .expect("the value with no engine form is reported");
+    assert_eq!(loot.severity, Severity::NeedsAgent);
+    assert!(loot.message.contains("test.Door"), "{}", loot.message);
+    // Deterministic: a second lowering is identical.
+    assert_eq!(plan, lower(&level(), &o).unwrap());
+}
+
+/// A binding whose component isn't registered, or whose node paths don't resolve or name no
+/// field, is reported, never guessed: the script stays work to do.
+#[test]
+fn unusable_bindings_are_reported() {
+    let reg = registry();
+    let mut o = options(&reg, &[("panel", "nowhere"), ("missing", "panel")]);
+    let plan = lower(&level(), &o).unwrap();
+    let s = scene_doc(&plan, &reg);
+    assert_eq!(value(named(&s, "door"), "test.Door")["panel"], json!(null));
+    let features: Vec<(&str, Severity)> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.source_ref.object == "door")
+        .map(|e| (e.feature.as_str(), e.severity))
+        .collect();
+    assert!(
+        features.contains(&("Script.panel", Severity::NeedsAgent)),
+        "{features:?}"
+    );
+    assert!(
+        features.contains(&("Script.missing", Severity::NeedsAgent)),
+        "{features:?}"
+    );
+
+    o.scripts.get_mut("scripts/door.gd").unwrap().builder = None;
+    let plan = lower(&level(), &o).unwrap();
+    let s = scene_doc(&plan, &reg);
+    assert!(!named(&s, "door").components.contains_key("test.Door"));
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == "door" && e.feature == "Script")
+        .unwrap();
+    assert_eq!(entry.severity, Severity::NeedsAgent);
+    assert!(
+        entry.message.contains("test.Door") && entry.message.contains("not registered"),
+        "{}",
+        entry.message
+    );
+}
+
+/// Without a binding nothing changes: the script is reported for translation and the autoload
+/// adds no entity.
+#[test]
+fn unbound_scripts_stay_translation_work() {
+    let reg = registry();
+    let plan = lower(&level(), &opts(DEST, Path::new("/src"))).unwrap();
+    let s = scene_doc(&plan, &reg);
+    assert!(s.entities.iter().all(
+        |e| e.components.get("Name").and_then(|c| c.to_json().ok()) != Some(json!("GameState"))
+    ));
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.object == "door"
+                && e.feature == "Script"
+                && e.severity == Severity::NeedsAgent)
+    );
+}

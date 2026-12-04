@@ -24,8 +24,8 @@ pub use format::{InterchangeFormat, IxFormat};
 pub use id::{ImportNamespace, IxId};
 pub use load::{Loaded, from_json, from_ron, to_json, to_ron};
 pub use lower::{
-    Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile, UNITLESS_LUMENS,
-    UNITLESS_LUX, lower, ui_root,
+    Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile,
+    ScriptAttachment, UNITLESS_LUMENS, UNITLESS_LUX, lower, ui_root,
 };
 pub use model::*;
 pub use module::{ImportModule, ImportReportMethod, ImportRun, ImportScan};
@@ -36,5 +36,5 @@ pub use report::{
     entry_key,
 };
 pub use schema::interchange_schema;
-pub use units::{StubUnits, UnitFile, UnitStatus, UnitStub, UnitWriter, unit_path};
+pub use units::{ScriptBinding, StubUnits, UnitFile, UnitStatus, UnitStub, UnitWriter, unit_path};
 pub use version::{CURRENT_VERSION, SchemaVersion};

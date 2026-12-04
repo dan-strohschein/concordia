@@ -2,7 +2,7 @@
 //! status, linked oracle suites and every change's actor.
 
 use concordia_interchange::{
-    IxError, IxScriptLanguage, IxScriptRef, UnitFile, UnitStatus, UnitWriter,
+    IxError, IxScriptLanguage, IxScriptRef, ScriptBinding, UnitFile, UnitStatus, UnitWriter,
 };
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,10 @@ pub struct TranslationUnit {
     /// Status changes, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<UnitEvent>,
+    /// The component the translation became and its entity fields; an import attaches it to
+    /// every node carrying the script (M5 5.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<ScriptBinding>,
 }
 
 impl TranslationUnit {
@@ -129,8 +133,23 @@ impl UnitWriter for TranslateUnits {
             singleton: script.singleton.clone(),
             oracle_suites: Vec::new(),
             history: Vec::new(),
+            binding: None,
         };
         let text = unit.to_ron().map_err(|e| IxError::Write(e.to_string()))?;
         Ok(UnitFile { path, text })
+    }
+
+    fn binding(&self, text: &str) -> Result<Option<ScriptBinding>, IxError> {
+        let unit = TranslationUnit::read(text).map_err(|e| IxError::Invalid {
+            at: "translation unit".into(),
+            problem: e.to_string(),
+        })?;
+        if let Some(b) = &unit.binding {
+            crate::methods::check_binding(b).map_err(|problem| IxError::Invalid {
+                at: format!("unit {} binding", unit.id),
+                problem,
+            })?;
+        }
+        Ok(unit.binding)
     }
 }

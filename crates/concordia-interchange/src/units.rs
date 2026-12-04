@@ -25,6 +25,26 @@ pub struct UnitFile {
 pub trait UnitWriter: Send + Sync + std::fmt::Debug {
     /// The unit file for `script`.
     fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError>;
+
+    /// The binding recorded in an existing unit file's `text`, if its script is translated and
+    /// bound (M5 5.8); units without one, like stubs, have none.
+    fn binding(&self, _text: &str) -> Result<Option<ScriptBinding>, IxError> {
+        Ok(None)
+    }
+}
+
+/// How a translated script attaches to the entities that carried it (M5 5.8): the component it
+/// became, which takes the node's exported values by field name, and the fields that hold other
+/// entities, each by node path from the scripted node (`Gem`, `../Door`) or an autoload
+/// (`/root/GameState`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct ScriptBinding {
+    /// The registered component the script became (`<module>.<Type>`).
+    pub component: String,
+    /// Entity fields by name: the node path each resolves to.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub nodes: std::collections::BTreeMap<String, String>,
 }
 
 /// A unit's translation status (ADR-0123: `untranslated → scaffolded → translated → verified`).

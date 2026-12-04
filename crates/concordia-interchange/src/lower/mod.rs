@@ -13,13 +13,15 @@ mod input;
 mod light;
 mod material;
 mod names;
+mod script;
 mod ui;
 mod world;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use concordia_core::id::AssetId;
-use concordia_reflect::Reflect;
+use concordia_reflect::{JsonBuilder, Reflect};
 use serde::{Deserialize, Serialize};
 
 use crate::error::IxError;
@@ -42,6 +44,24 @@ pub struct LowerOptions {
     pub source_root: PathBuf,
     /// The format importer's name, for the report.
     pub importer: String,
+    /// Translated scripts to attach, by unit id (M5 5.8).
+    pub scripts: BTreeMap<String, ScriptAttachment>,
+}
+
+/// A translated script's binding and the builder of its component (`None`: not registered).
+#[derive(Debug, Clone)]
+pub struct ScriptAttachment {
+    /// What the unit records.
+    pub binding: crate::units::ScriptBinding,
+    /// Builds the component from JSON, if the registry has it.
+    pub builder: Option<JsonBuilder>,
+}
+
+impl PartialEq for ScriptAttachment {
+    fn eq(&self, other: &Self) -> bool {
+        let name = |b: &Option<JsonBuilder>| b.map(|b| b.info().name);
+        self.binding == other.binding && name(&self.builder) == name(&other.builder)
+    }
 }
 
 impl LowerOptions {
@@ -69,6 +89,7 @@ impl LowerOptions {
             dest: dest.to_owned(),
             source_root: source_root.into(),
             importer: importer.to_owned(),
+            scripts: BTreeMap::new(),
         })
     }
 }

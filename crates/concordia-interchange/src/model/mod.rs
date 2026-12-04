@@ -46,7 +46,9 @@ pub use project::{
 pub use scene::{
     IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab, IxPrefabInstance, IxScene,
 };
-pub use script::{IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample};
+pub use script::{
+    IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample, NODE_REF,
+};
 pub use terrain::{IxTerrain, IxTerrainLayer};
 pub use ui::{
     IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer, IxUiStyle,
