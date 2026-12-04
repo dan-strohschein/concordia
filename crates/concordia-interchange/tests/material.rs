@@ -359,7 +359,19 @@ fn texture_slot_uv_sets_and_transforms_are_written_to_the_slab() {
     model.normal_texture = Some(normal);
     let mut occlusion = texture_ref("tex:normal");
     occlusion.uv_set = 2;
+    occlusion.transform = IxUvTransform {
+        offset: [0.5, 0.0],
+        rotation: 0.0,
+        scale: [3.0, 3.0],
+    };
     model.occlusion_texture = Some(occlusion);
+    let mut emissive = texture_ref("tex:normal");
+    emissive.transform = IxUvTransform {
+        offset: [f32::NAN, 0.0],
+        rotation: 0.2,
+        scale: [2.0, 2.0],
+    };
+    model.emissive_texture = Some(emissive);
     model.base_color_texture = Some(texture_ref("tex:normal"));
     d.materials.push(material("mat:uv", Some(model)));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -379,7 +391,30 @@ fn texture_slot_uv_sets_and_transforms_are_written_to_the_slab() {
         }
     );
     assert_eq!(base.base_color_uv, TextureUv::default());
-    assert_eq!(base.occlusion_uv, TextureUv::default(), "set 2 falls back");
+    assert_eq!(
+        base.occlusion_uv,
+        TextureUv {
+            set: UvSet::Uv0,
+            offset: [0.5, 0.0],
+            scale: [3.0, 3.0],
+            ..TextureUv::default()
+        },
+        "set 2 falls back to set 0 and keeps its transform"
+    );
+    assert_eq!(
+        base.emissive_uv,
+        TextureUv::default(),
+        "a non-finite transform falls back to the identity"
+    );
+    let transform_entries: Vec<_> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "uv_transform")
+        .collect();
+    assert_eq!(transform_entries.len(), 1, "{:?}", plan.report.entries);
+    assert_eq!(transform_entries[0].severity, Severity::Approximated);
+    assert_eq!(transform_entries[0].source_ref.object, "mat:uv");
     let uv_entries: Vec<_> = plan
         .report
         .entries
