@@ -247,6 +247,15 @@ async fn capture_screenshot_view_mode_wireframe_differs_from_lit() {
         serde_json::json!({"template": "Camera", "translation": [0.0, 1.0, 4.0]}),
     )
     .await;
+    // The test captures lit twice in one engine: Photon (the default GI) keeps converging from
+    // capture to capture, so GI is off to keep "lit is unchanged" about the view mode alone.
+    let off = call(
+        &client,
+        "render_set_gi",
+        serde_json::json!({"technique": "off"}),
+    )
+    .await;
+    assert_ne!(off.is_error, Some(true), "render_set_gi off");
     let shot = |mode: &'static str| {
         let client = &client;
         async move {

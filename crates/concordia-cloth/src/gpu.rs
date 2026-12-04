@@ -482,7 +482,7 @@ impl GpuCloth {
         list.push(Command::SetPipeline(kernel))
             .push(Command::PushConstants(bytes))
             .push(Command::Dispatch {
-                groups: [threads.div_ceil(THREADS), 1, 1],
+                groups: concordia_rhi::dispatch_rows(threads.div_ceil(THREADS)),
             })
             .push(transfer::compute_barrier(
                 &[o.x, o.v, o.target, o.predicted].map(|s| s.buffer),

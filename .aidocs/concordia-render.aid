@@ -279,21 +279,12 @@
 
 ---
 
-@const ROW_GROUPS
-@purpose Groups of 64 threads per dispatch row (the most a dimension allows everywhere)
-@type u32
-@value 65_535
-@source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 30
-
----
-
 @const CAMERA_DEPTH_VIEW
-@purpose The camera's row in the depth-view buffer (virtual shadow maps, M4 4.7); passed as the `cascade` of prepass draws [src: crates/concordia-render/src/meshlet_pass.rs:236] [src: crates/concordia-render/src/meshlet_pass.rs:288]
+@purpose The camera's row in the depth-view buffer (virtual shadow maps, M4 4.7); passed as the `cascade` of prepass draws [src: crates/concordia-render/src/meshlet_pass.rs:230] [src: crates/concordia-render/src/meshlet_pass.rs:282]
 @type u32
 @value 0
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 155
+@source_line 149
 
 ---
 
@@ -507,20 +498,11 @@
 ---
 
 @const scan::GROUP
-@purpose Values one workgroup of `scan_groups`/`scan_add` covers; must equal `scan.slang`'s `SCAN_GROUP`. Each scan level shrinks the count by this factor until one group holds it [src: crates/concordia-render/src/scan.rs:16] [src: crates/concordia-render/src/scan.rs:22-30]
+@purpose Values one workgroup of `scan_groups`/`scan_add` covers; must equal `scan.slang`'s `SCAN_GROUP`. Each scan level shrinks the count by this factor until one group holds it [src: crates/concordia-render/src/scan.rs:16] [src: crates/concordia-render/src/scan.rs:20-28]
 @type u32
 @value 256
 @source_file crates/concordia-render/src/scan.rs
 @source_line 16
-
----
-
-@const ROW
-@purpose Most groups put in the X dimension of one dispatch; larger counts spill into a second (Y) dimension of `ceil(groups / ROW)` rows [src: crates/concordia-render/src/scan.rs:33-39]
-@type u32
-@value 65_535
-@source_file crates/concordia-render/src/scan.rs
-@source_line 18
 
 ---
 
@@ -1120,7 +1102,7 @@
 @fn ClusterCuller.record
 @purpose Records the dispatch and a barrier making the lists visible to `after`
 @sig (self, list: CommandList, b: ClusterBuffers, grid: ClusterGrid, light_count: usize, after: Access) -> None
-@calls [ClusterGrid.len, concordia-rhi.CommandList.push]
+@calls [ClusterGrid.len, concordia-rhi.CommandList.push, concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/cluster.rs
 @source_line 302
 @post Push constants: aabbs, bounds, light_count, counts, indices, clusters, max_per_cluster, 0 [src: crates/concordia-render/src/cluster.rs:311-320]
@@ -3174,7 +3156,7 @@
   views: u32 — The cull view table (`cull::CullView::rows`, camera first)
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 43
+@source_line 37
 
 ---
 
@@ -3189,19 +3171,19 @@
   count_drawn: Pipeline
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 54
+@source_line 48
 
 ---
 
 @type RoutePipelines
 @kind enum
-@purpose The pipelines a route draws with: forward pipelines come with the buckets' keys. The variant chosen decides the job's `Route` (not the caps) [src: crates/concordia-render/src/meshlet_pass.rs:213-228]
+@purpose The pipelines a route draws with: forward pipelines come with the buckets' keys. The variant chosen decides the job's `Route` (not the caps) [src: crates/concordia-render/src/meshlet_pass.rs:207-222]
 @variants
   | ComputeIndirect(cull: CullPipelines, shadow: Pipeline) — `meshlet.cull` and the vertex-shader shadow pipeline
   | MeshTasks(shadow: Pipeline) — The mesh-shader shadow pipeline
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 65
+@source_line 59
 
 ---
 
@@ -3214,15 +3196,15 @@
 @methods first
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 77
+@source_line 71
 
 ---
 
 @fn Passes.first
-@purpose The first (or only) pass's `PASS_*` and the visibility buffer: (PASS_SINGLE, 0) or (PASS_EARLY, visibility) [src: crates/concordia-render/src/meshlet_pass.rs:87-90]
+@purpose The first (or only) pass's `PASS_*` and the visibility buffer: (PASS_SINGLE, 0) or (PASS_EARLY, visibility) [src: crates/concordia-render/src/meshlet_pass.rs:81-84]
 @sig (self) -> (u32, u32)
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 86
+@source_line 80
 
 ---
 
@@ -3236,7 +3218,7 @@
 @methods on, commands
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 96
+@source_line 90
 
 ---
 
@@ -3244,9 +3226,9 @@
 @purpose The same draw on `pipeline` (one taking the same push constants)
 @sig (self, pipeline: Pipeline) -> BucketDraw
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 104
-@pre `pipeline`'s push layout must match the original (MeshletPush or TaskPush) — nothing checks it [src: crates/concordia-render/src/meshlet_pass.rs:104-109]
-@post Deep-copies the push bytes [src: crates/concordia-render/src/meshlet_pass.rs:107]
+@source_line 98
+@pre `pipeline`'s push layout must match the original (MeshletPush or TaskPush) — nothing checks it [src: crates/concordia-render/src/meshlet_pass.rs:98-103]
+@post Deep-copies the push bytes [src: crates/concordia-render/src/meshlet_pass.rs:101]
 
 ---
 
@@ -3254,8 +3236,8 @@
 @purpose The push constants and draw (the pipeline is set by the caller)
 @sig (self) -> [Command; 2]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 112
-@pre Caller must record `Command::SetPipeline(self.pipeline)` first; the returned pair doesn't include it [src: crates/concordia-render/src/meshlet_pass.rs:112-114]
+@source_line 106
+@pre Caller must record `Command::SetPipeline(self.pipeline)` first; the returned pair doesn't include it [src: crates/concordia-render/src/meshlet_pass.rs:106-108]
 
 ---
 
@@ -3274,7 +3256,7 @@
 @methods prepare, commands, barrier
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 119
+@source_line 113
 
 ---
 
@@ -3283,10 +3265,10 @@
 @sig (device: dyn Device, up: Uploads, plan: MeshletPlan[BucketKey], (tables,refs,pipelines,push): (FrameTables, (u32, u32, Buffer), CullPipelines, (u32, u32)), keep: [Buffer]) -> Compute ! RenderError
 @calls [concordia-rhi.Device.buffer_index, gpu_buffer, Scan.prepare, cull_groups]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 374
-@post Buffer sizes: drawn = 4·total, sums = 4·(total+1), entries = 8·total (instance, meshlet pairs), args = buckets × DRAW_INDIRECT_BYTES (INDIRECT usage). All four go into `keep` before the scan is prepared [src: crates/concordia-render/src/meshlet_pass.rs:391-419]
-@post cull and compact dispatch the same `cull_groups(total)` grid [src: crates/concordia-render/src/meshlet_pass.rs:452]
-@errors RenderError::Gpu [from: gpu_buffer / Uploads.alloc, Device.buffer_index via `?`]; any error from Scan.prepare [src: crates/concordia-render/src/meshlet_pass.rs:391-448]
+@source_line 368
+@post Buffer sizes: drawn = 4·total, sums = 4·(total+1), entries = 8·total (instance, meshlet pairs), args = buckets × DRAW_INDIRECT_BYTES (INDIRECT usage). All four go into `keep` before the scan is prepared [src: crates/concordia-render/src/meshlet_pass.rs:385-413]
+@post cull and compact dispatch the same `cull_groups(total)` grid [src: crates/concordia-render/src/meshlet_pass.rs:446]
+@errors RenderError::Gpu [from: gpu_buffer / Uploads.alloc, Device.buffer_index via `?`]; any error from Scan.prepare [src: crates/concordia-render/src/meshlet_pass.rs:385-442]
 
 ---
 
@@ -3295,16 +3277,16 @@
 @sig (self) -> [Command]
 @calls [CullPush.bytes, compute_barrier, Scan.commands, CompactPush.bytes, Compute.barrier]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 462
-@post Order: cull dispatch → compute barrier on codes+drawn → scan → compact dispatch → compute-to-indirect/vertex barrier on entries+args [src: crates/concordia-render/src/meshlet_pass.rs:463-480]
+@source_line 456
+@post Order: cull dispatch → compute barrier on codes+drawn → scan → compact dispatch → compute-to-indirect/vertex barrier on entries+args [src: crates/concordia-render/src/meshlet_pass.rs:457-474]
 
 ---
 
 @fn Compute.barrier
-@purpose Entry and argument writes before the vertex shaders and indirect draws read them (COMPUTE/SHADER_WRITE → DRAW_INDIRECT|VERTEX / INDIRECT_READ|SHADER_READ) [src: crates/concordia-render/src/meshlet_pass.rs:485-505]
+@purpose Entry and argument writes before the vertex shaders and indirect draws read them (COMPUTE/SHADER_WRITE → DRAW_INDIRECT|VERTEX / INDIRECT_READ|SHADER_READ) [src: crates/concordia-render/src/meshlet_pass.rs:479-499]
 @sig (self) -> Command
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 484
+@source_line 478
 
 ---
 
@@ -3323,7 +3305,7 @@
 @methods prepare, add_pass, bin_inputs, add_named_pass, add_late_pass
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 133
+@source_line 127
 
 ---
 
@@ -3332,13 +3314,13 @@
 @sig (device: dyn Device, up: Uploads, plan: MeshletPlan[BucketKey], (tables,pipelines,passes): (FrameTables, RoutePipelines, Passes), prepass: bool, keep: [Buffer]) -> MeshletJob? ! RenderError
 @calls [concordia-rhi.Device.buffer_index, push_rows_u32, Uploads.buffer, Bucket.cull_word, gpu_buffer, Passes.first, Compute.prepare, MeshletPush.bytes, TaskPush.bytes, task_groups]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 180
-@post Ok(None) when `plan.entries == 0` — nothing is allocated [src: crates/concordia-render/src/meshlet_pass.rs:188-190]
-@post Compute route: one Compute for the first pass and, with `Passes::Two`, a second for PASS_LATE; both share the work items, bucket table and the single `codes` buffer (pass 2 rewrites the codes pass 1 wrote) [src: crates/concordia-render/src/meshlet_pass.rs:214-225]
-@post Per forward bucket: a draw at the first pass, a PASS_LATE draw when two-pass, and (if `prepass`) the same on the shadow pipeline with cascade = CAMERA_DEPTH_VIEW and material 0. Shadow buckets draw once, at the first pass, with cascade = view − 1 [src: crates/concordia-render/src/meshlet_pass.rs:287-310] [src: crates/concordia-render/src/meshlet_pass.rs:236]
-@post Compute-route draws are DrawIndirect at args offset i × DRAW_INDIRECT_BYTES, `i` being the bucket's plan index; mesh-route draws are DrawMeshTasks with `task_groups(bucket.entries)` [src: crates/concordia-render/src/meshlet_pass.rs:256-259] [src: crates/concordia-render/src/meshlet_pass.rs:281-283]
-@errors RenderError::Gpu [from: Uploads.buffer, gpu_buffer, Device.buffer_index via `?`/From<RhiError>]; any error from Compute.prepare. Buffers already put in `keep` stay there on error [src: crates/concordia-render/src/meshlet_pass.rs:194-211]
-@pre `plan.items.len()` fits u32 (cast with `as`, truncating silently) [src: crates/concordia-render/src/meshlet_pass.rs:272]
+@source_line 174
+@post Ok(None) when `plan.entries == 0` — nothing is allocated [src: crates/concordia-render/src/meshlet_pass.rs:182-184]
+@post Compute route: one Compute for the first pass and, with `Passes::Two`, a second for PASS_LATE; both share the work items, bucket table and the single `codes` buffer (pass 2 rewrites the codes pass 1 wrote) [src: crates/concordia-render/src/meshlet_pass.rs:208-219]
+@post Per forward bucket: a draw at the first pass, a PASS_LATE draw when two-pass, and (if `prepass`) the same on the shadow pipeline with cascade = CAMERA_DEPTH_VIEW and material 0. Shadow buckets draw once, at the first pass, with cascade = view − 1 [src: crates/concordia-render/src/meshlet_pass.rs:281-304] [src: crates/concordia-render/src/meshlet_pass.rs:230]
+@post Compute-route draws are DrawIndirect at args offset i × DRAW_INDIRECT_BYTES, `i` being the bucket's plan index; mesh-route draws are DrawMeshTasks with `task_groups(bucket.entries)` [src: crates/concordia-render/src/meshlet_pass.rs:250-253] [src: crates/concordia-render/src/meshlet_pass.rs:275-277]
+@errors RenderError::Gpu [from: Uploads.buffer, gpu_buffer, Device.buffer_index via `?`/From<RhiError>]; any error from Compute.prepare. Buffers already put in `keep` stay there on error [src: crates/concordia-render/src/meshlet_pass.rs:188-205]
+@pre `plan.items.len()` fits u32 (cast with `as`, truncating silently) [src: crates/concordia-render/src/meshlet_pass.rs:266]
 
 ---
 
@@ -3347,8 +3329,8 @@
 @sig (self, graph: RenderGraph) -> None
 @calls [add_cull_pass]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 324
-@post No-op on the mesh route (`compute` is None); clones the Compute into the pass closure [src: crates/concordia-render/src/meshlet_pass.rs:324-326]
+@source_line 318
+@post No-op on the mesh route (`compute` is None); clones the Compute into the pass closure [src: crates/concordia-render/src/meshlet_pass.rs:318-320]
 
 ---
 
@@ -3356,8 +3338,8 @@
 @purpose What binning the compute route's survivors needs (`vsm::bin`): the bucket table's bindless index, the compacted...
 @sig (self) -> BinInputs?
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 331
-@post Always reads the first-pass Compute (never `late`), so VSM binning sees pass 1's survivors only [src: crates/concordia-render/src/meshlet_pass.rs:332-341]
+@source_line 325
+@post Always reads the first-pass Compute (never `late`), so VSM binning sees pass 1's survivors only [src: crates/concordia-render/src/meshlet_pass.rs:326-335]
 
 ---
 
@@ -3366,8 +3348,8 @@
 @sig (self, graph: RenderGraph, name: str) -> None
 @calls [add_cull_pass]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 345
-@pre Use instead of `add_pass`, not with it — both record the same first-pass Compute [src: crates/concordia-render/src/meshlet_pass.rs:324-326] [src: crates/concordia-render/src/meshlet_pass.rs:345-347]
+@source_line 339
+@pre Use instead of `add_pass`, not with it — both record the same first-pass Compute [src: crates/concordia-render/src/meshlet_pass.rs:318-320] [src: crates/concordia-render/src/meshlet_pass.rs:339-341]
 
 ---
 
@@ -3376,8 +3358,8 @@
 @sig (self, graph: RenderGraph) -> None
 @calls [add_cull_pass]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 350
-@pre Must be added after the HZB build so PASS_LATE culls against this frame's HZB (ordering is the caller's job; the pass declares only a side effect) [src: crates/concordia-render/src/meshlet_pass.rs:362]
+@source_line 344
+@pre Must be added after the HZB build so PASS_LATE culls against this frame's HZB (ordering is the caller's job; the pass declares only a side effect) [src: crates/concordia-render/src/meshlet_pass.rs:356]
 
 ---
 
@@ -6752,8 +6734,8 @@
   add: Pipeline
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 43
-@thread_safety Copy of two pipeline handles; it does not own them (nothing here destroys them) [src: crates/concordia-render/src/scan.rs:42-46]
+@source_line 38
+@thread_safety Copy of two pipeline handles; it does not own them (nothing here destroys them) [src: crates/concordia-render/src/scan.rs:37-41]
 
 ---
 
@@ -6768,8 +6750,8 @@
   valid: u32 — Inputs to read (later ones read 0)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 51
-@invariants `#[repr(C)]` and `shader_struct!` keep the field order identical to `scan.slang`; `values`, `out` and `sums` are bindless buffer indices from `Device::buffer_index`, not byte offsets [src: crates/concordia-render/src/scan.rs:49-70] [src: crates/concordia-render/src/scan.rs:113] [src: crates/concordia-render/src/scan.rs:135-141]
+@source_line 46
+@invariants `#[repr(C)]` and `shader_struct!` keep the field order identical to `scan.slang`; `values`, `out` and `sums` are bindless buffer indices from `Device::buffer_index`, not byte offsets [src: crates/concordia-render/src/scan.rs:44-65] [src: crates/concordia-render/src/scan.rs:108] [src: crates/concordia-render/src/scan.rs:130-136]
 
 ---
 
@@ -6782,34 +6764,34 @@
   count: u32 — Sums in the level
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 75
-@invariants Field order mirrors `scan.slang`; `out` and `bases` are bindless indices [src: crates/concordia-render/src/scan.rs:73-84] [src: crates/concordia-render/src/scan.rs:149]
+@source_line 70
+@invariants Field order mirrors `scan.slang`; `out` and `bases` are bindless indices [src: crates/concordia-render/src/scan.rs:68-79] [src: crates/concordia-render/src/scan.rs:144]
 
 ---
 
 @type Scan
 @kind struct
-@purpose A recorded, deterministic multi-level exclusive prefix sum of `valid` u32 values into `valid + 1` sums (the last is the total). Integer sums in a fixed tree, so the result is the same on every run and backend; used for meshlet compaction [src: crates/concordia-render/src/scan.rs:1-3] [src: crates/concordia-render/src/scan.rs:90-94]
+@purpose A recorded, deterministic multi-level exclusive prefix sum of `valid` u32 values into `valid + 1` sums (the last is the total). Integer sums in a fixed tree, so the result is the same on every run and backend; used for meshlet compaction [src: crates/concordia-render/src/scan.rs:1-3] [src: crates/concordia-render/src/scan.rs:85-89]
 @fields
   commands: [Command]
 @methods prepare, commands
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 92
+@source_line 87
 
 ---
 
 @fn Scan.prepare
-@purpose Allocates one scratch output buffer per level after the first and one group-totals buffer per level, then records the scan: one `scan_groups` dispatch per level going up, then one `scan_add` dispatch per level coming back down, each followed by a compute barrier [src: crates/concordia-render/src/scan.rs:114-155]
+@purpose Allocates one scratch output buffer per level after the first and one group-totals buffer per level, then records the scan: one `scan_groups` dispatch per level going up, then one `scan_add` dispatch per level coming back down, each followed by a compute barrier [src: crates/concordia-render/src/scan.rs:109-150]
 @sig (device: dyn Device, up: Uploads, pipelines: ScanPipelines, (values,out): (Buffer, Buffer), valid: u32, keep: [Buffer]) -> Scan ! RenderError
 @calls [concordia-rhi.RhiError.invalid, concordia-rhi.Device.buffer_index, levels, scratch, bytes, groups, compute_barrier]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 99
-@pre `values` and `out` are bindless storage buffers; `out` holds at least `valid + 1` words [src: crates/concordia-render/src/scan.rs:97-98]
-@post `keep` is extended with every scratch buffer this scan allocated (level outputs except `out`, and every totals buffer); the caller must keep them alive until the commands have run on the GPU and free them afterwards [src: crates/concordia-render/src/scan.rs:126]
-@errors RenderError::Gpu(RhiError::invalid) when `valid == u32::MAX` (count would overflow) [src: crates/concordia-render/src/scan.rs:107-112]; RenderError::Gpu from `Uploads::alloc` [from: scratch] [src: crates/concordia-render/src/scan.rs:120] [src: crates/concordia-render/src/scan.rs:123] [src: crates/concordia-render/src/scan.rs:197-205]; RenderError::Gpu from `Device::buffer_index` via `?` and `#[from] RhiError` [src: crates/concordia-render/src/scan.rs:113] [src: crates/concordia-render/src/scan.rs:136-138] [src: crates/concordia-render/src/error.rs:49]
-@complexity L = levels(valid + 1).len() ≈ ceil(log256 n) levels; 2L - 1 dispatches and 2L - 1 barriers [src: crates/concordia-render/src/scan.rs:128-155]
-@note If `scratch` fails part-way, the buffers already allocated in this call are not yet in `keep` (it is extended only after the loop) and are dropped without being handed back [src: crates/concordia-render/src/scan.rs:119-126]
+@source_line 94
+@pre `values` and `out` are bindless storage buffers; `out` holds at least `valid + 1` words [src: crates/concordia-render/src/scan.rs:92-93]
+@post `keep` is extended with every scratch buffer this scan allocated (level outputs except `out`, and every totals buffer); the caller must keep them alive until the commands have run on the GPU and free them afterwards [src: crates/concordia-render/src/scan.rs:121]
+@errors RenderError::Gpu(RhiError::invalid) when `valid == u32::MAX` (count would overflow) [src: crates/concordia-render/src/scan.rs:102-107]; RenderError::Gpu from `Uploads::alloc` [from: scratch] [src: crates/concordia-render/src/scan.rs:115] [src: crates/concordia-render/src/scan.rs:118] [src: crates/concordia-render/src/scan.rs:192-200]; RenderError::Gpu from `Device::buffer_index` via `?` and `#[from] RhiError` [src: crates/concordia-render/src/scan.rs:108] [src: crates/concordia-render/src/scan.rs:131-133] [src: crates/concordia-render/src/error.rs:49]
+@complexity L = levels(valid + 1).len() ≈ ceil(log256 n) levels; 2L - 1 dispatches and 2L - 1 barriers [src: crates/concordia-render/src/scan.rs:123-150]
+@note If `scratch` fails part-way, the buffers already allocated in this call are not yet in `keep` (it is extended only after the loop) and are dropped without being handed back [src: crates/concordia-render/src/scan.rs:114-121]
 
 ---
 
@@ -6817,8 +6799,8 @@
 @purpose The scan's dispatches and barriers; `out` is ready for compute reads after them
 @sig (self) -> [Command]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 160
-@post Borrowed slice; record it into a command list after `values` has been written. After the last barrier `out` is readable by compute shaders [src: crates/concordia-render/src/scan.rs:159-162] [src: crates/concordia-render/src/scan.rs:153]
+@source_line 155
+@post Borrowed slice; record it into a command list after `values` has been written. After the last barrier `out` is readable by compute shaders [src: crates/concordia-render/src/scan.rs:154-157] [src: crates/concordia-render/src/scan.rs:148]
 
 ---
 
@@ -8209,7 +8191,7 @@
 @fn cloth::dispatch
 @purpose Appends SetPipeline, PushConstants (u32 words) and a Dispatch of ceil(threads/64) groups; records nothing when threads == 0
 @sig (commands: [Command], kernel: Pipeline, push: [u32], threads: u32) -> None
-@calls [cloth::words]
+@calls [cloth::words, concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/cloth.rs
 @source_line 366
 @note [src: crates/concordia-render/src/cloth.rs:366-377]
@@ -8377,8 +8359,9 @@
 ---
 
 @fn cull_stats::dispatch
-@purpose SetPipeline, 16 bytes of push constants and ceil(threads/64) groups; nothing when threads == 0
+@purpose SetPipeline, 16 bytes of push constants and ceil(threads/64) groups folded into rows; nothing when threads == 0
 @sig (pipeline: Pipeline, push: [u32; 4], threads: u32) -> [Command]
+@calls [concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/cull_stats.rs
 @source_line 186
 @note [src: crates/concordia-render/src/cull_stats.rs:186-198]
@@ -9151,11 +9134,12 @@
 ---
 
 @fn cull_groups
-@purpose The dispatch size covering `entries` threads (64 per group, rows of [`ROW_GROUPS`] groups)
+@purpose The dispatch size covering `entries` threads (64 per group, folded into rows by [`concordia_rhi::dispatch_rows`])
 @sig (entries: u32) -> [u32; 3]
+@calls [concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 33
-@post May overshoot past one row; the shader must bound threads by `total` [src: crates/concordia-render/src/meshlet_pass.rs:34-38]
+@source_line 31
+@post May overshoot past one row; the shader must bound threads by `total` [src: crates/concordia-render/src/meshlet_pass.rs:32]
 
 ---
 
@@ -9164,9 +9148,9 @@
 @sig (device: dyn Device, up: Uploads, bytes: u64, usage: BufferUsage, label: str) -> Buffer ! RenderError
 @calls [Uploads.alloc]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 158
-@post Always adds STORAGE | BINDLESS | COPY_SRC to `usage`; 0 bytes becomes a 1-byte buffer [src: crates/concordia-render/src/meshlet_pass.rs:168-169]
-@errors RenderError::Gpu [from: Uploads.alloc] [src: crates/concordia-render/src/meshlet_pass.rs:165-173]
+@source_line 152
+@post Always adds STORAGE | BINDLESS | COPY_SRC to `usage`; 0 bytes becomes a 1-byte buffer [src: crates/concordia-render/src/meshlet_pass.rs:162-163]
+@errors RenderError::Gpu [from: Uploads.alloc] [src: crates/concordia-render/src/meshlet_pass.rs:159-167]
 
 ---
 
@@ -9175,8 +9159,8 @@
 @sig (graph: RenderGraph, name: str, compute: Compute?) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded, Compute.commands]
 @source_file crates/concordia-render/src/meshlet_pass.rs
-@source_line 356
-@post The pass declares only `side_effect()` — no graph resource reads/writes — so the graph derives no barriers or ordering for its buffers; the pass carries its own barriers in `Compute.commands` [src: crates/concordia-render/src/meshlet_pass.rs:360-367]
+@source_line 350
+@post The pass declares only `side_effect()` — no graph resource reads/writes — so the graph derives no barriers or ordering for its buffers; the pass carries its own barriers in `Compute.commands` [src: crates/concordia-render/src/meshlet_pass.rs:354-361]
 
 ---
 
@@ -10154,25 +10138,26 @@
 @purpose The sums each level of a scan writes: `count` at the first, then one per group of the level below, until one group...
 @sig (count: u32) -> [u32]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 22
-@post Never empty; the first entry is `count`, each later one is `ceil(prev / GROUP)`, and the last is ≤ GROUP (e.g. levels(u32::MAX) has 4 entries) [src: crates/concordia-render/src/scan.rs:22-30] [src: crates/concordia-render/src/scan.rs:221]
+@source_line 20
+@post Never empty; the first entry is `count`, each later one is `ceil(prev / GROUP)`, and the last is ≤ GROUP (e.g. levels(u32::MAX) has 4 entries) [src: crates/concordia-render/src/scan.rs:20-28] [src: crates/concordia-render/src/scan.rs:216]
 
 ---
 
 @fn groups
-@purpose The dispatch covering `count` values, [`GROUP`] per group, in rows of at most [`ROW`] groups
+@purpose The dispatch covering `count` values, [`GROUP`] per group, folded into rows ([`concordia_rhi::dispatch_rows`])
 @sig (count: u32) -> [u32; 3]
+@calls [concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 33
-@post At least one group even for `count == 0` [src: crates/concordia-render/src/scan.rs:34]; `[groups, 1, 1]` when ≤ ROW, else `[ROW, ceil(groups / ROW), 1]` [src: crates/concordia-render/src/scan.rs:35-38]
+@source_line 32
+@post At least one group even for `count == 0`; `[groups, 1, 1]` when ≤ `MAX_DISPATCH_GROUPS`, else full rows [src: crates/concordia-render/src/scan.rs:33]
 
 ---
 
 @fn bytes
-@purpose Packs push-constant words little-endian into bytes [src: crates/concordia-render/src/scan.rs:86-88]
+@purpose Packs push-constant words little-endian into bytes [src: crates/concordia-render/src/scan.rs:81-83]
 @sig [const N: usize](words: [u32; N]) -> bytes
 @source_file crates/concordia-render/src/scan.rs
-@source_line 86
+@source_line 81
 
 ---
 
@@ -10180,8 +10165,8 @@
 @purpose Shader writes of `buffers` before later compute reads
 @sig (buffers: [Buffer]) -> Command
 @source_file crates/concordia-render/src/scan.rs
-@source_line 166
-@post One buffer barrier per buffer, from COMPUTE SHADER_WRITE to COMPUTE SHADER_READ|SHADER_WRITE (so the next dispatch may also write, as `scan_add` does to `outs[k]`); no texture barriers [src: crates/concordia-render/src/scan.rs:166-188]
+@source_line 161
+@post One buffer barrier per buffer, from COMPUTE SHADER_WRITE to COMPUTE SHADER_READ|SHADER_WRITE (so the next dispatch may also write, as `scan_add` does to `outs[k]`); no texture barriers [src: crates/concordia-render/src/scan.rs:161-183]
 
 ---
 
@@ -10190,9 +10175,9 @@
 @sig (device: dyn Device, up: Uploads, words: u32, label: str) -> Buffer ! RenderError
 @calls [Uploads.alloc]
 @source_file crates/concordia-render/src/scan.rs
-@source_line 191
-@post GPU-only, STORAGE|BINDLESS|COPY_SRC; a 0-word request gets a minimal non-zero size [src: crates/concordia-render/src/scan.rs:197-204]
-@errors RenderError::Gpu from `Uploads::alloc` [src: crates/concordia-render/src/scan.rs:197-205]
+@source_line 186
+@post GPU-only, STORAGE|BINDLESS|COPY_SRC; a 0-word request gets a minimal non-zero size [src: crates/concordia-render/src/scan.rs:192-199]
+@errors RenderError::Gpu from `Uploads::alloc` [src: crates/concordia-render/src/scan.rs:192-200]
 
 ---
 
@@ -11155,9 +11140,9 @@
   1. At upload: MeshletInfo::of(blob) and mesh_row(...) build each mesh's table row [src: crates/concordia-render/src/meshlet.rs:18-29] [src: crates/concordia-render/src/meshlet.rs:115-128]
   2. Per draw: takes_path filters to static, opaque draws with meshlets; route(caps, view_mode) picks ComputeIndirect or MeshTasks [src: crates/concordia-render/src/meshlet.rs:50-57] [src: crates/concordia-render/src/meshlet.rs:78-91]
   3. plan(draws, cascades) — forward buckets by key, then one shadow bucket per cascade; contiguous entries and work items [src: crates/concordia-render/src/meshlet.rs:453-491]
-  4. MeshletJob::prepare — upload work items and bucket table, allocate codes; compute route also prepares one Compute per pass (drawn, sums, entries, args, scan); build BucketDraws [src: crates/concordia-render/src/meshlet_pass.rs:180-321]
-  5. Compute route: add_pass (or add_named_pass "vsm.cull") records cull → scan → compact → barrier; with two passes, add_late_pass after the HZB [src: crates/concordia-render/src/meshlet_pass.rs:324-368] [src: crates/concordia-render/src/meshlet_pass.rs:462-481]
-  6. Draw passes: SetPipeline(draw.pipeline) then draw.commands() for forward, forward_late, shadows and prepass lists [src: crates/concordia-render/src/meshlet_pass.rs:112-114]
+  4. MeshletJob::prepare — upload work items and bucket table, allocate codes; compute route also prepares one Compute per pass (drawn, sums, entries, args, scan); build BucketDraws [src: crates/concordia-render/src/meshlet_pass.rs:174-315]
+  5. Compute route: add_pass (or add_named_pass "vsm.cull") records cull → scan → compact → barrier; with two passes, add_late_pass after the HZB [src: crates/concordia-render/src/meshlet_pass.rs:318-362] [src: crates/concordia-render/src/meshlet_pass.rs:456-475]
+  6. Draw passes: SetPipeline(draw.pipeline) then draw.commands() for forward, forward_late, shadows and prepass lists [src: crates/concordia-render/src/meshlet_pass.rs:106-108]
 
 ---
 
@@ -11192,10 +11177,10 @@
 @invariants meshlet_layout
   - Push-constant word order in `words()`/`bytes()` must match field order (and `meshlet.slang`); `shader_struct!` checks the struct, but CullPush/CompactPush bytes are hand-listed [src: crates/concordia-render/src/meshlet.rs:155-186] [src: crates/concordia-render/src/meshlet.rs:327-341]
   - Bucket entry ranges are contiguous and disjoint, in bucket order, totalling `plan.entries` [src: crates/concordia-render/src/meshlet.rs:501-511]
-  - Bucket i's indirect args live at offset i × DRAW_INDIRECT_BYTES in `args`, so `plan.buckets` order is the args order [src: crates/concordia-render/src/meshlet_pass.rs:258] [src: crates/concordia-render/src/meshlet_pass.rs:415]
+  - Bucket i's indirect args live at offset i × DRAW_INDIRECT_BYTES in `args`, so `plan.buckets` order is the args order [src: crates/concordia-render/src/meshlet_pass.rs:252] [src: crates/concordia-render/src/meshlet_pass.rs:409]
   - Cull word = view (low 8 bits) | BUCKET_NO_CONE; view 0 is the camera, 1+c cascade c [src: crates/concordia-render/src/meshlet.rs:421] [src: crates/concordia-render/src/meshlet.rs:431-437]
-  - Shadow buckets are culled and drawn only in the first pass; only forward buckets get PASS_LATE draws [src: crates/concordia-render/src/meshlet_pass.rs:300-308]
-  - The prefix sums buffer holds total+1 words (exclusive scan plus the grand total) [src: crates/concordia-render/src/meshlet_pass.rs:398-404]
+  - Shadow buckets are culled and drawn only in the first pass; only forward buckets get PASS_LATE draws [src: crates/concordia-render/src/meshlet_pass.rs:294-302]
+  - The prefix sums buffer holds total+1 words (exclusive scan plus the grand total) [src: crates/concordia-render/src/meshlet_pass.rs:392-398]
 
 ---
 
@@ -11224,10 +11209,10 @@
 ---
 
 @antipatterns meshlet_pass_misuse
-  - Recording `BucketDraw::commands()` without first setting `draw.pipeline` — the pair carries only push constants and the draw [src: crates/concordia-render/src/meshlet_pass.rs:111-114]
-  - Calling both `add_pass` and `add_named_pass` in one frame: both record the same first-pass Compute, so culling runs twice [src: crates/concordia-render/src/meshlet_pass.rs:324-347]
-  - Relying on the render graph to order the cull passes against the HZB build or the draws: `add_cull_pass` declares only a side effect [src: crates/concordia-render/src/meshlet_pass.rs:362]
-  - Reordering `plan.buckets` after `MeshletJob::prepare` — draws index args by bucket position [src: crates/concordia-render/src/meshlet_pass.rs:258]
+  - Recording `BucketDraw::commands()` without first setting `draw.pipeline` — the pair carries only push constants and the draw [src: crates/concordia-render/src/meshlet_pass.rs:105-108]
+  - Calling both `add_pass` and `add_named_pass` in one frame: both record the same first-pass Compute, so culling runs twice [src: crates/concordia-render/src/meshlet_pass.rs:318-341]
+  - Relying on the render graph to order the cull passes against the HZB build or the draws: `add_cull_pass` declares only a side effect [src: crates/concordia-render/src/meshlet_pass.rs:356]
+  - Reordering `plan.buckets` after `MeshletJob::prepare` — draws index args by bucket position [src: crates/concordia-render/src/meshlet_pass.rs:252]
   - Passing `cascades == 0` while draws cast shadows and expecting a shadow bucket [src: crates/concordia-render/src/meshlet.rs:461-463]
   - Adding a push field without updating the hand-written `bytes()` list (CullPush, CompactPush, HzbPush) [src: crates/concordia-render/src/meshlet.rs:327-341] [src: crates/concordia-render/src/hzb.rs:112-127]
 
@@ -11261,8 +11246,8 @@
 @error_map meshlet_hzb_gpu_alloc
 @purpose GPU allocation and bindless-index failures while preparing HZB and meshlet buffers
 @entries
-  RenderError::Gpu — Uploads.alloc / Uploads.buffer / Device.buffer_index fails (incl. poisoned buffer pool) | recoverable | ? with From<RhiError> | the frame's prepare fails; buffers already in `keep` remain for the caller to release [src: crates/concordia-render/src/hzb.rs:145-153] [src: crates/concordia-render/src/meshlet_pass.rs:194-211] [src: crates/concordia-render/src/gpu.rs:115] [src: crates/concordia-render/src/error.rs:49]
-  None — MeshletJob::prepare with plan.entries == 0 | recoverable | return Ok(None) | skip the meshlet path this frame [src: crates/concordia-render/src/meshlet_pass.rs:188-190]
+  RenderError::Gpu — Uploads.alloc / Uploads.buffer / Device.buffer_index fails (incl. poisoned buffer pool) | recoverable | ? with From<RhiError> | the frame's prepare fails; buffers already in `keep` remain for the caller to release [src: crates/concordia-render/src/hzb.rs:145-153] [src: crates/concordia-render/src/meshlet_pass.rs:188-205] [src: crates/concordia-render/src/gpu.rs:115] [src: crates/concordia-render/src/error.rs:49]
+  None — MeshletJob::prepare with plan.entries == 0 | recoverable | return Ok(None) | skip the meshlet path this frame [src: crates/concordia-render/src/meshlet_pass.rs:182-184]
   debug_only: Bucket view ≥ 256 | debug_only | debug_assert | release corrupts the cull word [src: crates/concordia-render/src/meshlet.rs:432]
   panic: entry count overflow in `bucket` | panic (debug) | arithmetic | wraps in release [src: crates/concordia-render/src/meshlet.rs:505]
 
@@ -11628,11 +11613,11 @@
 @workflow gpu_scan_prepare_and_record
 @purpose Deterministic multi-level exclusive scan on the GPU
 @steps
-  1. count = valid + 1 (checked); levels(count) gives each level's sum count [src: crates/concordia-render/src/scan.rs:107-114]
-  2. Allocate a totals buffer per level and an output buffer per level after the first; hand them to `keep` [src: crates/concordia-render/src/scan.rs:117-126]
-  3. Up-sweep: scan_groups per level (input = values, then previous totals), barrier after each [src: crates/concordia-render/src/scan.rs:128-145]
-  4. Down-sweep: scan_add from the second-to-last level to 0, adding scanned group bases into outs[k], barrier after each [src: crates/concordia-render/src/scan.rs:146-155]
-  5. The caller records Scan.commands(); `out` is ready for compute reads [src: crates/concordia-render/src/scan.rs:159-162]
+  1. count = valid + 1 (checked); levels(count) gives each level's sum count [src: crates/concordia-render/src/scan.rs:102-109]
+  2. Allocate a totals buffer per level and an output buffer per level after the first; hand them to `keep` [src: crates/concordia-render/src/scan.rs:112-121]
+  3. Up-sweep: scan_groups per level (input = values, then previous totals), barrier after each [src: crates/concordia-render/src/scan.rs:123-140]
+  4. Down-sweep: scan_add from the second-to-last level to 0, adding scanned group bases into outs[k], barrier after each [src: crates/concordia-render/src/scan.rs:141-150]
+  5. The caller records Scan.commands(); `out` is ready for compute reads [src: crates/concordia-render/src/scan.rs:154-157]
 
 ---
 
@@ -11680,11 +11665,11 @@
 @invariants gpu_layout_contracts
 @purpose Byte layouts shared with shaders
 @rules
-  1. Push constants are #[repr(C)] structs mirrored with shader_struct! (ScanPush, ScanAddPush, UiPush) [src: crates/concordia-render/src/scan.rs:49-84] [src: crates/concordia-render/src/ui_pass.rs:19-37]
+  1. Push constants are #[repr(C)] structs mirrored with shader_struct! (ScanPush, ScanAddPush, UiPush) [src: crates/concordia-render/src/scan.rs:44-79] [src: crates/concordia-render/src/ui_pass.rs:19-37]
   2. A UI quad is 40 f32, a gradient stop 8 f32 [src: crates/concordia-render/src/ui_pass.rs:14-16] [src: crates/concordia-render/src/ui_pass.rs:63-121]
   3. A punctual light is 4 float4 rows (64 bytes); the shadow slot + 1 is u32 bits at byte 56 of its record [src: crates/concordia-render/src/lighting.rs:44-52] [src: crates/concordia-render/src/lighting.rs:73-75]
   4. Visibility runs give one u32 word per meshlet; a new buffer starts zeroed [src: crates/concordia-render/src/visibility.rs:3-4] [src: crates/concordia-render/src/visibility.rs:117]
-  5. Scan buffers: `out` holds ≥ valid + 1 words and its last word is the total [src: crates/concordia-render/src/scan.rs:90] [src: crates/concordia-render/src/scan.rs:97-98]
+  5. Scan buffers: `out` holds ≥ valid + 1 words and its last word is the total [src: crates/concordia-render/src/scan.rs:85] [src: crates/concordia-render/src/scan.rs:92-93]
 
 ---
 
@@ -11722,10 +11707,10 @@
 @antipatterns gpu_resource_pitfalls
 @purpose Resource lifetime mistakes
 @items
-  1. Freeing Scan.prepare's `keep` buffers before the recorded commands run on the GPU [src: crates/concordia-render/src/scan.rs:126]
+  1. Freeing Scan.prepare's `keep` buffers before the recorded commands run on the GPU [src: crates/concordia-render/src/scan.rs:121]
   2. Destroying `retired` UI textures, a retired visibility buffer, or forgotten environment textures right away instead of after their frames [src: crates/concordia-render/src/ui_pass.rs:159-161] [src: crates/concordia-render/src/visibility.rs:92-93] [src: crates/concordia-render/src/environment.rs:117-118]
   3. Relying on caches to evict: UiTextures, Programs.fitted and `shipped` never drop unused entries [src: crates/concordia-render/src/ui_pass.rs:159-161] [src: crates/concordia-render/src/programs.rs:53-57] [src: crates/concordia-render/src/module.rs:787-790]
-  4. Partial-failure paths drop handles they allocated: scratch buffers before `keep.extend`, uploaded env levels, and a UI texture whose index lookup failed [src: crates/concordia-render/src/scan.rs:119-126] [src: crates/concordia-render/src/environment.rs:97-101] [src: crates/concordia-render/src/ui_pass.rs:157-158]
+  4. Partial-failure paths drop handles they allocated: scratch buffers before `keep.extend`, uploaded env levels, and a UI texture whose index lookup failed [src: crates/concordia-render/src/scan.rs:114-121] [src: crates/concordia-render/src/environment.rs:97-101] [src: crates/concordia-render/src/ui_pass.rs:157-158]
   5. A broken environment map is re-loaded and re-prefiltered on every ensure call, because failure is not cached [src: crates/concordia-render/src/environment.rs:79-96]
 
 ---

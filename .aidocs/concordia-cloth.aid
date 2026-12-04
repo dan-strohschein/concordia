@@ -8,7 +8,6 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:b07361c8
 
 ---
 
@@ -1109,7 +1108,7 @@
 @fn GpuCloth.dispatch
 @purpose One dispatch of `threads` threads (none when 0), then a barrier on the moving state
 @sig (self, list: CommandList, kernel: Pipeline, words: [u32], floats: [f32], threads: u32) -> None
-@calls [concordia-rhi.CommandList.push, concordia-rhi.compute_barrier]
+@calls [concordia-rhi.CommandList.push, concordia-rhi.dispatch_rows, concordia-rhi.compute_barrier]
 @source_file crates/concordia-cloth/src/gpu.rs
 @source_line 468
 
@@ -3487,7 +3486,7 @@
 @sig (centre: Vec3, r: Quat, half: Vec3) -> Primitive ! ClothError
 @calls [Plane.new, Primitive.convex]
 @source_file crates/concordia-cloth/src/world.rs
-@source_line 81
+@source_line 83
 
 ---
 
@@ -3496,7 +3495,7 @@
 @sig (centre: Vec3, r: Quat, half_height: f32, radius: f32) -> Primitive ! ClothError
 @calls [Plane.new, Primitive.convex]
 @source_file crates/concordia-cloth/src/world.rs
-@source_line 92
+@source_line 94
 
 ---
 
@@ -3505,4 +3504,4 @@
 @sig (pose: Pose, offset: Vec3, points: [Vec3]) -> Primitive ! ClothError
 @calls [concordia-physics.hull_triangles, Pose.point, Plane.new, Primitive.convex]
 @source_file crates/concordia-cloth/src/world.rs
-@source_line 107
+@source_line 109

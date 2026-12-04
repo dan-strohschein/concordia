@@ -491,7 +491,7 @@
 @fn GpuClipmap.update
 @purpose Up to `budget` dirty bricks per level rebuilt from `instances`, sampling the atlas at `atlas` (records, tables,...
 @sig (mut self, device: dyn Device, atlas: [u32; 3], instances: [ClipInstance], budget: usize) -> CommandList ! RenderError
-@calls [concordia-photon.Clipmap.level_bounds, GpuClipmap.voxel, GpuClipmap.truncation, concordia-photon.Clipmap.take_dirty, GpuClipmap.instance_rows, concordia-render/gi.Slot.write, GpuClipmap.far_rows, concordia-rhi.CommandList.new, concordia-render/gi.Slot.index, concordia-rhi.CommandList.push, texture_barrier]
+@calls [concordia-photon.Clipmap.level_bounds, GpuClipmap.voxel, GpuClipmap.truncation, concordia-photon.Clipmap.take_dirty, GpuClipmap.instance_rows, concordia-render/gi.Slot.write, GpuClipmap.far_rows, concordia-rhi.CommandList.new, concordia-render/gi.Slot.index, concordia-rhi.CommandList.push, concordia-rhi.dispatch_rows, texture_barrier]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
 @source_line 146
 
@@ -747,7 +747,7 @@
 @fn Gather.record
 @purpose This frame's gather over `screen`, traced by `tracer` through `scene`
 @sig (mut self, device: dyn Device, screen: GiScreen, tracer: dyn Tracer, scene: TraceScene, voxel: f32) -> GatherWork ! RenderError
-@calls [Gather.ensure_pair, concordia-render/gi.Slot.ensure, blend_weight, screen_rows, lobes_row, concordia-render/gi.Slot.write, concordia-render/gi.Slot.buffer, concordia-render/gi.Slot.index, ReflectionLobe.index, concordia-rhi.compute_barrier, Tracer.record, storage_to_read, Gather.name]
+@calls [Gather.ensure_pair, concordia-render/gi.Slot.ensure, blend_weight, screen_rows, lobes_row, concordia-render/gi.Slot.write, concordia-render/gi.Slot.buffer, concordia-render/gi.Slot.index, ReflectionLobe.index, concordia-rhi.dispatch_rows, concordia-rhi.compute_barrier, Tracer.record, storage_to_read, Gather.name]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
 @source_line 280
 
@@ -2062,7 +2062,7 @@
 @fn ViewPass.record
 @purpose This frame's `view` of `scene` over `screen`; `cache` is the radiance cache's table (the `radiance_cache` view's...
 @sig (mut self, device: dyn Device, screen: GiScreen, scene: TraceScene, voxel: f32, view: GiView, cache: u32?) -> ViewWork ! RenderError
-@calls [ViewPass.ensure_target, screen_rows, concordia-render/gi.Slot.write, concordia-render/gi.Slot.index]
+@calls [ViewPass.ensure_target, screen_rows, concordia-render/gi.Slot.write, concordia-render/gi.Slot.index, concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/gi/photon/view.rs
 @source_line 90
 
@@ -2394,6 +2394,6 @@
 @fn tracer::dispatch
 @purpose One dispatch of a tracer kernel over `batch` (`trace.slang`'s `TracePush`)
 @sig (pipeline: Pipeline, batch: RayBatch, scene: TraceScene) -> [Command]
-@calls [FarField.words]
+@calls [FarField.words, concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
 @source_line 349

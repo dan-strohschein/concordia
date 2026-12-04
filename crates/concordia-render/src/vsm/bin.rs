@@ -290,7 +290,7 @@ impl UnitBins {
             Command::SetPipeline(pipelines.unit_args),
             args_push,
             Command::Dispatch {
-                groups: [draws.div_ceil(64).max(1), 1, 1],
+                groups: concordia_rhi::dispatch_rows(draws.div_ceil(64).max(1)),
             },
             super::gpu::indirect_barrier(&[pairs, args, bases, totals]),
         ]);
@@ -398,11 +398,7 @@ fn enclose(a: Vec4, b: Vec4) -> Vec4 {
 
 /// One group per item for `n` items, in rows of 65 535 groups.
 fn group_rows(n: u32) -> [u32; 3] {
-    let n = n.max(1);
-    match n <= 65_535 {
-        true => [n, 1, 1],
-        false => [65_535, n.div_ceil(65_535), 1],
-    }
+    concordia_rhi::dispatch_rows(n.max(1))
 }
 
 /// Push constants of `words`.

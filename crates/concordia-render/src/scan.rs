@@ -14,8 +14,6 @@ use crate::gpu::Uploads;
 
 /// Values one group scans (`scan.slang`'s `SCAN_GROUP`).
 pub(crate) const GROUP: u32 = 256;
-/// Groups per dispatch row.
-const ROW: u32 = 65_535;
 
 /// The sums each level of a scan writes: `count` at the first, then one per group of the level
 /// below, until one group holds a level.
@@ -29,13 +27,10 @@ pub(crate) fn levels(count: u32) -> Vec<u32> {
     out
 }
 
-/// The dispatch covering `count` values, [`GROUP`] per group, in rows of at most [`ROW`] groups.
+/// The dispatch covering `count` values, [`GROUP`] per group, folded into rows
+/// ([`concordia_rhi::dispatch_rows`]).
 pub(crate) fn groups(count: u32) -> [u32; 3] {
-    let groups = count.div_ceil(GROUP).max(1);
-    match groups <= ROW {
-        true => [groups, 1, 1],
-        false => [ROW, groups.div_ceil(ROW), 1],
-    }
+    concordia_rhi::dispatch_rows(count.div_ceil(GROUP).max(1))
 }
 
 /// The two scan pipelines (`scan_groups`, `scan_add`).
@@ -226,6 +221,7 @@ mod tests {
         assert_eq!(groups(1), [1, 1, 1]);
         assert_eq!(groups(256), [1, 1, 1]);
         assert_eq!(groups(257), [2, 1, 1]);
+        const ROW: u32 = concordia_rhi::MAX_DISPATCH_GROUPS;
         let row = ROW * GROUP;
         assert_eq!(groups(row), [ROW, 1, 1]);
         assert_eq!(groups(row + 1), [ROW, 2, 1]);

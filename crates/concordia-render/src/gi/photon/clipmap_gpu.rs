@@ -221,7 +221,7 @@ impl GpuClipmap {
             ));
             let threads = count as u32 * voxels;
             list.push(Command::Dispatch {
-                groups: [threads.div_ceil(GROUP), 1, 1],
+                groups: concordia_rhi::dispatch_rows(threads.div_ceil(GROUP)),
             });
         }
         let textures: Vec<Texture> = self.levels.iter().map(|l| l.texture).collect();

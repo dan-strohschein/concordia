@@ -2427,10 +2427,11 @@
 ---
 
 @fn groups
-@purpose A dispatch of `threads` threads, 64 per group, in rows of at most 65,535 groups
+@purpose A dispatch of `threads` threads, 64 per group, folded into rows ([`concordia_rhi::dispatch_rows`])
 @sig (threads: u32) -> [u32; 3]
+@calls [concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 994
+@source_line 995
 
 ---
 
@@ -2439,7 +2440,7 @@
 @sig (graph: RenderGraph, commands: [Command]) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1003
+@source_line 1000
 
 ---
 
@@ -2448,14 +2449,14 @@
 @sig (instance: SimInstance) -> f32
 @calls [concordia-sparx/interface.TransformMirror.travelled]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1015
+@source_line 1012
 
 ---
 
 @fn words_bytes
 @sig (w: [u32]) -> bytes
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 1027
+@source_line 1024
 
 ---
 

@@ -4,6 +4,7 @@
 // traced from the camera, and the radiance cache's irradiance at the prepass surface (M9 9.9c).
 // Parameter rows as the gather's (`gi_screen.slang`).
 import bindless;
+import dispatch;
 import card_cache;
 import clipmap;
 import gi_screen;
@@ -97,11 +98,12 @@ float4 cache_view(ViewPush push, float4* p, uint2 px) {
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void gi_view(uint3 id : SV_DispatchThreadID, uniform ViewPush push) {
+void gi_view(uint3 dtid : SV_DispatchThreadID, uniform ViewPush push) {
+    uint idx = dispatch_index(dtid, 64);
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint4 sizes = asuint(p[5]);
-    if (id.x >= sizes.z * sizes.w) return;
-    uint2 px = uint2(id.x % sizes.z, id.x / sizes.z);
+    if (idx >= sizes.z * sizes.w) return;
+    uint2 px = uint2(idx % sizes.z, idx / sizes.z);
     float4 c;
     if (push.mode == VIEW_DISTANCE_FIELDS) {
         c = float4(field_view(push, p, px), 0.0);

@@ -4,6 +4,7 @@
 // backstop (8.16), max distance, colliders with friction (8.9) and the velocity update). No
 // atomics; every thread writes only its own vertices.
 import bindless;
+import dispatch;
 
 static const uint SKINNED = 0;
 static const uint BOUNDED = 1;
@@ -30,8 +31,9 @@ struct PredictPush {
 // go to the skin.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void predict(uint3 id : SV_DispatchThreadID, uniform PredictPush push) {
-    uint i = id.x;
+void predict(uint3 dtid : SV_DispatchThreadID, uniform PredictPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    uint i = idx;
     if (i >= push.count) return;
     float3 t = rows(push.from)[i].xyz * (1.0 - push.f) + rows(push.to)[i].xyz * push.f;
     rows(push.target)[i] = float4(t, 0.0);
@@ -55,9 +57,10 @@ struct LinkPush { uint links; uint p; uint w; uint first; uint count; float comp
 // skipped below 0 (stiffness 0); a link's compliance is the solver's plus `loose` × looseness.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void project_links(uint3 id : SV_DispatchThreadID, uniform LinkPush push) {
-    if (id.x >= push.count) return;
-    uint4 link = ((uint4*)g_buffers.ptr[push.links])[push.first + id.x];
+void project_links(uint3 dtid : SV_DispatchThreadID, uniform LinkPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    if (idx >= push.count) return;
+    uint4 link = ((uint4*)g_buffers.ptr[push.links])[push.first + idx];
     float* w = (float*)g_buffers.ptr[push.w];
     float4* p = rows(push.p);
     float wa = w[link.x];
@@ -79,9 +82,10 @@ struct TetherPush { uint tethers; uint p; uint w; uint target; uint first; uint 
 // One colour of tethers (`[vertex, anchor, length, 0]`): one-sided, to the anchor's skin.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void project_tethers(uint3 id : SV_DispatchThreadID, uniform TetherPush push) {
-    if (id.x >= push.count) return;
-    uint4 tether = ((uint4*)g_buffers.ptr[push.tethers])[push.first + id.x];
+void project_tethers(uint3 dtid : SV_DispatchThreadID, uniform TetherPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    if (idx >= push.count) return;
+    uint4 tether = ((uint4*)g_buffers.ptr[push.tethers])[push.first + idx];
     float4* p = rows(push.p);
     float3 anchor = rows(push.target)[tether.y].xyz;
     float3 away = p[tether.x].xyz - anchor;
@@ -176,8 +180,9 @@ float3 backstop(float3 p, float3 s, float3 normal, float behind, float radius) {
 // colliders (not for skinned vertices), then velocities from the move.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void finish(uint3 id : SV_DispatchThreadID, uniform FinishPush push) {
-    uint i = id.x;
+void finish(uint3 dtid : SV_DispatchThreadID, uniform FinishPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    uint i = idx;
     if (i >= push.count) return;
     uint4 limit = ((uint4*)g_buffers.ptr[push.limits])[i];
     float3 p = rows(push.predicted)[i].xyz;

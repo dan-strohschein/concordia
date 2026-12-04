@@ -2,6 +2,7 @@
 // allocation order (coarse levels first), allocation from their deterministic scan, the counts,
 // and clearing the pages to draw. Atomics only where order can't matter (OR of request bits).
 import bindless;
+import dispatch;
 import vsm;
 
 struct MarkPush { uint depth; uint params; uint table; uint views; uint width; uint height; };
@@ -515,8 +516,9 @@ struct ArgsPush { uint spans; uint draws; uint scanned; uint args; uint bases; u
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void vsm_unit_args(uint3 id : SV_DispatchThreadID, uniform ArgsPush push) {
-    uint d = id.x;
+void vsm_unit_args(uint3 dtid : SV_DispatchThreadID, uniform ArgsPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    uint d = idx;
     uint* scanned = g_buffers.ptr[push.scanned];
     if (d == 0) {
         uint all = scanned[push.count];
