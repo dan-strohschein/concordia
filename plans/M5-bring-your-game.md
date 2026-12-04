@@ -9,7 +9,7 @@
   - map a clip's `RESET` track onto the additive reference (M13 uses the rest pose);
   - report as unmapped the nodes M13 leaves to the backlog (blend spaces, `Add2`/`Add3`/`Sub2`, `Sync`, end states, nested and grouped machines, `start`/`stop`/`next`). `concordia-interchange` v0 and ADRs 0064–0065 move too, so 5.1 builds interchange v1 directly. The moved phase text stays in the M2 plan until this plan is refined after M4.
 
-Status: **Refined (2026-12-03, approved by the author)**; wave 1 next · Scope: Godot and Unreal (Unity moved to M17, ADR-0127) · Depends on: M2 (Terra, WASM host, anim, nav, UI, audio, Substrate materials), M3 (replay, assertions, Studio), M4 (`concordia-graph`), M11 (Sparx), M12 (rigs), M13 (`.animgraph.ron` v2) · Detail level: **Refined** · Estimated effort: ~12 weeks (range 9–16), author plus agents
+Status: **Refined (2026-12-03, approved by the author)**; in progress: 5.0–5.7, 5.10, 5.11 and 5.13 built; 5.9 tracked half built (the private half waits for the port); 5.8, 5.12 and 5.14 to do · Scope: Godot and Unreal (Unity moved to M17, ADR-0127) · Depends on: M2 (Terra, WASM host, anim, nav, UI, audio, Substrate materials), M3 (replay, assertions, Studio), M4 (`concordia-graph`), M11 (Sparx), M12 (rigs), M13 (`.animgraph.ron` v2) · Detail level: **Refined** · Estimated effort: ~12 weeks (range 9–16), author plus agents
 
 > Refined on 2026-12-03: the **Refinement** section below supersedes the outline wherever they differ. The outline's Unity phases (5.3–5.5), its C# translation, Unity licence evidence and the `.uasset` reader moved to [M17](M17-unity-import.md).
 
@@ -447,7 +447,60 @@ Tests (binary `godot_text`, `cargo nextest run -p concordia-import-godot`): the 
 _Not started._
 
 #### 5.9
-_Not started._
+**Tracked half built (2026-12-04); the private half is still to do.** This machine has no `private/` folder and no port, so only the harness is built here.
+
+Built: `concordia_tests::port_gate` (`tests/src/port_gate/`) and `just gate-port M<n>`, which runs `tests/gates/port_m5.rs`'s ignored `port_m5_private_gate` (`--run-ignored only`). `just gate-tests M5` selects `^m5_`, so it never runs it. The harness has five parts:
+- `env::PortEnv` reads `CONCORDIA_PORT_SRC` (needs `project.godot`) and `CONCORDIA_PORT_PROJECT` (needs `concordia.toml` and `port/gate.ron`). Unset or empty variables fail together, naming the fix (`private/port-target.md`, the guide), so the gate never passes vacuously.
+- `manifest::GateManifest` reads `port/gate.ron` (version 1): the level scene, the slice manifest, the import's format and `dest`, the oracle runs (`cargo nextest run` arguments), the playtest, the replay and its thread counts, and the golden suite with its shots (name, tick, camera, size). Paths must stay inside the port project, there must be at least one run and one shot, and the thread counts must include 1 and another count.
+- `session` runs the checks on a temporary copy of the port project (without `.concordia`, `target` and `.git`; `copy_project_skipping`). It drives the engine over MCP (`McpClient`, so no API key is in the environment) as `agent:gate`.
+- `judge` holds the verdicts, as pure functions with unit tests.
+- `report::GateReport` lists PASS or FAIL per check with its problems. A report with no checks never passes.
+
+The six checks:
+1. **import:** `import_run` from the Godot project into `dest` changes no committed file (SHA-256 snapshots before and after), and the report has no blocked entries.
+2. **oracle:** every run passes, with `CONCORDIA_ORACLE_RESULTS` set to the copy's `port/oracle/results`, and some results are written.
+3. **units:** the slice closure's scripts (`GodotProject::graph().closure`) all have `Verified` units (`translate_list`), and `translate_verify` finds each linked suite at parity with the baseline.
+4. **playthrough files:** the playtest has assertions and names the replay; both are on the manifest's scene; every golden's tick is within the replay.
+5. **playthrough:** at each thread count, `replay_run` matches the checkpoints and `assert_eval` (the scenario) passes every assertion. Every count ends in the same world hash and checkpoints.
+6. **goldens:** each shot runs a prefix of the replay (`Replay::prefix`), then compares `capture_screenshot` of the play world with `<port>/tests/golden/<suite>/<name>.png` (`Golden::from_env_at`; failures go to `target/golden-failures/port`).
+
+Engine additions:
+- `concordia_replay::Replay::prefix(ticks)` and `ReplayError::Prefix`.
+- `concordia_testkit::golden::Golden::from_env_at(root, failures)`; `from_env` now calls it.
+- `McpClient::screenshot`.
+- A nextest override for `port_m<n>::` (an hour's guard).
+
+Docs: `docs/guides/porting-from-godot.md`, "The private port gate" (its example manifest is read by a test), and `tests/gates/README.md`.
+
+Tests:
+- `cargo nextest run -p concordia-tests -E 'test(/port_gate/)'`:
+  - in the integration binary: `port_gate_fails_without_env` and `port_gate_fails_on_a_port_without_a_manifest`;
+  - unit tests of `env`, `manifest` (the guide's example included), `judge`, `report` and `session` (`snapshot`, the oracle command).
+- `cargo nextest run -p concordia-replay --test format -E 'test(/prefix/)'`.
+- `cargo nextest run -p concordia-testkit --test golden -E 'test(a_store_at_other_folders_reads_its_goldens_there)'`.
+
+**Still to do on the machine with the port (the private half):**
+- Put the port's names in `private/markers.txt`.
+- In the port project: import, translate the slice closure through the 5.7 workflow, and write the private tests (M2 2.9's list).
+- Write `port/gate.ron`.
+- Pass `just gate-port M5`.
+
+Until then, the private gate is a known gap (D14), and its run is on the pre-release list.
+
+**Decisions:**
+- **The expectations come from the port project, not code.** `port/gate.ron` names the scene, slice, import folder, oracle runs, playtest, replay, thread counts and shots, so nothing of the game is tracked. The harness only enforces the rules: nothing is empty, and 1 thread plus another count.
+- **D13 needs no new code.** `repo_hygiene::no_private_markers_in_tracked_files` already fails on any marker line in a tracked file, and passes with a note when `private/markers.txt` is absent; `private_dir_is_gitignored` checks `.gitignore`'s `/private/`. 5.9 only fills the markers file, which has to wait for the port.
+- **"Reproducible import" is a re-import over the committed one that changes nothing.** It is checked by hashing the files under `dest`, which also lists the changed files, rather than by trusting `files_written`. A re-import that reproduces the committed bytes is also deterministic, so a second import adds nothing.
+- **"Honest units" means every closure script is `Verified`.** M5's units have no `partial` status (M2's ledger did): regions left out are left out by the slice manifest. Parity is re-checked with fresh results (`translate_verify`), not trusted from `translate.mark` time.
+- **The oracle runs in the port project but writes its results into the copy.** The port keeps its build cache, and `translate_verify` sees only this run's results, never stale committed ones.
+- **The playthrough is a playtest over the replay** (`assert_eval` with `source: scenario`, whose `replay` must be the manifest's), so "the same assertions hold on the replayed world" is one check, run at every thread count.
+- **Goldens come from replay prefixes** (`Replay::prefix` in `concordia-replay`, where the format lives) rather than one replay per shot, so the private side records one playthrough. Prefixes keep inputs before the end, outputs and checkpoints within it, and that many per-tick hashes. They are written to the copy's `port/gate/`.
+- **The gate is a test, and `just gate-port` fails fast.** The recipe checks the variables before compiling (cargo would build the workspace first); the Rust check stays the authority, and `port_gate_fails_without_env` pins its message.
+- **A milestone with no `tests/gates/port_<prefix>.rs` is refused** (`just gate-port M4`), as `gate-tests` refuses one with no gate files.
+
+**Known gaps:**
+- The harness's MCP orchestration (`session`) has only run against a stand-in port with no content, here. It reports every check's failure, and nothing crashes. Its first real run is the private half's.
+- The private gate itself: see above.
 
 #### 5.10
 **Built (2026-12-04):** the exporter plugin `tools/unreal-exporter/ConcordiaExporter` (UE 5.4+, source only: `.uplugin`, the Python package `Content/Python/concordia_exporter`, the C++ module `ConcordiaExporterEditor` with `UConcordiaExportLibrary` and `UConcordiaExportCommandlet`, `init_unreal.py`'s Tools menu entry), the bundle schema `tools/unreal-exporter/schema/ixbundle-v1.schema.json`, pytest against a stub `unreal` (`tools/unreal-exporter/tests`, `just test-tools`, CI job `tools`), the synthetic bundle `tests/fixtures/unreal/sample.ixbundle` from `tools/fixtures/unreal/make_bundle.py` (`just unreal-bundle`, lock set `unreal-bundle`), `just unreal-export` (the commandlet, local), and ADR-0124/0126's Unreal halves. Tests: `just test-tools` (the step's five, `test_manifest_writer_sorts_and_versions`, `test_asset_path_to_bundle_path_is_stable`, `test_engine_paths_never_exported`, `test_level_json_is_canonical`, `test_bundle_layout`, plus `test_bad_object_paths_are_refused` (12 cases), `test_unknown_kinds_are_refused`, `test_blueprint_classes_name_their_blueprint`, `test_engine_and_script_paths_are_classified`, `test_manifest_refuses_inconsistent_input`, `test_canonical_json_refuses_non_finite_numbers_and_odd_keys`, `test_level_records_are_validated`, `test_plugin_content_is_exported_only_when_asked`, `test_export_refuses_a_level_that_does_not_load`); `cargo nextest run -p concordia-tests --test integration -E 'test(/^unreal_bundle::/)'` (the step's `ixbundle_fixture_validates_against_schema` and `fixtures_lock_matches_exporter_sources`, plus `ixbundle_manifest_lists_every_file_with_its_hash` and `ixbundle_holds_the_synthetic_courtyard`); `repo_hygiene`'s `justfile_defines_required_recipes` and `ci_workflow_runs_the_fast_checks_on_every_pr` now require `test-tools`. After the Python mutation sweep (80 of 137 killed), pytest grew to 67 tests (`test_editor.py`, `test_validation.py`, `test_make_bundle.py` and more export cases, with a richer stub world: an attached actor, sounds, a sound cue, a physical material, unloadable and engine references in C++ dumps); 136 of 137 are killed, and `paths/absolute-bundle-path-allowed` is equivalent (a leading `/` already gives an empty first segment, which is refused). The synthetic bundle gained an attached actor (`Crate_3` on `Crate_2`), and the generator's oracle composes attach chains.

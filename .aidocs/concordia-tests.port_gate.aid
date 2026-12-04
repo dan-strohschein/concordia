@@ -1,0 +1,605 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-tests/port_gate
+@lang rust
+@version 0.0.0
+@purpose The private port gate (M5 5.9, D14): M2 2.9's checks on the reference port, which is reached only through...
+@depends [concordia-replay, concordia-scene, concordia-testkit, concordia-tests, concordia-translate, concordia-translate/maps]
+@env
+  CARGO: str — read by oracle_command
+@aid_version 0.2
+
+---
+
+@const SRC_VAR
+@purpose The Godot project of the reference port
+@type str
+@value "CONCORDIA_PORT_SRC"
+@source_file tests/src/port_gate/env.rs
+@source_line 9
+
+---
+
+@const PROJECT_VAR
+@purpose The port project (a Concordia project, its own private repository)
+@type str
+@value "CONCORDIA_PORT_PROJECT"
+@source_file tests/src/port_gate/env.rs
+@source_line 11
+
+---
+
+@const MANIFEST
+@purpose The gate's expectations, relative to the port project
+@type str
+@value "port/gate.ron"
+@source_file tests/src/port_gate/env.rs
+@source_line 13
+
+---
+
+@const VERSION
+@purpose The manifest version this harness reads
+@type u32
+@value 1
+@source_file tests/src/port_gate/manifest.rs
+@source_line 10
+
+---
+
+@const GOLDEN_ROOT
+@purpose Where the port project keeps its goldens (`<suite>/<name>.png`, `<suite>/tolerances.ron`).
+@type str
+@value "tests/golden"
+@source_file tests/src/port_gate/manifest.rs
+@source_line 12
+
+---
+
+@const MAX_SIDE
+@purpose The largest capture side `capture.screenshot` takes
+@type u32
+@value 8192
+@source_file tests/src/port_gate/manifest.rs
+@source_line 14
+
+---
+
+@const SKIPPED
+@purpose Folders of the port project the copy leaves out: engine state, builds and history
+@type [str; 3]
+@value [".concordia", "target", ".git"]
+@source_file tests/src/port_gate/session.rs
+@source_line 23
+
+---
+
+@const PREFIXES
+@purpose Where the copy keeps the replay prefixes the goldens are taken from
+@type str
+@value "port/gate"
+@source_file tests/src/port_gate/session.rs
+@source_line 25
+
+---
+
+@const ACTOR
+@purpose The actor every call is made as
+@type str
+@value "agent:gate"
+@source_file tests/src/port_gate/session.rs
+@source_line 27
+
+---
+
+@type PortEnv
+@kind struct
+@purpose The reference port's Godot project and the port project, both checked to exist
+@fields
+  src: PathBuf
+  project: PathBuf
+@methods from_env, from_lookup, src, project, manifest
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file tests/src/port_gate/env.rs
+@source_line 17
+
+---
+
+@fn PortEnv.from_env
+@purpose Reads both variables from the process environment
+@sig () -> PortEnv ! PortGateError
+@calls [PortEnv.from_lookup]
+@source_file tests/src/port_gate/env.rs
+@source_line 24
+
+---
+
+@fn PortEnv.from_lookup
+@purpose Reads both variables through `lookup`; unset or empty ones fail together, with the fix
+@sig (lookup: fn(str) -> str?) -> PortEnv ! PortGateError
+@calls [require]
+@source_file tests/src/port_gate/env.rs
+@source_line 29
+
+---
+
+@fn PortEnv.src
+@purpose The Godot project
+@sig (self) -> Path
+@source_file tests/src/port_gate/env.rs
+@source_line 47
+
+---
+
+@fn PortEnv.project
+@purpose The port project
+@sig (self) -> Path
+@source_file tests/src/port_gate/env.rs
+@source_line 52
+
+---
+
+@fn PortEnv.manifest
+@purpose `port/gate.ron` in the port project
+@sig (self) -> PathBuf
+@source_file tests/src/port_gate/env.rs
+@source_line 57
+
+---
+
+@type Snapshot
+@kind alias
+@purpose A file's content hash, by project-relative path
+@fields
+  (alias): dict[str, [u8; 32]]
+@source_file tests/src/port_gate/judge.rs
+@source_line 13
+
+---
+
+@type GateManifest
+@kind struct
+@purpose The gate's expectations (version 1); every path is relative to the port project
+@fields
+  version: u32 — Format version (1)
+  scene: str — The level's scene, opened before every replay
+  slice: str — The slice manifest (`entries`: `res://` scenes and scripts) whose closure must be verified
+  import: ImportExpect — The reproducible import
+  oracle: OracleExpect — The oracle suites' runs
+  playthrough: PlaythroughExpect — The scripted playthrough and its replay
+  goldens: GoldensExpect — The golden screenshots taken during the replay
+@methods from_text, validate, paths, validate_oracle, validate_threads, validate_goldens
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 19
+
+---
+
+@fn GateManifest.from_text
+@purpose Parses and validates a manifest
+@sig (text: str) -> GateManifest ! str
+@calls [concordia-scene.read_document, GateManifest.validate]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 105
+
+---
+
+@fn GateManifest.validate
+@purpose Every field the gate relies on, checked; the first problem is returned
+@sig (self) -> None ! str
+@calls [GateManifest.paths, relative, plain, GateManifest.validate_oracle, GateManifest.validate_threads, GateManifest.validate_goldens]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 115
+
+---
+
+@fn GateManifest.paths
+@purpose Every project-relative path, with its field
+@sig (self) -> [(str, str); 5]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 132
+
+---
+
+@fn GateManifest.validate_oracle
+@sig (self) -> None ! str
+@calls [plain]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 142
+
+---
+
+@fn GateManifest.validate_threads
+@sig (self) -> None ! str
+@source_file tests/src/port_gate/manifest.rs
+@source_line 152
+
+---
+
+@fn GateManifest.validate_goldens
+@sig (self) -> None ! str
+@calls [plain]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 165
+
+---
+
+@type ImportExpect
+@kind struct
+@purpose The import the port project commits
+@fields
+  format: str — The `import.run` format ("godot")
+  dest: str — The folder the committed import is under (`import.run`'s `dest`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 39
+
+---
+
+@type OracleExpect
+@kind struct
+@purpose The oracle suites, run with `cargo nextest run` in the port project
+@fields
+  runs: [OracleRun] — Each run (e.g. the native build, then the WASM one); all must be green
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 49
+
+---
+
+@type OracleRun
+@kind struct
+@purpose One `cargo nextest run` of oracle suites
+@fields
+  name: str — A name for the report
+  args: [str] — Arguments after `cargo nextest run --manifest-path <port>/Cargo.toml`.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 57
+
+---
+
+@type PlaythroughExpect
+@kind struct
+@purpose The headless playthrough: a playtest whose assertions run over the recorded replay
+@fields
+  playtest: str — The `.playtest.ron` (its `replay` must name `replay`)
+  replay: str — The recorded `.replay.ron`.
+  threads: [u32] — Job thread counts to replay at: 1 and at least one more
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 67
+
+---
+
+@type GoldensExpect
+@kind struct
+@purpose The goldens: shots of the replayed world at pinned ticks
+@fields
+  suite: str — The suite under the port project's `tests/golden`
+  shots: [Shot] — The shots
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 79
+
+---
+
+@type Shot
+@kind struct
+@purpose One golden: the play world after `tick` ticks of the replay
+@fields
+  name: str — The golden's name (`<suite>/<name>.png`).
+  tick: u64 — Ticks of the replay run before the capture
+  camera: str? — The camera entity (id or name); default: the highest-priority camera
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/port_gate/manifest.rs
+@source_line 89
+
+---
+
+@type PortGateError
+@kind enum
+@purpose Why the gate could not run its checks
+@variants
+  | Unset(vars: [str]) — A variable is unset or empty
+  | Missing(var: str, path: PathBuf, file: str) — A folder lacks a file the gate needs
+  | Manifest(str) — The manifest is unreadable or invalid
+  | Setup(str) — The gate could not set up (copying the project, starting the engine)
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file tests/src/port_gate/mod.rs
+@source_line 22
+
+---
+
+@type CheckOutcome
+@kind struct
+@purpose One check's outcome
+@fields
+  name: str — The check, e.g. "import"
+  problems: [str] — What failed (none: it passed)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file tests/src/port_gate/report.rs
+@source_line 7
+
+---
+
+@type GateReport
+@kind struct
+@purpose Every check the gate ran
+@fields
+  checks: [CheckOutcome] — The checks, in the order they ran
+@methods push, passed, fmt
+@implements [Debug, Clone, Default, PartialEq, Eq, Display]
+@source_file tests/src/port_gate/report.rs
+@source_line 16
+
+---
+
+@fn GateReport.push
+@purpose Records a check
+@sig (mut self, name: str, problems: [str]) -> None
+@source_file tests/src/port_gate/report.rs
+@source_line 23
+
+---
+
+@fn GateReport.passed
+@purpose The gate passed: it ran checks, and none has a problem
+@sig (self) -> bool
+@source_file tests/src/port_gate/report.rs
+@source_line 29
+
+---
+
+@fn GateReport.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file tests/src/port_gate/report.rs
+@source_line 35
+
+---
+
+@type Session
+@kind struct
+@purpose One gate run on a temporary copy of the port project
+@fields
+  env: PortEnv
+  manifest: GateManifest
+  _work: TempDir
+  copy: PathBuf
+@methods start, run, import, oracle, units, closure, playthrough_files, playthrough, goldens, shot, write_prefix, open_scene, server
+@source_file tests/src/port_gate/session.rs
+@source_line 30
+
+---
+
+@fn Session.start
+@purpose Copies the port project (without engine state, builds or history)
+@sig (env: PortEnv, manifest: GateManifest) -> Session ! PortGateError
+@calls [concordia-tests.copy_project_skipping, PortEnv.project]
+@source_file tests/src/port_gate/session.rs
+@source_line 39
+
+---
+
+@fn Session.run
+@purpose Every check, in M2 2.9's order
+@sig async (self) -> GateReport ! PortGateError
+@calls [Session.import, Session.oracle, Session.units, Session.playthrough_files, Session.playthrough, Session.goldens]
+@source_file tests/src/port_gate/session.rs
+@source_line 54
+
+---
+
+@fn Session.import
+@purpose Re-imports the Godot project over the committed import; nothing may change
+@sig async (self) -> [str] ! PortGateError
+@calls [snapshot, Session.server, concordia-tests.McpClient.call, concordia-tests.McpClient.shutdown, import]
+@source_file tests/src/port_gate/session.rs
+@source_line 74
+
+---
+
+@fn Session.oracle
+@purpose Runs the oracle suites; their results land in the copy's `port/oracle/results`
+@sig (self) -> [str]
+@calls [oracle_command, PortEnv.project]
+@source_file tests/src/port_gate/session.rs
+@source_line 102
+
+---
+
+@fn Session.units
+@purpose Every script of the slice closure is a verified unit at parity with the baseline
+@sig async (self) -> [str] ! PortGateError
+@calls [Session.closure, Session.server, call, units, parity, concordia-tests.McpClient.shutdown]
+@source_file tests/src/port_gate/session.rs
+@source_line 134
+
+---
+
+@fn Session.closure
+@purpose The slice closure's scripts, as unit ids (paths relative to the Godot project)
+@sig (self) -> [str] ! str
+@calls [concordia-translate.SliceManifest.read, concordia-translate/maps.Maps.builtin, concordia-translate.GodotProject.scan, PortEnv.src]
+@source_file tests/src/port_gate/session.rs
+@source_line 158
+
+---
+
+@fn Session.playthrough_files
+@purpose The playtest and the replay, read and checked against the manifest
+@sig (self) -> ([str], Replay) ! str
+@calls [concordia-scene.read_document, concordia-replay.read_replay, playthrough_files]
+@source_file tests/src/port_gate/session.rs
+@source_line 177
+
+---
+
+@fn Session.playthrough
+@purpose At each thread count: the replay matches its recording and the playtest's assertions pass
+@sig async (self) -> [str] ! PortGateError
+@calls [Session.server, Session.open_scene, concordia-tests.McpClient.shutdown, call, assertions, replays]
+@source_file tests/src/port_gate/session.rs
+@source_line 190
+
+---
+
+@fn Session.goldens
+@purpose Each shot: the replay's first `tick` ticks, then a capture compared with its golden
+@sig async (self, replay: Replay) -> [str] ! PortGateError
+@calls [concordia-testkit.Golden.from_env_at, PortEnv.project, concordia-tests.repo_root, Session.server, Session.open_scene, Session.shot, concordia-tests.McpClient.shutdown]
+@source_file tests/src/port_gate/session.rs
+@source_line 217
+
+---
+
+@fn Session.shot
+@purpose One golden shot
+@sig async (self, client: McpClient, store: Golden, replay: Replay, shot: Shot) -> None ! str
+@calls [Session.write_prefix, call, replay_run, concordia-tests.McpClient.screenshot, concordia-testkit.Golden.check]
+@source_file tests/src/port_gate/session.rs
+@source_line 238
+
+---
+
+@fn Session.write_prefix
+@purpose Writes the replay's first `shot.tick` ticks into the copy; returns its project path
+@sig (self, replay: Replay, shot: Shot) -> str ! str
+@calls [concordia-replay.Replay.prefix, concordia-replay.write_replay]
+@source_file tests/src/port_gate/session.rs
+@source_line 262
+
+---
+
+@fn Session.open_scene
+@sig async (self, client: McpClient) -> None ! str
+@calls [concordia-tests.McpClient.call]
+@source_file tests/src/port_gate/session.rs
+@source_line 272
+
+---
+
+@fn Session.server
+@purpose An engine on the copy at `threads` job threads
+@sig async (self, threads: u32) -> McpClient ! PortGateError
+@calls [concordia-tests.McpClient.spawn, concordia-tests.concordia_mcp_bin]
+@source_file tests/src/port_gate/session.rs
+@source_line 282
+
+---
+
+@fn require
+@purpose `file` must exist under the folder `var` names
+@sig (var: str, root: Path, file: str) -> None ! PortGateError
+@source_file tests/src/port_gate/env.rs
+@source_line 63
+
+---
+
+@fn import
+@purpose The import into a copy of the port project left its committed import as it was
+@sig (dest: str, before: Snapshot, after: Snapshot, blocked: u32) -> [str]
+@source_file tests/src/port_gate/judge.rs
+@source_line 16
+
+---
+
+@fn units
+@purpose Every script of the slice closure has a verified unit
+@sig (closure: [str], list: TranslateListResult) -> [str]
+@source_file tests/src/port_gate/judge.rs
+@source_line 47
+
+---
+
+@fn parity
+@purpose A unit's oracle suites are green with at least the Godot baseline's assertions
+@sig (unit: str, verify: TranslateVerifyResult) -> [str]
+@source_file tests/src/port_gate/judge.rs
+@source_line 64
+
+---
+
+@fn playthrough_files
+@purpose The playtest and replay agree with the manifest: one scene, the playtest over the replay
+@sig (manifest: GateManifest, playtest: Playtest, replay: Replay) -> [str]
+@source_file tests/src/port_gate/judge.rs
+@source_line 84
+
+---
+
+@fn assertions
+@purpose Every assertion of the playthrough passed
+@sig (threads: u32, eval: AssertEvalResult) -> [str]
+@source_file tests/src/port_gate/judge.rs
+@source_line 126
+
+---
+
+@fn replays
+@purpose Each run matched its recording, and every thread count reached the same world
+@sig (runs: [(u32, ReplayRunResult)]) -> [str]
+@calls [replay_run]
+@source_file tests/src/port_gate/judge.rs
+@source_line 145
+
+---
+
+@fn replay_run
+@purpose One run's problem, if it diverged or was refused
+@sig (threads: u32, run: ReplayRunResult) -> str?
+@source_file tests/src/port_gate/judge.rs
+@source_line 168
+
+---
+
+@fn relative
+@purpose A non-empty path inside the project: relative, without `..`.
+@sig (field: str, path: str) -> None ! str
+@source_file tests/src/port_gate/manifest.rs
+@source_line 192
+
+---
+
+@fn plain
+@purpose A non-empty name that is a single file name
+@sig (field: str, name: str) -> None ! str
+@source_file tests/src/port_gate/manifest.rs
+@source_line 206
+
+---
+
+@fn run
+@purpose Runs the private gate on the port the variables `lookup` gives name
+@sig async (lookup: fn(str) -> str?) -> GateReport ! PortGateError
+@calls [PortEnv.from_lookup, PortEnv.manifest, GateManifest.from_text, Session.start, Session.run]
+@source_file tests/src/port_gate/mod.rs
+@source_line 54
+
+---
+
+@fn oracle_command
+@purpose `cargo nextest run` of oracle suites in the port project, results written to `results`
+@sig (project: Path, results: Path, args: [str]) -> Command
+@source_file tests/src/port_gate/session.rs
+@source_line 292
+
+---
+
+@fn call
+@purpose A tool's structured result, read as `T`
+@sig async [T: DeserializeOwned](client: McpClient, tool: str, args: Value) -> T ! str
+@calls [concordia-tests.McpClient.call]
+@source_file tests/src/port_gate/session.rs
+@source_line 305
+
+---
+
+@fn snapshot
+@purpose Every file under `root/dir`, hashed, by path relative to `root` (none when it is missing)
+@sig (root: Path, dir: str) -> Snapshot
+@source_file tests/src/port_gate/session.rs
+@source_line 318

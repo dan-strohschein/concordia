@@ -306,3 +306,38 @@ fn version_2_records_external_outputs_and_reads_version_1() {
     late.external.reverse();
     assert!(read_replay(&write_replay(&late).unwrap()).is_err());
 }
+
+/// A prefix keeps the first ticks: inputs before its end, checkpoints within it and the per-tick
+/// hashes of its ticks (M5 5.9: the private gate's goldens are taken at a tick of a replay).
+#[test]
+fn replay_prefix_keeps_the_first_ticks() {
+    let prefix = sample().prefix(65).unwrap();
+    assert_eq!(prefix.ticks, 65);
+    assert_eq!(prefix.header, sample().header);
+    assert_eq!(prefix.inputs, sample().inputs);
+    let ticks: Vec<u64> = prefix.checkpoints.iter().map(|c| c.tick).collect();
+    assert_eq!(ticks, [0, 60]);
+    assert_eq!(prefix.hashes, tick_hashes(65));
+    assert_eq!(prefix.tick_hash(65), sample().tick_hash(65));
+    let text = write_replay(&prefix).unwrap();
+    assert_eq!(
+        read_replay(&text).unwrap(),
+        prefix,
+        "a prefix is a valid replay"
+    );
+
+    let early = sample().prefix(11).unwrap();
+    assert_eq!(early.inputs.len(), 1, "the input on tick 11 runs after it");
+    assert_eq!(sample().prefix(120).unwrap(), sample());
+}
+
+#[test]
+fn replay_prefix_rejects_zero_and_ticks_past_the_end() {
+    for ticks in [0, 121] {
+        let err = sample().prefix(ticks).unwrap_err();
+        assert!(
+            matches!(err, ReplayError::Prefix { ticks: t, recorded: 120 } if t == ticks),
+            "{err:?}"
+        );
+    }
+}

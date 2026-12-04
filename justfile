@@ -213,6 +213,27 @@ gate-live milestone:
     prefix=$(echo "{{milestone}}" | tr '[:upper:]' '[:lower:]' | sed 's/-/_minus/'); \
     tools/gates/${prefix}_live.sh
 
+# Private port gate (M5 5.9, D14): the milestone's checks on the reference port, read through
+# CONCORDIA_PORT_SRC (its Godot project) and CONCORDIA_PORT_PROJECT (the port project, whose
+# port/gate.ron holds the expectations). Runs tests/gates/port_<prefix>.rs's ignored gate test;
+# fails, never skips, without the port. Not part of `just gate-tests`.
+gate-port milestone:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    prefix=$(echo "{{milestone}}" | tr '[:upper:]' '[:lower:]' | sed 's/-/_minus/')
+    if [ ! -f "tests/gates/port_${prefix}.rs" ]; then
+        echo "No private port gate for {{milestone}} (expected tests/gates/port_${prefix}.rs)." >&2
+        exit 1
+    fi
+    for var in CONCORDIA_PORT_SRC CONCORDIA_PORT_PROJECT; do
+        if [ -z "${!var:-}" ]; then
+            echo "$var is unset: the private gate needs the reference port (see private/port-target.md and docs/guides/porting-from-godot.md, \"The private port gate\"). It fails, never skips." >&2
+            exit 1
+        fi
+    done
+    cargo nextest run --workspace --no-tests=fail --no-fail-fast --run-ignored only --no-capture \
+        -E "binary_id(concordia-tests::integration) & test(/^port_${prefix}::/)"
+
 # Accept new snapshots and golden images
 bless:
     CONCORDIA_BLESS=1 cargo insta test --workspace --accept --test-runner nextest

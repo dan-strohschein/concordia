@@ -58,6 +58,47 @@ impl Replay {
         let at = (index % TICKS_PER_LINE) * TICK_HASH_HEX;
         line.get(at..at + TICK_HASH_HEX)
     }
+
+    /// The first `ticks` ticks: inputs before them, outputs and checkpoints within them, and
+    /// their per-tick hashes (a run of it stops at `ticks`).
+    pub fn prefix(&self, ticks: u64) -> Result<Replay, ReplayError> {
+        if ticks == 0 || ticks > self.ticks {
+            return Err(ReplayError::Prefix {
+                ticks,
+                recorded: self.ticks,
+            });
+        }
+        let digits = usize::try_from(ticks).unwrap_or(usize::MAX) * TICK_HASH_HEX;
+        let all: String = self.hashes.concat();
+        let kept = all.get(..digits).unwrap_or_default();
+        Ok(Replay {
+            ticks,
+            inputs: self
+                .inputs
+                .iter()
+                .filter(|i| i.tick < ticks)
+                .cloned()
+                .collect(),
+            external: self
+                .external
+                .iter()
+                .filter(|e| e.tick <= ticks)
+                .cloned()
+                .collect(),
+            checkpoints: self
+                .checkpoints
+                .iter()
+                .filter(|c| c.tick <= ticks)
+                .cloned()
+                .collect(),
+            hashes: kept
+                .as_bytes()
+                .chunks(TICKS_PER_LINE * TICK_HASH_HEX)
+                .map(|line| String::from_utf8_lossy(line).into_owned())
+                .collect(),
+            ..self.clone()
+        })
+    }
 }
 
 /// What a replay was recorded with; a run refuses a different engine, scene, seed or code.
