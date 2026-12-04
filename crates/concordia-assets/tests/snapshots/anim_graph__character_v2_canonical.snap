@@ -55,6 +55,7 @@ AnimGraph(
                 "Arm.R",
             ],
             mix: Blend,
+            reference: None,
             request: "attack",
             shot: "swing",
         ),

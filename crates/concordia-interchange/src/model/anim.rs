@@ -1,6 +1,10 @@
-//! Skeletons, clips and animation state machines (best effort; mapped by M5 5.5).
+//! Skeletons, clips, animation graphs and rigs (M5 5.5).
 
+use std::collections::BTreeMap;
+
+use concordia_assets::AnimGraph;
 use concordia_reflect::Reflect;
+use concordia_rig::format::Rig;
 use serde::{Deserialize, Serialize};
 
 use super::document::IxMeshRef;
@@ -39,6 +43,67 @@ pub struct IxAnimation {
     /// Loops.
     #[serde(default)]
     pub looping: bool,
+    /// Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (1.2).
+    #[serde(default)]
+    pub sampled: Option<IxSampledClip>,
+}
+
+/// Bone tracks sampled at a fixed rate (each track `frames + 1` samples, or empty).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSampledClip {
+    /// Samples per second (≥ 1).
+    pub rate: u32,
+    /// Length in frames (`frames / rate` seconds).
+    pub frames: u32,
+    /// Tracks by bone name.
+    #[serde(default)]
+    pub bones: BTreeMap<String, IxBoneSamples>,
+}
+
+/// One bone's sampled local transform; an empty list leaves that part at rest.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxBoneSamples {
+    /// Translations, one per frame.
+    pub translation: Vec<[f64; 3]>,
+    /// Rotations (`x, y, z, w`), one per frame.
+    pub rotation: Vec<[f64; 4]>,
+    /// Scales, one per frame.
+    pub scale: Vec<[f64; 3]>,
+}
+
+/// The `kind` of the built-in references an [`IxAnimGraph`] uses for its clips.
+pub const ANIMATION_REF_KIND: &str = "animation";
+
+/// An animation graph in the engine's `.animgraph.ron` model (1.2); its clip references are
+/// `builtin:animation/<n>`, the n-th of `animations`, resolved when lowered.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxAnimGraph {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name (the written file's stem).
+    pub name: String,
+    /// The graph.
+    pub graph: AnimGraph,
+    /// The clips its references name, by index.
+    #[serde(default)]
+    pub animations: Vec<IxId>,
+}
+
+/// A procedural rig in the engine's `.rig.ron` model (1.2), bound to a model's skin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxRig {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name (the written file's stem).
+    pub name: String,
+    /// The skin it binds to (a model's `skin/<n>`); replaces the rig's `skeleton` when lowered.
+    pub skin: IxMeshRef,
+    /// The rig.
+    pub rig: Rig,
 }
 
 /// A node's animation player or controller.

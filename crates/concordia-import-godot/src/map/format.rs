@@ -94,6 +94,7 @@ impl IxFormat for GodotFormat {
         };
         let files = project_files(source);
         let scenes = read_scenes(source, &files, &mut library, &mut report);
+        read_resources(source, &files, &mut library, &mut report);
         let models = self.read_models(source, &files, &mut library, &mut report);
         let ctx = MapContext {
             sources: &[],
@@ -263,6 +264,45 @@ fn read_scenes(
     out
 }
 
+/// Parses every `.tres` into the library, so mappers can follow `ExtResource`s into them (5.5).
+fn read_resources(
+    root: &Path,
+    files: &[std::path::PathBuf],
+    library: &mut SceneLibrary,
+    report: &mut Vec<ReportEntry>,
+) {
+    for file in files
+        .iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "tres"))
+    {
+        let Some(path) = ResPath::from_fs(root, file) else {
+            continue;
+        };
+        let parsed = std::fs::read_to_string(file)
+            .map_err(|e| e.to_string())
+            .and_then(|t| ResourceDocument::parse(&t).map_err(|e| e.to_string()));
+        match parsed {
+            Ok(doc) => {
+                library.scenes.insert(path, doc);
+            }
+            Err(e) => report.push(blocked(
+                &path,
+                "resource",
+                format!("{e}; nodes using it map without it"),
+            )),
+        }
+    }
+}
+
+/// Items several nodes may emit, once each by id (the first wins), in id order.
+fn unique<T>(items: Vec<T>, id: impl Fn(&T) -> String) -> Vec<T> {
+    let mut by_id: BTreeMap<String, T> = BTreeMap::new();
+    for item in items {
+        by_id.entry(id(&item)).or_insert(item);
+    }
+    by_id.into_values().collect()
+}
+
 fn physics_defaults(settings: &ProjectSettings) -> PhysicsDefaults {
     let get = |key: &str, default: f64| match settings.get(key).map(|p| &p.value) {
         Some(GodotVariant::Float(f)) if f.is_finite() => *f,
@@ -321,8 +361,10 @@ fn document(
         textures: Vec::new(),
         materials: Vec::new(),
         skeletons: Vec::new(),
-        animations: Vec::new(),
+        animations: unique(extras.animations, |a| a.id.to_string()),
         anim_controllers: Vec::new(),
+        anim_graphs: unique(extras.anim_graphs, |g| g.id.to_string()),
+        rigs: unique(extras.rigs, |r| r.id.to_string()),
         prefabs: Vec::new(),
         scenes,
         physics: IxPhysicsSettings {

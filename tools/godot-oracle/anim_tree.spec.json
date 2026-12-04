@@ -1,0 +1,11 @@
+{
+  "description": "The sample's Player/AnimationTree as authored (M5 5.5): idle, then walk on the moving condition, the wave one-shot fired over the lean blend, back to idle on stopped. Parameters are Godot's paths; the Rust side maps them onto the imported graph's parameters through the importer.",
+  "fps": 60,
+  "ticks": 150,
+  "script": [
+    {"tick": 20, "set": {"parameters/locomotion/conditions/moving": true, "parameters/locomotion/conditions/stopped": false}},
+    {"tick": 60, "set": {"parameters/wave/request": 1}},
+    {"tick": 110, "set": {"parameters/locomotion/conditions/moving": false, "parameters/locomotion/conditions/stopped": true}}
+  ],
+  "every": 5
+}

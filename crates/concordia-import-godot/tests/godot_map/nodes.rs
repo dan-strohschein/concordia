@@ -15,6 +15,7 @@ pub const LEVEL: &str = r#"[gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://models/crate.glb" id="1_crate"]
 [ext_resource type="Material" path="res://materials/wood.tres" id="2_wood"]
+[ext_resource type="PackedScene" path="res://models/body.glb" id="3_body"]
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(2, 4, 6)
@@ -25,6 +26,9 @@ radius = 0.75
 [sub_resource type="CapsuleShape3D" id="Pill"]
 radius = 0.4
 height = 1.8
+
+[sub_resource type="AnimationNodeAnimation" id="Wave"]
+animation = &"wave"
 
 [node name="Level" type="Node3D"]
 
@@ -99,10 +103,23 @@ collision_mask = 2
 
 [node name="Shape" type="CollisionShape3D" parent="Zone"]
 shape = SubResource("Box")
+
+[node name="Body" parent="." instance=ExtResource("3_body")]
+
+[node name="Reach" type="SkeletonIK3D" parent="Body/Skeleton3D"]
+root_bone = &"base"
+tip_bone = &"tip"
+
+[node name="Look" type="LookAtModifier3D" parent="Body/Skeleton3D"]
+bone_name = "tip"
+
+[node name="Moves" type="AnimationTree" parent="."]
+tree_root = SubResource("Wave")
+anim_player = NodePath("../Body/AnimationPlayer")
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 14] = [
+const FIXTURES: [(&str, &str); 18] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -117,11 +134,16 @@ const FIXTURES: [(&str, &str); 14] = [
     ("Area3D", "Zone"),
     ("CollisionShape3D", "Ground/Shape"),
     ("CollisionShape3D", "Zone/Shape"),
+    ("SkeletonIK3D", "Body/Skeleton3D/Reach"),
+    ("LookAtModifier3D", "Body/Skeleton3D/Look"),
+    ("AnimationPlayer", "Body/AnimationPlayer"),
+    ("AnimationTree", "Moves"),
 ];
 
 pub fn level_project() -> Project {
     let p = Project::new();
     p.cube_glb("models/crate.glb");
+    p.skinned_glb("models/body.glb");
     p.write("scenes/level.tscn", LEVEL);
     p
 }

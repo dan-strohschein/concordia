@@ -37,6 +37,7 @@ AnimGraph(
                 "forearm_r",
             ],
             mix: Add,
+            reference: None,
             request: "wave",
             shot: "arms",
         ),

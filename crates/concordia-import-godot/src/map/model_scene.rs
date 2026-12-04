@@ -1,7 +1,9 @@
 //! A model file (glTF, FBX) as the scene Godot's importer makes of it, so instances of it and
 //! their overrides flatten like any scene's: a `Node3D` root, a node per model node, meshes as
 //! `MeshInstance3D`s, skin joints gathered into one `Skeleton3D` (skinned meshes under it),
-//! and an `AnimationPlayer` when the file has clips.
+//! and an `AnimationPlayer` when the file has clips. The skeleton lists its bones and the player
+//! its clips the way Godot saves them (`bones/<i>/*`, a library of `Animation`s), each clip
+//! marked with its sub-path ([`MODEL_CLIP`]) so 5.5's mappers can name it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -16,11 +18,16 @@ use crate::text::{Format, GodotVariant, emit_variant};
 pub(crate) const SKELETON: &str = "Skeleton3D";
 /// The animation player's name, as Godot's importer writes it.
 pub(crate) const PLAYER: &str = "AnimationPlayer";
+/// The key a model scene's `Animation` resources hold their clip's sub-path in.
+pub(crate) const MODEL_CLIP: &str = "model_clip";
+/// The model scene's animation library resource id.
+const LIBRARY: &str = "AnimationLibrary";
 
 /// The tscn text of `outline`'s scene; its root is named `root_name`.
 pub(crate) fn model_scene(root_name: &str, outline: &ModelOutline) -> String {
     let mut text = String::from("[gd_scene format=3]\n\n");
     write_meshes(&mut text, outline);
+    write_library(&mut text, outline);
     let _ = writeln!(
         text,
         "[node name={:?} type=\"Node3D\"]\n",
@@ -31,13 +38,75 @@ pub(crate) fn model_scene(root_name: &str, outline: &ModelOutline) -> String {
             Entry::Node { index, path } => {
                 write_node(&mut text, &path, &outline.tree.nodes[index]);
             }
-            Entry::Skeleton { path } => write_typed(&mut text, &path, "Skeleton3D"),
+            Entry::Skeleton { path } => {
+                write_header(&mut text, &path, "Skeleton3D");
+                write_bones(&mut text, outline);
+            }
         }
     }
     if !outline.clips.is_empty() {
-        write_typed(&mut text, PLAYER, "AnimationPlayer");
+        write_header(&mut text, PLAYER, "AnimationPlayer");
+        let _ = writeln!(text, "libraries = {{&\"\": SubResource(\"{LIBRARY}\")}}\n");
     }
     text
+}
+
+/// One `Animation` per clip, marked with its sub-path, and the library holding them by name.
+fn write_library(text: &mut String, outline: &ModelOutline) {
+    if outline.clips.is_empty() {
+        return;
+    }
+    let mut entries = Vec::new();
+    for clip in &outline.clips {
+        let sub = format!("clip/{clip}");
+        let name = emit_variant(&GodotVariant::String(clip.clone()), Format::V4);
+        let _ = writeln!(
+            text,
+            "[sub_resource type=\"Animation\" id={sub:?}]\nresource_name = {name}\n{MODEL_CLIP} = {}\n",
+            emit_variant(&GodotVariant::String(sub.clone()), Format::V4)
+        );
+        entries.push(format!("&{name}: SubResource({sub:?})"));
+    }
+    let _ = writeln!(
+        text,
+        "[sub_resource type=\"AnimationLibrary\" id=\"{LIBRARY}\"]\n_data = {{{}}}\n",
+        entries.join(", ")
+    );
+}
+
+/// The skeleton's bones as Godot saves them: name, parent index (−1: none) and rest, in joint
+/// order; a bone's parent is its nearest joint ancestor.
+fn write_bones(text: &mut String, outline: &ModelOutline) {
+    let tree = &outline.tree;
+    let mut parent_of = BTreeMap::new();
+    for (i, n) in tree.nodes.iter().enumerate() {
+        for &c in &n.children {
+            parent_of.insert(c, i);
+        }
+    }
+    let order: Vec<usize> = outline
+        .joints
+        .iter()
+        .copied()
+        .filter(|&j| j < tree.nodes.len())
+        .collect();
+    for (b, &j) in order.iter().enumerate() {
+        let mut up = parent_of.get(&j).copied();
+        while let Some(p) = up.filter(|p| !outline.joints.contains(p)) {
+            up = parent_of.get(&p).copied();
+        }
+        let parent = up
+            .and_then(|p| order.iter().position(|&o| o == p))
+            .map_or(-1, |p| p as i64);
+        let node = &tree.nodes[j];
+        let name = emit_variant(&GodotVariant::String(node.name.clone()), Format::V4);
+        let _ = writeln!(
+            text,
+            "bones/{b}/name = {name}\nbones/{b}/parent = {parent}\nbones/{b}/rest = {}",
+            transform(node)
+        );
+    }
+    text.push('\n');
 }
 
 /// One `ArrayMesh` sub-resource per mesh, listing its parts' sub-paths.
@@ -91,11 +160,6 @@ fn write_node(text: &mut String, path: &str, node: &ModelNode) {
             let _ = writeln!(text, "skin = SubResource({skin:?})");
         }
     }
-    text.push('\n');
-}
-
-fn write_typed(text: &mut String, path: &str, kind: &str) {
-    write_header(text, path, kind);
     text.push('\n');
 }
 

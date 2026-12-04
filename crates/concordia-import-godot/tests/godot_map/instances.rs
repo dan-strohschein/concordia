@@ -164,9 +164,14 @@ fn model_instances_place_nodes_like_godot() {
     assert_eq!(
         kinds(node(grove, "Hero/Skeleton3D")),
         ["Unknown"],
-        "skeletons map in 5.5"
+        "skeletons are wired with the playable sample (5.8); their bones stay in provenance"
     );
-    assert_eq!(kinds(node(grove, "Hero/AnimationPlayer")), ["Unknown"]);
+    assert_eq!(
+        kinds(node(grove, "Hero/AnimationPlayer")),
+        Vec::<&str>::new(),
+        "5.5 maps the player's libraries (its clips are the document's animations)"
+    );
+    assert_eq!(doc.animations.len(), 1, "the model's clip, by sub-path");
 }
 
 /// Reading and lowering twice gives identical documents and files; entity ids derive from

@@ -1,0 +1,11 @@
+// Known differences between Godot 4.7.2 playing the sample's AnimationTree and concordia-anim
+// playing its import (M5 5.5, `tests/integration/godot_anim.rs`): the largest absolute difference
+// of any sampled bone component, against the plan's 1e-4. Filled in from the first measurement.
+GateGaps(
+    margin: 1e-5,
+    bars: {
+        "max_error": (
+            limit: 1e-4,
+        ),
+    },
+)

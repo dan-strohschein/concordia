@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
-    IxAsset, IxComponent, IxId, IxNode, IxScene, IxScriptLanguage, IxScriptRef, IxTrs,
-    ReportCategory, ReportEntry, Severity, SourceRef,
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxNode, IxRig, IxScene,
+    IxScriptLanguage, IxScriptRef, IxTrs, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::registry::MapperRegistry;
@@ -27,6 +27,12 @@ pub(crate) struct SceneExtras {
     pub entries: Vec<ReportEntry>,
     /// Physics objects' layer and mask bits, by node.
     pub collision: Vec<(SourceRef, CollisionBits)>,
+    /// Clips players and trees use (5.5).
+    pub animations: Vec<IxAnimation>,
+    /// Animation graphs (5.5).
+    pub anim_graphs: Vec<IxAnimGraph>,
+    /// Rigs (5.5).
+    pub rigs: Vec<IxRig>,
 }
 
 /// Maps `flat` (the scene at `path`).
@@ -53,6 +59,7 @@ pub(crate) fn map_scene(
             parent_type: parent.and_then(|p| types.get(p).copied()),
             properties: &n.properties,
             ctx,
+            scene: &flat.nodes,
         };
         let at = |property: &str| SourceRef {
             file: id.to_string(),
@@ -113,6 +120,9 @@ fn map_node(
         ));
     }
     extras.assets.extend(out.assets.iter().cloned());
+    extras.animations.append(&mut out.animations);
+    extras.anim_graphs.append(&mut out.anim_graphs);
+    extras.rigs.append(&mut out.rigs);
     if let Some(bits) = out.collision {
         extras.collision.push((at(""), bits));
     }

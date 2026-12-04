@@ -13,6 +13,8 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - `ImportFile::parse`: `[remap]`, `[deps]`, `[params]`.
 - `map::GodotFormat::new(outline_readers)`: the `IxFormat` named `godot` (registered in `concordia_app::import_formats()`); `with_mapper` and `with_entries` add types and mappers.
 - `map::NodeTable` (`mappings/nodes.ron`: Godot type, base, mapper, components, target, property map, status, notes) and `map::NodeMapper`/`MapperRegistry`.
+- `map::ResourceView`: a resource a node names (a sub-resource, or another `.tres`'s main resource), with `get`, `follow` and `resource`.
+- `map::anim` (5.5): the `animation_player`, `animation_tree`, `skeleton_ik`, `look_at` and `skeleton_modifier` mappers; `parameter_name`/`parameter_action` (a Godot `parameters/...` path and value → the imported graph's parameter or trigger); `fade_curve`/`mirrored`; `map_expression`.
 
 ## Invariants
 - Readers never panic: every failure is a `ParseError { kind, span }` whose span lies inside the input. Nesting is capped at `MAX_DEPTH` (128), so hostile input cannot overflow the stack.
@@ -27,9 +29,11 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - Node ids are flattened node paths (root `.`); scene and asset ids are `godot:res://<path>`, so re-import is stable and ids don't depend on uids.
 - Instanced models (glb, gltf, fbx) are scenes synthesized from the importer's `ModelOutline` the way Godot's importer builds them (joints → one `Skeleton3D`, skinned meshes under it, clips → `AnimationPlayer`), so overrides into them flatten like any scene's.
 - The table's mapped types and its mappers stay in step: `node_table_parses_and_every_mapper_is_registered`.
+- Animation (5.5): an `AnimationTree` becomes an `IxAnimGraph` (version 2) named `<scene>-<node path>`, its nodes named by their parameter paths joined with `-`. Godot's defaults that differ from the engine's are written explicitly (ADR-0282): `break_loop_at_end: false`, `max_transitions_per_tick` = the machine's state count, cross-fade curves mirrored (1 − c(1 − p)), `AtEnd` `trigger_time: Some(0.0)`, `TANGENT_LINEAR` resolved to slopes. A one-shot's `request` enum is three triggers (`-request`, `-abort`, `-fade_out`); an additive one-shot adds against the player's `RESET` clip. Nodes M13 left out (blend spaces, Add2/Add3/Sub2/Blend3, sync, End, nested and grouped machines, start/stop/next) are NeedsAgent entries naming what plays in their place. Clips: glTF/FBX clips stay in their model (by sub-path); resource clips are sampled for `.clip.ron`. Graph clip references are `builtin:animation/<n>` placeholders that lowering resolves.
+- Skeleton modifiers (D10): `SkeletonIK3D` → one `TwoBoneIk` (a three-bone chain) or `FabrikIk` unit, `LookAtModifier3D` → one `LookAt` unit, each in an `IxRig` on the model's skin with a world-space `target` control; every other `SkeletonModifier3D` is a NeedsAgent entry.
 
 ## How to test
-`cargo nextest run -p concordia-import-godot`: binaries `godot_text` (readers; fixtures in `tests/fixtures/`, hand-written in Godot 4.7's layout) and `godot_map` (mapping; each test writes its own fixture project). The sample against Godot's capture: `cargo nextest run -p concordia-tests --test integration -E 'test(/^godot_import::/)'`. `just corpus` parses the private reference port (needs `CONCORDIA_PORT_SRC`; fails without it).
+`cargo nextest run -p concordia-import-godot`: binaries `godot_text` (readers; fixtures in `tests/fixtures/`, hand-written in Godot 4.7's layout) and `godot_map` (mapping; each test writes its own fixture project). The sample against Godot's captures: `cargo nextest run -p concordia-tests --test integration -E 'test(/^godot_import::/) | test(/^godot_anim::/)'`. `just corpus` parses the private reference port (needs `CONCORDIA_PORT_SRC`; fails without it).
 
 ## Common tasks
 - **A new variant literal:** add the `GodotVariant` case, its parse arm in `text/parser.rs`, its emit arm in `text/emit.rs`, a line in `CANONICAL` and a case in the proptest strategy.
@@ -45,9 +49,10 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - Godot docs (MIT, stable 4.7): "TSCN file format" and the class reference (`ProjectSettings`, `InputEventKey`, `ResourceUID`, `ResourceLoader`).
 - Measured output of the prebuilt Godot 4.7.2 binary on a scratch project (float, string, dictionary, `Object(...)` and `binds=` layouts; format 4 base64 byte arrays; `.uid` and `.import` files). No Godot source was read.
 - Mapping (5.4): the class reference for each mapped node (defaults: `Camera3D`, `Light3D`, `RigidBody3D` damp modes, `CollisionObject3D` layers), "Importing 3D scenes" for how a glb becomes a scene, and the sample's `scene_bounds` capture. No Godot source was read.
+- Animation (5.5): the class reference for `AnimationPlayer`, `AnimationLibrary`, `Animation` (track types, `InterpolationType`, `LoopMode`), `AnimationTree`, every `AnimationNode*` (OneShot `OneShotRequest` and `MixMode`, StateMachineTransition `SwitchMode`/`AdvanceMode`), `Curve` (`TangentMode`), `Expression`, `SkeletonIK3D`, `LookAtModifier3D` and `SkeletonModifier3D` (`BoneAxis`); ADR-0280/0282 for the engine side; the `anim_tree` capture of the sample. No Godot source was read.
 
 ## Status
-M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts). Next: 5.4b (project settings, `.import`, materials), 5.5 (animation), 5.6 (world systems).
+M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts), 5.5 (animation, skeleton modifiers). Next: 5.4b (project settings, `.import`, materials), 5.6 (world systems).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
