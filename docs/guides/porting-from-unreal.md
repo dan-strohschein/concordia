@@ -1,6 +1,6 @@
 # Porting an Unreal game's Blueprints
 
-Concordia imports an Unreal bundle's levels, meshes, materials and physics (`concordia import unreal <bundle>`, written by the exporter plugin in `tools/unreal-exporter`), and gives each Blueprint a **translation unit** (language `Blueprint`). A Blueprint becomes a gameplay graph (`.graph.ron`, see `graphs.md`), not Rust. The engine transliterates what it can and leaves the rest to your agent; it never calls an LLM, and nothing here needs an API key. The units, oracle and `translate.*` loop are the ones in `porting-from-godot.md`.
+Concordia imports an Unreal bundle's levels, meshes, materials and physics (`concordia import unreal <bundle>`, written by the exporter plugin in `tools/unreal-exporter`), and gives each Blueprint a **translation unit** (language `Blueprint`). A Blueprint becomes a gameplay graph (`.graph.ron`, see `graphs.md`), not Rust. The engine transliterates what it can and leaves the rest to your agent; it never calls an LLM, and nothing here needs an API key. The units, oracle and `translate.*` loop are the ones in `porting-from-godot.md`. Exporting and importing the bundle itself is in `importing-from-unreal.md`.
 
 ## The pieces
 - **The Blueprint model** (`translate_inspect` on `blueprints/<name>.json`): the components (parents first), member variables with defaults, the events each graph handles, function and macro graphs, timelines, and every node keyed by its member reference (`KismetMathLibrary::Lerp`, or the node class, `K2Node_Timeline`).

@@ -62,6 +62,15 @@
 
 ---
 
+@const MAX_DISPATCH_GROUPS
+@purpose Most compute groups per dimension of one dispatch on every backend (Vulkan's guaranteed `maxComputeWorkGroupCount`)
+@type u32
+@value 65_535
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 108
+
+---
+
 @const MAX_MESH_STAGE_THREADS
 @purpose Most threads in one object or mesh threadgroup on every backend (Vulkan's guaranteed minimum)
 @type u32
@@ -606,7 +615,7 @@
 @methods validate
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 109
+@source_line 124
 
 ---
 
@@ -614,7 +623,7 @@
 @purpose Finite, non-negative corner, positive size, depths ordered within 0..=1.
 @sig (self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 126
+@source_line 141
 
 ---
 
@@ -628,7 +637,7 @@
   height: NonZeroU32 — Height
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 153
+@source_line 168
 
 ---
 
@@ -642,7 +651,7 @@
   z: u32 — Slice (0 for 2D textures)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 166
+@source_line 181
 
 ---
 
@@ -675,7 +684,7 @@
   | EndDrawTimer — Stop the open draw timer (inside the render pass it began in)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 179
+@source_line 194
 
 ---
 
@@ -686,7 +695,7 @@
   0: u32
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 327
+@source_line 342
 
 ---
 
@@ -699,7 +708,7 @@
 @methods new, push, validate
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 331
+@source_line 346
 
 ---
 
@@ -707,7 +716,7 @@
 @purpose An empty list
 @sig (label: impl Into[str]) -> CommandList
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 340
+@source_line 355
 
 ---
 
@@ -715,16 +724,16 @@
 @purpose Appends a command
 @sig (mut self, command: Command) -> CommandList
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 348
+@source_line 363
 
 ---
 
 @fn CommandList.validate
-@purpose Checks structure: draws only inside passes, dispatches/copies/barriers outside, passes closed, push constants small
+@purpose Checks structure: draws only inside passes, dispatches/copies/barriers outside, passes closed, push constants small,...
 @sig (self) -> None ! RhiError
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 354
+@source_line 369
 
 ---
 
@@ -739,7 +748,7 @@
 @methods step, pass_step, timer_step, draw_timer_step, begin_timer, end_timer, finish
 @implements [Default]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 387
+@source_line 413
 
 ---
 
@@ -747,15 +756,15 @@
 @sig (mut self, command: Command) -> None ! str
 @calls [Structure.timer_step, Structure.draw_timer_step, Structure.pass_step]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 395
+@source_line 421
 
 ---
 
 @fn Structure.pass_step
 @sig (mut self, command: Command) -> None ! str
-@calls [Viewport.validate, mesh_task_groups, TemporalScale.validate]
+@calls [Viewport.validate, mesh_task_groups, dispatch_groups, TemporalScale.validate]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 406
+@source_line 432
 
 ---
 
@@ -763,35 +772,35 @@
 @sig (mut self, command: Command) -> None ! str
 @calls [Structure.begin_timer, Structure.end_timer]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 479
+@source_line 506
 
 ---
 
 @fn Structure.draw_timer_step
 @sig (mut self, command: Command) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 489
+@source_line 516
 
 ---
 
 @fn Structure.begin_timer
 @sig (mut self, scope: TimerScope) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 512
+@source_line 539
 
 ---
 
 @fn Structure.end_timer
 @sig (mut self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 525
+@source_line 552
 
 ---
 
 @fn Structure.finish
 @sig (self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 532
+@source_line 559
 
 ---
 
@@ -1918,11 +1927,27 @@
 
 ---
 
+@fn dispatch_rows
+@purpose A dispatch of `groups` groups folded into rows of [`MAX_DISPATCH_GROUPS`], then layers of full rows; a shader...
+@sig (groups: u32) -> [u32; 3]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 112
+
+---
+
 @fn mesh_task_groups
 @purpose Each count is 1..=[`MAX_MESH_TASK_GROUPS`] and the product at most [`MAX_MESH_TASK_GROUPS_TOTAL`]
 @sig (groups: [u32; 3]) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 371
+@source_line 386
+
+---
+
+@fn dispatch_groups
+@purpose Each count is at most [`MAX_DISPATCH_GROUPS`]
+@sig (groups: [u32; 3]) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 401
 
 ---
 

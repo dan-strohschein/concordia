@@ -97,6 +97,43 @@ fn parent_path(path: &str) -> Option<&str> {
     }
 }
 
+/// An exported value: a node path relative to the scripted node becomes a reference to the
+/// node it names; anything else is the raw value.
+fn script_value(node: &str, value: &GodotVariant) -> serde_json::Value {
+    match value {
+        GodotVariant::NodePath(path) => resolve_node_path(node, path).map_or_else(
+            || raw_json(value),
+            |id| IxScriptRef::node_value(&IxId::new(id)),
+        ),
+        _ => raw_json(value),
+    }
+}
+
+/// The flattened path `path` names from `node` (`.` is the root); `None` for absolute,
+/// property and empty paths and for paths above the root.
+fn resolve_node_path(node: &str, path: &str) -> Option<String> {
+    if path.is_empty() || path.starts_with('/') || path.contains(':') {
+        return None;
+    }
+    let mut at: Vec<&str> = match node {
+        "." => Vec::new(),
+        n => n.split('/').collect(),
+    };
+    for segment in path.split('/') {
+        match segment {
+            "." | "" => {}
+            ".." => {
+                at.pop()?;
+            }
+            name => at.push(name),
+        }
+    }
+    Some(match at.is_empty() {
+        true => ".".to_owned(),
+        false => at.join("/"),
+    })
+}
+
 /// One node: its mappers' output plus the hierarchy, tags, script and leftovers.
 fn map_node(
     n: &FlatNode,
@@ -142,7 +179,7 @@ fn map_node(
     if let Some(mut s) = script {
         s.field_values = fields
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), raw_json(v)))
+            .map(|(k, v)| ((*k).to_owned(), script_value(&n.path, v)))
             .collect();
         components.push(IxComponent::Script(s));
     }

@@ -6,7 +6,7 @@
 @purpose The guest SDK for Concordia gameplay modules (ADR-0062)
 @depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-abi, concordia-script-protocol]
 @aid_version 0.2
-@code_version git:3cacc58a
+@code_version git:e8cf1318
 
 ---
 
@@ -320,7 +320,7 @@
 @requires
   fn describe() -> ModuleDesc
   fn run(processor: str, ctx: RunCtx) -> None ! str
-@implementors [FogModule, Lamplight, Wanderers, AudioGuest, Conformance, InputGuest, NavGuest]
+@implementors [ShardTimer, FogModule, Lamplight, Wanderers, AudioGuest, Conformance, InputGuest, NavGuest]
 @source_file crates/concordia-script-guest/src/lib.rs
 @source_line 34
 

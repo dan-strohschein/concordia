@@ -4,6 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The interchange v1 types: engine-neutral, reflected, the same on the JSON wire and in RON
+@depends [concordia-interchange]
 @aid_version 0.2
 
 ---
@@ -14,6 +15,15 @@
 @value "animation"
 @source_file crates/concordia-interchange/src/model/anim.rs
 @source_line 77
+
+---
+
+@const NODE_REF
+@purpose The key of a node reference in [`IxScriptRef::field_values`]: `{"node": "<IxId>"}` names a node of the same scene...
+@type str
+@value "node"
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 31
 
 ---
 
@@ -1238,9 +1248,27 @@
   source_path: str — Path relative to the source root
   field_values: dict[str, Value] — Exported field values set on this instance
   singleton: str? — The global name it runs under when the project makes it a singleton (Godot autoloads; since 1.2).
+@methods node_value, node_ref
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
 @source_line 13
+
+---
+
+@fn IxScriptRef.node_value
+@purpose A node reference value for `field_values`
+@sig (id: IxId) -> Value
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 35
+
+---
+
+@fn IxScriptRef.node_ref
+@purpose The node a `field_values` value references, if it is a node reference
+@sig (value: Value) -> IxId?
+@calls [concordia-interchange.IxId.new]
+@source_file crates/concordia-interchange/src/model/script.rs
+@source_line 40
 
 ---
 
@@ -1253,7 +1281,7 @@
   | CSharp — C# (Unity, Godot .NET).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 31
+@source_line 49
 
 ---
 
@@ -1267,7 +1295,7 @@
   frames: [IxTraceFrame] — Frames in tick order
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 43
+@source_line 61
 
 ---
 
@@ -1280,7 +1308,7 @@
   samples: [IxTraceSample] — Sampled properties
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 58
+@source_line 76
 
 ---
 
@@ -1293,7 +1321,7 @@
   value: Value — Its value
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/script.rs
-@source_line 72
+@source_line 90
 
 ---
 

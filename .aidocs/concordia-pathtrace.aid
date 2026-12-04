@@ -1741,7 +1741,7 @@
 @purpose Per-corner coordinates on triangle `prim` of mesh `mesh` at barycentrics (u, w)
 @sig (uvs: [[Vec2]], mesh: u32, prim: u32, u: f32, w: f32) -> Vec2?
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 442
+@source_line 447
 
 ---
 
@@ -1750,7 +1750,7 @@
 @sig (meshes: [Bvh], instances: [Instance], shading: [InstanceShading], materials: [SceneMaterial]) -> [Emitter]
 @calls [concordia-bvh.Bvh.triangles]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 448
+@source_line 453
 
 ---
 
@@ -1758,7 +1758,7 @@
 @purpose Normalized cumulative sums (first entry 0, last 1); empty for no weights
 @sig (weights: impl Iterator[Item=f32]) -> [f32]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 477
+@source_line 482
 
 ---
 

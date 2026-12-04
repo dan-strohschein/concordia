@@ -6,7 +6,7 @@
 @purpose Concordia navigation (M2 phase 2.5a, ADR-0077): tiled navmeshes built with Recast from the static colliders inside a...
 @depends [concordia-api, concordia-api/methods, concordia-core, concordia-input, concordia-physics, concordia-terra, concordia-terra/query, recast-sys]
 @aid_version 0.2
-@code_version git:c528b72a
+@code_version git:e8cf1318
 
 ---
 
@@ -1937,7 +1937,7 @@
 @sig (radius: f32, center_y: f32, steps: RangeInclusive[usize]) -> [(f32, f32)]
 @calls [unit]
 @source_file crates/concordia-nav/src/tessellate.rs
-@source_line 71
+@source_line 84
 
 ---
 
@@ -1946,14 +1946,14 @@
 @sig (profile: [(f32, f32)]) -> [Vec3]
 @calls [unit]
 @source_file crates/concordia-nav/src/tessellate.rs
-@source_line 81
+@source_line 94
 
 ---
 
 @fn cuboid
 @sig (h: Vec3) -> [Vec3]
 @source_file crates/concordia-nav/src/tessellate.rs
-@source_line 98
+@source_line 111
 
 ---
 
@@ -1961,4 +1961,4 @@
 @purpose The triangle facing away from the (convex) shape's centre, or `None` if degenerate
 @sig ([a,b,c]: [Vec3; 3]) -> [Vec3; 3]?
 @source_file crates/concordia-nav/src/tessellate.rs
-@source_line 145
+@source_line 158

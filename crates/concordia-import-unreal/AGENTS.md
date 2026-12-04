@@ -14,13 +14,16 @@ The `unreal` import format (M5 5.11, ADR-0124): `Bundle::open` validates an `.ix
 - One basis change only: the document stays in Unreal space; only interchange's `normalize` converts.
 - Colliders don't scale with their entity: the component's world scale is baked into each shape; a landscape's actor scale is baked into its terrain (node scale 1).
 - Collision profiles map to the object channel layers `WorldStatic, WorldDynamic, Pawn, PhysicsBody, Vehicle, Destructible` (document `layer_names`); custom profiles are layer 0, `Approximated`. `QUERY_ONLY` and trigger/overlap profiles are sensors.
-- Lights: directional lux; point and spot candela (lumens / solid angle, unitless / 625); rect lights are hemisphere spots (`Approximated`); colours are sRGB → linear. Sky lights and height fog are kept as `Unknown` with `NeedsAgent` until interchange carries the environment (5.6).
+- Lights: directional lux; point and spot candela (lumens / solid angle, unitless / 625); rect lights are hemisphere spots (`Approximated`); colours are sRGB → linear. Sky lights and height fog become an `Environment` component (intensity as unitless energy; fog density and falloff read per metre at the actor's height, `Approximated`).
 - Materials, in order: instance parameters over parents'; traced constants, parameters, texture samples, component masks, multiplies by constants, `TextureCoordinate` tiling and `OneMinus`; the material baked into the mesh's GLB (`IxMaterial.from_model`, `Approximated`); a fallback naming every untraced expression class (`NeedsAgent`). Roughness reads G and metallic B of one texture; DirectX normal maps (`TC_NORMALMAP`, normal samplers) invert green.
 - Licence evidence (5.13, `license.rs`, `UnrealFormat::license_evidence`) reads the manifest only: `engine_refs` (High, `UnrealEngineContent`), sources under `EPIC_SAMPLE_FOLDERS` (Medium), `asset_tags` whose name or value has the word Fab, Marketplace, Megascans or Quixel (Medium), and, only when `LicenseScan.fab_cache` is set (user opt-in), packages under a `Content/` folder of that cache (Medium, by path). The cache walk lists names and file types only, follows no symlinks, opens no file, and its location never enters the report.
+- ISM/HISM components are an `InstancedMesh` whose `instances` (bundle 1.2) are conjugated by the `#glb` correction; with no `instances` the mesh has no copies and is `NeedsAgent` `instances`. Interchange expands instances into child entities.
+- Sound: a `SoundWave` is the clip; a `SoundCue` (the exporter skips it) is `NeedsAgent` `sound_cue`; a missing `auto_activate` means autoplay, as in Unreal.
+- Bundle versions: the importer reads layout major 1 (`check_version`). 1.0 is 5.10's layout; 1.1 adds `asset_tags` (5.13); 1.2 adds ISM `instances`, timeline key `arrive_tangent`/`leave_tangent` (`blueprint::Key`) and `oracle/*.trace.json` (5.12). Every 1.1 and 1.2 field is optional.
 - `/Engine/...` references map to engine built-ins (`builtin:mesh/cube`, `sphere`, `plane`, the default material and textures) with an `Approximated` `engine_ref` entry.
 
 ## How to test
-`cargo nextest run -p concordia-import-unreal` (binary `unreal_import`; the fixture is 5.10's `tests/fixtures/unreal/sample.ixbundle`, and tests edit copies with refreshed hashes through `common::edited`). End to end: `cargo nextest run -p concordia-cli --test cli_import -E 'test(import_unreal_sample_bundle)'`.
+`cargo nextest run -p concordia-import-unreal` (binary `unreal_import`; the fixture is 5.10's `tests/fixtures/unreal/sample.ixbundle`, and tests edit copies with refreshed hashes through `common::edited`). Licence evidence: `cargo nextest run -p concordia-import-unreal -E 'test(/^license::/)'`. End to end: `cargo nextest run -p concordia-cli --test cli_import -E 'test(import_unreal_sample_bundle)'`.
 
 ## Common tasks
 - **A new component class:** add its arm to `component::map` (read its properties through `Props`, so unread ones stay in the `<Class>:properties` leftovers), a fixture edit in a test under `tests/unreal_import/`, and the Unreal doc page to References.
@@ -40,7 +43,7 @@ The `unreal` import format (M5 5.11, ADR-0124): `Bundle::open` validates an `.ix
 - ADR-0124 and `tools/unreal-exporter/AGENTS.md` (bundle layout and conventions).
 
 ## Status
-M5 5.11: bundle validation, levels, actors and components (meshes, instanced meshes, lights, cameras, audio, sky light, height fog, collision and bodies), materials and instances, landscapes (raw grids lowered by interchange 1.5), `/Engine` references, the Blueprint graph model. Blueprint translation is 5.12's. 5.13: licence evidence (bundle 1.1 `asset_tags`).
+M5 5.11: bundle validation, levels, actors and components (meshes, instanced meshes, lights, cameras, audio, sky light, height fog, collision and bodies), materials and instances, landscapes (raw grids lowered by interchange 1.5), `/Engine` references, the Blueprint graph model. 5.13: licence evidence (bundle 1.1 `asset_tags`). 5.12: ISM `instances` and timeline key tangents (bundle 1.2); Blueprint translation lives in `concordia-translate`. Open: `Bundle::open` doesn't check `oracle/*.trace.json` against the bundle schema yet.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

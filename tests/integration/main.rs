@@ -100,6 +100,8 @@ mod m4_meshlet_geometry;
 mod m5_godot_anim;
 #[path = "../gates/m5_godot_import.rs"]
 mod m5_godot_import;
+#[path = "../gates/m5_godot_playable.rs"]
+mod m5_godot_playable;
 #[path = "../gates/m5_licenses.rs"]
 mod m5_licenses;
 #[path = "../gates/m5_unreal_import.rs"]

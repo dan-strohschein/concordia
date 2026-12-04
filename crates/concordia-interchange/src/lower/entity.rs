@@ -18,6 +18,7 @@ use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::flatten::FlatNode;
 use super::light::{EngineLight, camera, light};
+use super::script::{self, ScriptScope};
 use super::world::ui::{ThemeRef, UiScope};
 use super::world::{audio, environment, nav, ui, vfx};
 use crate::model::{
@@ -35,6 +36,8 @@ pub(crate) struct Refs<'a, 'd> {
     pub themes: &'a BTreeMap<String, ThemeRef>,
     /// The root every UI tree starts from (the document's `ui` scaling).
     pub ui_root: concordia_ui::UiRoot,
+    /// Bound autoloads as (name, unit id), each an entity in every scene (M5 5.8).
+    pub autoloads: Vec<(&'d str, &'d str)>,
 }
 
 /// Where the entities go: the container's id, the output file and the id kind.
@@ -42,6 +45,8 @@ pub(crate) struct Target<'a> {
     pub container: &'a str,
     pub output: &'a str,
     pub id_kind: &'a str,
+    /// Whether bound autoloads join it (scenes do; prefabs don't).
+    pub autoloads: bool,
 }
 
 /// An engine component by type name.
@@ -65,6 +70,15 @@ pub(crate) fn entities(
         .collect();
     let cyclic = cyclic_parents(nodes);
     let scopes = ui_scopes(nodes);
+    let autoloads: &[(&str, &str)] = match target.autoloads {
+        true => &refs.autoloads,
+        false => &[],
+    };
+    let scripts = ScriptScope {
+        ids: &ids,
+        nodes,
+        autoloads: script::autoload_ids(autoloads, target, ctx),
+    };
     let mut out = Vec::new();
     for n in nodes {
         let Some(&id) = ids.get(n.id.as_str()) else {
@@ -74,6 +88,10 @@ pub(crate) fn entities(
         let mut unmapped = n.unmapped.clone();
         node_components(n, target, &ids, &cyclic, &mut components, ctx);
         let scope = scopes.get(n.id.as_str()).copied().unwrap_or_default();
+        let scope = Scopes {
+            ui: scope,
+            scripts: &scripts,
+        };
         component_list(n, target, refs, scope, &mut components, &mut unmapped, ctx);
         ctx.records.push(ProvenanceRecord {
             source: format!("{}/{}", target.container, n.id),
@@ -88,7 +106,15 @@ pub(crate) fn entities(
             components: components.into_iter().collect(),
         });
     }
+    out.extend(script::autoload_entities(autoloads, &scripts, target, ctx));
     out
+}
+
+/// What a node's components resolve against.
+#[derive(Clone, Copy)]
+struct Scopes<'s, 'a> {
+    ui: UiScope<'s>,
+    scripts: &'s ScriptScope<'a>,
 }
 
 /// The entity id of node `id` in the target (ADR-0121).
@@ -253,7 +279,7 @@ fn component_list(
     n: &FlatNode,
     target: &Target<'_>,
     refs: &Refs<'_, '_>,
-    scope: UiScope<'_>,
+    scope: Scopes<'_, '_>,
     out: &mut BTreeMap<String, Box<dyn DynReflect>>,
     unmapped: &mut Vec<UnmappedItem>,
     ctx: &mut Ctx<'_>,
@@ -275,7 +301,8 @@ fn component_list(
             IxComponent::RigidBody(body) if body.kind == IxBodyKind::Character => {
                 character(capsule, n.node.layer, &at, ctx)
             }
-            other => component(other, n, refs, scope, &at, ctx),
+            IxComponent::Script(s) => script::lower(s, n, scope.scripts, &at, ctx),
+            other => component(other, n, refs, scope.ui, &at, ctx),
         };
         match lowered {
             Lowered::Mapped(named) => {
@@ -420,22 +447,7 @@ fn component(
         IxComponent::Ui(u) => ui::element(u, scope, refs, at, ctx),
         IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
         IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
-        IxComponent::Script(s) => not_mapped(
-            entry(
-                Severity::NeedsAgent,
-                ReportCategory::Script,
-                at.clone(),
-                "Script",
-                format!(
-                    "script {} ({:?}) is a translation unit; translate it",
-                    s.source_path, s.language
-                ),
-            )
-            .with_hint(
-                "translate_inspect",
-                serde_json::json!({ "unit": s.unit_id }),
-            ),
-        ),
+        IxComponent::Script(_) => unreachable!("scripts are lowered by script::lower"),
         IxComponent::Unknown { source_type, .. } => not_mapped(entry(
             Severity::Dropped,
             ReportCategory::Component,

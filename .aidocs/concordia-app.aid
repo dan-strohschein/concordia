@@ -720,11 +720,12 @@
 @fields
   gravity: [f32; 3] — Gravity in m/s²
   max_bodies: u32 — Most bodies per world (1..=65536).
-@methods default
+  layer_pairs: [[u8; 2]]? — Engine layer pairs that collide (0..16 each); none means every layer collides
+@methods default, settings, check
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
 @source_line 433
-@notes The 1..=65536 range of `max_bodies` is not checked in this crate; it is passed straight into PhysicsSettings [src: crates/concordia-app/src/project.rs:191-195]
+@notes The 1..=65536 range of `max_bodies` is not checked in this crate; it is passed straight into PhysicsSettings through `PhysicsSection.settings` [src: crates/concordia-app/src/manifest.rs:463-485]
 
 ---
 
@@ -733,7 +734,24 @@
 @sig () -> PhysicsSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@purpose Gravity (0, -9.81, 0) (Y-up), 16384 bodies [src: crates/concordia-app/src/manifest.rs:358-364]
+@purpose Gravity (0, -9.81, 0) (Y-up), 16384 bodies [src: crates/concordia-app/src/manifest.rs:451-459]
+
+---
+
+@fn PhysicsSection.settings
+@purpose The physics settings it describes: with `layer_pairs`, every pair off and then each listed pair on (M5 5.8) [src: crates/concordia-app/src/manifest.rs:463-485]
+@sig (self) -> PhysicsSettings
+@calls [concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsSettings.set_collides]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 464
+
+---
+
+@fn PhysicsSection.check
+@purpose Why the section is invalid: a layer pair naming a layer past 16; `Project.load` turns it into AppError::Manifest [src: crates/concordia-app/src/manifest.rs:487-501]
+@sig (self) -> None ! str
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 488
 
 ---
 
@@ -973,7 +991,7 @@
   caps_mask: CapsMask? — Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s); set by `with_caps_mask` [src: crates/concordia-app/src/project.rs:34-35]
   watch_files: bool — Whether `[assets]` watches the project's files (`with_file_watching`; on in `concordia run`, headless and MCP, off by default)
   rig_units: RigUnits — (private) the project's own Rust rig units, set by `with_rig_units` (M12 12.15)
-@methods load, with_file_watching, with_rig_units, with_caps_mask, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
+@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, with_file_watching, with_rig_units, with_caps_mask, device_factory, rig_module, gate_off_module_importers, vfx_module, modules, modules_for, audio_settings, audio_module, scripts_config
 @implements [Debug, Clone]
 @source_file crates/concordia-app/src/project.rs
 @notes Both fields are `pub`, so a manifest changed after `load` skips load's checks (e.g. Project.closure_budget then silently drops an invalid budget) [src: crates/concordia-app/src/project.rs:31-33, crates/concordia-app/src/project.rs:154]
@@ -1095,11 +1113,11 @@
 ---
 
 @fn Project.modules_for
-@purpose [`Project::modules`] for `playback`. The fixed registration order is input, physics, nav + crowd, assets, anim, ai, audio, ui, render + pathtrace, studio, gen, fracture, cloth, destruction, replay, scripts. Scripts go last so script components can use every other module's types [src: crates/concordia-app/src/project.rs:186-321]
+@purpose [`Project::modules`] for `playback`. The fixed registration order is input, physics, nav + crowd, assets + import + translate (M5: `ImportModule` with `import_formats()` and `TranslateUnits`, then `TranslateModule`, only with `[assets]`) [src: crates/concordia-app/src/project.rs:398-406], anim, rig, ai, audio, ui, render + pathtrace, studio, gen, fracture, cloth, destruction, replay, scripts. Scripts go last so script components can use every other module's types [src: crates/concordia-app/src/project.rs:186-321]
 @sig (self, playback: Playback) -> [Arc[dyn EngineModule]] ! AppError
-@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, watch_project, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_vfx_telemetry, Project.closure_budget, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
+@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, Project.rig_module, concordia-anim.importers, concordia-anim.ClipImporter.with_baker, asset_importers, concordia-assets.AssetsModule.new, Project.gate_off_module_importers, concordia-assets.AssetsModule.with_watch, watch_project, Project.main_camera_ev100, import_formats, concordia-interchange.ImportModule.new, concordia-translate.TranslateModule.new, concordia-anim.AnimModule.new, concordia-anim.AnimModule.with_clip_rig, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_vfx_telemetry, Project.closure_budget, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
 @source_file crates/concordia-app/src/project.rs
-@source_line 276
+@source_line 340
 @errors AppError::File [from: input_map] [src: crates/concordia-app/src/project.rs:189]; AppError::Manifest / AppError::File [from: audio_module] [src: crates/concordia-app/src/project.rs:226]; AppError::Backend [from: render_backend], for `[render]` and for `[cloth]` unless backend = cpu [src: crates/concordia-app/src/project.rs:238, crates/concordia-app/src/project.rs:292]
 @post No GPU device is created here; RenderModule, PathTraceModule and ClothModule get factories (`new_headless(backend)`) [src: crates/concordia-app/src/project.rs:239-241, crates/concordia-app/src/project.rs:271-273, crates/concordia-app/src/project.rs:293-295]
 @side_effects Reads the input map, the main scene (for the EV100 default, only with `[assets]`) and the buses file from disk [src: crates/concordia-app/src/project.rs:189, crates/concordia-app/src/project.rs:207, crates/concordia-app/src/project.rs:350]
@@ -1236,6 +1254,16 @@
 
 ---
 
+@fn Project.gate_off_module_importers
+@purpose Files whose importers come with a module that is off (`[vfx]`, `[anim]`) are refused naming that module: without `[vfx]` the Sparx importers' extensions, without `[anim]` the anim importers', are registered with `AssetsModule::with_gated_importers` [src: crates/concordia-app/src/project.rs:287-298]
+@sig (self, assets: AssetsModule) -> AssetsModule
+@calls [concordia-assets.AssetsModule.with_gated_importers, concordia-sparx/engine.importers, concordia-anim.importers]
+@source_file crates/concordia-app/src/project.rs
+@source_line 289
+@post Importing such a file fails with `AssetError::ModuleOff` naming the module to enable, instead of `NoImporter` (M5 5.6) [src: crates/concordia-app/src/project.rs:385]
+
+---
+
 @fn Project.vfx_module
 @purpose The `vfx` module: kernels compile for the project's backend when the Slang toolchain is found (else `vfx.validate`...
 @sig (self, settings: VfxSettings, telemetry: Arc[SparxTelemetry]?) -> VfxModule ! AppError
@@ -1293,11 +1321,13 @@
 ---
 
 @fn import_formats
-@purpose The source formats `import.*` and `concordia import` read beside the built-in interchange document: Godot (M5 5.4),...
+@purpose The source formats `import.*` and `concordia import` read beside the built-in interchange document: Godot (M5 5.4) and Unreal bundles (M5 5.11), both reading models through the glTF and FBX importers as outline readers [src: crates/concordia-app/src/project.rs:98-110]
 @sig () -> [Arc[dyn IxFormat]]
-@calls [concordia-import-godot/map.GodotFormat.new]
+@calls [concordia-import-godot/map.GodotFormat.new, concordia-import-unreal.UnrealFormat.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 100
+@source_line 101
+@errors None returned: a `GodotFormat::new` failure is logged with `tracing::error!` and the Godot format is left out, so the list then holds only Unreal [src: crates/concordia-app/src/project.rs:104-107]
+@note `Project::modules_for` folds these into the `ImportModule` it pushes right after `[assets]` (with `TranslateUnits`), followed by `TranslateModule` [src: crates/concordia-app/src/project.rs:399-406]
 
 ---
 

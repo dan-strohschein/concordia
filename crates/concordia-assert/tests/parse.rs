@@ -28,6 +28,8 @@ fn every_form_round_trips() {
         r#"within 600 ticks: (event("A") or event("B")) and event("C")"#,
         r#"never: not (event("A") and event("B"))"#,
         r#"always: name("hero").Transform.rotation.w < 1 and 3s >= 2 ticks"#,
+        // A script module's component (`<module>.<Type>`) selects and reads like an engine one.
+        r#"at 10 ticks: any(with(grove.Door)).grove.Door.yaw >= -0.0524"#,
     ] {
         let parsed = parse(text).unwrap_or_else(|e| panic!("{text}: {e}"));
         assert_eq!(parsed.to_string(), text, "{parsed:?}");
@@ -68,6 +70,7 @@ mod strategies {
             "[a-z ]{0,6}".prop_map(Sel::Tag),
             "[a-z ]{0,6}".prop_map(Sel::Name),
             word().prop_map(Sel::With),
+            (word(), word()).prop_map(|(m, t)| Sel::With(format!("{m}.{t}"))),
         ]
     }
 

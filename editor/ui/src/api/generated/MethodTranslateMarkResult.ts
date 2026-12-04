@@ -10,6 +10,10 @@ export type UnitStatus = "Untranslated" | "Scaffolded" | "Translated" | "Verifie
  */
 export interface MethodTranslateMarkResult {
   /**
+   * Its binding now.
+   */
+  binding?: null | ScriptBinding;
+  /**
    * Status changes recorded.
    */
   history: number;
@@ -26,4 +30,34 @@ export interface MethodTranslateMarkResult {
    */
   playtests: string[];
   status: UnitStatus;
+}
+/**
+ * How a translated script attaches to the entities that carried it (M5 5.8): the component it
+ * became, which takes the node's exported values by field name, and the fields that hold other
+ * entities, each by node path from the scripted node (`Gem`, `../Door`) or an autoload
+ * (`/root/GameState`), and the engine components it needs beside it.
+ */
+export interface ScriptBinding {
+  /**
+   * The registered component the script became (`<module>.<Type>`).
+   */
+  component: string;
+  /**
+   * Entity fields by name: the node path each resolves to.
+   */
+  nodes?: {
+    [k: string]: string;
+  };
+  /**
+   * Engine components the translation needs beside its own, by name, with their values over
+   * the defaults (e.g. `InputActions` watching the actions Godot's `Input` read).
+   */
+  with?: {
+    /**
+     * Any JSON value.
+     */
+    [k: string]: {
+      [k: string]: unknown;
+    };
+  };
 }

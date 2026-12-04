@@ -348,7 +348,7 @@
 @source_line 363
 ---
 @fn CommandList.validate
-@purpose Structural check of the whole list before a backend translates it: pass nesting and closure, which commands belong inside or outside passes, timer pairing, push-constant size, viewport, mesh-task and temporal-scale arguments
+@purpose Structural check of the whole list before a backend translates it: pass nesting and closure, which commands belong inside or outside passes, timer pairing, push-constant size, viewport, mesh-task and temporal-scale arguments, and each dispatch dimension at most `MAX_DISPATCH_GROUPS` (M5) [src: crates/concordia-rhi/src/command.rs:482]
 @sig (self) -> None ! RhiError
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/command.rs
@@ -378,10 +378,10 @@
 @source_line 421
 ---
 @fn Structure.pass_step
-@purpose Applies the per-command rules for passes, draws, viewports, indirect offsets, mesh-task groups, temporal scales and push constants
+@purpose Applies the per-command rules for passes, draws, viewports, indirect offsets, mesh-task groups, dispatch group counts (outside passes, `dispatch_groups`), temporal scales and push constants [src: crates/concordia-rhi/src/command.rs:482]
 @source_line 432
 @sig (mut self, command: Command) -> None ! str
-@calls [Viewport.validate, mesh_task_groups, TemporalScale.validate]
+@calls [Viewport.validate, mesh_task_groups, dispatch_groups, TemporalScale.validate]
 @source_file crates/concordia-rhi/src/command.rs
 @note Match-arm order matters: the "not inside a pass" check for draws runs before the indirect-offset check, and the in-pass check for TemporalScale runs before its argument check [src: crates/concordia-rhi/src/command.rs:461-497]
 @errors Err(String) naming the rule broken: nested pass [src: crates/concordia-rhi/src/command.rs:434-436]; attachment-less pass without extent [src: crates/concordia-rhi/src/command.rs:437-441]; extent with attachments [src: crates/concordia-rhi/src/command.rs:442-446]; >8 colors [src: crates/concordia-rhi/src/command.rs:447-449]; EndRenderPass with no pass [src: crates/concordia-rhi/src/command.rs:454-456]; draw outside a pass [src: crates/concordia-rhi/src/command.rs:461-469]; viewport/scissor outside a pass [src: crates/concordia-rhi/src/command.rs:470-472]; misaligned indirect offset [src: crates/concordia-rhi/src/command.rs:473-479]; copy/dispatch/barrier inside a pass [src: crates/concordia-rhi/src/command.rs:483-493]; TemporalScale inside a pass or with bad scalars [src: crates/concordia-rhi/src/command.rs:494-497]; push constants > 128 bytes [src: crates/concordia-rhi/src/command.rs:498-501]

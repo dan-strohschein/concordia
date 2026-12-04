@@ -45,6 +45,15 @@ pub struct Town {
 impl Town {
     /// A server on `root` with `threads` job threads, the town scene open.
     pub async fn open(root: &Path, threads: usize) -> Self {
+        let town = Self::connect(root, threads).await;
+        town.ok("scene_open", json!({"path": "scenes/town.scene.ron"}))
+            .await;
+        town
+    }
+
+    /// A server on `root` with `threads` job threads and no scene open (also the M5 Godot port
+    /// gate's session).
+    pub async fn connect(root: &Path, threads: usize) -> Self {
         let threads = threads.to_string();
         let args = [
             "--project",
@@ -59,15 +68,12 @@ impl Town {
         let client = McpClient::spawn(&concordia_mcp_bin(), &args)
             .await
             .expect("server starts");
-        let town = Self {
+        Self {
             client,
             root: root.to_path_buf(),
             tick: 0,
             called: Mutex::new(BTreeSet::new()),
-        };
-        town.ok("scene_open", json!({"path": "scenes/town.scene.ron"}))
-            .await;
-        town
+        }
     }
 
     /// Calls `tool`, recording it.

@@ -4,7 +4,7 @@
 @purpose Concordia scenes and prefabs: the text source of truth. Reads `.scene.ron`/`.prefab.ron`/`.template.ron` (and other typed RON documents) into registry-validated values with line/column/JSON-Pointer errors, writes them back in one canonical form, moves scenes into and out of a Terra `World`, instantiates prefabs as `EditOp::Spawn` lists, and provides the built-in components (Name, Tags, Transform, Parent, Velocity) plus transform-hierarchy math and the default headless schedule.
 @depends [concordia-core, concordia-reflect, concordia-scene/syntax, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:3869fc38
+@code_version git:e8cf1318
 @aid_status draft
 @aid_generated_by layer2-generator
 
@@ -662,7 +662,7 @@
 @source_file crates/concordia-scene/src/error.rs
 @source_line 9
 @kind enum
-@purpose A scene or prefab could not be read, written or loaded. Positions are 1-based line and column counted in characters. `World`, `Reflect` and `Id` have `#[from]` impls, so `?` on EcsError/ReflectError/IdError converts silently. `Parse` is also reused for serde deserialization failures (at the node's position) and for serialization failures (line 0, col 0) [src: crates/concordia-scene/src/error.rs:1] [src: crates/concordia-scene/src/error.rs:103-111] [src: crates/concordia-scene/src/read.rs:72-76] [src: crates/concordia-scene/src/document.rs:35-39]
+@purpose A scene or prefab could not be read, written or loaded. Positions are 1-based line and column counted in characters. `World`, `Reflect` and `Id` have `#[from]` impls, so `?` on EcsError/ReflectError/IdError converts silently. `Parse` is also reused for serde deserialization failures (at the node's position) and for serialization failures (line 0, col 0) [src: crates/concordia-scene/src/error.rs:1] [src: crates/concordia-scene/src/error.rs:103-111] [src: crates/concordia-scene/src/read.rs:72-76] [src: crates/concordia-scene/src/document.rs:52-56]
 ---
 @fn hint
 @sig (did_you_mean: str?) -> str
@@ -820,6 +820,14 @@
 @source_file crates/concordia-scene/src/document.rs
 @errors Parse [from: syntax; serde from_value at the root position]; InvalidValue with `component` = the type name [from: convert_error, reflect_error] [src: crates/concordia-scene/src/document.rs:13-23]
 ---
+@fn document_json
+@purpose Converts a RON document to `T`'s JSON form without validating it, for callers that collect every error (e.g. the anim-graph migration and clip text readers, which then validate themselves) [src: crates/concordia-scene/src/document.rs:26-33] [src: crates/concordia-assets/src/anim_graph_migrate.rs:37]
+@sig [T: Reflect](text: str) -> Value ! SceneError
+@calls [concordia-reflect.Reflect.type_info, concordia-scene/syntax.parse, convert_error]
+@source_file crates/concordia-scene/src/document.rs
+@source_line 27
+@errors Parse [from: syntax]; InvalidValue [from: convert_error] for a value that doesn't convert to `T`'s shape. Unlike read_document there is no `validate_json` and no serde step [src: crates/concordia-scene/src/document.rs:29-32]
+---
 @fn write_document
 @purpose Writes `value` as canonical RON: sorted fields and map keys, 4-space indent, trailing commas
 @sig [T: Reflect](value: T) -> str ! SceneError
@@ -920,9 +928,9 @@
 @invariants
   - Canonical text is deterministic: entities sorted by id, components and map keys in BTreeMap/serde_json-Map order, 4-space indent, trailing commas [src: crates/concordia-scene/src/write.rs:1] [src: crates/concordia-scene/src/write.rs:73-74]
   - Every float written contains `.` (or an exponent with a dotted mantissa), so it never re-parses as an integer [src: crates/concordia-scene/src/write.rs:312-319]
-  - NaN and infinity never reach the text: writers fail with NonFinite or NonFiniteValue first, and the reader rejects non-finite f32 [src: crates/concordia-scene/src/write.rs:103-109] [src: crates/concordia-scene/src/write.rs:126-131] [src: crates/concordia-scene/src/document.rs:29-34] [src: crates/concordia-scene/src/convert.rs:299-304]
+  - NaN and infinity never reach the text: writers fail with NonFinite or NonFiniteValue first, and the reader rejects non-finite f32 [src: crates/concordia-scene/src/write.rs:103-109] [src: crates/concordia-scene/src/write.rs:126-131] [src: crates/concordia-scene/src/document.rs:46-51] [src: crates/concordia-scene/src/convert.rs:299-304]
   - Readers accept exactly FORMAT_VERSION; writers always emit FORMAT_VERSION [src: crates/concordia-scene/src/read.rs:183-191] [src: crates/concordia-scene/src/write.rs:21]
-  - Scene-level errors carry 1-based line/col (except UnsupportedFormat, NonFinite*, and the line-0 serialization Parse in write_document) [src: crates/concordia-scene/src/error.rs:1] [src: crates/concordia-scene/src/document.rs:35-39]
+  - Scene-level errors carry 1-based line/col (except UnsupportedFormat, NonFinite*, and the line-0 serialization Parse in write_document_with) [src: crates/concordia-scene/src/error.rs:1] [src: crates/concordia-scene/src/document.rs:52-56]
   - Error pointers are RFC 6901 JSON Pointers relative to the component root ("" = the whole value) [src: crates/concordia-scene/src/convert.rs:361-364] [src: crates/concordia-scene/src/read.rs:280]
   - Scene components must carry `ReflectComponent` registration data; template traits need only be registered types [src: crates/concordia-scene/src/read.rs:256] [src: crates/concordia-scene/src/template.rs:70-71]
   - Hierarchy faults never fail: a bad parent makes the child (or chain top) a root and is listed in `WorldTransforms::problems` [src: crates/concordia-scene/src/builtin.rs:210-221]
@@ -955,9 +963,9 @@
 @purpose Failures turning documents into text
 @entries
   SceneError::NonFinite — a scene/prefab component contains NaN/inf | recoverable | direct Err | fix the value before saving [src: crates/concordia-scene/src/write.rs:103-109]
-  SceneError::NonFiniteValue — a template value or typed document contains NaN/inf | recoverable | direct Err | as above [src: crates/concordia-scene/src/write.rs:126-131] [src: crates/concordia-scene/src/document.rs:29-34]
+  SceneError::NonFiniteValue — a template value or typed document contains NaN/inf | recoverable | direct Err | as above [src: crates/concordia-scene/src/write.rs:126-131] [src: crates/concordia-scene/src/document.rs:46-51]
   SceneError::Reflect — DynReflect::to_json failed (ReflectError::Serialize) | recoverable | ? via #[from] | report [src: crates/concordia-scene/src/write.rs:110] [src: crates/concordia-reflect/src/dynamic.rs:59-61] [src: crates/concordia-scene/src/error.rs:108]
-  SceneError::Parse (line 0) — serde_json::to_value failed in write_document | recoverable | map_err | report (no position) [src: crates/concordia-scene/src/document.rs:35-39]
+  SceneError::Parse (line 0) — serde_json::to_value failed in write_document_with (and so write_document) | recoverable | map_err | report (no position) [src: crates/concordia-scene/src/document.rs:52-56]
   silent — Writer drops tuple items past the schema length and payloads of unknown variants | silent_drop | n/a | none [src: crates/concordia-scene/src/write.rs:207-212] [src: crates/concordia-scene/src/write.rs:248]
 ---
 @error_map world / prefab / builtin

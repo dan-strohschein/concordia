@@ -22,6 +22,7 @@ holds; all mapping is Rust's.
 - `paths.KINDS` and the JSON shapes are the contract with the Rust importer: a change needs a new
   `manifest.BUNDLE_VERSION` (minor for additive changes), `schema/ixbundle-v1.schema.json` updated
   and `just unreal-bundle` rerun.
+- Bundle versions: 1.0 (M5 5.10) is the layout; 1.1 and 1.2 only add optional fields and files.
 - `asset_tags` (bundle 1.1, M5 5.13): each exported asset's metadata tags from `EditorAssetLibrary.get_metadata_tag_values`, recorded as text for the licence report and never interpreted.
 - Bundle 1.2 (M5 5.12): ISM/HISM `instances`, timeline keys' `arrive_tangent`/`leave_tangent` and
   `oracle/<Name>.trace.json`.
@@ -29,7 +30,9 @@ holds; all mapping is Rust's.
   its synthetic properties differ from the tables.
 
 ## How to test
-- `just test-tools` (pytest against `tests/stub/unreal.py`).
+- `just test-tools` (pytest against `tests/stub/unreal.py`; CI job `tools`).
+- `just unreal-bundle` regenerates `tests/fixtures/unreal/sample.ixbundle` from
+  `tools/fixtures/unreal/make_bundle.py` and refreshes its `fixtures.lock.ron` set (`unreal-bundle`).
 - The bundle: `cargo nextest run -p concordia-tests --test integration -E 'test(/^unreal_bundle::/)'`.
 - The C++ module and real editor calls can't be tested here (no Unreal); they are on the
   pre-release list, with `just export-fixtures unreal` (the sample, its export and its trace).
@@ -57,3 +60,9 @@ holds; all mapping is Rust's.
   `-ExecutePythonScript`), "Scripting the Unreal Editor Using Python" (`-run=pythonscript`).
 - Cubic Hermite interpolation (any numerical analysis text): the synthetic trace's timeline
   curve (`make_bundle.curve_value`), from the keys' values and tangents.
+
+## Status
+M5 5.10 (plugin, schema, synthetic bundle); 5.12 (`build_sample.py`/`sample.py`, the PIE trace
+recorder `pie.py`, `just export-fixtures unreal`, `examples/unreal-sample`, bundle 1.2); 5.13
+(`asset_tags`, bundle 1.1). The C++ module and the editor calls have run only against the stub;
+the real export and PIE trace are on the pre-release list.

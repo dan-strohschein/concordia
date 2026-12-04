@@ -42,6 +42,12 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 filter = "binary_id(concordia-tests::integration) & test(/^m2_lamplight::/)"
 slow-timeout = { period = "60s", terminate-after = 25 }
 
+# The M5 Godot sample gate (5.8) imports the sample twice per test and plays or replays its
+# 600-tick walk over MCP in debug builds.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m5_godot_playable::/)"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # The Snuffer's 40 s replay (M4 4.13a) runs about a minute alone in a debug build, longer
 # beside the rest of the suite; its Rust twin (4.13b) runs two such nights in lockstep.
 [[profile.default.overrides]]

@@ -7,8 +7,12 @@ against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each 
 `README.md`.
 
 It also captures the Godot sample (`examples/godot-sample`, M5 5.3): `run.sh sample` runs
-`oracle.gd --sample <kind>` from outside the sample's project for `scene_bounds`, `probe` and
-`trace` (`sample_capture.gd`), writing `tests/fixtures/godot/oracle/<kind>.json`.
+`oracle.gd --sample <kind>` from outside the sample's project for `scene_bounds`, `probe`,
+`trace` and `anim_tree` (`sample_capture.gd`), writing `tests/fixtures/godot/oracle/<kind>.json`.
+The probe records seeded `RandomNumberGenerator` draws (`randi`, `randf`, `randi_range`,
+`randf_range`; checked by `concordia-translate-harness`'s `GodotRng`) and a navigation path.
+`anim_tree` (M5 5.5) plays the sample's `AnimationTree` from the script in `anim_tree.spec.json`
+(Godot parameter paths); `concordia-tests`' `godot_anim` plays the import against it.
 
 ## Invariants
 - Only the official prebuilt Godot binary runs it (`GODOT_BIN`, default
@@ -20,15 +24,17 @@ It also captures the Godot sample (`examples/godot-sample`, M5 5.3): `run.sh sam
 - The GDScript is written from the class reference and measured behaviour, never translated from
   Godot's source. No Unreal or other source-available engine code.
 - A difference from the engine is explained and recorded (`known_differences.ron`), never loosened.
-
 - Helpers load relative to `oracle.gd` (never `res://`), so it runs as a `--script` from outside a
   project. Sample captures fail on any Godot error line (bar the exit-time leak report).
+- Sample captures disable the scene's processing, so bounds are the authored pose; `anim_tree`
+  drives only the tree with manual `advance` (a zero advance first).
 
 ## How to test
 - `just godot-oracle` (needs the binary), then `cargo nextest run -p concordia-tests --test
   integration -E 'test(/anim_oracle/)'`.
 - `just godot-sample`, then `-E 'test(/godot_sample::/)'` (the probe and trace tests run Godot
-  themselves when the binary is present).
+  themselves when the binary is present). The captures are checked by `godot_import::`
+  (`scene_bounds`), `godot_anim::` (`anim_tree`) and `concordia-translate-harness`'s `godot_rng`.
 - `git diff tests/fixtures/anim/oracle` after a rerun shows any change in Godot's answers.
 
 ## References (Godot 4.7 class reference, docs.godotengine.org/en/stable)
@@ -59,4 +65,4 @@ It also captures the Godot sample (`examples/godot-sample`, M5 5.3): `run.sh sam
   `GPUParticles3D`, `AudioBusLayout`, `StandardMaterial3D`, `ShaderMaterial`, and the "TSCN file
   format" page (sections, `node_paths`, `editable`, instances). Command line: `--headless`,
   `--script`, `--import`, `--fixed-fps`.
-- No Godot source file was read for 13.0, 13.3b or M5 5.3.
+- No Godot source file was read for 13.0, 13.3b or M5 5.3, 5.5 and 5.7.

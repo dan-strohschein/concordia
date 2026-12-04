@@ -200,6 +200,8 @@ native-fixtures:
     cp {{native_dir}}/debug/{{dll_prefix}}input_guest.{{dll_ext}} {{native_dir}}/out/input_guest.{{dll_ext}}
     cargo build -p lamplight-fog --features dylib --target-dir {{native_dir}}
     cp {{native_dir}}/debug/{{dll_prefix}}lamplight_fog.{{dll_ext}} {{native_dir}}/out/lamplight_fog.{{dll_ext}}
+    cargo build -p grove-port --features dylib --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}grove_port.{{dll_ext}} {{native_dir}}/out/grove_port.{{dll_ext}}
     cargo build -p bad-abi-guest --target-dir {{native_dir}}
     cp {{native_dir}}/debug/{{dll_prefix}}bad_abi_guest.{{dll_ext}} {{native_dir}}/out/bad_abi_guest.{{dll_ext}}
 

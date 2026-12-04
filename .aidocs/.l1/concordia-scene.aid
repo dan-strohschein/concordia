@@ -6,7 +6,6 @@
 @purpose Concordia scenes and prefabs: the text source of truth
 @depends [concordia-core, concordia-reflect, concordia-scene/syntax, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:3869fc38
 
 ---
 
@@ -680,12 +679,30 @@
 
 ---
 
+@fn document_json
+@purpose Converts a RON document to `T`'s JSON form without validating it, for callers that collect every error
+@sig [T: Reflect](text: str) -> Value ! SceneError
+@calls [concordia-reflect.Reflect.type_info, concordia-scene/syntax.parse, convert_error]
+@source_file crates/concordia-scene/src/document.rs
+@source_line 27
+
+---
+
 @fn write_document
 @purpose Writes `value` as canonical RON: sorted fields and map keys, 4-space indent, trailing commas
 @sig [T: Reflect](value: T) -> str ! SceneError
+@calls [write_document_with]
+@source_file crates/concordia-scene/src/document.rs
+@source_line 36
+
+---
+
+@fn write_document_with
+@purpose [`write_document`], letting `edit` change the JSON form first (to leave out default fields)
+@sig [T: Reflect](value: T, edit: fn(Value) -> None) -> str ! SceneError
 @calls [concordia-reflect.Reflect.type_info, concordia-reflect.find_non_finite, document]
 @source_file crates/concordia-scene/src/document.rs
-@source_line 27
+@source_line 41
 
 ---
 
