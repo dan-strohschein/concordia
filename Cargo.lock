@@ -1138,6 +1138,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-import-godot"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "ignore",
+ "proptest",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "concordia-import-model"
 version = "0.0.0"
 dependencies = [

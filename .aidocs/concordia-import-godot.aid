@@ -1,0 +1,1423 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot
+@lang rust
+@version 0.0.0
+@purpose Concordia's Godot 4 text-format readers: tscn, tres, `project.godot`, `.import` and `.uid` files into a typed...
+@depends [concordia-import-godot/text]
+@aid_version 0.2
+
+---
+
+@const HEADER_KEYS
+@type [str]
+@value &["format", "uid", "load_steps", "type", "script_class"]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 210
+
+---
+
+@const NODE_KEYS
+@type [str]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 468
+
+---
+
+@const REMAP_KEYS
+@type [str]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 83
+
+---
+
+@const ROOT
+@purpose The root's path
+@type str
+@value "."
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 174
+
+---
+
+@const PREFIX
+@type str
+@value "res://"
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 11
+
+---
+
+@type DocumentKind
+@kind enum
+@purpose Whether a file is a scene (`[gd_scene]`, tscn) or a resource (`[gd_resource]`, tres)
+@variants
+  | Scene — A `.tscn` packed scene
+  | Resource — A `.tres` resource
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 15
+
+---
+
+@type Header
+@kind struct
+@purpose The `[gd_scene ...]` or `[gd_resource ...]` header
+@fields
+  kind: DocumentKind — Scene or resource
+  format: Format — `format=`
+  uid: Uid? — `uid=`, if the file has one
+  load_steps: u32? — `load_steps=` (written by Godot before 4.6).
+  resource_type: str? — `type=` of a resource file
+  script_class: str? — `script_class=`: the global class name of the resource's script
+  extra: [Property] — Attributes this model does not name, kept verbatim
+  span: Span — The header tag
+@methods read
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 24
+
+---
+
+@fn Header.read
+@sig (section: Section) -> Header ! ParseError
+@calls [concordia-import-godot/text.ParseError.new, required, int, concordia-import-godot/text.Format.from_number, uid, load_steps, string, extra]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 213
+
+---
+
+@type ExtResource
+@kind struct
+@purpose An `[ext_resource]`: a file this one depends on
+@fields
+  id: str — `id=`, used by `ExtResource("id")`
+  type_name: str — `type=`
+  uid: Uid? — `uid=`, which wins over a stale `path`
+  path: ResPath — `path=`
+  extra: [Property] — Attributes this model does not name, kept verbatim
+  span: Span — The section
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 45
+
+---
+
+@type SubResource
+@kind struct
+@purpose A `[sub_resource]`: a resource embedded in this file
+@fields
+  id: str — `id=`, used by `SubResource("id")`
+  type_name: str — `type=`
+  properties: [Property] — Its properties, in source order
+  extra: [Property] — Attributes this model does not name, kept verbatim
+  span: Span — The section
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 62
+
+---
+
+@type Node
+@kind struct
+@purpose A `[node]` of a scene
+@fields
+  name: str — `name=`
+  type_name: str? — `type=`; absent on instances and on overrides of an instanced scene's nodes
+  parent: str? — `parent=`: `.` for the root's children, absent on the root
+  instance: ResourceRef? — `instance=`: the scene this node instances
+  instance_placeholder: ResPath? — `instance_placeholder=`: a scene loaded later, at run time
+  owner: str? — `owner=` (older files)
+  groups: [str] — `groups=`
+  unique_id: i64? — `unique_id=` (Godot 4.6+).
+  index: i64? — `index=`: the child index of an override inside an instance
+  extra: [Property] — Attributes this model does not name, kept verbatim
+  properties: [Property] — Its properties, in source order
+  span: Span — The section
+@methods read
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 77
+
+---
+
+@fn Node.read
+@sig (section: Section) -> Node ! ParseError
+@calls [required, string, instance, res_path, groups, int, index, extra]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 481
+
+---
+
+@type Connection
+@kind struct
+@purpose A `[connection]`: a signal wired to a method
+@fields
+  signal: str — `signal=`
+  from: str — `from=`: the emitting node's path
+  to: str — `to=`: the receiving node's path
+  method: str — `method=`
+  flags: i64? — `flags=` (`CONNECT_*` bits)
+  binds: [GodotVariant] — `binds=`: extra arguments
+  unbinds: i64? — `unbinds=`: how many trailing arguments are dropped
+  extra: [Property] — Attributes this model does not name, kept verbatim
+  span: Span — The section
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 106
+
+---
+
+@type Editable
+@kind struct
+@purpose An `[editable path=...]`: an instance whose children are editable here
+@fields
+  path: str — The instance node's path
+  span: Span — The section
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 129
+
+---
+
+@type MainResource
+@kind struct
+@purpose The `[resource]` section of a tres: the main resource's properties
+@fields
+  properties: [Property] — Its properties, in source order
+  span: Span — The section
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 138
+
+---
+
+@type ResourceDocument
+@kind struct
+@purpose A parsed tscn or tres file
+@fields
+  header: Header — The header
+  ext_resources: [ExtResource] — The `[ext_resource]` sections, in order
+  sub_resources: [SubResource] — The `[sub_resource]` sections, in order
+  nodes: [Node] — The `[node]` sections, in order (scenes only)
+  connections: [Connection] — The `[connection]` sections, in order (scenes only)
+  editables: [Editable] — The `[editable]` sections, in order (scenes only)
+  resource: MainResource? — The `[resource]` section (resources only)
+@methods parse, from_text, ext_resource, sub_resource
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 147
+
+---
+
+@fn ResourceDocument.parse
+@purpose Parses a tscn or tres file
+@sig (src: str) -> ResourceDocument ! ParseError
+@calls [ResourceDocument.from_text, concordia-import-godot/text.parse_document]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 166
+
+---
+
+@fn ResourceDocument.from_text
+@purpose Builds the model from an already-parsed text document
+@sig (text: TextDocument) -> ResourceDocument ! ParseError
+@calls [concordia-import-godot/text.ParseError.new, Builder.new, Header.read, Builder.add]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 171
+
+---
+
+@fn ResourceDocument.ext_resource
+@purpose The `[ext_resource]` with `id`
+@sig (self, id: str) -> ExtResource?
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 199
+
+---
+
+@fn ResourceDocument.sub_resource
+@purpose The `[sub_resource]` with `id`
+@sig (self, id: str) -> SubResource?
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 205
+
+---
+
+@type Builder
+@kind struct
+@purpose Builds a document section by section, checking ids, references and the node tree
+@fields
+  doc: ResourceDocument
+  ext_ids: set[str]
+  sub_ids: set[str]
+@methods new, is_scene, add, check_references, undeclared, declared, claim_id, ext_resource, sub_resource, node, connection, editable
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 262
+
+---
+
+@fn Builder.new
+@sig (header: Header) -> Builder
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 269
+
+---
+
+@fn Builder.is_scene
+@sig (self) -> bool
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 285
+
+---
+
+@fn Builder.add
+@sig (mut self, section: Section) -> None ! ParseError
+@calls [Builder.is_scene, concordia-import-godot/text.ParseError.new, Builder.check_references, Builder.ext_resource, Builder.sub_resource, Builder.node, Builder.connection, Builder.editable]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 289
+
+---
+
+@fn Builder.check_references
+@sig (self, props: [Property]) -> None ! ParseError
+@calls [concordia-import-godot/text.GodotVariant.visit, Builder.undeclared, concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 321
+
+---
+
+@fn Builder.undeclared
+@purpose The first reference in `value` itself (not nested) that is not declared yet
+@sig (self, value: GodotVariant) -> ResourceRef?
+@calls [Builder.declared]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 340
+
+---
+
+@fn Builder.declared
+@sig (self, r: ResourceRef) -> bool
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 356
+
+---
+
+@fn Builder.claim_id
+@sig (ids: set[str], id: str, section: Section) -> None ! ParseError
+@calls [concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 363
+
+---
+
+@fn Builder.ext_resource
+@sig (mut self, section: Section) -> None ! ParseError
+@calls [required, string, uid, res_path, extra, Builder.claim_id]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 374
+
+---
+
+@fn Builder.sub_resource
+@sig (mut self, section: Section) -> None ! ParseError
+@calls [required, string, extra, Builder.claim_id]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 391
+
+---
+
+@fn Builder.node
+@sig (mut self, section: Section) -> None ! ParseError
+@calls [Node.read, concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 406
+
+---
+
+@fn Builder.connection
+@sig (mut self, section: Section) -> None ! ParseError
+@calls [required, string, wrong_type, int, extra]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 424
+
+---
+
+@fn Builder.editable
+@sig (mut self, section: Section) -> None ! ParseError
+@calls [required, string]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 457
+
+---
+
+@type Remap
+@kind struct
+@purpose The `[remap]` section: what the importer produced
+@fields
+  importer: str? — `importer=`, e.g. `scene`, `texture`, `keep`, `skip`
+  importer_version: i64? — `importer_version=`
+  resource_type: str? — `type=`: the imported resource type
+  uid: Uid? — `uid=`: the source file's uid
+  path: ResPath? — `path=`: the imported file
+  platform_paths: [(str, ResPath)] — `path.<suffix>=`: per-platform imported files, e.g. (`s3tc`, ...).
+  metadata: GodotVariant? — `metadata=`
+  valid: bool? — `valid=`: false when the import failed
+  extra: [Property] — Keys this model does not name, kept verbatim
+@methods read
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 12
+
+---
+
+@fn Remap.read
+@sig (props: [Property]) -> Remap ! ParseError
+@calls [platform_path, string, int, uid, res_path, boolean, extra]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 94
+
+---
+
+@type Deps
+@kind struct
+@purpose The `[deps]` section: the source and the imported files
+@fields
+  source_file: ResPath? — `source_file=`
+  dest_files: [ResPath] — `dest_files=`
+  extra: [Property] — Keys this model does not name, kept verbatim
+@methods read
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 35
+
+---
+
+@fn Deps.read
+@sig (props: [Property]) -> Deps ! ParseError
+@calls [res_path, dest_files, extra]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 127
+
+---
+
+@type ImportFile
+@kind struct
+@purpose A parsed `.import` file
+@fields
+  remap: Remap — `[remap]`
+  deps: Deps — `[deps]`
+  params: [Property] — `[params]`: the importer's settings, in source order
+@methods parse
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 46
+
+---
+
+@fn ImportFile.parse
+@purpose Parses an `.import` file
+@sig (src: str) -> ImportFile ! ParseError
+@calls [concordia-import-godot/text.parse_document, concordia-import-godot/text.ParseError.new, Remap.read, Deps.read]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 57
+
+---
+
+@type SourceId
+@kind newtype
+@purpose Index of a file in [`FlatScene::sources`]
+@fields
+  0: usize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 14
+
+---
+
+@type FlatProperty
+@kind struct
+@purpose A property after merging, with the file whose ids its value uses
+@fields
+  key: str — The key
+  value: GodotVariant — The value; its `ExtResource`/`SubResource` ids belong to `source`
+  source: SourceId — The file that wrote this value
+  span: Span — Where in that file
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 18
+
+---
+
+@type FlatNode
+@kind struct
+@purpose One node of the flattened tree
+@fields
+  path: str — The path from the top scene's root: `.` for the root, `A/B` below it
+  name: str — The node name
+  type_name: str? — The Godot class, from the innermost scene that declares it
+  properties: [FlatProperty] — The properties: the base scene's first, then each override in document order
+  groups: [str] — The groups, base first, without duplicates
+  unique_id: i64? — The outermost `unique_id` written for this node
+  instance_placeholder: ResPath? — The scene an `instance_placeholder` node would load
+  instances: [SourceId] — The scenes instanced at this node, outermost first
+  source: SourceId — The file that declared the node
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 31
+
+---
+
+@type FlatConnection
+@kind struct
+@purpose A signal connection with paths from the top scene's root
+@fields
+  signal: str — The signal
+  from: str — The emitting node's path
+  to: str — The receiving node's path
+  method: str — The method
+  flags: i64? — `CONNECT_*` flags
+  binds: [GodotVariant] — Extra arguments
+  unbinds: i64? — Trailing arguments dropped
+  source: SourceId — The file that wrote it
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 54
+
+---
+
+@type UnresolvedOverride
+@kind struct
+@purpose A node that could not be placed: an override of a missing node, or a child of one
+@fields
+  path: str — The path it names
+  source: SourceId — The file that wrote it
+  span: Span — Where
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 75
+
+---
+
+@type FlatScene
+@kind struct
+@purpose A scene with every instance expanded
+@fields
+  sources: [ResPath] — The files involved; `SourceId(0)` is the top scene
+  nodes: [FlatNode] — The nodes, parents before children, in document order
+  connections: [FlatConnection] — The connections of every file
+  unresolved: [UnresolvedOverride] — Overrides that name no node
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 86
+
+---
+
+@type InstanceError
+@kind enum
+@purpose Why a scene could not be flattened
+@variants
+  | NotAScene(ResPath) — The document is not a scene
+  | UnknownExtResource(path: ResPath, id: str, span: Span) — An `instance=` names an id that is not declared
+  | SceneNotFound(path: ResPath, target: ResPath, span: Span) — An instanced scene the loader does not have
+  | Cycle(ResPath) — A scene instances itself, directly or not
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 99
+
+---
+
+@type SceneLibrary
+@kind struct
+@purpose Parsed scenes by path, resolved through a uid index
+@fields
+  scenes: dict[ResPath, ResourceDocument] — The scenes, by path
+  uids: UidIndex — The project's uids
+@methods load
+@implements [Debug, Clone, Default, SceneLoader]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 136
+
+---
+
+@fn SceneLibrary.load
+@sig (self, ext: ExtResource) -> (ResPath, ResourceDocument)?
+@calls [UidIndex.resolve]
+@trait_impl SceneLoader
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 144
+
+---
+
+@type Flattener
+@kind struct
+@generic_params L
+@fields
+  loader: L
+  out: FlatScene
+  index: dict[str, usize]
+  stack: [ResPath]
+@methods source_id, expand, place, instance, push
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 199
+
+---
+
+@fn Flattener.source_id
+@sig (mut self, path: ResPath) -> SourceId
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 207
+
+---
+
+@fn Flattener.expand
+@purpose Adds `doc`'s nodes with its root at `mount`; returns its source id
+@sig (mut self, path: ResPath, doc: ResourceDocument, mount: str) -> SourceId ! InstanceError
+@calls [Flattener.source_id, join, local_path, Flattener.place]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 216
+
+---
+
+@fn Flattener.place
+@sig (mut self, node: Node, full: str, source: SourceId, doc_path: ResPath, doc: ResourceDocument) -> None ! InstanceError
+@calls [Flattener.instance, merge, parent_of, Flattener.push, new_node]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 250
+
+---
+
+@fn Flattener.instance
+@sig (mut self, node: Node, full: str, id: str, source: SourceId, doc_path: ResPath, doc: ResourceDocument) -> None ! InstanceError
+@calls [ResourceDocument.ext_resource, Flattener.expand, merge]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 279
+
+---
+
+@fn Flattener.push
+@sig (mut self, node: FlatNode) -> None
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 316
+
+---
+
+@type ProjectSettings
+@kind struct
+@purpose A parsed `project.godot`.
+@fields
+  config_version: i64? — `config_version=` (5 for Godot 4)
+  text: TextDocument — Every section and key, as written
+@methods parse, get, section, keys, input_actions, autoloads, display, layer_names, physics, audio
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 14
+
+---
+
+@fn ProjectSettings.parse
+@purpose Parses a `project.godot`.
+@sig (src: str) -> ProjectSettings ! ParseError
+@calls [concordia-import-godot/text.parse_document, int]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 172
+
+---
+
+@fn ProjectSettings.get
+@purpose The setting named as Godot names it, `section/key` (e.g. `application/config/name`)
+@sig (self, name: str) -> Property?
+@calls [ProjectSettings.section]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 183
+
+---
+
+@fn ProjectSettings.section
+@purpose The keys of `[name]`, or none when the section is absent
+@sig (self, name: str) -> [Property]?
+@calls [concordia-import-godot/text.TextDocument.section]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 190
+
+---
+
+@fn ProjectSettings.keys
+@sig (self, name: str) -> [Property]
+@calls [ProjectSettings.section]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 194
+
+---
+
+@fn ProjectSettings.input_actions
+@purpose The `[input]` actions, in order
+@sig (self) -> [InputAction] ! ParseError
+@calls [ProjectSettings.keys]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 199
+
+---
+
+@fn ProjectSettings.autoloads
+@purpose The `[autoload]` entries, in order
+@sig (self) -> [Autoload] ! ParseError
+@calls [ProjectSettings.keys]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 204
+
+---
+
+@fn ProjectSettings.display
+@purpose The `[display]` window and stretch settings
+@sig (self) -> DisplaySettings ! ParseError
+@calls [ProjectSettings.keys, int, string, float]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 209
+
+---
+
+@fn ProjectSettings.layer_names
+@purpose The `[layer_names]` entries, in order
+@sig (self) -> [LayerName] ! ParseError
+@calls [ProjectSettings.keys]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 224
+
+---
+
+@fn ProjectSettings.physics
+@purpose The `[physics]` settings
+@sig (self) -> PhysicsSettings ! ParseError
+@calls [ProjectSettings.keys, int, float, vector3, string]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 232
+
+---
+
+@fn ProjectSettings.audio
+@purpose The `[audio]` settings
+@sig (self) -> AudioSettings ! ParseError
+@calls [ProjectSettings.keys, res_path, float]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 245
+
+---
+
+@type InputAction
+@kind struct
+@purpose One `[input]` action
+@fields
+  name: str — The action name, e.g. `move_up`
+  deadzone: f64? — `"deadzone"`
+  events: [InputEvent] — `"events"`, in order
+  span: Span — The setting's line
+@methods read
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 23
+
+---
+
+@fn InputAction.read
+@sig (p: Property) -> InputAction ! ParseError
+@calls [concordia-import-godot/text.ParseError.new, concordia-import-godot/text.GodotVariant.as_dictionary, wrong_type, concordia-import-godot/text.GodotVariant.get, concordia-import-godot/text.GodotVariant.as_float, wrong, concordia-import-godot/text.GodotVariant.as_array, InputEvent.read]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 255
+
+---
+
+@type InputEvent
+@kind struct
+@purpose One input event of an action, an `Object(InputEvent..., ...)`.
+@fields
+  class: str — The Godot class, e.g. `InputEventKey`
+  kind: InputEventKind — The fields importers map, by event class
+  properties: [(str, GodotVariant)] — Every property, as written
+@methods read
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 36
+
+---
+
+@fn InputEvent.read
+@sig (value: GodotVariant) -> InputEvent ! ParseErrorKind
+@calls [wrong, field, Modifiers.read]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 294
+
+---
+
+@type InputEventKind
+@kind enum
+@purpose The mapped fields of an input event
+@variants
+  | Key(keycode: i64, physical_keycode: i64, key_label: i64, unicode: i64, modifiers: Modifiers) — `InputEventKey`
+  | MouseButton(button_index: i64, modifiers: Modifiers) — `InputEventMouseButton`
+  | JoypadButton(button_index: i64) — `InputEventJoypadButton`
+  | JoypadMotion(axis: i64, axis_value: f64) — `InputEventJoypadMotion`
+  | Other — Any other event class; see `properties`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 47
+
+---
+
+@type Modifiers
+@kind struct
+@purpose Modifier keys an event requires
+@fields
+  alt: bool — `alt_pressed`
+  shift: bool — `shift_pressed`
+  ctrl: bool — `ctrl_pressed`
+  meta: bool — `meta_pressed`
+@methods read
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 86
+
+---
+
+@fn Modifiers.read
+@sig (event: GodotVariant) -> Modifiers ! ParseErrorKind
+@calls [field]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 342
+
+---
+
+@type Autoload
+@kind struct
+@purpose One `[autoload]` entry
+@fields
+  name: str — The global name
+  path: str — The script or scene (`res://` or `uid://`)
+  singleton: bool — True when written with `*`: a global singleton variable
+  span: Span — The setting's line
+@methods read
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 99
+
+---
+
+@fn Autoload.read
+@sig (p: Property) -> Autoload ! ParseError
+@calls [concordia-import-godot/text.GodotVariant.as_str, wrong_type, concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 354
+
+---
+
+@type DisplaySettings
+@kind struct
+@purpose `[display]` window size and stretch settings
+@fields
+  viewport_width: i64? — `window/size/viewport_width`
+  viewport_height: i64? — `window/size/viewport_height`
+  window_width_override: i64? — `window/size/window_width_override`
+  window_height_override: i64? — `window/size/window_height_override`
+  stretch_mode: str? — `window/stretch/mode`: `disabled`, `canvas_items` or `viewport`
+  stretch_aspect: str? — `window/stretch/aspect`: `ignore`, `keep`, `keep_width`, `keep_height` or `expand`
+  stretch_scale: f64? — `window/stretch/scale`
+  stretch_scale_mode: str? — `window/stretch/scale_mode`: `fractional` or `integer`
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 112
+
+---
+
+@type LayerName
+@kind struct
+@purpose One `[layer_names]` entry
+@fields
+  category: str — The layer family, e.g. `3d_physics`, `2d_render`, `avoidance`
+  layer: NonZeroU32 — The 1-based layer number
+  name: str — The name
+  span: Span — The setting's line
+@methods read
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 133
+
+---
+
+@fn LayerName.read
+@sig (p: Property) -> LayerName ! ParseError
+@calls [concordia-import-godot/text.ParseError.new, concordia-import-godot/text.GodotVariant.as_str, wrong_type]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 378
+
+---
+
+@type PhysicsSettings
+@kind struct
+@purpose `[physics]` settings
+@fields
+  ticks_per_second: i64? — `common/physics_ticks_per_second`
+  max_steps_per_frame: i64? — `common/max_physics_steps_per_frame`
+  default_gravity_3d: f64? — `3d/default_gravity`
+  default_gravity_vector_3d: [f64; 3]? — `3d/default_gravity_vector`
+  physics_engine_3d: str? — `3d/physics_engine`
+  default_gravity_2d: f64? — `2d/default_gravity`
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 146
+
+---
+
+@type AudioSettings
+@kind struct
+@purpose `[audio]` settings
+@fields
+  default_bus_layout: ResPath? — `buses/default_bus_layout`
+  panning_strength_3d: f64? — `general/3d_panning_strength`
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 163
+
+---
+
+@type ResPath
+@kind newtype
+@purpose A validated `res://` path inside a Godot project
+@fields
+  0: str
+@methods new, from_relative, from_fs, as_str, relative, to_fs, strip_suffix, fmt
+@implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Display]
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 9
+
+---
+
+@fn ResPath.new
+@purpose Checks `text` is `res://` followed by a relative path with no `..` or backslash
+@sig (text: str) -> ResPath ! ParseErrorKind
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 15
+
+---
+
+@fn ResPath.from_relative
+@purpose The path for a project-relative `/`-separated path
+@sig (rel: str) -> ResPath ! ParseErrorKind
+@calls [ResPath.new]
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 30
+
+---
+
+@fn ResPath.from_fs
+@purpose The path of `file` under the project at `root`, if it is inside it
+@sig (root: Path, file: Path) -> ResPath?
+@calls [ResPath.from_relative]
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 36
+
+---
+
+@fn ResPath.as_str
+@purpose The full text, `res://...`.
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 50
+
+---
+
+@fn ResPath.relative
+@purpose The part after `res://`
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 56
+
+---
+
+@fn ResPath.to_fs
+@purpose The file this path names under the project at `root`
+@sig (self, root: Path) -> PathBuf
+@calls [ResPath.relative]
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 62
+
+---
+
+@fn ResPath.strip_suffix
+@purpose This path with `suffix` removed from its end, if it ends with it and keeps a name
+@sig (self, suffix: str) -> ResPath?
+@calls [ResPath.new]
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 70
+
+---
+
+@fn ResPath.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-import-godot/src/res_path.rs
+@source_line 76
+
+---
+
+@type Uid
+@kind newtype
+@purpose A Godot resource uid (the text after `uid://`)
+@fields
+  0: str
+@methods parse, to_text, fmt
+@implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Display]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 13
+
+---
+
+@fn Uid.parse
+@purpose Parses `uid://...`; Godot's `uid://<invalid>` placeholder is `None`
+@sig (text: str) -> Uid? ! ParseErrorKind
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 91
+
+---
+
+@fn Uid.to_text
+@purpose The full text, `uid://...`.
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 110
+
+---
+
+@fn Uid.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 116
+
+---
+
+@type ResolvedBy
+@kind enum
+@purpose Where a resolved reference's path came from
+@variants
+  | Uid — The uid is known; its file wins over the written path
+  | Path — There is no uid; the written path is used
+  | UnknownUid — The uid is unknown to the index; the written path is used, as Godot does
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 17
+
+---
+
+@type Resolution
+@kind struct
+@purpose The file a reference resolves to, and how
+@fields
+  path: ResPath — The file
+  by: ResolvedBy — How it was found
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 28
+
+---
+
+@type UidSource
+@kind enum
+@purpose Which kind of file declared a uid
+@variants
+  | UidFile — A `<file>.uid` sidecar (Godot 4.4+, scripts and shaders)
+  | ImportFile — The `[remap] uid=` of a `<file>.import`.
+  | ResourceHeader — The `uid=` of a tscn or tres header
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 37
+
+---
+
+@type UidIndex
+@kind struct
+@purpose A uid → file map for one project
+@fields
+  entries: dict[Uid, (ResPath, UidSource)]
+@methods new, scan, insert, get, source, len, is_empty, resolve
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 48
+
+---
+
+@fn UidIndex.new
+@purpose An empty index
+@sig () -> UidIndex
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 135
+
+---
+
+@fn UidIndex.scan
+@purpose Scans the project at `root` for `.uid` files, `.import` files and tscn/tres headers
+@sig (root: Path) -> ScanReport ! io.Error
+@calls [project_files]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 140
+
+---
+
+@fn UidIndex.insert
+@purpose Records that `uid` names `path`; an existing entry is kept and returned as an error
+@sig (mut self, uid: Uid, path: ResPath, source: UidSource) -> None ! ResPath
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 155
+
+---
+
+@fn UidIndex.get
+@purpose The file `uid` names
+@sig (self, uid: Uid) -> ResPath?
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 167
+
+---
+
+@fn UidIndex.source
+@purpose Which kind of file declared `uid`
+@sig (self, uid: Uid) -> UidSource?
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 173
+
+---
+
+@fn UidIndex.len
+@purpose How many uids are known
+@sig (self) -> usize
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 179
+
+---
+
+@fn UidIndex.is_empty
+@purpose True when no uid is known
+@sig (self) -> bool
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 185
+
+---
+
+@fn UidIndex.resolve
+@purpose Resolves a reference written as `uid` plus `path`: a known uid wins over the path
+@sig (self, uid: Uid?, path: ResPath) -> Resolution
+@calls [UidIndex.get]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 191
+
+---
+
+@type ScanIssue
+@kind struct
+@purpose One file a project scan could not use
+@fields
+  file: PathBuf — The file
+  problem: ScanProblem — What went wrong
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 54
+
+---
+
+@type ScanProblem
+@kind enum
+@purpose What went wrong with one file during a scan
+@variants
+  | Io(str) — It could not be read
+  | Parse(ParseError) — It did not parse
+  | DuplicateUid(uid: Uid, kept: ResPath) — Its uid is already claimed by another file, which keeps it
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 63
+
+---
+
+@type ScanReport
+@kind struct
+@purpose The index from a project scan, and the files it could not use
+@fields
+  index: UidIndex — The uids found
+  issues: [ScanIssue] — Files skipped, with why
+@methods add
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 82
+
+---
+
+@fn ScanReport.add
+@purpose Reads one file's uid into the index, or records why it could not
+@sig (mut self, root: Path, file: Path) -> None
+@calls [classify, declared_uid, UidIndex.insert]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 250
+
+---
+
+@trait SceneLoader
+@purpose Supplies the scenes that `instance=` references name
+@requires
+  fn load(self, ext: ExtResource) -> (ResPath, ResourceDocument)?
+@implementors [SceneLibrary]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 129
+
+---
+
+@fn SceneLoader.load
+@purpose The scene an `[ext_resource]` names, and its resolved path
+@sig (self, ext: ExtResource) -> (ResPath, ResourceDocument)?
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 131
+
+---
+
+@fn load_steps
+@sig (attrs: [Property]) -> u32? ! ParseError
+@calls [int, wrong_type]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 251
+
+---
+
+@fn instance
+@sig (attrs: [Property]) -> ResourceRef? ! ParseError
+@calls [wrong_type]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 501
+
+---
+
+@fn groups
+@sig (attrs: [Property]) -> [str] ! ParseError
+@calls [wrong_type]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 511
+
+---
+
+@fn index
+@purpose `index=`, which Godot writes as a quoted number
+@sig (attrs: [Property]) -> i64? ! ParseError
+@calls [wrong_type]
+@source_file crates/concordia-import-godot/src/document.rs
+@source_line 528
+
+---
+
+@fn platform_path
+@sig (suffix: str, p: Property) -> (str, ResPath) ! ParseError
+@calls [concordia-import-godot/text.GodotVariant.as_str, wrong_type, ResPath.new, concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 117
+
+---
+
+@fn dest_files
+@sig (props: [Property]) -> [ResPath] ! ParseError
+@calls [wrong_type, ResPath.new, concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/import_file.rs
+@source_line 136
+
+---
+
+@fn flatten
+@purpose Expands every instance of `scene` (at `path`), merging overrides in document order
+@sig (path: ResPath, scene: ResourceDocument, loader: impl SceneLoader) -> FlatScene ! InstanceError
+@calls [Flattener.expand]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 153
+
+---
+
+@fn local_path
+@purpose A node's path inside its own scene
+@sig (node: Node) -> str
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 177
+
+---
+
+@fn join
+@purpose `rel` (a path inside an instanced scene) under the node at `mount`
+@sig (mount: str, rel: str) -> str
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 186
+
+---
+
+@fn parent_of
+@purpose The parent of a non-root path
+@sig (path: str) -> str
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 195
+
+---
+
+@fn new_node
+@sig (node: Node, path: str, source: SourceId) -> FlatNode
+@calls [merge]
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 322
+
+---
+
+@fn merge
+@purpose Applies `node`'s properties, groups and id over `flat`: same keys replace in place
+@sig (flat: FlatNode, node: Node, source: SourceId) -> None
+@source_file crates/concordia-import-godot/src/instance.rs
+@source_line 339
+
+---
+
+@fn wrong
+@sig (name: str, expected: str, found: GodotVariant) -> ParseErrorKind
+@calls [concordia-import-godot/text.GodotVariant.type_name]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 285
+
+---
+
+@fn field
+@purpose An object field read with `read`, or its default when absent
+@sig [T: Default](object: GodotVariant, key: str, read: fn(GodotVariant) -> T?, expected: str) -> T ! ParseErrorKind
+@calls [concordia-import-godot/text.GodotVariant.get, wrong]
+@source_file crates/concordia-import-godot/src/project.rs
+@source_line 329
+
+---
+
+@fn wrong_type
+@purpose A `WrongType` error for `property`
+@sig (property: Property, expected: str) -> ParseError
+@calls [concordia-import-godot/text.ParseError.new, concordia-import-godot/text.GodotVariant.type_name]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 8
+
+---
+
+@fn read
+@purpose Reads `key` with `read`, or `None` when it is absent
+@sig [T](props: [Property], key: str, expected: str, read: fn(GodotVariant) -> T?) -> T? ! ParseError
+@calls [wrong_type]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 20
+
+---
+
+@fn string
+@purpose A string (or StringName) value
+@sig (props: [Property], key: str) -> str? ! ParseError
+@calls [read]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 33
+
+---
+
+@fn int
+@purpose An integer value
+@sig (props: [Property], key: str) -> i64? ! ParseError
+@calls [read]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 38
+
+---
+
+@fn float
+@purpose A float value (integers widen)
+@sig (props: [Property], key: str) -> f64? ! ParseError
+@calls [read]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 43
+
+---
+
+@fn boolean
+@purpose A bool value
+@sig (props: [Property], key: str) -> bool? ! ParseError
+@calls [read]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 48
+
+---
+
+@fn vector3
+@purpose A `Vector3` value
+@sig (props: [Property], key: str) -> [f64; 3]? ! ParseError
+@calls [read]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 53
+
+---
+
+@fn res_path
+@purpose A `res://` path value
+@sig (props: [Property], key: str) -> ResPath? ! ParseError
+@calls [wrong_type, ResPath.new, concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 61
+
+---
+
+@fn uid
+@purpose A `uid://` value; Godot's `uid://<invalid>` reads as absent
+@sig (props: [Property], key: str) -> Uid? ! ParseError
+@calls [wrong_type, Uid.parse, concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 75
+
+---
+
+@fn required
+@purpose A required value: `MissingAttribute` on the section when absent
+@sig [T](value: T?, section: Tag, attribute: str) -> T ! ParseError
+@calls [concordia-import-godot/text.ParseError.new]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 87
+
+---
+
+@fn extra
+@purpose The properties whose keys are not in `known`, in order
+@sig (props: [Property], known: [str]) -> [Property]
+@source_file crates/concordia-import-godot/src/typed.rs
+@source_line 104
+
+---
+
+@fn parse_uid_file
+@purpose Parses a `.uid` sidecar file: one `uid://...` line
+@sig (src: str) -> Uid ! ParseError
+@calls [concordia-import-godot/text.Span.new, concordia-import-godot/text.ParseError.new, Uid.parse]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 122
+
+---
+
+@fn project_files
+@purpose Every visible file under `root`, sorted; hidden folders such as `.godot` are skipped
+@sig (root: Path) -> [PathBuf]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 202
+
+---
+
+@fn classify
+@purpose Which declaration a file holds, and the file the uid names
+@sig (root: Path, file: Path) -> (UidSource, ResPath)?
+@calls [ResPath.from_fs, ResPath.relative, ResPath.strip_suffix]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 219
+
+---
+
+@fn declared_uid
+@purpose The uid one file declares, if any
+@sig (source: UidSource, src: str) -> Uid? ! ParseError
+@calls [parse_uid_file, ImportFile.parse, concordia-import-godot/text.parse_document, uid]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 234

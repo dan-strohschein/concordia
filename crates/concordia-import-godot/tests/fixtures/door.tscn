@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3 uid="uid://bdoor0scene0fx1"]
+
+[ext_resource type="Script" path="res://scripts/door.gd" id="1_door"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_slab"]
+size = Vector3(2, 3, 0.25)
+
+[node name="Door" type="Area3D" unique_id=1001 groups=["doors"]]
+script = ExtResource("1_door")
+locked = false
+
+[node name="Shape" type="CollisionShape3D" parent="." unique_id=1002]
+shape = SubResource("BoxShape3D_slab")
+
+[node name="Hinge" type="Node3D" parent="." unique_id=1003]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+
+[node name="Panel" type="MeshInstance3D" parent="Hinge" unique_id=1004]
+visible = true
+cast_shadow = 1
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

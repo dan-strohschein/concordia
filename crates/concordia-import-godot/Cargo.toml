@@ -1,0 +1,21 @@
+[package]
+name = "concordia-import-godot"
+description = "Concordia's Godot 4 text-format readers: tscn, tres, project.godot, .import and uid files into a typed document model."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+ignore = "0.4.34"
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
