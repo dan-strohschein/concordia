@@ -24,9 +24,32 @@ pub fn wrapf(value: f64, min: f64, max: f64) -> f64 {
     value - range * concordia_script_guest::math::floor((value - min) / range)
 }
 
+/// `Engine.physics_ticks_per_second` (an `int`) for a tick of `dt` seconds; `None` if `dt` isn't
+/// a positive length.
+pub fn physics_ticks_per_second(dt: f32) -> Option<core::num::NonZeroU32> {
+    if !(dt.is_finite() && dt > 0.0) {
+        return None;
+    }
+    let rate = concordia_script_guest::math::round(1.0 / f64::from(dt));
+    core::num::NonZeroU32::new(rate as u32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tick_rate_is_a_whole_number() {
+        let sixty = core::num::NonZeroU32::new(60);
+        assert_eq!(physics_ticks_per_second(1.0 / 60.0), sixty);
+        assert_eq!(
+            physics_ticks_per_second(1.0 / 30.0).map(|n| n.get()),
+            Some(30)
+        );
+        for bad in [0.0, -1.0 / 60.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(physics_ticks_per_second(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn global_scope_math_matches_the_class_reference() {

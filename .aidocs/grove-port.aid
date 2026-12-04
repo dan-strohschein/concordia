@@ -18,11 +18,11 @@
   open_yaw_degrees: f64 — `@export var open_yaw_degrees: float = -100.0` (res://scripts/door.gd:8).
   speed_degrees_per_second: f64 — `@export var speed_degrees_per_second: float = 90.0` (res://scripts/door.gd:9).
   is_open: bool — `var is_open: bool = false` (res://scripts/door.gd:11).
-  yaw: f64 — The hinge's `rotation.y` in radians (its rest pose is unrotated)
+  yaw: f64 — The hinge's `rotation.y` in radians
 @methods default, physics_process, on_body_entered
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
-@source_line 16
+@source_line 17
 
 ---
 
@@ -30,7 +30,7 @@
 @sig () -> Door
 @trait_impl Default
 @source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
-@source_line 32
+@source_line 33
 
 ---
 
@@ -39,7 +39,7 @@
 @sig (mut self, delta: f64) -> bool
 @calls [deg_to_rad, move_toward]
 @source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -47,7 +47,7 @@
 @purpose GDScript `func _on_body_entered` (res://scripts/door.gd:25): `Some` when it opens now
 @sig (mut self) -> Opened?
 @source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -58,7 +58,7 @@
   open: bool — The door's new state (always true)
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
-@source_line 47
+@source_line 48
 
 ---
 
@@ -253,25 +253,25 @@
 @methods describe, run
 @implements [Module]
 @source_file examples/godot-sample-port/scripts/grove-port/src/lib.rs
-@source_line 25
+@source_line 27
 
 ---
 
 @fn GroveModule.describe
 @sig () -> ModuleDesc
-@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.after, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.receives]
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.after, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.receives, concordia-script-guest.ProcessorBuilder.before]
 @trait_impl Module
 @source_file examples/godot-sample-port/scripts/grove-port/src/lib.rs
-@source_line 28
+@source_line 30
 
 ---
 
 @fn GroveModule.run
 @sig (name: str, ctx: RunCtx) -> None ! str
-@calls [mover::run, pickup::run, door::run, game_state::run, sound::run]
+@calls [mover::run, pickup::run, door::run, game_state::run, sound::run, pose::run]
 @trait_impl Module
 @source_file examples/godot-sample-port/scripts/grove-port/src/lib.rs
-@source_line 77
+@source_line 87
 
 ---
 
@@ -343,7 +343,7 @@
 @methods default, physics_process, on_body_entered
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -351,24 +351,24 @@
 @sig () -> Pickup
 @trait_impl Default
 @source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
-@source_line 49
+@source_line 50
 
 ---
 
 @fn Pickup.physics_process
-@purpose GDScript `func _physics_process` (res://scripts/pickup.gd:23) at `ticks_per_second`: the gem's bob height, or `None`...
-@sig (mut self, ticks_per_second: f64) -> f64?
+@purpose GDScript `func _physics_process` (res://scripts/pickup.gd:23) at Godot's integer `Engine.physics_ticks_per_second`:...
+@sig (mut self, ticks_per_second: NonZeroU32) -> f64?
 @calls [wrapf, deg_to_rad]
 @source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
-@source_line 78
+@source_line 92
 
 ---
 
 @fn Pickup.on_body_entered
-@purpose GDScript `func _on_body_entered` (res://scripts/pickup.gd:32): `Some` when collected now
-@sig (mut self) -> Collected?
+@purpose GDScript `func _on_body_entered` (res://scripts/pickup.gd:32): the collection's effects, none when already collected
+@sig (mut self) -> [Effect]
 @source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
-@source_line 90
+@source_line 105
 
 ---
 
@@ -379,7 +379,43 @@
   score_value: i64 — The points it gave
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
-@source_line 70
+@source_line 71
+
+---
+
+@type Effect
+@kind enum
+@purpose One effect of a collection, in `_on_body_entered`'s order (res://scripts/pickup.gd:32).
+@variants
+  | AddScore(AddScore) — `GameState.add_score(score_value)`.
+  | HideGem — `_gem.hide()`.
+  | PlaySound(Play) — `_sound.play()`.
+  | Collected(Collected) — `collected.emit()`.
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
+@source_line 78
+
+---
+
+@type Pose
+@kind struct
+@purpose The axes a script set this tick; `None` keeps the node's own
+@fields
+  y: f64? — `position.y`, in meters
+  yaw: f64? — `rotation.y` (Godot's YXZ Euler yaw), in radians
+@methods apply
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pose.rs
+@source_line 15
+
+---
+
+@fn Pose.apply
+@purpose `transform` with `position.y` and `rotation.y` set; the rest of it kept
+@sig (self, transform: Transform) -> Transform
+@calls [yxz, from_yxz]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pose.rs
+@source_line 24
 
 ---
 
@@ -390,16 +426,16 @@
   from_start: bool — Restart a cue that is already playing (Godot's `play()` always does)
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/godot-sample-port/scripts/grove-port/src/sound.rs
-@source_line 13
+@source_line 16
 
 ---
 
 @fn door::run
 @purpose `grove.door`: opens on a contact delivered to its trigger, then swings the hinge
 @sig (ctx: RunCtx) -> None ! str
-@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.insert, Transform.yawed, concordia-script-guest.RunCtx.write]
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.insert, concordia-script-guest.RunCtx.write]
 @source_file examples/godot-sample-port/scripts/grove-port/src/door.rs
-@source_line 77
+@source_line 78
 
 ---
 
@@ -436,6 +472,14 @@
 
 ---
 
+@fn physics_ticks_per_second
+@purpose `Engine.physics_ticks_per_second` (an `int`) for a tick of `dt` seconds; `None` if `dt` isn't a positive length
+@sig (dt: f32) -> NonZeroU32?
+@source_file examples/godot-sample-port/scripts/grove-port/src/godot.rs
+@source_line 29
+
+---
+
 @fn get_vector
 @purpose `Input.get_vector("move_left", "move_right", "move_forward", "move_back")` for held buttons: x right, y back, its...
 @sig (pressed: fn(str) -> bool) -> [f64; 2]
@@ -454,26 +498,59 @@
 ---
 
 @fn pickup::run
-@purpose `grove.pickup`: collects on a contact delivered to the pickup, else bobs and spins the gem
+@purpose `grove.pickup`: collects on a contact delivered to the pickup, else bobs and spins the gem (a [`Pose`] that...
 @sig (ctx: RunCtx) -> None ! str
-@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, collect, concordia-script-guest.RunCtx.insert, Transform.yawed, concordia-script-guest.RunCtx.write]
+@calls [concordia-script-guest.RunCtx.signals, physics_ticks_per_second, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, carry_out, concordia-script-guest.RunCtx.insert, concordia-script-guest.RunCtx.write]
 @source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
-@source_line 102
+@source_line 125
 
 ---
 
-@fn collect
-@purpose The collection's effects: score, hide the gem, play the sound, announce it
-@sig (ctx: RunCtx, id: EntityId, pickup: Pickup, collected: Collected) -> None ! str
+@fn carry_out
+@purpose The collection's effects on the entities they name; one whose entity isn't bound is skipped
+@sig (ctx: RunCtx, id: EntityId, pickup: Pickup, effects: [Effect]) -> None ! str
 @calls [concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.remove]
 @source_file examples/godot-sample-port/scripts/grove-port/src/pickup.rs
-@source_line 124
+@source_line 150
+
+---
+
+@fn yxz
+@purpose A rotation's YXZ Euler angles (yaw, pitch, roll), as Godot's `Basis.get_euler` reads them
+@sig (q: Quat) -> (f64, f64, f64)
+@source_file examples/godot-sample-port/scripts/grove-port/src/pose.rs
+@source_line 38
+
+---
+
+@fn from_yxz
+@purpose The rotation `Ry(yaw) · Rx(pitch) · Rz(roll)`
+@sig (yaw: f64, pitch: f64, roll: f64) -> Quat
+@source_file examples/godot-sample-port/scripts/grove-port/src/pose.rs
+@source_line 59
+
+---
+
+@fn pose::run
+@purpose `grove.pose`: applies each entity's [`Pose`], then removes it
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.remove, concordia-script-guest.RunCtx.write]
+@source_file examples/godot-sample-port/scripts/grove-port/src/pose.rs
+@source_line 74
+
+---
+
+@fn respond
+@purpose What `play` does to `emitter`: the `Play` to raise again next tick, if it restarts
+@sig (emitter: AudioEmitter, play: Play) -> Play?
+@source_file examples/godot-sample-port/scripts/grove-port/src/sound.rs
+@source_line 22
 
 ---
 
 @fn sound::run
-@purpose `grove.sound`: sets `playing` on each emitter a `Play` was delivered to
+@purpose `grove.sound`: responds to the `Play`s delivered to each emitter (several in one tick are one, restarting if any...
 @sig (ctx: RunCtx) -> None ! str
-@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, respond, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
 @source_file examples/godot-sample-port/scripts/grove-port/src/sound.rs
-@source_line 19
+@source_line 38

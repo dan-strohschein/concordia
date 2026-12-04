@@ -269,6 +269,46 @@ fn unusable_bindings_are_reported() {
     );
 }
 
+/// A `with` value that isn't an object, and a bound autoload whose component isn't registered,
+/// are reported, never silently defaulted or dropped.
+#[test]
+fn with_values_and_autoloads_that_cannot_attach_are_reported() {
+    let reg = registry();
+    let mut o = options(&reg, &[]);
+    let door = o.scripts.get_mut("scripts/door.gd").unwrap();
+    door.binding
+        .with
+        .insert("test.Watch".to_owned(), json!(["open"]));
+    o.scripts.get_mut("scripts/game_state.gd").unwrap().builder = None;
+    let plan = lower(&level(), &o).unwrap();
+    let s = scene_doc(&plan, &reg);
+    assert!(
+        !named(&s, "door").components.contains_key("test.Watch"),
+        "a value that isn't an object attaches nothing"
+    );
+    let watch = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == "door" && e.feature == "Script.with.test.Watch")
+        .expect("a with value that isn't an object is reported");
+    assert_eq!(watch.severity, Severity::NeedsAgent);
+    assert!(watch.message.contains("object"), "{}", watch.message);
+    assert!(!named(&s, "GameState").components.contains_key("test.State"));
+    let state = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "Script" && e.message.contains("GameState"))
+        .expect("an autoload bound to an unregistered component is reported");
+    assert_eq!(state.severity, Severity::NeedsAgent);
+    assert!(
+        state.message.contains("test.State") && state.message.contains("not registered"),
+        "{}",
+        state.message
+    );
+}
+
 /// Without a binding nothing changes: the script is reported for translation and the autoload
 /// adds no entity.
 #[test]

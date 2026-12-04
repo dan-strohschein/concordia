@@ -3,9 +3,11 @@
 
 use concordia_translate_harness::oracle;
 use grove_port::game_state::GameState;
-use grove_port::pickup::Pickup;
+use grove_port::pickup::{Effect, Pickup};
+use std::num::NonZeroU32;
 
-const HZ: f64 = 60.0;
+/// Godot's `Engine.physics_ticks_per_second`.
+const HZ: NonZeroU32 = NonZeroU32::new(60).unwrap();
 
 /// The suite's pickup: the grove scene's values (bob 0.2, 120 degrees a second).
 fn pickup() -> Pickup {
@@ -40,26 +42,39 @@ fn the_gem_bobs_and_spins_with_the_tick() {
     });
 }
 
+/// What the scene tree saw of the collections: the gem hidden, `collected` emissions.
+#[derive(Default)]
+struct Seen {
+    hidden: bool,
+    collected: u32,
+}
+
+/// `_on_body_entered`, its returned effects carried out as Godot's scene tree would.
+fn enter(p: &mut Pickup, state: &mut GameState, seen: &mut Seen) {
+    for effect in p.on_body_entered() {
+        match effect {
+            Effect::AddScore(add) => {
+                state.add_score(add.amount);
+            }
+            Effect::HideGem => seen.hidden = true,
+            Effect::PlaySound(_) => {}
+            Effect::Collected(_) => seen.collected += 1,
+        }
+    }
+}
+
 #[test]
 fn a_body_entering_collects_it_once() {
     oracle("Pickup", "a body entering collects it once", |t| {
-        let mut p = pickup();
-        let mut state = GameState::default();
-        let (mut collected, mut hidden) = (0, false);
-        let mut enter = |p: &mut Pickup, state: &mut GameState| {
-            if let Some(c) = p.on_body_entered() {
-                state.add_score(c.score_value);
-                hidden = true;
-                collected += 1;
-            }
-        };
-        enter(&mut p, &mut state);
+        let (mut p, mut state, mut seen) = (pickup(), GameState::default(), Seen::default());
+        let before = state.score;
+        enter(&mut p, &mut state, &mut seen);
         t.check(!p.active, "inactive");
-        t.equal(state.score, 1, "score added");
-        enter(&mut p, &mut state);
-        t.check(hidden, "the gem is hidden");
-        t.equal(state.score, 1, "a second entry adds nothing");
-        t.equal(collected, 1, "collected once");
+        t.equal(state.score - before, 1, "score added");
+        t.check(seen.hidden, "the gem is hidden");
+        enter(&mut p, &mut state, &mut seen);
+        t.equal(state.score - before, 1, "a second entry adds nothing");
+        t.equal(seen.collected, 1, "collected once");
     });
 }
 

@@ -8,6 +8,7 @@ pub mod game_state;
 pub mod godot;
 pub mod mover;
 pub mod pickup;
+pub mod pose;
 pub mod sound;
 
 use concordia_script_guest::{
@@ -15,10 +16,11 @@ use concordia_script_guest::{
 };
 
 use door::{Door, Opened};
-use engine::{AudioEmitter, CharacterMotion, ContactBegan, InputActions};
+use engine::{AudioEmitter, CharacterMotion, ContactBegan, InputActions, Transform};
 use game_state::{AddScore, GameState, ScoreChanged};
 use mover::Mover;
 use pickup::{Collected, Pickup};
+use pose::Pose;
 use sound::Play;
 
 /// The module.
@@ -35,6 +37,7 @@ impl Module for GroveModule {
                 describe_type::<Mover>(),
                 describe_type::<Door>(),
                 describe_type::<GameState>(),
+                describe_type::<Pose>(),
             ],
             signals: vec![
                 describe_type::<AddScore>(),
@@ -70,6 +73,13 @@ impl Module for GroveModule {
                     .writes::<AudioEmitter>()
                     .receives::<Play>()
                     .build(),
+                // The gem's and the hinge's poses, set in PrePhysics (applied at its end), reach
+                // their transforms before the step, as Godot's property writes do.
+                processor("grove.pose", Phase::Physics)
+                    .reads::<Pose>()
+                    .writes::<Transform>()
+                    .before("physics.step")
+                    .build(),
             ],
         }
     }
@@ -81,6 +91,7 @@ impl Module for GroveModule {
             "grove.door" => door::run(ctx),
             "grove.game_state" => game_state::run(ctx),
             "grove.sound" => sound::run(ctx),
+            "grove.pose" => pose::run(ctx),
             other => Err(format!("unknown processor {other}")),
         }
     }

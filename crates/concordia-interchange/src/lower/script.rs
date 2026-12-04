@@ -63,7 +63,8 @@ fn autoload_key(target: &Target<'_>, name: &str) -> String {
     format!("{}/{AUTOLOAD}{name}", target.container)
 }
 
-/// One root entity per bound autoload: its name, an identity transform and its component.
+/// One root entity per bound autoload: its name, an identity transform and its component (an
+/// unregistered component is reported; the entity stays, so references to it still resolve).
 pub(crate) fn autoload_entities(
     autoloads: &[(&str, &str)],
     scope: &ScriptScope<'_>,
@@ -81,7 +82,9 @@ pub(crate) fn autoload_entities(
             components.insert(k, v);
         }
         let attachment = ctx.opts.scripts[*unit].clone();
-        if let Some(c) = bound(&attachment, &BTreeMap::new(), None, scope, &at, ctx) {
+        if attachment.builder.is_none() {
+            ctx.report(unregistered(&format!("autoload {name}"), &attachment, &at));
+        } else if let Some(c) = bound(&attachment, &BTreeMap::new(), None, scope, &at, ctx) {
             components.insert(c.0, c.1);
             components.extend(beside(&attachment, &at, ctx));
         }
@@ -110,23 +113,11 @@ pub(crate) fn lower(
         return not_mapped(to_translate(s, at));
     };
     if attachment.builder.is_none() {
-        return not_mapped(
-            entry(
-                Severity::NeedsAgent,
-                ReportCategory::Script,
-                at.clone(),
-                "Script",
-                format!(
-                    "script {} is bound to {}, which is not registered; load the module that \
-                     defines it (concordia.toml [scripts]) and import again",
-                    s.source_path, attachment.binding.component
-                ),
-            )
-            .with_hint(
-                "translate_inspect",
-                serde_json::json!({ "script": s.source_path }),
-            ),
-        );
+        let what = format!("script {}", s.source_path);
+        return not_mapped(unregistered(&what, &attachment, at).with_hint(
+            "translate_inspect",
+            serde_json::json!({ "script": s.source_path }),
+        ));
     }
     match bound(&attachment, &s.field_values, Some(n), scope, at, ctx) {
         Some(c) => {
@@ -138,8 +129,23 @@ pub(crate) fn lower(
     }
 }
 
-/// The binding's `with` components: each value over its type's defaults; one the registry
-/// lacks, or whose value doesn't fit, is reported.
+/// The report entry of a script (`what`) bound to a component the registry lacks.
+fn unregistered(what: &str, attachment: &ScriptAttachment, at: &SourceRef) -> ReportEntry {
+    entry(
+        Severity::NeedsAgent,
+        ReportCategory::Script,
+        at.clone(),
+        "Script",
+        format!(
+            "{what} is bound to {}, which is not registered; load the module that defines it \
+             (concordia.toml [scripts]) and import again",
+            attachment.binding.component
+        ),
+    )
+}
+
+/// The binding's `with` components: each value (an object of fields) over its type's defaults;
+/// one the registry lacks, or whose value isn't an object or doesn't fit, is reported.
 fn beside(
     attachment: &ScriptAttachment,
     at: &SourceRef,
@@ -147,17 +153,18 @@ fn beside(
 ) -> Vec<(String, Box<dyn DynReflect>)> {
     let mut out = Vec::new();
     for (name, value) in &attachment.binding.with {
-        let built = match attachment.with.get(name).copied().flatten() {
-            None => Err("not registered (load the module that defines it)".to_owned()),
-            Some(builder) => {
+        let built = match (attachment.with.get(name).copied().flatten(), value) {
+            (None, _) => Err("not registered (load the module that defines it)".to_owned()),
+            (Some(builder), Value::Object(fields)) => {
                 let mut json = defaults(builder.info());
-                if let Value::Object(fields) = value {
-                    json.extend(fields.clone());
-                }
+                json.extend(fields.clone());
                 builder
                     .from_json(Value::Object(json))
                     .map_err(|e| format!("its value doesn't fit: {e}"))
             }
+            (Some(_), other) => Err(format!(
+                "given {other}, not an object of fields (use {{}} for its defaults)"
+            )),
         };
         match built {
             Ok(v) => out.push((name.clone(), v)),

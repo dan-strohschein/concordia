@@ -1226,3 +1226,17 @@ fn physics_layer_pairs_set_which_layers_collide() {
         "{text}"
     );
 }
+
+/// `layer_pairs = []` would stop every collision, never what an import means: it is refused,
+/// naming the key and the way to collide everything (leave it unset).
+#[test]
+fn physics_layer_pairs_refuse_an_empty_list() {
+    let (_dir, project) = project_with("[physics]\nlayer_pairs = []\n");
+    let err = project.unwrap_err();
+    assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+    let text = err.to_string();
+    assert!(
+        text.contains("layer_pairs") && text.contains("empty") && text.contains("unset"),
+        "{text}"
+    );
+}

@@ -1,14 +1,15 @@
 //! `res://scripts/door.gd`: a door that swings open about its hinge once a body enters its
 //! trigger. The trigger's `body_entered` is its `ContactBegan`; the hinge's `rotation.y` is
-//! [`Door::yaw`], written to the hinge's `Transform`.
+//! [`Door::yaw`], a [`Pose`] on the hinge. `yaw` starts at 0: Godot starts from the hinge's own
+//! `rotation.y`, so a hinge with a rest yaw needs `yaw` set to it.
 
-use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use concordia_script_guest::{EntityId, RunCtx};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{ContactBegan, Transform};
+use crate::engine::ContactBegan;
 use crate::godot::{deg_to_rad, move_toward};
+use crate::pose::Pose;
 
 /// GDScript class `Door` (res://scripts/door.gd:1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -24,7 +25,7 @@ pub struct Door {
     pub speed_degrees_per_second: f64,
     /// `var is_open: bool = false` (res://scripts/door.gd:11).
     pub is_open: bool,
-    /// The hinge's `rotation.y` in radians (its rest pose is unrotated).
+    /// The hinge's `rotation.y` in radians.
     pub yaw: f64,
 }
 
@@ -89,7 +90,11 @@ pub(crate) fn run(ctx: &mut RunCtx<'_>) -> Result<(), String> {
         if door.physics_process(dt)
             && let Some(hinge) = door.hinge
         {
-            ctx.insert(hinge, &Transform::yawed(Vec3::ZERO, door.yaw))?;
+            let pose = Pose {
+                y: None,
+                yaw: Some(door.yaw),
+            };
+            ctx.insert(hinge, &pose)?;
         }
     }
     ctx.write(&doors)

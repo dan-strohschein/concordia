@@ -487,6 +487,13 @@ impl PhysicsSection {
     /// Why the section is invalid, if it is.
     pub fn check(&self) -> Result<(), String> {
         let count = concordia_physics::PhysicsLayer::COUNT;
+        if self.layer_pairs.as_ref().is_some_and(Vec::is_empty) {
+            return Err(
+                "[physics] layer_pairs is empty, so nothing would collide; list the pairs \
+                        that collide, or leave it unset for every layer to collide"
+                    .to_owned(),
+            );
+        }
         match self
             .layer_pairs
             .iter()

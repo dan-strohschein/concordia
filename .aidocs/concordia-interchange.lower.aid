@@ -1443,29 +1443,38 @@
 ---
 
 @fn autoload_entities
-@purpose One root entity per bound autoload: its name, an identity transform and its component
+@purpose One root entity per bound autoload: its name, an identity transform and its component (an unregistered component is...
 @sig (autoloads: [(str, str)], scope: ScriptScope, target: Target, ctx: Ctx) -> [EntityDoc]
-@calls [source, named, concordia-scene.Transform.default, bound, beside, autoload_key]
+@calls [source, named, concordia-scene.Transform.default, Ctx.report, unregistered, bound, beside, autoload_key]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 67
+@source_line 68
 
 ---
 
 @fn script::lower
 @purpose A node's script: its bound component, or a report entry to translate it
 @sig (s: IxScriptRef, n: FlatNode, scope: ScriptScope, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [not_mapped, to_translate, entry, concordia-interchange.ReportEntry.with_hint, bound, beside]
+@calls [not_mapped, to_translate, unregistered, concordia-interchange.ReportEntry.with_hint, bound, beside]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 102
+@source_line 105
+
+---
+
+@fn unregistered
+@purpose The report entry of a script (`what`) bound to a component the registry lacks
+@sig (what: str, attachment: ScriptAttachment, at: SourceRef) -> ReportEntry
+@calls [entry]
+@source_file crates/concordia-interchange/src/lower/script.rs
+@source_line 133
 
 ---
 
 @fn beside
-@purpose The binding's `with` components: each value over its type's defaults; one the registry lacks, or whose value doesn't...
+@purpose The binding's `with` components: each value (an object of fields) over its type's defaults; one the registry lacks,...
 @sig (attachment: ScriptAttachment, at: SourceRef, ctx: Ctx) -> [(str, dyn DynReflect)]
 @calls [defaults, Ctx.report, entry]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 143
+@source_line 149
 
 ---
 
@@ -1474,7 +1483,7 @@
 @sig (info: TypeInfo) -> Map[str, Value]
 @calls [concordia-reflect.DefaultValue.get]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 179
+@source_line 186
 
 ---
 
@@ -1483,7 +1492,7 @@
 @sig (s: IxScriptRef, at: SourceRef) -> ReportEntry
 @calls [entry, concordia-interchange.ReportEntry.with_hint]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 187
+@source_line 194
 
 ---
 
@@ -1492,7 +1501,7 @@
 @sig (attachment: ScriptAttachment, values: dict[str, Value], node: FlatNode?, scope: ScriptScope, at: SourceRef, ctx: Ctx) -> (str, dyn DynReflect)?
 @calls [concordia-reflect.JsonBuilder.info, field_names, defaults, Ctx.report, entry, field_value, resolve, concordia-reflect.JsonBuilder.from_json]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 206
+@source_line 213
 
 ---
 
@@ -1500,7 +1509,7 @@
 @purpose A struct's serialized field names (none for other shapes)
 @sig (info: TypeInfo) -> set[str]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 272
+@source_line 279
 
 ---
 
@@ -1509,7 +1518,7 @@
 @sig (value: Value, scope: ScriptScope) -> Value ! str
 @calls [concordia-interchange/model.IxScriptRef.node_ref, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 281
+@source_line 288
 
 ---
 
@@ -1517,7 +1526,7 @@
 @purpose The entity `path` names: an autoload (`/root/<name>`), or a path of node names from `from` (`.` itself, `..` its parent)
 @sig (path: str, from: FlatNode?, scope: ScriptScope) -> EntityId?
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 297
+@source_line 304
 
 ---
 

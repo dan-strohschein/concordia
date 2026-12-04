@@ -32,7 +32,7 @@ pub struct ScoreChanged {
 impl GameState {
     /// GDScript `func add_score` (res://scripts/game_state.gd:10): the announced new score.
     pub fn add_score(&mut self, amount: i64) -> ScoreChanged {
-        self.score = self.score.saturating_add(amount);
+        self.score = self.score.wrapping_add(amount);
         ScoreChanged { score: self.score }
     }
 }
@@ -53,4 +53,16 @@ pub(crate) fn run(ctx: &mut RunCtx<'_>) -> Result<(), String> {
         ctx.signal(target, &changed)?;
     }
     ctx.write(&states)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_score_wraps_like_a_gdscript_int() {
+        let mut state = GameState { score: i64::MAX };
+        assert_eq!(state.add_score(1).score, i64::MIN);
+        assert_eq!(state.add_score(-1).score, i64::MAX);
+    }
 }
