@@ -203,6 +203,12 @@
 
 ---
 
+@package concordia-import-godot.map.world
+@aid_file concordia-import-godot.map.world.aid
+@layer skeleton
+
+---
+
 @package concordia-import-godot.text
 @aid_file concordia-import-godot.text.aid
 @layer skeleton
@@ -235,6 +241,12 @@
 
 @package concordia-interchange.lower
 @aid_file concordia-interchange.lower.aid
+@layer skeleton
+
+---
+
+@package concordia-interchange.lower.world
+@aid_file concordia-interchange.lower.world.aid
 @layer skeleton
 
 ---

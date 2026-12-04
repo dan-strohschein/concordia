@@ -15,6 +15,7 @@ use super::inventory::inventory;
 use super::material::Materials;
 use super::model_scene::model_scene;
 use super::physics_layers::layer_pairs;
+use super::project_mapper::{ProjectMapper, ProjectView};
 use super::registry::{MapperRegistry, NodeMapper};
 use super::scene::{SceneExtras, entry, map_scene};
 use super::settings::{ProjectParts, project_parts};
@@ -34,6 +35,7 @@ pub struct GodotFormat {
     outlines: Vec<Arc<dyn OutlineReader>>,
     table: NodeTable,
     mappers: MapperRegistry,
+    projects: Vec<Arc<dyn ProjectMapper>>,
 }
 
 impl std::fmt::Debug for GodotFormat {
@@ -52,7 +54,14 @@ impl GodotFormat {
             outlines,
             table: NodeTable::standard()?,
             mappers: MapperRegistry::standard(),
+            projects: super::world::project_mappers(),
         })
+    }
+
+    /// Adds a project mapper (files no node owns), run after the scenes in order.
+    pub fn with_project_mapper(mut self, mapper: Arc<dyn ProjectMapper>) -> Self {
+        self.projects.push(mapper);
+        self
     }
 
     /// Adds a mapper (5.5 and 5.6 register theirs here).
@@ -127,6 +136,15 @@ impl IxFormat for GodotFormat {
         let parts = project_parts(&settings);
         let mut doc = document(&settings, ix_scenes, extras, report);
         add_parts(&mut doc, parts, materials, &models, inventory);
+        let project = ProjectView {
+            root: source,
+            settings: &settings,
+            ctx: &ctx,
+        };
+        for mapper in &self.projects {
+            mapper.map(&project, &mut doc);
+        }
+        doc.report.finish();
         Ok(doc)
     }
 }
@@ -341,6 +359,7 @@ fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
         .flat_map(|c| match c {
             IxComponent::MeshRenderer { materials, .. }
             | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
+            IxComponent::Particles(p) => p.material.as_slice(),
             _ => &[],
         });
     for id in used {
@@ -466,6 +485,9 @@ fn document(
         input: Vec::new(),
         ui: None,
         inventory: Vec::new(),
+        audio_buses: Vec::new(),
+        ui_themes: Vec::new(),
+        data: Vec::new(),
         report,
     }
 }

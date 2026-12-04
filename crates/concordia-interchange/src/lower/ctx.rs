@@ -1,9 +1,10 @@
 //! The lowering context: what every step reads (options) and writes (report, provenance,
 //! coverage).
 
-use concordia_core::id::{IdError, TypedId};
+use concordia_core::id::{AssetId, IdError, TypedId};
 
-use super::{Coverage, CoverageOutcome, LowerOptions};
+use super::names::slug;
+use super::{Coverage, CoverageOutcome, LowerOptions, PlannedAsset, PlannedContent, PlannedFile};
 use crate::provenance::{ProvenanceRecord, UnmappedItem};
 use crate::report::{ImportReport, ReportCategory, ReportEntry, Severity, SourceRef};
 
@@ -13,6 +14,8 @@ pub(crate) struct Ctx<'o> {
     pub report: ImportReport,
     pub records: Vec<ProvenanceRecord>,
     pub coverage: Vec<Coverage>,
+    /// Documents lowering generates (cues, effects), each an asset.
+    pub generated: Vec<PlannedFile>,
 }
 
 impl<'o> Ctx<'o> {
@@ -22,6 +25,7 @@ impl<'o> Ctx<'o> {
             report: ImportReport::default(),
             records: Vec::new(),
             coverage: Vec::new(),
+            generated: Vec::new(),
         }
     }
 
@@ -80,6 +84,43 @@ impl<'o> Ctx<'o> {
             );
         }
         out as f32
+    }
+
+    /// The asset id of generated document `text` at `<dest>/<folder>/<name>.<ext>`: the same
+    /// text in the same folder is written once; a different one under a taken name gets a
+    /// numbered name.
+    pub fn generate(
+        &mut self,
+        folder: &str,
+        name: &str,
+        ext: &str,
+        text: String,
+    ) -> Option<AssetId> {
+        let dir = format!("{}/{folder}/", self.opts.dest);
+        let same = self.generated.iter().find(|f| {
+            f.path.starts_with(&dir)
+                && f.path.ends_with(ext)
+                && matches!(&f.content, PlannedContent::Text(t) if *t == text)
+        });
+        if let Some(f) = same {
+            return f.asset.as_ref().map(|a| a.id);
+        }
+        let stem = slug(name);
+        let path = (1..)
+            .map(|n| match n {
+                1 => format!("{dir}{stem}.{ext}"),
+                n => format!("{dir}{stem}-{n}.{ext}"),
+            })
+            .find(|p| self.generated.iter().all(|f| f.path != *p))?;
+        let id = self
+            .id::<AssetId>("asset", &format!("generated:{path}"))
+            .ok()?;
+        self.generated.push(PlannedFile {
+            path,
+            content: PlannedContent::Text(text),
+            asset: Some(PlannedAsset { id, settings: None }),
+        });
+        Some(id)
     }
 
     /// Notes what happened to a source item.

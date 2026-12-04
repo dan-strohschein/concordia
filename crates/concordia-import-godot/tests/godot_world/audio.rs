@@ -1,0 +1,205 @@
+//! Audio (D5): the bus layout becomes a `.buses.ron`, and stream players become emitters
+//! playing generated `.cue.ron` cues.
+
+use concordia_audio::{AudioEmitter, BusGraph, read_buses, read_cue};
+use concordia_interchange::testing::assert_no_silent_drop;
+use concordia_interchange::*;
+
+use crate::engine::*;
+use crate::support::*;
+
+const BUSES: &str = r#"[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectReverb" id="AudioEffectReverb_sfx"]
+resource_name = "Reverb"
+room_size = 0.4
+
+[resource]
+bus/0/volume_db = -1.5
+bus/1/name = &"SFX"
+bus/1/solo = false
+bus/1/mute = false
+bus/1/bypass_fx = false
+bus/1/volume_db = -3.0
+bus/1/send = &"Master"
+bus/1/effect/0/effect = SubResource("AudioEffectReverb_sfx")
+bus/1/effect/0/enabled = true
+bus/2/name = &"Music"
+bus/2/mute = true
+bus/2/volume_db = -6.0
+bus/2/send = &"Master"
+bus/3/name = &"Voice"
+bus/3/send = &"Music"
+"#;
+
+/// A 16-bit mono PCM WAV of `samples` zeros at 48 kHz.
+fn wav(samples: u32) -> Vec<u8> {
+    let data = samples * 2;
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&48_000u32.to_le_bytes());
+    out.extend_from_slice(&96_000u32.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data.to_le_bytes());
+    out.resize(out.len() + data as usize, 0);
+    out
+}
+
+const PLAYERS: &str = r#"[gd_scene format=3]
+
+[ext_resource type="AudioStream" path="res://sounds/theme.wav" id="1_theme"]
+[ext_resource type="AudioStream" path="res://sounds/chime.wav" id="2_chime"]
+
+[node name="Room" type="Node3D"]
+
+[node name="Music" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("1_theme")
+volume_db = -6.0
+pitch_scale = 2.0
+autoplay = true
+bus = &"Music"
+
+[node name="Chime" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, 0)
+stream = ExtResource("2_chime")
+unit_size = 4.0
+max_distance = 30.0
+max_polyphony = 3
+bus = &"SFX"
+doppler_tracking = 2
+
+[node name="Silent" type="AudioStreamPlayer" parent="."]
+"#;
+
+#[test]
+fn bus_layout_tres_maps_to_audio_bus_config() {
+    let p = Project::new();
+    p.write("default_bus_layout.tres", BUSES);
+    let doc = p.read();
+    let names: Vec<&str> = doc.audio_buses.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, ["Master", "SFX", "Music", "Voice"]);
+    let bus = |n: &str| doc.audio_buses.iter().find(|b| b.name == n).unwrap();
+    assert_eq!(bus("Master").volume_db, -1.5);
+    assert_eq!(bus("Master").send, None);
+    assert_eq!(bus("SFX").volume_db, -3.0);
+    assert_eq!(bus("SFX").send.as_deref(), Some("Master"));
+    assert!(bus("Music").mute);
+    assert_eq!(bus("Voice").send.as_deref(), Some("Music"));
+    assert_eq!(bus("Voice").volume_db, 0.0, "Godot's default");
+    assert!(
+        doc.report.entries.iter().any(|e| e.source_ref.file
+            == "godot:res://default_bus_layout.tres"
+            && e.feature == "bus/1/effect/0/effect"
+            && e.severity == Severity::Dropped),
+        "bus effects are reported: {:#?}",
+        doc.report.entries
+    );
+
+    let plan = p.lower(&doc);
+    let path = format!("{DEST}/audio/default_bus_layout.buses.ron");
+    let layout = read_buses(text(&plan, &path)).expect("the engine reads the layout");
+    let graph = BusGraph::new(&layout).unwrap();
+    let sfx = graph.index("SFX").unwrap();
+    assert_eq!(graph.gain_db(sfx), -3.0);
+    assert_eq!(graph.parent(sfx).map(|b| b.get()), Some(0));
+    assert!(graph.muted(graph.index("Music").unwrap()));
+    assert_eq!(
+        graph.parent(graph.index("Voice").unwrap()),
+        graph.index("Music")
+    );
+    assert_eq!(graph.gain_db(concordia_audio::BusIndex::MASTER), -1.5);
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "audio_buses" && e.message.contains(&path)),
+        "the report says where the layout is and how to use it"
+    );
+}
+
+#[test]
+fn audio_players_become_emitters_with_cues() {
+    let p = Project::new();
+    p.bytes("sounds/theme.wav", &wav(480));
+    p.bytes("sounds/chime.wav", &wav(240));
+    p.write("scenes/room.tscn", PLAYERS);
+    let doc = p.read();
+    let room = scene(&doc, "scenes/room.tscn");
+    let IxComponent::AudioSource {
+        clip,
+        volume,
+        spatial,
+        autoplay,
+        bus,
+        pitch,
+        ..
+    } = component(node(room, "Music"), "AudioSource")
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        clip.as_ref().map(IxId::as_str),
+        Some("godot:res://sounds/theme.wav")
+    );
+    assert!((f64::from(*volume) - 10f64.powf(-6.0 / 20.0)).abs() < 1e-6);
+    assert!(!spatial && *autoplay);
+    assert_eq!(bus.as_deref(), Some("Music"));
+    assert_eq!(*pitch, 2.0);
+    let IxComponent::AudioSource {
+        spatial,
+        min_distance,
+        max_distance,
+        max_instances,
+        autoplay,
+        ..
+    } = component(node(room, "Chime"), "AudioSource")
+    else {
+        unreachable!()
+    };
+    assert!(*spatial && !autoplay);
+    assert_eq!((*min_distance, *max_distance), (Some(4.0), Some(30.0)));
+    assert_eq!(*max_instances, Some(3));
+    assert!(
+        doc.assets.iter().any(
+            |a| a.id.as_str() == "godot:res://sounds/chime.wav" && a.kind == IxAssetKind::Audio
+        )
+    );
+    assert_reported(&doc.report.entries, "Silent", "stream", Severity::Dropped);
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "room");
+    let music: AudioEmitter = get(entity(&s, "Music"), "AudioEmitter");
+    assert!(music.playing, "autoplay starts it with the scene");
+    assert!((music.volume_db + 6.0).abs() < 1e-4, "{}", music.volume_db);
+    let cue = read_cue(text(&plan, &path_of(&plan, &music.cue))).expect("the engine reads the cue");
+    assert_eq!(cue.bus, "Music");
+    assert!((cue.pitch_semitones.min - 12.0).abs() < 1e-4);
+    assert_eq!(cue.pitch_semitones.min, cue.pitch_semitones.max);
+    assert!(cue.spatial.is_none());
+    assert_eq!(cue.sounds.len(), 1);
+    assert_eq!(
+        path_of(&plan, &cue.sounds[0].sound),
+        format!("{DEST}/assets/sounds/theme.wav")
+    );
+    let chime: AudioEmitter = get(entity(&s, "Chime"), "AudioEmitter");
+    assert!(!chime.playing, "a player without autoplay waits for play()");
+    let cue = read_cue(text(&plan, &path_of(&plan, &chime.cue))).unwrap();
+    let spatial = cue.spatial.expect("3D players are positioned");
+    assert_eq!((spatial.min_distance, spatial.max_distance), (4.0, 30.0));
+    assert_eq!(cue.max_instances, Some(3));
+    assert_eq!(cue.bus, "SFX");
+    assert!(!has(entity(&s, "Silent"), "AudioEmitter"));
+    assert_eq!(
+        paths_ending(&plan, ".cue.ron").len(),
+        2,
+        "one cue per distinct player"
+    );
+}

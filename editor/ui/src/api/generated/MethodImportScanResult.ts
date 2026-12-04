@@ -26,7 +26,13 @@ export type ReportCategory =
   | "Animation"
   | "Terrain"
   | "Script"
-  | "Trace";
+  | "Trace"
+  | "Navigation"
+  | "Ui"
+  | "Audio"
+  | "Effects"
+  | "Environment"
+  | "Data";
 /**
  * What happened.
  */

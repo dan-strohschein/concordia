@@ -23,7 +23,10 @@ const AABB_SKIPPED: [(&str, &str); 3] = [
         "DirectionalLight3D",
         "a light's AABB is its range; lights have no bounds in the engine",
     ),
-    ("GPUParticles3D", "particles map in 5.6"),
+    (
+        "GPUParticles3D",
+        "the headless capture records an empty AABB for particles; 5.6 checks their bounds in godot_world",
+    ),
 ];
 
 fn import_sample() -> IxDocument {

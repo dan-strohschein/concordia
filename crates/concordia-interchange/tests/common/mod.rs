@@ -29,6 +29,9 @@ pub fn doc() -> IxDocument {
         input: Vec::new(),
         ui: None,
         inventory: Vec::new(),
+        audio_buses: Vec::new(),
+        ui_themes: Vec::new(),
+        data: Vec::new(),
         report: ImportReport::default(),
     }
 }
