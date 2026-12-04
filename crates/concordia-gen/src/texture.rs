@@ -207,7 +207,7 @@ pub(crate) fn render(r: &TextureRequest, seed: u64) -> Result<Vec<u8>, GenError>
 }
 
 /// RGBA8 pixels (`width` × `height`, row by row) as a PNG file.
-pub(crate) fn png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, GenError> {
+pub fn png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, GenError> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, width, height);
     encoder.set_color(png::ColorType::Rgba);

@@ -1,0 +1,94 @@
+---
+source: crates/concordia-import-unreal/tests/unreal_import/materials.rs
+expression: "material(&doc, MI_CRATE)"
+---
+{
+  "id": "unreal:/Game/Materials/MI_Crate.MI_Crate",
+  "name": "MI_Crate",
+  "model": {
+    "base_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "base_color_texture": {
+      "texture": "unreal:/Game/Textures/T_Crate_D.T_Crate_D#texture",
+      "uv_set": 0,
+      "transform": {
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "rotation": 0.0,
+        "scale": [
+          1.0,
+          1.0
+        ]
+      },
+      "channels": {
+        "swizzle": [
+          "R",
+          "G",
+          "B",
+          "A"
+        ],
+        "invert": [
+          false,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    "metallic": 0.0,
+    "roughness": 0.8,
+    "metallic_roughness_texture": null,
+    "normal_texture": {
+      "texture": "unreal:/Game/Textures/T_Crate_N.T_Crate_N#texture",
+      "uv_set": 0,
+      "transform": {
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "rotation": 0.0,
+        "scale": [
+          1.0,
+          1.0
+        ]
+      },
+      "channels": {
+        "swizzle": [
+          "R",
+          "G",
+          "B",
+          "A"
+        ],
+        "invert": [
+          false,
+          true,
+          false,
+          false
+        ]
+      }
+    },
+    "normal_scale": 1.0,
+    "occlusion_texture": null,
+    "occlusion_strength": 1.0,
+    "emissive": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "emissive_strength": 1.0,
+    "emissive_texture": null,
+    "clearcoat": null,
+    "transmission": 0.0,
+    "alpha_mode": "Opaque",
+    "double_sided": false,
+    "unlit": false
+  },
+  "fallback": null,
+  "source_shader": "MaterialInstance:/Game/Materials/M_Master.M_Master"
+}

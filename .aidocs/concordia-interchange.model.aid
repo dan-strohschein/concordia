@@ -665,6 +665,7 @@
   model: IxPbr? — The PBR inputs (none: use `fallback`)
   fallback: IxFallback? — What to use when the source can't be expressed (custom shaders)
   source_shader: str — The source shader's name, e.g. "StandardMaterial3D" or "ShaderMaterial:toon.gdshader".
+  from_model: IxMeshRef? — A material a model asset carries (its importer's `material/<name>` sub-asset), used instead of `model` and...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
 @source_line 23
@@ -696,7 +697,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 42
+@source_line 46
 
 ---
 
@@ -704,7 +705,7 @@
 @sig () -> IxPbr
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 113
+@source_line 117
 
 ---
 
@@ -717,7 +718,7 @@
   sharpness: f32 — Blend sharpness between the axes (higher is sharper)
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 99
+@source_line 103
 
 ---
 
@@ -729,7 +730,7 @@
   roughness: f32 — Coat roughness 0..1.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 140
+@source_line 144
 
 ---
 
@@ -742,7 +743,7 @@
   | Blend — Alpha-blended
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 149
+@source_line 153
 
 ---
 
@@ -756,7 +757,7 @@
   channels: ChannelMap — Swizzle and invert, e.g. a DirectX normal map's green
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 165
+@source_line 169
 
 ---
 
@@ -770,7 +771,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 182
+@source_line 186
 
 ---
 
@@ -778,7 +779,7 @@
 @sig () -> IxUvTransform
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 201
+@source_line 205
 
 ---
 
@@ -790,7 +791,7 @@
   nearest: IxPbr — The closest PBR inputs
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 209
+@source_line 213
 
 ---
 
@@ -1305,9 +1306,24 @@
   height_scale: f64 — Height at the heightmap's maximum
   layers: [IxTerrainLayer] — Paint layers, bottom first
   holes: IxId? — Hole mask asset
+  grid: IxTerrainGrid? — Raw sample grids instead of PNGs (since 1.5): the heightmap is little-endian `u16` and weightmaps are `u8`,...
+  height_base: f64 — Height at the heightmap's minimum (since 1.5).
+  axes: [Axis; 2]? — The axes columns and rows run along (since 1.5; none: the document's two axes other than up, in X, Y, Z order)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/terrain.rs
-@source_line 12
+@source_line 13
+
+---
+
+@type IxTerrainGrid
+@kind struct
+@purpose The size of a raw terrain grid (since 1.5).
+@fields
+  columns: u32 — Samples per row (along the first axis)
+  rows: u32 — Rows (along the second axis)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/terrain.rs
+@source_line 46
 
 ---
 
@@ -1321,7 +1337,7 @@
   tile_size: [f64; 2] — Texture tile size in document units
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/terrain.rs
-@source_line 30
+@source_line 56
 
 ---
 
@@ -1549,7 +1565,7 @@
 @fn material::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 108
+@source_line 112
 
 ---
 
@@ -1578,6 +1594,13 @@
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/scene.rs
 @source_line 180
+
+---
+
+@fn is_zero
+@sig (v: f64) -> bool
+@source_file crates/concordia-interchange/src/model/terrain.rs
+@source_line 39
 
 ---
 

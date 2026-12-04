@@ -13,6 +13,7 @@ use super::hoist::hoist_bodies;
 use super::input::input_map;
 use super::material::lower_materials;
 use super::names::unique_slugs;
+use super::terrain::{expand, materials as terrain_materials};
 use super::ui::{report_ui_scaling, ui_root};
 use super::world::{audio, data, ui};
 use super::{CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedContent, PlannedFile};
@@ -23,13 +24,21 @@ use crate::report::{ReportCategory, Severity};
 use crate::version::CURRENT_VERSION;
 
 /// Lowers a normalized document.
-pub(crate) fn lower_document(doc: &IxDocument, opts: &LowerOptions) -> Result<ImportPlan, IxError> {
+pub(crate) fn lower_document(
+    mut doc: IxDocument,
+    opts: &LowerOptions,
+) -> Result<ImportPlan, IxError> {
     let mut ctx = Ctx::new(opts);
     for e in &doc.report.entries {
         ctx.report(e.clone());
     }
-    let mut assets = Assets::new(doc, &mut ctx);
-    let materials = lower_materials(doc, &mut assets, &mut ctx);
+    let source = doc.clone();
+    let mut assets = Assets::new(&source, &mut ctx);
+    let terrains = expand(&mut doc, &mut assets, &mut ctx);
+    let doc = &doc;
+    let mut materials = lower_materials(doc, &mut assets, &mut ctx);
+    let terrain_files =
+        terrain_materials(&terrains.pending, &mut assets, &mut materials.ids, &mut ctx);
     let (theme_files, themes) = ui::themes(doc, &mut ctx);
     let refs = Refs {
         ui_root: doc
@@ -50,7 +59,9 @@ pub(crate) fn lower_document(doc: &IxDocument, opts: &LowerOptions) -> Result<Im
     let flattener = Flattener::new(&doc.prefabs);
     let mut summary = PlanSummary::default();
     let mut files = materials.files;
+    files.extend(terrain_files);
     summary.materials = files.len() as u32;
+    files.extend(terrains.files);
     files.extend(prefabs(doc, &flattener, &refs, &mut ctx, &mut summary)?);
     files.extend(scenes(doc, &flattener, &refs, &mut ctx, &mut summary)?);
     files.extend(lower_anim(doc, &assets, &mut ctx));

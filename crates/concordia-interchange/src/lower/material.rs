@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::{
-    AlphaMode, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, Triplanar,
+    AlphaMode, AssetRef, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, Triplanar,
     write_material,
 };
 use concordia_core::id::AssetId;
@@ -17,10 +17,10 @@ use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
 use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxTriplanar};
 use crate::report::{ReportCategory, Severity};
 
-/// The lowered materials: files, and asset ids by source id.
+/// The lowered materials: files, and what meshes reference by source id.
 pub(crate) struct Materials {
     pub files: Vec<PlannedFile>,
-    pub ids: BTreeMap<String, AssetId>,
+    pub ids: BTreeMap<String, AssetRef>,
 }
 
 /// Lowers every material in the document.
@@ -35,6 +35,12 @@ pub(crate) fn lower_materials(
         ids: BTreeMap::new(),
     };
     for (m, name) in doc.materials.iter().zip(names) {
+        if let Some(model) = &m.from_model {
+            if let Some(r) = model_material(m, model, assets, ctx) {
+                out.ids.insert(m.id.as_str().to_owned(), r);
+            }
+            continue;
+        }
         let Ok(id) = ctx.id::<AssetId>("material", m.id.as_str()) else {
             continue;
         };
@@ -54,9 +60,34 @@ pub(crate) fn lower_materials(
             content: PlannedContent::Text(text),
             asset: Some(PlannedAsset { id, settings: None }),
         });
-        out.ids.insert(m.id.as_str().to_owned(), id);
+        out.ids
+            .insert(m.id.as_str().to_owned(), AssetRef::Asset { id, sub: None });
     }
     out
+}
+
+/// A material a model asset carries (since 1.5): referenced as the model's sub-asset, no file.
+fn model_material(
+    m: &IxMaterial,
+    model: &crate::model::IxMeshRef,
+    assets: &Assets<'_>,
+    ctx: &mut Ctx<'_>,
+) -> Option<AssetRef> {
+    let at = source("", m.id.as_str(), "");
+    let Some(id) = assets.plain(ctx, model.asset.as_str()) else {
+        ctx.report(entry(
+            Severity::Dropped,
+            ReportCategory::Material,
+            source("", m.id.as_str(), "from_model"),
+            "from_model",
+            format!("model asset {} is not in the document", model.asset),
+        ));
+        ctx.cover(at, CoverageOutcome::Reported);
+        return None;
+    };
+    ctx.cover(at, CoverageOutcome::Mapped);
+    let sub = (!model.sub_path.is_empty()).then(|| model.sub_path.clone());
+    Some(AssetRef::Asset { id, sub })
 }
 
 /// One material: its PBR inputs, its fallback's, or the default slab.

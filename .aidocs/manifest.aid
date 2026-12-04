@@ -221,6 +221,12 @@
 
 ---
 
+@package concordia-import-unreal
+@aid_file concordia-import-unreal.aid
+@layer skeleton
+
+---
+
 @package concordia-import-gltf
 @aid_file concordia-import-gltf.aid
 @layer skeleton

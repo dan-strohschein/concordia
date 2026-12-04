@@ -1,0 +1,1903 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-unreal
+@lang rust
+@version 0.0.0
+@purpose Concordia's Unreal Engine importer (M5 5.11): reads the `.ixbundle` the exporter plugin (`tools/unreal-exporter`,...
+@depends [concordia-import-model, concordia-interchange, concordia-interchange/model]
+@aid_version 0.2
+
+---
+
+@const SCHEMA
+@purpose The bundle schema (`tools/unreal-exporter/schema/ixbundle-v1.schema.json`).
+@type str
+@value include_str!("../../../tools/unreal-exporter/schema/ixbundle-v1.schema.json")
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 20
+
+---
+
+@const SUPPORTED_MAJOR
+@purpose The bundle layout major version this importer reads
+@type str
+@value "1"
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 23
+
+---
+
+@const FORMAT
+@purpose The manifest's `format`
+@type str
+@value "concordia-ixbundle"
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 25
+
+---
+
+@const LAYER_NAMES
+@purpose Unreal's collision object channels, as engine layers (by index)
+@type [str; 6]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 18
+
+---
+
+@const UNITLESS_PER_CANDELA
+@purpose Unitless intensity per candela (Unreal's "1 cd = 625 unitless")
+@type f64
+@value 625.0
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 28
+
+---
+
+@const NEAR_CM
+@purpose Unreal's near clip plane (cm)
+@type f64
+@value 10.0
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 30
+
+---
+
+@const FAR_CM
+@purpose The far plane used for Unreal's infinite one (cm)
+@type f64
+@value 1.0e7
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 32
+
+---
+
+@const PRIMITIVE_BODY
+@purpose The body-instance properties of primitive components
+@type [str; 10]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 561
+
+---
+
+@const PREFIX
+@purpose The prefix the exporter writes before `/Engine` and `/Script` object paths
+@type str
+@value "engine_ref:"
+@source_file crates/concordia-import-unreal/src/engine_ref.rs
+@source_line 9
+
+---
+
+@const landscape::C
+@type ReportCategory
+@value ReportCategory::Terrain
+@source_file crates/concordia-import-unreal/src/landscape.rs
+@source_line 36
+
+---
+
+@const material::C
+@type ReportCategory
+@value ReportCategory::Material
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 25
+
+---
+
+@const TRACED
+@purpose Expression classes the rules trace (without `MaterialExpression`)
+@type [str; 12]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 157
+
+---
+
+@const RGBA
+@type [ChannelSource; 4]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 172
+
+---
+
+@const ROOT_INPUTS
+@purpose Root inputs this mapping reads
+@type [str; 8]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 500
+
+---
+
+@type Blueprint
+@kind struct
+@purpose A Blueprint class
+@fields
+  object_path: str — Its object path, e.g. `/Game/BP_Door.BP_Door`.
+  generated_class: str — The class it generates, e.g. `/Game/BP_Door.BP_Door_C`.
+  parent_class: str — The native or Blueprint parent class
+  components: [BlueprintComponent] — Components from the construction script
+  variables: [Variable] — Member variables
+  graphs: [Graph] — Event graphs, functions and macros
+  timelines: [Timeline] — Timelines
+  references: [str] — Objects it references
+@methods from_json, from_value, node, check_links
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 12
+
+---
+
+@fn Blueprint.from_json
+@purpose Parses and validates a dump (`blueprints/*.json` text)
+@sig (text: str) -> Blueprint ! UnrealError
+@calls [Blueprint.from_value]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 206
+
+---
+
+@fn Blueprint.from_value
+@purpose Validates and reads a dump already parsed as JSON (`path` names it in errors)
+@sig (path: str, value: Value) -> Blueprint ! UnrealError
+@calls [validate, Blueprint.check_links]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 216
+
+---
+
+@fn Blueprint.node
+@purpose The node `id` of graph `graph`
+@sig (self, graph: str, id: str) -> Node?
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 227
+
+---
+
+@fn Blueprint.check_links
+@purpose Every link names an existing pin that links back
+@sig (self) -> None ! UnrealError
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 237
+
+---
+
+@type BlueprintComponent
+@kind struct
+@purpose A construction-script component
+@fields
+  class: str — Its class
+  name: str — Its variable name
+  parent: str? — The component it is attached to
+  properties: Map[str, Value] — Template property values
+  relative_transform: IxTrs — Relative to its parent
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 38
+
+---
+
+@type Variable
+@kind struct
+@purpose A member variable
+@fields
+  name: str — Its name
+  pin_type: PinType — Its type
+  default: str? — Its default, as Unreal's text
+  flags: [str] — e.g. `instance_editable`
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 54
+
+---
+
+@type Graph
+@kind struct
+@purpose A graph
+@fields
+  kind: GraphKind — `ubergraph`, `function` or `macro`
+  name: str — Its name
+  nodes: [Node] — Its nodes
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 69
+
+---
+
+@type GraphKind
+@kind enum
+@purpose What a graph is
+@variants
+  | Ubergraph — The event graph
+  | Function — A function
+  | Macro — A macro
+@implements [Debug, Clone, Copy, PartialEq, Eq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 81
+
+---
+
+@type Node
+@kind struct
+@purpose A K2 node
+@fields
+  class: str — `K2Node_*`
+  id: str — Unique in its graph
+  member: Member? — The function, event or variable it refers to
+  pins: [Pin] — Its pins
+  position: [f64; 2] — Editor position
+  extra: Map[str, Value] — Class-specific fields (e.g. `component`, `timeline`)
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 92
+
+---
+
+@type Member
+@kind struct
+@purpose A member reference
+@fields
+  name: str — Its name
+  parent: str — Its owner (`self` for the Blueprint's own)
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 110
+
+---
+
+@type Pin
+@kind struct
+@purpose A pin
+@fields
+  name: str — Its name
+  direction: PinDirection — Input or output
+  pin_type: PinType — Its type
+  default: str? — Its default, as Unreal's text
+  links: [PinLink] — Pins it connects to
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 119
+
+---
+
+@type PinDirection
+@kind enum
+@purpose A pin's direction
+@variants
+  | Input — In
+  | Output — Out
+@implements [Debug, Clone, Copy, PartialEq, Eq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 137
+
+---
+
+@type PinType
+@kind struct
+@purpose A pin's type
+@fields
+  category: str — e.g. `exec`, `real`, `object`, `struct`
+  sub_category: str? — e.g. `double`
+  object: str? — The class or struct, for object and struct pins
+  container: str — `none`, `array`, `set` or `map`
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 146
+
+---
+
+@type PinLink
+@kind struct
+@purpose The other end of a link
+@fields
+  node: str — The node id
+  pin: str — The pin name
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 159
+
+---
+
+@type Timeline
+@kind struct
+@purpose A timeline
+@fields
+  name: str — Its name
+  length: f64 — Length in seconds
+  looping: bool — Loops
+  auto_play: bool — Plays on begin play
+  tracks: [Track] — Its tracks
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 168
+
+---
+
+@type Track
+@kind struct
+@purpose A timeline track
+@fields
+  name: str — Its name (the timeline node's output pin)
+  kind: str — `float`, `vector`, `color` or `event`
+  keys: [Key] — Its keys
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 184
+
+---
+
+@type Key
+@kind struct
+@purpose A track key
+@fields
+  time: f64 — Seconds
+  value: Value — The value (a number, or an array for vectors and colours)
+  interp: str — e.g. `cubic`, `linear`, `constant`
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/blueprint.rs
+@source_line 195
+
+---
+
+@type Level
+@kind struct
+@purpose A level: its manifest entry and its interchange document (Unreal space, raw components)
+@fields
+  entry: ManifestLevel — The manifest's entry
+  document: IxDocument — The document
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 29
+
+---
+
+@type Bundle
+@kind struct
+@purpose A validated bundle with its JSON files read
+@fields
+  root: PathBuf — The bundle folder
+  manifest: Manifest — `bundle.json`.
+  levels: [Level] — Levels, in manifest order
+  materials: dict[str, MaterialFile] — Materials and material instances by object path
+  meshes: dict[str, MeshInfo] — Static mesh sidecars by object path
+  textures: dict[str, TextureInfo] — Texture sidecars by object path
+  physical_materials: dict[str, PhysicalMaterialFile] — Physical materials by object path
+  blueprints: dict[str, Blueprint] — Blueprint dumps by object path
+@methods open, path, skipped, read_file, read_levels
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 38
+
+---
+
+@fn Bundle.open
+@purpose Opens and validates the bundle at `root`
+@sig (root: Path) -> Bundle ! UnrealError
+@calls [read_json, validate, typed, check_version, read_bytes, check_file, Bundle.read_file, Bundle.read_levels]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 59
+
+---
+
+@fn Bundle.path
+@purpose The absolute path of a bundle-relative file
+@sig (self, relative: str) -> PathBuf
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 84
+
+---
+
+@fn Bundle.skipped
+@purpose Why `object_path` wasn't exported, if the manifest says
+@sig (self, object_path: str) -> str?
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 89
+
+---
+
+@fn Bundle.read_file
+@sig (mut self, kind: str, path: str, bytes: bytes) -> None ! UnrealError
+@calls [parse_json, validate, typed, Blueprint.from_value]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 97
+
+---
+
+@fn Bundle.read_levels
+@sig (mut self) -> None ! UnrealError
+@calls [read_bytes, concordia-interchange.from_json]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 135
+
+---
+
+@type Shape
+@kind struct
+@purpose A collision shape with its local placement (document units, unscaled)
+@fields
+  shape: IxShape
+  center: [f64; 3]
+  rotation: [f64; 4]
+@methods centred
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 453
+
+---
+
+@fn Shape.centred
+@sig (shape: IxShape) -> Shape
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 460
+
+---
+
+@type UnrealError
+@kind enum
+@purpose Why a bundle can't be read
+@variants
+  | Io(path: str, reason: str) — A file can't be read
+  | Json(path: str, reason: str) — A file is not the JSON it should be
+  | Schema(path: str, problems: str) — A file breaks the bundle's JSON Schema
+  | Manifest(str) — The manifest disagrees with the files
+  | Level(path: str, reason: str) — A level document can't be loaded as interchange
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-import-unreal/src/error.rs
+@source_line 5
+
+---
+
+@type UnrealFormat
+@kind struct
+@purpose Reads Unreal bundles for `import.*` and `concordia import unreal`
+@fields
+  outlines: [Arc[dyn OutlineReader]]
+@methods fmt, new, map, name, describe, read
+@implements [Clone, Debug, IxFormat]
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 21
+
+---
+
+@fn UnrealFormat.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 26
+
+---
+
+@fn UnrealFormat.new
+@purpose The format; `outlines` read the bundle's GLBs (mesh and material sub-asset names)
+@sig (outlines: [Arc[dyn OutlineReader]]) -> UnrealFormat
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 35
+
+---
+
+@fn UnrealFormat.map
+@purpose Maps an opened bundle
+@sig (self, bundle: Bundle) -> IxDocument ! IxError
+@calls [Cx.new, map_level, report_skipped, document]
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 40
+
+---
+
+@fn UnrealFormat.name
+@sig (self) -> str
+@trait_impl IxFormat
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 63
+
+---
+
+@fn UnrealFormat.describe
+@sig (self) -> str
+@trait_impl IxFormat
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 67
+
+---
+
+@fn UnrealFormat.read
+@sig (self, source: Path) -> IxDocument ! IxError
+@calls [Bundle.open, UnrealFormat.map]
+@trait_impl IxFormat
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 71
+
+---
+
+@type GlbAxes
+@kind struct
+@purpose How the exporter's glTF coordinates relate to the document's: `glb = scale · axes · unreal` (glTF lengths are...
+@fields
+  axes: DMat3 — A signed permutation
+  scale: f64 — glTF units per document unit
+@methods from_rows, correction, into_document, mirrors
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 10
+
+---
+
+@fn GlbAxes.from_rows
+@purpose Reads `glb_from_unreal` (rows, the axis map; glTF is in metres, the document in `sys`)
+@sig (rows: [[f64; 3]; 3], sys: IxCoordSys) -> GlbAxes ! str
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 19
+
+---
+
+@fn GlbAxes.correction
+@purpose The local transform of a node that draws a GLB in a node of the document (`sys`), so that after normalization the...
+@sig (self, sys: IxCoordSys) -> IxTrs ! str
+@calls [concordia-interchange.Basis.between]
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 38
+
+---
+
+@fn GlbAxes.into_document
+@purpose A GLB position in document units and axes
+@sig (self, p: DVec3) -> [f64; 3]
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 53
+
+---
+
+@fn GlbAxes.mirrors
+@purpose Whether converting flips triangle winding
+@sig (self) -> bool
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 58
+
+---
+
+@type Soup
+@kind alias
+@purpose Vertices and triangles
+@fields
+  (alias): ([f64], [u32])
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 64
+
+---
+
+@type Record
+@kind struct
+@purpose The landscape record the exporter adds to a landscape actor
+@fields
+  height_format: str
+  height_per_unit: f64
+  height_zero: f64
+  layers: [LayerRecord]
+  material: str?
+  quads: [u32; 2]
+  resolution: [u32; 2]
+@implements [Debug, Deserialize]
+@source_file crates/concordia-import-unreal/src/landscape.rs
+@source_line 19
+
+---
+
+@type LayerRecord
+@kind struct
+@fields
+  format: str
+  name: str
+@implements [Debug, Deserialize]
+@source_file crates/concordia-import-unreal/src/landscape.rs
+@source_line 31
+
+---
+
+@type Props
+@kind struct
+@purpose A component's properties, remembering which were read
+@fields
+  map: Map[str, Value]
+  read: RefCell[set[str]]
+@methods new, get, f64, str, bool, consume, leftovers
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 25
+
+---
+
+@fn Props.new
+@sig (map: Map[str, Value]) -> Props
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 31
+
+---
+
+@fn Props.get
+@purpose The raw value of `key` (marking it read)
+@sig (self, key: str) -> Value?
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 39
+
+---
+
+@fn Props.f64
+@sig (self, key: str) -> f64?
+@calls [Props.get]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 44
+
+---
+
+@fn Props.str
+@sig (self, key: str) -> str?
+@calls [Props.get]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 48
+
+---
+
+@fn Props.bool
+@sig (self, key: str) -> bool?
+@calls [Props.get]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 52
+
+---
+
+@fn Props.consume
+@purpose Marks keys read without using them
+@sig (self, keys: [str]) -> None
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 57
+
+---
+
+@fn Props.leftovers
+@purpose The properties nobody read
+@sig (self) -> Map[str, Value]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 63
+
+---
+
+@type Component
+@kind struct
+@purpose One Unreal component of an actor
+@fields
+  name: str — Its name
+  class: str — Its class without the package (`StaticMeshComponent`)
+  node_id: str — The node it maps onto
+  props: Props — Its properties
+  at: At — Report location
+  height: f64 — The actor's height along the document's up axis (document units)
+  world_scale: DVec3 — Product of the scales from the level down to this component (colliders don't scale with their entity, so shapes bake...
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 74
+
+---
+
+@type Out
+@kind struct
+@purpose What mapping a component produced
+@fields
+  components: [IxComponent] — Components for the component's node
+  children: [IxNode] — Child nodes (e.g. the node that draws a GLB)
+  layer: u32? — The node's physics layer
+@implements [Default]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 94
+
+---
+
+@type MaterialUse
+@kind enum
+@purpose How a material ended up mapped: once for every mesh, or per mesh when it uses the GLB's baked material
+@variants
+  | Shared(IxId)
+  | PerMesh
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 105
+
+---
+
+@type Cx
+@kind struct
+@purpose Everything mapping reads and collects across a bundle
+@fields
+  bundle: Bundle
+  outlines: [Arc[dyn OutlineReader]]
+  glb: GlbAxes
+  glb_node: IxTrs
+  metres_per_unit: f64 — Metres per document unit
+  up: DVec3 — The document's up axis
+  level_file: str
+  assets: dict[str, (str, IxAssetKind)]
+  report: Report
+  textures: Textures
+  materials: dict[str, IxMaterial]
+  material_uses: dict[str, MaterialUse]
+  physics_materials: dict[str, IxPhysicsMaterial]
+  scripts: dict[str, IxScriptRef]
+  outline_cache: dict[str, ModelOutline?]
+@methods new, asset_path, outline, read_outline, material
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 111
+
+---
+
+@fn Cx.new
+@sig (bundle: Bundle, outlines: [Arc[dyn OutlineReader]], sys: IxCoordSys) -> Cx ! str
+@calls [GlbAxes.from_rows, GlbAxes.correction, concordia-interchange/model.Axis.vector]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 132
+
+---
+
+@fn Cx.asset_path
+@purpose The bundle path of a document asset, if the level lists it
+@sig (self, id: str) -> str?
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 159
+
+---
+
+@fn Cx.outline
+@purpose The outline of the model asset `id` (cached; `None` if unreadable, reported once)
+@sig (mut self, id: str, at: At) -> ModelOutline?
+@calls [Cx.read_outline, Report.add]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 164
+
+---
+
+@fn Cx.read_outline
+@sig (self, id: str) -> ModelOutline ! str
+@calls [Cx.asset_path, concordia-import-model.OutlineReader.outline_extensions, Bundle.path]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 183
+
+---
+
+@fn Cx.material
+@purpose The material id a mesh uses for material `path`, mapping it on first use
+@sig (mut self, path: str, baked: IxMeshRef?) -> IxId
+@calls [At.new, map_material, concordia-interchange.IxId.as_str]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 200
+
+---
+
+@type ActorRecord
+@kind struct
+@purpose The actor record (`Actor` component) the exporter writes first
+@fields
+  class: str
+  blueprint: str?
+  folder: str
+  raw: Value
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 251
+
+---
+
+@type Raw
+@kind struct
+@purpose A raw component record
+@fields
+  name: str
+  class: str
+  attach_parent: str?
+  transform: IxTrs
+  properties: Map[str, Value]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 271
+
+---
+
+@type Resolved
+@kind struct
+@purpose A material resolved through its instance chain: the root graph, merged parameters and properties (instances'...
+@fields
+  graph: MaterialGraph — The root material's graph
+  params: Parameters — Parameter values, nearest instance first
+  blend_mode: str — Blend mode, two-sided, shading model
+  two_sided: bool
+  shading_model: str
+  mask_clip: f64
+  root: str — The root material's object path
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 29
+
+---
+
+@type Traced
+@kind enum
+@purpose A traced value: a constant, or a texture's channels scaled by a factor
+@variants
+  | Const([f64; 4]) — RGBA
+  | Tex(TexRead) — A texture read
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 120
+
+---
+
+@type TexRead
+@kind struct
+@purpose A texture read: which texture, which of its channels feed the value's components, the UV set and tiling, a...
+@fields
+  texture: str — A reference (object path, or `engine_ref:`)
+  channels: [ChannelSource] — The value's components, as source channels
+  invert: [bool] — `1 - x` per component
+  factor: [f64; 4] — Multiplier
+  uv_set: u32 — UV set
+  tiling: [f64; 2] — Tiling
+  normal_sampler: bool — Sampled as a normal map
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 130
+
+---
+
+@type Untraced
+@kind alias
+@purpose Why a graph doesn't trace
+@fields
+  (alias): str
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 148
+
+---
+
+@type Tracer
+@kind struct
+@purpose Traces expression outputs, with the material's parameters
+@fields
+  exprs: dict[str, Expression]
+  params: Parameters
+@methods new, expression, trace, trace_depth, unsupported, texture
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 151
+
+---
+
+@fn Tracer.new
+@sig (graph: MaterialGraph, params: Parameters) -> Tracer
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 193
+
+---
+
+@fn Tracer.expression
+@purpose The expression `id`, if the graph has it
+@sig (self, id: str) -> Expression?
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 205
+
+---
+
+@fn Tracer.trace
+@purpose The value at `link`
+@sig (self, link: ExpressionLink) -> Traced ! Untraced
+@calls [Tracer.trace_depth]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 210
+
+---
+
+@fn Tracer.trace_depth
+@sig (self, link: ExpressionLink, depth: u32) -> Traced ! Untraced
+@calls [Tracer.expression, num, vec4, Tracer.texture, mask, multiply, one_minus, Tracer.unsupported, select_output]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 214
+
+---
+
+@fn Tracer.unsupported
+@purpose The classes no rule traces, at and below `e` (sorted, for the fallback's reason)
+@sig (self, e: Expression) -> str
+@calls [Tracer.expression]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 280
+
+---
+
+@fn Tracer.texture
+@sig (self, e: Expression) -> Traced ! Untraced
+@calls [Tracer.expression, num]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 304
+
+---
+
+@type Textures
+@kind struct
+@purpose Textures materials use, collected for the document
+@fields
+  textures: dict[str, IxTexture]
+@implements [Debug, Default]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 429
+
+---
+
+@type MaterialCx
+@kind struct
+@purpose What mapping a material needs besides the bundle
+@fields
+  bundle: Bundle
+  report: Report
+  textures: Textures
+  at: At
+@methods slot
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 439
+
+---
+
+@fn MaterialCx.slot
+@purpose A texture slot for a traced read; engine textures are left empty (the engine's default)
+@sig (mut self, t: TexRead, normal: bool) -> IxTextureRef?
+@calls [engine_path, report, Bundle.skipped, Report.add, texture_id, concordia-interchange.IxId.new, TextureInfo.is_normal_map]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 448
+
+---
+
+@type At
+@kind struct
+@purpose Where an entry points: a bundle file, an object and a property
+@fields
+  file: str — Bundle-relative file
+  object: str — Source id of the object
+  property: str — The property, if any
+@methods new, with, source
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-unreal/src/report.rs
+@source_line 7
+
+---
+
+@fn At.new
+@purpose An object in a file
+@sig (file: str, object: str) -> At
+@source_file crates/concordia-import-unreal/src/report.rs
+@source_line 18
+
+---
+
+@fn At.with
+@purpose The same object, at `property`
+@sig (self, property: str) -> At
+@source_file crates/concordia-import-unreal/src/report.rs
+@source_line 27
+
+---
+
+@fn At.source
+@sig (self) -> SourceRef
+@source_file crates/concordia-import-unreal/src/report.rs
+@source_line 38
+
+---
+
+@type Report
+@kind struct
+@purpose Collected entries
+@fields
+  entries: [ReportEntry]
+@methods add, fallback
+@implements [Debug, Default]
+@source_file crates/concordia-import-unreal/src/report.rs
+@source_line 49
+
+---
+
+@fn Report.add
+@purpose Adds an entry
+@sig (mut self, severity: Severity, category: ReportCategory, at: At, feature: str, message: impl Into[str]) -> None
+@calls [concordia-interchange.ReportEntry.new, At.source]
+@source_file crates/concordia-import-unreal/src/report.rs
+@source_line 55
+
+---
+
+@fn Report.fallback
+@purpose Adds an entry with what was used instead
+@sig (mut self, severity: Severity, category: ReportCategory, at: At, feature: str, message: impl Into[str], fallback: str) -> None
+@calls [concordia-interchange.ReportEntry.new, At.source, concordia-interchange.ReportEntry.with_fallback]
+@source_file crates/concordia-import-unreal/src/report.rs
+@source_line 73
+
+---
+
+@type Manifest
+@kind struct
+@purpose `bundle.json`.
+@fields
+  bundle_version: str — `major.minor` of the bundle layout
+  coordinate_system: IxCoordSys — Unreal space
+  engine_refs: [str] — `/Engine` and `/Script` objects the content references (never exported)
+  engine_version: str — The editor version, e.g. "5.4".
+  files: [ManifestFile] — Every file, with its hash
+  glb_from_unreal: [[f64; 3]; 3] — glTF coordinates of an Unreal vector: rows of the 3×3 matrix
+  levels: [ManifestLevel] — The levels
+  project: str — The Unreal project's name
+  skipped: [Skipped] — Content referenced but not written, with why
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 12
+
+---
+
+@type ManifestFile
+@kind struct
+@purpose One file of the bundle
+@fields
+  kind: str — What it holds
+  path: str — Bundle-relative path
+  sha256: str — Lowercase hex SHA-256 of its bytes
+  size: u64 — Its size in bytes
+  source: str — The Unreal object it came from
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 37
+
+---
+
+@type ManifestLevel
+@kind struct
+@purpose One level
+@fields
+  file: str — Bundle-relative level document
+  name: str — Display name
+  object_path: str — The level's object path
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 52
+
+---
+
+@type Skipped
+@kind struct
+@purpose Content the exporter did not write
+@fields
+  object_path: str — The object
+  reason: str — Why
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 63
+
+---
+
+@type ExpressionLink
+@kind struct
+@purpose A link from an expression input (or a root input) to an expression's output
+@fields
+  expression: str — The expression id
+  output: usize — Its output index
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 72
+
+---
+
+@type Expression
+@kind struct
+@purpose One material expression
+@fields
+  class: str — `MaterialExpression*`
+  id: str — Unique in its graph
+  inputs: dict[str, ExpressionLink] — Connected inputs by name
+  outputs: [str] — Output names, in order
+  properties: Map[str, Value] — Properties the module dumped
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 81
+
+---
+
+@type MaterialGraph
+@kind struct
+@purpose A material's expression graph
+@fields
+  expressions: [Expression] — The expressions
+  root: dict[str, ExpressionLink] — The material's root inputs (`BaseColor`, `Roughness`, ...).
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 99
+
+---
+
+@type Parameters
+@kind struct
+@purpose Parameter values: a material's defaults or an instance's values
+@fields
+  scalars: dict[str, f64] — Scalars
+  static_switches: dict[str, bool] — Static switches
+  textures: dict[str, str] — Textures (references)
+  vectors: dict[str, [f64; 4]] — Vectors (linear RGBA)
+@implements [Debug, Clone, PartialEq, Default, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 109
+
+---
+
+@type MaterialFile
+@kind struct
+@purpose `materials/*.json`: a material or a material instance
+@fields
+  kind: str — `material` or `material_instance`
+  object_path: str — The object path
+  graph: MaterialGraph? — A material's graph (none for instances)
+  parameters: Parameters — Parameter values
+  parent: str? — An instance's parent
+  properties: Map[str, Value] — Blend mode, shading model, two-sided and the like
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 126
+
+---
+
+@type BodyBox
+@kind struct
+@purpose A box of a body setup (full sizes)
+@fields
+  center: [f64; 3] — Centre
+  rotation: [f64; 4] — Rotation quaternion
+  x: f64 — Size along X
+  y: f64 — Size along Y
+  z: f64 — Size along Z
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 147
+
+---
+
+@type BodySphere
+@kind struct
+@purpose A sphere of a body setup
+@fields
+  center: [f64; 3] — Centre
+  radius: f64 — Radius
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 162
+
+---
+
+@type BodySphyl
+@kind struct
+@purpose A capsule ("sphyl") of a body setup, along its local Z
+@fields
+  center: [f64; 3] — Centre
+  length: f64 — Length of the cylinder part
+  radius: f64 — Radius
+  rotation: [f64; 4] — Rotation quaternion
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 171
+
+---
+
+@type BodySetup
+@kind struct
+@purpose A static mesh's simple collision
+@fields
+  boxes: [BodyBox] — Boxes
+  collision_trace_flag: str — `CTF_USE_DEFAULT`, `CTF_USE_SIMPLE_AS_COMPLEX` or `CTF_USE_COMPLEX_AS_SIMPLE`
+  convex: [Value] — Convex elements, as dumped
+  phys_material: str? — The body's physical material
+  spheres: [BodySphere] — Spheres
+  sphyls: [BodySphyl] — Capsules
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 184
+
+---
+
+@type MeshInfo
+@kind struct
+@purpose `meshes/*.mesh.json`.
+@fields
+  object_path: str — The mesh's object path
+  glb: str — Its GLB, bundle-relative
+  body_setup: BodySetup — Its collision
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 206
+
+---
+
+@type TextureInfo
+@kind struct
+@purpose `textures/*.texture.json`.
+@fields
+  object_path: str — The texture's object path
+  image: str — Its image, bundle-relative
+  properties: Map[str, Value] — sRGB, compression settings and the like
+@methods is_normal_map
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 217
+
+---
+
+@fn TextureInfo.is_normal_map
+@purpose Whether Unreal treats it as a (DirectX) normal map
+@sig (self) -> bool
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 229
+
+---
+
+@type PhysicalMaterialFile
+@kind struct
+@purpose `physics/*.json`.
+@fields
+  object_path: str — The object path
+  properties: Map[str, Value] — Friction, restitution, combine modes
+@implements [Debug, Clone, PartialEq, Deserialize]
+@source_file crates/concordia-import-unreal/src/sidecar.rs
+@source_line 239
+
+---
+
+@fn IxError.from
+@sig (e: UnrealError) -> IxError
+@trait_impl From[UnrealError]
+@source_file crates/concordia-import-unreal/src/error.rs
+@source_line 44
+
+---
+
+@fn check_version
+@sig (m: Manifest) -> None ! UnrealError
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 163
+
+---
+
+@fn check_file
+@sig (file: ManifestFile, bytes: bytes) -> None ! UnrealError
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 174
+
+---
+
+@fn read_bytes
+@sig (root: Path, relative: str) -> bytes ! UnrealError
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 196
+
+---
+
+@fn parse_json
+@sig (path: str, bytes: bytes) -> Value ! UnrealError
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 213
+
+---
+
+@fn read_json
+@sig (root: Path, relative: str) -> Value ! UnrealError
+@calls [parse_json, read_bytes]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 220
+
+---
+
+@fn typed
+@sig [T: DeserializeOwned](path: str, value: Value) -> T ! UnrealError
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 224
+
+---
+
+@fn schema_for
+@purpose The schema's root with `oneOf` swapped for one definition
+@sig (def: str) -> Value ! str
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 232
+
+---
+
+@fn validators
+@purpose The compiled validators, by definition name
+@sig () -> Result[dict[str, Validator], str]
+@calls [schema_for]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 241
+
+---
+
+@fn validate
+@purpose Checks `value` against the schema's definition `def`
+@sig (path: str, value: Value, def: str) -> None ! UnrealError
+@calls [validators]
+@source_file crates/concordia-import-unreal/src/bundle.rs
+@source_line 265
+
+---
+
+@fn map
+@purpose Maps one component by class; `actor` is the actor record (landscapes read it)
+@sig (c: Component, actor: Value?, cx: Cx) -> Out
+@calls [scene, static_mesh, skeletal_mesh, shape, light, camera, audio, sky_light, height_fog, consume_all, Report.add, unknown]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 35
+
+---
+
+@fn consume_all
+@purpose Marks every property read, returning what was unread
+@sig (c: Component) -> Map[str, Value]
+@calls [Props.leftovers, Props.get]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 71
+
+---
+
+@fn unknown
+@purpose A class with no mapper: all its properties, kept as one `Unknown`
+@sig (c: Component, out: Out) -> None
+@calls [consume_all]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 80
+
+---
+
+@fn sky_light
+@purpose A sky light: the environment's sky, its intensity the unitless energy
+@sig (c: Component, cx: Cx, out: Out) -> None
+@calls [color, light_extras, Props.consume, Props.str, Report.add, At.with, Props.f64]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 89
+
+---
+
+@fn height_fog
+@purpose Exponential height fog: Unreal's density and falloff factors read per metre, at the actor's height
+@sig (c: Component, cx: Cx, out: Out) -> None
+@calls [Props.get, Props.consume, Report.add, At.with, Props.f64]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 118
+
+---
+
+@fn scene
+@purpose Properties every scene component has
+@sig (c: Component, cx: Cx) -> None
+@calls [Props.bool, Report.add, At.with]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 150
+
+---
+
+@fn mobility
+@sig (c: Component) -> str
+@calls [Props.str]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 164
+
+---
+
+@fn glb_node
+@purpose The node that draws a GLB: a child of the component's node, turned onto Unreal's axes
+@sig (c: Component, component: IxComponent, cx: Cx) -> IxNode
+@calls [concordia-interchange.IxId.new]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 172
+
+---
+
+@fn first_part
+@purpose The first mesh part of a model (its mesh and material sub-paths)
+@sig (asset: str, at: At, cx: Cx) -> (str, str?)?
+@calls [Cx.outline]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 188
+
+---
+
+@fn static_mesh
+@sig (c: Component, instanced: bool, cx: Cx, out: Out) -> None
+@calls [Props.bool, Props.get, Props.consume, instances, Props.str, Report.add, At.with, body_and_collision, engine_path, engine_mesh, first_part, concordia-interchange.IxId.new, mesh_materials, conjugate, instance_report, glb_node, body_shapes]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 198
+
+---
+
+@fn mesh_materials
+@purpose The material ids of a mesh's slots (engine materials are left to the engine's default)
+@sig (c: Component, materials: [str], baked: IxMeshRef?, cx: Cx) -> [IxId]
+@calls [engine_path, report, At.with, Cx.material]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 283
+
+---
+
+@fn engine_mesh
+@sig (c: Component, path: str, materials: [str], cast_shadows: bool, instances: [IxTrs]?, cx: Cx, out: Out) -> None
+@calls [At.with, mesh, Report.add, body_and_collision, report, concordia-interchange.IxId.new, mesh_materials]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 305
+
+---
+
+@fn instances
+@purpose Instance transforms, relative to the component (an exporter addition: `instances`)
+@sig (c: Component, cx: Cx) -> [IxTrs]?
+@calls [Props.get, Report.add, At.with]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 351
+
+---
+
+@fn instance_report
+@sig (c: Component, cx: Cx) -> None
+@calls [Props.get, Report.add, At.with]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 368
+
+---
+
+@fn conjugate
+@purpose `t` re-expressed for a node under the GLB correction `k`: k⁻¹ · t · k
+@sig (t: IxTrs, k: IxTrs) -> IxTrs
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 384
+
+---
+
+@fn skeletal_mesh
+@sig (c: Component, cx: Cx, out: Out) -> None
+@calls [Props.consume, Props.str, Report.add, engine_path, first_part, concordia-interchange.IxId.new, glb_node]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 400
+
+---
+
+@fn body_shapes
+@purpose A mesh's collision: complex-as-simple → its triangles; otherwise its simple shapes
+@sig (b: BodySetup, mesh: str, c: Component, cx: Cx) -> [Shape]
+@calls [At.with, Bundle.path, triangles, Shape.centred, Report.add]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 470
+
+---
+
+@fn body_and_collision
+@purpose Colliders (scaled into the shapes), the physics layer, the physical material and the body
+@sig (c: Component, shapes: [Shape], setup_material: str?, cx: Cx, out: Out) -> None
+@calls [Props.str, physical_material, profile_layer, collider, Props.bool, mobility, Props.consume, Props.f64]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 575
+
+---
+
+@fn collider
+@purpose A shape scaled by the component's world scale (colliders don't scale with entities)
+@sig (s: Shape, sensor: bool, material: IxId?, c: Component, cx: Cx) -> IxCollider
+@calls [Report.add, At.with]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 637
+
+---
+
+@fn profile_layer
+@purpose The engine layer of a collision profile (its object channel)
+@sig (profile: str, c: Component, cx: Cx) -> u32
+@calls [Report.fallback, At.with]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 718
+
+---
+
+@fn physical_material
+@purpose A physical material's id, added to the document on first use
+@sig (path: str, at: At, cx: Cx) -> IxId?
+@calls [engine_path, report, concordia-interchange.IxId.new, Report.add, At.new, At.with]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 748
+
+---
+
+@fn shape
+@purpose Box, sphere and capsule components
+@sig (c: Component, cx: Cx, out: Out) -> None
+@calls [Props.consume, Props.get, Props.f64, body_and_collision]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 825
+
+---
+
+@fn color
+@purpose The light colour (sRGB bytes) as linear RGB
+@sig (c: Component) -> [f32; 3]?
+@calls [Props.get, linear]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 857
+
+---
+
+@fn linear
+@purpose sRGB 0–255 to linear
+@sig (v: f64) -> f32
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 865
+
+---
+
+@fn light
+@sig (c: Component, cx: Cx, out: Out) -> None
+@calls [color, light_extras, Props.f64, Props.str, Props.consume, candela, rect, local_light_extras, Props.bool]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 875
+
+---
+
+@fn candela
+@purpose Point and spot intensity as candela: lumens over the light's solid angle, unitless / 625
+@sig (value: f64, units: str, solid_angle: f64, c: Component, cx: Cx) -> IxLightIntensity
+@calls [Report.add, At.with]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 920
+
+---
+
+@fn rect
+@purpose A rect light: a spot covering the hemisphere, its candela from its cosine-weighted lumens
+@sig (c: Component, value: f64, units: str, range: f64, cx: Cx) -> (IxLightKind, IxLightIntensity)
+@calls [Props.f64, Props.consume, Report.add, candela]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 949
+
+---
+
+@fn light_extras
+@sig (c: Component, cx: Cx) -> None
+@calls [At.with, Props.bool, Props.f64, Report.add]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 975
+
+---
+
+@fn local_light_extras
+@sig (c: Component, cx: Cx) -> None
+@calls [Props.bool, Report.add, At.with, Props.consume, Props.f64]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 1014
+
+---
+
+@fn camera
+@sig (c: Component, cx: Cx, out: Out) -> None
+@calls [Props.f64, Props.consume, Props.str, Report.add]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 1040
+
+---
+
+@fn audio
+@sig (c: Component, cx: Cx, out: Out) -> None
+@calls [At.with, Props.str, engine_path, Report.add, Bundle.skipped, concordia-interchange.IxId.new, Props.bool, Props.get, Props.f64]
+@source_file crates/concordia-import-unreal/src/component.rs
+@source_line 1095
+
+---
+
+@fn engine_path
+@purpose The object path of an engine reference
+@sig (reference: str) -> str?
+@source_file crates/concordia-import-unreal/src/engine_ref.rs
+@source_line 12
+
+---
+
+@fn mesh
+@purpose A built-in mesh for an engine mesh, with the simple collision Unreal gives it (document units: the basic shapes are...
+@sig (path: str) -> (str, IxShape?)?
+@source_file crates/concordia-import-unreal/src/engine_ref.rs
+@source_line 18
+
+---
+
+@fn report
+@purpose Reports an engine reference and what replaced it
+@sig (report: Report, at: At, path: str, used: str) -> None
+@calls [Report.fallback]
+@source_file crates/concordia-import-unreal/src/engine_ref.rs
+@source_line 36
+
+---
+
+@fn report_skipped
+@purpose What the exporter skipped, one entry each (nothing disappears silently)
+@sig (bundle: Bundle, cx: Cx) -> None
+@calls [Report.add, At.new]
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 78
+
+---
+
+@fn document
+@sig (bundle: Bundle, sys: IxCoordSys, scenes: [IxScene], cx: Cx) -> IxDocument
+@calls [concordia-interchange.IxId.as_str, concordia-interchange.ImportReport.default, concordia-interchange.ImportReport.push, concordia-interchange.ImportReport.finish]
+@source_file crates/concordia-import-unreal/src/format.rs
+@source_line 90
+
+---
+
+@fn triangles
+@purpose Triangles of every mesh in a GLB's default scene, in document units and axes, wound so that interchange's...
+@sig (bytes: bytes, axes: GlbAxes) -> Soup ! str
+@calls [collect]
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 68
+
+---
+
+@fn collect
+@sig (node: Node, parent: DMat4, blob: bytes?, axes: GlbAxes, out: Soup) -> None ! str
+@calls [GlbAxes.into_document, GlbAxes.mirrors]
+@source_file crates/concordia-import-unreal/src/glb.rs
+@source_line 85
+
+---
+
+@fn map_landscape
+@purpose Adds the terrain of a landscape actor (`actor` is its record) and bakes its scale
+@sig (actor: Value, node: IxNode, scale: DVec3, at: At, cx: Cx) -> None
+@calls [At.with, Report.add, concordia-interchange.IxId.as_str, layer_albedo, concordia-interchange.IxId.new]
+@source_file crates/concordia-import-unreal/src/landscape.rs
+@source_line 39
+
+---
+
+@fn layer_albedo
+@purpose Each layer's albedo, traced from the material's `LandscapeLayerBlend` on `BaseColor`
+@sig (material: str?, at: At, cx: Cx) -> [(str, IxTextureRef?)]
+@calls [engine_path, report, resolve, Report.add, Tracer.new, Tracer.expression, At.with, Tracer.trace, MaterialCx.slot]
+@source_file crates/concordia-import-unreal/src/landscape.rs
+@source_line 134
+
+---
+
+@fn actor_record
+@sig (n: IxNode) -> ActorRecord?
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 258
+
+---
+
+@fn raw_component
+@sig (c: IxComponent) -> Raw?
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 279
+
+---
+
+@fn short_class
+@purpose `/Script/Engine.StaticMeshComponent` → `StaticMeshComponent`
+@sig (class: str) -> str
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 300
+
+---
+
+@fn actor_scales
+@purpose Every actor's scale times its parents', by actor id
+@sig (nodes: [IxNode]) -> dict[str, DVec3]
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 305
+
+---
+
+@fn map_level
+@purpose Maps one level document (Unreal space) to a scene
+@sig (level: IxDocument, cx: Cx) -> [IxScene]
+@calls [concordia-interchange.IxId.as_str, actor_scales, map_actor]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 329
+
+---
+
+@fn map_actor
+@purpose An actor → its node and its components' nodes
+@sig (n: IxNode, scale: DVec3, cx: Cx) -> [IxNode]
+@calls [At.new, concordia-interchange.IxId.as_str, actor_record, actor_meta, raw_component, short_class, Props.new, At.with, map, leftovers, concordia-interchange.IxId.new, Report.add, map_landscape]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 353
+
+---
+
+@fn actor_meta
+@purpose What the actor record says: Blueprint → translation unit, folder → report
+@sig (r: ActorRecord, actor: IxNode, at: At, cx: Cx) -> None
+@calls [Report.add, At.with, Bundle.skipped]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 466
+
+---
+
+@fn leftovers
+@purpose The properties no mapper read, as an `Unknown` (kept in provenance by lowering)
+@sig (c: Component, full_class: str) -> [IxComponent]
+@calls [Props.leftovers]
+@source_file crates/concordia-import-unreal/src/level.rs
+@source_line 511
+
+---
+
+@fn resolve
+@purpose Walks `path`'s instance chain
+@sig (bundle: Bundle, path: str) -> Resolved ! str
+@calls [Bundle.skipped]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 44
+
+---
+
+@fn num
+@sig (e: Expression, key: str) -> f64?
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 179
+
+---
+
+@fn vec4
+@sig (v: Value?) -> [f64; 4]?
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 183
+
+---
+
+@fn select_output
+@purpose A sample's output pin: RGB, R, G, B, A or RGBA (other expressions' outputs pass through)
+@sig (v: Traced, e: Expression, output: usize) -> Traced
+@calls [mask]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 350
+
+---
+
+@fn mask
+@sig (v: Traced, flags: [bool; 4]) -> Traced ! Untraced
+@calls [pick]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 363
+
+---
+
+@fn pick
+@purpose The entries of `v` at `keep`
+@sig [T: Copy](v: [T], keep: [usize]) -> [T]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 390
+
+---
+
+@fn mul4
+@purpose A scalar broadcasts; otherwise per component
+@sig (a: [f64; 4], b: [f64; 4], a_scalar: bool, b_scalar: bool) -> [f64; 4]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 395
+
+---
+
+@fn multiply
+@sig (a: Traced, b: Traced) -> Traced ! Untraced
+@calls [mul4]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 400
+
+---
+
+@fn one_minus
+@sig (v: Traced) -> Traced ! Untraced
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 416
+
+---
+
+@fn texture_id
+@purpose The texture id of a texture object path
+@sig (path: str) -> IxId
+@calls [concordia-interchange.IxId.new]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 434
+
+---
+
+@fn trace_pbr
+@purpose Traces every root input into PBR inputs (rules 1 and 2)
+@sig (r: Resolved, cx: MaterialCx) -> IxPbr ! Untraced
+@calls [Tracer.new, Report.add, At.with, Tracer.trace, assign]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 512
+
+---
+
+@fn scalar
+@sig (v: Traced) -> f32?
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 532
+
+---
+
+@fn assign
+@sig (traced: dict[str, Traced], r: Resolved, cx: MaterialCx) -> IxPbr
+@calls [concordia-interchange/model.IxPbr.default, MaterialCx.slot, spread, metal_rough, Report.add, At.with, surface]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 539
+
+---
+
+@fn spread
+@purpose A texture's channels as a colour: one channel fills R, G and B
+@sig (t: TexRead) -> ChannelMap
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 593
+
+---
+
+@fn metal_rough
+@purpose Metallic (B) and roughness (G) share one texture: each traced channel goes to its slot
+@sig (pbr: IxPbr, metallic: Traced?, roughness: Traced?, cx: MaterialCx) -> None
+@calls [Report.add, At.with, MaterialCx.slot]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 605
+
+---
+
+@fn surface
+@purpose Blend mode, two-sided, shading model and opacity
+@sig (pbr: IxPbr, traced: dict[str, Traced], r: Resolved, cx: MaterialCx) -> None
+@calls [Report.add, At.with]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 657
+
+---
+
+@fn map_material
+@purpose How a mesh's material maps: its id and, if new, the material
+@sig (path: str, baked: IxMeshRef?, cx: MaterialCx) -> IxMaterial
+@calls [resolve, fallback, concordia-interchange/model.IxPbr.default, trace_pbr, concordia-interchange.IxId.new, Report.add, baked_id]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 714
+
+---
+
+@fn baked_id
+@purpose The id of a material baked into one mesh's GLB
+@sig (path: str, mesh: IxMeshRef) -> IxId
+@calls [concordia-interchange.IxId.new]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 764
+
+---
+
+@fn fallback
+@sig (path: str, name: str, why: str, nearest: IxPbr, shader: str, cx: MaterialCx) -> IxMaterial
+@calls [Report.add, concordia-interchange.IxId.new]
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 768

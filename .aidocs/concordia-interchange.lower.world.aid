@@ -63,7 +63,7 @@
 @type ReportCategory
 @value ReportCategory::Effects
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 20
+@source_line 19
 
 ---
 
@@ -72,7 +72,7 @@
 @type str
 @value "builtin:material/default"
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 23
+@source_line 22
 
 ---
 
@@ -163,7 +163,7 @@
 @fn data_docs
 @purpose Every data document
 @sig (docs: [IxDataDoc], ctx: Ctx) -> [PlannedFile]
-@calls [concordia-interchange/lower.unique_slugs, concordia-interchange/lower.Ctx.id, fields, concordia-assets.write_data_doc, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange/lower.source]
+@calls [concordia-interchange/lower.unique_slugs, fields, concordia-assets.write_data_doc, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange/lower.source]
 @source_file crates/concordia-interchange/src/lower/world/data.rs
 @source_line 15
 
@@ -173,7 +173,7 @@
 @sig (f: dict[str, IxDataValue]) -> dict[str, DataValue]
 @calls [value]
 @source_file crates/concordia-interchange/src/lower/world/data.rs
-@source_line 47
+@source_line 44
 
 ---
 
@@ -181,7 +181,7 @@
 @sig (v: IxDataValue) -> DataValue
 @calls [fields]
 @source_file crates/concordia-interchange/src/lower/world/data.rs
-@source_line 51
+@source_line 48
 
 ---
 
@@ -374,19 +374,19 @@
 
 @fn particles
 @purpose A `VfxEffect` playing the generated effect; `materials` are the lowered materials by id
-@sig (p: IxParticles, name: str, materials: dict[str, AssetId], at: SourceRef, ctx: Ctx) -> Lowered
+@sig (p: IxParticles, name: str, materials: dict[str, AssetRef], at: SourceRef, ctx: Ctx) -> Lowered
 @calls [sprite_material, vfx::emitter, concordia-sparx.write_effect, concordia-interchange/lower.Ctx.generate, concordia-interchange/lower.not_mapped, concordia-interchange/lower.entry, concordia-interchange/lower.named]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 26
+@source_line 25
 
 ---
 
 @fn sprite_material
 @purpose The lowered material sprites draw with (`asset:<id>`), else the default, reported
-@sig (p: IxParticles, materials: dict[str, AssetId], at: SourceRef, ctx: Ctx) -> str
+@sig (p: IxParticles, materials: dict[str, AssetRef], at: SourceRef, ctx: Ctx) -> str
 @calls [concordia-interchange.IxId.as_str, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, concordia-interchange.ReportEntry.with_fallback]
 @source_file crates/concordia-interchange/src/lower/world/vfx.rs
-@source_line 70
+@source_line 69
 
 ---
 

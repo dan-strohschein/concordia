@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{AssetRef, MeshRenderer};
-use concordia_core::id::{AssetId, EntityId};
+use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_physics::{
     BodyKind, CharacterController, Collider, ColliderShape, PhysicsLayer, RigidBody,
@@ -30,7 +30,7 @@ use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 /// What entity lowering reads besides the nodes.
 pub(crate) struct Refs<'a, 'd> {
     pub assets: &'a Assets<'d>,
-    pub materials: &'a BTreeMap<String, AssetId>,
+    pub materials: &'a BTreeMap<String, AssetRef>,
     pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
     pub themes: &'a BTreeMap<String, ThemeRef>,
     /// The root every UI tree starts from (the document's `ui` scaling).
@@ -402,7 +402,10 @@ fn component(
             "its graph is written to anim/; a player on the skinned entity is wired with the \
              playable sample, M5 5.8",
         ),
-        IxComponent::Terrain(_) => later("Terrain", "M5 5.11 maps landscapes"),
+        IxComponent::Terrain(_) => later(
+            "Terrain",
+            "terrains with PNG heightmaps; raw grids are lowered",
+        ),
         IxComponent::NavVolume(v) => nav::volume(v, at, ctx),
         IxComponent::NavArea(a) => nav::area(a, at, ctx),
         IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
@@ -456,7 +459,17 @@ fn mesh_renderer(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
-    let Some(id) = refs.assets.plain(ctx, mesh.asset.as_str()) else {
+    let mesh_ref = match builtin(mesh.asset.as_str()) {
+        Some(b) => Some(b),
+        None => refs
+            .assets
+            .plain(ctx, mesh.asset.as_str())
+            .map(|id| AssetRef::Asset {
+                id,
+                sub: (!mesh.sub_path.is_empty()).then(|| mesh.sub_path.clone()),
+            }),
+    };
+    let Some(mesh_ref) = mesh_ref else {
         return not_mapped(entry(
             Severity::Dropped,
             ReportCategory::Asset,
@@ -465,12 +478,11 @@ fn mesh_renderer(
             format!("mesh asset {} is not in the document", mesh.asset),
         ));
     };
-    let sub = (!mesh.sub_path.is_empty()).then(|| mesh.sub_path.clone());
     let material = match materials
         .first()
         .map(|m| (m, refs.materials.get(m.as_str())))
     {
-        Some((_, Some(&mid))) => AssetRef::Asset { id: mid, sub: None },
+        Some((_, Some(r))) => r.clone(),
         missing => {
             let why = match missing {
                 Some((m, None)) => format!("material {m} is not in the document"),
@@ -505,11 +517,21 @@ fn mesh_renderer(
         ));
     }
     Lowered::Mapped(vec![named(MeshRenderer {
-        mesh: AssetRef::Asset { id, sub },
+        mesh: mesh_ref,
         material,
         cast_shadows,
         mobility: Default::default(),
     })])
+}
+
+/// An engine built-in named `builtin:<kind>/<name>` (since 1.5: format importers map engine
+/// content to built-ins).
+fn builtin(asset: &str) -> Option<AssetRef> {
+    let (kind, name) = asset.strip_prefix("builtin:")?.split_once('/')?;
+    (!kind.is_empty() && !name.is_empty()).then(|| AssetRef::Builtin {
+        kind: kind.to_owned(),
+        name: name.to_owned(),
+    })
 }
 
 /// Whether the node's body is moved by forces (only those need volume).

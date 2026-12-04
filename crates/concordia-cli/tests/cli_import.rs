@@ -237,3 +237,36 @@ fn import_without_the_vfx_module_names_it() {
         "{err}"
     );
 }
+
+/// `concordia import unreal tests/fixtures/unreal/sample.ixbundle` (M5 5.11): the bundle imports
+/// whole — the level, materials, terrain chunks with their splat material, the report.
+#[test]
+fn import_unreal_sample_bundle() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/unreal/sample.ixbundle");
+    let output = run(
+        &[
+            "import",
+            "unreal",
+            sample.to_str().unwrap(),
+            "--dest",
+            "imported/courtyard",
+            "--project",
+            project.path().to_str().unwrap(),
+        ],
+        project.path(),
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    for file in [
+        "imported/courtyard/scenes/Courtyard.scene.ron",
+        "imported/courtyard/terrain/Landscape_1/chunk_0_0.glb",
+        "imported/courtyard/terrain/Landscape_1/mix_1.png",
+        "imported/courtyard/terrain/Landscape_1.terrain_splat4.material.ron",
+        "imported/courtyard/import-report.ron",
+    ] {
+        assert!(project.path().join(file).is_file(), "{file}\n{out}");
+    }
+}

@@ -33,6 +33,8 @@ M5 5.6 (2026-12-03) merged the `data_doc.rs` entries (`DataDoc`, `DataValue`, `D
 
 M12 12.6b merged by hand into `concordia-app` (`Manifest.rig`, `RigSection`) and `concordia-script` (`PROCESSORS` is 11 long; `script_writes_a_map_field_by_name`), without refreshing `.l1/`. Still to re-check in `concordia-app`: `Project::modules_for` (the rig module, its importer and its pose source) and `Project::load` (`rig_needs`). M12 12.10b changed `modules_for` again: `[anim]` takes the rig module's `ClipRig` (`AnimModule::with_clip_rig`) when `[rig]` is on, and the renderer gets the anim module's preview pose source before the rig's.
 
+M5 5.11 changed `concordia-app`'s `import_formats` (`project.rs`): it now returns the Godot and Unreal formats (`UnrealFormat::new(outlines)`); re-check its claims in the next pass.
+
 ## Layer 1-only modules that changed most
 
 These are refreshed already, but the render ones are good candidates for promoting to Layer 2:
