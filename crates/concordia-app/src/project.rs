@@ -381,11 +381,14 @@ impl Project {
                 None => assets,
             };
             modules.push(Arc::new(assets));
+            // Imported scripts get full translation units (ADR-0123), and the translate tools.
             modules.push(Arc::new(
                 import_formats()
                     .into_iter()
-                    .fold(ImportModule::new(), ImportModule::with_format),
+                    .fold(ImportModule::new(), ImportModule::with_format)
+                    .with_units(Arc::new(concordia_translate::unit::TranslateUnits)),
             ));
+            modules.push(Arc::new(concordia_translate::TranslateModule::new()));
         }
         // Keyframe previews of control clips are posed through the rig module.
         let anim = self.manifest.anim.is_some().then(|| {

@@ -47,7 +47,7 @@ fn docs(attrs: &[syn::Attribute]) -> Vec<String> {
     attrs
         .iter()
         .filter(|a| a.path().is_ident("doc") || a.path().is_ident("test"))
-        .map(|a| quote_attr(a))
+        .map(quote_attr)
         .collect()
 }
 

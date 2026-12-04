@@ -156,3 +156,31 @@ fn studio_sync_emits_the_vfx_skill_and_policy() {
     assert!(writes.contains("assets/vfx/**"), "{writes}");
     assert!(!writes.contains("tests/golden"), "{writes}");
 }
+
+/// M5 5.7 (M2 2.2's `port_init_writes_mcp_json_and_skill`): the GDScript porting skill is
+/// generated as written, and the gameplay programmer gets it and the translate tools.
+#[test]
+fn studio_sync_emits_the_port_gdscript_skill() {
+    let dir = project();
+    write(dir.path());
+    insta::assert_snapshot!(
+        "skill_port_gdscript",
+        read(
+            dir.path(),
+            ".claude/skills/concordia-port-gdscript/SKILL.md"
+        )
+    );
+    let policy: serde_json::Value =
+        serde_json::from_str(&read(dir.path(), ".claude/concordia/policy.json")).unwrap();
+    let tools = policy["roles"]["gameplay-programmer"]["tools"].to_string();
+    for verb in [
+        "list", "inspect", "map", "scaffold", "verify", "mark", "oracle",
+    ] {
+        assert!(
+            tools.contains(&format!("translate_{verb}")),
+            "{verb}: {tools}"
+        );
+    }
+    let agent = read(dir.path(), ".claude/agents/gameplay-programmer.md");
+    assert!(agent.contains("concordia-port-gdscript"), "{agent}");
+}

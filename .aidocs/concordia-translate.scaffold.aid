@@ -1,0 +1,175 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-translate/scaffold
+@lang rust
+@version 0.0.0
+@purpose Scaffolds that fail first (M5 5.7): one `todo!` test per GDScript suite label, and a typed Rust module skeleton per...
+@aid_version 0.2
+
+---
+
+@const DERIVES
+@purpose The derives every generated type carries
+@type str
+@value "#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]"
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 11
+
+---
+
+@const KEYWORDS
+@purpose Rust's keywords (raw identifiers make them usable; `self`-like ones can't be raw)
+@type [str; 38]
+@source_file crates/concordia-translate/src/scaffold/names.rs
+@source_line 4
+
+---
+
+@const NOT_RAW
+@purpose Names that can't be raw identifiers
+@type [str; 4]
+@value ["self", "Self", "super", "crate"]
+@source_file crates/concordia-translate/src/scaffold/names.rs
+@source_line 12
+
+---
+
+@type Ctx
+@kind struct
+@fields
+  path: str
+  enums: [str]
+@methods at, class, constant, enumeration, field, function, param, rust_type
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 54
+
+---
+
+@fn Ctx.at
+@sig (self, line: u32) -> str
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 60
+
+---
+
+@fn Ctx.class
+@sig (self, out: str, class: Class, name: str) -> None
+@calls [Ctx.constant, Ctx.enumeration, Ctx.at, snake, Ctx.field, Ctx.function]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 64
+
+---
+
+@fn Ctx.constant
+@sig (self, out: str, c: Constant) -> None
+@calls [Ctx.at, literal]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 112
+
+---
+
+@fn Ctx.enumeration
+@sig (self, out: str, e: EnumDef) -> None
+@calls [pascal, Ctx.at]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 129
+
+---
+
+@fn Ctx.field
+@sig (self, out: str, v: Variable) -> None
+@calls [Ctx.at, ident, Ctx.rust_type]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 156
+
+---
+
+@fn Ctx.function
+@sig (self, out: str, f: Function) -> None
+@calls [ident, snake, Ctx.param, Ctx.rust_type, Ctx.at]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 177
+
+---
+
+@fn Ctx.param
+@sig (self, p: Param) -> str
+@calls [ident, Ctx.rust_type]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 199
+
+---
+
+@fn Ctx.rust_type
+@purpose The Rust type for a GDScript type (64-bit scalars, as GDScript's are)
+@sig (self, ty: str?) -> str
+@calls [generic, pascal]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 204
+
+---
+
+@fn module
+@purpose A Rust module skeleton for the script at `path` (`res://...`).
+@sig (s: Structure, path: str) -> str ! TranslateError
+@calls [pascal, stem, Ctx.class]
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 14
+
+---
+
+@fn generic
+@purpose `Array[int]` → `int`
+@sig (ty: str, outer: str) -> str?
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 245
+
+---
+
+@fn literal
+@purpose A literal constant's Rust type and value
+@sig (value: str) -> (str, str)?
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 250
+
+---
+
+@fn stem
+@purpose `res://scripts/door.gd` → `door`
+@sig (path: str) -> str
+@source_file crates/concordia-translate/src/scaffold/module.rs
+@source_line 274
+
+---
+
+@fn snake
+@purpose `Crits double!` → `crits_double`; a leading digit gets `t_`
+@sig (text: str) -> str
+@source_file crates/concordia-translate/src/scaffold/names.rs
+@source_line 15
+
+---
+
+@fn pascal
+@purpose `stats` → `Stats`, `loot_table` → `LootTable`
+@sig (text: str) -> str
+@calls [snake]
+@source_file crates/concordia-translate/src/scaffold/names.rs
+@source_line 41
+
+---
+
+@fn ident
+@purpose A usable identifier: keywords become raw (`r#fn`) or get `_` appended
+@sig (name: str) -> str
+@source_file crates/concordia-translate/src/scaffold/names.rs
+@source_line 55
+
+---
+
+@fn unique_fn_name
+@purpose A test function name for `label`, distinct from those in `used`
+@sig (label: str, used: [str]) -> str
+@calls [snake, ident]
+@source_file crates/concordia-translate/src/scaffold/names.rs
+@source_line 66

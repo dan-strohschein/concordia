@@ -40,6 +40,7 @@ concordia-destruction.workspace = true
 concordia-fracture.workspace = true
 concordia-import-model.workspace = true
 concordia-nav.workspace = true
+concordia-translate.workspace = true
 concordia-render.workspace = true
 concordia-replay.workspace = true
 concordia-rig.workspace = true

@@ -4,6 +4,7 @@
 
 mod calls;
 mod decls;
+mod suite;
 mod syntax;
 
 use concordia_reflect::Reflect;
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::TranslateError;
 use crate::maps::ApiMap;
 pub use crate::maps::ApiStatus;
+pub use suite::{LabelGroup, SuiteGroups, suite_groups};
 
 /// The structure output's format version (bumped on any breaking change).
 pub const STRUCTURE_VERSION: u32 = 1;

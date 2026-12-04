@@ -88,11 +88,30 @@ pub enum UnitError {
 
 /// Whether `from → to` is allowed: forward freely, backward only with a reason.
 pub fn check_transition(
-    _from: UnitStatus,
-    _to: UnitStatus,
-    _reason: Option<&str>,
+    from: UnitStatus,
+    to: UnitStatus,
+    reason: Option<&str>,
 ) -> Result<(), UnitError> {
-    Ok(())
+    let reason = reason.filter(|r| !r.trim().is_empty());
+    match rank(to).cmp(&rank(from)) {
+        std::cmp::Ordering::Equal => Err(UnitError::Unchanged { status: to }),
+        std::cmp::Ordering::Greater if reason.is_some() => {
+            Err(UnitError::ReopenForward { from, to })
+        }
+        std::cmp::Ordering::Greater => Ok(()),
+        std::cmp::Ordering::Less if reason.is_some() => Ok(()),
+        std::cmp::Ordering::Less => Err(UnitError::Backward { from, to }),
+    }
+}
+
+/// A status's place in `untranslated → scaffolded → translated → verified`.
+fn rank(s: UnitStatus) -> u8 {
+    match s {
+        UnitStatus::Untranslated => 0,
+        UnitStatus::Scaffolded => 1,
+        UnitStatus::Translated => 2,
+        UnitStatus::Verified => 3,
+    }
 }
 
 /// Writes [`TranslationUnit`]s for an import (`ImportModule::with_units`).
@@ -101,6 +120,17 @@ pub struct TranslateUnits;
 
 impl UnitWriter for TranslateUnits {
     fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
-        Err(IxError::Write(format!("not yet: {}", script.unit_id)))
+        let path = concordia_interchange::unit_path(&script.unit_id)?;
+        let unit = TranslationUnit {
+            id: script.unit_id.clone(),
+            language: script.language,
+            source: script.source_path.clone(),
+            status: UnitStatus::Untranslated,
+            singleton: script.singleton.clone(),
+            oracle_suites: Vec::new(),
+            history: Vec::new(),
+        };
+        let text = unit.to_ron().map_err(|e| IxError::Write(e.to_string()))?;
+        Ok(UnitFile { path, text })
     }
 }

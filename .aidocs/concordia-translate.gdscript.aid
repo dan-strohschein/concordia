@@ -1,0 +1,813 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-translate/gdscript
+@lang rust
+@version 0.0.0
+@purpose The GDScript front end: tree-sitter-gdscript parses, and this module turns the tree into our own stable, versioned...
+@depends [concordia-translate/maps]
+@aid_version 0.2
+
+---
+
+@const GLOBALS
+@purpose Global pseudo-classes searched for bare calls, in order
+@type [str; 2]
+@value ["@GlobalScope", "@GDScript"]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 15
+
+---
+
+@const SIGNAL_METHODS
+@purpose Methods called on a signal (`hit.connect(..)`).
+@type [str; 4]
+@value ["connect", "disconnect", "emit", "is_connected"]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 18
+
+---
+
+@const CONVERSIONS
+@purpose Lower-case built-in types whose calls are conversions, not API calls
+@type [str; 3]
+@value ["bool", "int", "float"]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 21
+
+---
+
+@const STRUCTURE_VERSION
+@purpose The structure output's format version (bumped on any breaking change)
+@type u32
+@value 1
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 19
+
+---
+
+@type Receiver
+@kind enum
+@purpose What a call's receiver is
+@variants
+  | Class(str, Resolution) — A class, found as said
+  | Signal — A signal
+  | Unknown — Unknown
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 49
+
+---
+
+@type Ctx
+@kind struct
+@fields
+  source: str
+  api: ApiMap
+  self_class: str? — The script's Godot base class, when it extends one directly
+  own_functions: set[str]
+  signals: set[str]
+  types: dict[str, str]
+  sites: [Site]
+  calls: [ApiCall]
+  references: [Reference]
+  identifiers: set[str]
+@methods new, collect_types, visit, site, await_site, time_scale, extends_reference, bare_call, attribute, site_of, reference, push_call, receiver, is_signal, resolve_bare, resolve_member, by_name
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 58
+
+---
+
+@fn Ctx.new
+@sig (root: Node, source: str, api: ApiMap, s: Structure) -> Ctx
+@calls [concordia-translate/maps.ApiMap.is_class, Ctx.collect_types]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 73
+
+---
+
+@fn Ctx.collect_types
+@purpose Declared types of variables and parameters anywhere in the script (by name)
+@sig (mut self, node: Node) -> None
+@calls [field_text, named, text, declared_type]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 103
+
+---
+
+@fn Ctx.visit
+@sig (mut self, node: Node, function: str?) -> None
+@calls [field_text, text, Ctx.await_site, Ctx.time_scale, Ctx.bare_call, Ctx.attribute, Ctx.extends_reference, named]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 125
+
+---
+
+@fn Ctx.site
+@sig (mut self, kind: SiteKind, text: str, span: Span, function: str?) -> None
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 147
+
+---
+
+@fn Ctx.await_site
+@sig (mut self, node: Node, function: str?) -> None
+@calls [text, Ctx.site, span]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 166
+
+---
+
+@fn Ctx.time_scale
+@sig (mut self, node: Node, function: str?) -> None
+@calls [text, Ctx.site, span]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 171
+
+---
+
+@fn Ctx.extends_reference
+@sig (mut self, node: Node) -> None
+@calls [named, string_value, span]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 183
+
+---
+
+@fn Ctx.bare_call
+@purpose `f(..)`: references, sites and the API call
+@sig (mut self, node: Node, function: str?) -> None
+@calls [named, text, Ctx.reference, Ctx.site_of, Ctx.resolve_bare, Ctx.push_call]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 198
+
+---
+
+@fn Ctx.attribute
+@purpose `a.b(..).c(..)`: each attribute call in the chain
+@sig (mut self, node: Node, function: str?) -> None
+@calls [named, text, span, Ctx.site, Ctx.reference, Ctx.receiver, Ctx.resolve_member, Ctx.push_call]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 221
+
+---
+
+@fn Ctx.site_of
+@sig (mut self, kind: SiteKind, node: Node, at: Node, function: str?) -> None
+@calls [text, Ctx.site, span]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 260
+
+---
+
+@fn Ctx.reference
+@sig (mut self, kind: ReferenceKind, args: Node?, at: Node) -> None
+@calls [named, string_value, span]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 265
+
+---
+
+@fn Ctx.push_call
+@sig (mut self, godot: str, status: ApiStatus, resolution: Resolution, at: Node, function: str?) -> None
+@calls [span]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 278
+
+---
+
+@fn Ctx.receiver
+@purpose The receiver of the attribute call at `i` in `parts`
+@sig (self, parts: [Node], i: usize, method: str) -> Receiver
+@calls [text, Ctx.is_signal, concordia-translate/maps.ApiMap.is_class]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 296
+
+---
+
+@fn Ctx.is_signal
+@purpose Whether `name` (before `.connect(..)` and the like, at chain position `i`) is a signal: a property in a chain, a...
+@sig (self, name: str, i: usize) -> bool
+@calls [concordia-translate/maps.ApiMap.is_class]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 327
+
+---
+
+@fn Ctx.resolve_bare
+@purpose A bare call's API key, or none for the script's own functions and constructors
+@sig (self, name: str) -> (str, ApiStatus, Resolution)?
+@calls [concordia-translate/maps.ApiMap.resolve_member, concordia-translate/maps.ApiMap.entry, Ctx.by_name]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 334
+
+---
+
+@fn Ctx.resolve_member
+@sig (self, receiver: Receiver, name: str) -> (str, ApiStatus, Resolution)
+@calls [concordia-translate/maps.ApiMap.resolve_member, concordia-translate/maps.ApiMap.is_class, concordia-translate/maps.ApiMap.entry, Ctx.by_name]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 368
+
+---
+
+@fn Ctx.by_name
+@purpose The one map entry with this member name (outside the globals), if exactly one
+@sig (self, name: str) -> (str, ApiStatus, Resolution)?
+@calls [concordia-translate/maps.ApiMap.by_member]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 396
+
+---
+
+@type Decls
+@kind struct
+@fields
+  source: str
+  tool: bool
+  class_name: str?
+  inner: [Class]
+  regions: [Region]
+  open: [(str, Span)]
+@methods body, annotation, class_name_statement, region_start, region_end, signal, enumeration, constant, variable, function, inner_class
+@implements [Default]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 29
+
+---
+
+@fn Decls.body
+@purpose Fills `class` from the members of `node` (a script or class body)
+@sig (mut self, node: Node, class: Class) -> None
+@calls [named, Decls.annotation, Decls.class_name_statement, extends_target, doc_line, Decls.region_start, Decls.region_end, Decls.signal, Decls.enumeration, Decls.constant, Decls.variable, Decls.function, Decls.inner_class]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 40
+
+---
+
+@fn Decls.annotation
+@sig (mut self, node: Node, pending: [str]) -> None
+@calls [child_of_kind, text]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 74
+
+---
+
+@fn Decls.class_name_statement
+@sig (mut self, node: Node, class: Class) -> None
+@calls [field_text]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 82
+
+---
+
+@fn Decls.region_start
+@sig (mut self, node: Node) -> None
+@calls [child_of_kind, text, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 89
+
+---
+
+@fn Decls.region_end
+@sig (mut self, node: Node) -> None
+@calls [region, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 96
+
+---
+
+@fn Decls.signal
+@sig (self, node: Node) -> Signal
+@calls [field_text, params, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 102
+
+---
+
+@fn Decls.enumeration
+@sig (self, node: Node) -> EnumDef
+@calls [named, field_text, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 113
+
+---
+
+@fn Decls.constant
+@sig (self, node: Node) -> Constant
+@calls [field_text, declared_type, text, preload_path, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 134
+
+---
+
+@fn Decls.variable
+@sig (self, node: Node, pending: [str]) -> Variable
+@calls [child_of_kind, named, text, annotation_name, field_text, declared_type, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 147
+
+---
+
+@fn Decls.function
+@sig (self, node: Node) -> Function
+@calls [field_text, params, child_of_kind, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 173
+
+---
+
+@fn Decls.inner_class
+@sig (mut self, node: Node, outer: str) -> None
+@calls [field_text, extends_target, span, Decls.body]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 186
+
+---
+
+@type Span
+@kind struct
+@purpose A source range: 1-based lines and columns (columns count bytes)
+@fields
+  start_line: u32 — First line
+  start_column: u32 — First column
+  end_line: u32 — Last line
+  end_column: u32 — Column just past the end
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 23
+
+---
+
+@type Structure
+@kind struct
+@purpose A script's structure: what an agent needs to translate it
+@fields
+  version: u32 — [`STRUCTURE_VERSION`]
+  tool: bool — `@tool`: the script also runs in the editor
+  class_name: str? — The global `class_name`, if any
+  classes: [Class] — The script's class first (named by `class_name`, else empty), then inner classes
+  regions: [Region] — `#region` blocks
+  sites: [Site] — `await`, signal emits, tweens, timers and `Engine.time_scale` writes
+  api_calls: [ApiCall] — Calls that aren't the script's own functions, with their mapping status
+  references: [Reference] — Files it names: path `extends`, `preload` and `load` literals
+  identifiers: [str] — Every identifier it uses, sorted (the graph matches class names and autoloads)
+  errors: [Span] — Syntax errors (the parse still covers the rest)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 36
+
+---
+
+@type Class
+@kind struct
+@purpose A class: the script's own, or an inner `class`
+@fields
+  name: str — Its name (the script's class: its `class_name`, else empty)
+  outer: str? — The class it is nested in
+  extends: str? — `extends`: a class name or a `res://` path
+  doc: str — Its `##` documentation
+  signals: [Signal] — `signal`s
+  enums: [EnumDef] — `enum`s
+  constants: [Constant] — `const`s
+  variables: [Variable] — `var`s
+  functions: [Function] — `func`s
+  span: Span? — Where it is
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 61
+
+---
+
+@type Signal
+@kind struct
+@purpose A `signal`
+@fields
+  name: str — Name
+  params: [Param] — Parameters
+  span: Span — Where it is
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 86
+
+---
+
+@type Param
+@kind struct
+@purpose A function or signal parameter
+@fields
+  name: str — Name
+  ty: str? — Declared type (`:=` is none)
+  default: str? — Default value, as source text
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 97
+
+---
+
+@type EnumDef
+@kind struct
+@purpose An `enum`
+@fields
+  name: str — Name (empty for an unnamed enum)
+  values: [EnumValue] — Values in order
+  span: Span — Where it is
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 108
+
+---
+
+@type EnumValue
+@kind struct
+@purpose One enum value
+@fields
+  name: str — Name
+  value: str? — Explicit value, as source text
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 119
+
+---
+
+@type Constant
+@kind struct
+@purpose A `const`
+@fields
+  name: str — Name
+  ty: str? — Declared type
+  value: str — Value, as source text
+  preload: str? — The path, when the value is `preload("...")`.
+  span: Span — Where it is
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 128
+
+---
+
+@type Variable
+@kind struct
+@purpose A `var`
+@fields
+  name: str — Name
+  ty: str? — Declared type (`:=` is none)
+  default: str? — Default value, as source text
+  annotations: [str] — Its annotations, as source text (`@export_range(0, 1)`)
+  export: bool — Exported (`@export` or any `@export_*`)
+  onready: bool — `@onready`
+  is_static: bool — `static var`
+  node_path: str? — The node path when the value is `$Path` or `%Name`
+  span: Span — Where it is
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 143
+
+---
+
+@type Function
+@kind struct
+@purpose A `func`
+@fields
+  name: str — Name
+  params: [Param] — Parameters
+  return_type: str? — Declared return type
+  is_static: bool — `static func`
+  span: Span — Where it is
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 166
+
+---
+
+@type Region
+@kind struct
+@purpose A `#region` block
+@fields
+  label: str — Its label
+  span: Span — From `#region` to `#endregion` (or the file's end)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 181
+
+---
+
+@type SiteKind
+@kind enum
+@purpose What a [`Site`] is
+@variants
+  | Await — An `await`
+  | Emit — A signal emit (`x.emit(..)`, `emit_signal(..)`).
+  | Tween — `create_tween()`
+  | Timer — `create_timer(..)`.
+  | TimeScale — A write to `Engine.time_scale`.
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 190
+
+---
+
+@type Site
+@kind struct
+@purpose A construct whose translation changes the program's shape (an idiom, not an API call)
+@fields
+  kind: SiteKind — What it is
+  text: str — Its source text
+  span: Span — Where it is
+  function: str? — The function it is in
+  idiom: str? — The idiom that translates it (`maps/idioms.ron`).
+  hint: str — How to look the translation up
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 205
+
+---
+
+@type Resolution
+@kind enum
+@purpose How an API call's receiver class was found
+@variants
+  | Typed — The receiver is declared with a type
+  | SelfClass — A call on the script's own (Godot) base class
+  | Static — A call on a class or singleton by name (`Input.get_vector`).
+  | Global — A global function (`@GlobalScope`, `@GDScript`)
+  | ByName — The receiver's type is unknown; the member name is unique in the map
+  | Unknown — Unknown
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 222
+
+---
+
+@type ApiCall
+@kind struct
+@purpose A call into Godot's API
+@fields
+  godot: str — `Class.member` (the map's key; `?.member` when unresolved)
+  status: ApiStatus — The map's status for it (`Unresolved`: no entry could be found)
+  resolution: Resolution — How the class was found
+  span: Span — Where it is
+  function: str? — The function it is in
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 239
+
+---
+
+@type ReferenceKind
+@kind enum
+@purpose How a script names another file
+@variants
+  | Extends — `extends "res://..."`.
+  | Preload — `preload("res://...")`.
+  | Load — `load("res://...")`.
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 254
+
+---
+
+@type Reference
+@kind struct
+@purpose A file named by a literal
+@fields
+  kind: ReferenceKind — How
+  target: str — The path
+  span: Span — Where it is
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 265
+
+---
+
+@type LabelGroup
+@kind struct
+@purpose The statements of one `test("label")` group
+@fields
+  label: str — The label, verbatim
+  lines: [str] — Its statements' source lines, the `test(..)` call first
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-translate/src/gdscript/suite.rs
+@source_line 10
+
+---
+
+@type SuiteGroups
+@kind struct
+@purpose A suite's groups and the set-up lines before its first label
+@fields
+  setup: [str] — Statements before the first label (in the same function)
+  groups: [LabelGroup] — The groups in order
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-translate/src/gdscript/suite.rs
+@source_line 19
+
+---
+
+@fn uses
+@purpose Fills the sites, API calls, references and identifiers of `s` from the tree
+@sig (root: Node, source: str, api: ApiMap, s: Structure) -> None
+@calls [Ctx.new, Ctx.visit, sorted]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 24
+
+---
+
+@fn sorted
+@sig [T](v: [T], key: fn(T) -> Span) -> [T]
+@source_file crates/concordia-translate/src/gdscript/calls.rs
+@source_line 40
+
+---
+
+@fn declarations
+@purpose `@tool`, `class_name`, the classes (the script's first) and the regions of a script
+@sig (root: Node, source: str) -> (bool, str?, [Class], [Region])
+@calls [Decls.body, region, span]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 10
+
+---
+
+@fn region
+@purpose A region from its start line to its end
+@sig (label: str, start: Span, end: Span) -> Region
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 206
+
+---
+
+@fn doc_line
+@purpose A `##` comment in the header documents the class
+@sig (node: Node, source: str, header: bool, class: Class) -> None
+@calls [text]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 218
+
+---
+
+@fn extends_target
+@purpose What `extends` names: a `res://` path or a class
+@sig (node: Node, source: str) -> str?
+@calls [named, string_value, text]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 232
+
+---
+
+@fn annotation_name
+@purpose `@export_range(0, 1)` → `export_range`
+@sig (text: str) -> str
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 238
+
+---
+
+@fn preload_path
+@purpose The path of a `preload("...")` call
+@sig (node: Node, source: str) -> str?
+@calls [named, text, string_value]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 247
+
+---
+
+@fn params
+@purpose Parameters of a function or signal
+@sig (node: Node, source: str) -> [Param]
+@calls [named, text, child_of_kind, declared_type, field_text]
+@source_file crates/concordia-translate/src/gdscript/decls.rs
+@source_line 260
+
+---
+
+@fn structure
+@purpose The structure of GDScript `source`, with API calls looked up in `api`
+@sig (source: str, api: ApiMap) -> Structure ! TranslateError
+@calls [parse, declarations, errors, uses]
+@source_file crates/concordia-translate/src/gdscript/mod.rs
+@source_line 275
+
+---
+
+@fn suite_groups
+@purpose The `test("label")` groups of the first function that has any
+@sig (source: str) -> SuiteGroups ! TranslateError
+@calls [parse, collect_functions, groups_of]
+@source_file crates/concordia-translate/src/gdscript/suite.rs
+@source_line 27
+
+---
+
+@fn collect_functions
+@sig (node: Node, out: [Node]) -> None
+@calls [named]
+@source_file crates/concordia-translate/src/gdscript/suite.rs
+@source_line 46
+
+---
+
+@fn groups_of
+@sig (body: Node, source: str) -> SuiteGroups
+@calls [named, text, test_label]
+@source_file crates/concordia-translate/src/gdscript/suite.rs
+@source_line 55
+
+---
+
+@fn test_label
+@purpose The label of a `test("label")` statement
+@sig (statement: Node, source: str) -> str?
+@calls [named, text, string_value]
+@source_file crates/concordia-translate/src/gdscript/suite.rs
+@source_line 75
+
+---
+
+@fn parse
+@purpose Parses GDScript
+@sig (source: str) -> Tree ! TranslateError
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 9
+
+---
+
+@fn span
+@purpose A node's span (1-based)
+@sig (node: Node) -> Span
+@calls [line]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 20
+
+---
+
+@fn line
+@sig (zero_based: usize) -> u32
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 30
+
+---
+
+@fn text
+@purpose A node's source text
+@sig (node: Node, source: str) -> str
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 35
+
+---
+
+@fn named
+@purpose The named children of `node`
+@sig (node: Node) -> [Node]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 40
+
+---
+
+@fn child_of_kind
+@purpose The first named child of `kind`
+@sig (node: Node, kind: str) -> Node?
+@calls [named]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 46
+
+---
+
+@fn field_text
+@purpose A field's text
+@sig (node: Node, field: str, source: str) -> str?
+@calls [text]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 51
+
+---
+
+@fn declared_type
+@purpose The declared type of a declaration (`type` field; `:=` declares none)
+@sig (node: Node, source: str) -> str?
+@calls [text]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 57
+
+---
+
+@fn string_value
+@purpose The unquoted value of a string literal node
+@sig (node: Node, source: str) -> str?
+@calls [text]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 64
+
+---
+
+@fn errors
+@purpose Spans of every error or missing node, in order
+@sig (root: Node) -> [Span]
+@calls [collect_errors]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 77
+
+---
+
+@fn collect_errors
+@sig (node: Node, out: [Span]) -> None
+@calls [span]
+@source_file crates/concordia-translate/src/gdscript/syntax.rs
+@source_line 83

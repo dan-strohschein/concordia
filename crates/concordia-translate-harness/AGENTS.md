@@ -1,28 +1,34 @@
 # concordia-translate-harness: agent guide
 
 ## Purpose
-<!-- One or two sentences: the single responsibility of this crate. -->
+The oracle harness translated test suites run on (M5 5.7, ADR-0123): the Godot test runner's assertions and message format, the zero-assertion and error-log rules, per-label results for `translate.verify`, and `GodotRng`, Godot's `RandomNumberGenerator` bit for bit.
 
 ## Public entry points
-<!-- The 3-8 types or functions an agent should start from. -->
+- `oracle(suite, label, |t| ..)` in a `#[test]`; `run` returns the `LabelResult`; `Suite` by hand.
+- `Suite::{check, equal, not_equal, is_true, is_false, not_null, greater, in_range, allow_error, finish}`.
+- `write_result(dir, &LabelResult)` → `<dir>/<suite>/<label>.json`; `oracle` writes there when `CONCORDIA_ORACLE_RESULTS` is set.
+- `GodotRng::{new, from_state, randi, randf, randi_range, randf_range}`.
 
 ## Invariants
-<!-- Rules this crate must always uphold. -->
+- Failure lines read `[Suite] label: message — expected X, got Y`, as the GDScript runner prints them.
+- A label with no assertions fails; an `error`-level tracing event fails it unless an earlier `allow_error` substring matches.
+- `GodotRng` matches the 4.7.2 binary's sequences in `tests/fixtures/godot/oracle/probe.json` exactly.
 
 ## How to test
-`cargo nextest run -p concordia-translate-harness`
+`cargo nextest run -p concordia-translate-harness` (binaries `harness`, `godot_rng`). Regenerate the probe with `GODOT_BIN=… tools/godot-oracle/run.sh sample probe`.
 
 ## Common tasks
-<!-- Step lists for frequent changes, e.g. "add a component". -->
+- **A new runner assertion:** add the method to `Suite` with the runner's message format, and a case to `oracle_harness_messages_match_godot_runner_format`.
 
 ## Don'ts
-<!-- Mistakes to avoid in this crate. -->
+- Don't depend on engine crates: translated games' tests link this.
 
 ## References
-<!-- Papers, talks and permissively licensed sources used (clean-room provenance, see docs/clean-room.md). -->
+- M. E. O'Neill, "PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation" (2014), and pcg-random.org's minimal C implementation (Apache-2.0): PCG32, XSH-RR.
+- Godot class reference (stable 4.7), `RandomNumberGenerator`; the float and range mappings were fitted to the 4.7.2 binary's measured output. No Godot source was read.
 
 ## Status
-<!-- Milestone and phase. -->
+M5 5.7.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
