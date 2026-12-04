@@ -223,6 +223,7 @@ mod tests {
             status,
             singleton: None,
             oracle_suites: vec!["Suite".into()],
+            playtests: vec![],
             dependencies: vec![],
             ready: None,
         }
