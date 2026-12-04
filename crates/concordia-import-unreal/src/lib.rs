@@ -14,6 +14,7 @@ mod engine_ref;
 mod glb;
 mod landscape;
 mod level;
+mod license;
 mod material;
 mod report;
 

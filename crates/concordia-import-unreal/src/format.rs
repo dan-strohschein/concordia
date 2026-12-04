@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::collections::BTreeMap;
 
 use concordia_import_model::OutlineReader;
+use concordia_interchange::license::{LicenseFinding, LicenseScan};
 use concordia_interchange::{
     CURRENT_VERSION, ImportReport, IxCoordSys, IxDocument, IxError, IxFormat, IxPhysicsSettings,
     IxSource, ReportCategory, Severity,
@@ -71,6 +72,15 @@ impl IxFormat for UnrealFormat {
     fn read(&self, source: &Path) -> Result<IxDocument, IxError> {
         let bundle = Bundle::open(source)?;
         self.map(&bundle)
+    }
+
+    fn license_evidence(
+        &self,
+        source: &Path,
+        scan: &LicenseScan,
+    ) -> Result<Vec<LicenseFinding>, IxError> {
+        let bundle = Bundle::open(source)?;
+        Ok(crate::license::evidence(&bundle.manifest, scan))
     }
 }
 
