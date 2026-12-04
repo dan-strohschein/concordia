@@ -4,9 +4,9 @@
 @lang rust
 @version 0.0.0
 @purpose The `mesh` provider: primitives, sweeps, heightfields and signed-distance shapes, as GLB
-@depends [concordia-assets, concordia-gen, concordia-reflect, concordia-sdf]
+@depends [concordia-assets, concordia-gen, concordia-gen/glb, concordia-reflect, concordia-sdf]
 @aid_version 0.2
-@code_version git:bfd42646
+@code_version git:e8cf1318
 
 ---
 
@@ -236,7 +236,7 @@
 
 @fn MeshProvider.generate
 @sig (self, request: Value, seed: u64, ctx: GenContext) -> Generated ! GenError
-@calls [concordia-gen.GenError.invalid, build_with, concordia-gen.write_glb, import_settings, skin_inputs]
+@calls [concordia-gen.GenError.invalid, build_with, concordia-gen/glb.write_glb, import_settings, skin_inputs]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/mesh/mod.rs
 @source_line 262
@@ -415,7 +415,7 @@
 @fields
   (alias): ([f32; 2], [f32; 2])
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 11
+@source_line 12
 
 ---
 
@@ -809,7 +809,7 @@
 @sig (rings: [[ProfilePoint]], segments: u32) -> MeshData
 @calls [on_axis]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 14
+@source_line 15
 
 ---
 
@@ -817,7 +817,7 @@
 @purpose Whether a profile point lies on the Y axis
 @sig (p: [f32; 2]) -> bool
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -825,7 +825,7 @@
 @purpose Flat-shaded bands between consecutive profile points (each band its own normal)
 @sig (profile: [[f32; 2]]) -> [[ProfilePoint]]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 58
+@source_line 59
 
 ---
 
@@ -833,7 +833,7 @@
 @sig (field: str, n: u32, least: u32) -> None ! GenError
 @calls [concordia-gen.GenError.invalid]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -841,7 +841,7 @@
 @sig (field: str, v: f32) -> None ! GenError
 @calls [concordia-gen.GenError.invalid]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -850,7 +850,7 @@
 @sig (profile: [[f32; 2]], segments: u32) -> MeshData ! GenError
 @calls [segments_ok, concordia-gen.GenError.invalid, revolve, flat_bands]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 94
+@source_line 95
 
 ---
 
@@ -859,7 +859,7 @@
 @sig (radius: f32, height: f32, segments: u32) -> MeshData ! GenError
 @calls [positive, lathe]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 109
+@source_line 110
 
 ---
 
@@ -868,7 +868,7 @@
 @sig (radius: f32, height: f32, segments: u32, rings: u32) -> MeshData ! GenError
 @calls [positive, concordia-gen.GenError.invalid, segments_ok, revolve]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 117
+@source_line 118
 
 ---
 
@@ -877,7 +877,7 @@
 @sig (major: f32, minor: f32, segments: u32, sides: u32) -> MeshData ! GenError
 @calls [positive, concordia-gen.GenError.invalid, segments_ok, revolve]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 151
+@source_line 152
 
 ---
 
@@ -886,7 +886,7 @@
 @sig (profile: [[f32; 2]], depth: f32) -> MeshData ! GenError
 @calls [positive, concordia-gen.GenError.invalid, area, ear_clip]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 175
+@source_line 176
 
 ---
 
@@ -894,7 +894,7 @@
 @purpose Twice the signed area (positive: counter-clockwise)
 @sig (poly: [[f32; 2]]) -> f32
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 223
+@source_line 224
 
 ---
 
@@ -902,4 +902,4 @@
 @purpose Ear clipping of a counter-clockwise simple polygon into triangles (indices into it)
 @sig (poly: [[f32; 2]]) -> [usize]?
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 233
+@source_line 234

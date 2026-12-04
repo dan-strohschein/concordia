@@ -4,7 +4,7 @@
 The root of the dependency graph: typed UUID ids and generators, glam math re-exports, fixed-step time, stderr-only logging with an in-memory ring for `log.tail`, a deterministic job system and a seeded simulation RNG.
 
 ## Public entry points
-- `id::{EntityId, SceneId, TxnId, SessionId, PrefabId, AssetId}`, `id::IdSource`, `id::SystemIdGen`, `id::DeterministicIdGen`
+- `id::{EntityId, SceneId, TxnId, SessionId, PrefabId, AssetId}`, `id::IdSource`, `id::SystemIdGen`, `id::DeterministicIdGen`, `id::name_based(namespace, name)` (the one UUIDv5 helper: sub-assets and imported content, ADR-0121; M5 5.1)
 - `time::{TickRate, Tick, Accumulator, Steps}`
 - `jobs::JobSystem` (`par_chunks_mut`, `par_map_reduce`)
 - `rng::SimRng` (`new`, `fork`, `seed`/`stream`/`word_pos` for state hashing)
@@ -43,7 +43,7 @@ The root of the dependency graph: typed UUID ids and generators, glam math re-ex
 - rayon and tracing crate documentation.
 
 ## Status
-M0 phase 0.1 complete.
+M0 phase 0.1 complete. M5 5.1: `id::name_based`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

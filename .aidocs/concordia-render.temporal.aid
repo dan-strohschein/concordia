@@ -6,7 +6,7 @@
 @purpose Temporal anti-aliasing and upscaling (M4 4.6, ADR-0103): the settings, the internal size, the jitter sequence, the...
 @depends [concordia-api, concordia-render, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
-@code_version git:3598815d
+@code_version git:e8cf1318
 
 ---
 
@@ -324,7 +324,7 @@
   mip_bias: f32 — Added to every material texture's mip level
 @implements [Debug, Clone, Copy, Default, PartialEq]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -343,42 +343,7 @@
   depth_terms: [f32; 4] — Linearizes depth: `z = −(a·d + b) / (c·d + e)` from the inverse projection
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 39
-
----
-
-@type Stillness
-@kind struct
-@purpose Whether the world held still (M10 10.5 follow-up): still rejection runs only for a history's turnover after something that changes lighting changed, so a still pose keeps its convergence
-@fields
-  last: Option<Lighting> — Last frame's lights, rigid pieces, environment and fog (None: no frame since the start or a reset)
-  still: u32 — Frames since the last change (u32::MAX: none seen)
-@methods observe, rejecting, reset
-@implements [Debug, Default]
-@invariants A world that changes nothing never turns still rejection on (the first frame and the frame after a reset change nothing)
-@source_file crates/concordia-render/src/temporal/stillness.rs
-@source_line 19
-
----
-
-@fn Stillness.observe
-@purpose Records a frame: it changed if `moved` (MotionHistory::advance: a drawn world, a palette or the camera), `animated` (garments simulated or effects playing), or a light, rigid piece, the environment or the fog differs from last frame's
-@sig (self: mut Stillness, world: RenderWorld, moved: bool, animated: bool) -> ()
-@source_file crates/concordia-render/src/temporal/stillness.rs
-
----
-
-@fn stillness::animated
-@purpose Whether a world animates on its own this frame: garments simulated or effects playing (counts as a change)
-@sig (world: RenderWorld, cloth: ClothStats) -> bool
-@source_file crates/concordia-render/src/temporal/stillness.rs
-
----
-
-@fn Stillness.rejecting
-@purpose Whether still rejection runs: something changed within the last `phases` frames
-@sig (self: Stillness, phases: f32) -> bool
-@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 40
 
 ---
 
@@ -388,11 +353,11 @@
 @fields
   disocclusion: bool — Reset history where last frame's depth says the surface was hidden
   reactive: bool — Trust this frame where translucent draws cover (the HDR alpha)
-  still_rejection: bool — Reject stale history on still pixels (M10 10.5): clip it where the lighting changed on a continuous surface, and restart it where the surface just stopped moving; runs only while something that changes lighting changed within a history's turnover (`stillness`)
+  still_rejection: bool — Reject stale history on still pixels (M10 10.5): clip it where the lighting changed on a continuous surface, and...
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 77
+@source_line 78
 
 ---
 
@@ -400,7 +365,7 @@
 @sig () -> TemporalSwitches
 @trait_impl Default
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 88
+@source_line 90
 
 ---
 
@@ -415,7 +380,7 @@
   reset: bool — No history was reprojected (the first frame, or after a change or reset)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 99
+@source_line 101
 
 ---
 
@@ -548,13 +513,74 @@
 
 ---
 
+@type Lighting
+@kind struct
+@purpose The parts of a frame's world that light surfaces without moving them
+@fields
+  lights: [LightView]
+  punctual: [PunctualLight]
+  pieces: [SkinView]
+  environment: Environment?
+  fog: Fog?
+@implements [Debug, PartialEq]
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 9
+
+---
+
+@type Stillness
+@kind struct
+@purpose What changed lighting last frame could compare, and the frames since anything did
+@fields
+  last: Lighting? — Last frame's lighting (`None`: no frame since the start or a reset)
+  still: u32 — Frames since the last change (`u32::MAX`: none seen)
+@methods default, observe, rejecting, reset
+@implements [Debug, Default]
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 19
+
+---
+
+@fn Stillness.default
+@sig () -> Stillness
+@trait_impl Default
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 27
+
+---
+
+@fn Stillness.observe
+@purpose Records a frame of `world`: it changed if `moved` (a drawn world, a palette or the camera, from...
+@sig (mut self, world: RenderWorld, moved: bool, animated: bool) -> None
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 44
+
+---
+
+@fn Stillness.rejecting
+@purpose Whether still rejection runs: something changed within the last `phases` frames (a history's turnover)
+@sig (self, phases: f32) -> bool
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 64
+
+---
+
+@fn Stillness.reset
+@purpose Forgets last frame (camera cuts, scene loads): the next frame changes nothing
+@sig (mut self) -> None
+@calls [Stillness.default]
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 70
+
+---
+
 @trait TemporalUpscaler
 @purpose A temporal resolve: reads the frame's internal targets and a view's history, writes the next history at the output...
 @requires
   fn add_pass(self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
 @implementors [MetalFxTemporal, OwnTaau]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 57
+@source_line 58
 
 ---
 
@@ -562,7 +588,7 @@
 @purpose Adds its passes to `graph`
 @sig (self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -603,7 +629,7 @@
 @purpose The depth-linearizing terms of projection `proj` (its inverse's z and w rows' depth and constant columns)
 @sig (proj: Mat4) -> [f32; 4]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -629,3 +655,11 @@
 @sig (internal: NonZeroU32, output: NonZeroU32) -> f32
 @source_file crates/concordia-render/src/temporal/settings.rs
 @source_line 117
+
+---
+
+@fn animated
+@purpose Whether `world` animates on its own this frame: garments simulated (`cloth`) or effects playing
+@sig (world: RenderWorld, cloth: ClothStats) -> bool
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 36

@@ -5,7 +5,7 @@ The render vocabulary shared by the GPU renderer (`concordia-render`) and the re
 
 ## Public entry points
 - Components: `Camera` (`exposure()`), `Projection` (`matrix(aspect)` → `ProjectionError`), `Msaa`, `Tonemap`, `DirectionalLight` (with `CascadeSettings`, `PcfKernel`; `CascadeSettings::validate`), `PointLight`, `SpotLight`, `Environment`, `Fog` (M9 9.8a2: `validate`, `extinction_at`, closed-form `optical_depth` and its inverse `distance_for_depth`, `transmittance`, the Henyey–Greenstein `phase`; `fog_medium.slang` in `concordia-shaders` is its shader twin).
-- `view_matrix(world)`, `pick_camera(cameras, requested)` (highest priority, ties to the lowest id), `candela(lumens)`, `distance_window(d², range)` (the falloff windowed to zero at `range`), `SpotCone` (`attenuation`), `equirect::{dir_to_uv, uv_to_dir}`.
+- `view_matrix(world)`, `pick_camera(cameras, requested)` (highest priority, ties to the lowest id), `candela(lumens)`, `lumens(candela)` (M5 5.1, for imports), `distance_window(d², range)` (the falloff windowed to zero at `range`), `SpotCone` (`attenuation`), `equirect::{dir_to_uv, uv_to_dir}`.
 - `tonemap::{apply, srgb_encode}`: the CPU references `tonemap.slang` must match.
 
 ## Invariants

@@ -6,7 +6,6 @@
 @purpose Physics for Concordia: Jolt-backed rigid bodies, colliders, characters and raycasts, synced with Terra each fixed...
 @depends [concordia-api, concordia-core, concordia-scene, concordia-terra, jolt-sys]
 @aid_version 0.2
-@code_version git:7f2948c8
 
 ---
 
@@ -28,7 +27,7 @@
   | Kinematic — Follows its `Transform`, pushing dynamic bodies
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 11
+@source_line 12
 
 ---
 
@@ -47,7 +46,7 @@
 @methods default, dynamic, fixed
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -55,7 +54,7 @@
 @sig () -> RigidBody
 @trait_impl Default
 @source_file crates/concordia-physics/src/components.rs
-@source_line 51
+@source_line 52
 
 ---
 
@@ -64,7 +63,7 @@
 @sig () -> RigidBody
 @calls [RigidBody.default]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -73,7 +72,7 @@
 @sig () -> RigidBody
 @calls [RigidBody.default]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 72
+@source_line 73
 
 ---
 
@@ -87,9 +86,10 @@
   | Cylinder(half_height: f32, radius: f32) — A Y-aligned cylinder
   | ConvexHull(points: [Vec3]) — The convex hull of points in body space (at least 4, not all in a plane; M8 8.0a).
   | Compound(parts: [[Vec3]]) — Several convex hulls as one body (a fractured piece's cluster; M8 8.0a).
+  | TriMesh(vertices: [Vec3], triangles: [u32]) — A triangle mesh in body space (static or kinematic bodies only: it has no volume; M5 5.4b).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 82
+@source_line 115
 
 ---
 
@@ -104,7 +104,7 @@
 @methods default, new
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 123
+@source_line 163
 
 ---
 
@@ -114,7 +114,7 @@
 @calls [Collider.new]
 @trait_impl Default
 @source_file crates/concordia-physics/src/components.rs
-@source_line 140
+@source_line 180
 
 ---
 
@@ -122,7 +122,7 @@
 @purpose A solid collider on layer 0 with no offset
 @sig (shape: ColliderShape) -> Collider
 @source_file crates/concordia-physics/src/components.rs
-@source_line 149
+@source_line 189
 
 ---
 
@@ -138,7 +138,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 163
+@source_line 203
 
 ---
 
@@ -146,7 +146,7 @@
 @sig () -> CharacterController
 @trait_impl Default
 @source_file crates/concordia-physics/src/components.rs
-@source_line 182
+@source_line 222
 
 ---
 
@@ -157,7 +157,7 @@
   velocity: Vec3 — Meters per second
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 197
+@source_line 237
 
 ---
 
@@ -169,7 +169,7 @@
 @methods new
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 207
+@source_line 247
 
 ---
 
@@ -177,7 +177,7 @@
 @purpose Reports impacts at least `min_strength` hard; it must be finite and not negative
 @sig (min_strength: f32) -> ContactReports ! PhysicsError
 @source_file crates/concordia-physics/src/components.rs
-@source_line 215
+@source_line 255
 
 ---
 
@@ -189,7 +189,7 @@
   angular: Vec3 — Angular impulse (N·m·s)
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 230
+@source_line 270
 
 ---
 
@@ -198,7 +198,7 @@
 @purpose A one-shot request to put a body to sleep at the next physics step (M8 8.4b); removed once done
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 242
+@source_line 282
 
 ---
 
@@ -207,7 +207,21 @@
 @purpose Takes the entity's body out of the physics world while present (M8 8.4b); removing it puts the body back where it...
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-physics/src/components.rs
-@source_line 249
+@source_line 289
+
+---
+
+@type MeshError
+@kind enum
+@purpose Why a triangle mesh can't be a collider (`check_triangle_mesh`)
+@variants
+  | Dynamic — Dynamic bodies need volume and mass; a mesh has neither
+  | Empty — No triangles
+  | NonFinite(usize) — A vertex with a NaN or infinite coordinate
+  | IndexOutOfRange(triangle: usize, index: u32, vertices: usize) — A triangle names a vertex the mesh doesn't have
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-physics/src/error.rs
+@source_line 5
 
 ---
 
@@ -222,7 +236,7 @@
   | Restore — Saved state could not be restored (different bodies, or corrupt data)
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-physics/src/error.rs
-@source_line 5
+@source_line 29
 
 ---
 
@@ -1142,6 +1156,14 @@
 
 ---
 
+@fn check_triangle_mesh
+@purpose Checks a `ColliderShape::TriMesh` for a body of `kind`: the one validator for meshes (the Jolt shim only asserts)
+@sig (vertices: [Vec3], triangles: [[u32; 3]], kind: BodyKind) -> None ! MeshError
+@source_file crates/concordia-physics/src/components.rs
+@source_line 84
+
+---
+
 @fn hull_triangles
 @purpose The triangles of the convex hull of `points`, as Jolt builds it for a `ConvexHull` collider
 @sig (points: [Vec3]) -> [Vec3] ! PhysicsError
@@ -1218,16 +1240,16 @@
 
 @fn validate
 @sig (source: Source, t: Transform) -> None ! str
-@calls [hull, PhysicsLayer.index]
+@calls [hull, check_triangle_mesh, PhysicsLayer.index]
 @source_file crates/concordia-physics/src/runtime.rs
-@source_line 510
+@source_line 518
 
 ---
 
 @fn body_desc
 @sig (user: u64, t: Transform, s: Source, v: Velocity, g: Geometry) -> CjBodyDesc
 @source_file crates/concordia-physics/src/runtime.rs
-@source_line 550
+@source_line 563
 
 ---
 

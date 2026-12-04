@@ -33,7 +33,7 @@ Format-neutral model import shared by the glTF and FBX importers: stable sub-ass
 - Morten Mikkelsen, MikkTSpace (`bevy_mikktspace`, Zlib/MIT/Apache); Khronos glTF 2.0 specification (UV convention, skins).
 
 ## Status
-M2 phase 2.3d (moved out of `concordia-import-gltf`); `MeshPart::skin` and `Skinned` in 2.4.1; `load_prefab_doc` reads through `AssetDb::load_prefab_doc`; `ModelSettings` (sidecar `clip_events`, validated and sorted, unknown clips refused) in 2.4.4.
+M2 phase 2.3d (moved out of `concordia-import-gltf`); `MeshPart::skin` and `Skinned` in 2.4.1; `load_prefab_doc` reads through `AssetDb::load_prefab_doc`; `ModelSettings` (sidecar `clip_events`, validated and sorted, unknown clips refused) in 2.4.4. M5 5.1: prefab ids through `concordia_core::id::name_based`. M5 5.4a: `OutlineReader`/`ModelOutline`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

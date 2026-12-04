@@ -52,7 +52,7 @@ M12 12.8: undo, redo and abort are all or nothing (a refused op puts back what t
 - Write-ahead logging concepts (database literature); JSON Lines (jsonlines.org).
 
 ## Status
-M0 phase 0.4 complete; M2 phase 2.6d added `MigrateType` (ADR-0061).
+M0 phase 0.4 complete; M2 phase 2.6d added `MigrateType` (ADR-0061). M5 5.1 added `EditOp::File` and the blob store (`tests/file.rs`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

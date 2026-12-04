@@ -2612,26 +2612,35 @@
   aabb: (Vec3, Vec3) — Object-space bounds (min, max)
   caster_aabb: (Vec3, Vec3) — The bounds grown to hold every meshlet sphere (what VSM invalidation covers, M4 4.7b).
   meshlets: (u32, MeshletInfo)? — The `MeshletBlob` v1 buffer's bindless index and counts, when the mesh has valid meshlets
-  buffers: [Buffer?; 8]
+  buffers: [Buffer?; 9]
 @methods upload, index_buffer, destroy, buffers
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/gpu.rs
 @source_line 285
-@note Copy type holding bindless indices; `buffers` owns up to 8 GPU buffers that destroy() frees [src: crates/concordia-render/src/gpu.rs:284-308]
+@note Copy type holding bindless indices; `buffers` owns up to 9 GPU buffers (the ninth is the optional `uv1` stream, M5 5.0) that destroy() frees [src: crates/concordia-render/src/gpu.rs:285-310]
 
 ---
 
 @fn GpuMesh.upload
 @purpose Uploads a mesh's index, position, normal, tangent and UV streams, skinning streams when every vertex has joints and weights, and the meshlet blob when it validates; computes the joint count and caster bounds
 @sig (device: dyn Device, up: Uploads, mesh: MeshData, label: str) -> GpuMesh ! RhiError
-@calls [Uploads.buffer_with, Uploads.buffer, skinnable, joint_words, concordia-rhi.Device.buffer_index, concordia-render/vsm.caster_box, spheres, meshlet_info]
+@calls [Uploads.buffer_with, Uploads.buffer, has_uv1, skinnable, joint_words, concordia-rhi.Device.buffer_index, concordia-render/vsm.caster_box, spheres, meshlet_info]
 @source_file crates/concordia-render/src/gpu.rs
-@source_line 311
+@source_line 313
+@post A second UV stream is uploaded only when `has_uv1`; otherwise `uv1s` repeats `uvs`' index, so shaders can always read slot UV set 1 (M5 5.0) [src: crates/concordia-render/src/gpu.rs:340-343]
 @post The index stream is uploaded with `buffer_with(.., BufferUsage::INDEX)`, so it doubles as an index buffer for Sparx's indexed mesh-particle draws (M11 11.8.3); `index_buffer` returns it [src: crates/concordia-render/src/gpu.rs:323-333] [src: crates/concordia-render/src/gpu.rs:391-394]
 @post joints/weights = NO_BUFFER and joint_count = 0 unless skinnable [src: crates/concordia-render/src/gpu.rs:338-360] [src: crates/concordia-render/src/gpu.rs:367-368]
 @post meshlets is None when the blob is empty or invalid (logged) [src: crates/concordia-render/src/gpu.rs:348-351] [src: crates/concordia-render/src/gpu.rs:407-415]
 @errors RhiError [from: Uploads.buffer_with, Uploads.buffer, Device.buffer_index]; a failure leaves earlier buffers allocated and unowned [src: crates/concordia-render/src/gpu.rs:323-377]
 @note count/vertices are `len() as u32` (truncating) [src: crates/concordia-render/src/gpu.rs:370-371]
+
+---
+
+@fn has_uv1
+@purpose A mesh with a second UV set for every vertex: `uv1` non-empty and as long as `positions`; a shorter `uv1` is ignored rather than uploaded (M5 5.0) [src: crates/concordia-render/src/gpu.rs:425-428]
+@sig (mesh: MeshData) -> bool
+@source_file crates/concordia-render/src/gpu.rs
+@source_line 426
 
 ---
 

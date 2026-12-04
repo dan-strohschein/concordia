@@ -407,7 +407,7 @@
 ---
 
 @fn StudioGate.check_paths
-@purpose Scene, asset, material, rendered-audio, generated, fracture-recipe, garment, body-proxy and exported-cache writes...
+@purpose Scene, asset, material, rendered-audio, generated, fracture-recipe, garment, body-proxy, exported-cache, rig, clip...
 @sig async (self, engine: dyn EngineLink, base: SessionId, policy: Policy, role: str, method: MethodInfo, args: JsonObject) -> None ! ApiError
 @calls [check_script, check_written, concordia-api.EngineLink.call, import_decision, concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
 @source_file crates/concordia-mcp/src/studio.rs
@@ -420,7 +420,7 @@
 @sig async (self, engine: dyn EngineLink, policy: Policy, role: str, key: str) -> Agent ! ApiError
 @calls [poisoned, concordia-studio.Slots.claim, not_permitted, concordia-api.ApiError.new, concordia-api.EngineLink.open_session, concordia-api.EngineLink.call]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 161
+@source_line 165
 
 ---
 
@@ -429,7 +429,7 @@
 @sig async (self, engine: dyn EngineLink, base: SessionId, policy: Policy, actor: Actor, mutates: bool) -> None ! ApiError
 @calls [current_task, poisoned, concordia-api.EngineLink.call, not_permitted]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 199
+@source_line 203
 
 ---
 
@@ -562,16 +562,16 @@
 @sig async (engine: dyn EngineLink, base: SessionId, actor: Actor) -> str?
 @calls [concordia-api.EngineLink.call]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 238
+@source_line 242
 
 ---
 
 @fn check_written
-@purpose The file named by `args[key]`, when given, must be one `role` may write
-@sig (policy: Policy, role: str, args: JsonObject, key: str) -> None ! ApiError
+@purpose The file named at JSON `pointer` in `args` (e.g. "/clip/path"), when given, must be one `role` may write
+@sig (policy: Policy, role: str, args: JsonObject, pointer: str) -> None ! ApiError
 @calls [concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 245
+@source_line 250
 
 ---
 
@@ -580,7 +580,7 @@
 @sig (policy: Policy, role: str, path: str) -> Decision
 @calls [concordia-studio.Policy.write]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 262
+@source_line 268
 
 ---
 
@@ -588,7 +588,7 @@
 @sig (value: Value) -> Stamp ! ApiError
 @calls [not_permitted]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 274
+@source_line 280
 
 ---
 
@@ -596,7 +596,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 288
+@source_line 294
 
 ---
 
@@ -604,7 +604,7 @@
 @sig (e: StudioError) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 292
+@source_line 298
 
 ---
 
@@ -612,7 +612,7 @@
 @sig () -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 297
+@source_line 303
 
 ---
 
@@ -621,7 +621,7 @@
 @sig (policy: Policy, role: str, args: JsonObject) -> None ! ApiError
 @calls [concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 306
+@source_line 312
 
 ---
 
