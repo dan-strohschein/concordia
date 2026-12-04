@@ -568,3 +568,35 @@ fn graph_trace_reports_executed_nodes_in_order() {
         .unwrap()
     );
 }
+
+/// A signal with an entity field has no whole `signal` output (M5 5.12): only its scalar fields
+/// are wired, so a graph storing the whole signal is refused at that node.
+#[test]
+fn a_signal_with_an_entity_field_has_no_whole_signal_output() {
+    let reg = registry();
+    let lib = library(&reg);
+    let mut graph = event_graph(
+        vec![
+            (1, Node::new("on.Touched")),
+            (
+                2,
+                Node::new("var.set.last").with_input("value", Input::Link(nid(1), "signal".into())),
+            ),
+        ],
+        &[(1, "out", 2, "in")],
+    );
+    graph.variables = vec![concordia_graph::Variable {
+        name: "last".into(),
+        ty: "Touched".into(),
+        default: None,
+    }];
+    let errors = compile_event("touch", &graph, &lib, &reg).unwrap_err();
+    assert!(!errors.is_empty());
+    assert!(
+        errors
+            .iter()
+            .all(|d| d.node_id.as_deref() != Some(nid(1).as_str())
+                || d.code == Code::unsupported_node),
+        "{errors:?}"
+    );
+}

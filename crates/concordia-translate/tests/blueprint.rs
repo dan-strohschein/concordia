@@ -91,6 +91,10 @@ fn blueprint_model_summarises_events_variables_components_and_timelines() {
     assert_eq!(model.variables.len(), 1);
     assert_eq!(model.variables[0].name, "OpenAngle");
     assert_eq!(model.variables[0].default.as_deref(), Some("90.0"));
+    assert_eq!(
+        model.variables[0].ty, "real/double",
+        "category, then sub-category"
+    );
     let tree: Vec<(&str, Option<&str>)> = model
         .components
         .iter()
@@ -107,6 +111,12 @@ fn blueprint_model_summarises_events_variables_components_and_timelines() {
     assert_eq!(model.timelines.len(), 1);
     assert_eq!(model.timelines[0].name, "OpenTimeline");
     assert_eq!(model.timelines[0].length, 1.0);
+    assert_eq!(model.timelines[0].tracks, ["Alpha: float"]);
+    assert!(model.functions.is_empty() && model.macros.is_empty());
+    for name in ["", "  "] {
+        let err = BlueprintDump::from_json(name, &door_text()).unwrap_err();
+        assert!(err.to_string().contains("needs a name"), "{err}");
+    }
     let lerp = &model.nodes["KismetMathLibrary::Lerp"];
     assert_eq!(lerp.len(), 1);
     assert_eq!(
@@ -371,4 +381,60 @@ fn a_blueprint_unit_is_verified_by_its_linked_playtests() {
         json!({"unit": id, "status": "Verified", "actor": ACTOR}),
     );
     assert_eq!(ok["status"], "Verified");
+}
+
+/// Playtest links (M5 5.12): only project-relative `.playtest.ron` files, once each; a linked
+/// playtest with no assertions never verifies a unit (`assert.eval` refuses it).
+#[test]
+fn playtest_links_are_checked_and_an_empty_playtest_never_verifies() {
+    let mut rig = Rig::with(vec![Arc::new(concordia_replay::ReplayModule::new())]);
+    let unit = TranslateUnits
+        .unit(&IxScriptRef {
+            unit_id: "blueprints/BP_Door.json".into(),
+            language: IxScriptLanguage::Blueprint,
+            source_path: "blueprints/BP_Door.json".into(),
+            field_values: Default::default(),
+            singleton: None,
+        })
+        .unwrap();
+    rig.write(&unit.path, &unit.text);
+    let id = "blueprints/BP_Door.json";
+    for (i, bad) in [
+        json!(["port/oracle/open.replay.ron"]),
+        json!(["../open.playtest.ron"]),
+        json!([
+            "port/oracle/open.playtest.ron",
+            "port/oracle/open.playtest.ron"
+        ]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let err = rig
+            .call(
+                "translate.mark",
+                json!({"unit": id, "playtests": bad, "actor": ACTOR}),
+            )
+            .unwrap_err();
+        assert!(
+            err.message.contains("playtest") || err.message.contains(".."),
+            "{i}: {}",
+            err.message
+        );
+    }
+    rig.write(
+        "port/oracle/empty.playtest.ron",
+        "(scene: \"scenes/main.scene.ron\", max_ticks: 2, assertions: [])",
+    );
+    rig.ok(
+        "translate.mark",
+        json!({"unit": id, "status": "Translated", "playtests": ["port/oracle/empty.playtest.ron"], "actor": ACTOR}),
+    );
+    let err = rig
+        .call(
+            "translate.mark",
+            json!({"unit": id, "status": "Verified", "actor": ACTOR}),
+        )
+        .unwrap_err();
+    assert!(err.message.contains("no assertions"), "{}", err.message);
 }

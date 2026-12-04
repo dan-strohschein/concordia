@@ -300,3 +300,30 @@ fn unreal_trace_locations_and_rotations_convert_to_engine_space() {
     }
     assert!(out.unconverted.is_empty(), "{:?}", out.unconverted);
 }
+
+/// A rotation that isn't a usable quaternion (all zeros) converts to no assertion, and says why.
+#[test]
+fn a_zero_rotation_is_unconverted_not_asserted() {
+    let json = r#"{"kind": "trace", "hz": 60, "frames": 3, "unreal": "5.4",
+        "samples": [{"frame": 1, "door": [0.0, 0.0, 0.0, 0.0]}]}"#;
+    let trace = read_godot_trace(json, None).unwrap();
+    let bindings = TraceBindings::read(
+        r#"(scene: "s.scene.ron", space: Unreal, properties: {
+            "door": (select: Name("DoorMesh"), field: "Transform.rotation", tolerance: 0.001, rotation: true),
+        })"#,
+    )
+    .unwrap();
+    let out = convert(&trace, &bindings, "r.replay.ron").unwrap();
+    assert!(
+        out.playtest.assertions.is_empty(),
+        "{:?}",
+        out.playtest.assertions
+    );
+    let reasons: Vec<String> = out.unconverted.iter().map(|u| format!("{u:?}")).collect();
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r.contains("door") && r.contains("quaternion")),
+        "{reasons:?}"
+    );
+}

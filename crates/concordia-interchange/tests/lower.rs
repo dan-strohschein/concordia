@@ -1155,30 +1155,49 @@ fn raw_grid_heights_and_splat_match_hand_values() {
 }
 
 /// An instanced mesh (M5 5.12): the engine has no instanced-mesh component (the renderer batches
-/// equal meshes), so each instance becomes a child entity drawing the mesh at its transform, and
-/// the expansion is reported `Approximated`. Without instances it stays `NeedsAgent`.
+/// equal meshes), so each instance becomes a child entity `<node>_instance_<k>` (source
+/// `<node>#instance/<k>`, k from 0) drawing the mesh with the component's materials and shadows
+/// at its own transform, and the expansion is reported `Approximated`. Without instances it is
+/// `NeedsAgent` and adds nothing.
 #[test]
 fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
     let mut d = doc();
-    let trs = |x: f64| IxTrs {
-        translation: [x, 0.0, 1.0],
-        ..IxTrs::IDENTITY
-    };
+    d.materials.push(material("stone", None));
+    d.materials.push(material("moss", None));
+    let half_turn = std::f64::consts::FRAC_1_SQRT_2;
+    let transforms = [
+        ([0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0]),
+        (
+            [2.0, 0.5, 1.0],
+            [0.0, half_turn, 0.0, half_turn],
+            [1.0, 2.0, 1.0],
+        ),
+        (
+            [4.0, 0.0, -3.0],
+            [half_turn, 0.0, 0.0, half_turn],
+            [0.5, 0.5, 0.5],
+        ),
+    ];
     let instanced = |instances: Vec<IxTrs>| IxComponent::InstancedMesh {
         mesh: IxMeshRef {
             asset: id("builtin:mesh/cube"),
             sub_path: String::new(),
         },
-        materials: vec![id("none")],
+        materials: vec![id("moss"), id("stone")],
         instances,
     };
+    let trs = transforms
+        .iter()
+        .map(|&(translation, rotation, scale)| IxTrs {
+            translation,
+            rotation,
+            scale,
+        })
+        .collect();
     d.scenes.push(scene(
         "s",
         vec![
-            with(
-                at(node("rocks", None), [5.0, 0.0, 0.0]),
-                instanced(vec![trs(0.0), trs(2.0), trs(4.0)]),
-            ),
+            with(at(node("rocks", None), [5.0, 0.0, 0.0]), instanced(trs)),
             with(node("empty", None), instanced(Vec::new())),
         ],
     ));
@@ -1190,31 +1209,73 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
         !rocks.components.contains_key("MeshRenderer"),
         "the node itself draws nothing"
     );
-    for (k, x) in [0.0, 2.0, 4.0].iter().enumerate() {
-        let child = entity_named(&scene, &format!("rocks_instance_{k}"));
+    let moss =
+        component(entity_named(&scene, "rocks_instance_0"), "MeshRenderer")["material"].clone();
+    assert!(
+        moss.as_str().is_some_and(|m| m.starts_with("asset:")),
+        "{moss}"
+    );
+    for (k, (translation, rotation, scale)) in transforms.iter().enumerate() {
+        let name = format!("rocks_instance_{k}");
+        let child = entity_named(&scene, &name);
         assert_eq!(component(child, "Parent"), json!(rocks.id.to_string()));
+        let renderer = component(child, "MeshRenderer");
+        assert_eq!(renderer["mesh"], json!("builtin:mesh/cube"));
+        assert_eq!(renderer["cast_shadows"], json!(true), "{renderer}");
         assert_eq!(
-            component(child, "MeshRenderer")["mesh"],
-            json!("builtin:mesh/cube")
+            renderer["material"], moss,
+            "the first material, as on the node"
         );
         let t = component(child, "Transform");
-        assert_eq!(t["translation"], json!([x, 0.0, 1.0]), "{t}");
+        let close = |key: &str, want: &[f64]| {
+            let got: Vec<f64> = t[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap())
+                .collect();
+            got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6)
+        };
+        assert!(
+            close("translation", translation)
+                && close("rotation", rotation)
+                && close("scale", scale),
+            "{name}: {t}"
+        );
+        let source = format!("s/rocks#instance/{k}");
+        assert_eq!(record(&plan, &source).entity, Some(child.id), "{source}");
     }
+    assert!(
+        scene.entities.iter().all(|e| {
+            e.components
+                .get("Name")
+                .and_then(|c| c.to_json().ok())
+                .is_none_or(|n| n != json!("rocks_instance_3") && n != json!("empty_instance_0"))
+        }),
+        "one child per instance, none for an empty one"
+    );
     let entries: Vec<&ReportEntry> = plan
         .report
         .entries
         .iter()
         .filter(|e| e.feature == "InstancedMesh" || e.feature == "instanced_mesh")
         .collect();
+    let of = |node: &str| -> Vec<Severity> {
+        entries
+            .iter()
+            .filter(|e| e.source_ref.object.ends_with(node))
+            .map(|e| e.severity)
+            .collect()
+    };
     let expanded = entries
         .iter()
         .find(|e| e.source_ref.object.ends_with("rocks"))
         .expect("the expansion is reported");
-    assert_eq!(expanded.severity, Severity::Approximated);
+    assert_eq!(of("rocks"), [Severity::Approximated]);
     assert!(expanded.message.contains('3'), "{}", expanded.message);
-    let empty = entries
-        .iter()
-        .find(|e| e.source_ref.object.ends_with("empty"))
-        .expect("no instances is reported");
-    assert_eq!(empty.severity, Severity::NeedsAgent);
+    assert_eq!(
+        of("empty"),
+        [Severity::NeedsAgent],
+        "no instances: nothing to expand"
+    );
 }

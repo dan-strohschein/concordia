@@ -502,3 +502,21 @@ fn quat_from_euler_matches_glam_and_compiles_identically() {
         }
     }
 }
+
+/// A quaternion is four floats in and out of a compiled function (M5 5.12).
+#[test]
+fn a_quaternion_passes_through_a_function_as_four_floats() {
+    let graph = function(
+        &[("q", "Quat")],
+        &[("r", "Quat")],
+        vec![
+            (2, Node::new("graph.input")),
+            (3, Node::new("graph.output").with_input("r", link(2, "q"))),
+        ],
+    );
+    let compiled = compile_function(&graph, &NodeLibrary::core()).unwrap();
+    assert_eq!(compiled.params.len(), 4, "{:?}", compiled.params);
+    let args = [0.1f32, -0.2, 0.3, 0.9].map(Scalar::F32);
+    assert_eq!(bits(&compiled.ir.eval(&args).unwrap()), bits(&args));
+    assert_eq!(bits(&run_wasm(&compiled.wasm, &args, 4)), bits(&args));
+}

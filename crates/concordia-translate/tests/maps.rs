@@ -306,3 +306,58 @@ fn k2_map_validation_reports_unknown_ops_pins_and_duplicates() {
     }
     assert_eq!(problems.len(), 4, "{problems:#?}");
 }
+
+/// Variable entries and statuses (M5 5.12): an `Unmapped` entry naming a node, a variable entry
+/// mapping a pin its node lacks, and a variable op that names a variable instead of `{member}`
+/// (checked as a library op, so unknown) are each one problem.
+#[test]
+fn k2_map_validation_checks_variable_entries_and_unmapped_targets() {
+    use concordia_translate::maps::{Confidence, K2Map, K2Pin, validate_k2};
+    let (_dir, engine) = engine();
+    let library = concordia_graph_script::engine_library(engine.registry());
+    let builtin = K2Map::builtin().unwrap();
+    assert!(validate_k2(&builtin, &library).is_empty());
+    let mut map = builtin.clone();
+    let get = builtin.entry("K2Node_VariableGet").unwrap().clone();
+    let set = builtin.entry("K2Node_VariableSet").unwrap().clone();
+    let mut unmapped = builtin.entry("KismetMathLibrary::Lerp").unwrap().clone();
+    unmapped.source = "KismetMathLibrary::LerpU".into();
+    unmapped.confidence = Confidence::Unmapped;
+    let mut get_pin = get.clone();
+    get_pin.source = "K2Node_VariableGet:bad".into();
+    get_pin.pins.insert(
+        "execute".into(),
+        K2Pin {
+            to: "in".into(),
+            scale: None,
+        },
+    );
+    let mut set_pin = set.clone();
+    set_pin.source = "K2Node_VariableSet:bad".into();
+    set_pin.pins.insert(
+        "Extra".into(),
+        K2Pin {
+            to: "nope".into(),
+            scale: None,
+        },
+    );
+    let mut named = get.clone();
+    named.source = "K2Node_VariableGet:named".into();
+    named.graph_node = Some("var.get.Speed".into());
+    let mut odd_kind = get;
+    odd_kind.source = "K2Node_VariableGet:odd".into();
+    odd_kind.graph_node = Some("var.peek.{member}".into());
+    map.entries
+        .extend([unmapped, get_pin, set_pin, named, odd_kind]);
+    let text = format!("{:?}", validate_k2(&map, &library));
+    for want in [
+        "InvalidStatus { key: \"KismetMathLibrary::LerpU\" }",
+        "UnknownPin { key: \"K2Node_VariableGet:bad\", pin: \"in\" }",
+        "UnknownPin { key: \"K2Node_VariableSet:bad\", pin: \"nope\" }",
+        "UnknownTarget { key: \"K2Node_VariableGet:named\", target: \"var.get.Speed\" }",
+        "UnknownTarget { key: \"K2Node_VariableGet:odd\", target: \"var.peek.{member}\" }",
+    ] {
+        assert!(text.contains(want), "{want} in {text}");
+    }
+    assert_eq!(text.matches("{ key:").count(), 5, "{text}");
+}
