@@ -166,3 +166,18 @@ fn png_bytes_decode_to_the_same_pixels_and_bad_bytes_are_an_error() {
         Err(GoldenError::Io(_))
     ));
 }
+
+/// A store outside the repository (M5 5.9: the private port's goldens) reads its goldens there.
+#[test]
+fn a_store_at_other_folders_reads_its_goldens_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = gradient(8, 8, 0);
+    store(&dir, true, false)
+        .check("suite", "shot", &image)
+        .unwrap();
+    let store = Golden::from_env_at(dir.path().join("golden"), dir.path().join("failures"));
+    let score = store.check("suite", "shot", &image).unwrap();
+    assert_eq!(score.mean, 0.0);
+    let err = store.check("suite", "other", &image).unwrap_err();
+    assert!(matches!(err, GoldenError::Missing { .. }), "{err}");
+}

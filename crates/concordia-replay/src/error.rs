@@ -43,4 +43,12 @@ pub enum ReplayError {
         /// What is wrong with it.
         reason: String,
     },
+    /// A prefix outside the recording.
+    #[error("a replay prefix needs 1..={recorded} ticks, got {ticks}")]
+    Prefix {
+        /// The ticks asked for.
+        ticks: u64,
+        /// The recorded length.
+        recorded: u64,
+    },
 }

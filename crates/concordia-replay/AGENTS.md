@@ -5,7 +5,7 @@ Records play sessions as input changes, checkpoint hashes and every tick's hash 
 
 ## Public entry points
 - `ReplayModule` (EngineModule, `[replay]`; `with_factory(EngineFactory)` for `ab`): `replay.record` (`ReplayRecord`, `RecordAction::start|stop`) and `replay.run` (`ReplayRun`, `RunMode::verify|resimulate`, `force`)
-- `Replay` (`tick_hash`), `ReplayHeader`, `InputChange`, `Checkpoint`, `FORMAT_VERSION` (1), `VERSION_0`, `TICK_HASH_HEX`, `TICKS_PER_LINE`, `read_replay` (versions 0 and 1), `write_replay` (version 1), `ReplayError`
+- `Replay` (`tick_hash`, `prefix`: the first n ticks, M5 5.9), `ReplayHeader`, `InputChange`, `Checkpoint`, `FORMAT_VERSION` (1), `VERSION_0`, `TICK_HASH_HEX`, `TICKS_PER_LINE`, `read_replay` (versions 0 and 1), `write_replay` (version 1), `ReplayError`
 - Results: `ReplayRecordResult`, `ReplayRunResult`, `Divergence` (with `fields`, `FieldDiff`), `Mismatch`, `TickHash`
 - `assert.eval` (`AssertEval`, `AssertEvalParams { assertions, source: live|replay|scenario, path, force }` (`force`: past a replay's header differences, as `replay.run`; M8 8.12d), `AssertEvalResult`, `AssertOutcome`, `AssertStatus`) and the `.playtest.ron` format (`Playtest`)
 - `compare_replays(a, b, ddc) -> ReplayDiff` (offline: header, first input and hash tick, parts, fields)

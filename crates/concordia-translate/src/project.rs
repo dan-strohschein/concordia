@@ -96,6 +96,16 @@ impl DependencyGraph {
         Ok(seen.into_iter().collect())
     }
 
+    /// The closure's scripts as unit ids (`.gd` paths relative to the project, no `res://`).
+    pub fn closure_scripts(&self, manifest: &SliceManifest) -> Result<Vec<String>, TranslateError> {
+        Ok(self
+            .closure(manifest)?
+            .into_iter()
+            .filter(|f| f.ends_with(".gd"))
+            .map(|f| f.trim_start_matches("res://").to_owned())
+            .collect())
+    }
+
     /// Adds an edge unless `from` already depends on `to`.
     fn add(&mut self, from: &str, to: &str, kind: EdgeKind) {
         if from == to || self.edges.iter().any(|e| e.from == from && e.to == to) {
