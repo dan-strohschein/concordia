@@ -217,3 +217,10 @@ def test_errors_from_the_cpp_dumps_stop_the_export(world, tmp_path):
     _landscape(world)._props["_dump"] = {"error": "no landscape extent"}
     with pytest.raises(RuntimeError, match="no landscape extent"):
         _export(world, tmp_path)
+
+
+def test_asset_metadata_tags_reach_the_manifest(world, tmp_path):
+    out = str(tmp_path / "Sample.ixbundle")
+    orchestrate.export_levels(["/Game/Maps/Yard"], out, project="Sample")
+    tags = {t["object_path"]: t["tags"] for t in _read(out, "bundle.json")["asset_tags"]}
+    assert tags == {"/Game/Meshes/SM_Box.SM_Box": {"Empty": "", "Source": "Synthetic pack"}}, tags

@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
-use concordia_core::id::AssetId;
 use concordia_sparx::engine::VfxEffect;
 use concordia_sparx::format::{
     Blend, Bounds, Emitter, Facing, Lighting, ModuleUse, ParamValue, RendererDesc, SimSpace,
@@ -26,7 +25,7 @@ const DEFAULT_MATERIAL: &str = "builtin:material/default";
 pub(crate) fn particles(
     p: &IxParticles,
     name: &str,
-    materials: &BTreeMap<String, AssetId>,
+    materials: &BTreeMap<String, AssetRef>,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
@@ -69,16 +68,17 @@ pub(crate) fn particles(
 /// The lowered material sprites draw with (`asset:<id>`), else the default, reported.
 fn sprite_material(
     p: &IxParticles,
-    materials: &BTreeMap<String, AssetId>,
+    materials: &BTreeMap<String, AssetRef>,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> String {
     let found = p.material.as_ref().map(|m| (m, materials.get(m.as_str())));
-    if let Some((_, Some(id))) = found {
+    if let Some((_, Some(AssetRef::Asset { id, sub: None }))) = found {
         return format!("{}{id}", concordia_sparx::validate::ASSET_PREFIX);
     }
     let why = match found {
-        Some((m, _)) => format!("material {m} is not in the document"),
+        Some((m, Some(_))) => format!("material {m} is a model's own material"),
+        Some((m, None)) => format!("material {m} is not in the document"),
         None => "the particles name no material".to_owned(),
     };
     ctx.report(

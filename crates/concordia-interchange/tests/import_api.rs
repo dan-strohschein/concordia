@@ -645,3 +645,71 @@ fn import_run_attaches_scripts_through_their_units() {
         "{bound}"
     );
 }
+
+/// `import.run` writes `license-report.ron` and `.md` beside the import report (M5 5.13), in the
+/// same transaction, and returns their counts; it never waits on them.
+#[test]
+fn import_run_writes_the_license_report_beside_the_import_report() {
+    let mut rig = Rig::new();
+    std::fs::create_dir_all(rig.project.path().join("import")).unwrap();
+    std::fs::write(
+        rig.project.path().join("import/licenses.toml"),
+        "[[declare]]\npath = \"textures/\"\nlicense = \"CC0-1.0\"\n",
+    )
+    .unwrap();
+    let before = rig.tree();
+    let run = rig.run();
+    assert_eq!(run["license_report"], "imported/level1/license-report.ron");
+    assert_eq!(run["licenses"]["entries"], 2, "{run}");
+    let tree = rig.tree();
+    let ron = std::str::from_utf8(&tree["imported/level1/license-report.ron"]).unwrap();
+    let report: concordia_interchange::LicenseReport = concordia_scene::read_document(ron).unwrap();
+    let origins: Vec<(&str, &str)> = report
+        .entries
+        .iter()
+        .map(|e| (e.asset.as_str(), e.origin.family()))
+        .collect();
+    assert_eq!(
+        origins,
+        [
+            ("res://models/ball.glb", "unknown"),
+            ("textures/", "user_declared"),
+        ],
+        "the declared folder covers its texture"
+    );
+    let md = std::str::from_utf8(&tree["imported/level1/license-report.md"]).unwrap();
+    assert!(md.contains("not legal advice"), "{md}");
+    let licenses = rig.ok(
+        "import.licenses",
+        json!({"format": "interchange", "source": rig.source.path().to_string_lossy()}),
+    );
+    assert_eq!(
+        serde_json::to_value(&report).unwrap(),
+        licenses["report"],
+        "import.licenses returns what import.run wrote"
+    );
+    rig.ok("txn.undo", json!({"actor": ACTOR}));
+    assert_eq!(rig.tree(), before, "undo removes the licence report too");
+}
+
+/// `import.run` passes the cache opt-in to the format (M5 5.13): no cache without it.
+#[test]
+fn import_run_offers_the_cache_only_when_opted_in() {
+    let recorder = Arc::new(Recorder::default());
+    let mut rig = Rig::with_module(ImportModule::new().with_format(recorder.clone()));
+    std::fs::create_dir_all(rig.project.path().join("cache")).unwrap();
+    let source = rig.source.path().to_string_lossy().into_owned();
+    let mut run = |extra: Value| {
+        let mut p = json!({"format": "recorder", "source": source, "dest": DEST, "actor": ACTOR});
+        p.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        rig.ok("import.run", p)
+    };
+    run(json!({}));
+    run(json!({"scan_fab_cache": true, "fab_cache": "cache"}));
+    assert_eq!(
+        *recorder.offered.lock().unwrap(),
+        [None, Some(rig.project.path().join("cache"))]
+    );
+}

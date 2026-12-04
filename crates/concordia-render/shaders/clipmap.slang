@@ -5,6 +5,7 @@
 // (`sdf.slang`); `clip_distance` and `clip_trace` read a level.
 module clipmap;
 import bindless;
+import dispatch;
 import sdf;
 import wrap;
 
@@ -250,11 +251,12 @@ struct ComposePush {
 // by the truncation) hold the voxel, of `clip_instance_distance`, clamped to ± the truncation.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void clipmap_compose(uint3 id : SV_DispatchThreadID, uniform ComposePush push) {
+void clipmap_compose(uint3 dtid : SV_DispatchThreadID, uniform ComposePush push) {
+    uint idx = dispatch_index(dtid, 64);
     uint per = push.brick * push.brick * push.brick;
-    uint b = id.x / per;
+    uint b = idx / per;
     if (b >= push.brick_count) return;
-    uint v = id.x % per;
+    uint v = idx % per;
     int3 brick = ((int4*)g_buffers.ptr[push.bricks])[push.first_brick + b].xyz;
     int3 w = brick * int(push.brick) + int3(v % push.brick, (v / push.brick) % push.brick, v / (push.brick * push.brick));
     ClipLevel l = clip_level(push.params, push.level);

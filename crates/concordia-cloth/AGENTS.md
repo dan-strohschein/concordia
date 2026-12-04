@@ -36,6 +36,7 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
 - `ClothModule` (`[cloth]`, needs `[assets]`): `cloth.create {mesh, path, triangles, max_error, tethers, actor}` (every vertex skinned until freed), `cloth.inspect {path}` and `cloth.set_map {path, map, value, actor}` (checked against the simulation mesh), each → `{path, vertices, triangles, anchors, tethers, cache_key, cached}`; garments are written with `Engine::write_text` (one undoable edit)
 
 ## Invariants
+- GPU dispatches fold their group counts with `concordia_rhi::dispatch_rows`; `cloth.slang`'s kernels read `dispatch_index` (M5 fix: no axis past 65,535 groups).
 - The simulation mesh is derived: the same render mesh and `SimSpec` give the same vertices in the same order (first use), so per-vertex maps stay attached to the right vertices. Each welded vertex keeps the skin of its first original.
 - Maps: max distance, backstop radius and damping 0 or more, stiffness from 0 to 1, mass more than 0, all finite; a per-vertex map has exactly one value per simulation vertex. Errors name the map.
 - Anchors are the vertices with max distance 0; they follow the skinned pose exactly (`project_max_distance`). Every free vertex gets one tether to its nearest anchor (ties: the lower index). Geodesic runs along edges; a vertex no path reaches falls back to a straight line. No anchors, no tethers.

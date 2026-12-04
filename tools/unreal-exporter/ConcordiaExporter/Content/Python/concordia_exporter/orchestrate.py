@@ -32,7 +32,7 @@ def export_levels(level_paths, out_dir, project=None, include_plugins=(), mode="
                                     bounds))
     writer.write_json(oracle.PATH, oracle.bounds_document(bounds), "oracle", "editor")
     return writer.finish(project or unreal.SystemLibrary.get_game_name(), engine_version, mode,
-                         levels, sorted(refs.engine_refs), refs.skipped_list())
+                         levels, sorted(refs.engine_refs), refs.skipped_list(), assets.tag_list())
 
 
 def _export_level(object_path, engine_version, writer, refs, assets, bounds):
@@ -112,6 +112,11 @@ class AssetExporter:
     def __init__(self, writer, refs):
         self.writer, self.refs = writer, refs
         self._done = {}
+        self._tags = {}
+
+    def tag_list(self):
+        """`asset_tags` for the manifest: the metadata tags of every exported asset that has any."""
+        return [{"object_path": p, "tags": t} for p, t in sorted(self._tags.items())]
 
     def export(self, path, obj):
         """The binary files (`(rel, IxAssetKind, id)`) of `obj` and everything it reaches."""
@@ -122,6 +127,9 @@ class AssetExporter:
         if kind is None:
             self.refs.skip(path, "no exporter for class %s" % obj.get_class().get_name())
             return []
+        tags = editor.metadata_tags(obj)
+        if tags:
+            self._tags[path] = tags
         self.refs.push()
         files = getattr(self, "_" + kind)(path, obj, kind)
         for dep_path, dep in sorted(self.refs.pop().items()):

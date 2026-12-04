@@ -25,6 +25,10 @@ pub(crate) struct Assets<'d> {
     assets: Vec<&'d IxAsset>,
     textures: BTreeMap<&'d str, &'d IxTexture>,
     variants: BTreeMap<&'d str, Vec<Variant>>,
+    /// Assets lowering generates (terrain chunks), by source id; they plan their own files.
+    generated: std::collections::BTreeSet<String>,
+    /// Source assets lowering read into generated files (raw terrain maps): not copied.
+    consumed: std::collections::BTreeSet<String>,
 }
 
 impl<'d> Assets<'d> {
@@ -53,6 +57,8 @@ impl<'d> Assets<'d> {
             assets,
             textures,
             variants: BTreeMap::new(),
+            generated: Default::default(),
+            consumed: Default::default(),
         }
     }
 
@@ -60,10 +66,23 @@ impl<'d> Assets<'d> {
         self.assets.iter().copied().find(|a| a.id.as_str() == id)
     }
 
-    /// The asset id of `asset`'s plain copy (meshes, sounds), if it is in the document.
+    /// The asset id of `asset`'s plain copy (meshes, sounds), if it is in the document or
+    /// generated.
     pub fn plain(&self, ctx: &Ctx<'_>, asset: &str) -> Option<AssetId> {
-        self.asset(asset)?;
+        if !self.generated.contains(asset) {
+            self.asset(asset)?;
+        }
         ctx.id("asset", asset).ok()
+    }
+
+    /// Marks a source asset as read into generated files, so it isn't copied.
+    pub fn consume(&mut self, asset: &str) {
+        self.consumed.insert(asset.to_owned());
+    }
+
+    /// Registers an asset lowering generates under source id `asset`.
+    pub fn add_generated(&mut self, asset: &str) {
+        self.generated.insert(asset.to_owned());
     }
 
     /// The asset a texture slot reads, decoded for `usage`; problems are reported at `at`.
@@ -142,6 +161,9 @@ impl<'d> Assets<'d> {
     pub fn files(&self, ctx: &Ctx<'_>) -> Vec<PlannedFile> {
         let mut out = Vec::new();
         for asset in &self.assets {
+            if self.consumed.contains(asset.id.as_str()) {
+                continue;
+            }
             let from = ctx.opts.source_root.join(&asset.path);
             match self.variants.get(asset.id.as_str()) {
                 Some(variants) => out.extend(variants.iter().map(|v| PlannedFile {

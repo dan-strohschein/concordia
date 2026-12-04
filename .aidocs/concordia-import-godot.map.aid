@@ -32,6 +32,33 @@
 
 ---
 
+@const LICENSE_STEMS
+@purpose File stems (upper case) that are licence files
+@type [str; 4]
+@value ["LICENSE", "LICENCE", "COPYING", "UNLICENSE"]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 15
+
+---
+
+@const CREDIT_WORDS
+@purpose Setting-name words that point at credits or licences
+@type [str; 5]
+@value ["credit", "licen", "copyright", "attribution", "third_party"]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 17
+
+---
+
+@const QUOTE_MAX
+@purpose The longest quoted line in a detail
+@type usize
+@value 120
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 19
+
+---
+
 @const IMAGES
 @purpose Image files a texture may name
 @type [str]
@@ -120,10 +147,10 @@
   table: NodeTable
   mappers: MapperRegistry
   projects: [Arc[dyn ProjectMapper]]
-@methods fmt, new, with_project_mapper, with_mapper, with_entries, table, mappers, name, describe, read, scene, read_models, reader_for
+@methods fmt, new, with_project_mapper, with_mapper, with_entries, table, mappers, name, describe, read, license_evidence, scene, read_models, reader_for
 @implements [Clone, Debug, IxFormat]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 34
+@source_line 35
 
 ---
 
@@ -131,7 +158,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 42
+@source_line 43
 
 ---
 
@@ -140,7 +167,7 @@
 @sig (outlines: [Arc[dyn OutlineReader]]) -> GodotFormat ! TableError
 @calls [NodeTable.standard, MapperRegistry.standard, concordia-import-godot/map/world.project_mappers]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 52
+@source_line 53
 
 ---
 
@@ -148,7 +175,7 @@
 @purpose Adds a project mapper (files no node owns), run after the scenes in order
 @sig (self, mapper: Arc[dyn ProjectMapper]) -> GodotFormat
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 62
+@source_line 63
 
 ---
 
@@ -157,7 +184,7 @@
 @sig (self, mapper: Arc[dyn NodeMapper]) -> GodotFormat
 @calls [MapperRegistry.with]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 68
+@source_line 69
 
 ---
 
@@ -166,7 +193,7 @@
 @sig (self, entries: impl IntoIterator[Item=NodeEntry]) -> GodotFormat ! TableError
 @calls [NodeTable.extend]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 74
+@source_line 75
 
 ---
 
@@ -174,7 +201,7 @@
 @purpose The node table in use
 @sig (self) -> NodeTable
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -182,7 +209,7 @@
 @purpose The registered mappers
 @sig (self) -> MapperRegistry
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 88
+@source_line 89
 
 ---
 
@@ -190,7 +217,7 @@
 @sig (self) -> str
 @trait_impl IxFormat
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 94
+@source_line 95
 
 ---
 
@@ -198,7 +225,7 @@
 @sig (self) -> str
 @trait_impl IxFormat
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 98
+@source_line 99
 
 ---
 
@@ -207,7 +234,16 @@
 @calls [read_project, scan_uids, concordia-import-godot.project_files, read_scenes, read_resources, GodotFormat.read_models, physics_defaults, GodotFormat.scene, materials, inventory, project_parts, document, add_parts, ProjectMapper.map, concordia-interchange.ImportReport.finish]
 @trait_impl IxFormat
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 102
+@source_line 103
+
+---
+
+@fn GodotFormat.license_evidence
+@sig (self, source: Path, _: LicenseScan) -> [LicenseFinding] ! IxError
+@calls [evidence]
+@trait_impl IxFormat
+@source_file crates/concordia-import-godot/src/map/format.rs
+@source_line 152
 
 ---
 
@@ -216,7 +252,7 @@
 @sig (self, path: ResPath, ctx: MapContext, extras: SceneExtras) -> IxScene?
 @calls [concordia-import-godot.flatten, map_scene, blocked]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 154
+@source_line 163
 
 ---
 
@@ -225,7 +261,7 @@
 @sig (self, root: Path, files: [PathBuf], library: SceneLibrary, report: [ReportEntry]) -> dict[ResPath, ModelSettings]
 @calls [GodotFormat.reader_for, concordia-import-godot.ResPath.from_fs, concordia-import-model.OutlineReader.outline, blocked, model_settings, bake_root_scale, concordia-import-godot.ResourceDocument.parse, model_scene]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 182
+@source_line 191
 
 ---
 
@@ -233,7 +269,7 @@
 @sig (self, file: Path) -> Arc[dyn OutlineReader]?
 @calls [concordia-import-model.OutlineReader.outline_extensions]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 226
+@source_line 235
 
 ---
 
@@ -303,7 +339,7 @@
 @sig (mut self, view: ResourceView, ctx: MapContext) -> IxMaterial
 @calls [ResourceView.resource, Reader.new, Reader.nearest, list, ResourceView.id, name]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 65
+@source_line 66
 
 ---
 
@@ -312,7 +348,7 @@
 @sig (mut self, r: Resolved) -> IxId ! str
 @calls [file_id, concordia-interchange.IxId.new, concordia-interchange.IxId.as_str, file_asset]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 89
+@source_line 91
 
 ---
 
@@ -326,14 +362,14 @@
   read: set[str]
 @methods new, get, num, flag, int, color, vec2, report, texture, uv, pbr, metal_rough, emission, surface, triplanar, nearest, unread
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 189
+@source_line 191
 
 ---
 
 @fn Reader.new
 @sig (out: Materials, view: ResourceView, ctx: MapContext) -> Reader
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 197
+@source_line 199
 
 ---
 
@@ -341,7 +377,7 @@
 @sig (mut self, key: str) -> GodotVariant?
 @calls [ResourceView.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 207
+@source_line 209
 
 ---
 
@@ -349,7 +385,7 @@
 @sig (mut self, key: str, default: f64) -> f64
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 212
+@source_line 214
 
 ---
 
@@ -357,7 +393,7 @@
 @sig (mut self, key: str) -> bool
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 216
+@source_line 218
 
 ---
 
@@ -365,7 +401,7 @@
 @sig (mut self, key: str) -> i64
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 220
+@source_line 222
 
 ---
 
@@ -373,7 +409,7 @@
 @sig (mut self, key: str, default: [f64; 4]) -> [f64; 4]
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 227
+@source_line 229
 
 ---
 
@@ -381,7 +417,7 @@
 @sig (mut self, key: str, default: f64) -> [f32; 2]
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 234
+@source_line 236
 
 ---
 
@@ -389,7 +425,7 @@
 @sig (mut self, severity: Severity, property: str, feature: str, message: str) -> None
 @calls [file_id, ResourceView.id, entry]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 241
+@source_line 243
 
 ---
 
@@ -398,7 +434,7 @@
 @sig (mut self, key: str, uv2: bool, transforms: [IxUvTransform; 2]) -> IxTextureRef?
 @calls [ResourceView.resource, ResourceView.get, Reader.report, Materials.texture]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 257
+@source_line 259
 
 ---
 
@@ -406,7 +442,7 @@
 @sig (mut self, scale: str, offset: str) -> IxUvTransform
 @calls [Reader.vec2]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 292
+@source_line 294
 
 ---
 
@@ -414,7 +450,7 @@
 @sig (mut self) -> IxPbr
 @calls [Reader.uv, Reader.flag, Reader.report, Reader.color, linear, Reader.texture, Reader.num, concordia-interchange/model.IxPbr.default, Reader.metal_rough, channel, Reader.get, Reader.emission, Reader.surface, Reader.triplanar]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 300
+@source_line 302
 
 ---
 
@@ -423,7 +459,7 @@
 @sig (mut self, uvs: [IxUvTransform; 2]) -> IxTextureRef?
 @calls [Reader.texture, channel, Reader.get, Reader.report]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 353
+@source_line 355
 
 ---
 
@@ -431,7 +467,7 @@
 @sig (mut self, pbr: IxPbr, uvs: [IxUvTransform; 2]) -> None
 @calls [Reader.flag, linear, Reader.color, Reader.num, Reader.texture, Reader.int, Reader.report]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 383
+@source_line 385
 
 ---
 
@@ -440,7 +476,7 @@
 @sig (mut self, pbr: IxPbr) -> None
 @calls [Reader.num, Reader.int, Reader.report, Reader.get, Reader.flag]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 406
+@source_line 408
 
 ---
 
@@ -448,7 +484,7 @@
 @sig (mut self, pbr: IxPbr) -> None
 @calls [Reader.flag, ResourceView.get, Reader.num]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 465
+@source_line 467
 
 ---
 
@@ -457,7 +493,7 @@
 @sig (mut self) -> (IxPbr, [str], [str])
 @calls [concordia-interchange/model.IxPbr.default, linear, resolve, Materials.texture, number]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 482
+@source_line 484
 
 ---
 
@@ -466,7 +502,7 @@
 @sig (mut self) -> None
 @calls [Reader.report]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 546
+@source_line 548
 
 ---
 
@@ -1052,7 +1088,7 @@
 @sig (source: Path) -> ProjectSettings ! IxError
 @calls [concordia-import-godot.ProjectSettings.parse]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 234
+@source_line 243
 
 ---
 
@@ -1060,7 +1096,7 @@
 @sig (source: Path, report: [ReportEntry]) -> UidIndex ! IxError
 @calls [concordia-import-godot.UidIndex.scan, concordia-import-godot.ResPath.from_fs, entry]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 246
+@source_line 255
 
 ---
 
@@ -1069,7 +1105,7 @@
 @sig (root: Path, files: [PathBuf], library: SceneLibrary, report: [ReportEntry]) -> [ResPath]
 @calls [concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResourceDocument.parse, blocked]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 270
+@source_line 279
 
 ---
 
@@ -1078,7 +1114,7 @@
 @sig (root: Path, files: [PathBuf], report: [ReportEntry]) -> dict[ResPath, ResourceDocument]
 @calls [concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResourceDocument.parse, blocked]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 305
+@source_line 314
 
 ---
 
@@ -1086,7 +1122,7 @@
 @purpose `nodes/root_scale`, baked into the model's top nodes as Godot's `apply_root_scale` does, so an instance's own...
 @sig (outline: ModelOutline, scale: f64) -> None
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 338
+@source_line 347
 
 ---
 
@@ -1095,7 +1131,7 @@
 @sig (scenes: [IxScene], ctx: MapContext) -> Materials
 @calls [file_id, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 353
+@source_line 362
 
 ---
 
@@ -1104,7 +1140,7 @@
 @sig (doc: IxDocument, parts: ProjectParts, materials: Materials, models: dict[ResPath, ModelSettings], inventory: [IxInventoryItem]) -> None
 @calls [concordia-import-godot.ResPath.from_relative, concordia-interchange.ImportReport.push, concordia-interchange.ImportReport.finish]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 375
+@source_line 384
 
 ---
 
@@ -1112,7 +1148,7 @@
 @sig (settings: ProjectSettings) -> PhysicsDefaults
 @calls [concordia-import-godot.ProjectSettings.get, PhysicsDefaults.default]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 417
+@source_line 426
 
 ---
 
@@ -1121,7 +1157,7 @@
 @sig (settings: ProjectSettings) -> str
 @calls [concordia-import-godot.ProjectSettings.get]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 431
+@source_line 440
 
 ---
 
@@ -1129,7 +1165,7 @@
 @sig (settings: ProjectSettings, scenes: [IxScene], extras: SceneExtras, entries: [ReportEntry]) -> IxDocument
 @calls [layer_pairs, concordia-interchange.ImportReport.default, concordia-interchange.ImportReport.push, concordia-interchange.ImportReport.finish, engine_version, unique]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 445
+@source_line 454
 
 ---
 
@@ -1137,7 +1173,7 @@
 @purpose Items several nodes may emit, once each by id (the first wins), in id order
 @sig [T](items: [T], id: fn(T) -> str) -> [T]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 498
+@source_line 507
 
 ---
 
@@ -1145,7 +1181,7 @@
 @sig (path: ResPath, feature: str, message: impl Into[str]) -> ReportEntry
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/format.rs
-@source_line 506
+@source_line 515
 
 ---
 
@@ -1198,12 +1234,87 @@
 
 ---
 
+@fn evidence
+@purpose Every piece of evidence in the project at `root`
+@sig (root: Path) -> [LicenseFinding]
+@calls [addon_folders, addon, project_credits]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 22
+
+---
+
+@fn addon_folders
+@purpose Folder names under `addons/`, sorted (hidden ones skipped)
+@sig (root: Path) -> [str]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 32
+
+---
+
+@fn addon
+@sig (root: Path, name: str, out: [LicenseFinding]) -> None
+@calls [addon_origin, license_files, first_line, plugin_cfg]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 46
+
+---
+
+@fn addon_origin
+@sig (name: str, license_file: str?) -> LicenseOrigin
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 78
+
+---
+
+@fn license_files
+@purpose Licence files directly in `folder`, sorted
+@sig (folder: Path) -> [str]
+@calls [is_license_file]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 86
+
+---
+
+@fn is_license_file
+@purpose `LICENSE`, `LICENSE.md`, `licence.txt`, `COPYING`, `LICENSE-MIT`; not `license_notes.gd`.
+@sig (name: str) -> bool
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 101
+
+---
+
+@fn first_line
+@purpose The first non-empty line, shortened
+@sig (path: Path) -> str?
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 113
+
+---
+
+@fn plugin_cfg
+@purpose `plugin.cfg`'s `[plugin]` name, author and version
+@sig (folder: Path, name: str) -> Evidence?
+@calls [concordia-import-godot/text.parse_document, concordia-import-godot/text.TextDocument.section]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 120
+
+---
+
+@fn project_credits
+@purpose Settings whose name mentions credits, licences or copyright
+@sig (root: Path, out: [LicenseFinding]) -> None
+@calls [concordia-import-godot.ProjectSettings.parse, concordia-import-godot/text.emit_variant]
+@source_file crates/concordia-import-godot/src/map/license.rs
+@source_line 151
+
+---
+
 @fn view_of
 @purpose The material `id` names: a resource file's main resource or a scene's sub-resource
 @sig (id: str, ctx: MapContext) -> ResourceView?
 @calls [concordia-import-godot.ResPath.new, MapContext.load]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 123
+@source_line 125
 
 ---
 
@@ -1211,14 +1322,14 @@
 @sig (view: ResourceView) -> str
 @calls [ResourceView.get, concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 149
+@source_line 151
 
 ---
 
 @fn list
 @sig (names: [str]) -> str
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 161
+@source_line 163
 
 ---
 
@@ -1226,7 +1337,7 @@
 @purpose Godot's texture channel enum: R, G, B, A, grayscale (read as R)
 @sig (value: GodotVariant?) -> ChannelSource
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 170
+@source_line 172
 
 ---
 
@@ -1234,7 +1345,7 @@
 @sig (c: [f64; 4]) -> [f32; 4]
 @calls [srgb_to_linear]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 179
+@source_line 181
 
 ---
 

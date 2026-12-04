@@ -32,7 +32,7 @@
 @type str
 @value "tool:cli"
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 14
+@source_line 15
 
 ---
 
@@ -322,9 +322,12 @@
   project: PathBuf — Project root
   dest: str — For a format import, the project-relative folder it writes under
   paths: [PathBuf] — Project-relative source files, or a source format (e.g. `interchange`) and its folder
+  require_license_ack: bool — For a format import: show the licence report and wait for "yes" on stdin before importing
+  scan_fab_cache: bool — For a format import: compare against the local Fab cache (read-only; opt-in)
+  fab_cache: PathBuf? — The Fab cache folder (else `fab_cache` in import/licenses.toml); needs --scan-fab-cache
 @implements [Debug, Args]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -1036,7 +1039,7 @@
 @sig (args: Args) -> None ! Failure
 @calls [format_import, import_format, import_files]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 30
+@source_line 40
 
 ---
 
@@ -1045,23 +1048,48 @@
 @sig (args: Args) -> (str, Path)?
 @calls [concordia-app.import_formats, concordia-interchange.IxFormat.name]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 38
+@source_line 48
 
 ---
 
 @fn import_format
 @sig (args: Args, format: str, source: Path) -> None ! Failure
-@calls [project_engine, concordia-api.Engine.open_session, concordia-api.Engine.call, api_failure, concordia-cli.Failure.usage, print_run]
+@calls [project_engine, concordia-api.Engine.open_session, concordia-api.Engine.call, api_failure, concordia-cli.Failure.usage, merge, acknowledge, print_run]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 54
+@source_line 64
+
+---
+
+@fn merge
+@sig (params: Value, extra: Value) -> None
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 93
+
+---
+
+@fn acknowledge
+@purpose Prints the licence summary and waits for "yes" on stdin; anything else stops the import
+@sig (report: Value, dest: str) -> None ! Failure
+@calls [license_line, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 100
+
+---
+
+@fn license_line
+@purpose "licences: N entries (family n, ...)".
+@sig (summary: Value) -> str
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 120
 
 ---
 
 @fn print_run
 @purpose One line of counts, one of report severities, and where the report is
 @sig (result: Value) -> None
+@calls [license_line]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 78
+@source_line 143
 
 ---
 
@@ -1069,7 +1097,7 @@
 @sig (args: Args) -> None ! Failure
 @calls [concordia-assets.AssetDb.new, concordia-cli.Failure.usage, concordia-app.asset_importers]
 @source_file crates/concordia-cli/src/cmd/import.rs
-@source_line 105
+@source_line 176
 
 ---
 

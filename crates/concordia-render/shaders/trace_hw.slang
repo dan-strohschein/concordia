@@ -2,6 +2,7 @@
 // GI's proxy scene's top level (exact on the proxies). Built with TRACE_RAY_QUERY on devices with
 // ray queries; without it the kernel leaves rays pending (so every build compiles).
 import bindless;
+import dispatch;
 import trace;
 #ifdef TRACE_RAY_QUERY
 import raytracing;
@@ -9,12 +10,13 @@ import raytracing;
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void trace_hw(uint3 id : SV_DispatchThreadID, uniform TracePush push) {
-    if (id.x >= push.count) return;
+void trace_hw(uint3 dtid : SV_DispatchThreadID, uniform TracePush push) {
+    uint idx = dispatch_index(dtid, 64);
+    if (idx >= push.count) return;
     float4* hits = trace_hits(push);
-    if (hits[id.x].w != TRACE_PENDING) return;
+    if (hits[idx].w != TRACE_PENDING) return;
 #ifdef TRACE_RAY_QUERY
-    float4* r = trace_ray(push, id.x);
+    float4* r = trace_ray(push, idx);
     RayDesc ray;
     ray.Origin = r[0].xyz;
     ray.Direction = normalize(r[1].xyz);
@@ -24,10 +26,10 @@ void trace_hw(uint3 id : SV_DispatchThreadID, uniform TracePush push) {
     q.TraceRayInline(g_accels.accel[push.tlas], RAY_FLAG_NONE, 0xff, ray);
     while (q.Proceed()) {}
     if (q.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
-        hits[id.x] = trace_miss(push, ray.Direction);
+        hits[idx] = trace_miss(push, ray.Direction);
         return;
     }
     float t = q.CommittedRayT();
-    hits[id.x] = trace_hit(push, ray.Origin + ray.Direction * t, t);
+    hits[idx] = trace_hit(push, ray.Origin + ray.Direction * t, t);
 #endif
 }

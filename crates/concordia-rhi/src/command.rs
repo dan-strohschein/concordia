@@ -103,6 +103,21 @@ pub const DRAW_INDEXED_INDIRECT_BYTES: u64 = 20;
 pub const MAX_MESH_TASK_GROUPS: u32 = 65_535;
 /// Most mesh-task groups in one draw on every backend (Vulkan's minimum).
 pub const MAX_MESH_TASK_GROUPS_TOTAL: u64 = 1 << 22;
+/// Most compute groups per dimension of one dispatch on every backend (Vulkan's guaranteed
+/// `maxComputeWorkGroupCount`).
+pub const MAX_DISPATCH_GROUPS: u32 = 65_535;
+
+/// A dispatch of `groups` groups folded into rows of [`MAX_DISPATCH_GROUPS`], then layers of full
+/// rows; a shader recovers group `(z · MAX + y) · MAX + x` and skips those past its count.
+pub fn dispatch_rows(groups: u32) -> [u32; 3] {
+    let row = MAX_DISPATCH_GROUPS;
+    let layer = u64::from(row) * u64::from(row);
+    match groups {
+        g if g <= row => [g, 1, 1],
+        g if u64::from(g) <= layer => [row, g.div_ceil(row), 1],
+        g => [row, row, (u64::from(g).div_ceil(layer)) as u32],
+    }
+}
 
 /// The region of the targets a draw maps clip space into, in pixels (y down from the top-left).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -350,7 +365,7 @@ impl CommandList {
         self
     }
 
-    /// Checks structure: draws only inside passes, dispatches/copies/barriers outside, passes closed, push constants small.
+    /// Checks structure: draws only inside passes, dispatches/copies/barriers outside, passes closed, push constants small, dispatches within [`MAX_DISPATCH_GROUPS`].
     pub fn validate(&self) -> Result<(), RhiError> {
         let mut state = Structure::default();
         for (i, command) in self.commands.iter().enumerate() {
@@ -378,6 +393,17 @@ fn mesh_task_groups(groups: [u32; 3]) -> Result<(), String> {
         false => Err(format!(
             "mesh-task groups {groups:?}: each 1..={MAX_MESH_TASK_GROUPS}, at most \
              {MAX_MESH_TASK_GROUPS_TOTAL} in total"
+        )),
+    }
+}
+
+/// Each count is at most [`MAX_DISPATCH_GROUPS`].
+fn dispatch_groups(groups: [u32; 3]) -> Result<(), String> {
+    match groups.iter().all(|&g| g <= MAX_DISPATCH_GROUPS) {
+        true => Ok(()),
+        false => Err(format!(
+            "dispatch groups {groups:?}: each at most {MAX_DISPATCH_GROUPS} (fold long counts \
+             with `dispatch_rows`)"
         )),
     }
 }
@@ -453,6 +479,7 @@ impl Structure {
             }
             Command::SetViewport(viewport) => viewport.validate(),
             Command::DrawMeshTasks { groups } => mesh_task_groups(*groups),
+            Command::Dispatch { groups } if !self.in_pass => dispatch_groups(*groups),
             Command::Dispatch { .. }
             | Command::DispatchIndirect { .. }
             | Command::CopyBuffer { .. }

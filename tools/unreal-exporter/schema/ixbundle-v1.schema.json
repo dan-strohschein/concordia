@@ -489,6 +489,33 @@
       "additionalProperties": false,
       "description": "bundle.json: what the bundle holds and which versions it uses.",
       "properties": {
+        "asset_tags": {
+          "description": "Since 1.1: exported assets' metadata tags (EditorAssetLibrary.get_metadata_tag_values), recorded as licence evidence and never interpreted.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "object_path": {
+                "$ref": "#/$defs/ObjectPath"
+              },
+              "tags": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "minProperties": 1,
+                "propertyNames": {
+                  "minLength": 1
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "object_path",
+              "tags"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "bundle_version": {
           "pattern": "^1\\.[0-9]+$",
           "type": "string"

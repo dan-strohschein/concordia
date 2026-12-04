@@ -5,6 +5,7 @@
 // normals by the same weights and makes its tangent square to that normal
 // (`concordia_assets::Embedding::deform`). No atomics: each thread writes only its own vertex.
 import bindless;
+import dispatch;
 
 // sim: the simulation positions (float4 each); triangles: three uints each; starts: count + 1
 // offsets into faces; faces: each vertex's triangles, ascending (once per corner it is); out: one
@@ -37,8 +38,9 @@ void write3(uint buffer, uint i, float3 v) {
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void garment_normals(uint3 id : SV_DispatchThreadID, uniform NormalsPush push) {
-    uint v = id.x;
+void garment_normals(uint3 dtid : SV_DispatchThreadID, uniform NormalsPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    uint v = idx;
     if (v >= push.count) return;
     uint* tri = (uint*)g_buffers.ptr[push.triangles];
     uint* starts = (uint*)g_buffers.ptr[push.starts];
@@ -56,8 +58,9 @@ void garment_normals(uint3 id : SV_DispatchThreadID, uniform NormalsPush push) {
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void garment_deform(uint3 id : SV_DispatchThreadID, uniform DeformPush push) {
-    uint r = id.x;
+void garment_deform(uint3 dtid : SV_DispatchThreadID, uniform DeformPush push) {
+    uint idx = dispatch_index(dtid, 64);
+    uint r = idx;
     if (r >= push.count) return;
     uint* tri = (uint*)g_buffers.ptr[push.triangles];
     uint t = ((uint*)g_buffers.ptr[push.corners])[r];

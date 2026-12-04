@@ -115,6 +115,7 @@ pub fn material(material_id: &str, model: Option<IxPbr>) -> IxMaterial {
         model,
         fallback: None,
         source_shader: "StandardMaterial3D".into(),
+        from_model: None,
     }
 }
 
@@ -159,4 +160,35 @@ pub fn registry() -> concordia_reflect::TypeRegistry {
     .unwrap();
     concordia_assets::register_types(&mut reg).unwrap();
     reg
+}
+
+/// A format that records which caches it was offered.
+#[derive(Default)]
+pub struct Recorder {
+    /// The cache each licence scan was offered, in call order.
+    pub offered: std::sync::Mutex<Vec<Option<std::path::PathBuf>>>,
+}
+
+impl concordia_interchange::IxFormat for Recorder {
+    fn name(&self) -> &'static str {
+        "recorder"
+    }
+
+    fn describe(&self) -> &'static str {
+        "records licence scans"
+    }
+
+    fn read(&self, _: &std::path::Path) -> Result<IxDocument, concordia_interchange::IxError> {
+        Ok(doc())
+    }
+
+    fn license_evidence(
+        &self,
+        _: &std::path::Path,
+        scan: &concordia_interchange::license::LicenseScan,
+    ) -> Result<Vec<concordia_interchange::license::LicenseFinding>, concordia_interchange::IxError>
+    {
+        self.offered.lock().unwrap().push(scan.fab_cache.clone());
+        Ok(Vec::new())
+    }
 }

@@ -237,3 +237,225 @@ fn import_without_the_vfx_module_names_it() {
         "{err}"
     );
 }
+
+/// `concordia import unreal tests/fixtures/unreal/sample.ixbundle` (M5 5.11): the bundle imports
+/// whole — the level, materials, terrain chunks with their splat material, the report.
+#[test]
+fn import_unreal_sample_bundle() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/unreal/sample.ixbundle");
+    let output = run(
+        &[
+            "import",
+            "unreal",
+            sample.to_str().unwrap(),
+            "--dest",
+            "imported/courtyard",
+            "--project",
+            project.path().to_str().unwrap(),
+        ],
+        project.path(),
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    for file in [
+        "imported/courtyard/scenes/Courtyard.scene.ron",
+        "imported/courtyard/terrain/Landscape_1/chunk_0_0.glb",
+        "imported/courtyard/terrain/Landscape_1/mix_1.png",
+        "imported/courtyard/terrain/Landscape_1.terrain_splat4.material.ron",
+        "imported/courtyard/import-report.ron",
+    ] {
+        assert!(project.path().join(file).is_file(), "{file}\n{out}");
+    }
+}
+
+/// Waits for `child`, failing if it takes longer than `limit` (it would be blocked on stdin).
+fn wait_unblocked(
+    mut child: std::process::Child,
+    limit: std::time::Duration,
+) -> std::process::Output {
+    let start = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > limit {
+            child.kill().unwrap();
+            panic!("the import waited on stdin for more than {limit:?}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    child.wait_with_output().unwrap()
+}
+
+/// M5 5.13: an import prints a licence summary and never waits on it; `--require-license-ack`
+/// pauses for a "yes" on stdin, and anything else stops before writing.
+#[test]
+fn import_never_blocks_on_license_without_ack_flag() {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/unreal/sample.ixbundle");
+    let spawn = |dest: &str, ack: bool| {
+        let mut cmd = common::concordia();
+        cmd.args(["import", "unreal", sample.to_str().unwrap(), "--dest", dest])
+            .args(["--project", project.path().to_str().unwrap()])
+            .current_dir(project.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if ack {
+            cmd.arg("--require-license-ack");
+        }
+        cmd.spawn().unwrap()
+    };
+    let limit = std::time::Duration::from_secs(120);
+    // Stdin stays open and silent: the import must finish anyway.
+    let child = spawn("imported/a", false);
+    let output = wait_unblocked(child, limit);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains("imported/a/license-report.md"), "{out}");
+    assert!(out.contains("unreal_engine_content 4"), "{out}");
+    assert!(out.contains("not legal advice"), "{out}");
+    assert!(
+        project
+            .path()
+            .join("imported/a/license-report.ron")
+            .is_file()
+    );
+    // With the flag, anything but "yes" stops before anything is written.
+    for answer in ["no\n", "", "\n", "y\n", "yes please\n"] {
+        let mut child = spawn("imported/b", true);
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(answer.as_bytes())
+            .unwrap();
+        let output = wait_unblocked(child, limit);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{answer:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("not acknowledged"),
+            "{answer:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stdout(&output).contains("unreal_engine_content 4"),
+            "{}",
+            stdout(&output)
+        );
+        assert!(!project.path().join("imported/b").exists(), "{answer:?}");
+    }
+    // "yes" imports.
+    let mut child = spawn("imported/c", true);
+    child.stdin.take().unwrap().write_all(b"yes\n").unwrap();
+    let output = wait_unblocked(child, limit);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        project
+            .path()
+            .join("imported/c/license-report.md")
+            .is_file()
+    );
+}
+
+/// M5 5.13: `--scan-fab-cache` and `--fab-cache` reach `import.licenses` and `import.run`; the
+/// cache path alone is refused (the scan is opt-in).
+#[test]
+fn fab_cache_flags_reach_the_import() {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    // A synthetic cache of our own bytes whose package path matches the sample's crate.
+    let cache = tempfile::tempdir().unwrap();
+    let uasset = cache
+        .path()
+        .join("SyntheticPack/data/Content/Meshes/SM_Crate.uasset");
+    std::fs::create_dir_all(uasset.parent().unwrap()).unwrap();
+    std::fs::write(&uasset, "synthetic fixture bytes\n").unwrap();
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/unreal/sample.ixbundle");
+    let project_arg = project.path().to_string_lossy().into_owned();
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let args = |dest: &str, extra: &[&str]| -> Vec<String> {
+        let base = ["import", "unreal", sample.to_str().unwrap(), "--dest", dest];
+        let tail = ["--project", project_arg.as_str()];
+        base.iter()
+            .chain(tail.iter())
+            .chain(extra.iter())
+            .map(|s| (*s).to_owned())
+            .collect()
+    };
+    let import = |dest: &str, extra: &[&str]| {
+        let a = args(dest, extra);
+        let a: Vec<&str> = a.iter().map(String::as_str).collect();
+        run(&a, project.path())
+    };
+    let report = |dest: &str| {
+        std::fs::read_to_string(project.path().join(dest).join("license-report.ron")).unwrap()
+    };
+    // Opted in: the crate's cache match is in the written report.
+    let output = import(
+        "imported/scan",
+        &["--scan-fab-cache", "--fab-cache", &cache_arg],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        report("imported/scan").contains("CacheMatch"),
+        "{}",
+        report("imported/scan")
+    );
+    // Not opted in: no cache evidence.
+    let output = import("imported/plain", &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(!report("imported/plain").contains("CacheMatch"));
+    // The path without the flag is refused, and nothing is written.
+    let output = import("imported/refused", &["--fab-cache", &cache_arg]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("scan_fab_cache"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        !project
+            .path()
+            .join("imported/refused/license-report.ron")
+            .exists()
+    );
+    // The acknowledgement shows the opted-in report before importing.
+    let a = args(
+        "imported/ack",
+        &[
+            "--require-license-ack",
+            "--scan-fab-cache",
+            "--fab-cache",
+            &cache_arg,
+        ],
+    );
+    let mut child = common::concordia()
+        .args(&a)
+        .current_dir(project.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"yes\n").unwrap();
+    let output = wait_unblocked(child, std::time::Duration::from_secs(120));
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    let shown = out.lines().next().unwrap_or_default();
+    assert!(
+        shown.contains("fab_or_marketplace 2"),
+        "the cache match is shown: {out}"
+    );
+}

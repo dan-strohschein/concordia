@@ -192,7 +192,7 @@ fn dispatch(pipeline: Pipeline, push: [u32; 4], threads: u32) -> Vec<Command> {
         Command::SetPipeline(pipeline),
         Command::PushConstants(bytes),
         Command::Dispatch {
-            groups: [threads.div_ceil(TALLY_GROUP), 1, 1],
+            groups: concordia_rhi::dispatch_rows(threads.div_ceil(TALLY_GROUP)),
         },
     ]
 }

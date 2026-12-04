@@ -222,6 +222,7 @@ proptest! {
             model: None,
             fallback: Some(IxFallback { reason: "custom shader toon.gdshader".into(), nearest }),
             source_shader: "ShaderMaterial:toon.gdshader".into(),
+            from_model: None,
         });
         d.materials.push(material("mat:empty", None));
         let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -300,6 +301,7 @@ fn fallback_material_uses_its_nearest_inputs() {
             nearest,
         }),
         source_shader: "ShaderMaterial".into(),
+        from_model: None,
     });
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     let m = read_material(&plan, "imported/materials/toon.material.ron");

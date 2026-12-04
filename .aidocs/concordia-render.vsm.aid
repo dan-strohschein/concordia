@@ -307,7 +307,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/vsm/api.rs
-@source_line 13
+@source_line 14
 
 ---
 
@@ -316,7 +316,7 @@
 @calls [concordia-render.set_shadow_technique]
 @trait_impl Method
 @source_file crates/concordia-render/src/vsm/api.rs
-@source_line 37
+@source_line 41
 
 ---
 
@@ -325,10 +325,10 @@
 @purpose `render.set_shadows` params
 @fields
   technique: ShadowTechnique — `csm` or `vsm`
-  soft_shadows: SoftShadows? — Sized local lights' soft shadows under `vsm`: `pcss` or `smrt` (absent: unchanged; M10 10.4)
+  soft_shadows: SoftShadows? — Sized local lights' soft shadows under `vsm`: `pcss` or `smrt` (absent: unchanged; M10 10.4).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/vsm/api.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -339,7 +339,7 @@
   technique: ShadowTechnique — The technique asked for
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/vsm/api.rs
-@source_line 25
+@source_line 29
 
 ---
 
@@ -459,7 +459,7 @@
 @fn UnitBins.prepare
 @purpose Uploads `units` (ordered by draw, then level) and `spans`, and allocates room for `capacity` pairs; `None` without units
 @sig (device: dyn Device, up: Uploads, pipelines: BinPipelines, (units,spans,capacity): ([Unit], [DrawSpan], u32), (params,views,table): (u32, u32, u32), class: u32, keep: [Buffer]) -> UnitBins? ! RenderError
-@calls [concordia-render.push_rows, concordia-render.push_rows_u32, concordia-render.Uploads.buffer, bin::storage, concordia-render.Scan.prepare, concordia-rhi.Device.buffer_index, bin::words, group_rows, concordia-render.compute_barrier, concordia-render.Scan.commands, indirect_barrier]
+@calls [concordia-render.push_rows, concordia-render.push_rows_u32, concordia-render.Uploads.buffer, bin::storage, concordia-render.Scan.prepare, concordia-rhi.Device.buffer_index, bin::words, group_rows, concordia-render.compute_barrier, concordia-render.Scan.commands, concordia-rhi.dispatch_rows, indirect_barrier]
 @source_file crates/concordia-render/src/vsm/bin.rs
 @source_line 202
 
@@ -1562,7 +1562,7 @@
   | smrt — Shadow-map ray tracing: rays toward points on a sized local light marched through the stored depth (the sun keeps PCSS)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -1574,7 +1574,7 @@
   vsm: VsmSettings — The virtual shadow maps' pool, levels and biases
 @implements [Debug, Clone, Copy, Default, PartialEq]
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 19
+@source_line 31
 
 ---
 
@@ -1599,7 +1599,7 @@
 @methods validate, smrt_word, default, try_from
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default, TryFrom[RawVsm]]
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 29
+@source_line 41
 
 ---
 
@@ -1608,14 +1608,13 @@
 @sig (self) -> None ! str
 @calls [VsmSettings.try_from, RawVsm.from]
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 59
+@source_line 77
 
 ---
 
 @fn VsmSettings.smrt_word
 @purpose `VsmParams.soft.w` (read by `vsm_local_smrt`): 0 for PCSS, else SMRT's rays in the low byte and its steps in the next
 @sig (self) -> u32
-@visibility pub(crate)
 @source_file crates/concordia-render/src/vsm/settings.rs
 @source_line 83
 
@@ -1625,7 +1624,7 @@
 @sig () -> VsmSettings
 @trait_impl Default
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 65
+@source_line 92
 
 ---
 
@@ -1634,7 +1633,7 @@
 @calls [within]
 @trait_impl TryFrom[RawVsm]
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 126
+@source_line 162
 
 ---
 
@@ -1659,7 +1658,7 @@
 @methods default, from
 @implements [Debug, Clone, Copy, Serialize, Deserialize, Default, From[VsmSettings]]
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 85
+@source_line 115
 
 ---
 
@@ -1668,7 +1667,7 @@
 @calls [VsmSettings.default]
 @trait_impl Default
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 100
+@source_line 133
 
 ---
 
@@ -1676,13 +1675,13 @@
 @sig (s: VsmSettings) -> RawVsm
 @trait_impl From[VsmSettings]
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 106
+@source_line 139
 
 ---
 
 @type ShadowStats
 @kind struct
-@purpose The sun's shadows in the last frame
+@purpose The last frame's shadows: what ran and what it cost (pages, casters, lights, layers, cascades)
 @fields
   requested: ShadowTechnique — The technique asked for (`[render] shadows` or `render.set_shadows`).
   technique: ShadowTechnique — The technique that ran (`csm` when `vsm` can't run on the device)
@@ -1716,11 +1715,11 @@
   transmittance_layers: u64 — Lights given a transmittance layer this frame: those with a blended caster in range (the sun and shadowed local...
   particle_casters: u64 — Particle draws (an effect instance's sprite renderer) casting into the transmittance layers this frame (M10 10.3b).
   view_tables: u64 — Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
-  cascades: u32 — The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun; M10 10.8).
-  cascade_resolution: u32 — Each cascade's shadow map size in texels per side (CSM; 0 when no cascade was drawn).
+  cascades: u32 — The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun)
+  cascade_resolution: u32 — Each cascade's shadow map size in texels per side (CSM; 0 when no cascade was drawn)
 @implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -1734,7 +1733,7 @@
 @methods read
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 88
+@source_line 93
 
 ---
 
@@ -1743,7 +1742,7 @@
 @sig (self, device: dyn Device, stats: ShadowStats) -> None ! RenderError
 @calls [words_of]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 98
+@source_line 103
 
 ---
 
@@ -1991,6 +1990,7 @@
 @fn group_rows
 @purpose One group per item for `n` items, in rows of 65 535 groups
 @sig (n: u32) -> [u32; 3]
+@calls [concordia-rhi.dispatch_rows]
 @source_file crates/concordia-render/src/vsm/bin.rs
 @source_line 400
 
@@ -2000,7 +2000,7 @@
 @purpose Push constants of `words`
 @sig (w: [u32]) -> Command
 @source_file crates/concordia-render/src/vsm/bin.rs
-@source_line 409
+@source_line 405
 
 ---
 
@@ -2009,7 +2009,7 @@
 @sig (device: dyn Device, up: Uploads, bytes: u64, label: str) -> Buffer ! RenderError
 @calls [concordia-render.Uploads.alloc]
 @source_file crates/concordia-render/src/vsm/bin.rs
-@source_line 414
+@source_line 410
 
 ---
 
@@ -2082,7 +2082,7 @@
 @fn params_rows
 @purpose The parameter rows (mirrors `VsmParams`, `vsm_origin` and `vsm_previous_origin` in `vsm.slang`): the fixed rows,...
 @sig (p: ParamsIn) -> bytes
-@calls [floor_level, concordia-render.push_rows_u32, concordia-render.push_rows, texel_world, concordia-render.columns, ClipLevel.origin_page, Clipmap.depth_span]
+@calls [floor_level, concordia-render.push_rows_u32, concordia-render.push_rows, texel_world, concordia-render.columns, VsmSettings.smrt_word, ClipLevel.origin_page, Clipmap.depth_span]
 @source_file crates/concordia-render/src/vsm/frame.rs
 @source_line 55
 
@@ -2093,7 +2093,7 @@
 @sig (camera: Mat4, clipmap: Clipmap, locals: [Mat4]) -> bytes
 @calls [concordia-render.push_rows, concordia-render.columns]
 @source_file crates/concordia-render/src/vsm/frame.rs
-@source_line 117
+@source_line 125
 
 ---
 
@@ -2368,7 +2368,7 @@
 @purpose `value` lies in `lo..=hi` (NaN does not)
 @sig (key: str, value: f64, lo: f64, hi: f64) -> None ! str
 @source_file crates/concordia-render/src/vsm/settings.rs
-@source_line 159
+@source_line 200
 
 ---
 
@@ -2376,7 +2376,7 @@
 @sig (device: dyn Device, buffer: Buffer, count: u32) -> [u32] ! RenderError
 @calls [concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 132
+@source_line 137
 
 ---
 

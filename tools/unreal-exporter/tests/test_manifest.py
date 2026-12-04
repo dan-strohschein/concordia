@@ -11,10 +11,10 @@ def _file(path, kind="level", source="/Game/X.X"):
     return {"path": path, "kind": kind, "sha256": "0" * 64, "size": 1, "source": source}
 
 
-def _build(levels, files, refs=(), skipped=()):
+def _build(levels, files, refs=(), skipped=(), asset_tags=()):
     return manifest.build_manifest(
         project="Sample", engine_version="5.4.4", mode="editor", levels=levels, files=files,
-        engine_refs=list(refs), skipped=list(skipped))
+        engine_refs=list(refs), skipped=list(skipped), asset_tags=list(asset_tags))
 
 
 def test_manifest_writer_sorts_and_versions():
@@ -28,7 +28,7 @@ def test_manifest_writer_sorts_and_versions():
     skipped = [{"object_path": "/P/Z.Z", "reason": "plugin"}, {"object_path": "/P/A.A", "reason": "plugin"}]
     m = _build(levels, files, refs, skipped)
     assert m["format"] == "concordia-ixbundle"
-    assert m["bundle_version"] == manifest.BUNDLE_VERSION == "1.0"
+    assert m["bundle_version"] == manifest.BUNDLE_VERSION == "1.1"
     assert m["interchange_version"] == manifest.INTERCHANGE_VERSION == "1.0"
     assert m["exporter"] == {"name": "ConcordiaExporter", "version": manifest.EXPORTER_VERSION,
                              "mode": "editor"}
@@ -59,3 +59,21 @@ def test_manifest_refuses_inconsistent_input():
     with pytest.raises(ValueError, match="mode"):
         manifest.build_manifest(project="P", engine_version="5.4", mode="magic", levels=[level],
                                 files=[_file("levels/Yard.level.json")], engine_refs=[], skipped=[])
+
+
+def test_manifest_lists_asset_tags_sorted_and_validated():
+    level = {"name": "Yard", "object_path": "/Game/Yard.Yard", "file": "levels/Yard.level.json"}
+    files = [_file("levels/Yard.level.json")]
+    tags = [{"object_path": "/Game/B.B", "tags": {"Z": "1", "A": "2"}},
+            {"object_path": "/Game/A.A", "tags": {"K": "v"}}]
+    m = _build([level], files, asset_tags=tags)
+    assert [t["object_path"] for t in m["asset_tags"]] == ["/Game/A.A", "/Game/B.B"]
+    assert list(m["asset_tags"][1]["tags"]) == ["A", "Z"]
+    assert _build([level], files)["asset_tags"] == []
+    for bad, match in [([{"object_path": "/Engine/A.A", "tags": {"K": "v"}}], "engine"),
+                       ([{"object_path": "/Game/A.A", "tags": {"K": 1}}], "text"),
+                       ([{"object_path": "/Game/A.A", "tags": {"": "v"}}], "text"),
+                       ([{"object_path": "/Game/A.A", "tags": {}}], "no tags"),
+                       (tags + tags[:1], "twice")]:
+        with pytest.raises(ValueError, match=match):
+            _build([level], files, asset_tags=bad)

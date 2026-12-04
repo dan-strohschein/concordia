@@ -1,5 +1,6 @@
 //! `concordia import`: import files and print their asset references, or (M5 5.1)
-//! `concordia import <format> <dir>`: import a whole source project through `import.run`.
+//! `concordia import <format> <dir>`: import a whole source project through `import.run`, with a
+//! licence summary (M5 5.13) that never blocks unless `--require-license-ack` asks it to.
 
 use std::path::{Path, PathBuf};
 
@@ -25,6 +26,15 @@ pub(crate) struct Args {
     /// Project-relative source files, or a source format (e.g. `interchange`) and its folder.
     #[arg(required = true)]
     paths: Vec<PathBuf>,
+    /// For a format import: show the licence report and wait for "yes" on stdin before importing.
+    #[arg(long)]
+    require_license_ack: bool,
+    /// For a format import: compare against the local Fab cache (read-only; opt-in).
+    #[arg(long)]
+    scan_fab_cache: bool,
+    /// The Fab cache folder (else `fab_cache` in import/licenses.toml); needs --scan-fab-cache.
+    #[arg(long)]
+    fab_cache: Option<PathBuf>,
 }
 
 pub(crate) fn run(args: &Args) -> Result<(), Failure> {
@@ -66,12 +76,67 @@ fn import_format(args: &Args, format: &str, source: &Path) -> Result<(), Failure
     )?;
     let source = std::path::absolute(args.project.join(source))
         .map_err(|e| Failure::usage(format!("{}: {e}", source.display())))?;
-    let result = call(
-        "import.run",
-        json!({"format": format, "source": source, "dest": args.dest, "actor": ACTOR}),
-    )?;
+    let licenses = json!({"scan_fab_cache": args.scan_fab_cache, "fab_cache": args.fab_cache});
+    if args.require_license_ack {
+        let mut params = json!({"format": format, "source": source});
+        merge(&mut params, &licenses);
+        let report = call("import.licenses", params)?;
+        acknowledge(&report["report"], &args.dest)?;
+    }
+    let mut params = json!({"format": format, "source": source, "dest": args.dest, "actor": ACTOR});
+    merge(&mut params, &licenses);
+    let result = call("import.run", params)?;
     print_run(&result);
     Ok(())
+}
+
+fn merge(params: &mut Value, extra: &Value) {
+    if let (Some(p), Some(e)) = (params.as_object_mut(), extra.as_object()) {
+        p.extend(e.clone());
+    }
+}
+
+/// Prints the licence summary and waits for "yes" on stdin; anything else stops the import.
+fn acknowledge(report: &Value, dest: &str) -> Result<(), Failure> {
+    println!(
+        "{} (the import writes {dest}/license-report.md)",
+        license_line(&report["summary"])
+    );
+    println!("{}", report["notice"].as_str().unwrap_or_default());
+    println!("Type yes to acknowledge the licence report and import:");
+    let mut answer = String::new();
+    std::io::stdin()
+        .read_line(&mut answer)
+        .map_err(|e| Failure::usage(format!("reading the acknowledgement: {e}")))?;
+    if answer.trim().eq_ignore_ascii_case("yes") {
+        return Ok(());
+    }
+    Err(Failure::usage(
+        "the licence report was not acknowledged (--require-license-ack); nothing was imported",
+    ))
+}
+
+/// "licences: N entries (family n, ...)".
+fn license_line(summary: &Value) -> String {
+    let origins: Vec<String> = summary["origins"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|o| {
+                    format!(
+                        "{} {}",
+                        o["origin"].as_str().unwrap_or_default(),
+                        o["entries"]
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    format!(
+        "licences: {} entries ({})",
+        summary["entries"],
+        origins.join(", ")
+    )
 }
 
 /// One line of counts, one of report severities, and where the report is.
@@ -99,6 +164,12 @@ fn print_run(result: &Value) {
     println!(
         "provenance: {}",
         result["provenance"].as_str().unwrap_or_default()
+    );
+    let report = result["license_report"].as_str().unwrap_or_default();
+    println!(
+        "{}: {} (not legal advice; it decides nothing)",
+        license_line(&result["licenses"]),
+        report.replace(".ron", ".md")
     );
 }
 

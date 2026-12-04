@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Interchange v1 (M5 5.1, ADR-0120): the engine-neutral model every importer targets, the import report, coordinate...
-@depends [concordia-api, concordia-assets, concordia-command, concordia-core, concordia-interchange/lower, concordia-interchange/model, concordia-reflect, concordia-scene]
+@depends [concordia-api, concordia-assets, concordia-command, concordia-core, concordia-interchange/license, concordia-interchange/lower, concordia-interchange/model, concordia-reflect, concordia-scene]
 @aid_version 0.2
 
 ---
@@ -48,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 4
+@value 5
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -57,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.4"
+@value "1.5"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -86,7 +86,8 @@
   | Option(option: str, problem: str) — An option is unusable
   | Write(str) — Writing an output file's text failed
   | Source(path: str, reason: str) — Reading a source file failed
-@implements [Debug, Clone, PartialEq, Error]
+@methods from
+@implements [Debug, Clone, PartialEq, Error, From[UnrealError]]
 @source_file crates/concordia-interchange/src/error.rs
 @source_line 5
 
@@ -98,7 +99,7 @@
 @methods name, describe, read
 @implements [Debug, Clone, Copy, Default, IxFormat]
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 21
+@source_line 31
 
 ---
 
@@ -106,7 +107,7 @@
 @sig (self) -> str
 @trait_impl IxFormat
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 24
+@source_line 34
 
 ---
 
@@ -114,7 +115,7 @@
 @sig (self) -> str
 @trait_impl IxFormat
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 28
+@source_line 38
 
 ---
 
@@ -123,7 +124,7 @@
 @calls [from_json, from_ron]
 @trait_impl IxFormat
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 32
+@source_line 42
 
 ---
 
@@ -237,7 +238,7 @@
   units: Arc[dyn UnitWriter] — Writes scripts' translation units
 @implements [Clone]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 20
+@source_line 26
 
 ---
 
@@ -250,7 +251,7 @@
 @methods fmt, default, new, with_units, with_format, name, methods, engine_state
 @implements [Clone, Debug, Default, EngineModule]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 29
+@source_line 35
 
 ---
 
@@ -259,7 +260,7 @@
 @calls [IxFormat.name]
 @trait_impl Debug
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 35
+@source_line 41
 
 ---
 
@@ -268,7 +269,7 @@
 @calls [ImportModule.new]
 @trait_impl Default
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 45
+@source_line 51
 
 ---
 
@@ -276,7 +277,7 @@
 @purpose A module with the built-in interchange format
 @sig () -> ImportModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 52
+@source_line 58
 
 ---
 
@@ -284,7 +285,7 @@
 @purpose Writes translation units with `units` instead of the stub (`concordia-translate`)
 @sig (self, units: Arc[dyn UnitWriter]) -> ImportModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 60
+@source_line 66
 
 ---
 
@@ -293,7 +294,7 @@
 @sig (self, format: Arc[dyn IxFormat]) -> ImportModule
 @calls [IxFormat.name]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 66
+@source_line 72
 
 ---
 
@@ -301,7 +302,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 74
+@source_line 80
 
 ---
 
@@ -310,7 +311,7 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 78
+@source_line 84
 
 ---
 
@@ -318,7 +319,7 @@
 @sig (self) -> dyn Any + Send?
 @trait_impl EngineModule
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 86
+@source_line 93
 
 ---
 
@@ -328,7 +329,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 96
+@source_line 103
 
 ---
 
@@ -337,7 +338,7 @@
 @calls [plan_for]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 129
+@source_line 136
 
 ---
 
@@ -350,7 +351,7 @@
   dest: str — The project-relative folder the import writes under, e.g. "imported/level1"
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 101
+@source_line 108
 
 ---
 
@@ -364,7 +365,7 @@
   counts: [IxInventoryItem] — What the source holds, counted by category and type with how each maps
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 112
+@source_line 119
 
 ---
 
@@ -374,16 +375,16 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 146
+@source_line 159
 
 ---
 
 @fn ImportRun.call
 @sig (engine: Engine, ctx: CallCtx, p: ImportRunParams) -> ImportRunResult ! ApiError
-@calls [plan_for, apply, report_path]
+@calls [plan_with_licenses, apply, report_path]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 183
+@source_line 206
 
 ---
 
@@ -395,9 +396,11 @@
   source: str — The source project folder (absolute, or relative to the project)
   dest: str — The project-relative folder the import writes under, e.g. "imported/level1"
   actor: Actor? — Who is importing (attribution in the command log)
+  scan_fab_cache: bool — Compare against the local Fab cache for the licence report (read-only; off by default)
+  fab_cache: str? — The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 151
+@source_line 164
 
 ---
 
@@ -410,9 +413,11 @@
   report: str — The report's path
   provenance: str — The provenance's path
   entries: ReportSummary — Entry counts by severity
+  license_report: str — The licence report's path (`license-report.md` is beside it)
+  licenses: LicenseSummary — The licence report's counts by origin (it informs; import never waits on it)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 164
+@source_line 183
 
 ---
 
@@ -422,7 +427,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 202
+@source_line 231
 
 ---
 
@@ -431,7 +436,7 @@
 @calls [concordia-interchange/lower.LowerOptions.new, report_path, concordia-api.Engine.read_text, module::invalid, concordia-scene.read_document]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 225
+@source_line 254
 
 ---
 
@@ -442,7 +447,7 @@
   dest: str — The import's project-relative folder
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 207
+@source_line 236
 
 ---
 
@@ -453,7 +458,63 @@
   report: ImportReport — The report
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 214
+@source_line 243
+
+---
+
+@type CacheOptIn
+@kind struct
+@purpose Where the user allowed a local cache scan
+@fields
+  scan_fab_cache: bool
+  fab_cache: str?
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 314
+
+---
+
+@type ImportLicenses
+@kind struct
+@purpose Where imported content probably came from (dry run, writes nothing): the evidence per asset with its confidence, and...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 445
+
+---
+
+@fn ImportLicenses.call
+@sig (engine: Engine, _: CallCtx, p: ImportLicensesParams) -> ImportLicensesResult ! ApiError
+@calls [read_source, license_report]
+@trait_impl Method
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 476
+
+---
+
+@type ImportLicensesParams
+@kind struct
+@purpose `import.licenses` params
+@fields
+  format: str — The source format, e.g. "godot" or "unreal"
+  source: str — The source project folder (absolute, or relative to the project)
+  scan_fab_cache: bool — Compare against the local Fab cache (read-only; off by default)
+  fab_cache: str? — The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 450
+
+---
+
+@type ImportLicensesResult
+@kind struct
+@purpose `import.licenses` result
+@fields
+  report: LicenseReport — The report `import.run` would write as `license-report.ron`.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 465
 
 ---
 
@@ -463,7 +524,7 @@
 @fields
   axes: DMat3 — The axis part: a signed permutation (orthonormal, det ±1)
   scale: f64 — Metres per unit of the source over the target's
-@methods between, matrix, point, length, rotation, sizes, trs, shape_axis, is_identity
+@methods between, matrix, point, length, rotation, sizes, trs, shape_axis, axis, is_identity
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-interchange/src/normalize.rs
 @source_line 15
@@ -536,10 +597,19 @@
 
 ---
 
+@fn Basis.axis
+@purpose A signed axis
+@sig (self, axis: Axis) -> Axis
+@calls [concordia-interchange/model.Axis.vector]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 113
+
+---
+
 @fn Basis.is_identity
 @sig (self) -> bool
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 112
+@source_line 127
 
 ---
 
@@ -907,9 +977,11 @@
   fn name(self) -> str
   fn describe(self) -> str
   fn read(self, source: Path) -> IxDocument ! IxError
-@implementors [GodotFormat, InterchangeFormat]
+@provided
+  fn license_evidence(self, _source: Path, _scan: LicenseScan) -> [LicenseFinding] ! IxError
+@implementors [GodotFormat, UnrealFormat, InterchangeFormat]
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 10
+@source_line 11
 
 ---
 
@@ -917,7 +989,7 @@
 @purpose The name used by `import.*` and `concordia import <format>`
 @sig (self) -> str
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 12
+@source_line 13
 
 ---
 
@@ -925,7 +997,7 @@
 @purpose One line on what it reads
 @sig (self) -> str
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 14
+@source_line 15
 
 ---
 
@@ -933,7 +1005,15 @@
 @purpose Reads the project at `source` into a document (its own report included)
 @sig (self, source: Path) -> IxDocument ! IxError
 @source_file crates/concordia-interchange/src/format.rs
-@source_line 16
+@source_line 17
+
+---
+
+@fn IxFormat.license_evidence
+@purpose Licence evidence in the project at `source` (none by default)
+@sig (self, _source: Path, _scan: LicenseScan) -> [LicenseFinding] ! IxError
+@source_file crates/concordia-interchange/src/format.rs
+@source_line 20
 
 ---
 
@@ -998,7 +1078,7 @@
 @sig (engine: Engine, root: Path, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid, io_error, concordia-assets.Sidecar.path_for]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -1007,7 +1087,7 @@
 @sig (docs: ProjectDocuments, path: str, text: str) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 115
+@source_line 116
 
 ---
 
@@ -1016,7 +1096,7 @@
 @sig (docs: ProjectDocuments, file: PlannedFile, bytes: bytes) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read, text_op, concordia-command.ProjectDocuments.read_bytes, concordia-command.bytes_hash, concordia-command.ProjectDocuments.put_blob]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 127
+@source_line 128
 
 ---
 
@@ -1025,7 +1105,7 @@
 @sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 166
+@source_line 167
 
 ---
 
@@ -1033,7 +1113,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 177
+@source_line 178
 
 ---
 
@@ -1041,7 +1121,7 @@
 @sig (path: Path, e: io.Error) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 181
+@source_line 182
 
 ---
 
@@ -1125,7 +1205,7 @@
 @fn report_path
 @sig (dest: str) -> str
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 240
+@source_line 269
 
 ---
 
@@ -1133,7 +1213,7 @@
 @sig (e: impl Display) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 244
+@source_line 273
 
 ---
 
@@ -1142,16 +1222,61 @@
 @sig (engine: Engine, scripts: [IxScriptRef], units: dyn UnitWriter) -> dict[str, ScriptAttachment] ! ApiError
 @calls [UnitWriter.unit, concordia-api.Engine.read_text, UnitWriter.binding, concordia-api.Engine.registry, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.json_builder]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 250
+@source_line 279
+
+---
+
+@fn format_named
+@purpose The format named `format`
+@sig (engine: Engine, format: str) -> Arc[dyn IxFormat] ! ApiError
+@calls [concordia-api.Engine.state, module::invalid]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 320
+
+---
+
+@fn read_source
+@purpose The format, the source folder and its document
+@sig (engine: Engine, format: str, source: str) -> (Arc[dyn IxFormat], PathBuf, IxDocument) ! ApiError
+@calls [format_named, module::invalid, concordia-api.Engine.project, IxFormat.read]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 339
 
 ---
 
 @fn plan_for
 @purpose Reads the source with `format` and lowers it for `dest`
-@sig (engine: Engine, format: str, source: str, dest: str) -> ImportPlan ! ApiError
-@calls [concordia-api.Engine.state, module::invalid, concordia-api.Engine.project, concordia-interchange/lower.LowerOptions.new, attachments, concordia-interchange/lower.lower]
+@sig (engine: Engine, format: str, source: str, dest: str, opt_in: CacheOptIn) -> ImportPlan ! ApiError
+@calls [plan_with_licenses]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 284
+@source_line 354
+
+---
+
+@fn plan_with_licenses
+@purpose The plan with its licence report files, and the report
+@sig (engine: Engine, format: str, source: str, dest: str, opt_in: CacheOptIn) -> (ImportPlan, LicenseReport) ! ApiError
+@calls [read_source, concordia-api.Engine.state, module::invalid, concordia-interchange/lower.LowerOptions.new, IxFormat.name, attachments, concordia-interchange/lower.lower, license_report, concordia-interchange/license.Implications.standard]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 365
+
+---
+
+@fn license_report
+@purpose The licence report of a read source: the format's evidence plus the user's declarations
+@sig (engine: Engine, reader: dyn IxFormat, source: Path, doc: IxDocument, opt_in: CacheOptIn) -> LicenseReport ! ApiError
+@calls [concordia-interchange/license.LicenseDeclarations.load, concordia-api.Engine.project, license_scan, IxFormat.license_evidence, concordia-interchange/lower.source_label, IxFormat.name, concordia-interchange/license.build_report]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 388
+
+---
+
+@fn license_scan
+@purpose The caches a format may read: none unless the user opted in
+@sig (engine: Engine, declarations: LicenseDeclarations, opt_in: CacheOptIn) -> LicenseScan ! ApiError
+@calls [module::invalid, concordia-api.Engine.project]
+@source_file crates/concordia-interchange/src/module.rs
+@source_line 408
 
 ---
 
@@ -1167,9 +1292,26 @@
 @fn normalize
 @purpose The document in engine space (unchanged when it already is)
 @sig (doc: IxDocument) -> IxDocument ! IxError
-@calls [Basis.between, check_rotations, Basis.is_identity, node, override_value, Basis.point, trace, sampled_clip, report_rigs]
+@calls [Basis.between, check_rotations, Basis.is_identity, default_terrain_axes, terrains, node, override_value, Basis.point, trace, sampled_clip, report_rigs]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 118
+@source_line 133
+
+---
+
+@fn default_terrain_axes
+@purpose A terrain's default grid axes: the system's two axes other than up, in X, Y, Z order
+@sig (sys: IxCoordSys) -> [Axis; 2]
+@calls [concordia-interchange/model.Axis.vector]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 171
+
+---
+
+@fn terrains
+@purpose Every terrain component in the document's scenes and prefabs
+@sig (doc: IxDocument) -> impl Iterator[Item=IxTerrain]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 183
 
 ---
 
@@ -1178,7 +1320,7 @@
 @sig (b: Basis, clip: IxSampledClip) -> None
 @calls [Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 152
+@source_line 199
 
 ---
 
@@ -1187,7 +1329,7 @@
 @sig (doc: IxDocument) -> None
 @calls [ImportReport.push, ReportEntry.new]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 161
+@source_line 208
 
 ---
 
@@ -1195,7 +1337,7 @@
 @purpose Rotations must be non-zero and finite (they are normalized, not trusted)
 @sig (doc: IxDocument) -> None ! IxError
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 178
+@source_line 225
 
 ---
 
@@ -1203,7 +1345,7 @@
 @sig (b: Basis, n: IxNode) -> None
 @calls [Basis.trs, component, override_value]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 199
+@source_line 246
 
 ---
 
@@ -1211,7 +1353,7 @@
 @sig (b: Basis, c: IxComponent) -> None
 @calls [Basis.trs, Basis.length, camera_lengths, collider_shape, terrain_lengths, nav_volume, half_extents, particles, environment]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 211
+@source_line 258
 
 ---
 
@@ -1219,7 +1361,7 @@
 @sig (b: Basis, h: [f64; 3]) -> [f64; 3]
 @calls [Basis.sizes, Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 260
+@source_line 307
 
 ---
 
@@ -1227,7 +1369,7 @@
 @sig (b: Basis, v: IxNavVolume) -> None
 @calls [half_extents, Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 264
+@source_line 311
 
 ---
 
@@ -1235,7 +1377,7 @@
 @purpose A direction: turned by the axes, never scaled
 @sig (b: Basis, d: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 278
+@source_line 325
 
 ---
 
@@ -1243,7 +1385,7 @@
 @sig (b: Basis, p: IxParticles) -> None
 @calls [Basis.point, Basis.length, half_extents, direction]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 282
+@source_line 329
 
 ---
 
@@ -1251,7 +1393,7 @@
 @sig (b: Basis, e: IxEnvironment) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 310
+@source_line 357
 
 ---
 
@@ -1259,7 +1401,7 @@
 @sig (b: Basis, camera: IxCamera) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 318
+@source_line 365
 
 ---
 
@@ -1267,15 +1409,15 @@
 @sig (b: Basis, collider: IxCollider) -> None
 @calls [Basis.point, Basis.sizes, Basis.length, Basis.shape_axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 332
+@source_line 379
 
 ---
 
 @fn terrain_lengths
 @sig (b: Basis, terrain: IxTerrain) -> None
-@calls [Basis.length]
+@calls [Basis.length, Basis.axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 377
+@source_line 424
 
 ---
 
@@ -1284,7 +1426,7 @@
 @sig (b: Basis, o: IxOverride) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 386
+@source_line 435
 
 ---
 
@@ -1293,7 +1435,7 @@
 @sig (b: Basis, t: IxBehaviorTrace) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 391
+@source_line 440
 
 ---
 
@@ -1302,7 +1444,7 @@
 @sig (b: Basis, path: str, value: Value) -> None
 @calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 398
+@source_line 447
 
 ---
 

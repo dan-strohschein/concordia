@@ -1,5 +1,14 @@
 {
-  "bundle_version": "1.0",
+  "asset_tags": [
+    {
+      "object_path": "/Game/Meshes/SM_Pillar.SM_Pillar",
+      "tags": {
+        "Author": "The Concordia authors",
+        "SourceListing": "Fab synthetic-listing-0001"
+      }
+    }
+  ],
+  "bundle_version": "1.1",
   "coordinate_system": {
     "forward": "PosX",
     "handedness": "Left",

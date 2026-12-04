@@ -7,7 +7,7 @@ use concordia_bvh::GpuBvh;
 use concordia_core::math::{IVec3, Mat3, UVec3, Vec3, Vec4};
 use concordia_rhi::{
     Buffer, BufferDesc, BufferUsage, Command, CommandList, Device, MemoryLocation, Pipeline,
-    QueueKind, Submit,
+    QueueKind, Submit, dispatch_rows,
 };
 use concordia_shaders::ShaderCompiler;
 
@@ -596,7 +596,6 @@ impl GiProbes {
                     .collect(),
             )
         };
-        let groups = |n: u64| [n.div_ceil(64) as u32, 1, 1];
         let (irr, dist, ray_buf, probe_buf) = (
             self.irradiance.buffer()?,
             self.distance.buffer()?,
@@ -613,7 +612,7 @@ impl GiProbes {
                 Command::SetPipeline(k.scroll),
                 push(0),
                 Command::Dispatch {
-                    groups: groups(probes),
+                    groups: rows(probes, 64),
                 },
                 compute_barrier(&[irr, dist, probe_buf]),
             ]);
@@ -624,7 +623,7 @@ impl GiProbes {
                 Command::SetPipeline(trace),
                 push(0),
                 Command::Dispatch {
-                    groups: groups(probes * rays),
+                    groups: rows(probes * rays, 64),
                 },
                 compute_barrier(&[ray_buf]),
             ],
@@ -634,12 +633,12 @@ impl GiProbes {
             Command::SetPipeline(k.blend_irradiance),
             push(0),
             Command::Dispatch {
-                groups: [probes as u32, 1, 1],
+                groups: rows(probes, 1),
             },
             Command::SetPipeline(k.blend_distance),
             push(0),
             Command::Dispatch {
-                groups: [probes as u32, 1, 1],
+                groups: rows(probes, 1),
             },
             compute_barrier(&[irr, dist]),
         ];
@@ -647,16 +646,16 @@ impl GiProbes {
             Command::SetPipeline(k.border),
             push(0),
             Command::Dispatch {
-                groups: groups(probes * IRR_TILE * IRR_TILE),
+                groups: rows(probes * IRR_TILE * IRR_TILE, 64),
             },
             push(1),
             Command::Dispatch {
-                groups: groups(probes * DIST_TILE * DIST_TILE),
+                groups: rows(probes * DIST_TILE * DIST_TILE, 64),
             },
             Command::SetPipeline(k.relocate),
             push(0),
             Command::Dispatch {
-                groups: groups(probes),
+                groups: rows(probes, 64),
             },
             compute_barrier(&[irr, dist, probe_buf]),
         ];
@@ -682,8 +681,16 @@ pub(super) fn origin_row(grid: &ProbeGrid) -> [u32; 4] {
     [x as u32, y as u32, z as u32, 0]
 }
 
+/// A dispatch of `threads` threads, `group` per group, folded into rows (`valid` keeps the group
+/// count within `u32`).
+fn rows(threads: u64, group: u64) -> [u32; 3] {
+    let groups = threads.div_ceil(group);
+    debug_assert!(groups <= u64::from(u32::MAX), "{groups} groups");
+    dispatch_rows(u32::try_from(groups).unwrap_or(u32::MAX))
+}
+
 /// The grid, checked: counts 1..=256, a finite spacing and origin, 1..=512 rays (what the blend
-/// kernels hold in group memory).
+/// kernels hold in group memory), and every pass's threads within a `u32` (the shaders' index).
 fn valid(inputs: &GiInputs) -> Result<ProbeGrid, RenderError> {
     let g = inputs.grid;
     let bad = |m: String| Err(RenderError::Shader(format!("GI: {m}")));
@@ -698,6 +705,14 @@ fn valid(inputs: &GiInputs) -> Result<ProbeGrid, RenderError> {
     }
     if !(1..=512).contains(&inputs.rays) {
         return bad(format!("{} rays per probe must be 1..=512", inputs.rays));
+    }
+    let probes = g.counts.as_u64vec3().element_product();
+    let per_probe = u64::from(inputs.rays).max(DIST_TILE * DIST_TILE);
+    if probes * per_probe > u64::from(u32::MAX) {
+        return bad(format!(
+            "{probes} probes × {per_probe} threads each is past a dispatch's {} threads",
+            u32::MAX
+        ));
     }
     Ok(g)
 }
@@ -777,4 +792,54 @@ fn download(device: &dyn Device, buffer: Buffer, size: u64) -> Result<Vec<u8>, R
     let out = device.read_buffer(readback, 0, size)?;
     device.destroy_buffer(readback);
     Ok(out)
+}
+
+#[cfg(test)]
+mod dispatch_tests {
+    use super::*;
+
+    fn validates(groups: [u32; 3]) -> bool {
+        let mut list = CommandList::new("gi");
+        list.push(Command::Dispatch { groups });
+        list.validate().is_ok()
+    }
+
+    /// The radiance cache's fine cascade (32 × 16 × 32 probes) filled 82,944 distance-border
+    /// groups in one row, past Vulkan's 65,535 (lavapipe's limit).
+    #[test]
+    fn the_fine_cascades_border_folds_into_rows() {
+        let probes = 32 * 16 * 32;
+        let border = rows(probes * DIST_TILE * DIST_TILE, 64);
+        assert_eq!(border, [65_535, 2, 1]);
+        assert!(validates(border));
+    }
+
+    #[test]
+    fn every_pass_of_the_largest_lattice_validates() {
+        let probes = 256 * 256 * 64;
+        for (threads, group) in [
+            (probes, 64),
+            (probes * 512, 64),
+            (probes, 1),
+            (probes * IRR_TILE * IRR_TILE, 64),
+            (probes * DIST_TILE * DIST_TILE, 64),
+        ] {
+            assert!(validates(rows(threads, group)), "{threads} / {group}");
+        }
+    }
+
+    #[test]
+    fn a_lattice_past_a_dispatchs_threads_is_refused() {
+        let inputs = |counts| GiInputs {
+            grid: ProbeGrid {
+                counts,
+                ..ProbeGrid::default()
+            },
+            rays: 64,
+            ..GiInputs::default()
+        };
+        assert!(valid(&inputs(UVec3::new(256, 256, 64))).is_ok());
+        let err = valid(&inputs(UVec3::splat(256))).unwrap_err().to_string();
+        assert!(err.contains("16777216 probes"), "{err}");
+    }
 }

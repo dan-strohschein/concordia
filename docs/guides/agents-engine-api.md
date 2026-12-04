@@ -302,8 +302,9 @@ Errors are JSON-RPC errors whose `data` says what to do next (ADR-0031): `kind`,
 | −32019 | `ReplayMismatch` | open the scene and build the replay was recorded with (see `mismatches`), or pass `"force": true` |
 | −32602 | `InvalidParams` | match `expected` at `pointer` |
 | `import.scan` | | `{format, source, dest}` → what a source project holds, counted by type with how each maps (projects with `[assets]`; writes nothing) |
-| `import.run` | yes | `{format, source, dest, actor?}` → `{files_written, summary, entries, report, provenance}` (imports a whole Godot, Unreal or interchange project under `dest`; scripts become units in `port/units/`) |
+| `import.run` | yes | `{format, source, dest, actor?, scan_fab_cache?, fab_cache?}` → `{files_written, summary, entries, report, provenance, license_report, licenses}` (imports a whole Godot, Unreal or interchange project under `dest`; scripts become units in `port/units/`; writes `license-report.ron`/`.md` and never waits on them) |
 | `import.report` | | `{dest}` → `{report}`: the import report's entries (info, approximated, dropped, needs agent, blocked) |
+| `import.licenses` | | `{format, source, scan_fab_cache?, fab_cache?}` → `{report}`: where the content probably came from, the evidence with High/Medium/Low confidence and the questions to check (not legal advice; it decides nothing). Declarations go in `import/licenses.toml`; the Fab cache is read only with `scan_fab_cache: true` |
 | `translate.list` | | `{source?, ready?}` → `{units: [{id, status, singleton, oracle_suites, dependencies, ready}]}` (translation units; `ready` keeps those whose dependencies are verified) |
 | `translate.inspect` | | `{source, script}` → `{structure, dependencies, dependents}` (a GDScript's versioned structure: classes, exports, signals, functions, sites, API calls with mapping status) |
 | `translate.map` | | `{godot?, idiom?, status?}` → `{entries, idioms}` (how a Godot API or idiom lands in Concordia) |

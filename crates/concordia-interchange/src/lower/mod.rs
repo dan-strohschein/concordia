@@ -14,6 +14,7 @@ mod light;
 mod material;
 mod names;
 mod script;
+mod terrain;
 mod ui;
 mod world;
 
@@ -30,6 +31,7 @@ use crate::model::IxDocument;
 use crate::provenance::ImportProvenance;
 use crate::report::{ImportReport, SourceRef};
 
+pub(crate) use document::source_label;
 pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
 pub use ui::ui_root;
 
@@ -141,6 +143,8 @@ pub enum PlannedContent {
     Copy(PathBuf),
     /// Text written only if the file doesn't exist yet (translation units: agents own them).
     TextIfAbsent(String),
+    /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
+    Bytes(Vec<u8>),
 }
 
 /// A planned asset's sidecar values.
@@ -217,10 +221,32 @@ impl ImportPlan {
         self.summary.files = self.files.len() as u32;
         Ok(())
     }
+
+    /// Adds `license-report.ron` and `license-report.md` under the destination (M5 5.13).
+    pub fn add_license_report(
+        &mut self,
+        report: &crate::license::LicenseReport,
+        table: &crate::license::Implications,
+    ) -> Result<(), IxError> {
+        let ron = report.to_ron()?;
+        let md = crate::license::to_markdown(report, table);
+        for (name, text) in [("license-report.ron", ron), ("license-report.md", md)] {
+            let path = format!("{}/{name}", self.dest);
+            self.files.retain(|f| f.path != path);
+            self.files.push(PlannedFile {
+                path,
+                content: PlannedContent::Text(text),
+                asset: None,
+            });
+        }
+        self.files.sort_by(|a, b| a.path.cmp(&b.path));
+        self.summary.files = self.files.len() as u32;
+        Ok(())
+    }
 }
 
 /// Lowers `doc` (normalized first) into the files an import writes.
 pub fn lower(doc: &IxDocument, opts: &LowerOptions) -> Result<ImportPlan, IxError> {
     let doc = crate::normalize::normalize(doc.clone())?;
-    document::lower_document(&doc, opts)
+    document::lower_document(doc, opts)
 }

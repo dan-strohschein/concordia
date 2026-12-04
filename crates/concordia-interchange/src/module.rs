@@ -1,4 +1,5 @@
-//! The import engine module: `import.scan` (dry run), `import.run` and `import.report`.
+//! The import engine module: `import.scan` (dry run), `import.run`, `import.report` and
+//! `import.licenses`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -11,7 +12,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::apply::apply;
 use crate::format::{InterchangeFormat, IxFormat};
-use crate::lower::{ImportPlan, LowerOptions, PlanSummary, ScriptAttachment, lower};
+use crate::license::{
+    Implications, LicenseDeclarations, LicenseReport, LicenseScan, LicenseSubject, LicenseSummary,
+    build_report,
+};
+use crate::lower::{ImportPlan, LowerOptions, PlanSummary, ScriptAttachment, lower, source_label};
+use crate::model::IxDocument;
 use crate::report::ImportReport;
 use crate::units::{StubUnits, UnitWriter};
 
@@ -80,6 +86,7 @@ impl EngineModule for ImportModule {
             MethodInfo::of::<ImportScan>(),
             MethodInfo::of::<ImportRun>(),
             MethodInfo::of::<ImportReportMethod>(),
+            MethodInfo::of::<ImportLicenses>(),
         ]
     }
 
@@ -131,7 +138,13 @@ impl Method for ImportScan {
         _: &CallCtx,
         p: ImportScanParams,
     ) -> Result<ImportScanResult, ApiError> {
-        let plan = plan_for(engine, &p.format, &p.source, &p.dest)?;
+        let plan = plan_for(
+            engine,
+            &p.format,
+            &p.source,
+            &p.dest,
+            &CacheOptIn::default(),
+        )?;
         Ok(ImportScanResult {
             summary: plan.summary.clone(),
             files: plan.files.iter().map(|f| f.path.clone()).collect(),
@@ -157,6 +170,12 @@ pub struct ImportRunParams {
     pub dest: String,
     /// Who is importing (attribution in the command log).
     pub actor: Option<Actor>,
+    /// Compare against the local Fab cache for the licence report (read-only; off by default).
+    #[serde(default)]
+    pub scan_fab_cache: bool,
+    /// The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`.
+    #[serde(default)]
+    pub fab_cache: Option<String>,
 }
 
 /// `import.run` result.
@@ -172,6 +191,10 @@ pub struct ImportRunResult {
     pub provenance: String,
     /// Entry counts by severity.
     pub entries: crate::report::ReportSummary,
+    /// The licence report's path (`license-report.md` is beside it).
+    pub license_report: String,
+    /// The licence report's counts by origin (it informs; import never waits on it).
+    pub licenses: LicenseSummary,
 }
 
 impl Method for ImportRun {
@@ -185,7 +208,11 @@ impl Method for ImportRun {
         ctx: &CallCtx,
         p: ImportRunParams,
     ) -> Result<ImportRunResult, ApiError> {
-        let plan = plan_for(engine, &p.format, &p.source, &p.dest)?;
+        let opt_in = CacheOptIn {
+            scan_fab_cache: p.scan_fab_cache,
+            fab_cache: p.fab_cache,
+        };
+        let (plan, licenses) = plan_with_licenses(engine, &p.format, &p.source, &p.dest, &opt_in)?;
         let applied = apply(engine, ctx, &plan)?;
         Ok(ImportRunResult {
             summary: plan.summary.clone(),
@@ -193,6 +220,8 @@ impl Method for ImportRun {
             report: report_path(&plan.dest),
             provenance: format!("{}/import-provenance.ron", plan.dest),
             entries: plan.report.summary,
+            license_report: format!("{}/license-report.ron", plan.dest),
+            licenses: licenses.summary,
         })
     }
 }
@@ -280,17 +309,19 @@ fn attachments(
     Ok(out)
 }
 
-/// Reads the source with `format` and lowers it for `dest`.
-fn plan_for(
-    engine: &Engine,
-    format: &str,
-    source: &str,
-    dest: &str,
-) -> Result<ImportPlan, ApiError> {
+/// Where the user allowed a local cache scan.
+#[derive(Debug, Clone, Default)]
+struct CacheOptIn {
+    scan_fab_cache: bool,
+    fab_cache: Option<String>,
+}
+
+/// The format named `format`.
+fn format_named(engine: &Engine, format: &str) -> Result<Arc<dyn IxFormat>, ApiError> {
     let formats = engine
         .state::<Formats>()
         .ok_or_else(|| invalid("the import module is not loaded"))?;
-    let reader = formats
+    formats
         .formats
         .iter()
         .find(|f| f.name() == format)
@@ -301,16 +332,158 @@ fn plan_for(
                 "unknown import format {format:?}; known: {}",
                 names.join(", ")
             ))
-        })?;
+        })
+}
+
+/// The format, the source folder and its document.
+fn read_source(
+    engine: &Engine,
+    format: &str,
+    source: &str,
+) -> Result<(Arc<dyn IxFormat>, std::path::PathBuf, IxDocument), ApiError> {
+    let reader = format_named(engine, format)?;
     if source.is_empty() {
         return Err(invalid("source must name a folder"));
     }
     let source = engine.project().join(source);
-    let mut opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
     let doc = reader.read(&source).map_err(invalid)?;
+    Ok((reader, source, doc))
+}
+
+/// Reads the source with `format` and lowers it for `dest`.
+fn plan_for(
+    engine: &Engine,
+    format: &str,
+    source: &str,
+    dest: &str,
+    opt_in: &CacheOptIn,
+) -> Result<ImportPlan, ApiError> {
+    Ok(plan_with_licenses(engine, format, source, dest, opt_in)?.0)
+}
+
+/// The plan with its licence report files, and the report.
+fn plan_with_licenses(
+    engine: &Engine,
+    format: &str,
+    source: &str,
+    dest: &str,
+    opt_in: &CacheOptIn,
+) -> Result<(ImportPlan, LicenseReport), ApiError> {
+    let (reader, source, doc) = read_source(engine, format, source)?;
+    let formats = engine
+        .state::<Formats>()
+        .ok_or_else(|| invalid("the import module is not loaded"))?;
+    let mut opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
     opts.scripts = attachments(engine, &doc.scripts, formats.units.as_ref())?;
     let mut plan = lower(&doc, &opts).map_err(invalid)?;
     plan.add_units(&doc.scripts, formats.units.as_ref())
         .map_err(invalid)?;
-    Ok(plan)
+    let licenses = license_report(engine, reader.as_ref(), &source, &doc, opt_in)?;
+    let table = Implications::standard().map_err(invalid)?;
+    plan.add_license_report(&licenses, table).map_err(invalid)?;
+    Ok((plan, licenses))
+}
+
+/// The licence report of a read source: the format's evidence plus the user's declarations.
+fn license_report(
+    engine: &Engine,
+    reader: &dyn IxFormat,
+    source: &std::path::Path,
+    doc: &IxDocument,
+    opt_in: &CacheOptIn,
+) -> Result<LicenseReport, ApiError> {
+    let declarations = LicenseDeclarations::load(engine.project()).map_err(invalid)?;
+    let scan = license_scan(engine, &declarations, opt_in)?;
+    let findings = reader.license_evidence(source, &scan).map_err(invalid)?;
+    let label = source_label(&doc.source);
+    let subject = LicenseSubject {
+        importer: reader.name(),
+        source: &label,
+        assets: &doc.assets,
+    };
+    build_report(subject, findings, &declarations).map_err(invalid)
+}
+
+/// The caches a format may read: none unless the user opted in.
+fn license_scan(
+    engine: &Engine,
+    declarations: &LicenseDeclarations,
+    opt_in: &CacheOptIn,
+) -> Result<LicenseScan, ApiError> {
+    if !opt_in.scan_fab_cache {
+        if opt_in.fab_cache.is_some() {
+            return Err(invalid(
+                "fab_cache is read only with scan_fab_cache: true (the cache scan is opt-in)",
+            ));
+        }
+        return Ok(LicenseScan::default());
+    }
+    let folder = opt_in
+        .fab_cache
+        .as_deref()
+        .or(declarations.fab_cache.as_deref())
+        .ok_or_else(|| {
+            invalid(format!(
+                "scan_fab_cache needs fab_cache, or fab_cache in {}",
+                crate::license::DECLARATIONS_PATH
+            ))
+        })?;
+    let folder = engine.project().join(folder);
+    if !folder.is_dir() {
+        return Err(invalid(format!(
+            "the Fab cache {} is not a folder",
+            folder.display()
+        )));
+    }
+    Ok(LicenseScan {
+        fab_cache: Some(folder),
+    })
+}
+
+/// Where imported content probably came from (dry run, writes nothing): the evidence per asset with its confidence, and neutral questions to check. It informs only; it is not legal advice and decides nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ImportLicenses;
+
+/// `import.licenses` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct ImportLicensesParams {
+    /// The source format, e.g. "godot" or "unreal".
+    pub format: String,
+    /// The source project folder (absolute, or relative to the project).
+    pub source: String,
+    /// Compare against the local Fab cache (read-only; off by default).
+    #[serde(default)]
+    pub scan_fab_cache: bool,
+    /// The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`.
+    #[serde(default)]
+    pub fab_cache: Option<String>,
+}
+
+/// `import.licenses` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ImportLicensesResult {
+    /// The report `import.run` would write as `license-report.ron`.
+    pub report: LicenseReport,
+}
+
+impl Method for ImportLicenses {
+    const NAME: &'static str = "import.licenses";
+    const MUTATES: bool = false;
+    type Params = ImportLicensesParams;
+    type Result = ImportLicensesResult;
+
+    fn call(
+        engine: &mut Engine,
+        _: &CallCtx,
+        p: ImportLicensesParams,
+    ) -> Result<ImportLicensesResult, ApiError> {
+        let (reader, source, doc) = read_source(engine, &p.format, &p.source)?;
+        let opt_in = CacheOptIn {
+            scan_fab_cache: p.scan_fab_cache,
+            fab_cache: p.fab_cache,
+        };
+        let report = license_report(engine, reader.as_ref(), &source, &doc, &opt_in)?;
+        Ok(ImportLicensesResult { report })
+    }
 }

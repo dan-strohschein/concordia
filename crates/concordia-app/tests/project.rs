@@ -76,6 +76,8 @@ fn m1_example_modules_follow_core_in_manifest_order() {
             "input",
             "physics",
             "assets",
+            "import",
+            "translate",
             "vfx",
             "ui",
             "render",

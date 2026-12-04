@@ -1,5 +1,5 @@
-//! Imports over MCP (M5 5.1): `import_scan`, `import_run` and `import_report` are served with
-//! schemas generated from reflection whenever `[assets]` is on.
+//! Imports over MCP (M5 5.1): `import_scan`, `import_run`, `import_report` and (5.13)
+//! `import_licenses` are served with schemas generated from reflection whenever `[assets]` is on.
 
 use crate::common;
 
@@ -18,7 +18,7 @@ async fn mcp_import_tools_schemas_generated_from_reflect() {
     let tools = client.list_all_tools().await.unwrap();
     let module = concordia_interchange::ImportModule::new();
     let methods = module.methods();
-    assert_eq!(methods.len(), 3);
+    assert_eq!(methods.len(), 4);
     for method in methods {
         let tool = tools
             .iter()
