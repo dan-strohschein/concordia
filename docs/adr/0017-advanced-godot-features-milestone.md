@@ -1,5 +1,5 @@
 # ADR-0017: Advanced Godot features milestone (M13)
-- Status: Proposed (author's direction, 2026-11-21)
+- Status: Accepted (M13 done, 2026-12-03; author's direction, 2026-11-21)
 - Date: 2026-11-21
 - Builds on: ADR-0006 (licensing and clean room), ADR-0063 (determinism contract), ADR-0074 (animation runtime), ADR-0075 (play-world writes)
 

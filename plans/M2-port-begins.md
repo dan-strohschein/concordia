@@ -4876,6 +4876,8 @@ The Godot project at `$CONCORDIA_PORT_SRC` is **read-only** for every tool in th
 Phase order is a dependency order, but 2.3–2.8 can run in parallel once 2.1 and 2.2 land. 2.9 needs all of them.
 
 ### Phase 2.1: Interchange model and Godot text formats (moved to M5, ADR-0048/0067)
+> **M5 refinement (2026-12-03):** 2.1, 2.2 and 2.9 are absorbed into M5 steps 5.2, 5.4, 5.6, 5.7 and 5.9. `port.*` became `import.*`/`translate.*`, and the ledger became translation units (`port/units/`). `GodotProvenance` became the `import-provenance.ron` sidecar (ADR-0122). See M5's Refinement section; the text below stays for reference.
+
 
 - **Objective:** parse every Godot text format the reference port uses, map scenes and resources onto an importer-neutral interchange model, and write that model into an engine project as canonical text, with a report of everything that did not map.
 - **Deliverables:** `concordia-interchange` (model, writer, id map); `concordia-import-godot::{text, scene, resource, project, uid, map}`; `mappings/nodes.ron`, `mappings/resources.ron`, `mappings/project.ron`; API methods `port.scan` and `port.import` (MCP `port_scan`, `port_import`); CLI `concordia port scan <godot-dir>` and `concordia import godot <godot-dir> --out <project> [--slice <name>]`; `tests/fixtures/godot/mini-project/`.

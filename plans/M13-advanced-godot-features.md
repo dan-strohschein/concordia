@@ -1,6 +1,8 @@
 # M13: Advanced Godot features
 Status: **Done (2026-12-03)**: every step merged (#335–#348); `just check full` run once on main; `just gate-tests M13` 8 of 8 on Linux/Vulkan (strict validation), no known gaps, no goldens (the gate is pose-numeric); Mac items on the pre-release list · Refined (2026-12-03, approved by the author) · Depends on: M2 (animation graphs 2.4.3, `anim.*` tools 2.4.4, the animator role 2.4.5, `SimRng` and replay 2.8); M5's AnimationTree import is the main consumer · Detail level: **Refined (Phase 13.0, 2026-12-03)** · Estimated effort: ~5 weeks (range 4–7), author plus agents
 
+> **M5 refinement (2026-12-03):** M5 step 5.5 implements the AnimationTree import against this milestone's requirements, with the Godot 4.7.2 oracle (the author confirmed 4.7.2 as the port's version).
+
 > Outline plan with phase breakdowns and test lists. Refine in phase 13.0, once 2.4.4 and 2.4.5 have landed: reconcile with `concordia-anim` and the `.animgraph.ron` format as built, settle the open questions, and set the gate's fixtures.
 
 > **Cross-reference notes from M12's refinement (2026-12-02; M12 R16–R20).** M12 runs first and leaves M13 these pieces and rules, so neither milestone redoes the other's work:

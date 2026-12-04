@@ -9,9 +9,243 @@
   - map a clip's `RESET` track onto the additive reference (M13 uses the rest pose);
   - report as unmapped the nodes M13 leaves to the backlog (blend spaces, `Add2`/`Add3`/`Sub2`, `Sync`, end states, nested and grouped machines, `start`/`stop`/`next`). `concordia-interchange` v0 and ADRs 0064–0065 move too, so 5.1 builds interchange v1 directly. The moved phase text stays in the M2 plan until this plan is refined after M4.
 
-Status: Planned (**Phase 5.0 added 2026-11-28:** materials use UVs fully) · Depends on: M2 (Terra core, WASM host, anim, nav, UI, audio, materials; the importer framework and interchange v0 are now built here, ADR-0067), M3 (replay, playtest assertions, Studio), M4 (visual graphs, `concordia-graph`) · Detail level: **Needs refinement after M4** · Estimated effort: ~19 weeks (range 16–24), author plus agents
+Status: **Refined (2026-12-03, approved by the author)**; wave 1 next · Scope: Godot and Unreal (Unity moved to M17, ADR-0127) · Depends on: M2 (Terra, WASM host, anim, nav, UI, audio, Substrate materials), M3 (replay, assertions, Studio), M4 (`concordia-graph`), M11 (Sparx), M12 (rigs), M13 (`.animgraph.ron` v2) · Detail level: **Refined** · Estimated effort: ~12 weeks (range 9–16), author plus agents
 
-> This plan has full phase breakdowns and test lists. It must get a refinement pass when M4 completes, because the shapes of `concordia-interchange` v0 (M2), the replay and assertion APIs (M3) and the `.graph.ron` node set (M4) will change details here. Places that depend on those shapes are marked **(refine)**.
+> Refined on 2026-12-03: the **Refinement** section below supersedes the outline wherever they differ. The outline's Unity phases (5.3–5.5), its C# translation, Unity licence evidence and the `.uasset` reader moved to [M17](M17-unity-import.md).
+
+## Refinement (approved by the author 2026-12-03)
+This section supersedes the outline below wherever they differ. It comes from reading the code as built (M0–M13), the sibling plans (M2's moved Godot phases, M6, M8 8.15, M11, M12, M13, M15, M16, the backlog) and the kickoff's port questions. The outline's phases 5.3–5.5 (Unity), the C# half of 5.7, the Unity licence evidence and the experimental `.uasset` reader move to **M17** (`M17-unity-import.md`, ADR-0127).
+
+**The author's rulings (2026-12-03):**
+- **Scope:** Godot and Unreal now; Unity later (M17).
+- **Gate:** public CI gates on an MIT Godot sample we author. The reference port is checked by a separate private gate (`just gate-port M5`) that runs on this machine once the port sits in git-ignored `private/`.
+- **Shaders:** custom and toon shaders map to a stand-in Substrate material, reported as `NeedsAgent`. The gdshader→Slang translator and a custom-shader material node are not on M5's gate path.
+- **Godot version:** 4.7.2, the oracle binary M13 installed. `design.md` is corrected from 4.6.
+- **Standing order:** never stop to ask. On an open question I take my own recommendation and document it with its reason; I bless initial goldens and merge PRs; work is TDD, with no duplicated functionality.
+
+**Port questions settled by recommendation** (no survey output had arrived at refinement):
+- **OQ12:** the port project is its own private repo, reached only through `CONCORDIA_PORT_PROJECT`. Separating it keeps the game repo untouched and matches M2's plan.
+- **GDExtension:** none is assumed on level 1. If one turns up, it becomes a Rust stub driven by the game's tests. Native plugins are M6's.
+- **"The first level":** the port's opening zone (M2 2.9's slice). It is named only in `private/port-target.md`.
+- **Mapping priority:** mappings follow the public sample and M2 2.9's slice needs. The survey's counts are folded in if they arrive.
+
+### Gaps between the outline and the code (with evidence)
+- **Never built in M2 (ADR-0067):**
+  - `concordia-interchange` v0, `concordia-import-godot`, the GDScript tools, and ADR-0064/0065.
+  - No `import.*`, `port.*` or `translate.*` methods exist. Methods register as `Method` impls in an `EngineModule` (`concordia-assets/src/module.rs:212`), and MCP exposes them automatically (`concordia-mcp/src/tools.rs:33`).
+- **Prefabs:** they are flattened copies with fresh ids, with no instance links or overrides (`concordia-scene/src/prefab.rs:1`). Scene read rejects unknown components (`concordia-scene/src/read.rs:255`). Outline OQ7 is therefore answered *no*.
+- **Materials:** Substrate (ADR-0068). `MaterialNode` has Slab, Vertical, Horizontal and Coverage (`concordia-assets/src/material.rs:35`), and there is no custom-shader node. The outline's glTF metallic-roughness `IxPbr` target is wrong for this engine.
+- **UVs:**
+  - glTF accepts `KHR_texture_transform` but ignores it (`concordia-import-gltf/src/lib.rs:24`).
+  - glTF does read `uv1` (`mesh.rs:71`), but the renderer drops it (`concordia-render/src/gpu.rs:337`).
+  - FBX reads only uv0 (`concordia-import-fbx/src/mesh.rs:67`).
+  - There are 33 view modes, not 18.
+- **Animation:** the `.animgraph.ron` v2 types live in `concordia-assets/src/anim_graph.rs`: `FadeCurve` :58, `StateTransition` :167, `OneShot.mix` :330, `max_transitions_per_tick` :382. The Godot oracle harness exists (`tools/godot-oracle/`, `tests/src/anim_oracle.rs`).
+- **Targets for the importer's other mappings:**
+  - nav: `NavMeshVolume`, `NavArea`, `NavAgent` (`concordia-nav`)
+  - UI: ECS widgets plus `.theme.ron`; there is no separate UI prefab format
+  - audio: `.cue.ron` with `AudioEmitter` and `PlayCue`; there are **no sound banks**
+  - particles: Sparx `.vfx.ron`
+  - environment: `Fog` and `Environment`; there are no camera post settings until M16
+- **Scripting:** WIT is batch-oriented (`describe`/`run`, ADR-0062), and the only interfaces are `host` and `types`. Translated gameplay therefore targets Rust (native `GameModule` crates, as M2 2.2 planned) or a WASM processor or `.graph.ron`, not per-object transform calls.
+- **Missing:** OBJ import. Unity-only, so it moves to M17.
+
+### Decisions (each with its reason)
+- **D1. No v0 migration.** v0 was never built, so 5.1 builds interchange v1 directly and `ix_v0_godot_fixture_migrates_to_v1_snapshot` is dropped.
+- **D2. Materials lower to a Substrate slab.** `IxPbr` lowers to a slab (ADR-0068), with glTF-style inputs on the wire because external exporters speak glTF. Substrate is the engine's only material model.
+- **D3. Instances are flattened at lowering, and provenance goes to a sidecar.** Lowering applies instance overrides and writes flattened entities. Source ids and unmapped raw properties go to `import-provenance.ron` beside the import report (ADR-0122). M5 re-import is a deterministic overwrite, so instance links would add nothing yet. Scenes can't hold unknown components, and preserving them is M6's. This replaces M2's `GodotProvenance` component.
+- **D4. Names.** Use `import.scan|run|report|licenses` and `translate.list|inspect|map|scaffold|verify|mark|oracle`. M2's `port.*` names are retired. The M2 "port ledger" is the set of translation units (`port/units/*.unit.ron`) plus the import report, with M2's statuses kept (`untranslated → scaffolded → translated → verified`, and `reopen` with a reason). The `port.unmapped` graph node becomes `translate.placeholder`.
+- **D5. Audio:** Godot buses map to `concordia-audio` buses, and players map to emitters plus generated `.cue.ron` cues. That is the audio model that exists.
+- **D6. `WorldEnvironment`:** fog, sky and ambient map now. Glow, exposure and adjustments are reported as `NeedsAgent` naming M16, until M16 16.7 adds the mapping.
+- **D7. Grid layers (OQ11):** base64 in `.data.ron`, as M2 decided. It keeps output deterministic and needs no image round trip. PNG layers remain a backlog option (:68).
+- **D8. Probes (OQ13):** run with `godot --headless --script` against the 4.7.2 binary. Step 5.3 proves this on the sample. Probes that need a window are captured once by hand and committed to the port project.
+- **D9. No grid-to-polygon nav builder (OQ14).** Recast is the nav source, and reachability disagreements become known gaps.
+- **D10. Skeleton modifiers (M12 OQ15):** `SkeletonIK3D` and `LookAtModifier3D` map to rig units; the rest are reported. Retargeting stays in the backlog (:95); outline OQ10 is closed as "later".
+- **D11. Unreal is fixture-first.** `tools/fixtures/unreal/make_bundle.py` writes a synthetic `.ixbundle` from our shared sources, so CI tests the importer without an editor. The author exports the real sample on the Mac with `just export-fixtures unreal`, and the checks against that export are on the pre-release list.
+- **D12. Godot behaviour that differs from Unreal** is written explicitly by the importer (ADR-0282), and the quirks are documented as by-design differences. Example: `break_loop_at_end: false`.
+- **D13. Privacy guard: reuse, don't duplicate.** `repo_hygiene::no_private_markers_in_tracked_files` already fails on any tracked file containing a line of `private/markers.txt`. 5.9 fills `private/markers.txt` with the port's names once the port is here; no new test is written.
+- **D14. The private gate** (`just gate-port M5`) fails, never skips, when `CONCORDIA_PORT_SRC` or `CONCORDIA_PORT_PROJECT` is unset, as M2's private-content rule says. It is not part of `just gate-tests M5`. If the port hasn't reached this machine by the milestone's end, the private gate is recorded as a known gap and its run goes on the pre-release list.
+- **D15. Outline OQ1–6:**
+  - OQ1–2: plugin terms and committed `.uasset` files go to the backlog's plugin-terms review (:64). M5 ships the plugin as source only and commits no `.uasset`; the Unreal sample is rebuilt by `build_sample.py`.
+  - OQ3: the `.uasset` reader goes to M17.
+  - OQ5: the oldest supported version is UE 5.4.
+  - OQ6: there is no USD reader; glTF plus JSON is the only path.
+- **D16. Outline OQ9:** no `porter` role. The porting skills go on the Gameplay Programmer role, keeping the roster small.
+
+### Sibling milestones: overlaps resolved
+- **M2 2.1/2.2/2.9 (moved text, M2:4878/:4919/:5139):** absorbed as follows.
+  - 2.1's parser tests → 5.2
+  - its mapping tests → 5.4 and 5.6
+  - 2.2 → 5.7
+  - 2.9 → 5.9
+  
+  The M2 text stays for reference, with a pointer here.
+- **M6 (Planned):** M5 keeps unknowns out of scenes (D3). Importers use today's `Importer` trait and methods; M6's `Registrar::importer` wraps them later without changing their tests. A GDExtension becomes a stub (see above).
+- **M12 OQ15:** D10.
+- **M13 (Done):** 5.5 implements every requirement listed at the top of this plan, and the oracle is 4.7.2.
+- **M15, M8 8.15, M9:** they depend on 5.0. 5.0 fixes the `uv1` convention as set 0 or 1 per texture slot, with the transform applied in `KHR_texture_transform` order (offset, rotation, scale). M8 8.15 and M15 use it as is.
+- **M11 (V11):** particle mapping is in 5.6.
+- **M16 16.7:** D6.
+- **Backlog :68, :95, :97, :124:** :97's nodes are reported as unmapped; the rest stay in the backlog.
+- **ADR-0017:** still "Proposed" though M13 is Done; marked Accepted in this plans PR.
+
+### Steps and waves (≤ 4 implementers a wave; one PR per step, branch `m5/5.<n>-<slug>`; tests listed first)
+**Wave 1: foundations** (independent)
+- **5.0 Materials use UVs fully.** The outline's 5.0, with these corrections:
+  - glTF already reads `uv1`; the fix is the GPU upload and per-slot sampling.
+  - Two view modes are added, making 35.
+  - Substrate slab texture slots carry the UV set and transform.
+  
+  Tests: the outline's list.
+- **5.1 Interchange v1 core** (`concordia-interchange`):
+  - Types: v1, engine-neutral; the Unity-only variants are kept in the schema for M17.
+  - `ImportReport` with stable keys, and `normalize` as a single basis change.
+  - Deterministic ids: UUIDv5 from `IxId` plus a project namespace, reusing the sub-asset id pattern in `concordia-assets/src/importer.rs:89` (ADR-0121).
+  - A pure `lower` to an `ImportPlan`, and `apply` as one transaction through `concordia-command` with an actor. Materials lower to Substrate (D2), and provenance goes to the sidecar (D3).
+  - A JSON Schema generated from reflect.
+  - `import.scan`, `import.run` and `import.report`, with MCP tools and the CLI command `concordia import`.
+  
+  Tests (first): the outline's 5.1 list minus `ix_v0_*` and the Unity channel-map test, which moves to M17, plus:
+  - `ix_material_lowers_to_substrate_slab`
+  - `unmapped_component_goes_to_provenance_not_scene`
+  - `instances_flatten_with_overrides_applied`
+  - `import_run_writes_report_and_provenance_sidecars`
+- **5.2 Godot text formats** (`concordia-import-godot::{text, uid, project, import_file}`): the variant parser (formats 3 and 4, packed arrays, typed arrays, `Object(...)`), the tscn/tres sections, uid resolution, `project.godot` (input map, autoloads, layers, display stretch) and `.import` sidecars into a typed Godot document model. No mapping yet.
+  - Tests: M2 2.1's parser tests (`variant_parser_roundtrips_all_literal_kinds`, `tres_format4_packed_byte_array_decodes_base64`, `tres_format3_packed_arrays_decode_inline`, `tscn_parser_reads_header_ext_sub_nodes_connections`, `uid_references_resolve_through_uid_and_import_files`, `instanced_scene_overrides_merge_in_document_order`), plus `import_file_settings_parse`, `parse_errors_carry_spans_and_never_panic` (proptest), and the corpus test `corpus_parses_every_tscn_tres_and_project_godot` (`#[ignore]`, needs `CONCORDIA_PORT_SRC`).
+- **5.3 Godot sample and oracle pipeline:**
+  - `examples/godot-sample/`: an MIT Godot 4.7 mini-level, generated by `tools/fixtures/godot/make_sample.py` from assets made by `concordia-gen`. It has:
+    - terrain and props (glTF), lights, a camera, `WorldEnvironment` fog
+    - static, character and rigid bodies with layers
+    - an AnimationTree character (state machine, one-shot, blend)
+    - a nav region and agent, a Control HUD, an audio bus layout and players, `GPUParticles3D`
+    - a `script_class` resource
+    - a few small GDScripts: a pickup, a mover, a door
+    - a `ShaderMaterial` to exercise the stand-in
+  - `tools/godot-oracle` extended with three capture kinds: `scene_bounds` (world AABBs and transforms), `probe` (headless `--script`, D8) and `trace` (fixed 60 Hz, scripted input, sampled properties). They produce `tests/fixtures/godot/oracle/*.json`, and `tests/fixtures/fixtures.lock.ron` records the generator hash and the Godot version.
+  - Tests:
+    - `godot_sample_files_are_generated_and_licensed`
+    - `godot_fixtures_lock_matches_generator_sources`
+    - `godot_oracle_captures_parse_and_cover_every_node`
+    - `godot_probe_runs_headless_with_script` (D8; runs only when the binary is present, and fails if it is present but errors)
+
+**Wave 2: Godot mapping** (needs 5.1 and 5.2; 5.4 and 5.5 also need 5.3's sample)
+- **5.4 Godot scenes, nodes and materials:**
+  - the table-driven node mapping (`mappings/nodes.ron`): Node3D, MeshInstance3D, lights, cameras, bodies and shapes, layers and masks, groups → tags
+  - instancing (D3), the input map → `concordia-input` bindings, autoloads → singleton resources, and display stretch → UI scaling
+  - `.import` settings → glTF and FBX sidecar settings
+  - `StandardMaterial3D` and `ORMMaterial3D` → Substrate, including `uv1_*`, `uv2_*` and triplanar through 5.0
+  - `ShaderMaterial` → stand-in plus `NeedsAgent`
+  - `script =` → a `ScriptSlot` reference in provenance plus a translation unit
+  
+  Tests: M2 2.1's mapping tests renamed (`standard_nodes_map_per_table`, `unmapped_node_type_is_reported_not_dropped`, `import_preserves_unknown_properties_in_provenance`, `reimport_is_idempotent_and_ids_are_stable`, `project_godot_input_map_maps_to_engine_bindings`, `project_godot_autoloads_become_singleton_resources`, `project_display_stretch_settings_map_to_ui_scaling`, `script_references_become_translation_units`), plus `standard_material_maps_to_substrate` (snapshot), `shader_material_becomes_stand_in_needs_agent`, `imported_world_bounds_match_godot_oracle` (1 mm), `godot_import_report_has_no_silent_drops`, and `import_scan_over_mcp_returns_counts_by_type`.
+- **5.5 Godot animation:**
+  - `AnimationLibrary` and `AnimationPlayer` → `.clip.ron` and glTF clips
+  - AnimationTree → `.animgraph.ron` v2, meeting every requirement in this plan's banner (M13)
+  - `SkeletonIK3D` and `LookAtModifier3D` → rig units (D10)
+  - unmapped nodes reported
+  
+  Tests:
+  - `animation_tree_imports_to_animgraph_v2` (snapshot)
+  - `one_shot_request_enum_maps_to_triggers`
+  - `xfade_curve_is_mirrored`
+  - `linear_tangents_resolve_to_slopes`
+  - `reset_track_becomes_additive_reference`
+  - `break_loop_at_end_written_explicitly`
+  - `max_transitions_written_explicitly`
+  - `unsupported_tree_nodes_reported`
+  - `skeleton_modifiers_map_to_rig_units`
+  - `imported_tree_matches_godot_oracle` (1e-4, through `tests/src/anim_oracle.rs`)
+- **5.6 Godot world systems:**
+  - nav (`NavigationRegion3D`, `NavigationAgent3D`, obstacles and links → `concordia-nav`)
+  - `Control` → `concordia-ui` widgets plus `.theme.ron`
+  - bus layout and players → buses, emitters and cues (D5)
+  - `GPUParticles3D` and `CPUParticles3D` → `.vfx.ron` (M11 V11)
+  - `WorldEnvironment` (D6)
+  - `script_class` resources → `.data.ron` (D7)
+  
+  Tests:
+  - `nav_region_and_agent_map`
+  - `control_tree_maps_to_ui_widgets` (snapshot)
+  - `bus_layout_tres_maps_to_audio_bus_config`
+  - `audio_players_become_emitters_with_cues`
+  - `gpu_particles_map_to_vfx_effect`
+  - `unmapped_particle_params_reported`
+  - `world_environment_fog_maps_and_glow_reported`
+  - `script_class_resource_becomes_typed_data_doc`
+- **5.7 `concordia-translate` and the GDScript tools:**
+  - translation units and their statuses (D4)
+  - a GDScript front end: `tree-sitter` plus `tree-sitter-gdscript`, MIT, vendored in `third_party/`, licence verified in the step
+  - the structure output; the dependency graph and slice closure
+  - `maps/godot-api.map.ron` and `idioms.ron`, checked against reflect and WIT
+  - scaffolds: a Rust module skeleton, and one failing test per GDScript suite label
+  - the oracle harness template
+  - trace → `.replay.ron` plus assertions
+  - `translate.*` methods with MCP tools and the CLI
+  - the `port-gdscript` skill (on the Gameplay Programmer role, D16) and `docs/guides/porting-from-godot.md`
+  
+  Tests: M2 2.2's list with `port.*` renamed to `translate.*` (AST, await/tween sites, API mapping status, dependency graph, slice closure, map validation, scaffolds that fail first, oracle message format, the zero-assertion and error-log rules, the baseline parser, actor-required and monotonic statuses, verified-needs-parity, no API keys), plus `trace_converts_to_replay_and_assertions_snapshot` and `translate_verify_reports_per_assertion_diffs`. `GodotRng` (PCG32 parity) lives in the scaffold's template crate, with `godot_rng_matches_oracle_sequence` against a probe capture.
+
+**Wave 3: playable, and Unreal begins**
+- **5.8 The Godot sample is playable:**
+  - An agent translates the sample's GDScripts using only the `translate_*` and `import_*` tools, plus file edits.
+  - The level runs 600 ticks with the translated scripts and zero error logs.
+  - Godot's behaviour trace replays within tolerance, and hashes match at 1 and 8 threads.
+  - The goldens pass.
+  
+  Tests: `godot_sample_imports_into_playable_scene`, `godot_sample_trace_replays_within_tolerance`, `godot_sample_is_deterministic_across_threads`, and `godot_sample_matches_goldens`.
+- **5.9 Port level 1** (private; runs when the port is in `private/`; nothing private reaches a PR):
+  - Tracked: the private gate harness (D14) and `just gate-port M5`. The port's names go into `private/markers.txt` (D13).
+  - Private, in the port repo: import, then translate the slice closure through the 5.7 workflow, then oracle suites at or above the Godot baseline, the playthrough and the replay, as M2 2.9 lists.
+  - Tracked tests: `port_gate_fails_without_env`.
+  - Private tests: M2 2.9's list.
+- **5.10 Unreal exporter plugin** (`tools/unreal-exporter/ConcordiaExporter`, UE 5.4+, source only): the outline's 5.6 plugin deliverables, the synthetic bundle generator (D11), and `just test-tools` (pytest against a stub `unreal` module, plus a CI job).
+  - Tests: `test_manifest_writer_sorts_and_versions`, `test_asset_path_to_bundle_path_is_stable`, `test_engine_paths_never_exported`, `test_level_json_is_canonical`, `test_bundle_layout`, `ixbundle_fixture_validates_against_schema`, and `fixtures_lock_matches_exporter_sources`.
+- **5.11 `concordia-import-unreal`:** the outline's 5.6 importer deliverables, minus the `.uasset` reader (M17): bundle validation, actors, meshes through glTF, lights in physical units, cine cameras, collision and physics materials, landscape → heightfield plus a `terrain_splat4` material, material graph → Substrate rules with the DirectX green inversion, and `/Engine` → defaults.
+  - Tests: the outline's 5.6 Rust list minus `uasset_*`.
+
+**Wave 4: Blueprints, licences, the gate**
+- **5.12 Blueprint translation:** the outline's 5.7 Blueprint half: the Blueprint model, `maps/unreal-k2.map.ron` checked against the graph node registry, a mechanical `.graph.ron` skeleton with `translate.placeholder` nodes that fail compilation, and BP_Door translated and committed.
+  - Tests: `blueprint_skeleton_transliterates_mapped_nodes`, `unmapped_k2_node_becomes_placeholder_with_source_payload`, `graph_with_placeholders_fails_compile_listing_them`, `k2_map_targets_resolve_in_graph_node_registry`, and `committed_bp_door_graph_passes_replay`.
+- **5.13 Licence report:** the outline's 5.8 licence half, minus Unity.
+  - Evidence: Unreal (`/Engine`, Epic sample paths, Fab cache opt-in, asset-registry tags), Godot (`addons/*/LICENSE*`, Asset Library `plugin.cfg` metadata, `project.godot` credits) and user declarations.
+  - Tests: the outline's list minus Unity, plus `godot_addon_license_file_is_medium_confidence`.
+- **5.14 The gate:** wire `tests/gates/m5_*.rs` and `just gate-tests M5`; goldens go on the private artifact "M5 Bring your game goldens"; known gaps go to M7; docs and `.aid` updates.
+
+### Milestone gate (amended)
+`just gate-tests M5` runs on Linux/Vulkan with strict validation (`just gate M5` on Metal is a pre-release item). The inputs are the committed sample, the fixtures and the translations; no editor is needed.
+1. **`m5_uv`:** the `uv` and `texel_density` view goldens, and triplanar with no seams.
+2. **`m5_godot_import`:** the sample is imported through `import.run` with actor `agent:gate` as one undoable transaction. The report and provenance snapshots match, two imports are byte-identical, and world bounds are within 1 mm of the Godot oracle.
+3. **`m5_godot_anim`:** the imported AnimationTree matches Godot 4.7.2 poses within 1e-4.
+4. **`m5_godot_playable`: the first Godot level is playable.**
+   - 600 fixed ticks with the translated scripts, zero `error` logs, finite transforms
+   - Godot's trace replays within tolerance; the pickup is collected within ±2 frames and the score is 1
+   - identical hashes at 1 and 8 threads and under replay
+   - goldens from two cameras
+5. **`m5_unreal_import`:**
+   - the synthetic bundle imports, and bounds match the bundle oracle within 1 mm
+   - the report snapshot matches, and two imports are byte-identical
+   - BP_Door's committed graph compiles and its replay passes (door yaw ±0.5°)
+   - goldens
+6. **`m5_licenses`:** snapshots for both samples, and no verdict fields in the schema.
+
+**The private gate (`just gate-port M5`, D14):** M2 2.9's gate (reproducible import, oracle suites at or above the baseline, honest translation units, the playthrough, the replay at 1 and N threads, goldens) on the port's level 1.
+
+**Pre-release (Mac):**
+- `just gate M5` on Metal, and re-blessing the M5 goldens on the M3 Pro
+- the real Unreal export (`just export-fixtures unreal`) and its oracle checks
+- the private gate, if the port never reached this machine
+
+### ADRs (block 0120–0139; written as Proposed stubs in this plans PR, completed by their steps)
+| ADR | Subject | Step |
+|---|---|---|
+| 0120 | Interchange v1: schema, versioning, JSON wire and RON on disk (replaces the unwritten 0064) | 5.1 |
+| 0121 | Deterministic ids for imported entities | 5.1 |
+| 0122 | Flattened instances and the provenance sidecar | 5.1/5.4 |
+| 0123 | Logic translation workflow (`concordia-translate`, units, maps, scaffolds; the engine never calls an LLM; replaces the unwritten 0065) | 5.7 |
+| 0124 | Unreal exporter plugin (glTF-first bundle, Rust-side mapping, no `/Engine` export, source-only distribution) | 5.10 |
+| 0125 | Licence surfacing (inform, never decide) | 5.13 |
+| 0126 | Sample projects and fixtures (authored by us, generator locks, synthetic bundle, Godot oracle captures) | 5.3 |
+| 0127 | Unity import moves to M17 (amends `design.md`'s M5 gate) | this PR |
 
 ## Goal & context
 Makers should be able to bring an existing Unity or Unreal game over with little fuss. M5 delivers:
