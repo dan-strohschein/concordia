@@ -29,7 +29,7 @@ Path: `<project>/.concordia/journal/<scene-id>.cmdlog.jsonl`. One object per lin
 - `abort`: `txn`, `actor`, `label`, `reason`
 - `save`: `actor`, `path`, `hash`
 
-A truncated last line (crash mid-write) is reported as `JournalWarning::TruncatedTail` and cut on the next `Journal::open`; any other bad line is an error. `CommandLog::resume` restores the undo/redo stacks only when the journal's last recorded hash equals the loaded scene's hash; otherwise history is `Stale` and only new changes can be undone.
+A truncated last line (crash mid-write) is reported as `JournalWarning::TruncatedTail` and cut on the next `Journal::open`; any other bad line is an error. Several `Journal`s may hold one file (two engines with the same scene open, e.g. parallel test processes on one example project): the file is opened in append mode and `open`'s recovery and every write take an exclusive file lock, so lines from different writers never overwrite or split each other (they interleave whole). `CommandLog::resume` restores the undo/redo stacks only when the journal's last recorded hash equals the loaded scene's hash; otherwise history is `Stale` and only new changes can be undone.
 
 ## Documents (M4 4.10c)
 `EditOp::Document { path, before, after }` changes a project text file with full texts (byte-exact undo; refused if the file no longer holds `before`). The log needs `attach_documents` (the engine attaches the project folder); replay skips document ops. `EditOp::File { path, before, after }` does the same for binary files by content hash (`bytes_hash`): the bytes live in the blob store (`Documents::put_blob`/`get_blob`; `ProjectDocuments` keeps them in `.concordia/ddc`), so imports can copy assets undoably (M5 5.1).
