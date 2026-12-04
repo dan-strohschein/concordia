@@ -80,3 +80,40 @@ fn rng_state_round_trips_and_ranges_are_inclusive() {
         assert!((0.0..=1.0).contains(&f), "{f}");
     }
 }
+
+/// `randi_range`'s edges, measured on the 4.7.2 binary: equal ends return without drawing, and
+/// a draw exactly on the rejection threshold `(2^32 - span) % span` is accepted.
+#[test]
+fn godot_rng_randi_range_edges_match_oracle() {
+    let probe = probe();
+    let equal = &probe["rng"]["randi_range_equal"];
+    let mut rng = GodotRng::new(probe["rng"]["seed"].as_u64().unwrap());
+    let (from, to) = (
+        equal["from"].as_i64().unwrap() as i32,
+        equal["to"].as_i64().unwrap() as i32,
+    );
+    assert_eq!(
+        i64::from(rng.randi_range(from, to)),
+        equal["value"].as_i64().unwrap()
+    );
+    assert_eq!(
+        i64::from(rng.randi()),
+        equal["next"].as_i64().unwrap(),
+        "an equal range draws nothing"
+    );
+
+    let edge = &probe["rng"]["randi_range_threshold"];
+    let mut rng = GodotRng::new(edge["seed"].as_u64().unwrap());
+    let (from, to) = (
+        edge["from"].as_i64().unwrap() as i32,
+        edge["to"].as_i64().unwrap() as i32,
+    );
+    let span = u64::from(from.abs_diff(to)) + 1;
+    let draw = edge["draw"].as_u64().unwrap();
+    assert_eq!((1u64 << 32) % span, draw, "the draw sits on the threshold");
+    assert_eq!(
+        i64::from(rng.randi_range(from, to)),
+        edge["value"].as_i64().unwrap()
+    );
+    assert_eq!(i64::from(rng.randi()), edge["next"].as_i64().unwrap());
+}

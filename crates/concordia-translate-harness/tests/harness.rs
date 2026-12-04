@@ -66,6 +66,11 @@ fn oracle_disallowed_error_log_fails_suite() {
         result.messages,
         ["[Log] errors: error logged: weapon table missing"]
     );
+    assert_eq!(
+        (result.assertions, result.failures),
+        (1, 1),
+        "a logged error counts as a failure"
+    );
 
     let allowed = run("Log", "allowed", |t| {
         t.allow_error("table missing");
@@ -111,4 +116,20 @@ fn results_are_written_where_the_env_says() {
     )
     .unwrap_err();
     assert!(err.to_string().contains("../escape"), "{err}");
+}
+
+/// `greater` is strict and `in_range` includes both ends, as in the GDScript runner.
+#[test]
+fn comparison_assertions_are_exact_at_their_boundaries() {
+    let result = run("Edge", "bounds", |t| {
+        t.in_range(0.0, 0.0, 1.0, "low end");
+        t.in_range(1.0, 0.0, 1.0, "high end");
+        t.greater(2, 2, "equal is not greater");
+        t.greater(3, 2, "greater");
+    });
+    assert_eq!(result.assertions, 4);
+    assert_eq!(
+        result.messages,
+        ["[Edge] bounds: equal is not greater — expected more than 2, got 2"]
+    );
 }

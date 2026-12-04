@@ -172,12 +172,42 @@ func _rng() -> Dictionary:
 		float_ranges.append(rng.randf_range(-2.5, 7.5))
 	return {
 		"seed": RNG_SEED,
+		"randi_range_equal": _randi_range_equal(),
+		"randi_range_threshold": _randi_range_threshold(),
 		"randi": ints,
 		"randf": floats,
 		"randi_range": {"from": -10, "to": 10, "values": int_ranges},
 		"randi_range_reversed": {"from": 5, "to": -5, "values": reversed},
 		"randf_range": {"from": -2.5, "to": 7.5, "values": float_ranges},
 	}
+
+
+## `randi_range(5, 5)` on a fresh generator, and the draw after it (does an equal range draw?).
+func _randi_range_equal() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = RNG_SEED
+	var value := rng.randi_range(5, 5)
+	return {"from": 5, "to": 5, "value": value, "next": rng.randi()}
+
+
+## A range whose rejection threshold equals the generator's next draw: with a span of
+## 2^32 - r values, the threshold (2^32 - span) % span is r, so the draw sits exactly on it.
+func _randi_range_threshold() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	var seed := RNG_SEED
+	var r := 0
+	while true:
+		rng.seed = seed
+		var start := rng.state
+		r = rng.randi()
+		rng.state = start
+		if r > 0 and r < 2147483648:
+			break
+		seed += 1
+	var from := -2147483648
+	var to := from + (4294967296 - r) - 1
+	var value := rng.randi_range(from, to)
+	return {"seed": seed, "draw": r, "from": from, "to": to, "value": value, "next": rng.randi()}
 
 
 ## The navigation path from the player's start to the far side of the wall, on the grove's mesh.

@@ -9,11 +9,11 @@ FixturesLock(
                 "tools/godot-oracle/sample_capture.gd",
                 "tools/godot-oracle/run.sh",
             ],
-            inputs_sha256: "774c107f8e93f66caa51bc4061c3ed31f9c9e7c4c561fdf630e914d5fe515a44",
+            inputs_sha256: "a7f4b26cf425429e5a7478e29a7daf7e6c48103d54ef6b371812ead629c2e2e8",
             outputs: [
                 "tests/fixtures/godot/oracle",
             ],
-            outputs_sha256: "2b4578ad17fe100f9d297f4e60424d84d35c40060c297e5831423984e6d0bc84",
+            outputs_sha256: "f1b17d23da1147d63f7157701ff688b221551b185f8ea756b249fa724634f252",
             regenerate: "just godot-sample",
         ),
         "godot-sample": (

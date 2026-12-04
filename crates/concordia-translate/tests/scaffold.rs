@@ -193,3 +193,22 @@ fn scaffold_module_emits_typed_skeleton() {
     assert!(text.contains("pub enum State"), "{text}");
     assert!(text.contains("pub const MAX_HEALTH: i64 = 10;"), "{text}");
 }
+
+/// camelCase names split at their humps (`takeDamage` → `take_damage`), as snake_case does.
+#[test]
+fn scaffold_names_split_camel_case() {
+    let maps = concordia_translate::maps::Maps::builtin().unwrap();
+    let source = "extends Node\n\nfunc takeDamage(hitPoints: int) -> void:\n\tpass\n";
+    let s = concordia_translate::gdscript::structure(source, &maps.api).unwrap();
+    let text = scaffold::module(&s, "res://scripts/camel.gd").unwrap();
+    assert!(
+        text.contains("pub fn take_damage(&mut self, hitPoints: i64)"),
+        "{text}"
+    );
+    let suite = scaffold::suite(
+        "extends Node\n\nfunc run() -> void:\n\ttest(\"rollsCritHits\")\n\tcheck(true, \"x\")\n",
+        "Camel",
+    )
+    .unwrap();
+    assert!(suite.contains("fn rolls_crit_hits()"), "{suite}");
+}

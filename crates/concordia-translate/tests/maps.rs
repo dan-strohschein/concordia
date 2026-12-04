@@ -151,3 +151,72 @@ fn examples_in_the_maps_are_compiled_as_doc_tests() {
         .count();
     assert!(examples >= 3, "{examples}");
 }
+
+/// Each check names its own problem: an entry may not be `Unresolved` (that is a call-site
+/// status), a class's parent must be a known class, and a Rust target must name something.
+#[test]
+fn validation_reports_unresolved_status_unknown_parents_and_blank_rust_targets() {
+    let (_dir, engine) = engine();
+    let mut maps = Maps::builtin().unwrap();
+    assert!(validate(&maps, engine.registry(), &wit()).is_empty());
+    let mut unresolved = maps.api.entries[0].clone();
+    unresolved.godot = "Node.unresolved_member".into();
+    unresolved.status = ApiStatus::Unresolved;
+    maps.api.entries.push(unresolved);
+    maps.api
+        .classes
+        .insert("Ghost3D".into(), "NoSuchParent".into());
+    let mut blank = maps.api.entries[0].clone();
+    blank.godot = "Node.blank_rust".into();
+    blank.engine = vec![EngineTarget::Rust("  ".into())];
+    maps.api.entries.push(blank);
+    let problems = validate(&maps, engine.registry(), &wit());
+    let has = |f: &dyn Fn(&MapProblem) -> bool| problems.iter().any(f);
+    assert!(
+        has(&|p| matches!(p, MapProblem::InvalidStatus { key } if key == "Node.unresolved_member")),
+        "{problems:#?}"
+    );
+    assert!(
+        has(&|p| matches!(p, MapProblem::UnknownClass { key } if key == "Ghost3D")),
+        "{problems:#?}"
+    );
+    assert!(
+        has(
+            &|p| matches!(p, MapProblem::UnknownTarget { key, target } if key == "Node.blank_rust" && target.contains("Rust"))
+        ),
+        "{problems:#?}"
+    );
+}
+
+#[test]
+fn wit_comments_declare_nothing() {
+    let w = WitWorld::parse(
+        "interface host {\n    log: func(msg: string); // ghost: func()\n    // phantom: func(),\n}\n",
+    )
+    .unwrap();
+    assert!(w.contains("host.log"));
+    assert!(!w.contains("host.phantom"), "a commented-out member");
+    assert!(!w.contains("host.ghost"), "a trailing comment");
+}
+
+#[test]
+fn members_resolve_through_ancestors_and_by_member_skips_globals() {
+    let maps = Maps::builtin().unwrap();
+    let api = &maps.api;
+    assert!(api.entry("CharacterBody3D.queue_free").is_none());
+    let inherited = api
+        .resolve_member("CharacterBody3D", "queue_free")
+        .expect("queue_free is Node's, inherited by CharacterBody3D");
+    assert_eq!(inherited.godot, "Node.queue_free");
+    assert_eq!(
+        api.resolve_member("CharacterBody3D", "move_and_slide")
+            .map(|e| e.godot.as_str()),
+        Some("CharacterBody3D.move_and_slide")
+    );
+    assert!(api.entry("@GlobalScope.clampi").is_some());
+    assert!(
+        api.by_member("clampi").is_empty(),
+        "global functions are not members of a class"
+    );
+    assert!(!api.by_member("queue_free").is_empty());
+}

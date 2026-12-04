@@ -102,6 +102,12 @@
     -8
    ]
   },
+  "randi_range_equal": {
+   "from": 5,
+   "next": 1321476956,
+   "to": 5,
+   "value": 5
+  },
   "randi_range_reversed": {
    "from": 5,
    "to": -5,
@@ -110,6 +116,14 @@
     -5,
     -3
    ]
+  },
+  "randi_range_threshold": {
+   "draw": 1321476956,
+   "from": -2147483648,
+   "next": 17539747,
+   "seed": 12345,
+   "to": 826006691,
+   "value": -826006692
   },
   "seed": 12345
  },

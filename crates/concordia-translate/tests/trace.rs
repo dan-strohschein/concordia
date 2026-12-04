@@ -190,3 +190,39 @@ fn translate_verify_reports_per_assertion_diffs() {
     assert_eq!(out["passed"], 5);
     assert_eq!(out["failed"], 1);
 }
+
+/// Edges of the input range: a release on the last frame has no settle change past the end
+/// (the replay must stay valid), an input one frame past the end is refused, and so are a
+/// fractional tick rate and a capture that is not a trace.
+#[test]
+fn trace_edges_are_kept_inside_the_trace_or_refused() {
+    let five = r#"{"kind": "trace", "hz": 60, "frames": 5, "samples": []}"#;
+    let bindings = TraceBindings::read("(scene: \"s.scene.ron\")").unwrap();
+    let trace = read_godot_trace(five, Some("1 jump press\n5 jump release")).unwrap();
+    let out = convert(&trace, &bindings, "r.replay.ron").unwrap();
+    let ticks: Vec<u64> = out.replay.inputs.iter().map(|c| c.tick).collect();
+    assert_eq!(ticks, [0, 1, 4], "no change at tick 5, the replay's end");
+    let text = concordia_replay::write_replay(&out.replay).unwrap();
+    concordia_replay::read_replay(&text).expect("a valid replay");
+
+    let past = read_godot_trace(five, Some("6 jump press")).unwrap();
+    let err = convert(&past, &bindings, "r.replay.ron")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("tick 6"), "{err}");
+
+    let mut fractional = trace.clone();
+    fractional.tick_rate_hz = 59.5;
+    let err = convert(&fractional, &bindings, "r.replay.ron")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("59.5"), "{err}");
+
+    for not_trace in [
+        r#"{"kind": "probe", "hz": 60, "frames": 5, "samples": []}"#,
+        r#"{"hz": 60, "frames": 5, "samples": []}"#,
+    ] {
+        let err = read_godot_trace(not_trace, None).unwrap_err().to_string();
+        assert!(err.contains("kind"), "{not_trace}: {err}");
+    }
+}
