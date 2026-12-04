@@ -6,7 +6,6 @@
 @purpose The playtest assertion language (M3 phase 3.2): `within 600 ticks: distance(tag("player"), tag("door")) < 2m`
 @depends [concordia-reflect]
 @aid_version 0.2
-@code_version git:3d483a93
 
 ---
 
@@ -462,7 +461,7 @@
 @fields
   tokens: [Token]
   at: usize
-@methods peek, next, fail, is_word, is_symbol, eat_word, symbol, end, temporal, span, dur, or, and, unary, cmp, expr, sel, path, ident, string
+@methods peek, next, fail, is_word, is_symbol, eat_word, symbol, end, temporal, span, dur, or, and, unary, cmp, expr, sel, path, dotted, ident, string
 @source_file crates/concordia-assert/src/parse.rs
 @source_line 131
 
@@ -598,7 +597,7 @@
 
 @fn Parser.sel
 @sig (mut self) -> Sel ! ParseError
-@calls [Parser.peek, Parser.fail, Parser.next, Parser.symbol, Parser.ident, Parser.string]
+@calls [Parser.peek, Parser.fail, Parser.next, Parser.symbol, Parser.dotted, Parser.string]
 @source_file crates/concordia-assert/src/parse.rs
 @source_line 381
 
@@ -613,11 +612,20 @@
 
 ---
 
+@fn Parser.dotted
+@purpose A component name: `Health`, or a script module's `grove.Door`.
+@sig (mut self) -> str ! ParseError
+@calls [Parser.ident, Parser.is_symbol, Parser.next]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 416
+
+---
+
 @fn Parser.ident
 @sig (mut self) -> str ! ParseError
 @calls [Parser.peek, Parser.next, Parser.fail]
 @source_file crates/concordia-assert/src/parse.rs
-@source_line 415
+@source_line 426
 
 ---
 
@@ -625,7 +633,7 @@
 @sig (mut self) -> str ! ParseError
 @calls [Parser.peek, Parser.next, Parser.fail]
 @source_file crates/concordia-assert/src/parse.rs
-@source_line 422
+@source_line 433
 
 ---
 
@@ -993,7 +1001,7 @@
 @sig (t: Token) -> f64 ! ParseError
 @calls [error]
 @source_file crates/concordia-assert/src/parse.rs
-@source_line 430
+@source_line 441
 
 ---
 

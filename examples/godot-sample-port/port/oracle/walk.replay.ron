@@ -1,0 +1,140 @@
+Replay(
+    checkpoints: [],
+    header: (
+        checkpoint_every: 300,
+        engine: "godot-trace:4.7.2-stable (official) (converted)",
+        modules: [],
+        rate_hz: 60,
+        recorded_by: "translate.oracle",
+        scene: "imported/sample/scenes/grove.scene.ron",
+        scene_hash: "0000000000000000000000000000000000000000000000000000000000000000",
+        seed: 0,
+        threads: 1,
+    ),
+    inputs: [
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: true,
+                    just_released: false,
+                    pressed: true,
+                    value: Button(true),
+                ),
+            },
+            tick: 0,
+        ),
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: false,
+                    just_released: false,
+                    pressed: true,
+                    value: Button(true),
+                ),
+            },
+            tick: 1,
+        ),
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: false,
+                    just_released: true,
+                    pressed: false,
+                    value: Button(false),
+                ),
+            },
+            tick: 89,
+        ),
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: false,
+                    just_released: false,
+                    pressed: false,
+                    value: Button(false),
+                ),
+                "move_right": (
+                    just_pressed: true,
+                    just_released: false,
+                    pressed: true,
+                    value: Button(true),
+                ),
+            },
+            tick: 90,
+        ),
+        (
+            actions: {
+                "move_right": (
+                    just_pressed: false,
+                    just_released: false,
+                    pressed: true,
+                    value: Button(true),
+                ),
+            },
+            tick: 91,
+        ),
+        (
+            actions: {
+                "move_right": (
+                    just_pressed: false,
+                    just_released: true,
+                    pressed: false,
+                    value: Button(false),
+                ),
+            },
+            tick: 149,
+        ),
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: true,
+                    just_released: false,
+                    pressed: true,
+                    value: Button(true),
+                ),
+                "move_right": (
+                    just_pressed: false,
+                    just_released: false,
+                    pressed: false,
+                    value: Button(false),
+                ),
+            },
+            tick: 150,
+        ),
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: false,
+                    just_released: false,
+                    pressed: true,
+                    value: Button(true),
+                ),
+            },
+            tick: 151,
+        ),
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: false,
+                    just_released: true,
+                    pressed: false,
+                    value: Button(false),
+                ),
+            },
+            tick: 209,
+        ),
+        (
+            actions: {
+                "move_forward": (
+                    just_pressed: false,
+                    just_released: false,
+                    pressed: false,
+                    value: Button(false),
+                ),
+            },
+            tick: 210,
+        ),
+    ],
+    ticks: 300,
+    version: 1,
+)

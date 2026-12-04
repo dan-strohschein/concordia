@@ -3,7 +3,7 @@
 
 use concordia_api::{ApiError, CallCtx, Engine, Method};
 use concordia_command::Actor;
-use concordia_interchange::UnitStatus;
+use concordia_interchange::{ScriptBinding, UnitStatus};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,8 @@ pub struct TranslateMarkParams {
     pub reason: Option<String>,
     /// The oracle suites that verify the unit (replaces the list).
     pub oracle_suites: Option<Vec<String>>,
+    /// The component the translation became and its entity fields by node path (replaces the binding); import.run attaches it to every node with the script.
+    pub binding: Option<ScriptBinding>,
     /// The playtests that verify the unit (project-relative `.playtest.ron`; replaces the list).
     pub playtests: Option<Vec<String>>,
     /// Who is changing it.
@@ -42,6 +44,8 @@ pub struct TranslateMarkResult {
     pub status: UnitStatus,
     /// Its oracle suites now.
     pub oracle_suites: Vec<String>,
+    /// Its binding now.
+    pub binding: Option<ScriptBinding>,
     /// Its playtests now.
     pub playtests: Vec<String>,
     /// Status changes recorded.
@@ -60,12 +64,21 @@ impl Method for TranslateMark {
         p: TranslateMarkParams,
     ) -> Result<TranslateMarkResult, ApiError> {
         let actor = ctx.actor()?.to_string();
-        if p.status.is_none() && p.oracle_suites.is_none() && p.playtests.is_none() {
-            return Err(invalid("give a status, oracle_suites or playtests").at("/status"));
+        if p.status.is_none()
+            && p.oracle_suites.is_none()
+            && p.binding.is_none()
+            && p.playtests.is_none()
+        {
+            return Err(
+                invalid("give a status, oracle_suites, playtests or a binding").at("/status"),
+            );
         }
         let mut unit = read_unit(engine, &p.unit)?;
         if let Some(suites) = p.oracle_suites {
             unit.oracle_suites = checked_suites(suites)?;
+        }
+        if let Some(binding) = p.binding {
+            unit.binding = Some(checked_binding(binding)?);
         }
         if let Some(playtests) = p.playtests {
             unit.playtests = checked_playtests(playtests)?;
@@ -79,6 +92,7 @@ impl Method for TranslateMark {
             id: unit.id.clone(),
             status: unit.status,
             oracle_suites: unit.oracle_suites.clone(),
+            binding: unit.binding.clone(),
             playtests: unit.playtests.clone(),
             history: u32::try_from(unit.history.len()).unwrap_or(u32::MAX),
         })
@@ -97,6 +111,38 @@ fn checked_suites(suites: Vec<String>) -> Result<Vec<String>, ApiError> {
         }
     }
     Ok(suites)
+}
+
+/// A binding names a module component (`<module>.<Type>`) and non-empty fields and node paths.
+fn checked_binding(binding: ScriptBinding) -> Result<ScriptBinding, ApiError> {
+    check_binding(&binding).map_err(|e| invalid(e).at("/binding"))?;
+    Ok(binding)
+}
+
+/// Why `binding` can't be used, if it can't.
+pub(crate) fn check_binding(binding: &ScriptBinding) -> Result<(), String> {
+    let c = binding.component.as_str();
+    let module_type = c
+        .split_once('.')
+        .is_some_and(|(m, t)| !m.is_empty() && !t.is_empty());
+    if !module_type {
+        return Err(format!(
+            "binding component {c:?} must be a module type, `<module>.<Type>`"
+        ));
+    }
+    if let Some((f, p)) = binding
+        .nodes
+        .iter()
+        .find(|(f, p)| f.trim().is_empty() || p.trim().is_empty())
+    {
+        return Err(format!(
+            "binding node {f:?} → {p:?}: fields and node paths can't be empty"
+        ));
+    }
+    match binding.with.keys().find(|k| k.trim().is_empty()) {
+        Some(k) => Err(format!("binding with {k:?}: a component needs a name")),
+        None => Ok(()),
+    }
 }
 
 /// Playtest paths: project-relative `.playtest.ron` documents, no duplicates.

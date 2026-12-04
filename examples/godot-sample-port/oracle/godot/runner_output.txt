@@ -1,0 +1,7 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+SUITE GameState PASS assertions=4 failures=0
+SUITE Pickup PASS assertions=11 failures=0
+SUITE Door PASS assertions=7 failures=0
+SUITE Mover PASS assertions=10 failures=0
+DONE suites=4 failed=0

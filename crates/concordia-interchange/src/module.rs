@@ -1,6 +1,7 @@
 //! The import engine module: `import.scan` (dry run), `import.run`, `import.report` and
 //! `import.licenses`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, Method, MethodInfo};
@@ -15,7 +16,7 @@ use crate::license::{
     Implications, LicenseDeclarations, LicenseReport, LicenseScan, LicenseSubject, LicenseSummary,
     build_report,
 };
-use crate::lower::{ImportPlan, LowerOptions, PlanSummary, lower, source_label};
+use crate::lower::{ImportPlan, LowerOptions, PlanSummary, ScriptAttachment, lower, source_label};
 use crate::model::IxDocument;
 use crate::report::ImportReport;
 use crate::units::{StubUnits, UnitWriter};
@@ -273,6 +274,41 @@ fn invalid(e: impl std::fmt::Display) -> ApiError {
     ApiError::new(ApiErrorKind::InvalidParams, e.to_string())
 }
 
+/// The bound scripts: each existing unit's binding, with its component's builder from the
+/// registry (`None` when no loaded module registers it).
+fn attachments(
+    engine: &Engine,
+    scripts: &[crate::model::IxScriptRef],
+    units: &dyn UnitWriter,
+) -> Result<BTreeMap<String, ScriptAttachment>, ApiError> {
+    let mut out = BTreeMap::new();
+    for script in scripts {
+        let path = units.unit(script).map_err(invalid)?.path;
+        let Some(text) = engine.read_text(&path, "")? else {
+            continue;
+        };
+        if let Some(binding) = units.binding(&text).map_err(invalid)? {
+            let builder = |name: &str| {
+                engine
+                    .registry()
+                    .get_by_name(name)
+                    .map(|r| r.json_builder())
+            };
+            let attachment = ScriptAttachment {
+                builder: builder(&binding.component),
+                with: binding
+                    .with
+                    .keys()
+                    .map(|k| (k.clone(), builder(k)))
+                    .collect(),
+                binding,
+            };
+            out.insert(script.unit_id.clone(), attachment);
+        }
+    }
+    Ok(out)
+}
+
 /// Where the user allowed a local cache scan.
 #[derive(Debug, Clone, Default)]
 struct CacheOptIn {
@@ -337,7 +373,8 @@ fn plan_with_licenses(
     let formats = engine
         .state::<Formats>()
         .ok_or_else(|| invalid("the import module is not loaded"))?;
-    let opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
+    let mut opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
+    opts.scripts = attachments(engine, &doc.scripts, formats.units.as_ref())?;
     let mut plan = lower(&doc, &opts).map_err(invalid)?;
     plan.add_units(&doc.scripts, formats.units.as_ref())
         .map_err(invalid)?;

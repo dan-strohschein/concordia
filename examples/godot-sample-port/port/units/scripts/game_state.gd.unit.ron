@@ -1,0 +1,30 @@
+TranslationUnit(
+    binding: Some((
+        component: "grove.GameState",
+    )),
+    history: [
+        (
+            actor: "agent:gate",
+            from: Untranslated,
+            to: Scaffolded,
+        ),
+        (
+            actor: "agent:gate",
+            from: Scaffolded,
+            to: Translated,
+        ),
+        (
+            actor: "agent:gate",
+            from: Translated,
+            to: Verified,
+        ),
+    ],
+    id: "scripts/game_state.gd",
+    language: GdScript,
+    oracle_suites: [
+        "GameState",
+    ],
+    singleton: Some("GameState"),
+    source: "scripts/game_state.gd",
+    status: Verified,
+)

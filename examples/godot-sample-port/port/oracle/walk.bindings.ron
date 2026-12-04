@@ -1,0 +1,49 @@
+// How the Godot sample's trace (tests/fixtures/godot/oracle/trace.json) reads in the imported
+// grove scene (M5 5.8). Tolerances are from public semantics, never loosened to pass: see
+// README.md and plans/M5-bring-your-game.md 5.8.
+TraceBindings(
+    scene: "imported/sample/scenes/grove.scene.ron",
+    properties: {
+        // The character body's origin; Godot's Jolt and the engine's controller rest it on the
+        // floor at different skin heights, and move by the same 4 m/s from the same tick.
+        "player": (
+            select: Name("Player"),
+            field: "Transform.translation",
+            tolerance: 0.05,
+            position: true,
+        ),
+        // The Gem child's local height: the same formula on the same tick count.
+        "pickup_bob": (
+            select: Id("8fe3ffec-3c01-5f43-98bd-d892ce1c888c"),
+            field: "Transform.translation.y",
+            tolerance: 0.001,
+        ),
+        "pickup_yaw": (
+            select: With("grove.Pickup"),
+            field: "grove.Pickup.yaw",
+            tolerance: 0.001,
+        ),
+        "pickup_active": (
+            select: With("grove.Pickup"),
+            field: "grove.Pickup.active",
+        ),
+        "score": (
+            select: Name("GameState"),
+            field: "grove.GameState.score",
+        ),
+        // The door swings 1.5 degrees a tick: two ticks early or late is 0.0524 rad.
+        "door_yaw": (
+            select: With("grove.Door"),
+            field: "grove.Door.yaw",
+            tolerance: 0.0524,
+        ),
+    },
+    events: {
+        "score_changed": (signal: "grove.ScoreChanged", window: 2),
+        "pickup_collected": (signal: "grove.Collected", window: 2),
+        "door_opened": (signal: "grove.Opened", window: 2),
+    },
+    // The animation state is a string: the oracle suites own it, and the Animator is not
+    // lowered yet (a known gap).
+    ignore: ["anim_state"],
+)

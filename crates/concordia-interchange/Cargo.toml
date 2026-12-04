@@ -39,6 +39,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 concordia-import-gltf.workspace = true
+concordia-terra.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 proptest.workspace = true
 tempfile.workspace = true

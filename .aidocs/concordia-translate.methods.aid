@@ -267,10 +267,10 @@
 
 @fn TranslateMark.call
 @sig (engine: Engine, ctx: CallCtx, p: TranslateMarkParams) -> TranslateMarkResult ! ApiError
-@calls [concordia-api.CallCtx.actor, invalid, concordia-api.ApiError.at, read_unit, checked_suites, checked_playtests, transition, concordia-translate.TranslationUnit.to_ron, concordia-api.Engine.write_text, unit_path]
+@calls [concordia-api.CallCtx.actor, invalid, concordia-api.ApiError.at, read_unit, checked_suites, checked_binding, checked_playtests, transition, concordia-translate.TranslationUnit.to_ron, concordia-api.Engine.write_text, unit_path]
 @trait_impl Method
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 57
+@source_line 61
 
 ---
 
@@ -282,6 +282,7 @@
   status: UnitStatus? — The new status
   reason: str? — Why, when reopening (moving back)
   oracle_suites: [str]? — The oracle suites that verify the unit (replaces the list)
+  binding: ScriptBinding? — The component the translation became and its entity fields by node path (replaces the binding); import.run attaches...
   playtests: [str]? — The playtests that verify the unit (project-relative `.playtest.ron`; replaces the list)
   actor: Actor? — Who is changing it
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
@@ -297,11 +298,12 @@
   id: str — The unit id
   status: UnitStatus — Its status now
   oracle_suites: [str] — Its oracle suites now
+  binding: ScriptBinding? — Its binding now
   playtests: [str] — Its playtests now
   history: u32 — Status changes recorded
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 38
+@source_line 40
 
 ---
 
@@ -650,7 +652,24 @@
 @sig (suites: [str]) -> [str] ! ApiError
 @calls [invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 89
+@source_line 103
+
+---
+
+@fn checked_binding
+@purpose A binding names a module component (`<module>.<Type>`) and non-empty fields and node paths
+@sig (binding: ScriptBinding) -> ScriptBinding ! ApiError
+@calls [check_binding, invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 117
+
+---
+
+@fn check_binding
+@purpose Why `binding` can't be used, if it can't
+@sig (binding: ScriptBinding) -> None ! str
+@source_file crates/concordia-translate/src/methods/mark.rs
+@source_line 123
 
 ---
 
@@ -659,7 +678,7 @@
 @sig (playtests: [str]) -> [str] ! ApiError
 @calls [concordia-command.check_document_path, invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 103
+@source_line 149
 
 ---
 
@@ -668,7 +687,7 @@
 @sig (engine: Engine, ctx: CallCtx, unit: TranslationUnit, to: UnitStatus, reason: str?, actor: str) -> None ! ApiError
 @calls [concordia-translate.check_transition, invalid, concordia-api.ApiError.at, parity_problems]
 @source_file crates/concordia-translate/src/methods/mark.rs
-@source_line 117
+@source_line 163
 
 ---
 

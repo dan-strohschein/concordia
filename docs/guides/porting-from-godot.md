@@ -99,7 +99,7 @@ Scripts don't import as code. Each one is a unit of translation work, done with 
 | Map calls | `translate_map` | The engine equivalent of `Class.member`, or an idiom's rule |
 | Scaffold | `translate_scaffold` | A typed module skeleton and one failing `todo!` test per `test("label")` |
 | Record the oracle | `translate_oracle` | `baseline.ron` from the runner's output (captured, or by running your Godot); traces → replay + assertions |
-| Mark | `translate_mark` | Status and linked suites, with your actor in the history |
+| Mark | `translate_mark` | Status, linked suites and the binding, with your actor in the history |
 | Verify | `translate_verify` | Per-suite parity, or per-assertion expected/actual diffs for a trace |
 
 Port leaves first: base classes, resources and autoloads, then what uses them. `translate.list` with `ready` shows the next frontier, and `translate.inspect` shows what a script depends on and what depends on it.
@@ -117,8 +117,6 @@ Scaffolded suites use `concordia-translate-harness`: `oracle("Weapon", "crits do
 `tools/godot-oracle` records a scene's sampled values every few physics frames under scripted inputs. `translate.oracle {"trace": {"trace": …, "inputs": …, "bindings": …, "name": "walk"}}` converts it: inputs become replay input changes (Godot physics tick n is engine tick n − 1), and each bound sample becomes `at <frame> ticks: <field> >= v − tol and <field> <= v + tol`; events become `after f − w ticks, within 2w ticks: event("Signal")`. The `.bindings.ron` says which entity field each trace key is, and what to ignore; keys with no assertion form (strings) are listed as unconverted. `translate.verify {"playtest": "port/oracle/walk.playtest.ron"}` runs it on the open scene and reports each assertion's expected and actual value.
 
 ## 7. Making the sample playable (M5 5.8)
-> **Not merged yet.** This section describes PR #368 (branch `m5/5.8-godot-playable`). Until it merges, `examples/godot-sample-port/`, the `binding` parameter of `translate.mark`, `[physics] layer_pairs` and the `m5_godot_playable` gate don't exist on `main`.
-
 The worked example is `examples/godot-sample-port/`: the Grove's four scripts translated with the tools above, as the native `GameModule` crate `scripts/grove-port` (components `grove.GameState`, `grove.Pickup`, `grove.Mover` and `grove.Door`, with oracle suites in `tests/oracle_*.rs`). Each unit there went `Untranslated → Scaffolded → Translated → Verified`.
 
 **Attaching a translation.** `translate.mark` sets a unit's `binding`: the component the script became, node paths to resolve, and engine components the translation needs beside its own.
@@ -126,13 +124,15 @@ The worked example is `examples/godot-sample-port/`: the Grove's four scripts tr
 ```json
 {"unit": "scripts/pickup.gd",
  "binding": {"component": "grove.Pickup",
-             "nodes": {"gem": "Gem", "game_state": "/root/GameState"},
-             "with": {"InputActions": {"watch": ["move_forward"]}}}}
+             "nodes": {"gem": "Gem", "gem_mesh": "Gem/mesh", "sound": "Sound",
+                       "game_state": "/root/GameState"}}}
 ```
 
-On the next `import.run`, with the module loaded, every node running the script gets that component. Exported values map by field name; exported `NodePath`s and `nodes` paths become entity ids (`..`, names and `/root/<Autoload>`). A bound autoload becomes a root entity named after it. Anything that can't be set is a `NeedsAgent` entry naming the field. The importer stays the scene's only writer, so a re-import keeps the attachment.
+The mover's binding adds engine components: `"with": {"CharacterMotion": {}, "InputActions": {"watch": ["move_back", "move_forward", "move_left", "move_right"]}}`.
 
-**Two imports.** The first import writes the input map and the bus layout and asks you to set `[input] map`, `[audio] buses` and `[physics] layer_pairs` (Godot's collision masks as the engine's colliding layer pairs; copy the value from the report). Without `layer_pairs` every layer collides: the door's trigger touched the floor and opened the door on tick 1. Restart, then import again, so `InputActions` is registered for `with`.
+On the next `import.run`, with the module loaded, every node running the script gets that component. Exported values map by field name, and exported `NodePath`s become entity ids. `nodes` paths are resolved from the scripted node (`..`, names and `/root/<Autoload>`). `with` adds engine components the translation needs beside its own, over their defaults. A bound autoload becomes a root entity named after it in every scene. Anything that can't be set is a `NeedsAgent` entry naming the field; unbound scripts stay translation work. The importer stays the scene's only writer, so a re-import keeps the attachment.
+
+**Two imports.** The first import writes the input map and the bus layout and asks you to set `[input] map`, `[audio] buses` and `[physics] layer_pairs = [[a, b], …]` (Godot's per-object collision masks as the engine's colliding layer pairs; copy the value from the report). Without `layer_pairs` every layer collides, so an `Area3D` that masks only the player also fires on the floor it rests on: the door's trigger opened the door on tick 1. Restart, then import again, so `InputActions` is registered for `with`.
 
 **Cross-entity calls become signals.** The pickup's `add_score` and the sound's `play()` became `AddScore` and `Play` signals handled by the target's processor. That keeps the module deterministic, at the cost of one tick.
 
