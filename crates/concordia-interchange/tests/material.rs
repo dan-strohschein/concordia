@@ -252,3 +252,92 @@ proptest! {
         prop_assert!(toon.fallback_applied.is_some());
     }
 }
+
+#[test]
+fn texture_usage_picks_color_space_and_one_image_used_twice_gets_two_copies() {
+    let mut d = with_texture(doc());
+    let mut model = pbr();
+    model.base_color_texture = Some(texture_ref("tex:normal"));
+    model.metallic_roughness_texture = Some(texture_ref("tex:normal"));
+    d.materials.push(material("mat:both", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let copies: Vec<&PlannedFile> = plan
+        .files
+        .iter()
+        .filter(|f| f.path.starts_with("imported/assets/textures/normal_dx"))
+        .collect();
+    assert_eq!(copies.len(), 2, "color and data decodes differ: {copies:?}");
+    let settings = |f: &PlannedFile| f.asset.as_ref().unwrap().settings.clone().unwrap();
+    // The first use (base color) keeps the plain path and decodes as sRGB color.
+    let color = settings(planned(&plan, "imported/assets/textures/normal_dx.png"));
+    assert_eq!(color["color_space"], "Srgb", "{color}");
+    assert_eq!(color["normal_map"], false);
+    let data = copies
+        .iter()
+        .find(|f| f.path != "imported/assets/textures/normal_dx.png")
+        .unwrap();
+    assert_eq!(settings(data)["color_space"], "Linear", "{:?}", data.path);
+    let m = read_material(&plan, "imported/materials/mat-both.material.ron");
+    let MaterialNode::Slab(base) = &m.nodes["base"] else {
+        panic!("{m:?}")
+    };
+    assert_ne!(base.base_color_texture, base.metallic_roughness_texture);
+}
+
+#[test]
+fn fallback_material_uses_its_nearest_inputs() {
+    let mut nearest = pbr();
+    nearest.base_color = [0.1, 0.2, 0.3, 1.0];
+    nearest.roughness = 0.4;
+    let mut d = doc();
+    d.materials.push(IxMaterial {
+        id: id("mat:toon"),
+        name: "toon".into(),
+        model: None,
+        fallback: Some(IxFallback {
+            reason: "custom shader".into(),
+            nearest,
+        }),
+        source_shader: "ShaderMaterial".into(),
+    });
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let m = read_material(&plan, "imported/materials/toon.material.ron");
+    let MaterialNode::Slab(base) = &m.nodes["base"] else {
+        panic!("{m:?}")
+    };
+    assert_eq!(base.base_color, [0.1, 0.2, 0.3, 1.0]);
+    assert_eq!(base.roughness, 0.4);
+}
+
+#[test]
+fn transmission_is_reported_approximated() {
+    let mut model = pbr();
+    model.transmission = 0.5;
+    let mut d = doc();
+    d.materials.push(material("mat:glass", Some(model)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "transmission")
+        .expect("transmission is reported");
+    assert_eq!(entry.severity, Severity::Approximated);
+    assert_eq!(entry.source_ref.object, "mat:glass");
+    let opaque = lower(
+        &{
+            let mut d = doc();
+            d.materials.push(material("mat:steel", Some(pbr())));
+            d
+        },
+        &opts(DEST, Path::new("/src")),
+    )
+    .unwrap();
+    assert!(
+        !opaque
+            .report
+            .entries
+            .iter()
+            .any(|e| e.feature == "transmission")
+    );
+}

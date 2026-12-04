@@ -328,3 +328,123 @@ fn silent_drop_helper_catches_an_unaccounted_component() {
         "a component missing from coverage fails the helper"
     );
 }
+
+#[test]
+fn light_unitless_directional_uses_the_lux_scale() {
+    let mut d = level();
+    d.scenes[0].nodes[1].components[0] = IxComponent::Light(IxLight {
+        kind: IxLightKind::Directional,
+        color: [1.0; 3],
+        intensity: IxLightIntensity {
+            value: 1.0,
+            unit: IxLightUnit::Unitless {
+                source_pipeline: "godot-energy".into(),
+            },
+        },
+        shadows: false,
+    });
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    let sun = component(entity_named(&s, "lamp"), "DirectionalLight");
+    assert_eq!(sun["illuminance_lux"], json!(UNITLESS_LUX), "{sun}");
+    assert_eq!(UNITLESS_LUX, 100_000.0, "a unitless 1.0 is full sun");
+}
+
+/// A door instance in a scene: the prefab root carries a light, and one override names a node
+/// the prefab doesn't have.
+fn door_level(scene_id: &str) -> IxDocument {
+    let mut d = doc();
+    let mut door = door_prefab();
+    door.nodes[0].components.push(point_light(50.0));
+    d.prefabs.push(door);
+    let mut instance = at(node("FrontDoor", None), [10.0, 0.0, 0.0]);
+    instance.prefab_instance = Some(IxPrefabInstance {
+        prefab: id("godot:door.tscn"),
+        overrides: vec![IxOverride {
+            target: id("Missing"),
+            property_path: "name".into(),
+            value: json!("Ghost"),
+        }],
+        removed_components: Vec::new(),
+        added_nodes: Vec::new(),
+    });
+    d.scenes.push(scene(scene_id, vec![instance]));
+    d
+}
+
+fn record<'p>(plan: &'p ImportPlan, source: &str) -> &'p ProvenanceRecord {
+    plan.provenance
+        .records
+        .iter()
+        .find(|r| r.source == source)
+        .unwrap_or_else(|| panic!("no record {source}: {:?}", plan.provenance.records))
+}
+
+#[test]
+fn flattened_instances_keep_ids_origins_root_components_and_orphans() {
+    let d = door_level("godot:level");
+    let o = opts(DEST, Path::new("/src"));
+    let plan = lower(&d, &o).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+    // Instanced nodes are `<instance>/<prefab node>`; the single root is the instance node.
+    let hinge = entity_named(&s, "Hinge");
+    let expected: concordia_core::id::EntityId = o
+        .namespace
+        .derive("entity", "godot:level/FrontDoor/Hinge")
+        .unwrap();
+    assert_eq!(hinge.id, expected);
+    let front = entity_named(&s, "FrontDoor");
+    assert_eq!(
+        front.id,
+        o.namespace
+            .derive::<concordia_core::id::EntityId>("entity", "godot:level/FrontDoor")
+            .unwrap()
+    );
+    // The root's own components merge into the instance node.
+    assert_eq!(
+        component(front, "PointLight")["intensity_lumens"],
+        json!(50.0)
+    );
+    // Every instanced entity remembers the prefab it came from.
+    for source in [
+        "godot:level/FrontDoor",
+        "godot:level/FrontDoor/Hinge",
+        "godot:level/FrontDoor/Lamp",
+    ] {
+        assert_eq!(
+            record(&plan, source).instance_of,
+            ["godot:door.tscn"],
+            "{source}"
+        );
+    }
+    // An override of a node the prefab lacks is kept on the instance's record, with its entry.
+    let orphan = record(&plan, "godot:level/FrontDoor")
+        .unmapped
+        .iter()
+        .find(|u| u.value["target"] == "Missing")
+        .expect("the orphan override is in provenance");
+    let entry = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.key == orphan.report_key)
+        .unwrap();
+    assert_eq!(entry.severity, Severity::Dropped);
+}
+
+#[test]
+fn plan_files_and_provenance_are_in_canonical_order() {
+    // Scene source "a:..." sorts before prefab source "godot:...", but its output does not.
+    let plan = lower(&door_level("a:level"), &opts(DEST, Path::new("/src"))).unwrap();
+    let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
+    assert!(paths.is_sorted(), "{paths:?}");
+    let keys: Vec<(&str, &str)> = plan
+        .provenance
+        .records
+        .iter()
+        .map(|r| (r.output.as_str(), r.source.as_str()))
+        .collect();
+    assert!(keys.is_sorted(), "by output, then source: {keys:?}");
+    assert!(keys.first().unwrap().0.contains("/prefabs/"), "{keys:?}");
+}

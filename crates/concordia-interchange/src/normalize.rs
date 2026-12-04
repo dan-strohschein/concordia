@@ -244,26 +244,35 @@ fn terrain_lengths(b: &Basis, terrain: &mut IxTerrain) {
 
 /// Transform overrides carry source-space values too.
 fn override_value(b: &Basis, o: &mut IxOverride) {
-    let converted = match o.property_path.as_str() {
-        "transform" => serde_json::from_value::<IxTrs>(o.value.clone())
+    property(b, &o.property_path, &mut o.value);
+}
+
+/// Trace samples of transform properties are source-space values like overrides.
+fn trace(b: &Basis, t: &mut IxBehaviorTrace) {
+    for sample in t.frames.iter_mut().flat_map(|f| &mut f.samples) {
+        property(b, &sample.property_path, &mut sample.value);
+    }
+}
+
+/// Converts a node property value at `path` (transform paths; others are not spatial).
+fn property(b: &Basis, path: &str, value: &mut serde_json::Value) {
+    let v = value.clone();
+    let converted = match path {
+        "transform" => serde_json::from_value::<IxTrs>(v)
             .ok()
             .and_then(|t| serde_json::to_value(b.trs(&t)).ok()),
-        "transform.translation" => serde_json::from_value::<[f64; 3]>(o.value.clone())
+        "transform.translation" => serde_json::from_value::<[f64; 3]>(v)
             .ok()
             .map(|p| serde_json::json!(b.point(p))),
-        "transform.rotation" => serde_json::from_value::<[f64; 4]>(o.value.clone())
+        "transform.rotation" => serde_json::from_value::<[f64; 4]>(v)
             .ok()
             .map(|q| serde_json::json!(b.rotation(q))),
-        "transform.scale" => serde_json::from_value::<[f64; 3]>(o.value.clone())
+        "transform.scale" => serde_json::from_value::<[f64; 3]>(v)
             .ok()
             .map(|s| serde_json::json!(b.sizes(s))),
         _ => None,
     };
-    if let Some(value) = converted {
-        o.value = value;
+    if let Some(converted) = converted {
+        *value = converted;
     }
 }
-
-/// Traces keep their sampled values in source space (translate converts them, M5 5.7); only
-/// nothing here is spatial yet.
-fn trace(_b: &Basis, _t: &mut IxBehaviorTrace) {}

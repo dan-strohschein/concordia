@@ -148,4 +148,10 @@ fn import_format_folder_writes_scene_report_and_provenance() {
         project.path(),
     );
     assert_eq!(unknown.status.code(), Some(1), "{}", stderr(&unknown));
+    assert!(
+        !stderr(&unknown).contains("unknown import format"),
+        "an unregistered name is a file path, not a format: {}",
+        stderr(&unknown)
+    );
+    assert!(stderr(&unknown).contains("nosuch"), "{}", stderr(&unknown));
 }

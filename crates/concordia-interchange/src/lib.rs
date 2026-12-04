@@ -23,7 +23,8 @@ pub use format::{InterchangeFormat, IxFormat};
 pub use id::{ImportNamespace, IxId};
 pub use load::{Loaded, from_json, from_ron, to_json, to_ron};
 pub use lower::{
-    Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile, lower,
+    Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile, UNITLESS_LUMENS,
+    UNITLESS_LUX, lower,
 };
 pub use model::*;
 pub use module::{ImportModule, ImportReportMethod, ImportRun, ImportScan};

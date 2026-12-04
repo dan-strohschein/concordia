@@ -106,3 +106,41 @@ fn project_documents_keep_blobs_in_the_ddc() {
     docs.write_bytes(PATH, None).unwrap();
     assert!(!dir.path().join(PATH).exists());
 }
+
+#[test]
+fn binary_file_edited_with_the_same_first_byte_is_still_a_conflict() {
+    assert_ne!(
+        concordia_command::bytes_hash(b"ab"),
+        concordia_command::bytes_hash(b"ac"),
+        "the hash covers every byte"
+    );
+    let docs = Arc::new(MemoryDocuments::default());
+    let ours = docs.put_blob(BYTES).unwrap();
+    let mut edited = BYTES.to_vec();
+    *edited.last_mut().unwrap() = 0;
+    docs.write_bytes(PATH, Some(&edited)).unwrap();
+    let mut fx = fixture(&docs);
+    let before = Some(concordia_command::bytes_hash(BYTES));
+    let err = fx
+        .log
+        .apply_one(
+            &mut fx.world,
+            &mut fx.reg,
+            author("agent:porter"),
+            "file",
+            copy(before, Some(ours)),
+            &mut fx.ids,
+        )
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            CommandError::Document {
+                conflict: Some(_),
+                ..
+            }
+        ),
+        "{err}"
+    );
+    assert_eq!(docs.read_bytes(PATH).unwrap(), Some(edited));
+}

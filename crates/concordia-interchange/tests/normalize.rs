@@ -172,3 +172,56 @@ proptest! {
         prop_assert!((rotation.length() - 1.0).abs() < 1e-9);
     }
 }
+
+#[test]
+fn normalize_rejects_zero_and_non_finite_rotations() {
+    for rotation in [[0.0; 4], [f64::NAN, 0.0, 0.0, 1.0]] {
+        let t = IxTrs {
+            rotation,
+            ..IxTrs::IDENTITY
+        };
+        let err = normalize(one_node_doc(IxCoordSys::UNREAL, t)).unwrap_err();
+        assert!(err.to_string().contains("quaternion"), "{err}");
+    }
+}
+
+#[test]
+fn normalize_converts_gravity_and_trace_transforms() {
+    let mut d = one_node_doc(IxCoordSys::UNREAL, IxTrs::IDENTITY);
+    d.physics.gravity = Some([0.0, 0.0, -980.0]);
+    let sample = |path: &str, value: serde_json::Value| IxTraceSample {
+        object: id("n"),
+        property_path: path.into(),
+        value,
+    };
+    d.traces.push(IxBehaviorTrace {
+        id: id("trace:walk"),
+        name: "walk".into(),
+        tick_rate_hz: 60.0,
+        frames: vec![IxTraceFrame {
+            tick: 0,
+            inputs: Default::default(),
+            samples: vec![
+                sample(
+                    "transform.translation",
+                    serde_json::json!([100.0, 200.0, 300.0]),
+                ),
+                sample("health", serde_json::json!(100.0)),
+            ],
+        }],
+    });
+    let out = normalize(d).unwrap();
+    assert!(
+        close(out.physics.gravity.unwrap(), [0.0, -9.8, 0.0]),
+        "{:?}",
+        out.physics.gravity
+    );
+    let samples = &out.traces[0].frames[0].samples;
+    let moved: [f64; 3] = serde_json::from_value(samples[0].value.clone()).unwrap();
+    assert!(close(moved, [2.0, 3.0, -1.0]), "{moved:?}");
+    assert_eq!(
+        samples[1].value,
+        serde_json::json!(100.0),
+        "not spatial: unchanged"
+    );
+}

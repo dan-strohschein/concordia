@@ -306,3 +306,42 @@ fn import_methods_name_unknown_formats_and_bad_folders() {
     p["dest"] = "../outside".into();
     assert_eq!(rig.call("import.scan", p).unwrap_err().code(), -32602);
 }
+
+#[test]
+fn import_run_writes_planned_texture_settings_and_cleans_its_staging() {
+    let mut rig = Rig::new();
+    // Use the crate image as a normal map too: a second copy with its own decode settings.
+    let path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&path).unwrap())
+        .unwrap()
+        .document;
+    let mut model = pbr();
+    model.normal_texture = Some(texture_ref("tex:crate"));
+    d.materials.push(material("mat:bumpy", Some(model)));
+    std::fs::write(&path, to_json(&d).unwrap()).unwrap();
+    rig.run();
+    assert!(
+        !rig.project
+            .path()
+            .join(".concordia/import-staging")
+            .exists(),
+        "staging copies are removed"
+    );
+    let tree = rig.tree();
+    let normal = tree
+        .keys()
+        .find(|k| {
+            k.starts_with("imported/level1/assets/textures/crate.")
+                && k.ends_with(".png.import.ron")
+                && *k != "imported/level1/assets/textures/crate.png.import.ron"
+        })
+        .unwrap_or_else(|| panic!("a normal-map copy: {:?}", tree.keys()));
+    let sidecar: concordia_assets::Sidecar =
+        concordia_scene::read_document(std::str::from_utf8(&tree[normal]).unwrap()).unwrap();
+    assert_eq!(
+        sidecar.settings["normal_map"], true,
+        "{:?}",
+        sidecar.settings
+    );
+    assert_eq!(sidecar.settings["color_space"], "Linear");
+}

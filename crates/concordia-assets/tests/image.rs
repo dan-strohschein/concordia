@@ -5,7 +5,7 @@ mod common;
 use std::path::Path;
 
 use common::Project;
-use concordia_assets::{AssetRef, TextureFormat};
+use concordia_assets::{AssetRef, Sidecar, TextureFormat};
 
 #[test]
 fn png_imports_as_srgb_rgba8_with_a_full_mip_chain() {
@@ -144,4 +144,26 @@ fn identity_channel_map_is_omitted_from_image_settings() {
     use concordia_assets::ImageSettings;
     let json = serde_json::to_value(ImageSettings::default()).unwrap();
     assert!(json.get("channels").is_none(), "{json}");
+}
+
+#[test]
+fn channel_map_on_an_hdr_image_is_refused() {
+    let mut p = Project::new();
+    let pixels: Vec<image::Rgb<f32>> = (0..64).map(|_| image::Rgb([1.0, 2.0, 3.0])).collect();
+    let file = std::fs::File::create(p.path("sky.hdr")).unwrap();
+    image::codecs::hdr::HdrEncoder::new(file)
+        .encode(&pixels, 8, 8)
+        .unwrap();
+    let id = p.db.import(Path::new("sky.hdr")).unwrap().id;
+    let mut sidecar = Sidecar::read(&Sidecar::path_for(&p.path("sky.hdr"))).unwrap();
+    sidecar.settings["channels"] = serde_json::json!({
+        "swizzle": ["R", "G", "B", "A"],
+        "invert": [false, true, false, false],
+    });
+    sidecar
+        .write(&Sidecar::path_for(&p.path("sky.hdr")))
+        .unwrap();
+    let err = p.db.import(Path::new("sky.hdr")).unwrap_err();
+    assert!(err.to_string().contains("HDR"), "{err}");
+    assert_eq!(sidecar.id, id);
 }

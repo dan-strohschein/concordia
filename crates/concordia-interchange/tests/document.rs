@@ -249,3 +249,19 @@ proptest! {
         prop_assert_eq!(to_ron(&from_json).unwrap(), ron, "RON is canonical");
     }
 }
+
+#[test]
+fn ix_rejects_unusable_node_ids() {
+    for bad in ["", "a\u{7}b", "line\nbreak"] {
+        let mut d = doc();
+        d.scenes.push(scene("level", vec![node(bad, None)]));
+        let err = from_json(&to_json(&d).unwrap()).unwrap_err();
+        assert!(matches!(err, IxError::Invalid { .. }), "{bad:?}: {err}");
+        assert!(err.to_string().contains("source id"), "{bad:?}: {err}");
+    }
+    assert!(
+        id("a\u{7}b").problem().is_some(),
+        "control characters are refused"
+    );
+    assert!(id("godot:level:/root/Fire").problem().is_none());
+}

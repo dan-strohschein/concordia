@@ -88,3 +88,27 @@ fn report_key_stable_across_runs() {
     // version string only with a deliberate decision.
     assert_eq!(key, "a5869aed6a840854");
 }
+
+#[test]
+fn report_drops_exact_duplicate_entries() {
+    let twice = vec![
+        entry("a", "Unknown:Foo", Severity::Dropped),
+        entry("a", "Unknown:Foo", Severity::Dropped),
+    ];
+    let plan = plan_with_entries(twice);
+    let same: Vec<_> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "Unknown:Foo")
+        .collect();
+    assert_eq!(same.len(), 1, "{same:?}");
+    assert_eq!(
+        plan.report.summary.dropped as usize,
+        plan.report
+            .entries
+            .iter()
+            .filter(|e| e.severity == Severity::Dropped)
+            .count()
+    );
+}
