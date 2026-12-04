@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=1 format=3 uid="uid://c3packed0format3"]
+
+[resource]
+metadata/payload = PackedByteArray(0, 1, 2, 3, 255, 16, 32, 48, 64, 127, 128, 144)
+metadata/empty = PackedByteArray()
+metadata/ints = PackedInt32Array(7, -8, 2147483647)
+metadata/longs = PackedInt64Array(-9223372036854775808, 9223372036854775807)
+metadata/floats = PackedFloat32Array(0, 0.5, -1.25)
+metadata/doubles = PackedFloat64Array(0.1, 1e+20)
+metadata/names = PackedStringArray("alpha", "beta \"quoted\"")
+metadata/points2 = PackedVector2Array(1, 2, 3.5, -4)
+metadata/points3 = PackedVector3Array(1, 2, 3, 4, 5, 6)
+metadata/points4 = PackedVector4Array(1, 2, 3, 4)
+metadata/colors = PackedColorArray(1, 0, 0, 1, 0, 0.5, 1, 0.25)

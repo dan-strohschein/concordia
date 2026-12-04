@@ -112,6 +112,11 @@ rig-build:
 godot-oracle case="":
     tools/godot-oracle/run.sh {{case}}
 
+# Parses every tscn, tres, project.godot, .import and .uid file of the private reference port
+# (M5 5.2). Needs CONCORDIA_PORT_SRC; fails, never skips, without it.
+corpus:
+    cargo nextest run -p concordia-import-godot --run-ignored ignored-only -E 'test(corpus_parses_every_tscn_tres_and_project_godot)'
+
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
 

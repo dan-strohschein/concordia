@@ -1,0 +1,40 @@
+[gd_scene load_steps=5 format=3 uid="uid://blevel0scene0f1"]
+
+[ext_resource type="PackedScene" uid="uid://bdoor0scene0fx1" path="res://door.tscn" id="1_door"]
+[ext_resource type="Script" path="res://scripts/level.gd" id="2_lvl"]
+
+[sub_resource type="Environment" id="Environment_fog"]
+fog_enabled = true
+fog_light_color = Color(0.5, 0.6, 0.7, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_red"]
+albedo_color = Color(1, 0, 0, 1)
+uv1_scale = Vector3(2, 2, 1)
+
+[node name="Level" type="Node3D" unique_id=1]
+script = ExtResource("2_lvl")
+
+[node name="World" type="WorldEnvironment" parent="." unique_id=2]
+environment = SubResource("Environment_fog")
+
+[node name="Props" type="Node3D" parent="." unique_id=3 groups=["props", "static"]]
+
+[node name="Crate" type="MeshInstance3D" parent="Props" unique_id=4]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -2)
+material_override = SubResource("StandardMaterial3D_red")
+
+[node name="FrontDoor" parent="Props" unique_id=5 instance=ExtResource("1_door")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)
+locked = true
+
+[node name="Panel" parent="Props/FrontDoor/Hinge" index="0" unique_id=1004]
+visible = false
+
+[node name="Knob" type="Node3D" parent="Props/FrontDoor/Hinge" unique_id=6]
+
+[node name="LateDoor" parent="." unique_id=7 instance_placeholder="res://door.tscn"]
+
+[connection signal="body_entered" from="Props/FrontDoor" to="." method="_on_door_entered" flags=3 binds= [1, "front"]]
+[connection signal="tree_exited" from="Props" to="." method="_on_props_gone" unbinds=1]
+
+[editable path="Props/FrontDoor"]

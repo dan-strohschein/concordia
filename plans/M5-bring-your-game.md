@@ -243,7 +243,34 @@ _Not started._
 _Not started._
 
 #### 5.2
-_Not started._
+**Built:** the new crate `concordia-import-godot` with its readers (PR m5/5.2-godot-text):
+- `text`: a lexer and recursive-descent parser over `GodotVariant` (every Godot 4 literal: math types, `Color`, `&"..."`, `NodePath`, typed `Array[T]` and `Dictionary[K, V]`, `Object(Class, ...)`, `ExtResource`/`SubResource`, all packed arrays, `inf`/`-inf`/`nan`), `emit_variant` back to Godot 4.7's layout, and `parse_document` into the shared `TextDocument` (preamble keys, `[tag attr=...]` sections, `key = value` lines). Errors are `ParseError { kind, span }`; `Span::line_col` gives line and column.
+- `document`: `ResourceDocument` for tscn/tres: the header (format, uid, `load_steps`, `type`, `script_class`), `ext_resource`, `sub_resource`, `node` (`parent`, `instance`, `instance_placeholder`, `owner`, `groups`, `unique_id`, `index`), `connection` (`flags`, `binds`, `unbinds`), `editable` and `resource`.
+- `instance::flatten`: a pure function that expands instances (and inherited scenes) through a `SceneLoader` (`SceneLibrary`: scenes by path plus a `UidIndex`), merging overrides in document order.
+- `uid`: `Uid`, `.uid` files, and `UidIndex::scan`/`resolve` over `.uid` files, `.import` `[remap] uid=` and resource headers.
+- `project`: `ProjectSettings` with `get("section/key")` and typed `input_actions` (key, mouse button, joypad button and motion events, modifiers), `autoloads`, `display`, `layer_names`, `physics` and `audio`.
+- `import_file`: `ImportFile` with `[remap]` (per-platform `path.*` too), `[deps]` and `[params]`.
+- `just corpus` runs `corpus_parses_every_tscn_tres_and_project_godot`.
+
+Tests (binary `godot_text`, `cargo nextest run -p concordia-import-godot`): the nine listed, plus `canonical_literals_reemit_identically`, `special_floats_and_legacy_spellings_parse`, `deep_nesting_is_an_error_not_a_stack_overflow`, `errors_point_at_the_offending_text`, `tres_header_reads_type_and_script_class`, `models_reject_what_godot_rejects`, `later_overrides_win_and_missing_targets_are_reported`, `inherited_scenes_and_cycles`, `uid_text_is_validated`, `duplicate_uids_are_reported_and_the_first_kept`, `project_settings_of_the_wrong_type_are_errors_with_spans` and `import_file_rejects_bad_paths_and_unknown_sections`. Fixtures are hand-written under `crates/concordia-import-godot/tests/fixtures/` and were loaded once by the 4.7.2 binary to check them.
+
+**Decisions:**
+- **Two layers:** one generic `TextDocument` parser, with typed readers on top for each file kind. All four kinds share one grammar, so there is one parser, and attributes and keys the typed model doesn't name stay in `extra` rather than being dropped.
+- **Spans on sections, attributes and properties, not on each nested value.** Reports point at lines, and `GodotVariant` stays a plain value type that tests can compare.
+- **Text layout measured from the 4.7.2 binary**, not guessed. Constructor components have no `.0` (`Vector3(0, 0.5, 1)`), standalone floats keep it (`1.0`), and exponents are written `1e+20` and `1.5e-07`. Dictionaries are multi-line, `Object(...)` ends with a newline, and negative infinity is `-inf` (the parser also accepts `inf_neg`). Floats use the shortest round-trip digits, so emit and parse are exact.
+- **`PackedByteArray` reads both spellings in any file**, as Godot does. Emission follows the file's format: inline for 3, base64 for 4, and `PackedByteArray()` when empty.
+- **`load_steps` is optional.** The 4.7.2 binary no longer writes it, but older 4.x files have it.
+- **The model enforces what Godot's loader requires:** sub- and ext-resources are declared before use, ids are unique, there is one root and it comes first, and a section belongs to its file kind. Format 2 (Godot 3) is rejected.
+- **`flatten` never fails on a stale override.** An override of a missing node, or a child of one, goes to `unresolved`, since Godot warns and drops it and 5.4 must report it. Every merged property carries the `SourceId` of the file whose resource ids it uses. Cycles and missing scenes are errors.
+- **A known uid wins over the path, and an unknown uid falls back to the path** (`ResolvedBy::UnknownUid`), as Godot does. When two files claim one uid, the first in path order keeps it and the other is reported.
+- **The uid scan skips hidden folders (`.godot`) and ignores `.gitignore`.** The `.godot` folder is a cache; all other project files count.
+- **No serde derives yet.** 5.4 decides how provenance stores raw values; `emit_variant` already gives the text form.
+- **The corpus test also reads `.import` and `.uid` files**, and fails, never skips, when `CONCORDIA_PORT_SRC` is unset.
+- **No workspace-dependency entry yet.** Cargo warns about an unused one; 5.4 adds it with the first user.
+- **Reused:** `ignore` for the walk (as `concordia-assets` does) and the workspace `base64`. `Span` is new: `concordia-audio`'s `Span` is a numeric range, and no crate has a source-text span type.
+- **References:** the Godot docs and the binary's measured output only. No Godot source was read.
+
+**Known gaps:** none. The private corpus run waits for the port (`just corpus` with `CONCORDIA_PORT_SRC`).
 
 #### 5.3
 _Not started._
