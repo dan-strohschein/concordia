@@ -1505,7 +1505,7 @@
   aabb: [f64; 6]? — Its world AABB (position, size), for `VisualInstance3D`s
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 154
+@source_line 160
 
 ---
 
@@ -1518,7 +1518,7 @@
   scenes: dict[str, dict[str, CapturedNode]] — Scene `res://` path → node path → node
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 166
+@source_line 172
 
 ---
 
@@ -1537,7 +1537,7 @@
   anim_state: str — The character's locomotion state (`idle` or `walk`)
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 178
+@source_line 184
 
 ---
 
@@ -1553,7 +1553,7 @@
   samples: [TraceSample] — The samples, by frame
 @implements [Debug, Clone, PartialEq, Deserialize]
 @source_file tests/src/godot_oracle.rs
-@source_line 202
+@source_line 208
 
 ---
 
@@ -3327,12 +3327,20 @@
 
 ---
 
+@fn check_capture_kind
+@purpose `Ok` when `kind` is one of [`CAPTURES`], else an error naming them (checked before Godot runs)
+@sig (kind: str) -> None ! str
+@source_file tests/src/godot_oracle.rs
+@source_line 128
+
+---
+
 @fn capture
 @purpose Runs `tools/godot-oracle/run.sh sample <kind>` on the sample at `sample`, writing to `out`
 @sig (godot: Path, sample: Path, out: Path, kind: str) -> None ! str
-@calls [repo_root]
+@calls [check_capture_kind, repo_root]
 @source_file tests/src/godot_oracle.rs
-@source_line 128
+@source_line 136
 
 ---
 

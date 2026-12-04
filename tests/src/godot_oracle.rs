@@ -124,11 +124,17 @@ pub fn godot_bin() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Runs `tools/godot-oracle/run.sh sample <kind>` on the sample at `sample`, writing to `out`.
-pub fn capture(godot: &Path, sample: &Path, out: &Path, kind: &str) -> Result<(), String> {
+/// `Ok` when `kind` is one of [`CAPTURES`], else an error naming them (checked before Godot runs).
+pub fn check_capture_kind(kind: &str) -> Result<(), String> {
     if !CAPTURES.contains(&kind) {
         return Err(format!("unknown capture {kind}; known: {CAPTURES:?}"));
     }
+    Ok(())
+}
+
+/// Runs `tools/godot-oracle/run.sh sample <kind>` on the sample at `sample`, writing to `out`.
+pub fn capture(godot: &Path, sample: &Path, out: &Path, kind: &str) -> Result<(), String> {
+    check_capture_kind(kind)?;
     let script = crate::repo_root().join("tools/godot-oracle/run.sh");
     let output = Command::new(script)
         .args(["sample", kind])

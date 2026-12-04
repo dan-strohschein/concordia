@@ -220,3 +220,207 @@ fn godot_trace_is_deterministic() {
     assert!(first == second, "two traces differ");
     check_trace(&serde_json::from_str(&first).unwrap());
 }
+
+// ---- unit checks on temporary trees (never the real sample, so the lock can't drift) ----
+
+/// Writes `files` (path, bytes) under `root`.
+fn plant(root: &Path, files: &[(&str, &[u8])]) {
+    for (path, bytes) in files {
+        let full = root.join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, bytes).unwrap();
+    }
+}
+
+const MIT: &[u8] = b"MIT License\n\nCopyright (c) 2026 test\n";
+
+/// A tiny sample: `GENERATED.ron` listing `listed` (path, source) and the `files` written.
+fn fake_sample(listed: &[(&str, &str)], files: &[(&str, &[u8])]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let entries: String = listed
+        .iter()
+        .map(|(p, s)| format!("(path: {p:?}, source: {s:?}),"))
+        .collect();
+    let manifest =
+        format!("(files: [{entries}], generator: \"make_sample.py\", license: \"MIT\")\n");
+    plant(dir.path(), &[("GENERATED.ron", manifest.as_bytes())]);
+    plant(dir.path(), files);
+    dir
+}
+
+fn audit(dir: &tempfile::TempDir) -> Vec<String> {
+    godot_oracle::audit(dir.path()).unwrap()
+}
+
+#[test]
+fn godot_sample_audit_passes_a_clean_fake_sample() {
+    let dir = fake_sample(
+        &[
+            ("LICENSE", "make_sample.py"),
+            ("a.png", "concordia-gen texture {}"),
+        ],
+        &[("LICENSE", MIT), ("a.png", &[0x89, 0xff, 0x00])],
+    );
+    assert_eq!(audit(&dir), Vec::<String>::new());
+}
+
+#[test]
+fn godot_sample_audit_flags_listed_binary_not_from_concordia_gen() {
+    let dir = fake_sample(
+        &[("LICENSE", "make_sample.py"), ("a.png", "make_sample.py")],
+        &[("LICENSE", MIT), ("a.png", &[0x89, 0xff, 0x00])],
+    );
+    let problems = audit(&dir);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("a.png is binary but not made by concordia-gen")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn godot_sample_audit_flags_listed_but_missing_files() {
+    let dir = fake_sample(
+        &[("LICENSE", "make_sample.py"), ("gone.gd", "make_sample.py")],
+        &[("LICENSE", MIT)],
+    );
+    let problems = audit(&dir);
+    assert!(
+        problems.contains(&format!(
+            "gone.gd is listed in {} but missing",
+            "GENERATED.ron"
+        )),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn godot_sample_audit_flags_a_listed_licence_that_is_not_mit() {
+    let dir = fake_sample(
+        &[("LICENSE", "make_sample.py")],
+        &[("LICENSE", b"All rights reserved.\n")],
+    );
+    let problems = audit(&dir);
+    assert_eq!(problems, vec!["LICENSE must be the generated MIT licence"]);
+}
+
+#[test]
+fn godot_sample_audit_flags_an_unlisted_mit_licence() {
+    let dir = fake_sample(&[], &[("LICENSE", MIT)]);
+    let problems = audit(&dir);
+    assert!(
+        problems.contains(&"LICENSE must be the generated MIT licence".to_owned()),
+        "{problems:?}"
+    );
+}
+
+/// A lock over `root` recording `spec`.
+fn locked(root: &Path, spec: &SetSpec) -> FixturesLock {
+    let mut lock = FixturesLock::default();
+    lock.refresh(root, spec, "Godot 4.7.2", "2026-12-03")
+        .unwrap();
+    lock
+}
+
+#[test]
+fn godot_fixtures_lock_drift_flags_a_changed_input_or_output_list_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    plant(root, &[("in/make.py", b"x\n"), ("out/a.txt", b"a\n")]);
+    let spec = SetSpec {
+        name: "demo",
+        regenerate: "just godot-sample",
+        inputs: &["in/make.py"],
+        outputs: &["out/a.txt"],
+    };
+    let lock = locked(root, &spec);
+    // The same files under another list: hashes match, only the list differs.
+    for changed in [
+        SetSpec {
+            inputs: &["in"],
+            ..spec.clone()
+        },
+        SetSpec {
+            outputs: &["out"],
+            ..spec.clone()
+        },
+    ] {
+        let drift = lock.drift(root, &changed);
+        assert_eq!(
+            drift,
+            vec!["demo: its file lists changed: run `just godot-sample`"],
+            "{changed:?}"
+        );
+    }
+}
+
+#[test]
+fn godot_fixtures_lock_refuses_bad_dates() {
+    let dir = tempfile::tempdir().unwrap();
+    plant(dir.path(), &[("a.txt", b"a\n")]);
+    let spec = SetSpec {
+        name: "demo",
+        regenerate: "just godot-sample",
+        inputs: &["a.txt"],
+        outputs: &["a.txt"],
+    };
+    for bad in ["2026-12-3", "2026-12-031", "2026/12/03", "today", ""] {
+        let mut lock = FixturesLock::default();
+        let error = lock
+            .refresh(dir.path(), &spec, "Godot 4.7.2", bad)
+            .unwrap_err();
+        assert!(error.contains("YYYY-MM-DD"), "{bad:?}: {error}");
+        assert!(lock.sets.is_empty(), "{bad:?} recorded");
+    }
+}
+
+#[test]
+fn godot_fixtures_lock_hash_refuses_no_paths_and_missing_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = concordia_tests::fixtures_lock::tree_sha256(dir.path(), &[]);
+    assert_eq!(none, Err("no paths to hash".to_owned()));
+    let missing = concordia_tests::fixtures_lock::tree_sha256(dir.path(), &["nope"]);
+    assert_eq!(missing, Err("nope does not exist".to_owned()));
+}
+
+#[test]
+fn godot_fixtures_lock_hash_skips_godot_cache_but_not_other_folders() {
+    use concordia_tests::fixtures_lock::tree_sha256;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    plant(root, &[("s/project.godot", b"p\n")]);
+    let before = tree_sha256(root, &["s"]).unwrap();
+    plant(root, &[("s/.godot/imported/x.ctex", b"cache")]);
+    assert_eq!(
+        tree_sha256(root, &["s"]).unwrap(),
+        before,
+        ".godot is hashed"
+    );
+    plant(root, &[("s/other/x.txt", b"x")]);
+    assert_ne!(tree_sha256(root, &["s"]).unwrap(), before);
+}
+
+#[test]
+fn godot_fixtures_lock_hash_counts_overlapping_paths_once() {
+    use concordia_tests::fixtures_lock::tree_sha256;
+    let dir = tempfile::tempdir().unwrap();
+    plant(dir.path(), &[("d/f.txt", b"f\n"), ("d/g.txt", b"g\n")]);
+    assert_eq!(
+        tree_sha256(dir.path(), &["d", "d/f.txt"]).unwrap(),
+        tree_sha256(dir.path(), &["d"]).unwrap()
+    );
+}
+
+#[test]
+fn godot_oracle_capture_refuses_unknown_kinds_before_running_godot() {
+    for kind in godot_oracle::CAPTURES {
+        assert_eq!(godot_oracle::check_capture_kind(kind), Ok(()));
+    }
+    let error = godot_oracle::check_capture_kind("bogus").unwrap_err();
+    assert!(error.starts_with("unknown capture bogus"), "{error}");
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("no-godot");
+    let error = godot_oracle::capture(&missing, dir.path(), dir.path(), "bogus").unwrap_err();
+    assert!(error.starts_with("unknown capture bogus"), "{error}");
+}
