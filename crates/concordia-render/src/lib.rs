@@ -70,7 +70,8 @@ pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
-    Camera, DirectionalLight, Environment, Fog, Msaa, PointLight, Projection, SpotLight, Tonemap,
+    Camera, DepthOfField, DirectionalLight, DofError, Environment, Fog, Msaa, PointLight,
+    Projection, Sensor, SpotLight, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
