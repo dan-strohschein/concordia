@@ -1,0 +1,168 @@
+//! The unwrapper: charts, parallel LSCM flattening per chart, packing, and the re-indexed output mesh.
+
+use std::num::NonZeroUsize;
+
+use concordia_core::jobs::JobSystem;
+
+use crate::chart::{GrowLimits, face_geometry, segment};
+use crate::flatten::{FlatPiece, PieceLimits, flatten_chart};
+use crate::geom::V2;
+use crate::input::{
+    TUNING, UnwrapError, UnwrapInput, UnwrapSettings, validate_input, validate_settings,
+};
+use crate::lscm::SolverLimits;
+use crate::pack::{PackSettings, pack};
+use crate::topology::{Topology, build};
+
+/// An unwrapped mesh: new vertices (each a copy of a source vertex), new indices and their UVs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unwrapped {
+    /// Source vertex of each new vertex.
+    pub xref: Vec<u32>,
+    /// Triangle list over the new vertices, in the source's triangle order.
+    pub indices: Vec<u32>,
+    /// UV of each new vertex, in `[0, 1]²`.
+    pub uvs: Vec<[f32; 2]>,
+    /// Number of charts.
+    pub charts: u32,
+}
+
+/// Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys).
+pub const ALGORITHM_VERSION: u32 = 1;
+
+/// Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`.
+pub fn unwrap(
+    input: &UnwrapInput<'_>,
+    settings: &UnwrapSettings,
+    jobs: &JobSystem,
+) -> Result<Unwrapped, UnwrapError> {
+    validate_input(input)?;
+    validate_settings(settings)?;
+    let topo = build(input.positions, input.indices);
+    let tuning = TUNING;
+    let grow = GrowLimits {
+        max_angle_degrees: tuning.max_chart_angle_degrees,
+        compactness: tuning.chart_compactness,
+    };
+    let geometry = face_geometry(&topo);
+    let charts = segment(&topo, &geometry, grow);
+    let limits = SolverLimits {
+        tolerance: tuning.solver_tolerance,
+        max_iterations: tuning.solver_max_iterations,
+    };
+    let total_area: f64 = geometry.areas.iter().sum();
+    let keep = PieceLimits {
+        max_stretch: tuning.max_stretch,
+        min_hull_fill: tuning.min_hull_fill,
+        hull_fill_min_area: total_area * tuning.hull_fill_min_share,
+    };
+    let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
+    let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();
+    let triangles: Vec<&[[u32; 3]]> = pieces.iter().map(|p| p.triangles.as_slice()).collect();
+    pack(
+        &mut uvs,
+        &triangles,
+        PackSettings {
+            resolution: settings.resolution,
+            padding: settings.padding_texels,
+        },
+    )?;
+    Ok(assemble(input, &topo, &pieces, &uvs))
+}
+
+/// Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split.
+pub fn remap<T: Copy>(xref: &[u32], stream: &[T]) -> Result<Vec<T>, UnwrapError> {
+    xref.iter()
+        .enumerate()
+        .map(|(at, &source_vertex)| {
+            stream
+                .get(source_vertex as usize)
+                .copied()
+                .ok_or(UnwrapError::XrefOutOfRange {
+                    at,
+                    source_vertex,
+                    len: stream.len(),
+                })
+        })
+        .collect()
+}
+
+/// Flattens every chart on the job system (one chart per chunk) and concatenates the pieces in chart order.
+fn flatten_all(
+    topo: &Topology,
+    charts: &[Vec<u32>],
+    limits: SolverLimits,
+    keep: PieceLimits,
+    jobs: &JobSystem,
+) -> Vec<FlatPiece> {
+    let mut slots: Vec<(&[u32], Vec<FlatPiece>)> =
+        charts.iter().map(|c| (c.as_slice(), Vec::new())).collect();
+    jobs.par_chunks_mut(&mut slots, NonZeroUsize::MIN, |_, chunk| {
+        for (faces, out) in chunk {
+            *out = flatten_chart(topo, faces, limits, keep);
+        }
+    });
+    slots.into_iter().flat_map(|(_, pieces)| pieces).collect()
+}
+
+/// A piece's UVs scaled so its UV area equals its 3D area (uniform texel density across charts).
+fn to_area_scale(piece: &FlatPiece) -> Vec<V2> {
+    let ratio = piece_area_ratio(piece).unwrap_or(1.0);
+    let s = 1.0 / ratio.sqrt();
+    piece.uvs.iter().map(|uv| [uv[0] * s, uv[1] * s]).collect()
+}
+
+/// UV area over 3D area of a piece.
+fn piece_area_ratio(piece: &FlatPiece) -> Option<f64> {
+    let uv_area: f64 = piece
+        .triangles
+        .iter()
+        .map(|t| {
+            0.5 * crate::geom::signed_area2(
+                piece.uvs[t[0] as usize],
+                piece.uvs[t[1] as usize],
+                piece.uvs[t[2] as usize],
+            )
+            .abs()
+        })
+        .sum();
+    (piece.area > 0.0 && uv_area > 0.0).then(|| uv_area / piece.area)
+}
+
+/// Builds the output: one new vertex per (piece, source vertex) pair, in first-use order; triangles in source order.
+fn assemble(
+    input: &UnwrapInput<'_>,
+    topo: &Topology,
+    pieces: &[FlatPiece],
+    uvs: &[Vec<V2>],
+) -> Unwrapped {
+    let face_count = input.indices.len() / 3;
+    let mut indices = vec![0u32; input.indices.len()];
+    let mut xref = Vec::new();
+    let mut out_uvs = Vec::new();
+    let mut stamp = vec![u32::MAX; input.positions.len()];
+    let mut new_id = vec![0u32; input.positions.len()];
+    for (p, piece) in pieces.iter().enumerate() {
+        for (local_face, &f) in piece.faces.iter().enumerate() {
+            debug_assert!((f as usize) < face_count);
+            for k in 0..3 {
+                let source = input.indices[f as usize * 3 + k];
+                if stamp[source as usize] != p as u32 {
+                    stamp[source as usize] = p as u32;
+                    new_id[source as usize] = xref.len() as u32;
+                    xref.push(source);
+                    let local = piece.triangles[local_face][k] as usize;
+                    debug_assert_eq!(piece.vertices[local], topo.weld[source as usize]);
+                    out_uvs.push(uvs[p][local].map(|c| c as f32));
+                }
+                indices[f as usize * 3 + k] = new_id[source as usize];
+            }
+        }
+    }
+    Unwrapped {
+        xref,
+        indices,
+        uvs: out_uvs,
+        charts: pieces.len() as u32,
+    }
+}
