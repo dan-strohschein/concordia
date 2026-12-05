@@ -1,0 +1,327 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-unwrap/corpus
+@lang rust
+@version 0.0.0
+@purpose The M15 reference corpus: meshes (positions and indices) to measure unwrappers on
+@depends [concordia-gen/mesh]
+@env
+  CARGO_MANIFEST_DIR: str — read by Corpus.workspace, Corpus.build
+@aid_version 0.2
+
+---
+
+@const IDENTITY
+@type Mat4
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 43
+
+---
+
+@const NAMES
+@purpose Every corpus entry, in a fixed order
+@type [str]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 27
+
+---
+
+@const SAMPLE_MANIFEST
+@purpose The Khronos sample manifest, for the pinned commit the samples are fetched at
+@type str
+@value include_str!("../../../../tests/fixtures/gltf-sample-assets/manifest.ron")
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 85
+
+---
+
+@type edge_cases::Mesh
+@kind alias
+@fields
+  (alias): ([[f32; 3]], [u32])
+@source_file crates/concordia-unwrap/src/corpus/edge_cases.rs
+@source_line 8
+
+---
+
+@type generated::Mesh
+@kind alias
+@fields
+  (alias): ([[f32; 3]], [u32])
+@source_file crates/concordia-unwrap/src/corpus/generated.rs
+@source_line 8
+
+---
+
+@type gltf_file::Mesh
+@kind alias
+@fields
+  (alias): ([[f32; 3]], [u32])
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 10
+
+---
+
+@type Mat4
+@kind alias
+@fields
+  (alias): [[f32; 4]; 4]
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 11
+
+---
+
+@type CorpusMesh
+@kind struct
+@purpose One corpus mesh: positions and triangle indices, no UVs
+@fields
+  name: str — The entry's name (see [`NAMES`])
+  positions: [[f32; 3]] — Vertex positions
+  indices: [u32] — Triangle list indices
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 17
+
+---
+
+@type CorpusError
+@kind enum
+@purpose Why a corpus entry could not be loaded
+@variants
+  | UnknownName(str) — No entry has this name
+  | Missing(name: str, path: PathBuf, hint: str) — A fetched input is absent (e.g. `just gltf-assets` not run)
+  | Load(name: str, reason: str) — An input could not be read or parsed
+@methods load
+@implements [Debug, Error]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 45
+
+---
+
+@fn CorpusError.load
+@sig (name: str, reason: impl Display) -> CorpusError
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 70
+
+---
+
+@type Corpus
+@kind struct
+@purpose The corpus, rooted at a workspace checkout
+@fields
+  root: PathBuf
+@methods workspace, at, load, load_all, build, sample
+@implements [Debug, Clone]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 80
+
+---
+
+@fn Corpus.workspace
+@purpose The corpus of this workspace checkout
+@sig () -> Corpus
+@calls [Corpus.at]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 90
+
+---
+
+@fn Corpus.at
+@purpose The corpus of the workspace at `root`
+@sig (root: impl Into[PathBuf]) -> Corpus
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 95
+
+---
+
+@fn Corpus.load
+@purpose Loads one entry by name
+@sig (self, name: str) -> CorpusMesh ! CorpusError
+@calls [Corpus.build]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 100
+
+---
+
+@fn Corpus.load_all
+@purpose Loads every entry in [`NAMES`] order
+@sig (self) -> [Result[CorpusMesh, CorpusError]]
+@calls [Corpus.load]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 115
+
+---
+
+@fn Corpus.build
+@sig (self, name: str) -> ([[f32; 3]], [u32]) ! CorpusError
+@calls [obj::load, canyon_rock, canyon_tile, Corpus.sample, gltf_file::load, build]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 119
+
+---
+
+@fn Corpus.sample
+@purpose A Khronos sample under `target/gltf-sample-assets/<commit>/Models`
+@sig (self, name: str, rel: str) -> ([[f32; 3]], [u32]) ! CorpusError
+@calls [CorpusError.load, gltf_file::load]
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 141
+
+---
+
+@fn build
+@purpose The edge case named `name`
+@sig (name: str) -> Mesh ! CorpusError
+@calls [plane_grid, open_cylinder, non_manifold_edge, zero_area_triangles]
+@source_file crates/concordia-unwrap/src/corpus/edge_cases.rs
+@source_line 11
+
+---
+
+@fn plane_grid
+@purpose An `n`×`n` quad grid over [0,1]² in XZ (open boundary)
+@sig (n: u32) -> Mesh
+@calls [quads]
+@source_file crates/concordia-unwrap/src/corpus/edge_cases.rs
+@source_line 26
+
+---
+
+@fn open_cylinder
+@purpose A unit cylinder along Y without caps: `around` segments (closed), `rings` rows
+@sig (around: u32, rings: u32) -> Mesh
+@calls [quads]
+@source_file crates/concordia-unwrap/src/corpus/edge_cases.rs
+@source_line 41
+
+---
+
+@fn quads
+@purpose Triangles for a `w`×`h` grid of quads over rows of `stride` vertices; `wrap` closes each row
+@sig (w: u32, h: u32, stride: u32, wrap: bool) -> [u32]
+@source_file crates/concordia-unwrap/src/corpus/edge_cases.rs
+@source_line 54
+
+---
+
+@fn non_manifold_edge
+@purpose Three quads ("pages") sharing one edge along Y
+@sig () -> Mesh
+@source_file crates/concordia-unwrap/src/corpus/edge_cases.rs
+@source_line 68
+
+---
+
+@fn zero_area_triangles
+@purpose A 4×4 grid plus a triangle with a repeated vertex and one with three collinear vertices
+@sig () -> Mesh
+@calls [plane_grid]
+@source_file crates/concordia-unwrap/src/corpus/edge_cases.rs
+@source_line 82
+
+---
+
+@fn canyon_rock
+@purpose The canyon's first rock (surface nets over a signed distance field)
+@sig (name: str) -> Mesh ! CorpusError
+@calls [nth_asset]
+@source_file crates/concordia-unwrap/src/corpus/generated.rs
+@source_line 11
+
+---
+
+@fn canyon_tile
+@purpose The canyon's first ground strip
+@sig (name: str) -> Mesh ! CorpusError
+@calls [nth_asset]
+@source_file crates/concordia-unwrap/src/corpus/generated.rs
+@source_line 16
+
+---
+
+@fn nth_asset
+@sig (name: str, pick: fn(CanyonAsset) -> bool) -> Mesh ! CorpusError
+@calls [CorpusError.load, concordia-gen/mesh.build]
+@source_file crates/concordia-unwrap/src/corpus/generated.rs
+@source_line 20
+
+---
+
+@fn gltf_file::load
+@purpose Reads a `.glb` or `.gltf` (external buffers beside it; no data URIs)
+@sig (name: str, path: Path, hint: str) -> Mesh ! CorpusError
+@calls [CorpusError.load, buffers, visit]
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 14
+
+---
+
+@fn buffers
+@sig (name: str, gltf: Gltf, path: Path) -> [bytes] ! CorpusError
+@calls [CorpusError.load]
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 50
+
+---
+
+@fn visit
+@sig (name: str, node: Node, parent: Mat4, buffers: [bytes], out: Mesh) -> None ! CorpusError
+@calls [mul, append]
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 71
+
+---
+
+@fn append
+@sig (name: str, prim: Primitive, m: Mat4, buffers: [bytes], out: Mesh) -> None ! CorpusError
+@calls [CorpusError.load, transform]
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 98
+
+---
+
+@fn mul
+@purpose `a · b` for column-major matrices
+@sig (a: Mat4, b: Mat4) -> Mat4
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 120
+
+---
+
+@fn transform
+@sig (m: Mat4, p: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-unwrap/src/corpus/gltf_file.rs
+@source_line 124
+
+---
+
+@fn generate_obj
+@purpose The OBJ text (positions and faces, no `vt`) for a generated OBJ entry (`obj_rock`, `obj_torus`)
+@sig (name: str) -> str ! CorpusError
+@calls [concordia-gen/mesh.build, CorpusError.load, weld, obj_text]
+@source_file crates/concordia-unwrap/src/corpus/obj.rs
+@source_line 11
+
+---
+
+@fn weld
+@purpose Merges bit-identical positions (generators split them at UV seams), keeping first-use order
+@sig (positions: [[f32; 3]], indices: [u32]) -> ([[f32; 3]], [u32])
+@source_file crates/concordia-unwrap/src/corpus/obj.rs
+@source_line 42
+
+---
+
+@fn obj_text
+@sig (name: str, positions: [[f32; 3]], indices: [u32]) -> str
+@source_file crates/concordia-unwrap/src/corpus/obj.rs
+@source_line 63
+
+---
+
+@fn obj::load
+@purpose Reads an OBJ's positions and triangles (every object merged)
+@sig (name: str, path: Path) -> ([[f32; 3]], [u32]) ! CorpusError
+@calls [CorpusError.load]
+@source_file crates/concordia-unwrap/src/corpus/obj.rs
+@source_line 76
