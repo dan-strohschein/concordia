@@ -5,3 +5,7 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 8ae131797a514012e5fce1d2371fc708fb92f916ee1897a05c7b476d9e0d2ad6 # shrinks to (positions, indices) = ([[-1e30, 0.0, -0.5], [-1.0, -1.0, 6.490983e-39], [-1.0, 1.0, -1.0]], [1, 0, 2])
+cc e7b6f42bed95771dd8ef0b0fd0953004c2f2a38285dc4f3a03631528128ac3fa # shrinks to (positions, indices) = ([[0.0, 0.0, 0.0]], [])
+cc 004a555127224ca0a8d463b347648c157fa517abe8b0701e9361a793bc52039c # shrinks to positions = [], indices = []
+cc ac6d591c8d749444bae38332ed92a259d96a7eb5646cf76eca10022d1aea3540 # shrinks to (positions, indices) = ([[0.0, 0.0, 0.0]], [])
+cc 18c529ce306d27ab07c8a4054543a5da289d6843980dd20ee3b6de235f3da51e # shrinks to (positions, indices) = ([[1.0, -1.0, -1.0], [-0.5, -0.5, 0.5], [1.0, 1.0, 0.5], [-1.5, -1.5, 0.5]], [2, 1, 3, 0, 0, 1, 3, 0, 2, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 2, 1])
