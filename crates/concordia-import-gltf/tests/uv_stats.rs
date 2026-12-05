@@ -416,3 +416,59 @@ fn uv_stats_refuses_what_is_not_a_mesh_of_an_asset() {
         assert!(matches!(err, AssetError::NotFound(_)), "{bad}: {err:?}");
     }
 }
+
+#[test]
+fn uv_stats_names_which_set_was_generated() {
+    use concordia_assets::{Sidecar, UvGeneration};
+    let mut p = Project::new();
+    let report = import(&mut p, &[quad("Plain", false, READS_UV0), no_uvs()]);
+    let stats_before = stats(&mut p, &report);
+    assert!(
+        stats_before.iter().all(|s| s.generated.is_none()),
+        "default settings generate nothing: {stats_before:?}"
+    );
+
+    let path = Sidecar::path_for(&p.dir.path().join("uvs.gltf"));
+    let mut sidecar = Sidecar::read(&path).unwrap();
+    sidecar.settings["uvs"] = json!("generate_if_missing");
+    sidecar.settings["uv1"] = json!("generate");
+    sidecar.write(&path).unwrap();
+    let report = p.db.import(Path::new("uvs.gltf")).unwrap();
+    let stats = stats(&mut p, &report);
+
+    let plain = part(&stats, "mesh/Plain/0");
+    let generated = plain.generated.as_ref().expect("uv1 was generated");
+    assert_eq!(
+        (generated.uv0, generated.uv1),
+        (None, Some(UvGeneration::Filled)),
+        "the quad had uv0 and no uv1"
+    );
+    assert_eq!(generated.source_vertices, 4);
+    assert_eq!(generated.vertices, plain.vertices);
+    assert!(plain.uv1.is_some());
+
+    let bare = stats
+        .iter()
+        .find(|s| s.sub_asset != "mesh/Plain/0")
+        .expect("the part without UVs");
+    let generated = bare.generated.as_ref().expect("both sets were generated");
+    assert_eq!(
+        (generated.uv0, generated.uv1),
+        (Some(UvGeneration::Filled), Some(UvGeneration::Filled))
+    );
+    assert_eq!(generated.resolution, 1024);
+    assert!(
+        bare.warnings
+            .iter()
+            .all(|w| w.code != UvWarning::UVS_ALL_ZERO),
+        "{:?}",
+        bare.warnings
+    );
+
+    // One sub-asset reports its own provenance.
+    let one: AssetRef = format!("asset:{}#mesh/Plain/0", report.id).parse().unwrap();
+    assert_eq!(
+        p.db.uv_stats(&one, &registry()).unwrap()[0].generated,
+        plain.generated
+    );
+}
