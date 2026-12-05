@@ -258,9 +258,11 @@ fn luma(image: &Image, x: u32, y: u32) -> f32 {
     0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-/// The flicker bound while auto-exposure adapts through a step, with TAA and Photon on (measured
-/// in 16.2's As built; the adaptation's ramp is smooth, so only its corners show).
-const FLICKER_BOUND: f32 = 0.05;
+/// The flicker bound while auto-exposure adapts through a step, with TAA and Photon on: measured
+/// 0.0085 on Vulkan (16.2's As built), bounded at 0.02. A smooth 3 f-stops/s ramp changes the
+/// display 3.4 % a frame with almost no second difference; a single frame popping a whole stop
+/// would add about 0.07 over these 60 frames, so the bound catches any flash or pumping.
+const FLICKER_BOUND: f32 = 0.02;
 
 /// After a 4-stop brightening, the frames while auto-exposure adapts back (TAA and Photon on)
 /// stay under the flicker bound: the exposure ramps, it doesn't pump or flash.

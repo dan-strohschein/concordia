@@ -134,7 +134,7 @@ fn metering_modes_weight_as_documented() {
     let exposure = 0.01;
     let pixels = image(w, h, exposure, |x, y| {
         let (dx, dy) = (x as f32 - 50.0, y as f32 - 50.0);
-        if dx * dx + dy * dy <= 64.0 {
+        if dx * dx + dy * dy <= 144.0 {
             4096.0
         } else {
             1.0

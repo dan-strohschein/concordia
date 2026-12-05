@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Which pixels the meter weighs.",
+  "oneOf": [
+    {
+      "const": "Average",
+      "description": "Every pixel equally."
+    },
+    {
+      "const": "CenterWeighted",
+      "description": "The centre most, falling as 1 − d² to a weight of 1 at one half-height from it."
+    },
+    {
+      "const": "Spot",
+      "description": "Only a circle of `SPOT_RADIUS` half-heights at the centre."
+    }
+  ],
+  "title": "Metering",
+  "x-concordia-type": "Metering"
+}

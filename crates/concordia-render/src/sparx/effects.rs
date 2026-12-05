@@ -299,6 +299,17 @@ impl Particles {
         self.mode = mode;
     }
 
+    /// Takes the queued steps (auto-exposure's priming frame draws without stepping).
+    pub(crate) fn take_steps(&mut self) -> VecDeque<ParticleStep> {
+        std::mem::take(&mut self.steps)
+    }
+
+    /// Puts back steps taken by [`Particles::take_steps`] ahead of any queued since.
+    pub(crate) fn restore_steps(&mut self, mut steps: VecDeque<ParticleStep>) {
+        steps.append(&mut self.steps);
+        self.steps = steps;
+    }
+
     /// Queues particle steps for the next frame with effects, keeping the newest `max`.
     pub(crate) fn queue_steps(&mut self, steps: &[ParticleStep], max: usize) {
         self.max_steps = max.max(1);

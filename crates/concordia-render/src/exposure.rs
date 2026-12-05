@@ -248,15 +248,21 @@ impl ViewExposure {
 
     /// Whether the next frame of `camera` must prime first.
     pub(crate) fn needs_priming(&self, camera: concordia_core::id::EntityId) -> bool {
-        let _ = camera;
-        false
+        self.ev100.is_none() || self.camera != Some(camera)
     }
 
     /// The adaptation step of a frame: the time since the view was last presented for
     /// `presented` frames (at most [`MAX_STEP`]), else [`CAPTURE_STEP`].
     pub(crate) fn step(&mut self, presented: bool) -> f32 {
-        let _ = presented;
-        CAPTURE_STEP
+        if !presented {
+            return CAPTURE_STEP;
+        }
+        let now = std::time::Instant::now();
+        let dt = self
+            .presented
+            .map_or(CAPTURE_STEP, |t| (now - t).as_secs_f32().min(MAX_STEP));
+        self.presented = Some(now);
+        dt
     }
 
     /// Takes the latest finished metering into the target, then adapts one `dt` step toward it.
@@ -267,8 +273,14 @@ impl ViewExposure {
         dt: f32,
         finished: impl Fn(u64) -> bool,
     ) -> Result<f32, RenderError> {
-        let _ = (device, dt, finished);
-        Ok(self.ev100.unwrap_or_else(|| auto.start_ev100()))
+        if let Some(metered) = self.metered(device, auto, finished)? {
+            self.target = Some(metered);
+        }
+        let current = self.ev100.unwrap_or_else(|| auto.start_ev100());
+        let target = auto.target_ev100(self.target.unwrap_or(current));
+        let ev = auto.adapt(current, target, dt).map_err(invalid)?;
+        self.ev100 = Some(ev);
+        Ok(ev)
     }
 
     /// Sets the EV straight to the latest finished metering's target (priming).
@@ -279,8 +291,28 @@ impl ViewExposure {
         camera: concordia_core::id::EntityId,
         finished: impl Fn(u64) -> bool,
     ) -> Result<f32, RenderError> {
-        let _ = (device, camera, finished);
-        Ok(auto.start_ev100())
+        let ev = self
+            .metered(device, auto, finished)?
+            .unwrap_or_else(|| auto.start_ev100());
+        self.target = Some(ev);
+        self.ev100 = Some(ev);
+        self.camera = Some(camera);
+        Ok(ev)
+    }
+
+    /// The target EV100 of the newest finished metering not yet read, if any.
+    fn metered(
+        &mut self,
+        device: &dyn Device,
+        auto: &AutoExposure,
+        finished: impl Fn(u64) -> bool,
+    ) -> Result<Option<f32>, RenderError> {
+        let Some(read) = self.ring.read_newest(device, finished)? else {
+            return Ok(None);
+        };
+        Ok(histogram_from_bytes(&read.bytes)
+            .and_then(|h| h.metered_ev100(auto.low_percent, auto.high_percent))
+            .map(|ev| auto.target_ev100(ev)))
     }
 }
 

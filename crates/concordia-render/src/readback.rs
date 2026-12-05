@@ -169,3 +169,89 @@ impl<T> ReadbackRing<T> {
             .for_each(|b| device.destroy_buffer(b));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use concordia_rhi::Command;
+
+    use super::*;
+    use crate::test_gpu;
+
+    /// Copies `word` into frame `frame`'s slot through an upload buffer.
+    fn put(device: &dyn Device, ring: &mut ReadbackRing<u32>, frame: u64, word: u32) {
+        let src = device
+            .create_buffer(&BufferDesc {
+                size: NonZeroU64::new(4).unwrap(),
+                usage: BufferUsage::COPY_SRC,
+                memory: MemoryLocation::Upload,
+                label: "ring test".into(),
+            })
+            .unwrap();
+        device.write_buffer(src, 0, &word.to_le_bytes()).unwrap();
+        let dst = ring.write(device, frame, 4, word).unwrap();
+        test_gpu::run_commands(
+            device,
+            [Command::CopyBuffer {
+                src,
+                src_offset: 0,
+                dst,
+                dst_offset: 0,
+                size: 4,
+            }],
+        );
+        device.destroy_buffer(src);
+    }
+
+    fn word(read: Option<Readout<u32>>) -> Option<(u64, u32, u32)> {
+        read.map(|r| {
+            let w = u32::from_le_bytes(r.bytes[..4].try_into().unwrap());
+            (r.frame, r.meta, w)
+        })
+    }
+
+    /// A slot is read once, only for its own finished frame; the newest finished one wins and
+    /// drops older ones; a discarded ring reads nothing.
+    #[test]
+    fn readback_ring_reads_finished_slots_once() {
+        let Some(device) = test_gpu::device() else {
+            return;
+        };
+        let device = device.as_ref();
+        let mut ring = ReadbackRing::new("ring test");
+        put(device, &mut ring, 4, 40);
+        put(device, &mut ring, 5, 50);
+        let all = |_| true;
+        assert_eq!(
+            word(ring.read(device, 5, |f| f < 5).unwrap()),
+            None,
+            "unfinished"
+        );
+        assert_eq!(
+            word(ring.read(device, 2, all).unwrap()),
+            None,
+            "slot 2 holds frame 5"
+        );
+        assert_eq!(word(ring.read(device, 5, all).unwrap()), Some((5, 50, 50)));
+        assert_eq!(word(ring.read(device, 5, all).unwrap()), None, "read once");
+        put(device, &mut ring, 6, 60);
+        put(device, &mut ring, 7, 70);
+        assert_eq!(
+            word(ring.read_newest(device, |f| f < 7).unwrap()),
+            Some((6, 60, 60)),
+            "the newest finished"
+        );
+        assert_eq!(word(ring.read_newest(device, |f| f < 7).unwrap()), None);
+        assert_eq!(
+            word(ring.read_newest(device, all).unwrap()),
+            Some((7, 70, 70))
+        );
+        put(device, &mut ring, 8, 80);
+        ring.discard();
+        assert_eq!(
+            word(ring.read_newest(device, all).unwrap()),
+            None,
+            "discarded"
+        );
+        ring.destroy(device);
+    }
+}

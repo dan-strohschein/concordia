@@ -137,8 +137,8 @@ pub enum ExposureError {
 impl Exposure {
     /// Refuses non-finite or inconsistent settings, naming the field.
     pub fn validate(&self) -> Result<(), ExposureError> {
-        let _ = self;
-        Ok(())
+        finite("compensation", self.compensation)?;
+        self.auto().map_or(Ok(()), AutoExposure::validate)
     }
 
     /// The auto settings, when the mode is auto.
@@ -153,24 +153,51 @@ impl Exposure {
 impl AutoExposure {
     /// Refuses non-finite or inconsistent settings, naming the field.
     pub fn validate(&self) -> Result<(), ExposureError> {
-        Ok(())
+        finite("auto.min_ev100", self.min_ev100)?;
+        finite("auto.max_ev100", self.max_ev100)?;
+        check(
+            "auto.min_ev100",
+            self.min_ev100,
+            self.min_ev100 <= self.max_ev100,
+            "at most max_ev100",
+        )?;
+        positive("auto.speed_up", self.speed_up)?;
+        positive("auto.speed_down", self.speed_down)?;
+        percent("auto.low_percent", self.low_percent)?;
+        percent("auto.high_percent", self.high_percent)?;
+        check(
+            "auto.low_percent",
+            self.low_percent,
+            self.low_percent < self.high_percent,
+            "below high_percent",
+        )
     }
 
     /// The EV100 a view starts from before anything was metered (midway between min and max).
     pub fn start_ev100(&self) -> f32 {
-        0.0
+        0.5 * (self.min_ev100 + self.max_ev100)
     }
 
     /// The EV100 adaptation heads for: `metered` clamped to min..max.
     pub fn target_ev100(&self, metered: f32) -> f32 {
-        metered
+        metered.clamp(self.min_ev100, self.max_ev100)
     }
 
     /// One adaptation step of `dt` seconds from `current` toward `target`, linear in EV at the
     /// speed limit (never past the target), clamped to min..max.
     pub fn adapt(&self, current: f32, target: f32, dt: f32) -> Result<f32, ExposureError> {
-        let _ = (target, dt);
-        Ok(current)
+        finite("current", current)?;
+        finite("target", target)?;
+        finite("dt", dt)?;
+        check("dt", dt, dt >= 0.0, "at least 0")?;
+        let (up, down) = (self.speed_up * dt, self.speed_down * dt);
+        let diff = target - current;
+        let next = match diff {
+            d if d > up => current + up,
+            d if d < -down => current - down,
+            _ => target,
+        };
+        Ok(next.clamp(self.min_ev100, self.max_ev100))
     }
 }
 
@@ -196,8 +223,28 @@ impl Histogram {
         exposure: f32,
         metering: Metering,
     ) -> Result<Self, ExposureError> {
-        let _ = (pixels, width, height, exposure, metering);
-        Ok(Self::default())
+        finite("exposure", exposure)?;
+        check("exposure", exposure, exposure > 0.0, "above 0")?;
+        let expected = width.get() as usize * height.get() as usize;
+        if pixels.len() != expected {
+            return Err(ExposureError::ImageSize {
+                width: width.get(),
+                height: height.get(),
+                expected,
+                got: pixels.len(),
+            });
+        }
+        let size = (width.get(), height.get());
+        let mut histogram = Self::default();
+        for (i, p) in pixels.iter().enumerate() {
+            let at = (i as u32 % size.0, i as u32 / size.0);
+            let weight = metering_weight(metering, at, size);
+            let luminance = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / exposure;
+            if let (Some(bin), true) = (luminance_bin(luminance), weight > 0) {
+                histogram.bins[bin] += weight;
+            }
+        }
+        Ok(histogram)
     }
 
     /// The summed weight of every bin.
@@ -208,34 +255,67 @@ impl Histogram {
     /// The metered EV100: the weighted mean log2 luminance between the `low` and `high`
     /// percentiles of the weight, plus [`EV100_OFFSET`]; `None` when nothing was weighed.
     pub fn metered_ev100(&self, low: f32, high: f32) -> Option<f32> {
-        let _ = (low, high);
-        None
+        let total = self.total() as f64;
+        let (lo, hi) = (
+            total * f64::from(low) / 100.0,
+            total * f64::from(high) / 100.0,
+        );
+        let mut below = 0.0;
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for (bin, &count) in self.bins.iter().enumerate() {
+            let above = below + f64::from(count);
+            let inside = above.min(hi) - below.max(lo);
+            if inside > 0.0 {
+                sum += inside * f64::from(bin_center_log2(bin));
+                weight += inside;
+            }
+            below = above;
+        }
+        (weight > 0.0).then(|| (sum / weight) as f32 + EV100_OFFSET)
     }
 }
 
 /// The bin holding absolute luminance `luminance` (cd/m²); `None` for a non-finite value.
 pub fn luminance_bin(luminance: f32) -> Option<usize> {
-    let _ = luminance;
-    None
+    if !luminance.is_finite() {
+        return None;
+    }
+    if luminance <= 0.0 {
+        return Some(0);
+    }
+    let t = (luminance.log2() - LOG2_MIN) * (BINS as f32 / (LOG2_MAX - LOG2_MIN));
+    Some((t.floor().max(0.0) as usize).min(BINS - 1))
 }
 
 /// The log2 luminance at bin `bin`'s centre.
 pub fn bin_center_log2(bin: usize) -> f32 {
-    let _ = bin;
-    0.0
+    debug_assert!(bin < BINS, "bin {bin}");
+    LOG2_MIN + (bin as f32 + 0.5) * (LOG2_MAX - LOG2_MIN) / BINS as f32
 }
 
 /// Pixel (`x`, `y`)'s metering weight in a `width` × `height` image (0..=[`FULL_WEIGHT`]).
 pub fn metering_weight(metering: Metering, (x, y): (u32, u32), (width, height): (u32, u32)) -> u32 {
-    let _ = (metering, x, y, width, height);
-    FULL_WEIGHT
+    if metering == Metering::Average {
+        return FULL_WEIGHT;
+    }
+    let h = height as f32;
+    let dx = (2.0 * x as f32 + 1.0 - width as f32) / h;
+    let dy = (2.0 * y as f32 + 1.0 - h) / h;
+    let d2 = dx * dx + dy * dy;
+    match metering {
+        Metering::CenterWeighted => 1 + (15.0 * (1.0 - d2).max(0.0)).floor() as u32,
+        _ if d2 <= SPOT_RADIUS * SPOT_RADIUS => FULL_WEIGHT,
+        _ => 0,
+    }
 }
 
 /// The EV100 of a physical camera: log2(N² / t · 100 / S) for f-number `aperture`, shutter time
 /// `shutter_s` (seconds) and sensitivity `iso` (Lagarde & de Rousiers 2014, eq. 9).
 pub fn ev100_from_camera(aperture: f32, shutter_s: f32, iso: f32) -> Result<f32, ExposureError> {
-    let _ = (aperture, shutter_s, iso);
-    Ok(0.0)
+    positive("aperture", aperture)?;
+    positive("shutter_s", shutter_s)?;
+    positive("iso", iso)?;
+    Ok((aperture * aperture / shutter_s * 100.0 / iso).log2())
 }
 
 /// `value`, refused unless finite.

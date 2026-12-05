@@ -285,6 +285,8 @@ pub(crate) struct Pipelines {
     vsm: Option<VsmSet>,
     /// The own temporal resolve (`temporal.slang`; M4 4.6).
     temporal: crate::temporal::own::OwnPipelines,
+    /// Auto-exposure's metering kernels, compiled on the first metered frame (M16 16.2).
+    exposure: Option<crate::exposure::ExposurePipelines>,
     /// The mesh-shader path's stages, when the device takes it.
     mesh_stages: Option<MeshStages>,
     sky: (ShaderSource, ShaderSource),
@@ -441,6 +443,7 @@ impl Pipelines {
             vsm_supported: crate::vsm::supported(device.caps()).is_ok(),
             vsm: None,
             temporal,
+            exposure: None,
             mesh_stages,
             sky,
             hzb_view,
@@ -827,6 +830,23 @@ impl Pipelines {
             self.vsm = Some(vsm_set(device, self.compiler.as_ref(), self.cull.scan)?);
         }
         Ok(self.vsm)
+    }
+
+    /// Auto-exposure's metering kernels (`exposure.slang`), compiled on first use.
+    pub(crate) fn exposure(
+        &mut self,
+        device: &dyn Device,
+    ) -> Result<crate::exposure::ExposurePipelines, RenderError> {
+        if let Some(p) = self.exposure {
+            return Ok(p);
+        }
+        let compiler = self.compiler.as_ref();
+        let pipelines = crate::exposure::ExposurePipelines {
+            clear: compute_pipeline(device, compiler, "exposure.slang", "exposure_clear")?,
+            histogram: compute_pipeline(device, compiler, "exposure.slang", "exposure_histogram")?,
+        };
+        self.exposure = Some(pipelines);
+        Ok(pipelines)
     }
 
     /// The shader compiler (pipelines built on demand elsewhere, e.g. GI's).
