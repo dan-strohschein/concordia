@@ -7,6 +7,8 @@ import { EngineClient, websocketTransport } from "./api/client";
 import { EditorSession } from "./engine/session";
 import { Editor } from "./shell/Editor";
 import { EngineLost } from "./shell/EngineLost";
+import { applyTheme } from "./theme/applyTheme";
+import "./theme/fonts";
 
 declare global {
   interface Window {
@@ -54,6 +56,7 @@ function App() {
 const root = document.getElementById("root");
 if (root) {
   document.body.style.margin = "0";
+  applyTheme(document.documentElement);
   createRoot(root).render(
     <StrictMode>
       <App />

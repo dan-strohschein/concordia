@@ -46,6 +46,12 @@ The Concordia editor (ADR-0004, ADR-0043): React panels in a Tauri v2 shell arou
 ## Native viewport coordinates
 The webview spans the window's content view including the area under the title bar, while the page starts below it. Measure the slot inside the webview, offset by `webview height − window.innerHeight` (`native::content_rect`). Verify placement by capturing the window (`screencapture -l <window>`; `CONCORDIA_EDITOR_PRINT_WINDOW=1` prints the number), not by reading the frame back through the same formula. On Linux the `vulkan` workflow's editor job captures the Xvfb screen (`import -window root`).
 
+## Look and feel (M18, ADR-0380)
+- **Colour comes only from the theme.** Use the CSS variables (`var(--c-ion)`, `var(--size-base)`, `var(--font-ui)`) that `src/theme/applyTheme.ts` writes from `src/theme/tokens.ts`. Never type a hex, `rgb()` or `hsl()` value in a component: `no_colour_literals_outside_the_theme` fails on it once the area is restyled. Role colours from `studio.roster` are engine data and may be used as given.
+- **Ion cyan is the human, synapse violet is agents.** Don't use either for anything else. Axes are plasma (X), pulse (Y) and cobalt (Z).
+- **A new colour or text pairing goes in `tokens.ts`,** with its pair in `TEXT_PAIRS` or `DISTINCT_PAIRS` so the contrast tests cover it.
+- **Icons come through `src/icons/Icon.tsx`,** never `@phosphor-icons/react` directly. To add one, import its own module (`@phosphor-icons/react/dist/csr/<Name>`) into the wrapper's map. Pass `label` for an icon that means something on its own; pass `agent` for agent things (Duotone).
+
 ## How to test
 - `just editor-test`: lint (tsc, ESLint, Prettier), Vitest unit tests, then Playwright in Chromium against `concordia headless --ws` on a temporary copy of `examples/m1-physics-stack`. A spec adds manifest sections with `test.use({ sections })` (the fracture and garment specs add `[fracture]`, `[destruction]`, `[anim]` and `[cloth]`). The e2e tests need a GPU, since the streamed viewport uses `capture.screenshot`.
 - `just editor-shell-test`: cargo-deny with `editor/src-tauri/deny.toml` (the root policy plus five named MPL-2.0 exceptions Tauri needs), the host tests (token rejection, main scene, connection file, attach and stale-file hosting), the launcher tests (fake `claude` and `open` shims; never the real `claude`) and the native smoke test (10 presented frames and a non-blank capture; macOS with a GUI session).
@@ -60,10 +66,14 @@ The webview spans the window's content view including the area under the title b
   3. Render it in `ValueEditor` (`src/inspector/fields.tsx`); commit once per gesture.
   4. Run `just editor-schemas`.
 - **Add a panel:** place it as Godot does (see `docs/design/editor-ux.md`). If Godot has no equivalent, add it to *Needs visual design* and keep it basic.
-- **Add a dependency:** pin an exact version at least two weeks old (pnpm enforces a minimum release age); install with `--ignore-scripts`.
+- **Add a dependency:** pin an exact version at least two weeks old (pnpm enforces a minimum release age); install with `--ignore-scripts`. Its licence must be on the allowlist in `ui/scripts/licenses.mjs` (`pnpm lint` checks it).
 
 ## Don'ts
 - Don't add editing behaviour the Engine API lacks; add the method to the engine first.
 - Don't let the launcher read, store or log a credential or an environment value, and never pass `--bare` (it skips the subscription login and the project's hooks).
 - Don't run the real `claude` in tests; a live run uses the author's subscription and needs their go-ahead.
 - Don't poll for scene changes; subscribe to events.
+
+## References (clean room)
+- WCAG 2.2, success criteria 1.4.3 and 1.4.11: relative luminance and contrast ratio (`src/theme/contrast.ts`).
+- Phosphor Icons (MIT), used as a package; Fontsource packages of Chakra Petch, Inter and JetBrains Mono (SIL OFL 1.1).
