@@ -49,7 +49,7 @@
 @type usize
 @value 32
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 281
+@source_line 292
 
 ---
 
@@ -1048,9 +1048,18 @@
 @fn flatten_by
 @purpose [`flatten`] with a chosen solver
 @sig (chart: ChartMesh, limits: SolverLimits, solver: Solver) -> [V2]
-@calls [project_to_plane, conformal_rows, pin_pair, solve_free]
+@calls [project_to_plane, conformal_rows, fixed_vertices, solve_free]
 @source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 45
+
+---
+
+@fn fixed_vertices
+@purpose Which vertices keep their projection: the two pins and those no row reaches; `None` without a pin pair
+@sig (chart: ChartMesh, rows: [Row]) -> [bool]?
+@calls [pin_pair]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 55
 
 ---
 
@@ -1059,7 +1068,7 @@
 @sig (chart: ChartMesh) -> [V2]
 @calls [add, cross, sub, normalize, plane_basis, geom::dot]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 63
+@source_line 69
 
 ---
 
@@ -1068,7 +1077,7 @@
 @sig (chart: ChartMesh) -> [Row]
 @calls [sub, length, geom::dot, cross]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 79
+@source_line 85
 
 ---
 
@@ -1077,7 +1086,7 @@
 @sig (chart: ChartMesh) -> (u32, u32)?
 @calls [boundary_vertices, length, sub]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 105
+@source_line 111
 
 ---
 
@@ -1085,16 +1094,24 @@
 @purpose Vertices on edges used by exactly one triangle, ascending; every vertex for a closed chart
 @sig (chart: ChartMesh) -> [u32]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 124
+@source_line 130
 
 ---
 
 @fn solve_free
 @purpose Solves the normal equations for the free vertices; fixed vertices keep `initial`
 @sig (rows: [Row], fixed: [bool], initial: [V2], limits: SolverLimits, solver: Solver) -> [V2]
-@calls [free_slots, normal_pattern, accumulate_normal_equations, solve_direct, conjugate_gradient]
+@calls [free_slots, normal_pattern, accumulate_normal_equations, initial_guess, solve_direct, conjugate_gradient]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 148
+@source_line 154
+
+---
+
+@fn initial_guess
+@purpose The free vertices' starting `(u, v)` in unknown order (`2 · slot`, `2 · slot + 1`): their planar projection
+@sig (slot: [u32], unknowns: usize, initial: [V2]) -> [f64]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 195
 
 ---
 
@@ -1102,7 +1119,7 @@
 @purpose Each free vertex's index among the free vertices (`u32::MAX` when fixed), and how many are free
 @sig (fixed: [bool]) -> ([u32], u32)
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 196
+@source_line 207
 
 ---
 
@@ -1111,7 +1128,7 @@
 @sig (rows: [Row], slot: [u32], free: u32) -> Csr
 @calls [Csr.zeros]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 209
+@source_line 220
 
 ---
 
@@ -1120,16 +1137,33 @@
 @sig (rows: [Row], slot: [u32], initial: [V2], matrix: Csr, rhs: [f64]) -> None
 @calls [Csr.offset, Csr.add_at]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 242
+@source_line 253
 
 ---
 
 @fn solve_direct
 @purpose Solves `A x = b` by sparse Cholesky in nested-dissection order of the unknowns' planar `guess` positions
 @sig (a: Csr, b: [f64], guess: [f64]) -> [f64]?
-@calls [nested_dissection, Cholesky.factor, Csr.entries, Cholesky.solve]
+@calls [nested_dissection, guess_points, Cholesky.factor, fill_budget, Cholesky.solve]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 286
+@source_line 297
+
+---
+
+@fn fill_budget
+@purpose The most entries `a`'s factor may hold
+@sig (a: Csr) -> usize
+@calls [Csr.entries]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 305
+
+---
+
+@fn guess_points
+@purpose Each unknown's ordering point: its vertex's planar guess `(u, v)` (unknowns `2s` and `2s + 1` share it)
+@sig (guess: [f64]) -> [V3]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 310
 
 ---
 
