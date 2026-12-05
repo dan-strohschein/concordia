@@ -8,6 +8,7 @@ mod anim_graph_importer;
 mod anim_graph_migrate;
 mod builtin;
 mod cloth;
+mod cube;
 mod data;
 mod data_doc;
 mod db;
@@ -17,6 +18,8 @@ mod files;
 mod image_importer;
 mod importer;
 mod key;
+mod lut;
+mod lut_importer;
 mod material;
 mod material_importer;
 mod material_m1;
@@ -38,6 +41,7 @@ pub use anim_graph::{
 pub use anim_graph_importer::AnimGraphImporter;
 pub use builtin::{Builtin, BuiltinAsset};
 pub use cloth::{ClothBinding, ClothRenderer};
+pub use cube::{CubeError, parse_cube};
 pub use data::{
     AlphaMode, CameraData, Channel, ChannelPath, ClipData, ClipEvent, Interpolation, LightData,
     MeshData, MeshRenderer, Mobility, PieceRenderer, SkinData, Skinned, TextureData, TextureFormat,
@@ -60,6 +64,8 @@ pub use importer::{
     decode, encode, import_jobs,
 };
 pub use key::{PLATFORM, import_key};
+pub use lut::{IDENTITY_LUT_SIZE, LUT_SIZES, LutData, LutError};
+pub use lut_importer::LutImporter;
 pub use material::{
     Fuzz, Haze, Material, MaterialError, MaterialFormat, MaterialNode, NormalBlend,
     ProjectionSpace, SURFACE, Slab, Subsurface, TextureUv, ThinFilm, Triplanar, UvSet,
