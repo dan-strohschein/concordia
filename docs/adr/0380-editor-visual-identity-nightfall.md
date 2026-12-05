@@ -1,5 +1,5 @@
 # ADR-0380: The editor's visual identity: Nightfall
-- Status: Proposed (M18 18.0, 2026-12-05; the author chose the direction in the theme lab the same day)
+- Status: Accepted (M18 18.0, approved by the author 2026-12-05; the author chose the direction in the theme lab the same day)
 - Date: 2026-12-05
 - Amends: `docs/design/editor-ux.md` "Look and feel (for now)" (the author's direction of 2026-11-18: a plain dark theme until a dedicated pass)
 - Builds on: ADR-0004 (web panels, native viewport), ADR-0049 (the editor's job is letting a human watch and steer agents)

@@ -1,5 +1,5 @@
 # ADR-0381: The tabbed viewport workspace
-- Status: Proposed (M18 18.0, 2026-12-05; the author's decision the same day)
+- Status: Accepted (M18 18.0, approved by the author 2026-12-05)
 - Date: 2026-12-05
 - Amends: `docs/design/editor-ux.md` "Default layout" (the Graph panel and Studio board in the bottom panel), ADR-0043 (the native viewport is always shown)
 - Builds on: ADR-0004 (web panels, native viewport), ADR-0043 (viewport embedding), ADR-0083 (the Studio panel)
