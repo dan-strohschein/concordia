@@ -329,4 +329,31 @@ mod tests {
         assert_eq!(l.entries(), 0);
         assert!(l.solve(&[]).is_empty());
     }
+
+    #[test]
+    fn a_pivot_under_the_floor_is_refused() {
+        let pair = |e: f64| {
+            Csr::from_triplets(
+                2,
+                vec![(0, 0, 1.0), (0, 1, 1.0), (1, 0, 1.0), (1, 1, 1.0 + e)],
+            )
+        };
+        // Pivots 0 and ~1e-14 (under 1e-12 of the diagonal) are singular; ~1e-10 is a valid pivot.
+        for e in [0.0, 1e-14] {
+            assert_eq!(
+                Cholesky::factor(&pair(e), vec![0, 1], usize::MAX).unwrap_err(),
+                FactorError::NotPositiveDefinite { row: 1 },
+                "{e}"
+            );
+        }
+        assert!(Cholesky::factor(&pair(1e-10), vec![0, 1], usize::MAX).is_ok());
+    }
+
+    #[test]
+    fn nested_dissection_fill_on_a_grid_is_pinned() {
+        // The exact fill pins the ordering (leaf size, halving, separator choice, flag resets).
+        let (a, points) = grid_laplacian(64, 1.0);
+        let l = Cholesky::factor(&a, nested_dissection(&a, &points), usize::MAX).unwrap();
+        assert_eq!(l.entries(), 112_582);
+    }
 }

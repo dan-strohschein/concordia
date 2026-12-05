@@ -154,4 +154,39 @@ mod tests {
         });
         assert_eq!(calls.load(Ordering::Relaxed), 12);
     }
+
+    #[test]
+    fn levels_per_round_fit_the_threads() {
+        let pinned = [
+            (1, 1),
+            (2, 1),
+            (3, 2),
+            (6, 2),
+            (7, 3),
+            (14, 3),
+            (15, 4),
+            (24, 4),
+            (31, 4),
+            (1000, 4),
+        ];
+        for (threads, levels) in pinned {
+            assert_eq!(levels_per_round(threads), levels, "{threads} threads");
+        }
+    }
+
+    #[test]
+    fn a_short_last_round_takes_only_the_steps_left() {
+        // Seven steps on 7 threads: rounds of 3, 3 and 1 levels, so 7 + 7 + 1 = 15 tests.
+        let calls = AtomicU32::new(0);
+        let fit = |s: f64| (s < 0.3).then_some(s.to_bits());
+        let got = bisect(0.0, 1.0, 7, &jobs(7), |s| {
+            calls.fetch_add(1, Ordering::Relaxed);
+            fit(s)
+        });
+        assert_eq!(calls.load(Ordering::Relaxed), 15);
+        assert_eq!(
+            got.map(|(s, t)| (s.to_bits(), t)),
+            sequential(0.0, 1.0, 7, fit).map(|(s, t)| (s.to_bits(), t))
+        );
+    }
 }

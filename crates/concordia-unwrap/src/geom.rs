@@ -125,6 +125,18 @@ pub(crate) fn longest_axis(points: &[V3]) -> usize {
     }
 }
 
+/// FNV-1a over `words` (little-endian bytes): a dependency-free pin for test outputs.
+#[cfg(test)]
+pub(crate) fn fnv1a(words: impl IntoIterator<Item = u64>) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for w in words {
+        for b in w.to_le_bytes() {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    h
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

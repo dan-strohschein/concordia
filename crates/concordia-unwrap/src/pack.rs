@@ -577,4 +577,50 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn the_rectangle_search_takes_24_bisection_steps_past_the_first_fit() {
+        let oriented: Vec<Oriented> = (0..30)
+            .map(|k| {
+                orient(&rotated_rect(
+                    1.0 + f64::from(k % 7),
+                    0.3 + f64::from(k % 4),
+                    0.0,
+                    [0.0; 2],
+                ))
+            })
+            .collect();
+        // The sequential search, as 15.1a wrote it.
+        let r = f64::from(SETTINGS.resolution);
+        let box_area: f64 = oriented.iter().map(|c| c.width * c.height).sum();
+        let longest = oriented
+            .iter()
+            .map(|c| c.width.max(c.height))
+            .fold(0.0, f64::max);
+        let hi = (r / box_area.sqrt()).min((r - 2.0 * f64::from(SETTINGS.padding)) / longest);
+        assert!(
+            try_pack(&oriented, hi, SETTINGS).is_none(),
+            "the fixture must need the search"
+        );
+        let mut lo = hi;
+        while try_pack(&oriented, lo, SETTINGS).is_none() {
+            lo *= 0.5;
+        }
+        let first_fit = lo;
+        let mut upper = hi;
+        for _ in 0..24 {
+            let mid = 0.5 * (lo + upper);
+            if try_pack(&oriented, mid, SETTINGS).is_some() {
+                lo = mid;
+            } else {
+                upper = mid;
+            }
+        }
+        assert!(
+            lo > first_fit,
+            "the bisection must improve on the first fit"
+        );
+        let (scale, _) = largest_fitting_scale(&oriented, SETTINGS, &jobs()).unwrap();
+        assert_eq!(scale.to_bits(), lo.to_bits(), "{scale} vs {lo}");
+    }
 }

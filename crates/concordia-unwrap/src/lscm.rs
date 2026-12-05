@@ -45,18 +45,24 @@ pub(crate) fn flatten(chart: &ChartMesh, limits: SolverLimits) -> Vec<V2> {
 fn flatten_by(chart: &ChartMesh, limits: SolverLimits, solver: Solver) -> Vec<V2> {
     let projected = project_to_plane(chart);
     let rows = conformal_rows(chart);
-    let Some(pins) = pin_pair(chart) else {
+    let Some(fixed) = fixed_vertices(chart, &rows) else {
         return projected;
     };
+    solve_free(&rows, &fixed, projected, limits, solver)
+}
+
+/// Which vertices keep their projection: the two pins and those no row reaches; `None` without a pin pair.
+fn fixed_vertices(chart: &ChartMesh, rows: &[Row]) -> Option<Vec<bool>> {
+    let pins = pin_pair(chart)?;
     let mut fixed = vec![true; chart.positions.len()];
-    for row in &rows {
+    for row in rows {
         for &(v, _) in row {
             fixed[v as usize] = false;
         }
     }
     fixed[pins.0 as usize] = true;
     fixed[pins.1 as usize] = true;
-    solve_free(&rows, &fixed, projected, limits, solver)
+    Some(fixed)
 }
 
 /// Projects the chart onto the plane orthogonal to its area-weighted normal.
@@ -157,14 +163,7 @@ fn solve_free(
     let mut matrix = normal_pattern(rows, &slot, free);
     let mut rhs = vec![0.0; n];
     accumulate_normal_equations(rows, &slot, &initial, &mut matrix, &mut rhs);
-    let mut x = vec![0.0; n];
-    for v in 0..fixed.len() {
-        if !fixed[v] {
-            let s = 2 * slot[v] as usize;
-            x[s] = initial[v][0];
-            x[s + 1] = initial[v][1];
-        }
-    }
+    let mut x = initial_guess(&slot, n, &initial);
     let exact = match solver {
         Solver::Direct => solve_direct(&matrix, &rhs, &x),
         #[cfg(test)]
@@ -190,6 +189,18 @@ fn solve_free(
         }
     }
     uvs
+}
+
+/// The free vertices' starting `(u, v)` in unknown order (`2 · slot`, `2 · slot + 1`): their planar projection.
+fn initial_guess(slot: &[u32], unknowns: usize, initial: &[V2]) -> Vec<f64> {
+    let mut x = vec![0.0; unknowns];
+    for (&s, uv) in slot.iter().zip(initial) {
+        if s != u32::MAX {
+            x[2 * s as usize] = uv[0];
+            x[2 * s as usize + 1] = uv[1];
+        }
+    }
+    x
 }
 
 /// Each free vertex's index among the free vertices (`u32::MAX` when fixed), and how many are free.
@@ -284,13 +295,23 @@ const MAX_FILL_RATIO: usize = 32;
 ///
 /// `None` when the system is singular or its factor would be too large.
 fn solve_direct(a: &Csr, b: &[f64], guess: &[f64]) -> Option<Vec<f64>> {
-    let points: Vec<V3> = (0..guess.len())
-        .map(|i| [guess[i & !1], guess[i | 1], 0.0])
-        .collect();
-    let order = nested_dissection(a, &points);
-    let factor = Cholesky::factor(a, order, a.entries().saturating_mul(MAX_FILL_RATIO)).ok()?;
+    let order = nested_dissection(a, &guess_points(guess));
+    let factor = Cholesky::factor(a, order, fill_budget(a)).ok()?;
     let x = factor.solve(b);
     x.iter().all(|c| c.is_finite()).then_some(x)
+}
+
+/// The most entries `a`'s factor may hold.
+fn fill_budget(a: &Csr) -> usize {
+    a.entries().saturating_mul(MAX_FILL_RATIO)
+}
+
+/// Each unknown's ordering point: its vertex's planar guess `(u, v)` (unknowns `2s` and `2s + 1` share it).
+fn guess_points(guess: &[f64]) -> Vec<V3> {
+    debug_assert!(guess.len().is_multiple_of(2));
+    (0..guess.len())
+        .map(|i| [guess[i & !1], guess[i | 1], 0.0])
+        .collect()
 }
 
 #[cfg(test)]
@@ -463,5 +484,95 @@ mod tests {
             direct,
             flatten_by(&chart, LIMITS, Solver::ConjugateGradient)
         );
+    }
+
+    /// `chart`'s LSCM system as `flatten` builds it: matrix, right-hand side and planar guess.
+    fn system(chart: &ChartMesh) -> (Csr, Vec<f64>, Vec<f64>) {
+        let projected = project_to_plane(chart);
+        let rows = conformal_rows(chart);
+        let fixed = fixed_vertices(chart, &rows).unwrap();
+        let (slot, free) = free_slots(&fixed);
+        let mut matrix = normal_pattern(&rows, &slot, free);
+        let mut rhs = vec![0.0; 2 * free as usize];
+        accumulate_normal_equations(&rows, &slot, &projected, &mut matrix, &mut rhs);
+        let guess = initial_guess(&slot, rhs.len(), &projected);
+        (matrix, rhs, guess)
+    }
+
+    #[test]
+    fn lscm_charts_factor_within_the_fill_budget() {
+        let (t, b) = tilted_basis();
+        for (n, bend) in [(24, 1.5), (40, 0.7)] {
+            let (a, rhs, guess) = system(&grid(n, t, b, bend));
+            let order = nested_dissection(&a, &guess_points(&guess));
+            let entries = Cholesky::factor(&a, order, usize::MAX).unwrap().entries();
+            // Fill beyond the matrix itself, yet well inside the budget: the direct solve is taken.
+            assert!(
+                entries > a.entries() && entries <= fill_budget(&a),
+                "{entries} vs {}",
+                a.entries()
+            );
+            assert!(solve_direct(&a, &rhs, &guess).is_some());
+        }
+    }
+
+    /// An arrow matrix (`centre` coupled to every other row), diagonally dominant; `3n − 2` entries.
+    fn arrow(n: u32) -> Csr {
+        let mut t = vec![(0, 0, f64::from(n))];
+        for i in 1..n {
+            t.extend([(i, i, 2.0), (0, i, -1.0), (i, 0, -1.0)]);
+        }
+        Csr::from_triplets(n as usize, t)
+    }
+
+    #[test]
+    fn the_fill_budget_is_32_times_the_matrix() {
+        // Centre first fills the whole lower triangle: n(n + 1)/2 entries against 32(3n − 2).
+        for (n, fits) in [(190u32, true), (191, false)] {
+            let a = arrow(n);
+            let full = (n as usize * (n as usize + 1)) / 2;
+            assert_eq!(a.entries(), 3 * n as usize - 2);
+            let result = Cholesky::factor(&a, (0..n).collect(), fill_budget(&a));
+            assert_eq!(
+                result.is_ok(),
+                fits,
+                "n = {n}: {full} entries, budget {}",
+                fill_budget(&a)
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_finite_solution_is_refused() {
+        // Factors cleanly (each pivot is its own diagonal), but x₁ = 1e300 / 1e-300 overflows.
+        let a = Csr::from_triplets(2, vec![(0, 0, 1.0), (1, 1, 1e-300)]);
+        assert_eq!(
+            solve_direct(&a, &[0.0, 1e-300], &[0.0; 2]),
+            Some(vec![0.0, 1.0])
+        );
+        assert_eq!(solve_direct(&a, &[0.0, 1e300], &[0.0; 2]), None);
+    }
+
+    #[test]
+    fn the_normal_pattern_stores_each_entry_once() {
+        let (t, b) = tilted_basis();
+        let (a, _, _) = system(&grid(12, t, b, 1.5));
+        for r in 0..a.rows() {
+            let cols = a.row(r).0;
+            assert!(cols.windows(2).all(|w| w[0] < w[1]), "row {r}: {cols:?}");
+            // A full 2×2 block per neighbour (itself included): u and v columns in pairs.
+            assert!(
+                cols.len() % 2 == 0 && cols.chunks(2).all(|c| c[0] % 2 == 0 && c[1] == c[0] + 1)
+            );
+        }
+    }
+
+    #[test]
+    fn flatten_output_is_pinned() {
+        // Bit-exact UVs of a curved 24² chart: the ordering (its points, axes and ties) moves the rounding.
+        let (t, b) = tilted_basis();
+        let uvs = flatten(&grid(24, t, b, 1.5), LIMITS);
+        let pin = crate::geom::fnv1a(uvs.iter().flatten().map(|c| c.to_bits()));
+        assert_eq!(pin, 0xf076_e26a_3ad3_1ed2, "{pin:#018x}");
     }
 }

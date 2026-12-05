@@ -113,4 +113,24 @@ pub(crate) mod tests {
             (0..25).collect::<Vec<u32>>()
         );
     }
+
+    #[test]
+    fn ties_on_the_cut_axis_go_by_row_index() {
+        // A 12 × 12 grid whose points are rounded to a coarse lattice: many rows share a coordinate.
+        let (a, exact) = grid_laplacian(12, 0.0);
+        let points: Vec<V3> = exact
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                [
+                    (p[0] / 3.0).floor(),
+                    ((p[1] + (i % 5) as f64) / 4.0).floor(),
+                    0.0,
+                ]
+            })
+            .collect();
+        let order = nested_dissection(&a, &points);
+        let pin = crate::geom::fnv1a(order.iter().map(|&o| u64::from(o)));
+        assert_eq!(pin, 0xdd69_62db_be59_05e5, "{pin:#018x}");
+    }
 }
