@@ -257,8 +257,16 @@ fn attempt(
     let piece = flatten_piece(topo, faces, limits);
     let good = is_good(topo, &piece, merge.keep)
         && piece_l2_stretch(topo, &piece) <= merge.max_l2_stretch
-        && hull_fill(&piece) >= joint_hull_fill(a, b);
+        && keeps_hull_fill(hull_fill(&piece), joint_hull_fill(a, b));
     good.then_some(piece)
+}
+
+/// Hull fills closer than this count as equal: two exactly solved rectangles and their union all fill 1, up to rounding.
+const HULL_FILL_SLACK: f64 = 1e-9;
+
+/// Whether a union's hull fill is no lower than its parts' joint hull fill, up to rounding.
+fn keeps_hull_fill(union: f64, joint: f64) -> bool {
+    union >= joint - HULL_FILL_SLACK
 }
 
 /// The hull fill two pieces have together: their area over the sum of their hull areas, at uniform density.
@@ -273,6 +281,7 @@ fn joint_hull_fill(a: &FlatPiece, b: &FlatPiece) -> f64 {
 mod tests {
     use super::*;
     use crate::flatten::flatten_chart;
+    use crate::flatten::tests::fan_with_a_flat_triangle;
     use crate::input::TUNING;
     use crate::topology::build;
 
@@ -497,6 +506,56 @@ mod tests {
         let h = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, capped, &jobs(1));
         assert_eq!(h.rounds(), 1);
         assert_eq!(h.pieces_after(1).len(), 2);
+    }
+
+    #[test]
+    fn a_union_with_a_flat_triangle_is_refused() {
+        // f32 rounding at packing can turn a flat triangle's UV sliver over, onto its neighbours.
+        let (p, i) = fan_with_a_flat_triangle();
+        let topo = build(&p, &i);
+        let piece = |faces: Vec<u32>| flatten_piece(&topo, faces, LIMITS);
+        for (a, b) in [
+            (vec![0, 1], vec![2, 3]),
+            (vec![1, 3], vec![0, 2]),
+            (vec![1], vec![0, 2, 3]),
+        ] {
+            assert!(attempt(&topo, &piece(a), &piece(b), LIMITS, MERGE).is_none());
+        }
+    }
+
+    #[test]
+    fn a_union_without_flat_triangles_is_kept() {
+        let (p, i) = fan_with_a_flat_triangle();
+        let topo = build(&p, &i);
+        let piece = |faces: Vec<u32>| flatten_piece(&topo, faces, LIMITS);
+        assert!(attempt(&topo, &piece(vec![0]), &piece(vec![3]), LIMITS, MERGE).is_some());
+    }
+
+    #[test]
+    fn a_union_that_fills_its_hull_less_than_its_parts_is_refused() {
+        // A 2 × 1 bar and the square on its left end: each fills its hull, their L fills 3 / 3.5.
+        let (p, i) = grid(2);
+        let topo = build(&p, &i);
+        let piece = |faces: Vec<u32>| flatten_piece(&topo, faces, LIMITS);
+        let (bar, square) = (piece(vec![0, 1, 2, 3]), piece(vec![4, 5]));
+        let union = piece(vec![0, 1, 2, 3, 4, 5]);
+        assert!(
+            is_good(&topo, &union, KEEP),
+            "the L passes the other checks"
+        );
+        assert!(piece_l2_stretch(&topo, &union) <= MERGE.max_l2_stretch);
+        assert!((hull_fill(&union) - 3.0 / 3.5).abs() < 1e-9);
+        assert!((joint_hull_fill(&bar, &square) - 1.0).abs() < 1e-9);
+        assert!(attempt(&topo, &bar, &square, LIMITS, MERGE).is_none());
+    }
+
+    #[test]
+    fn hull_fill_ties_within_rounding_keep_the_union() {
+        // Fills measured on a flat grid's exact layouts: equal but for the last bits.
+        assert!(keeps_hull_fill(1.0 - 1.2e-14, 1.0 - 3e-15));
+        assert!(keeps_hull_fill(0.8, 0.8 + 0.5 * HULL_FILL_SLACK));
+        assert!(!keeps_hull_fill(0.8, 0.8 + 2.0 * HULL_FILL_SLACK));
+        assert!(!keeps_hull_fill(0.9, 0.95));
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! Flattens one chart, splitting it in two and retrying while the result flips or overlaps itself.
 
-use crate::geom::{V2, V3, convex_hull, cross, dot, length, polygon_area2, signed_area2, sub};
+use crate::geom::{
+    V2, V3, convex_hull, cross, dot, length, normalize, polygon_area2, signed_area2, sub,
+};
 use crate::lscm::{ChartMesh, SolverLimits, flatten};
 use crate::split::split;
 use crate::stretch::{l2_stretch, max_stretch};
@@ -61,7 +63,7 @@ pub(crate) fn flatten_chart(
         } else if is_good(topo, &piece, keep) {
             pieces.push(piece);
         } else if depth >= keep.max_split_depth {
-            if is_valid(&piece) {
+            if is_valid(&piece) && !has_flat_face(topo, &piece) {
                 pieces.push(piece);
             } else {
                 // Reverse so the lowest face is processed (and emitted) first.
@@ -196,11 +198,25 @@ fn triangle_area(chart: &ChartMesh, t: [u32; 3]) -> f64 {
     0.5 * length(cross(sub(b, a), sub(c, a)))
 }
 
-/// Valid, within the stretch limit and compact enough to pack well.
+/// Valid, free of flat faces, within the stretch limit and compact enough to pack well.
 pub(crate) fn is_good(topo: &Topology, piece: &FlatPiece, keep: PieceLimits) -> bool {
     is_valid(piece)
+        && !has_flat_face(topo, piece)
         && piece_stretch(topo, piece) <= keep.max_stretch
         && (piece.area < keep.hull_fill_min_area || hull_fill(piece) >= keep.min_hull_fill)
+}
+
+/// Whether the piece has a flat face: valid UVs make it a sliver, which f32 rounding at packing can turn over.
+fn has_flat_face(topo: &Topology, piece: &FlatPiece) -> bool {
+    piece.faces.iter().any(|&f| is_flat(topo, f))
+}
+
+/// A face with distinct corners but no area in 3D.
+fn is_flat(topo: &Topology, f: u32) -> bool {
+    let t = topo.faces[f as usize];
+    let [a, b, c] = t.map(|v| topo.positions[v as usize]);
+    let distinct = t[0] != t[1] && t[1] != t[2] && t[0] != t[2];
+    distinct && normalize(cross(sub(b, a), sub(c, a))).is_none()
 }
 
 /// The piece's UV area over its convex hull's area (1 for convex pieces).
@@ -560,6 +576,57 @@ pub(crate) mod tests {
         assert!(signed_area2(uvs[0], uvs[1], uvs[2]) > 0.0);
         let d02 = (uvs[2][0].powi(2) + uvs[2][1].powi(2)).sqrt();
         assert!((d02 - 2.0).abs() < 1e-12, "{d02}");
+    }
+
+    /// Four faces from a random soup: face 1 (`2 1 3`) is flat, its corners on one line in 3D, between solid faces.
+    pub(crate) fn fan_with_a_flat_triangle() -> (Vec<[f32; 3]>, Vec<u32>) {
+        let p = vec![
+            [-1.0, -1.0, -1.5],
+            [0.0, 0.0, -0.5],
+            [0.0, 0.0, -1.0],
+            [0.0, 0.0, 0.0],
+            [1.0, -1.0, -0.5],
+        ];
+        (p, vec![0, 1, 2, 2, 1, 3, 3, 0, 4, 1, 0, 3])
+    }
+
+    #[test]
+    fn a_piece_with_a_flat_face_is_not_good() {
+        // f32 rounding at packing can turn its UV sliver over, onto its neighbours.
+        let (p, i) = fan_with_a_flat_triangle();
+        let topo = build(&p, &i);
+        let piece = flatten_piece(&topo, vec![0, 1, 2, 3], LIMITS);
+        assert!(is_valid(&piece), "valid in f64");
+        assert!(has_flat_face(&topo, &piece));
+        assert!(!is_good(&topo, &piece, ANY));
+    }
+
+    #[test]
+    fn flattening_sets_a_flat_face_apart() {
+        // By splitting, and past the split cap by falling to single triangles.
+        let (p, i) = fan_with_a_flat_triangle();
+        let topo = build(&p, &i);
+        let capped = PieceLimits {
+            max_split_depth: 0,
+            ..ANY
+        };
+        for keep in [ANY, capped] {
+            let pieces = flatten_chart(&topo, &[0, 1, 2, 3], LIMITS, keep);
+            let holder = pieces.iter().find(|q| q.faces.contains(&1)).unwrap();
+            assert_eq!(holder.faces, [1]);
+            assert_eq!(pieces.iter().map(|q| q.faces.len()).sum::<usize>(), 4);
+        }
+    }
+
+    #[test]
+    fn only_distinct_corners_on_a_line_make_a_face_flat() {
+        // A collapsed face repeats a corner, so its UVs repeat one too.
+        let (mut p, mut i) = fan_with_a_flat_triangle();
+        p.push([0.0, 1.0, 0.0]);
+        i.extend([4, 4, 5]);
+        let topo = build(&p, &i);
+        let flat: Vec<bool> = (0..5).map(|f| is_flat(&topo, f)).collect();
+        assert_eq!(flat, [false, true, false, false, false]);
     }
 
     #[test]

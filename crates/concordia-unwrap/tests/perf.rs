@@ -1,6 +1,6 @@
-//! `unwrap_time_per_100k_triangles` (plan R4): the unwrap's time with all threads against the
-//! ≤ 1 s per 100k triangles bar. Reported, never asserted: `#[ignore]`d, run by hand in release
-//! on an idle machine (`cargo nextest run -p concordia-unwrap --release --test perf --run-ignored only --no-capture`).
+//! `unwrap_time_per_100k_triangles_report` (plan R4): the unwrap's time with all threads against the
+//! ≤ 1 s per 100k triangles bar, plus the fixed per-call cost on small meshes. Reported, never asserted: `#[ignore]`d, run by hand in release
+//! on an idle machine (`cargo nextest run -p concordia-unwrap --release --test perf --run-ignored only --no-capture`; the median of five runs per mesh).
 
 use std::num::NonZeroUsize;
 use std::time::Instant;
@@ -15,15 +15,21 @@ const BAR_S_PER_100K: f64 = 1.0;
 /// Runs per mesh; the median is reported.
 const RUNS: usize = 5;
 
-/// The corpus's large meshes, where the bar is meaningful.
-const LARGE: &[&str] = &["gen_sdf_rock", "canyon_tile", "flight_helmet"];
+/// The corpus's large meshes, where the bar is meaningful, then small ones that show the fixed cost per call.
+const MESHES: &[&str] = &[
+    "gen_sdf_rock",
+    "canyon_tile",
+    "flight_helmet",
+    "fox",
+    "one_triangle",
+];
 
 #[test]
 #[ignore = "perf: run by hand in release on an idle machine"]
-fn unwrap_time_per_100k_triangles() {
+fn unwrap_time_per_100k_triangles_report() {
     let threads = std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN);
     let jobs = JobSystem::new(threads).unwrap();
-    for name in LARGE {
+    for name in MESHES {
         let mesh = match Corpus::workspace().load(name) {
             Ok(mesh) => mesh,
             Err(e @ CorpusError::Missing { .. }) => {
@@ -53,7 +59,8 @@ fn unwrap_time_per_100k_triangles() {
             "over"
         };
         eprintln!(
-            "{name}: {triangles} triangles, median {median:.3} s on {threads} threads = {per_100k:.3} s per 100k ({verdict} the {BAR_S_PER_100K} s bar; not asserted)"
+            "{name}: {triangles} triangles, median {:.1} ms on {threads} threads = {per_100k:.3} s per 100k ({verdict} the {BAR_S_PER_100K} s bar; not asserted)",
+            median * 1e3
         );
     }
 }
