@@ -15,7 +15,7 @@ export interface MethodAssetImportResult {
    */
   id: string;
   /**
-   * What the import generated, one line each, e.g. "mesh/rock/0: uv0 generated (12 charts, 1.34× vertices)".
+   * What the import generated (e.g. UV sets), one line each.
    */
   notes?: string[];
   /**

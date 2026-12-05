@@ -23,10 +23,6 @@ export interface MethodAssetUvStatsResult {
  */
 export interface MeshUvs {
   /**
-   * Which sets the import generated, and how; none when both came from the source (M15 15.2b).
-   */
-  generated?: null | UvProvenance;
-  /**
    * The sub-asset path, e.g. "mesh/Rock/0".
    */
   sub_asset: string;
@@ -49,35 +45,6 @@ export interface MeshUvs {
   warnings: UvWarning[];
 }
 /**
- * What an import's unwrap did to one mesh part (`None` sets came from the source).
- */
-export interface UvProvenance {
-  /**
-   * Charts in the generated atlas.
-   */
-  charts: number;
-  /**
-   * The atlas resolution padding was measured in (`uv_resolution`).
-   */
-  resolution: number;
-  /**
-   * Vertices before the seams split them.
-   */
-  source_vertices: number;
-  /**
-   * How `uv0` was generated, if it was.
-   */
-  uv0?: null | UvGeneration;
-  /**
-   * How `uv1` was generated, if it was.
-   */
-  uv1?: null | UvGeneration;
-  /**
-   * Vertices after the split.
-   */
-  vertices: number;
-}
-/**
  * The first UV set.
  */
 export interface UvSetStats {
@@ -86,9 +53,13 @@ export interface UvSetStats {
    */
   charts: number;
   /**
-   * Triangles flipped against their chart, or degenerate in UV.
+   * Flipped or UV-degenerate triangles.
    */
   flips: number;
+  /**
+   * How the import generated this set (absent: from the source).
+   */
+  generated?: null | UvGeneration;
   /**
    * Area-weighted L2 stretch; 1.0 is ideal.
    */
@@ -110,11 +81,11 @@ export interface UvSetStats {
    */
   seam_length: number;
   /**
-   * Seam length over the square root of the 3D area.
+   * Seam length / √(3D area).
    */
   seam_length_normalised: number;
   /**
-   * Fraction of the unit square used, counting the padding.
+   * Unit-square fraction used, padding included.
    */
   utilisation: number;
 }
@@ -127,9 +98,13 @@ export interface UvSetStats1 {
    */
   charts: number;
   /**
-   * Triangles flipped against their chart, or degenerate in UV.
+   * Flipped or UV-degenerate triangles.
    */
   flips: number;
+  /**
+   * How the import generated this set (absent: from the source).
+   */
+  generated?: null | UvGeneration;
   /**
    * Area-weighted L2 stretch; 1.0 is ideal.
    */
@@ -151,11 +126,11 @@ export interface UvSetStats1 {
    */
   seam_length: number;
   /**
-   * Seam length over the square root of the 3D area.
+   * Seam length / √(3D area).
    */
   seam_length_normalised: number;
   /**
-   * Fraction of the unit square used, counting the padding.
+   * Unit-square fraction used, padding included.
    */
   utilisation: number;
 }
