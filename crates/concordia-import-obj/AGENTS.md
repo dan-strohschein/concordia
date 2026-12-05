@@ -8,7 +8,7 @@ The Wavefront OBJ importer (`.obj`, through `tobj`): each object or group is a m
 
 ## Invariants
 - Sub-asset paths: `mesh/<mesh>/<part>`, `material/<name>`, `texture/<file stem>`, the prefab at `""`. A mesh is an `o`/`g` name (faces outside any are named after the file; the same name twice is one mesh); its parts are its materials in order of first use (two `usemtl` runs of one material are one part). Names follow `unique_names`.
-- Faces are triangulated as fans; corners weld by their (v, vt, vn) indices (tobj's `single_index`); points and lines are skipped.
+- Faces are triangulated as fans; corners weld by their (v, vt, vn) indices (tobj's `single_index`); points and lines are skipped (`l` statements are removed before tobj, which parses a polyline of three or more vertices as a face).
 - Meters, Y-up, no transform (OBJ has no convention). V is flipped (OBJ's V points up). Missing normals are computed and a missing `uv0` is zero-filled by `finish_mesh`; a stream only some corners have is dropped with a warning. `v x y z r g b` colours become vertex colours.
 - `.mtl` files and textures are read through `read_relative` only. A missing or malformed `.mtl` is a warning (its materials are the default); a missing texture is a warning (the material keeps its factor).
 - MTL mapping: `Kd` and `d` are the base colour and alpha (below 1 blends), `Ns` is roughness `sqrt(2 / (Ns + 2))` (default without `Ns`), metallic is 0, `Ke` is emission (strength 1, times the emission scale), `map_Kd`/`map_Bump`/`bump`/`map_Ke` are the base colour, normal and emissive textures (options before the file name are skipped). `Ka`, `Ks`, `Ni`, `illum`, `map_d` and smoothing groups (`s`) are ignored.

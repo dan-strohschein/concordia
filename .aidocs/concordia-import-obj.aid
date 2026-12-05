@@ -259,9 +259,17 @@
 @fn parse
 @purpose Parses `bytes`, reading `mtllib` files through `read_relative`
 @sig (bytes: bytes, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> Parsed ! str
-@calls [guarded, options, material_library]
+@calls [without_polylines, guarded, options, material_library]
 @source_file crates/concordia-import-obj/src/parse.rs
 @source_line 27
+
+---
+
+@fn without_polylines
+@purpose The text without `l` statements: tobj parses them as faces, so a polyline of three or more vertices would become...
+@sig (text: str) -> str
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 48
 
 ---
 
@@ -270,7 +278,7 @@
 @sig (path: Path, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> MTLLoadResult
 @calls [guarded]
 @source_file crates/concordia-import-obj/src/parse.rs
-@source_line 46
+@source_line 56
 
 ---
 
@@ -278,7 +286,7 @@
 @purpose Runs a tobj call, turning a parser panic (it indexes unchecked on some bad input) into an error
 @sig [T](what: str, f: fn() -> T) -> T ! str
 @source_file crates/concordia-import-obj/src/parse.rs
-@source_line 66
+@source_line 76
 
 ---
 

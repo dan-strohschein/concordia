@@ -89,3 +89,22 @@ proptest! {
         let _ = import(format!("{TRIANGLE}{text}").as_bytes());
     }
 }
+
+#[test]
+fn non_utf8_input_is_refused_by_name() {
+    let refused = import(&[b'v', b' ', 0xff, b'\n']);
+    assert!(
+        matches!(&refused, Err(AssetError::Import { reason, .. }) if reason.contains("UTF-8")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_parser_panic_is_caught_and_refused() {
+    // tobj 4.0.5 overflows `vt * 2` on a relative index before the first `vt` (lib.rs:852).
+    let refused = import(format!("{TRIANGLE}vt 0 0\nf 1/-5 2/1 3/1\n").as_bytes());
+    assert!(
+        matches!(&refused, Err(AssetError::Import { reason, .. }) if reason.contains("parser gave up")),
+        "{refused:?}"
+    );
+}

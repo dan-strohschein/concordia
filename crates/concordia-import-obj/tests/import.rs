@@ -216,6 +216,13 @@ fn missing_mtl_is_a_warning_not_a_failure() {
             "{library}: {warnings:?}"
         );
     }
+    // tobj 4.0.5 unwraps a short `Kd` line (lib.rs:783): the panic is caught, not propagated.
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("bad.mtl") && w.contains("parser gave up")),
+        "{warnings:?}"
+    );
 }
 
 #[test]
@@ -240,4 +247,190 @@ fn obj_import_is_deterministic() {
         concordia_assets::decode(&first.iter().find(|(k, _, _)| k == "mesh/Lid/0").unwrap().2)
             .unwrap();
     assert!(!mesh.meshlets.is_empty(), "meshlets ran on the pool");
+}
+
+const TRIANGLE: &str = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+
+#[test]
+fn importer_identity_is_pinned() {
+    use concordia_assets::Importer;
+    use concordia_import_obj::ObjImporter;
+    assert_eq!(ObjImporter.name(), "obj");
+    assert_eq!(ObjImporter.version(), 1);
+    assert_eq!(ObjImporter.extensions(), ["obj"]);
+    assert_eq!(ObjImporter.default_settings(), ModelSettings::defaults());
+}
+
+#[test]
+fn map_ke_is_the_emissive_texture() {
+    let mut p = Project::new();
+    std::fs::copy(fixture("checker.png"), p.dir.path().join("checker.png")).unwrap();
+    std::fs::write(
+        p.dir.path().join("glow.mtl"),
+        "newmtl Glow\nKe 1 1 1\nmap_Ke checker.png\n",
+    )
+    .unwrap();
+    let obj = format!("mtllib glow.mtl\n{TRIANGLE}usemtl Glow\nf 1 2 3\n");
+    let report = p.bytes("glow.obj", obj.as_bytes()).unwrap();
+    let glow: Material = p.load(&report, "material/Glow", AssetKind::Material);
+    let slab = surface(&glow);
+    assert_eq!(
+        slab.emissive_texture.as_ref().map(ToString::to_string),
+        Some(format!("asset:{}#texture/checker", report.id))
+    );
+    assert_eq!(slab.base_color_texture, None);
+    assert_eq!(slab.normal_texture, None);
+}
+
+#[test]
+fn vertex_colors_are_carried_with_alpha_one() {
+    let mut p = Project::new();
+    let obj = b"v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0.5 1\nf 1 2 3\n";
+    let report = p.bytes("colors.obj", obj).unwrap();
+    let mesh = p.mesh(&report, "mesh/colors/0");
+    let color_at = |pos: [f32; 3]| {
+        let i = mesh.positions.iter().position(|p| *p == pos).unwrap();
+        mesh.colors[i]
+    };
+    assert_eq!(mesh.colors.len(), 3);
+    assert_eq!(color_at([0.0, 0.0, 0.0]), [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(color_at([1.0, 0.0, 0.0]), [0.0, 1.0, 0.0, 1.0]);
+    assert_eq!(color_at([0.0, 1.0, 0.0]), [0.0, 0.5, 1.0, 1.0]);
+}
+
+#[test]
+fn authored_normals_are_kept() {
+    let mut p = Project::new();
+    // A flat triangle in XY: computed normals would all be +Z.
+    let obj = format!("{TRIANGLE}vn 0 0.6 0.8\nvn 0.6 0 0.8\nvn 0 0 1\nf 1//1 2//2 3//3\n");
+    let report = p.bytes("normals.obj", obj.as_bytes()).unwrap();
+    let mesh = p.mesh(&report, "mesh/normals/0");
+    let normal_at = |pos: [f32; 3]| {
+        let i = mesh.positions.iter().position(|p| *p == pos).unwrap();
+        mesh.normals[i]
+    };
+    assert_eq!(normal_at([0.0, 0.0, 0.0]), [0.0, 0.6, 0.8]);
+    assert_eq!(normal_at([1.0, 0.0, 0.0]), [0.6, 0.0, 0.8]);
+    assert_eq!(normal_at([0.0, 1.0, 0.0]), [0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn merged_runs_offset_their_indices() {
+    let mut p = Project::new();
+    // Group A twice: its second run's vertices follow the first's.
+    let obj = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 0 0\nv 6 0 0\nv 5 1 0\nv 9 9 9\n\
+g A\nf 1 2 3\ng B\nf 7 1 2\ng A\nf 4 5 6\n";
+    let report = p.bytes("runs.obj", obj).unwrap();
+    let a = p.mesh(&report, "mesh/A/0");
+    assert_eq!(a.indices, [0, 1, 2, 3, 4, 5]);
+    assert_eq!(
+        a.positions,
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [5.0, 0.0, 0.0],
+            [6.0, 0.0, 0.0],
+            [5.0, 1.0, 0.0],
+        ]
+    );
+    let b = p.mesh(&report, "mesh/B/0");
+    assert_eq!(b.indices, [0, 1, 2]);
+    assert_eq!(b.positions[0], [9.0, 9.0, 9.0]);
+}
+
+#[test]
+fn lines_and_points_are_ignored() {
+    let mut p = Project::new();
+    let obj = format!("{TRIANGLE}v 1 1 0\nl 1 2\np 3\nl 1 2 4\nf 1 2 3\np 4\n");
+    let report = p.bytes("mixed.obj", obj.as_bytes()).unwrap();
+    let mesh = p.mesh(&report, "mesh/mixed/0");
+    assert_eq!(mesh.indices.len(), 3, "only the face");
+    assert_eq!(mesh.positions.len(), 3, "no vertex from a line or point");
+}
+
+#[test]
+fn backslash_mtllib_paths_are_read() {
+    let mut p = Project::new();
+    std::fs::create_dir(p.dir.path().join("mats")).unwrap();
+    std::fs::write(p.dir.path().join("mats/red.mtl"), "newmtl Red\nKd 1 0 0\n").unwrap();
+    let obj = format!("mtllib mats\\red.mtl\n{TRIANGLE}usemtl Red\nf 1 2 3\n");
+    let report = p.bytes("slash.obj", obj.as_bytes()).unwrap();
+    let red: Material = p.load(&report, "material/Red", AssetKind::Material);
+    assert_eq!(surface(&red).base_color, [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn duplicate_material_names_get_unique_sub_paths() {
+    let mut p = Project::new();
+    std::fs::write(
+        p.dir.path().join("dup.mtl"),
+        "newmtl Red\nKd 1 0 0\nnewmtl Red\nKd 0 0 1\n",
+    )
+    .unwrap();
+    let obj = format!("mtllib dup.mtl\n{TRIANGLE}usemtl Red\nf 1 2 3\n");
+    let report = p.bytes("dup.obj", obj.as_bytes()).unwrap();
+    let first = report.sub_assets["material/Red#0"];
+    let second = report.sub_assets["material/Red#1"];
+    assert_ne!(first, second);
+    let red0: Material = p.load(&report, "material/Red#0", AssetKind::Material);
+    let red1: Material = p.load(&report, "material/Red#1", AssetKind::Material);
+    assert_eq!(surface(&red0).base_color, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(surface(&red1).base_color, [0.0, 0.0, 1.0, 1.0]);
+}
+
+#[test]
+fn sub_ids_are_registered_and_stable() {
+    let mut p = Project::new();
+    let report = p
+        .fixtures(&["groups.obj", "groups.mtl", "checker.png"])
+        .unwrap();
+    for sub in [
+        "mesh/Base/0",
+        "mesh/Base/1",
+        "mesh/Lid/0",
+        "material/Red",
+        "material/Blue",
+        "material/Green",
+        "texture/checker",
+    ] {
+        assert!(report.sub_assets.contains_key(sub), "{sub}: {report:?}");
+    }
+    let edited = std::fs::read_to_string(fixture("groups.obj")).unwrap() + "# edited\n";
+    let again = p.bytes("groups.obj", edited.as_bytes()).unwrap();
+    assert_eq!(again.id, report.id);
+    assert_eq!(
+        again.sub_assets, report.sub_assets,
+        "re-import keeps the ids"
+    );
+}
+
+#[test]
+fn a_file_without_a_stem_names_its_mesh_obj() {
+    let obj = format!("{TRIANGLE}f 1 2 3\n");
+    let out = import_direct("", obj.as_bytes(), ModelSettings::defaults(), &jobs(1)).unwrap();
+    assert!(
+        out.artifacts.contains_key("mesh/obj/0"),
+        "{:?}",
+        out.artifacts.keys()
+    );
+}
+
+#[test]
+fn emission_follows_the_reference_exposure() {
+    let bytes = std::fs::read(fixture("groups.obj")).unwrap();
+    let strength = |ev: serde_json::Value| {
+        let mut settings = ModelSettings::defaults();
+        settings["emissive_reference_ev100"] = ev;
+        let out = import_direct("groups.obj", &bytes, settings, &jobs(1)).unwrap();
+        let blue: Material =
+            concordia_assets::decode(&out.artifacts["material/Blue"].bytes).unwrap();
+        surface(&blue).emissive_strength
+    };
+    let base = strength(serde_json::Value::Null);
+    assert!(close(base, 1.2), "EV 0: 1.2 nits per unit, got {base}");
+    assert!(
+        close(strength(2.into()), 4.0 * base),
+        "EV 2 is four times brighter"
+    );
 }

@@ -29,6 +29,7 @@ pub(crate) fn parse(
     read_relative: &dyn Fn(&str) -> Result<Vec<u8>, AssetError>,
 ) -> Result<Parsed, String> {
     let text = std::str::from_utf8(bytes).map_err(|e| format!("not UTF-8 text: {e}"))?;
+    let text = without_polylines(text);
     let loaded = guarded("the OBJ", || {
         tobj::load_obj_buf(&mut BufReader::new(text.as_bytes()), &options(), |path| {
             material_library(path, read_relative)
@@ -40,6 +41,15 @@ pub(crate) fn parse(
         // Only an error when every library failed, and each failure was already a warning.
         materials: materials.unwrap_or_default(),
     })
+}
+
+/// The text without `l` statements: tobj parses them as faces, so a polyline of three or more
+/// vertices would become triangles.
+fn without_polylines(text: &str) -> String {
+    text.lines()
+        .filter(|line| line.split_whitespace().next() != Some("l"))
+        .flat_map(|line| [line, "\n"])
+        .collect()
 }
 
 /// One `mtllib`'s materials; a missing or malformed file warns and gives none.
