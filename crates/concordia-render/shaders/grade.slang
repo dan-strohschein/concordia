@@ -47,12 +47,12 @@ public float3 grade_hdr(uint buffer, float3 c) {
     return graded;
 }
 
-float3 grade_srgb_encode(float3 x) {
+public float3 grade_srgb_encode(float3 x) {
     x = saturate(x);
     return select(x <= 0.0031308, x * 12.92, 1.055 * pow(x, 1.0 / 2.4) - 0.055);
 }
 
-float3 grade_srgb_decode(float3 x) {
+public float3 grade_srgb_decode(float3 x) {
     x = saturate(x);
     return select(x <= 0.04045, x / 12.92, pow((x + 0.055) / 1.055, 2.4));
 }

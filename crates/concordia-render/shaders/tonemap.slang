@@ -2,10 +2,13 @@
 // 0 AgX (Sobotka; minimal analytic fit), 1 Khronos PBR Neutral, 2 ACES fitted (Narkowicz), 3 linear clamp.
 // Two entry points over `display`: `tonemap`, the plain frame (every post effect off, bit for bit),
 // and `tonemap_post`, one family specialised by `#define`s (`post/grade.rs`' `TonemapFeatures`): bloom's
-// composite (M16 16.1), white balance and the grade before the operator, the LUT after it (16.3b).
+// composite (M16 16.1), white balance and the grade before the operator, the LUT after it (16.3b),
+// and the lens effects (16.6): chromatic aberration on the HDR input, dirt in bloom's composite,
+// vignette and grain after the LUT.
 import bindless;
 import bloom;
 import grade;
+import lens;
 
 #ifndef TONEMAP_BLOOM
 #define TONEMAP_BLOOM 0
@@ -16,15 +19,22 @@ import grade;
 #ifndef TONEMAP_LUT
 #define TONEMAP_LUT 0
 #endif
+#ifndef TONEMAP_LENS
+#define TONEMAP_LENS 0
+#endif
 
 struct TonemapPush { uint hdr; uint mode; };
 
-// `tonemap_post`'s push: bloom's composite inputs (as `BloomCompositePush`) and the grade buffer.
+// `tonemap_post`'s push: bloom's composite inputs (as `BloomCompositePush`), the grade buffer and
+// the lens settings (as `LensSettings`).
 struct TonemapPostPush {
     uint hdr; uint mode; uint buffer; uint offset; uint width; uint height;
     uint out_width; uint out_height; uint out;
     float intensity; float threshold; float knee; float radius; float inv_levels;
     uint grade;
+    float vignette; float ca_intensity; float ca_start;
+    float grain_intensity; float grain_response; uint grain_size;
+    uint frame; uint dirt; float dirt_intensity;
 };
 struct VsOut { float4 position : SV_Position; };
 
@@ -101,12 +111,33 @@ BloomCompositePush bloom_inputs(TonemapPostPush p) {
     return b;
 }
 
+// The lens settings out of the family's push.
+LensSettings lens_inputs(TonemapPostPush p) {
+    LensSettings s = { p.vignette, p.ca_intensity, p.ca_start, p.grain_intensity, p.grain_response,
+                       p.grain_size, p.frame, p.dirt, p.dirt_intensity };
+    return s;
+}
+
 [shader("fragment")]
 float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
     uint2 pixel = uint2(i.position.xy);
+#if TONEMAP_LENS
+    // The HDR input is at output size (bloom's out_* fields are set only with bloom).
+    uint2 size;
+    g_textures.tex[push.hdr].GetDimensions(size.x, size.y);
+    LensSettings lens = lens_inputs(push);
+    float3 c = lens.ca_intensity > 0.0 ? lens_chromatic_aberration(lens, push.hdr, pixel, size)
+                                       : g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
+#else
     float3 c = g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
+#endif
 #if TONEMAP_BLOOM
-    c = bloom_composite(bloom_inputs(push), c, pixel);
+    BloomCompositePush b = bloom_inputs(push);
+    float3 glow = bloom_glow(b, pixel);
+    c = bloom_mix(b, c, glow);
+#if TONEMAP_LENS
+    if (lens.dirt_intensity > 0.0) { c += lens_dirt(lens, glow * b.intensity, pixel, size); }
+#endif
 #endif
 #if TONEMAP_GRADE
     c = grade_hdr(push.grade, c);
@@ -114,6 +145,10 @@ float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
     float4 d = display(c, push.mode);
 #if TONEMAP_LUT
     d.rgb = grade_lut(push.grade, d.rgb);
+#endif
+#if TONEMAP_LENS
+    if (lens.vignette > 0.0) { d.rgb *= lens_vignette(lens.vignette, lens_radius(pixel, size)); }
+    if (lens.grain_intensity > 0.0) { d.rgb = lens_grain(lens, d.rgb, pixel); }
 #endif
     return d;
 }

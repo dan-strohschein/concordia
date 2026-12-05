@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Per-channel radial offsets, growing towards the corners.",
+  "properties": {
+    "intensity": {
+      "description": "How far red and blue split (0: off).",
+      "maximum": 5.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "start_offset": {
+      "description": "Normalised radius where the split starts (0: the centre; 1: the corners).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "ChromaticAberration",
+  "type": "object",
+  "x-concordia-type": "ChromaticAberration"
+}

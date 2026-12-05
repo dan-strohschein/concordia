@@ -147,14 +147,23 @@ void bloom_up(uint3 id : SV_DispatchThreadID, uniform BloomPush push) {
     store(push.buffer, push.dst_offset + id.y * push.dst_width + id.x, down + up);
 }
 
+// The chain's glow at output pixel `pixel` (upsampled, divided by the level count).
+public float3 bloom_glow(BloomCompositePush push, uint2 pixel) {
+    uint2 size = uint2(push.width, push.height);
+    float2 p = bloom_scaled(pixel, uint2(push.out_width, push.out_height), size);
+    return bloom_tent(push.buffer, push.offset, size, p, push.radius) * push.inv_levels;
+}
+
 // The composited HDR colour at output `pixel`: hdr + intensity · (bloom − prefilter(hdr)), which
 // is lerp(hdr, bloom, intensity) while the threshold is 0.
 public float3 bloom_composite(BloomCompositePush push, float3 hdr, uint2 pixel) {
-    uint2 size = uint2(push.width, push.height);
-    float2 p = bloom_scaled(pixel, uint2(push.out_width, push.out_height), size);
-    float3 bloom = bloom_tent(push.buffer, push.offset, size, p, push.radius) * push.inv_levels;
+    return bloom_mix(push, hdr, bloom_glow(push, pixel));
+}
+
+// `hdr` composited with the chain's `glow` at its pixel (`bloom_composite`'s arithmetic).
+public float3 bloom_mix(BloomCompositePush push, float3 hdr, float3 glow) {
     float3 bright = bloom_prefilter(hdr, push.threshold, push.knee);
-    return hdr + (bloom - bright) * push.intensity;
+    return hdr + (glow - bright) * push.intensity;
 }
 
 // Test kernel (`bloom.rs`): the composite of every output pixel into buffer `out` (float4 each).

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Radial darkening towards the corners.",
+  "properties": {
+    "intensity": {
+      "description": "How much the corners darken (0: off; 1: the full cos⁴ falloff).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "Vignette",
+  "type": "object",
+  "x-concordia-type": "Vignette"
+}

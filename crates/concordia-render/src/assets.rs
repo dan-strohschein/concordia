@@ -167,7 +167,8 @@ pub(crate) enum AssetKind {
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
-/// meshes, materials (with their textures), the cameras' LUTs and the environment map.
+/// meshes, materials (with their textures), the cameras' LUTs and lens dirt masks, and the
+/// environment map.
 pub fn resolve(
     world: &crate::RenderWorld,
     source: &mut dyn AssetSource,
@@ -199,6 +200,16 @@ pub fn resolve(
         if wanted(&out, lut) {
             out.luts
                 .insert(lut.clone(), source.lut(lut).map_err(fail(lut))?);
+        }
+    }
+    for dirt in world
+        .cameras
+        .iter()
+        .filter_map(|c| c.camera.lens.dirt.applied_texture())
+    {
+        if wanted(&out, dirt) {
+            out.textures
+                .insert(dirt.clone(), source.texture(dirt).map_err(fail(dirt))?);
         }
     }
     if let Some(env) = &world.environment
