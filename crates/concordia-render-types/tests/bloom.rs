@@ -13,7 +13,10 @@ fn nz(v: u32) -> NonZeroU32 {
 }
 
 fn image(w: u32, h: u32, f: impl Fn(u32, u32) -> [f32; 3]) -> HdrImage {
-    let pixels = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| f(x, y)).collect();
+    let pixels = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| f(x, y))
+        .collect();
     HdrImage::new(nz(w), nz(h), pixels).unwrap()
 }
 
@@ -100,7 +103,11 @@ fn karis_average_keeps_a_firefly_from_blooming() {
     let n = 64u32;
     let energy = 10_000.0f32;
     let firefly = image(n, n, |x, y| {
-        if (x, y) == (31, 31) { [energy; 3] } else { [0.0; 3] }
+        if (x, y) == (31, 31) {
+            [energy; 3]
+        } else {
+            [0.0; 3]
+        }
     });
     let patch = image(n, n, |x, y| {
         let inside = (28..36).contains(&x) && (28..36).contains(&y);
@@ -123,8 +130,14 @@ fn soft_threshold_keeps_dim_pixels_clean() {
     };
     assert_eq!(prefilter([0.4, 0.3, 0.2], 1.0, 0.5), [0.0; 3]);
     assert_eq!(prefilter([0.4, 0.3, 0.2], 0.0, 0.5), [0.4, 0.3, 0.2]);
-    let dim = image(32, 32, |x, y| [0.1 + 0.01 * x as f32, 0.2, 0.05 * (y % 3) as f32]);
-    assert_eq!(composite(&dim, &settings), dim, "nothing above the threshold");
+    let dim = image(32, 32, |x, y| {
+        [0.1 + 0.01 * x as f32, 0.2, 0.05 * (y % 3) as f32]
+    });
+    assert_eq!(
+        composite(&dim, &settings),
+        dim,
+        "nothing above the threshold"
+    );
     let lit = image(32, 32, |x, y| {
         let bright = (14..18).contains(&x) && (14..18).contains(&y);
         if bright { [20.0; 3] } else { [0.3, 0.2, 0.1] }
@@ -133,7 +146,10 @@ fn soft_threshold_keeps_dim_pixels_clean() {
     let mut gained = 0;
     for (before, after) in lit.pixels().iter().zip(out.pixels()) {
         if before[0] < 1.0 {
-            assert!((0..3).all(|c| after[c] >= before[c]), "{before:?} → {after:?}");
+            assert!(
+                (0..3).all(|c| after[c] >= before[c]),
+                "{before:?} → {after:?}"
+            );
             gained += usize::from(after[0] > before[0]);
         }
     }
@@ -156,11 +172,41 @@ fn bad_bloom_settings_are_errors_naming_the_field() {
         ("intensity", on(-0.1)),
         ("intensity", on(1.5)),
         ("intensity", on(f32::NAN)),
-        ("threshold", Bloom { threshold: -1.0, ..on(0.5) }),
-        ("threshold", Bloom { threshold: f32::INFINITY, ..on(0.5) }),
-        ("knee", Bloom { knee: 2.0, ..on(0.5) }),
-        ("radius", Bloom { radius: -0.5, ..on(0.5) }),
-        ("radius", Bloom { radius: f32::NAN, ..on(0.5) }),
+        (
+            "threshold",
+            Bloom {
+                threshold: -1.0,
+                ..on(0.5)
+            },
+        ),
+        (
+            "threshold",
+            Bloom {
+                threshold: f32::INFINITY,
+                ..on(0.5)
+            },
+        ),
+        (
+            "knee",
+            Bloom {
+                knee: 2.0,
+                ..on(0.5)
+            },
+        ),
+        (
+            "radius",
+            Bloom {
+                radius: -0.5,
+                ..on(0.5)
+            },
+        ),
+        (
+            "radius",
+            Bloom {
+                radius: f32::NAN,
+                ..on(0.5)
+            },
+        ),
     ];
     for (field, settings) in bad {
         let err = settings.validate().expect_err(field);

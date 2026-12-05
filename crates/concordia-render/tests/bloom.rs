@@ -50,13 +50,7 @@ fn glow_room(nits: f32, ev100: f32, bloom: Bloom) -> (Scene, EntityId) {
             ..M1::default()
         },
     );
-    s.mesh(
-        "plane",
-        floor,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-        Vec3::splat(8.0),
-    );
+    s.mesh("plane", floor, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(8.0));
     s.mesh(
         "cube",
         warm,
@@ -149,14 +143,22 @@ fn bloom_follows_exposure() {
         .map(|(x, y)| x.abs_diff(*y))
         .max()
         .unwrap();
-    assert!(worst <= 1, "EV and emission scaled together differ by {worst}");
+    assert!(
+        worst <= 1,
+        "EV and emission scaled together differ by {worst}"
+    );
 }
 
 /// Views that show data as is (not tonemapped) skip bloom: no pass, the same bytes as with it off.
 #[test]
 fn debug_view_modes_skip_bloom() {
     let Some(mut r) = renderer() else { return };
-    for mode in [ViewMode::normals, ViewMode::albedo, ViewMode::unlit, ViewMode::overdraw] {
+    for mode in [
+        ViewMode::normals,
+        ViewMode::albedo,
+        ViewMode::unlit,
+        ViewMode::overdraw,
+    ] {
         let (mut off, _) = glow_room(40.0, 4.0, Bloom::default());
         let (mut on, _) = glow_room(40.0, 4.0, bloom_on());
         let a = off.render_mode(&mut r, 96, 72, mode);
@@ -203,34 +205,58 @@ fn bad_bloom_settings_are_errors_naming_the_field() {
     assert!(err.to_string().contains("radius"), "{err}");
 }
 
-/// The flicker bound for bloom's halo under sub-pixel camera motion (`temporal_flicker` over the
-/// pixels lit only by bloom). Measured in the As built (M16 16.1).
-const HALO_FLICKER_BOUND: f32 = 0.05;
+/// `concordia_tests::known_gap` (the tests crate isn't a dependency): the halo flicker's gap.
+#[path = "../../../tests/src/known_gap.rs"]
+#[allow(dead_code)]
+mod known_gap;
+
+/// The halo's flicker against bar `halo_flicker` and its known gaps on this backend
+/// (`tests/golden/m4_reference/m16_bloom_gaps.ron`): `Ok` with a line for the log, or why it fails.
+fn judge_flicker(case: &str, flicker: f32) -> Result<String, String> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/golden/m4_reference/m16_bloom_gaps.ron"
+    );
+    let gaps = known_gap::GateGaps::from_text(&std::fs::read_to_string(path).unwrap())?;
+    let bar = gaps.bar("halo_flicker")?;
+    let gap = bar.on_backend(&common::backend().to_string()).get(case);
+    known_gap::judge(case, flicker, bar.limit, gap, gaps.margin)
+}
 
 /// The halo (pixels black without bloom in every frame) stays steady while the camera strafes a
-/// fifth of a pixel per frame, with the temporal resolve off and on.
+/// fifth of a pixel per frame, with the temporal resolve off and on: its flicker within the bar
+/// (0.05, the halo of a linear chain, measured in the As built, plus margin) or its known gap
+/// (without TAA the Karis-weighted first level follows the emitters' aliased edges).
 #[test]
 fn bloom_is_stable_under_camera_motion() {
     let Some(mut r) = renderer() else { return };
-    for temporal in [
-        concordia_render::temporal::Temporal::default(),
-        concordia_render::temporal::Temporal {
-            backend: concordia_render::temporal::TemporalBackend::own,
-            ..Default::default()
-        },
-    ] {
+    let cases = [
+        (
+            "temporal_off",
+            concordia_render::temporal::Temporal::default(),
+        ),
+        (
+            "temporal_own",
+            concordia_render::temporal::Temporal {
+                backend: concordia_render::temporal::TemporalBackend::own,
+                ..Default::default()
+            },
+        ),
+    ];
+    let mut failed = Vec::new();
+    for (case, temporal) in cases {
         r.set_temporal(temporal);
         let flicker = halo_flicker(&mut r);
-        eprintln!("bloom halo flicker ({temporal:?}): {flicker}");
-        assert!(
-            flicker <= HALO_FLICKER_BOUND,
-            "halo flicker {flicker} over {HALO_FLICKER_BOUND} ({temporal:?})"
-        );
+        match judge_flicker(case, flicker) {
+            Ok(note) => eprintln!("halo_flicker {note}"),
+            Err(e) => failed.push(e),
+        }
     }
     r.set_temporal(Default::default());
+    assert!(failed.is_empty(), "halo_flicker: {failed:#?}");
 }
 
-/// Strafes over emissive specks on black and measures the halo's flicker.
+/// Strafes over small emissive cubes on black and measures the halo's flicker.
 fn halo_flicker(r: &mut Renderer) -> f32 {
     let (w, h) = (128u32, 96u32);
     let mut s = Scene::new();
@@ -249,7 +275,9 @@ fn halo_flicker(r: &mut Renderer) -> f32 {
             glow.clone(),
             Vec3::new(x, y, 0.0),
             Quat::from_rotation_z(0.4),
-            Vec3::splat(0.06),
+            // About 5 pixels: lamps, not single-pixel fireflies (which the Karis average keeps
+            // from blooming, so they leave no halo to measure).
+            Vec3::splat(0.2),
         );
     }
     // 4 world units over 96 pixels: a fifth of a pixel is 4 / 96 / 5.
@@ -294,7 +322,11 @@ fn halo_flicker(r: &mut Renderer) -> f32 {
         .map(|p| lit.iter().map(|i| luma(i, p)).collect::<Vec<f32>>())
         .filter(|t| t.iter().all(|v| *v >= 8.0))
         .collect();
-    assert!(tracks.len() > 100, "a halo to measure: {} pixels", tracks.len());
+    assert!(
+        tracks.len() > 100,
+        "a halo to measure: {} pixels",
+        tracks.len()
+    );
     concordia_testkit::flicker::temporal_flicker(&tracks).unwrap()
 }
 
@@ -343,7 +375,11 @@ fn bloom_post_line_is_reported() {
     eprintln!(
         "post at 1920 × 1080 ({:?}, {}): {PASS} {bloom:.3} ms + tonemap {tonemap:.3} ms = {:.3} ms against the 0.8 ms post line; frame {:.3} ms",
         common::backend(),
-        if cfg!(debug_assertions) { "debug" } else { "release" },
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        },
         bloom + tonemap,
         ms("frame"),
     );

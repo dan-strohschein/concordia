@@ -1,8 +1,8 @@
 //! Rust mirrors of shader structs match Slang's reflected layout.
 
 use concordia_render::{
-    BloomCompositePush, BloomPush, CompactPush, CullPush, DrawPush, HzbPush, MeshletPush, ScanAddPush, ScanPush,
-    ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
+    BloomCompositePush, BloomPush, CompactPush, CullPush, DrawPush, HzbPush, MeshletPush,
+    ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,

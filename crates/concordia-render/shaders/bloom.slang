@@ -1,7 +1,7 @@
 // Physically based bloom (M16 16.1, ADR-0340; `bloom.rs`). Mirrors concordia_render_types::bloom
 // (the CPU reference; a test keeps them equal). Jimenez 2014: a half-resolution chain built with
-// the 13-tap downsample, the first level Karis-averaged (Karis 2014) and soft-thresholded per
-// texel, then a 3 × 3 tent upsample at `radius`, each level added into the next larger. Levels are
+// the 13-tap downsample, the first level soft-thresholded and Karis-weighted per texel (Karis
+// 2014), then a 3 × 3 tent upsample at `radius`, each level added into the next larger. Levels are
 // float4 texels in one buffer; every read is an integer texel read or a written-out bilinear, so
 // no sampler is involved. The tonemap pass composites with `bloom_composite`.
 module bloom;
@@ -54,15 +54,21 @@ float3 source_at(BloomPush push, int2 p) {
     return level_at(push.buffer, push.src_offset, uint2(push.src_width, push.src_height), p);
 }
 
-// The 2 × 2 texels around the corner `c` (integer coordinates are texel corners).
+// The average of the 2 × 2 texels around the corner `c` (integer coordinates are texel corners),
+// each weighted by 1 / (1 + luma) on the first level (Karis 2014), so a lone bright texel weighs
+// almost nothing.
 float3 corner(BloomPush push, int2 c) {
-    float3 sum = source_at(push, c + int2(-1, -1)) + source_at(push, c + int2(0, -1));
-    sum += source_at(push, c + int2(-1, 0)) + source_at(push, c);
-    return sum * 0.25;
+    int2 offsets[4] = { int2(-1, -1), int2(0, -1), int2(-1, 0), int2(0, 0) };
+    float3 sum = float3(0.0);
+    float weights = 0.0;
+    for (int t = 0; t < 4; t++) {
+        float3 texel = source_at(push, c + offsets[t]);
+        float w = push.first != 0 ? 1.0 / (1.0 + bloom_luma(texel)) : 1.0;
+        sum += texel * w;
+        weights += w;
+    }
+    return sum / weights;
 }
-
-// Each box's weight in the first level's Karis average (1 elsewhere).
-float karis(BloomPush push, float3 box) { return push.first != 0 ? 1.0 / (1.0 + bloom_luma(box)) : 1.0; }
 
 void store(uint buffer, uint at, float3 c) {
     uint* b = g_buffers.ptr[buffer];
@@ -72,33 +78,28 @@ void store(uint buffer, uint at, float3 c) {
     b[at * 4 + 3] = 0;
 }
 
-// One texel of a level: the 13 taps as five overlapping boxes (centre 0.5, corners 0.125 each).
+// One texel of a level: the 13 taps (Jimenez 2014), the inner box weighing 0.5 and each of the four
+// corner boxes 0.125, written as each tap's share.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void bloom_down(uint3 id : SV_DispatchThreadID, uniform BloomPush push) {
     if (id.x >= push.dst_width || id.y >= push.dst_height) { return; }
     int2 c = int2(id.xy) * 2 + 1;
-    float3 g[3][3];
-    for (int j = 0; j < 3; j++) {
-        for (int i = 0; i < 3; i++) { g[j][i] = corner(push, c + int2(2 * i - 2, 2 * j - 2)); }
-    }
-    float3 inner = (corner(push, c + int2(-1, -1)) + corner(push, c + int2(1, -1))
-        + corner(push, c + int2(-1, 1)) + corner(push, c + int2(1, 1))) * 0.25;
-    float3 boxes[5] = {
-        inner,
-        (g[0][0] + g[0][1] + g[1][0] + g[1][1]) * 0.25,
-        (g[0][1] + g[0][2] + g[1][1] + g[1][2]) * 0.25,
-        (g[1][0] + g[1][1] + g[2][0] + g[2][1]) * 0.25,
-        (g[1][1] + g[1][2] + g[2][1] + g[2][2]) * 0.25,
+    int2 offsets[13] = {
+        int2(-1, -1), int2(1, -1), int2(-1, 1), int2(1, 1),
+        int2(-2, -2), int2(0, -2), int2(2, -2),
+        int2(-2, 0), int2(0, 0), int2(2, 0),
+        int2(-2, 2), int2(0, 2), int2(2, 2),
+    };
+    float kernel[13] = {
+        0.125, 0.125, 0.125, 0.125,
+        0.03125, 0.0625, 0.03125,
+        0.0625, 0.125, 0.0625,
+        0.03125, 0.0625, 0.03125,
     };
     float3 sum = float3(0.0);
-    float weights = 0.0;
-    for (int b = 0; b < 5; b++) {
-        float w = (b == 0 ? 0.5 : 0.125) * karis(push, boxes[b]);
-        sum += boxes[b] * w;
-        weights += w;
-    }
-    store(push.buffer, push.dst_offset + id.y * push.dst_width + id.x, sum / weights);
+    for (int t = 0; t < 13; t++) { sum += corner(push, c + offsets[t]) * kernel[t]; }
+    store(push.buffer, push.dst_offset + id.y * push.dst_width + id.x, sum);
 }
 
 // `size`'s level at continuous texel coordinate `p` (texel centres at i + 0.5), bilinearly.

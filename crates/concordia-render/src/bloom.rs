@@ -52,7 +52,10 @@ impl BloomLayout {
             at
         };
         let down: Vec<u32> = levels.iter().map(|&l| place(l)).collect();
-        let up: Vec<u32> = levels[..levels.len() - 1].iter().map(|&l| place(l)).collect();
+        let up: Vec<u32> = levels[..levels.len() - 1]
+            .iter()
+            .map(|&l| place(l))
+            .collect();
         Some(Self {
             input: [width.get(), height.get()],
             levels,
@@ -278,7 +281,11 @@ pub(crate) fn commands(
             Command::SetPipeline(pipeline),
             Command::PushConstants(push.bytes()),
             Command::Dispatch {
-                groups: [push.dst_width.div_ceil(GROUP), push.dst_height.div_ceil(GROUP), 1],
+                groups: [
+                    push.dst_width.div_ceil(GROUP),
+                    push.dst_height.div_ceil(GROUP),
+                    1,
+                ],
             },
             compute_barrier(&[storage]),
         ]);
@@ -363,7 +370,12 @@ pub(crate) struct BloomFrame {
 
 impl BloomFrame {
     /// Adds the `post.bloom` pass reading `input` (the pre-exposed HDR the tonemap reads).
-    pub(crate) fn add_pass(&self, graph: &mut RenderGraph, input: GraphTexture, device: Arc<dyn Device>) {
+    pub(crate) fn add_pass(
+        &self,
+        graph: &mut RenderGraph,
+        input: GraphTexture,
+        device: Arc<dyn Device>,
+    ) {
         let frame = self.clone();
         graph.add_pass_recorded(
             PASS,
@@ -545,7 +557,11 @@ mod tests {
                 let [lw, lh] = layout.levels[0];
                 let want = chain(&hdr, s).unwrap();
                 let what = format!("{w}×{h} {s:?} chain");
-                assert_close(&texels(&words, layout.result(), lw * lh), want.pixels(), &what);
+                assert_close(
+                    &texels(&words, layout.result(), lw * lh),
+                    want.pixels(),
+                    &what,
+                );
                 let out = storage(device, NonZeroU64::new(u64::from(w * h) * 16).unwrap());
                 let push = BloomCompositePush {
                     hdr: index,
@@ -565,7 +581,11 @@ mod tests {
                 );
                 let words = test_gpu::download(device, out, u64::from(w * h) * 16);
                 let what = format!("{w}×{h} {s:?} composite");
-                assert_close(&texels(&words, 0, w * h), composite(&hdr, s).pixels(), &what);
+                assert_close(
+                    &texels(&words, 0, w * h),
+                    composite(&hdr, s).pixels(),
+                    &what,
+                );
                 device.destroy_buffer(out);
                 device.destroy_buffer(levels);
             }
