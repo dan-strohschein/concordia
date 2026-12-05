@@ -233,6 +233,9 @@ gate milestone: ci
 # M16: each effect's CPU-reference, off-is-bit-for-bit, energy, flicker and convergence tests
 # and the post defaults, items 1-5; `concordia new`'s defaults, item 6; 16.7c's importer
 # mappings, item 7; M9's quality, fallback and fog-hall gates on their pinned scenes, item 8).
+# M15: the unwrapper's determinism (1, 2 and 8 threads; its pinned Linux hashes), R4's bars and
+# chart counts over the corpus, and 15.2b's byte-identity pins and thread-count check at import
+# (items 1 and 5).
 # Every `tests/gates/<prefix>_*.rs` module in the integration binary is picked up by its name, so
 # a new gate file (M5's `m5_godot_playable`, 5.8) needs only its `mod` line in `integration/main.rs`.
 gate-tests milestone:
@@ -246,6 +249,7 @@ gate-tests milestone:
         m11) extra=" | (package(concordia-render) & (test(/^sparx::(tests|bind_tests)::/) | test(/^(particles_sort_with_translucent_surfaces|lit_smoke_darkens_in_shadow|fog_applies_to_particles)$/))) | (binary_id(concordia-tests::integration) & test(/^volume_light::(lit_sprite_receives_bounce_light_from_the_volume|unlit_and_additive_emitters_ignore_the_volume)$/))" ;; \
         m5) extra=" | (package(concordia-render) & binary(uv_sets) & test(/^(uv_and_texel_density_view_modes_render|triplanar_projection_has_no_seams_on_a_rotated_cube|triplanar_normal_maps_light_correctly)$/)) | (package(concordia-import-unreal) & binary(unreal_import) & test(/^(bundle::imported_actor_world_bounds_match_unreal_oracle|landscape::landscape_heightmap_imported_as_terrain_matching_oracle_bounds|license::license_report_matches_snapshot)$/)) | (package(concordia-import-godot) & binary(godot_map) & test(/^license::license_report_matches_snapshot$/)) | (package(concordia-interchange) & binary(license) & test(/^license_report_schema_has_no_verdict_fields$/))" ;; \
         m16) extra=" | (package(concordia-render-types) & (binary(bloom) | binary(exposure) | binary(grading) | binary(dof) | binary(motion_blur) | binary(lens) | binary(post_defaults))) | (package(concordia-assets) & binary(lut)) | (package(concordia-render) & (binary(bloom) | binary(auto_exposure) | binary(grading) | binary(dof) | binary(motion_blur) | binary(lens) | binary(view_modes) | (kind(lib) & test(/^(bloom|exposure|readback|grade|post|post_stats|view_mode)::|lut_gpu_sample/)))) | (package(concordia-import-godot) & binary(godot_world) & test(/^post::/)) | (package(concordia-import-unreal) & binary(unreal_import) & test(/^post::/)) | (package(concordia-cli) & binary(cli_new) & test(/^new_project_(template_names_the_defaults|renders_with_bloom_and_auto_exposure)$/)) | (package(concordia-mcp) & test(/^tech_artist_can_tune_post_over_mcp$/)) | (binary_id(concordia-tests::integration) & test(/^m9_(quality|fallbacks|fog_hall)::/))" ;; \
+        m15) extra=" | (package(concordia-unwrap) & ((binary(unwrap) & test(/^(unwrap_is_identical_across_thread_counts|unwrap_output_hash_is_pinned)$/)) | binary(bars) | (binary(packing) & test(/^packing_is_identical_across_thread_counts$/)) | (binary(charts) & test(/^chart_counts_are_within_one_and_a_half_xatlas$/)))) | (package(concordia-import-gltf) & binary(uvs) & test(/^(default_settings_keep_artifacts_byte_identical|generated_uvs_are_identical_across_thread_counts)$/)) | (package(concordia-import-fbx) & binary(uvs) & test(/^default_settings_keep_artifacts_byte_identical$/))" ;; \
         m13) extra=" | (package(concordia-anim) & binary(graph_v1_baseline) & test(/^v1_graphs_keep_their_sampled_poses$/))" ;; \
         *) extra="" ;; \
     esac; \
