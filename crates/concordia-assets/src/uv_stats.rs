@@ -151,15 +151,20 @@ impl AssetDb {
     }
 
     /// The materials the model's prefab draws each of its mesh sub-assets with (none when the
-    /// asset is not a model).
+    /// asset has no prefab as its main artifact).
     fn part_materials(
         &mut self,
         id: AssetId,
         registry: &TypeRegistry,
     ) -> Result<BTreeMap<String, BTreeSet<AssetRef>>, AssetError> {
         let model = AssetRef::Asset { id, sub: None };
-        let (kind, bytes) = self.load_artifact(&model)?;
         let mut out: BTreeMap<String, BTreeSet<AssetRef>> = BTreeMap::new();
+        let (kind, bytes) = match self.load_artifact(&model) {
+            Ok(artifact) => artifact,
+            // The asset exists (its meshes were found), but has no main artifact.
+            Err(AssetError::NotFound(_)) => return Ok(out),
+            Err(e) => return Err(e),
+        };
         if kind != AssetKind::Prefab {
             return Ok(out);
         }
