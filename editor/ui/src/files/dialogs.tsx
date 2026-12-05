@@ -2,47 +2,30 @@
 // "Save changes before closing?" prompt. Escape cancels both.
 import { useState } from "react";
 
-import type { UnsavedChoice } from "./scenes";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
 
-const backdrop: React.CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  background: "rgba(0,0,0,0.45)",
-  display: "grid",
-  placeItems: "center",
-  zIndex: 50,
-};
-const box: React.CSSProperties = {
-  background: "#2b2b2b",
-  border: "1px solid #111",
-  padding: 16,
-  minWidth: 380,
-  display: "flex",
-  flexDirection: "column",
-  gap: 10,
-};
-const row: React.CSSProperties = { display: "flex", justifyContent: "flex-end", gap: 8 };
+import type { UnsavedChoice } from "./scenes";
 
 export function UnsavedDialog({ scene, onChoose }: { scene: string; onChoose: (choice: UnsavedChoice) => void }) {
   return (
-    <div style={backdrop}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Unsaved changes"
-        style={box}
-        onKeyDown={(e) => e.key === "Escape" && onChoose("cancel")}
-      >
-        <p style={{ margin: 0 }}>Save changes to &apos;{scene}&apos; before closing?</p>
-        <div style={row}>
-          <button onClick={() => onChoose("cancel")}>Cancel</button>
-          <button onClick={() => onChoose("discard")}>Don&apos;t Save</button>
-          <button autoFocus onClick={() => onChoose("save")}>
+    <Dialog
+      label="Unsaved changes"
+      onCancel={() => onChoose("cancel")}
+      actions={
+        <>
+          <Button onClick={() => onChoose("cancel")}>Cancel</Button>
+          <Button variant="danger" onClick={() => onChoose("discard")}>
+            Don&apos;t Save
+          </Button>
+          <Button variant="primary" autoFocus onClick={() => onChoose("save")}>
             Save
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      <p style={{ margin: 0 }}>Save changes to &apos;{scene}&apos; before closing?</p>
+    </Dialog>
   );
 }
 
@@ -68,52 +51,52 @@ export function PathDialog({
   const [path, setPath] = useState(prompt.initial);
   const valid = path.trim().endsWith(".scene.ron") && !path.startsWith("/") && !path.split("/").includes("..");
   return (
-    <div style={backdrop}>
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-label={prompt.title}
-        style={box}
-        onKeyDown={(e) => e.key === "Escape" && onCancel()}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (valid) onSubmit(path.trim());
-        }}
-      >
-        <strong>{prompt.title}</strong>
-        <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          Path (res://)
-          <input autoFocus value={path} onChange={(e) => setPath(e.target.value)} aria-invalid={!valid} />
-        </label>
-        {!valid && <small style={{ color: "#e88" }}>A project-relative path ending in .scene.ron</small>}
-        {prompt.suggestions !== undefined && prompt.suggestions.length > 0 && (
-          <ul
-            aria-label="Scenes"
-            style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 200, overflow: "auto" }}
-          >
-            {prompt.suggestions.map((s) => (
-              <li key={s}>
-                <button
-                  type="button"
-                  style={{ width: "100%", textAlign: "left", background: s === path ? "#3a4a66" : "transparent" }}
-                  onClick={() => setPath(s)}
-                  onDoubleClick={() => onSubmit(s)}
-                >
-                  {s}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div style={row}>
-          <button type="button" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="submit" disabled={!valid}>
+    <Dialog
+      label={prompt.title}
+      onCancel={onCancel}
+      onSubmit={() => valid && onSubmit(path.trim())}
+      actions={
+        <>
+          <Button onClick={onCancel}>Cancel</Button>
+          <Button variant="primary" type="submit" disabled={!valid}>
             {prompt.confirm}
-          </button>
-        </div>
-      </form>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      <strong style={{ font: "600 var(--size-md) var(--font-display)" }}>{prompt.title}</strong>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, color: "var(--c-haze)" }}>
+        Path (res://)
+        <input
+          className="cn-field"
+          autoFocus
+          value={path}
+          onChange={(e) => setPath(e.target.value)}
+          aria-invalid={!valid}
+        />
+      </label>
+      {!valid && <small style={{ color: "var(--c-plasma)" }}>A project-relative path ending in .scene.ron</small>}
+      {prompt.suggestions !== undefined && prompt.suggestions.length > 0 && (
+        <ul aria-label="Scenes" style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 200, overflow: "auto" }}>
+          {prompt.suggestions.map((s) => (
+            <li key={s}>
+              <button
+                type="button"
+                className="cn-menu-item cn-focusable"
+                aria-current={s === path}
+                style={{
+                  background: s === path ? "color-mix(in srgb, var(--c-ion) 14%, transparent)" : undefined,
+                  fontFamily: "var(--font-mono)",
+                }}
+                onClick={() => setPath(s)}
+                onDoubleClick={() => onSubmit(s)}
+              >
+                {s}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
   );
 }

@@ -373,7 +373,8 @@ test("command_log_shows_actor_badge_for_agent_entries", async () => {
   expect(badges.length).toBe(2);
   for (const badge of badges) {
     expect(badge.textContent).toBe("agent:level-designer#1");
-    expect((badge as HTMLElement).style.borderColor).toBe("rgb(255, 127, 80)");
+    // The roster colour reaches the badge as `--badge`, which tints its border, ground and text (M18 18.2).
+    expect((badge as HTMLElement).style.getPropertyValue("--badge")).toBe("#ff7f50");
   }
   expect(screen.queryByLabelText(/^role local$/)).toBeNull();
 });

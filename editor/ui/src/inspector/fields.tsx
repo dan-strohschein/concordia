@@ -1,7 +1,6 @@
 // Property editors for each widget kind (Godot-style rows: label left, editor right). Every editor
 // calls `onCommit` once per gesture (Enter, blur, toggle or pick); typing alone commits nothing.
-import { useState } from "react";
-
+import { DraftField } from "../ui/Field";
 import { eulerToQuat, hexToLinear, linearToHex, quatToEuler } from "./math";
 import { defaultValue, variantValue, type Field, type Variant, type Widget } from "./widgets";
 
@@ -14,39 +13,6 @@ interface EditorProps {
 
 const AXES = ["x", "y", "z"] as const;
 const AXIS_COLORS = ["#e05050", "#60c060", "#5080e0"];
-
-/** A text box with a draft value: Enter or blur commits through `parse`, Escape reverts. */
-function DraftInput(props: {
-  label: string;
-  shown: string;
-  parse: (text: string) => unknown;
-  onCommit: (value: unknown) => void;
-  style?: React.CSSProperties;
-}) {
-  // The draft belongs to the value it was started from; a new value from the engine resets it.
-  const [edit, setEdit] = useState<{ base: string; text: string }>();
-  const draft = edit !== undefined && edit.base === props.shown ? edit.text : props.shown;
-  const setDraft = (text: string) => setEdit({ base: props.shown, text });
-  const revert = () => setEdit(undefined);
-  const commit = () => {
-    const parsed = props.parse(draft);
-    revert();
-    if (parsed !== undefined && draft !== props.shown) props.onCommit(parsed);
-  };
-  return (
-    <input
-      aria-label={props.label}
-      value={draft}
-      style={{ width: "100%", minWidth: 0, ...props.style }}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit();
-        if (e.key === "Escape") revert();
-      }}
-    />
-  );
-}
 
 const parseNumber =
   (widget: Extract<Widget, { kind: "number" }>) =>
@@ -69,7 +35,7 @@ function Vector(props: { label: string; values: number[]; onCommit: (values: num
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 2 }}>
       {AXES.map((axis, i) => (
-        <DraftInput
+        <DraftField
           key={axis}
           label={`${props.label} ${axis}`}
           shown={formatNumber(props.values[i] ?? 0)}
@@ -90,7 +56,7 @@ export function ValueEditor({ label, value, widget, onCommit }: EditorProps) {
   switch (widget.kind) {
     case "number":
       return (
-        <DraftInput
+        <DraftField
           label={label}
           shown={typeof value === "number" ? formatNumber(value) : String(value ?? "")}
           parse={parseNumber(widget)}
@@ -110,7 +76,7 @@ export function ValueEditor({ label, value, widget, onCommit }: EditorProps) {
     case "asset":
     case "entity":
       return (
-        <DraftInput label={label} shown={typeof value === "string" ? value : ""} parse={(t) => t} onCommit={onCommit} />
+        <DraftField label={label} shown={typeof value === "string" ? value : ""} parse={(t) => t} onCommit={onCommit} />
       );
     case "enum":
       return (
@@ -233,7 +199,7 @@ function MapEditor(props: { label: string; value: unknown; widget: Widget; onCom
           style={{ borderLeft: "2px solid #555", margin: "4px 0", paddingLeft: 6 }}
         >
           <div style={{ display: "flex", gap: 4 }}>
-            <DraftInput
+            <DraftField
               label={`Rename ${key}`}
               shown={key}
               parse={(t) => t.trim()}
@@ -251,7 +217,7 @@ function MapEditor(props: { label: string; value: unknown; widget: Widget; onCom
           />
         </div>
       ))}
-      <DraftInput
+      <DraftField
         label={`New ${singular(props.label)} name`}
         shown=""
         parse={(t) => t.trim()}
@@ -278,7 +244,7 @@ function ColorEditor(props: { label: string; value: number[]; alpha: boolean; on
         }
       />
       {props.alpha && (
-        <DraftInput
+        <DraftField
           label={`${props.label} alpha`}
           shown={String(a ?? 1)}
           parse={(t) => {
@@ -295,7 +261,7 @@ function ColorEditor(props: { label: string; value: number[]; alpha: boolean; on
 /** Raw JSON for shapes without a dedicated editor (commits only valid JSON). */
 function JsonEditor(props: { label: string; value: unknown; onCommit: (v: unknown) => void }) {
   return (
-    <DraftInput
+    <DraftField
       label={props.label}
       shown={JSON.stringify(props.value)}
       parse={(t) => {
