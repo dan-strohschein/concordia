@@ -5,6 +5,7 @@ The UV quality metrics (M15 15.0a) every unwrapper and every UV report is judged
 
 ## Public entry points
 - `measure(&UvMesh, &MetricSettings) -> Result<UvMetrics, MetricsError>`
+- `utilisation_of(&UvMesh, &MetricSettings) -> Result<f64, MetricsError>`: utilisation alone, same validation (the unwrapper's utilisation floor, 15.1c)
 - `touched_texels(&[[[f32; 2]; 3]], resolution) -> Result<Vec<bool>, MetricsError>`: the texels utilisation counts as touched, row-major (the packer's proptest oracle)
 - `chart_layout(&UvMesh, &MetricSettings) -> Result<ChartLayout, MetricsError>`: each texel's chart (`1 + chart`, the lowest where charts overlap; 0 none), the padded texels, and per chart its 3D area, area-weighted centroid and owned texels (`ChartInfo`); `asset.uv_layout`'s PNG (M15 15.4d)
 - `uv_hash(uvs, indices) -> [u8; 32]`: BLAKE3 for determinism pins

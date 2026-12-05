@@ -152,7 +152,7 @@
 @methods is_solid, ccw_uv
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 180
+@source_line 186
 
 ---
 
@@ -160,7 +160,7 @@
 @purpose Whether the triangle has 3D area (only those count for stretch and flips)
 @sig (self) -> bool
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 193
+@source_line 199
 
 ---
 
@@ -168,7 +168,7 @@
 @purpose Its UVs in counter-clockwise order, or `None` when they are collinear
 @sig (self) -> [[f32; 2]; 3]?
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 198
+@source_line 204
 
 ---
 
@@ -474,12 +474,21 @@
 
 ---
 
+@fn utilisation_of
+@purpose Utilisation alone, as [`measure`] reports it, after the same validation (cheaper: no stretch, overlaps or topology)
+@sig (mesh: UvMesh, settings: MetricSettings) -> f64 ! MetricsError
+@calls [validate, utilisation, triangles]
+@source_file crates/concordia-uv-metrics/src/lib.rs
+@source_line 140
+
+---
+
 @fn touched_texels
 @purpose The texels of a `resolution²` grid over [0,1]² that UV triangles touch (utilisation's rule: the texel's closed...
 @sig (triangles: [[[f32; 2]; 3]], resolution: u32) -> [bool] ! MetricsError
 @calls [touched]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 142
+@source_line 148
 
 ---
 
@@ -487,7 +496,7 @@
 @purpose BLAKE3 of the UVs' and indices' little-endian bytes, for determinism checks
 @sig (uvs: [[f32; 2]], indices: [u32]) -> [u8; 32]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 165
+@source_line 171
 
 ---
 
@@ -495,14 +504,14 @@
 @sig (mesh: UvMesh, settings: MetricSettings) -> None ! MetricsError
 @calls [validate_settings]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 208
+@source_line 214
 
 ---
 
 @fn validate_settings
 @sig (settings: MetricSettings) -> None ! MetricsError
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 248
+@source_line 254
 
 ---
 
@@ -510,7 +519,7 @@
 @sig (mesh: UvMesh) -> [Tri]
 @calls [orient, area3d]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 264
+@source_line 270
 
 ---
 
@@ -519,28 +528,28 @@
 @sig (p: [[f32; 3]; 3]) -> f64
 @calls [sub3, norm3, cross3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 282
+@source_line 288
 
 ---
 
 @fn sub3
 @sig (a: [f64; 3], b: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 289
+@source_line 295
 
 ---
 
 @fn cross3
 @sig (u: [f64; 3], v: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 293
+@source_line 299
 
 ---
 
 @fn dot3
 @sig (u: [f64; 3], v: [f64; 3]) -> f64
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 301
+@source_line 307
 
 ---
 
@@ -548,7 +557,7 @@
 @sig (u: [f64; 3]) -> f64
 @calls [dot3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 305
+@source_line 311
 
 ---
 
@@ -557,7 +566,7 @@
 @sig (tris: [Tri], topo: Topology) -> u32
 @calls [saturate]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 310
+@source_line 316
 
 ---
 
@@ -565,7 +574,7 @@
 @sig (tris: [Tri]) -> u32
 @calls [saturate]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 333
+@source_line 339
 
 ---
 
@@ -573,7 +582,7 @@
 @purpose A count as `u32`, saturating
 @sig (n: usize) -> u32
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 339
+@source_line 345
 
 ---
 

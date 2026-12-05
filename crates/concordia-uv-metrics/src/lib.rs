@@ -136,6 +136,12 @@ pub fn measure(mesh: &UvMesh<'_>, settings: &MetricSettings) -> Result<UvMetrics
     })
 }
 
+/// Utilisation alone, as [`measure`] reports it, after the same validation (cheaper: no stretch, overlaps or topology).
+pub fn utilisation_of(mesh: &UvMesh<'_>, settings: &MetricSettings) -> Result<f64, MetricsError> {
+    validate(mesh, settings)?;
+    Ok(coverage::utilisation(&triangles(mesh), settings))
+}
+
 /// The texels of a `resolution²` grid over [0,1]² that UV triangles touch (utilisation's rule: the texel's closed
 /// square meets the triangle's interior), row-major; refuses a resolution outside `1..=MAX_RESOLUTION` and non-finite
 /// UVs (`NonFiniteUv` counts corners, three per triangle).
