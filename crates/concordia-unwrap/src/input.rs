@@ -203,4 +203,44 @@ mod tests {
         );
         assert!(validate_settings(&UnwrapSettings::default()).is_ok());
     }
+
+    #[test]
+    fn infinite_positions_are_refused_like_nan() {
+        for bad in [f32::INFINITY, f32::NEG_INFINITY] {
+            let p = [[0.0, 0.0, 0.0], [0.0, 0.0, bad]];
+            let e = validate_input(&UnwrapInput {
+                positions: &p,
+                indices: &[],
+            });
+            assert_eq!(e, Err(UnwrapError::NonFinitePosition(1)));
+        }
+    }
+
+    #[test]
+    fn setting_limits_are_inclusive() {
+        let ok = |resolution, padding_texels| {
+            validate_settings(&UnwrapSettings {
+                resolution,
+                padding_texels,
+            })
+            .is_ok()
+        };
+        assert!(ok(16, 0) && ok(16384, 0));
+        assert!(!ok(15, 0) && !ok(16385, 0));
+        assert!(ok(64, 8), "padding exactly resolution / 8");
+        assert!(!ok(64, 9));
+    }
+
+    #[test]
+    fn any_partial_triangle_is_refused() {
+        let p = [[0.0f32; 3]; 3];
+        for n in [1, 2, 4, 5] {
+            let indices = vec![0u32; n];
+            let e = validate_input(&UnwrapInput {
+                positions: &p,
+                indices: &indices,
+            });
+            assert_eq!(e, Err(UnwrapError::IndicesNotTriangles(n)));
+        }
+    }
 }

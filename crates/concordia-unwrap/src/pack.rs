@@ -160,39 +160,49 @@ fn try_outlines(
         charts.len()
     ];
     for i in order {
-        let c = &charts[i];
-        let mut best: Option<((u64, u32), Drop, Mask)> = None;
-        for quarters in 0..4u8 {
-            let size = if quarters % 2 == 0 {
-                [c.width, c.height]
-            } else {
-                [c.height, c.width]
-            };
-            let points: Vec<V2> = c
-                .points
-                .iter()
-                .map(|&p| turn(p, [c.width, c.height], quarters))
-                .collect();
-            let mask = chart_mask(&points, triangles[i], scale, s.padding, size);
-            if let Some((x, y, top, waste)) = map.best_drop(&mask)
-                && best.as_ref().is_none_or(|b| (waste, top) < b.0)
-            {
-                best = Some((
-                    (waste, top),
-                    Drop {
-                        x,
-                        y,
-                        turn: quarters,
-                    },
-                    mask,
-                ));
-            }
-        }
-        let (_, drop, mask) = best?;
+        let (drop, mask) = best_turn(&map, &charts[i], triangles[i], scale, s.padding)?;
         map.commit(&mask, drop.x, drop.y);
         drops[i] = drop;
     }
     Some(drops)
+}
+
+/// The least wasteful (then lowest-topped, then first) of a chart's four quarter turns dropped on `map`.
+fn best_turn(
+    map: &HeightMap,
+    c: &Oriented,
+    triangles: &[[u32; 3]],
+    scale: f64,
+    padding: u32,
+) -> Option<(Drop, Mask)> {
+    let mut best: Option<((u64, u32), Drop, Mask)> = None;
+    for quarters in 0..4u8 {
+        let size = if quarters % 2 == 0 {
+            [c.width, c.height]
+        } else {
+            [c.height, c.width]
+        };
+        let points: Vec<V2> = c
+            .points
+            .iter()
+            .map(|&p| turn(p, [c.width, c.height], quarters))
+            .collect();
+        let mask = chart_mask(&points, triangles, scale, padding, size);
+        if let Some((x, y, top, waste)) = map.best_drop(&mask)
+            && best.as_ref().is_none_or(|b| (waste, top) < b.0)
+        {
+            best = Some((
+                (waste, top),
+                Drop {
+                    x,
+                    y,
+                    turn: quarters,
+                },
+                mask,
+            ));
+        }
+    }
+    best.map(|(_, drop, mask)| (drop, mask))
 }
 
 /// Rotates a chart to its minimum-area bounding rectangle (rotating calipers over the convex hull).
@@ -423,6 +433,141 @@ mod tests {
                 .iter()
                 .all(|p| p.iter().all(|c| c.is_finite() && (0.0..=1.0).contains(c)))
         );
+    }
+
+    /// One chart whose outline can't beat its box, so the skyline placement is used.
+    fn pack_one(points: Vec<V2>, triangles: &[[u32; 3]], s: PackSettings) -> Vec<V2> {
+        let mut charts = vec![points];
+        pack(&mut charts, &[triangles], s).unwrap();
+        charts.pop().unwrap()
+    }
+
+    #[test]
+    fn the_skyline_fallback_keeps_the_padding() {
+        let quad = [[0u32, 1, 2], [0, 2, 3]];
+        let uvs = pack_one(
+            vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            &quad,
+            SETTINGS,
+        );
+        let (lo, hi) = extent(&uvs, [1.0, 0.0]);
+        let pad = 2.0 / 256.0;
+        for c in 0..2 {
+            assert!((lo[c] - pad).abs() < 1e-12, "{lo:?}");
+            assert!((hi[c] - (1.0 - pad)).abs() < 1e-12, "{hi:?}");
+        }
+    }
+
+    #[test]
+    fn the_skyline_fallback_turns_a_tall_chart_without_mirroring_it() {
+        let quad = [[0u32, 1, 2], [0, 2, 3]];
+        let uvs = pack_one(
+            vec![[0.0, 0.0], [1.0, 0.0], [1.0, 4.0], [0.0, 4.0]],
+            &quad,
+            SETTINGS,
+        );
+        let (lo, hi) = extent(&uvs, [1.0, 0.0]);
+        assert!(
+            hi[0] - lo[0] > hi[1] - lo[1],
+            "the tall chart is laid down: {lo:?} {hi:?}"
+        );
+        for t in quad {
+            assert!(
+                crate::geom::signed_area2(
+                    uvs[t[0] as usize],
+                    uvs[t[1] as usize],
+                    uvs[t[2] as usize]
+                ) > 0.0
+            );
+        }
+        let pad = 2.0 / 256.0;
+        assert!(lo[0] >= pad - 1e-12 && lo[1] >= pad - 1e-12 && hi[0] <= 1.0 - pad + 1e-12);
+    }
+
+    #[test]
+    fn flat_charts_without_padding_still_get_a_texel_each() {
+        // Zero-height charts: each still takes a row, so they don't land on each other.
+        let mut charts: Vec<Vec<V2>> = (0..2)
+            .map(|_| vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]])
+            .collect();
+        let refs: Vec<&[[u32; 3]]> = vec![&[[0u32, 1, 2]][..]; 2];
+        pack(
+            &mut charts,
+            &refs,
+            PackSettings {
+                resolution: 64,
+                padding: 0,
+            },
+        )
+        .unwrap();
+        assert_ne!(
+            extent(&charts[0], [1.0, 0.0]),
+            extent(&charts[1], [1.0, 0.0])
+        );
+    }
+
+    #[test]
+    fn a_turn_that_wastes_less_beats_one_that_tops_lower() {
+        // A 16-wide floor: a 2-wide pit at height 0, then columns alternating 4 and 3.
+        let mut map = HeightMap::new(16);
+        let floor = Mask {
+            columns: (0..16)
+                .map(|c| match c {
+                    0 | 1 => None,
+                    c if c % 2 == 0 => Some((0, 4)),
+                    _ => Some((0, 3)),
+                })
+                .collect(),
+            height: 4,
+        };
+        map.commit(&floor, 0, 0);
+        // A 2 × 8 bar: upright in the pit wastes nothing (top 8); lying on the floor tops at 6 but wastes 4.
+        let bar = Oriented {
+            points: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 8.0], [0.0, 8.0]],
+            width: 2.0,
+            height: 8.0,
+        };
+        let (drop, _) = best_turn(&map, &bar, &[[0, 1, 2], [0, 2, 3]], 1.0, 0).unwrap();
+        assert_eq!((drop.x, drop.y, drop.turn % 2), (0, 0, 0), "{drop:?}");
+    }
+
+    #[test]
+    fn many_small_charts_fit_after_several_halvings() {
+        // 100 unit squares at 64² with padding 2: the area bound (6.4 texels a unit) and its half don't fit; a quarter does.
+        let mut charts: Vec<Vec<V2>> = (0..100)
+            .map(|_| vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+            .collect();
+        let refs: Vec<&[[u32; 3]]> = vec![&[[0u32, 1, 2], [0, 2, 3]][..]; 100];
+        pack(
+            &mut charts,
+            &refs,
+            PackSettings {
+                resolution: 64,
+                padding: 2,
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_fallback_scale_leaves_room_for_the_padding() {
+        // At 100 texels the largest fitting scale (96) isn't a bisection point of the padless bound (100).
+        let quad = [[0u32, 1, 2], [0, 2, 3]];
+        let uvs = pack_one(
+            vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            &quad,
+            PackSettings {
+                resolution: 100,
+                padding: 2,
+            },
+        );
+        let (lo, hi) = extent(&uvs, [1.0, 0.0]);
+        for c in 0..2 {
+            assert!(
+                (lo[c] - 0.02).abs() < 1e-12 && (hi[c] - 0.98).abs() < 1e-12,
+                "{lo:?} {hi:?}"
+            );
+        }
     }
 
     /// A square ring: outer side `outer`, a centred square hole of side `inner`, turned by `angle`.

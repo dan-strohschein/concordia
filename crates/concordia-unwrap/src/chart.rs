@@ -216,6 +216,9 @@ mod tests {
         let (p, i) = cube();
         let charts = charts_of(&p, &i);
         assert_eq!(charts.len(), 6);
+        // Equal areas: seeds go in face order, so the first chart is the first side.
+        assert_eq!(charts[0], vec![0, 1]);
+        assert_eq!(charts[5], vec![10, 11]);
         assert!(
             charts
                 .iter()
@@ -290,5 +293,20 @@ mod tests {
         );
         assert_eq!(loose.len(), 1);
         assert!(compact.len() > 1, "{}", compact.len());
+    }
+
+    #[test]
+    fn a_degenerate_face_behind_another_is_adopted_too() {
+        // Face 0 (E A F) touches only face 1 (B A E), which touches the quad; both are collinear slivers.
+        let p = [
+            [0.0, 0.0, 0.0],  // A
+            [1.0, 0.0, 0.0],  // B
+            [1.0, 1.0, 0.0],  // C
+            [0.0, 1.0, 0.0],  // D
+            [0.5, 0.0, 0.0],  // E
+            [0.25, 0.0, 0.0], // F
+        ];
+        let charts = charts_of(&p, &[4, 0, 5, 1, 0, 4, 0, 1, 2, 0, 2, 3]);
+        assert_eq!(charts, vec![vec![0, 1, 2, 3]]);
     }
 }

@@ -276,4 +276,38 @@ mod tests {
         ));
         assert!(d > 5.0, "{d}");
     }
+
+    #[test]
+    fn a_closed_chart_pins_from_all_its_vertices() {
+        let chart = ChartMesh {
+            positions: vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+            ],
+            triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]],
+        };
+        assert!(pin_pair(&chart).is_some());
+    }
+
+    #[test]
+    fn a_degenerate_triangle_adds_no_conformal_rows() {
+        let (t, b) = tilted_basis();
+        let mut chart = grid(6, t, b, 1.5);
+        let rows = conformal_rows(&chart).len();
+        // A corner repeated at a new index: one edge has length 0, the area is exactly 0.
+        chart.positions.push(chart.positions[0]);
+        let extra = chart.positions.len() as u32 - 1;
+        chart.triangles.push([0, 1, extra]);
+        assert_eq!(conformal_rows(&chart).len(), rows);
+        let uvs = flatten(&chart, LIMITS);
+        assert!(uvs.iter().flatten().all(|c| c.is_finite()));
+        let projected = project_to_plane(&chart);
+        assert!(
+            uvs.iter()
+                .zip(&projected)
+                .any(|(u, p)| (u[0] - p[0]).abs() + (u[1] - p[1]).abs() > 1e-3)
+        );
+    }
 }

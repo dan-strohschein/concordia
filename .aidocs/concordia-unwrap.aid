@@ -935,9 +935,18 @@
 @fn try_outlines
 @purpose Drops every chart's outline (largest first, best of four turns) at `scale`; `None` if one does not fit
 @sig (charts: [Oriented], triangles: [[[u32; 3]]], scale: f64, s: PackSettings) -> [Drop]?
-@calls [HeightMap.new, turn, chart_mask, HeightMap.best_drop, HeightMap.commit]
+@calls [HeightMap.new, best_turn, HeightMap.commit]
 @source_file crates/concordia-unwrap/src/pack.rs
 @source_line 136
+
+---
+
+@fn best_turn
+@purpose The least wasteful (then lowest-topped, then first) of a chart's four quarter turns dropped on `map`
+@sig (map: HeightMap, c: Oriented, triangles: [[u32; 3]], scale: f64, padding: u32) -> (Drop, Mask)?
+@calls [turn, chart_mask, HeightMap.best_drop]
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 171
 
 ---
 
@@ -946,7 +955,7 @@
 @sig (points: [V2]) -> Oriented
 @calls [convex_hull, extent, rotate]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 199
+@source_line 209
 
 ---
 
@@ -954,7 +963,7 @@
 @purpose `p` in the frame whose x axis is the unit vector `dir`
 @sig (p: V2, dir: V2) -> V2
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 232
+@source_line 242
 
 ---
 
@@ -963,7 +972,7 @@
 @sig (points: [V2], dir: V2) -> (V2, V2)
 @calls [rotate]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 237
+@source_line 247
 
 ---
 
@@ -972,7 +981,7 @@
 @sig (charts: [Oriented], s: PackSettings) -> (f64, [Placement])?
 @calls [try_pack]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 253
+@source_line 263
 
 ---
 
@@ -981,7 +990,7 @@
 @sig (charts: [Oriented], scale: f64, s: PackSettings) -> [Placement]?
 @calls [Skyline.new, Skyline.insert]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 288
+@source_line 298
 
 ---
 
