@@ -58,7 +58,7 @@ The node table is data: `crates/concordia-import-godot/mappings/nodes.ron` lists
 - **Scenes:** `Node`, `Node3D`, `MeshInstance3D` (meshes of instanced glTF and FBX models), the three lights, `Camera3D`. Groups become tags. Light energy has no physical unit in Godot, so it is converted with a fixed scale (`Approximated`).
 - **Physics:** `StaticBody3D`, `RigidBody3D`, `CharacterBody3D` (a `CharacterController` sized from its capsule), `AnimatableBody3D`, `Area3D` (sensor shapes) and every `CollisionShape3D` shape. A concave shape on a moving body becomes its convex hull. Nested bodies are moved to the root at their world transform. The collision layer is the lowest set Godot bit; masks become layer pairs.
 - **Materials:** `StandardMaterial3D` and `ORMMaterial3D` become a Substrate slab, with UV1/UV2 scale and offset as each texture slot's UV set and transform, and triplanar as the slab's projection. A `ShaderMaterial` becomes a stand-in slab guessed from its uniform names, reported `NeedsAgent` (`custom_shader`); `materials/toon.tres` in the sample shows it.
-- **Model `.import` settings:** `nodes/root_scale` is baked in, `meshes/generate_lods` is kept, and other non-default parameters are reported.
+- **Model `.import` settings:** `nodes/root_scale` is baked in, `meshes/generate_lods` is kept, `meshes/light_baking = 2` (Static Lightmaps) becomes `uv1: generate` in the model's sidecar, and other non-default parameters are reported.
 - **`project.godot`:** the input map (keys as layout positions, written as UI Events `code` names; every action is a button), autoloads (units marked `singleton`), display stretch (UI scaling), layer names and the physics tick.
 
 ## 4. Animation (M5 5.5)
