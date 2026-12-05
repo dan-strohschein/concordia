@@ -1,7 +1,7 @@
 //! The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path
 //! tracer (`concordia-pathtrace`): reflected render components, photometric units and the CPU
-//! tone-mapping, exposure, bloom, depth-of-field, grading and motion blur references. No GPU types
-//! or dependencies (ADR-0101).
+//! tone-mapping, exposure, bloom, depth-of-field, grading, motion blur and lens references. No GPU
+//! types or dependencies (ADR-0101).
 
 pub mod bloom;
 mod camera;
@@ -11,6 +11,7 @@ pub mod equirect;
 pub mod exposure;
 mod fog;
 pub mod grading;
+pub mod lens;
 pub mod motion_blur;
 mod shadow_settings;
 pub mod tonemap;
@@ -27,6 +28,7 @@ pub use exposure::{
 };
 pub use fog::Fog;
 pub use grading::{ColorCorrection, Grading, GradingError, WhiteBalance};
+pub use lens::{ChromaticAberration, Grain, Lens, LensDirt, LensError, Vignette};
 pub use motion_blur::{MotionBlur, MotionBlurError};
 pub use shadow_settings::{CascadeSettings, LocalShadowSettings, PcfKernel};
 pub use units::{SpotCone, candela, distance_window, lumens};

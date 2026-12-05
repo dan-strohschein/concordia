@@ -82,6 +82,27 @@
       "type": "object",
       "x-concordia-type": "Bloom"
     },
+    "ChromaticAberration": {
+      "additionalProperties": false,
+      "description": "Per-channel radial offsets, growing towards the corners.",
+      "properties": {
+        "intensity": {
+          "description": "How far red and blue split (0: off).",
+          "maximum": 5.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "start_offset": {
+          "description": "Normalised radius where the split starts (0: the centre; 1: the corners).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "ChromaticAberration",
+      "type": "object",
+      "x-concordia-type": "ChromaticAberration"
+    },
     "ColorCorrection": {
       "additionalProperties": false,
       "description": "One correction set: each value is RGB plus a luminance channel (`w`) applied to all three.",
@@ -274,6 +295,86 @@
       "type": "object",
       "x-concordia-type": "Grading"
     },
+    "Grain": {
+      "additionalProperties": false,
+      "description": "Film grain on display values, deterministic per frame index.",
+      "properties": {
+        "intensity": {
+          "description": "The noise's amplitude in encoded display values (0: off).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "response": {
+          "description": "How much brighter pixels get less grain (0: uniform; 1: none at white).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "size": {
+          "description": "The grain's cell size in whole pixels.",
+          "maximum": 8.0,
+          "minimum": 1.0,
+          "type": "integer"
+        }
+      },
+      "title": "Grain",
+      "type": "object",
+      "x-concordia-type": "Grain"
+    },
+    "Lens": {
+      "additionalProperties": false,
+      "description": "Lens effects on a camera (all off by default).",
+      "properties": {
+        "chromatic_aberration": {
+          "$ref": "#/$defs/ChromaticAberration",
+          "description": "Colour fringes towards the corners."
+        },
+        "dirt": {
+          "$ref": "#/$defs/LensDirt",
+          "description": "Dirt lit by bloom."
+        },
+        "grain": {
+          "$ref": "#/$defs/Grain",
+          "description": "Film grain."
+        },
+        "vignette": {
+          "$ref": "#/$defs/Vignette",
+          "description": "Darkening towards the corners."
+        }
+      },
+      "title": "Lens",
+      "type": "object",
+      "x-concordia-type": "Lens"
+    },
+    "LensDirt": {
+      "additionalProperties": false,
+      "description": "A dirt texture lit by bloom's glow.",
+      "properties": {
+        "intensity": {
+          "description": "The glow's multiplier through the mask (0: off).",
+          "maximum": 16.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+              "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "The dirt mask, stretched over the frame (none: off)."
+        }
+      },
+      "title": "LensDirt",
+      "type": "object",
+      "x-concordia-type": "LensDirt"
+    },
     "Metering": {
       "description": "Which pixels the meter weighs.",
       "oneOf": [
@@ -456,6 +557,21 @@
       ],
       "title": "Tonemap",
       "x-concordia-type": "Tonemap"
+    },
+    "Vignette": {
+      "additionalProperties": false,
+      "description": "Radial darkening towards the corners.",
+      "properties": {
+        "intensity": {
+          "description": "How much the corners darken (0: off; 1: the full cos⁴ falloff).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "Vignette",
+      "type": "object",
+      "x-concordia-type": "Vignette"
     },
     "WhiteBalance": {
       "additionalProperties": false,
@@ -647,6 +763,24 @@
         "tint": 0.0
       }
     },
+    "lens": {
+      "chromatic_aberration": {
+        "intensity": 0.0,
+        "start_offset": 0.0
+      },
+      "dirt": {
+        "intensity": 0.0,
+        "texture": null
+      },
+      "grain": {
+        "intensity": 0.0,
+        "response": 0.0,
+        "size": 1
+      },
+      "vignette": {
+        "intensity": 0.0
+      }
+    },
     "motion_blur": {
       "amount": 0.0,
       "max": 0.05000000074505806,
@@ -696,6 +830,10 @@
     "grading": {
       "$ref": "#/$defs/Grading",
       "description": "Colour grading: white balance and corrections before the tonemapper, a LUT after it\n(the identity by default; M16 16.3b)."
+    },
+    "lens": {
+      "$ref": "#/$defs/Lens",
+      "description": "Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16\n16.6)."
     },
     "motion_blur": {
       "$ref": "#/$defs/MotionBlur",

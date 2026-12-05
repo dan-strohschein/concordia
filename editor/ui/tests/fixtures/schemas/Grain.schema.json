@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Film grain on display values, deterministic per frame index.",
+  "properties": {
+    "intensity": {
+      "description": "The noise's amplitude in encoded display values (0: off).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "response": {
+      "description": "How much brighter pixels get less grain (0: uniform; 1: none at white).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "size": {
+      "description": "The grain's cell size in whole pixels.",
+      "maximum": 8.0,
+      "minimum": 1.0,
+      "type": "integer"
+    }
+  },
+  "title": "Grain",
+  "type": "object",
+  "x-concordia-type": "Grain"
+}

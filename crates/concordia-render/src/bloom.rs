@@ -405,7 +405,7 @@ impl BloomFrame {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_gpu;
     use concordia_rhi::{Format, SampleCount, Texture, TextureDesc, TextureUsage};
@@ -429,7 +429,8 @@ mod tests {
     }
 
     /// An RGBA32F texture holding `image`.
-    fn upload(device: &dyn Device, image: &HdrImage) -> (Texture, Buffer) {
+    /// `image` as an RGBA32F bindless texture, with its staging buffer (other post tests reuse it).
+    pub(crate) fn upload(device: &dyn Device, image: &HdrImage) -> (Texture, Buffer) {
         let (w, h) = (image.width(), image.height());
         let texture = device
             .create_texture(&TextureDesc {
@@ -471,7 +472,8 @@ mod tests {
         (texture, staging)
     }
 
-    fn storage(device: &dyn Device, size: NonZeroU64) -> Buffer {
+    /// A GPU-only storage buffer of `size` bytes the test reads back.
+    pub(crate) fn storage(device: &dyn Device, size: NonZeroU64) -> Buffer {
         device
             .create_buffer(&BufferDesc {
                 size,

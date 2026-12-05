@@ -728,6 +728,24 @@
 
 ---
 
+@const LENS_CA_SCALE
+@visibility internal
+@type float
+@value 0.005
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 10
+
+---
+
+@const LENS_LUMA
+@visibility internal
+@type float3
+@value float3(0.2126, 0.7152, 0.0722)
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 11
+
+---
+
 @const HEADER_WORDS
 @purpose `MeshletBlob` v1 in 32-bit words: the header is 12 words (meshlet count at 4, vertex-reference count at 5); records are 8 words (sphere centre at 0–2 and radius at 3 as float bits, the cone at 4: axis x, y, z and cutoff as i8 bytes, vert...
 @type uint
@@ -1279,7 +1297,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 11
+@source_line 14
 
 ---
 
@@ -1287,7 +1305,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 14
+@source_line 17
 
 ---
 
@@ -1295,7 +1313,15 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 17
+@source_line 20
+
+---
+
+@const TONEMAP_LENS
+@type int
+@value 0
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 23
 
 ---
 
@@ -1303,7 +1329,7 @@
 @type float
 @value - 12.47393
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 54
+@source_line 64
 
 ---
 
@@ -1311,7 +1337,7 @@
 @type float
 @value 4.026069
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 55
+@source_line 65
 
 ---
 
@@ -2446,6 +2472,46 @@
 
 ---
 
+@type LensSettings
+@kind struct
+@purpose The lens settings the tonemap pass reads (`LensConstants`); an effect at intensity 0 is off.
+@fields
+  vignette: float
+  ca_intensity: float
+  ca_start: float
+  grain_intensity: float
+  grain_response: float
+  grain_size: uint
+  frame: uint
+  dirt: uint
+  dirt_intensity: float
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 14
+
+---
+
+@type LensCheckPush
+@kind struct
+@purpose Test kernel (`post/lens.rs`): per pixel of `hdr`, three float4s into `out`: chromatic aberration with the vignette factor in w; grain on the saturated HDR value; the dirt light for a glow of the HDR value.
+@fields
+  hdr: uint
+  out: uint
+  width: uint
+  height: uint
+  vignette: float
+  ca_intensity: float
+  ca_start: float
+  grain_intensity: float
+  grain_response: float
+  grain_size: uint
+  frame: uint
+  dirt: uint
+  dirt_intensity: float
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 104
+
+---
+
 @type LightSample
 @kind struct
 @purpose Light `i` of a GI light buffer (`gi::gpu::light_rows`: position and range; axis; intensity; spot scale, offset and shadowed) at `x` with normal `n`, unshadowed: whether it reaches (in range, in front, inside the cone), its irradiance, th...
@@ -3061,13 +3127,13 @@
   hdr: uint
   mode: uint
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 20
+@source_line 26
 
 ---
 
 @type TonemapPostPush
 @kind struct
-@purpose `tonemap_post`'s push: bloom's composite inputs (as `BloomCompositePush`) and the grade buffer.
+@purpose `tonemap_post`'s push: bloom's composite inputs (as `BloomCompositePush`), the grade buffer and the lens settings (as `LensSettings`).
 @fields
   hdr: uint
   mode: uint
@@ -3084,8 +3150,17 @@
   radius: float
   inv_levels: float
   grade: uint
+  vignette: float
+  ca_intensity: float
+  ca_start: float
+  grain_intensity: float
+  grain_response: float
+  grain_size: uint
+  frame: uint
+  dirt: uint
+  dirt_intensity: float
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 23
+@source_line 30
 
 ---
 
@@ -3094,7 +3169,7 @@
 @fields
   position: float4
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 29
+@source_line 39
 
 ---
 
@@ -3705,12 +3780,30 @@
 
 ---
 
+@fn bloom_glow
+@purpose The chain's glow at output pixel `pixel` (upsampled, divided by the level count).
+@sig (push: BloomCompositePush, pixel: uint2) -> float3
+@calls [bloom_scaled, bloom_tent]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 151
+
+---
+
 @fn bloom_composite
 @purpose The composited HDR colour at output `pixel`: hdr + intensity · (bloom − prefilter(hdr)), which is lerp(hdr, bloom, intensity) while the threshold is 0.
 @sig (push: BloomCompositePush, hdr: float3, pixel: uint2) -> float3
-@calls [bloom_scaled, bloom_tent, bloom_prefilter]
+@calls [bloom_mix, bloom_glow]
 @source_file crates/concordia-render/shaders/bloom.slang
-@source_line 152
+@source_line 159
+
+---
+
+@fn bloom_mix
+@purpose `hdr` composited with the chain's `glow` at its pixel (`bloom_composite`'s arithmetic).
+@sig (push: BloomCompositePush, hdr: float3, glow: float3) -> float3
+@calls [bloom_prefilter]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 164
 
 ---
 
@@ -3723,7 +3816,7 @@
 @numthreads 8, 8, 1
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/bloom.slang
-@source_line 163
+@source_line 172
 
 ---
 
@@ -6073,7 +6166,6 @@
 ---
 
 @fn grade_srgb_encode
-@visibility internal
 @sig (x: float3) -> float3
 @source_file crates/concordia-render/shaders/grade.slang
 @source_line 50
@@ -6081,7 +6173,6 @@
 ---
 
 @fn grade_srgb_decode
-@visibility internal
 @sig (x: float3) -> float3
 @source_file crates/concordia-render/shaders/grade.slang
 @source_line 55
@@ -6137,6 +6228,108 @@
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/hzb.slang
 @source_line 18
+
+---
+
+@fn lens_offset
+@purpose Pixel `pixel`'s centre minus the centre `c` of a `size` image.
+@visibility internal
+@sig (pixel: uint2, size: uint2, out c: float2) -> float2
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 21
+
+---
+
+@fn lens_radius
+@purpose The normalised radius of `pixel`'s centre in a `size` image (0 centre, 1 corners).
+@sig (pixel: uint2, size: uint2) -> float
+@calls [lens_offset]
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 27
+
+---
+
+@fn lens_vignette
+@purpose The vignette's factor at normalised radius `r`.
+@sig (intensity: float, r: float) -> float
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 34
+
+---
+
+@fn lens_texel
+@purpose Texel `p` of `tex` clamped to its `size`.
+@visibility internal
+@sig (tex: uint, size: uint2, p: int2) -> float3
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 40
+
+---
+
+@fn lens_bilinear
+@purpose `tex` sampled bilinearly at continuous pixel position `p` (texel centres at x + 0.5), clamped to the edges; exact arithmetic, no filtering hardware, so it equals the CPU reference.
+@visibility internal
+@sig (tex: uint, size: uint2, p: float2) -> float3
+@calls [lens_texel]
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 46
+
+---
+
+@fn lens_chromatic_aberration
+@purpose HDR texture `hdr` (`size`) at `pixel` with red and blue at their radial offsets.
+@sig (s: LensSettings, hdr: uint, pixel: uint2, size: uint2) -> float3
+@calls [lens_offset, lens_radius, lens_bilinear]
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 59
+
+---
+
+@fn lens_pcg3d
+@purpose The pcg3d hash (Jarzynski & Olano 2020).
+@visibility internal
+@sig (v: uint3) -> uint3
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 70
+
+---
+
+@fn lens_noise
+@purpose The grain noise in [-0.5, 0.5) of `pixel` at frame `frame` with cells of `size` pixels.
+@visibility internal
+@sig (pixel: uint2, frame: uint, size: uint) -> float
+@calls [lens_pcg3d]
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 79
+
+---
+
+@fn lens_grain
+@purpose Linear display value `d` with grain at `pixel`.
+@sig (s: LensSettings, d: float3, pixel: uint2) -> float3
+@calls [grade_srgb_encode, lens_noise, grade_srgb_decode]
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 85
+
+---
+
+@fn lens_dirt
+@purpose The dirt light for `glow` (the glow bloom adds) at `pixel` of a `size` frame.
+@sig (s: LensSettings, glow: float3, pixel: uint2, size: uint2) -> float3
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 94
+
+---
+
+@fn lens_check
+@visibility internal
+@sig (id: uint3, uniform push: LensCheckPush) -> None
+@calls [lens_chromatic_aberration, lens_vignette, lens_radius, lens_grain, lens_dirt]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/lens.slang
+@source_line 113
 
 ---
 
@@ -7383,28 +7576,28 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 32
+@source_line 42
 
 ---
 
 @fn pbr_neutral
 @sig (color: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 39
+@source_line 49
 
 ---
 
 @fn mul_rows
 @sig (r0: float3, r1: float3, r2: float3, v: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 57
+@source_line 67
 
 ---
 
 @fn agx_contrast
 @sig (x: float) -> float
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 59
+@source_line 69
 
 ---
 
@@ -7412,14 +7605,14 @@
 @sig (c: float3) -> float3
 @calls [mul_rows, agx_contrast]
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 65
+@source_line 75
 
 ---
 
 @fn aces
 @sig (x: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 76
+@source_line 86
 
 ---
 
@@ -7428,7 +7621,7 @@
 @sig (c: float3, mode: uint) -> float4
 @calls [agx, pbr_neutral, aces]
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 82
+@source_line 92
 
 ---
 
@@ -7438,7 +7631,7 @@
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 91
+@source_line 101
 
 ---
 
@@ -7446,17 +7639,25 @@
 @purpose Bloom's composite inputs out of the family's push.
 @sig (p: TonemapPostPush) -> BloomCompositePush
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 97
+@source_line 107
+
+---
+
+@fn lens_inputs
+@purpose The lens settings out of the family's push.
+@sig (p: TonemapPostPush) -> LensSettings
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 115
 
 ---
 
 @fn tonemap_post
 @sig (i: VsOut, uniform push: TonemapPostPush) -> float4
-@calls [bloom_composite, bloom_inputs, grade_hdr, display, grade_lut]
+@calls [lens_inputs, lens_chromatic_aberration, bloom_inputs, bloom_glow, bloom_mix, lens_dirt, grade_hdr, display, grade_lut, lens_vignette, lens_radius, lens_grain]
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 105
+@source_line 122
 
 ---
 

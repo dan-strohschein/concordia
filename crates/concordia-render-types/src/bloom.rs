@@ -239,29 +239,47 @@ pub fn chain(hdr: &HdrImage, settings: &Bloom) -> Option<HdrImage> {
 
 /// The frame after the composite (`hdr` unchanged while bloom is off or the image too small).
 pub fn composite(hdr: &HdrImage, settings: &Bloom) -> HdrImage {
-    let bloom = match settings.is_on() {
-        true => chain(hdr, settings),
-        false => None,
-    };
-    let Some(bloom) = bloom else {
+    let Some(glow) = glow(hdr, settings) else {
         return hdr.clone();
     };
-    let inv_levels = 1.0 / level_sizes(hdr.width, hdr.height).len() as f32;
-    let (w, h) = (hdr.width(), hdr.height());
-    let pixels = (0..h)
-        .flat_map(|y| (0..w).map(move |x| [x, y]))
-        .zip(&hdr.pixels)
-        .map(|(pixel, &c)| {
-            let p = scaled(pixel, [w, h], [bloom.width(), bloom.height()]);
-            let glow = tent(&bloom, p, settings.radius).map(|v| v * inv_levels);
-            let bright = prefilter(c, settings.threshold, settings.knee);
-            [0, 1, 2].map(|i| c[i] + (glow[i] - bright[i]) * settings.intensity)
-        })
+    let pixels = hdr
+        .pixels
+        .iter()
+        .zip(&glow.pixels)
+        .map(|(&c, &g)| composite_pixel(c, g, settings))
         .collect();
     HdrImage {
         pixels,
         ..hdr.clone()
     }
+}
+
+/// The chain's glow at each of `hdr`'s pixels (upsampled, divided by the level count), or `None`
+/// while bloom is off or the image is too small for one level.
+pub fn glow(hdr: &HdrImage, settings: &Bloom) -> Option<HdrImage> {
+    if !settings.is_on() {
+        return None;
+    }
+    let bloom = chain(hdr, settings)?;
+    let inv_levels = 1.0 / level_sizes(hdr.width, hdr.height).len() as f32;
+    let (w, h) = (hdr.width(), hdr.height());
+    let pixels = (0..h)
+        .flat_map(|y| (0..w).map(move |x| [x, y]))
+        .map(|pixel| {
+            let p = scaled(pixel, [w, h], [bloom.width(), bloom.height()]);
+            tent(&bloom, p, settings.radius).map(|v| v * inv_levels)
+        })
+        .collect();
+    Some(HdrImage {
+        pixels,
+        ..hdr.clone()
+    })
+}
+
+/// One pixel's composite: `c + (glow − prefilter(c)) · intensity`.
+pub fn composite_pixel(c: [f32; 3], glow: [f32; 3], settings: &Bloom) -> [f32; 3] {
+    let bright = prefilter(c, settings.threshold, settings.knee);
+    [0, 1, 2].map(|i| c[i] + (glow[i] - bright[i]) * settings.intensity)
 }
 
 /// One level of `size` from `source`: the 13 taps, each a 2 × 2 average that on the first level is
