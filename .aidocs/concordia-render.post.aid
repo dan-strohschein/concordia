@@ -3,7 +3,7 @@
 @module concordia-render/post
 @lang rust
 @version 0.0.0
-@code_version git:6bb95bd9
+@code_version git:71aa60b8
 @purpose Post-processing on the scene's HDR (M16, ADR-0018): passes named `post.*`.
 @depends [concordia-render, concordia-render/graph, concordia-render/temporal, concordia-rhi]
 @aid_version 0.2

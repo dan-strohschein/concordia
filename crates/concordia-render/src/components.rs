@@ -1,7 +1,7 @@
 //! Render components: defined in `concordia-render-types` (shared with the path tracer).
 
 pub use concordia_render_types::{
-    Camera, DepthOfField, DirectionalLight, DofError, Environment, Fog, Msaa, PointLight,
+    Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Fog, Msaa, PointLight,
     Projection, Sensor, SpotLight, Tonemap,
 };
 

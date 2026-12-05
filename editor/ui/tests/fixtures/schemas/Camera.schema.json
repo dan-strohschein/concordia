@@ -1,5 +1,38 @@
 {
   "$defs": {
+    "Bloom": {
+      "additionalProperties": false,
+      "description": "Bloom on a camera (off while `intensity` is 0, the default until M16's gate).",
+      "properties": {
+        "intensity": {
+          "description": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "knee": {
+          "description": "The soft knee's width as a fraction of `threshold` (0: a hard cut).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "radius": {
+          "description": "The upsample's tent radius, in texels of the smaller level.",
+          "maximum": 4.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "threshold": {
+          "description": "Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "Bloom",
+      "type": "object",
+      "x-concordia-type": "Bloom"
+    },
     "DepthOfField": {
       "additionalProperties": false,
       "description": "Depth of field on a camera (off by default until M16's gate).",
@@ -171,6 +204,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
+    "bloom": {
+      "intensity": 0.0,
+      "knee": 0.5,
+      "radius": 1.0,
+      "threshold": 0.0
+    },
     "clear": [
       0.0,
       0.0,
@@ -201,6 +240,10 @@
   },
   "description": "A view into the world (the entity's `Transform` places it; it looks down its -Z).",
   "properties": {
+    "bloom": {
+      "$ref": "#/$defs/Bloom",
+      "description": "Bloom (off by default; M16 16.1)."
+    },
     "clear": {
       "description": "Linear clear color (RGBA).",
       "items": {

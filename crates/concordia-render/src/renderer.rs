@@ -359,6 +359,8 @@ struct FramePlan<'a> {
     grid: Option<(Pipeline, Vec<u8>)>,
     /// The tonemapper (`Linear` for debug views, which show their data as is).
     tonemap: Tonemap,
+    /// Bloom's settings while it is on and the view is tonemapped (M16 16.1).
+    bloom: Option<crate::Bloom>,
     /// The in-game UI's buffers, drawn after tonemapping and before the editor overlays.
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
@@ -841,6 +843,10 @@ impl Renderer {
             }
             None => world.camera(request.camera)?,
         };
+        view.camera
+            .bloom
+            .validate()
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         let aspect = width.get() as f32 / height.get() as f32;
         let grid = ClusterGrid::new(self.clusters, &view.camera.projection, aspect)?;
         let keep = match output {
@@ -2351,6 +2357,8 @@ impl Renderer {
                 true => view.camera.tonemap,
                 false => Tonemap::Linear,
             },
+            bloom: (view_mode.tonemapped() && view.camera.bloom.is_on())
+                .then_some(view.camera.bloom),
             ui,
             cloth: garments.commands,
             particles,
@@ -3290,6 +3298,7 @@ impl Renderer {
             overlay,
             grid,
             tonemap: tonemap_mode,
+            bloom,
             ui,
             cloth,
             particles,
@@ -3475,7 +3484,16 @@ impl Renderer {
             Some(job) => self.add_temporal(&mut graph, &targets, lit, job)?,
             None => lit,
         };
-        let tonemap = self.pipelines.tonemap(device, format)?;
+        // The post stack's input: motion blur (M16 16.5) goes between the resolve and bloom.
+        let post_input = hdr;
+        let bloom = match bloom {
+            Some(settings) => self.add_bloom(&mut graph, frame, post_input, size, settings)?,
+            None => None,
+        };
+        let tonemap = match &bloom {
+            Some(_) => self.pipelines.tonemap_bloom(device, format)?,
+            None => self.pipelines.tonemap(device, format)?,
+        };
         let overlay = match overlay.is_empty() {
             true => None,
             false => Some(self.overlay_draw(device, frame, &overlay, format, size)?),
@@ -3496,7 +3514,7 @@ impl Renderer {
         };
         add_tonemap(
             &mut graph,
-            hdr,
+            (post_input, bloom),
             out,
             (tonemap, ui, overlay),
             tonemap_mode,
@@ -3870,6 +3888,33 @@ impl Renderer {
         })
     }
 
+    /// Adds the `post.bloom` chain over `input` (output size) with a levels buffer for this frame,
+    /// or nothing when the output is too small for a level.
+    fn add_bloom(
+        &mut self,
+        graph: &mut RenderGraph,
+        frame: &mut FrameResources,
+        input: GraphTexture,
+        (width, height): (NonZeroU32, NonZeroU32),
+        settings: crate::Bloom,
+    ) -> Result<Option<crate::bloom::BloomFrame>, RenderError> {
+        let Some(layout) = crate::bloom::BloomLayout::new(width, height) else {
+            return Ok(None);
+        };
+        let device = self.device.as_ref();
+        let bloom = crate::bloom::BloomFrame {
+            buffer: frame.keep(
+                self.recycle
+                    .buffer(device, &crate::bloom::buffer_desc(&layout))?,
+            ),
+            pipelines: self.pipelines.bloom(device)?,
+            layout,
+            settings,
+        };
+        bloom.add_pass(graph, input, self.device.clone());
+        Ok(Some(bloom))
+    }
+
     /// The presented-frame timeline (created on first use).
     /// Adds `job`'s temporal resolve over the forward pass's `targets`; returns its output HDR.
     fn add_temporal(
@@ -4201,9 +4246,11 @@ struct OverlayDraw {
     size: [f32; 2],
 }
 
+/// With `bloom` it composites the chain first (`tonemap_bloom`; its pass runs before, being added
+/// before this one); without, the push constants and output are today's.
 fn add_tonemap(
     graph: &mut RenderGraph,
-    hdr: GraphTexture,
+    (hdr, bloom): (GraphTexture, Option<crate::bloom::BloomFrame>),
     out: GraphTexture,
     (pipeline, ui, overlay): (Pipeline, Option<UiDraw>, Option<OverlayDraw>),
     tonemap: Tonemap,
@@ -4229,8 +4276,16 @@ fn add_tonemap(
                 extent: None,
             }));
             ctx.commands.push(Command::SetPipeline(pipeline));
-            let mut push = index.to_le_bytes().to_vec();
-            push.extend(mode.to_le_bytes());
+            let push = match &bloom {
+                Some(b) => crate::bloom::BloomCompositePush {
+                    hdr: index,
+                    mode,
+                    buffer: device.buffer_index(b.buffer)?.0,
+                    ..b.composite()
+                }
+                .bytes(),
+                None => [index.to_le_bytes(), mode.to_le_bytes()].concat(),
+            };
             ctx.commands.push(Command::PushConstants(push));
             ctx.commands.push(Command::Draw {
                 vertices: 0..3,

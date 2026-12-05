@@ -49,6 +49,7 @@ export type Tonemap = "AgX" | "KhronosPbrNeutral" | "AcesFitted" | "Linear";
  * A view into the world (the entity's `Transform` places it; it looks down its -Z).
  */
 export interface Camera {
+  bloom?: Bloom;
   /**
    * Linear clear color (RGBA).
    *
@@ -68,6 +69,27 @@ export interface Camera {
   priority?: number;
   projection?: Projection;
   tonemap?: Tonemap;
+}
+/**
+ * Bloom (off by default; M16 16.1).
+ */
+export interface Bloom {
+  /**
+   * How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.
+   */
+  intensity?: number;
+  /**
+   * The soft knee's width as a fraction of `threshold` (0: a hard cut).
+   */
+  knee?: number;
+  /**
+   * The upsample's tent radius, in texels of the smaller level.
+   */
+  radius?: number;
+  /**
+   * Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).
+   */
+  threshold?: number;
 }
 /**
  * Depth of field (off by default; M16 16.4).

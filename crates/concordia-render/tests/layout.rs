@@ -1,8 +1,8 @@
 //! Rust mirrors of shader structs match Slang's reflected layout.
 
 use concordia_render::{
-    CompactPush, CullPush, DofPush, DrawPush, HzbPush, MeshletPush, ScanAddPush, ScanPush,
-    ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
+    BloomCompositePush, BloomPush, CompactPush, CullPush, DofPush, DrawPush, HzbPush, MeshletPush,
+    ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
@@ -239,4 +239,13 @@ fn dof_push_matches_dof_slang() {
         check_push_in::<DofPush>("dof.slang", entry, Stage::Compute);
     }
     assert!(DofPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}
+
+/// Bloom's chain and composite pushes (M16 16.1).
+#[test]
+fn bloom_pushes_match_bloom_slang() {
+    check_push_in::<BloomPush>("bloom.slang", "bloom_down", Stage::Compute);
+    check_push_in::<BloomPush>("bloom.slang", "bloom_up", Stage::Compute);
+    check_push_in::<BloomCompositePush>("bloom.slang", "bloom_composite_check", Stage::Compute);
+    check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom", Stage::Fragment);
 }
