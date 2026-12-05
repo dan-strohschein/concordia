@@ -1716,6 +1716,7 @@ fn patched_camera(patch: &serde_json::Value) -> concordia_render::Camera {
         camera.depth_of_field.validate().map_err(|e| e.to_string()),
         camera.motion_blur.validate().map_err(|e| e.to_string()),
         camera.grading.validate().map_err(|e| e.to_string()),
+        camera.lens.validate().map_err(|e| e.to_string()),
     ];
     for check in checks {
         check.unwrap_or_else(|e| panic!("Camera patch {patch}: {e}"));
@@ -1789,6 +1790,7 @@ fn tune_post_skill_examples_are_real_params_and_valid_camera_patches() {
         "patch grading",
         "patch depth_of_field",
         "patch motion_blur",
+        "patch lens",
     ] {
         assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
     }

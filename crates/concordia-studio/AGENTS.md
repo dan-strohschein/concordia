@@ -62,7 +62,7 @@ Agent Studio's harness-neutral source of truth and its engine module: role files
 - Unified diffs via `similar` 2.7 (Apache-2.0); ownership hashes via `blake3`.
 - Nearest-color matching: sRGB → CIELAB (D65) per the CIE 1976 L*a*b* definition, with Euclidean distance (ΔE76).
 - The animation skill: Godot Engine documentation (MIT), `AnimationTree`, `AnimationNodeStateMachine` and `BoneAttachment3D`, for semantics only (as `concordia-anim`).
-- The post skill's values: Epic's public Unreal Engine documentation (Post Process Effects: Bloom, Auto Exposure, Color Grading, Depth of Field, Motion Blur), for semantics and guidance only; no Unreal source.
+- The post skill's values: Epic's public Unreal Engine documentation (Post Process Effects: Bloom, Auto Exposure, Color Grading, Depth of Field, Motion Blur, Lens, Film Grain), for semantics and guidance only; no Unreal source.
 - YAML via `serde_norway` 0.9 (MIT OR Apache-2.0), a maintained fork of `serde_yaml`; globs via `globset` (Unlicense OR MIT).
 
 ## Status

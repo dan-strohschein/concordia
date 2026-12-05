@@ -1,16 +1,16 @@
 ---
 name: concordia-tune-post
-description: "Tunes post-processing on the scene camera: bloom, exposure (manual or auto), colour grading and its LUT, depth of field and motion blur are fields of the Camera component. Read them with component_get, change them with component_patch in a transaction, check with a screenshot, the bloom, coc and exposure_histogram view modes and render_stats' post block against the 0.8 ms post line, and undo with txn_undo."
+description: "Tunes post-processing on the scene camera: bloom, exposure (manual or auto), colour grading and its LUT, depth of field, motion blur and lens effects (vignette, chromatic aberration, grain, dirt) are fields of the Camera component. Read them with component_get, change them with component_patch in a transaction, check with a screenshot, the bloom, coc and exposure_histogram view modes and render_stats' post block against the 0.8 ms post line, and undo with txn_undo."
 when_to_use: "Use when the image is too dark or bright, flickers in brightness between shots, needs glow on lights and emissive surfaces, a colour look or a LUT, a focus effect or motion smear, or when post costs too much of the frame."
 user-invocable: false
 ---
 # Tuning post-processing
 
-Post runs on the camera's HDR image in this order: depth of field → anti-aliasing → motion blur → bloom → tonemap pass (bloom composite, white balance and grading, the tonemapper, then the LUT). Every setting is a field of the scene camera's `Camera` component; each effect is off until you turn it on. Values follow Unreal's meaning, so its docs' advice applies.
+Post runs on the camera's HDR image in this order: depth of field → anti-aliasing → motion blur → bloom → tonemap pass (bloom composite, white balance and grading, the tonemapper, then the LUT, then lens effects). Every setting is a field of the scene camera's `Camera` component; each effect is off until you turn it on. Values follow Unreal's meaning, so its docs' advice applies.
 
 ## Read
 - Find the camera: `mcp__concordia__query_run {"with": ["Camera", "Name"]}`.
-- `mcp__concordia__component_get {"entity": "<camera id>", "component": "Camera"}`: `bloom`, `exposure` and `exposure_ev100`, `grading`, `depth_of_field`, `motion_blur`, `tonemap`.
+- `mcp__concordia__component_get {"entity": "<camera id>", "component": "Camera"}`: `bloom`, `exposure` and `exposure_ev100`, `grading`, `depth_of_field`, `motion_blur`, `lens`, `tonemap`.
 - `mcp__concordia__schema_get {"name": "Camera"}` for every field, its range and its default.
 
 ## Change, and undo
@@ -51,6 +51,11 @@ Group a look in one transaction so one undo takes it back:
 **Motion blur** (Unreal's Amount, Max and Target FPS):
 `mcp__concordia__component_patch {"entity": "<camera id>", "component": "Camera", "patch": {"motion_blur": {"amount": 0.5, "max": 0.05}}}`
 - `amount` 0.5 is a 180° shutter; `max` is the longest smear as a fraction of the width (5 %). Particles don't blur. A still screenshot shows nothing: step the simulation with the camera or objects moving.
+
+**Lens** (vignette and grain act on display values after the LUT; chromatic aberration on the HDR input):
+`mcp__concordia__component_patch {"entity": "<camera id>", "component": "Camera", "patch": {"lens": {"vignette": {"intensity": 0.4}, "grain": {"intensity": 0.05, "response": 0.5}}}}`
+- `vignette.intensity` 0..1 (Unreal's default is 0.4; ours starts off). `chromatic_aberration` `intensity` 0..5 and `start_offset` 0..1 (Unreal's ranges). `grain` `response` 1 keeps white clean; `size` is the cell in pixels.
+- `dirt` (`texture`: an imported mask, `intensity` 0..16) shows only where bloom glows: with bloom off it shows nothing.
 
 ## Hand in
 Name each field you changed with before and after values, the screenshots, and post's ms against 0.8 ms in the task comment.
