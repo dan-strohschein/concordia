@@ -9,28 +9,38 @@ pub(super) fn utilisation(tris: &[Tri], settings: &MetricSettings) -> f64 {
     let res = settings.resolution as usize;
     let ccw: Vec<[[f32; 2]; 3]> = tris.iter().filter_map(Tri::ccw_uv).collect();
     let touched = touched(&ccw, res);
-    let pad = settings.padding_texels as usize;
-    let rows = dilate_rows(&touched, res, pad);
-    let used = dilate_columns(&rows, res, pad);
-    used as f64 / (res * res) as f64
+    let used = dilate(&touched, res, settings.padding_texels as usize);
+    used.iter().filter(|u| **u).count() as f64 / (res * res) as f64
 }
 
 /// The texels the UV triangles touch (either winding; collinear ones touch none), row-major over a `res²` grid.
 pub(super) fn touched(tris: &[[[f32; 2]; 3]], res: usize) -> Vec<bool> {
-    use super::predicates::{Orientation, orient};
     let mut touched = vec![false; res * res];
-    for &[a, b, c] in tris {
-        match orient(a, b, c) {
-            Orientation::Ccw => rasterise([a, b, c], res, &mut touched),
-            Orientation::Cw => rasterise([a, c, b], res, &mut touched),
-            Orientation::Collinear => {}
-        }
+    for &tri in tris {
+        for_each_touched(tri, res, |i| touched[i] = true);
     }
     touched
 }
 
+/// Calls `mark(i)` for each texel (row-major index) one UV triangle touches, in either winding.
+pub(super) fn for_each_touched(tri: [[f32; 2]; 3], res: usize, mark: impl FnMut(usize)) {
+    use super::predicates::{Orientation, orient};
+    let [a, b, c] = tri;
+    match orient(a, b, c) {
+        Orientation::Ccw => rasterise([a, b, c], res, mark),
+        Orientation::Cw => rasterise([a, c, b], res, mark),
+        Orientation::Collinear => {}
+    }
+}
+
+/// The texels within `pad` of a set texel (a `(2·pad+1)²` square dilation), row-major over `res²`.
+pub(super) fn dilate(set: &[bool], res: usize, pad: usize) -> Vec<bool> {
+    let rows = dilate_rows(set, res, pad);
+    dilate_columns(&rows, res, pad)
+}
+
 /// Marks every texel whose square meets the counter-clockwise triangle's interior.
-fn rasterise(uv: [[f32; 2]; 3], res: usize, touched: &mut [bool]) {
+fn rasterise(uv: [[f32; 2]; 3], res: usize, mut mark: impl FnMut(usize)) {
     let p = uv.map(|q| q.map(|v| f64::from(v) * res as f64));
     let Some((x0, x1)) = texel_span(p.map(|q| q[0]), res) else {
         return;
@@ -41,7 +51,7 @@ fn rasterise(uv: [[f32; 2]; 3], res: usize, touched: &mut [bool]) {
     for y in y0..=y1 {
         for x in x0..=x1 {
             if square_meets_triangle(&p, x as f64, y as f64) {
-                touched[y * res + x] = true;
+                mark(y * res + x);
             }
         }
     }
@@ -80,13 +90,13 @@ fn dilate_rows(touched: &[bool], res: usize, pad: usize) -> Vec<bool> {
     out
 }
 
-/// Columns likewise; returns the count of used texels.
-fn dilate_columns(rows: &[bool], res: usize, pad: usize) -> usize {
-    let mut used = 0;
+/// Columns likewise.
+fn dilate_columns(rows: &[bool], res: usize, pad: usize) -> Vec<bool> {
+    let mut out = vec![false; rows.len()];
     for x in 0..res {
-        dilate_line(|i| rows[i * res + x], res, pad, |_| used += 1);
+        dilate_line(|i| rows[i * res + x], res, pad, |i| out[i * res + x] = true);
     }
-    used
+    out
 }
 
 /// Calls `mark(i)` for every `i` with a set texel in `[i - pad, i + pad]`.

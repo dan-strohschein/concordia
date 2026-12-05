@@ -13,7 +13,7 @@
 @type u32
 @value 8192
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 12
+@source_line 14
 
 ---
 
@@ -22,7 +22,7 @@
 @type f64
 @value 1.0e6
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 15
+@source_line 17
 
 ---
 
@@ -44,6 +44,33 @@
 
 ---
 
+@type ChartLayout
+@kind struct
+@purpose A UV set's charts rasterised with utilisation's texel rule
+@fields
+  resolution: u32 — Texels per side
+  texel_chart: [u32] — Per texel, row-major from v = 0: 0 where no chart touches it, else 1 + the lowest chart that does
+  padded: [bool] — Per texel: within `padding_texels` of a touched texel (a square dilation, as utilisation counts)
+  charts: [ChartInfo] — Each chart, numbered as [`crate::measure`] counts them
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-uv-metrics/src/layout.rs
+@source_line 9
+
+---
+
+@type ChartInfo
+@kind struct
+@purpose Where one chart is on the model
+@fields
+  area: f64 — Total 3D area of its triangles
+  centroid: [f64; 3] — Area-weighted 3D centroid (the plain mean of its triangles' centroids when it has no area)
+  texels: u32 — Texels marked with this chart in [`ChartLayout::texel_chart`]
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-uv-metrics/src/layout.rs
+@source_line 22
+
+---
+
 @type UvMesh
 @kind struct
 @purpose A triangle mesh with one UV per vertex, borrowed for measuring
@@ -53,7 +80,7 @@
   uvs: [[f32; 2]] — One UV per vertex
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 19
+@source_line 21
 
 ---
 
@@ -66,7 +93,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 30
+@source_line 32
 
 ---
 
@@ -74,7 +101,7 @@
 @sig () -> MetricSettings
 @trait_impl Default
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 38
+@source_line 40
 
 ---
 
@@ -93,7 +120,7 @@
   out_of_unit_square: u32 — Triangles with any UV outside [0, 1]²
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 48
+@source_line 50
 
 ---
 
@@ -110,7 +137,7 @@
   | BadSettings(field: str, reason: str) — The settings are invalid
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 71
+@source_line 73
 
 ---
 
@@ -125,7 +152,7 @@
 @methods is_solid, ccw_uv
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 184
+@source_line 186
 
 ---
 
@@ -133,7 +160,7 @@
 @purpose Whether the triangle has 3D area (only those count for stretch and flips)
 @sig (self) -> bool
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 197
+@source_line 199
 
 ---
 
@@ -141,7 +168,7 @@
 @purpose Its UVs in counter-clockwise order, or `None` when they are collinear
 @sig (self) -> [[f32; 2]; 3]?
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 202
+@source_line 204
 
 ---
 
@@ -319,7 +346,7 @@
 @fn utilisation
 @purpose Used texels / all texels
 @sig (tris: [Tri], settings: MetricSettings) -> f64
-@calls [touched, dilate_rows, dilate_columns]
+@calls [touched, dilate]
 @source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 8
 
@@ -328,18 +355,36 @@
 @fn touched
 @purpose The texels the UV triangles touch (either winding; collinear ones touch none), row-major over a `res²` grid
 @sig (tris: [[[f32; 2]; 3]], res: usize) -> [bool]
+@calls [for_each_touched]
+@source_file crates/concordia-uv-metrics/src/coverage.rs
+@source_line 17
+
+---
+
+@fn for_each_touched
+@purpose Calls `mark(i)` for each texel (row-major index) one UV triangle touches, in either winding
+@sig (tri: [[f32; 2]; 3], res: usize, mark: fn(usize) -> None) -> None
 @calls [rasterise]
 @source_file crates/concordia-uv-metrics/src/coverage.rs
-@source_line 19
+@source_line 26
+
+---
+
+@fn dilate
+@purpose The texels within `pad` of a set texel (a `(2·pad+1)²` square dilation), row-major over `res²`
+@sig (set: [bool], res: usize, pad: usize) -> [bool]
+@calls [dilate_rows, dilate_columns]
+@source_file crates/concordia-uv-metrics/src/coverage.rs
+@source_line 37
 
 ---
 
 @fn rasterise
 @purpose Marks every texel whose square meets the counter-clockwise triangle's interior
-@sig (uv: [[f32; 2]; 3], res: usize, touched: [bool]) -> None
+@sig (uv: [[f32; 2]; 3], res: usize, mark: fn(usize) -> None) -> None
 @calls [texel_span, square_meets_triangle]
 @source_file crates/concordia-uv-metrics/src/coverage.rs
-@source_line 33
+@source_line 43
 
 ---
 
@@ -347,7 +392,7 @@
 @purpose The texels `[i, i+1)` whose open span meets `(min, max)` of the values, clipped to the grid
 @sig (v: [f64; 3], res: usize) -> (usize, usize)?
 @source_file crates/concordia-uv-metrics/src/coverage.rs
-@source_line 51
+@source_line 61
 
 ---
 
@@ -355,7 +400,7 @@
 @purpose Whether the unit square at `(x, y)` meets the triangle's interior: no edge has all four corners on or right of it...
 @sig (p: [[f64; 2]; 3], x: f64, y: f64) -> bool
 @source_file crates/concordia-uv-metrics/src/coverage.rs
-@source_line 64
+@source_line 74
 
 ---
 
@@ -364,16 +409,16 @@
 @sig (touched: [bool], res: usize, pad: usize) -> [bool]
 @calls [dilate_line]
 @source_file crates/concordia-uv-metrics/src/coverage.rs
-@source_line 75
+@source_line 85
 
 ---
 
 @fn dilate_columns
-@purpose Columns likewise; returns the count of used texels
-@sig (rows: [bool], res: usize, pad: usize) -> usize
+@purpose Columns likewise
+@sig (rows: [bool], res: usize, pad: usize) -> [bool]
 @calls [dilate_line]
 @source_file crates/concordia-uv-metrics/src/coverage.rs
-@source_line 84
+@source_line 94
 
 ---
 
@@ -381,7 +426,42 @@
 @purpose Calls `mark(i)` for every `i` with a set texel in `[i - pad, i + pad]`
 @sig (get: fn(usize) -> bool, len: usize, pad: usize, mark: fn(usize) -> None) -> None
 @source_file crates/concordia-uv-metrics/src/coverage.rs
-@source_line 93
+@source_line 103
+
+---
+
+@fn chart_layout
+@purpose Rasterises `mesh`'s charts on a `settings.resolution²` grid, padded by `settings.padding_texels`.
+@sig (mesh: UvMesh, settings: MetricSettings) -> ChartLayout ! MetricsError
+@calls [validate, triangles, Topology.build, mark_charts, dilate, chart_infos]
+@source_file crates/concordia-uv-metrics/src/layout.rs
+@source_line 32
+
+---
+
+@fn mark_charts
+@purpose Each texel's chart label (1 + chart), the lowest where charts overlap, so the order is irrelevant
+@sig (tris: [Tri], chart_of: [u32], res: usize) -> [u32]
+@calls [for_each_touched]
+@source_file crates/concordia-uv-metrics/src/layout.rs
+@source_line 53
+
+---
+
+@fn chart_infos
+@purpose Each chart's area, centroid and owned texels, summed in face order
+@sig (mesh: UvMesh, tris: [Tri], topo: Topology, texel_chart: [u32]) -> [ChartInfo]
+@calls [triangle_centroid]
+@source_file crates/concordia-uv-metrics/src/layout.rs
+@source_line 68
+
+---
+
+@fn triangle_centroid
+@purpose The mean of a triangle's three corners, in `f64`
+@sig (p: [[f32; 3]; 3]) -> [f64; 3]
+@source_file crates/concordia-uv-metrics/src/layout.rs
+@source_line 110
 
 ---
 
@@ -390,7 +470,7 @@
 @sig (mesh: UvMesh, settings: MetricSettings) -> UvMetrics ! MetricsError
 @calls [validate, triangles, Topology.build, stretch, flips, count, utilisation, out_of_unit_square]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 113
+@source_line 115
 
 ---
 
@@ -399,7 +479,7 @@
 @sig (mesh: UvMesh, settings: MetricSettings) -> f64 ! MetricsError
 @calls [validate, utilisation, triangles]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 138
+@source_line 140
 
 ---
 
@@ -408,7 +488,7 @@
 @sig (triangles: [[[f32; 2]; 3]], resolution: u32) -> [bool] ! MetricsError
 @calls [touched]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 146
+@source_line 148
 
 ---
 
@@ -416,7 +496,7 @@
 @purpose BLAKE3 of the UVs' and indices' little-endian bytes, for determinism checks
 @sig (uvs: [[f32; 2]], indices: [u32]) -> [u8; 32]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 169
+@source_line 171
 
 ---
 
@@ -424,14 +504,14 @@
 @sig (mesh: UvMesh, settings: MetricSettings) -> None ! MetricsError
 @calls [validate_settings]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 212
+@source_line 214
 
 ---
 
 @fn validate_settings
 @sig (settings: MetricSettings) -> None ! MetricsError
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 252
+@source_line 254
 
 ---
 
@@ -439,7 +519,7 @@
 @sig (mesh: UvMesh) -> [Tri]
 @calls [orient, area3d]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 268
+@source_line 270
 
 ---
 
@@ -448,28 +528,28 @@
 @sig (p: [[f32; 3]; 3]) -> f64
 @calls [sub3, norm3, cross3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 286
+@source_line 288
 
 ---
 
 @fn sub3
 @sig (a: [f64; 3], b: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 293
+@source_line 295
 
 ---
 
 @fn cross3
 @sig (u: [f64; 3], v: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 297
+@source_line 299
 
 ---
 
 @fn dot3
 @sig (u: [f64; 3], v: [f64; 3]) -> f64
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 305
+@source_line 307
 
 ---
 
@@ -477,7 +557,7 @@
 @sig (u: [f64; 3]) -> f64
 @calls [dot3]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 309
+@source_line 311
 
 ---
 
@@ -486,7 +566,7 @@
 @sig (tris: [Tri], topo: Topology) -> u32
 @calls [saturate]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 314
+@source_line 316
 
 ---
 
@@ -494,7 +574,7 @@
 @sig (tris: [Tri]) -> u32
 @calls [saturate]
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 337
+@source_line 339
 
 ---
 
@@ -502,7 +582,7 @@
 @purpose A count as `u32`, saturating
 @sig (n: usize) -> u32
 @source_file crates/concordia-uv-metrics/src/lib.rs
-@source_line 343
+@source_line 345
 
 ---
 
