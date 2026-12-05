@@ -13,7 +13,7 @@
 @const WASMTIME_VERSION
 @purpose The Wasmtime version components are compiled with (pinned in the workspace manifest)
 @type str
-@value "51.0.0"
+@value "51.0.1"
 @source_file crates/concordia-script-wasm/src/backend.rs
 @source_line 23
 
