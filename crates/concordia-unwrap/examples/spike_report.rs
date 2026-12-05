@@ -1,6 +1,6 @@
 //! Spike 15.0c report: metrics, determinism and times of the own unwrapper on the M15 corpus.
 //!
-//! `cargo run --release -p concordia-unwrap --example spike_report [-- --no-time] [-- --png]`
+//! `cargo run --release -p concordia-unwrap --example spike_report [-- --no-time] [--png] [--only a,b]`
 
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
@@ -10,20 +10,32 @@ use concordia_core::jobs::JobSystem;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 use concordia_unwrap::corpus::{Corpus, CorpusError, CorpusMesh, NAMES};
-use concordia_unwrap::{MetricSettings, UnwrapInput, UnwrapSettings, Unwrapped, UvMesh, measure, unwrap, uv_hash};
+use concordia_unwrap::{
+    MetricSettings, UnwrapInput, UnwrapSettings, Unwrapped, UvMesh, measure, unwrap, uv_hash,
+};
 
 /// Meshes whose UV layout is drawn with `--png`.
-const DRAWN: &[&str] = &["obj_rock", "fox", "flight_helmet"];
+const DRAWN: &[&str] = &["obj_rock", "obj_torus", "fox", "flight_helmet"];
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let time = !args.iter().any(|a| a == "--no-time");
     let png = args.iter().any(|a| a == "--png");
+    let only: Option<Vec<String>> = args
+        .iter()
+        .position(|a| a == "--only")
+        .and_then(|i| args.get(i + 1))
+        .map(|l| l.split(',').map(str::to_owned).collect());
     let all = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    println!("| mesh | tris | L2 | L∞ | flips | overlaps | charts | util | seams (norm) | vert growth | 1/2/8 identical | uv_hash | t 1 thr (ms) | t {all} thr (ms) |");
+    println!(
+        "| mesh | tris | L2 | L∞ | flips | overlaps | charts | util | seams (norm) | vert growth | 1/2/8 identical | uv_hash | t 1 thr (ms) | t {all} thr (ms) |"
+    );
     println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     let corpus = Corpus::workspace();
     for name in NAMES {
+        if only.as_ref().is_some_and(|o| !o.iter().any(|n| n == name)) {
+            continue;
+        }
         let mesh = match corpus.load(name) {
             Ok(m) => m,
             Err(e @ CorpusError::Missing { .. }) => {
@@ -39,14 +51,32 @@ fn main() -> Result<()> {
 
 /// Prints one table row and optionally draws the layout.
 fn report(mesh: &CorpusMesh, time: bool, all: usize, png: bool) -> Result<()> {
-    let runs: Vec<Unwrapped> = [1, 2, 8].iter().map(|&t| run(mesh, t)).collect::<Result<_>>()?;
+    let runs: Vec<Unwrapped> = [1, 2, 8]
+        .iter()
+        .map(|&t| run(mesh, t))
+        .collect::<Result<_>>()?;
     let hashes: Vec<[u8; 32]> = runs.iter().map(|o| uv_hash(&o.uvs, &o.indices)).collect();
     let identical = hashes.windows(2).all(|w| w[0] == w[1]);
     let out = &runs[0];
-    let positions: Vec<[f32; 3]> = out.xref.iter().map(|&s| mesh.positions[s as usize]).collect();
-    let m = measure(&UvMesh { positions: &positions, indices: &out.indices, uvs: &out.uvs }, &MetricSettings::default())
-        .map_err(|e| format!("{}: measure: {e}", mesh.name))?;
-    let (t1, tn) = if time { (median_ms(mesh, 1)?, median_ms(mesh, all)?) } else { (f64::NAN, f64::NAN) };
+    let positions: Vec<[f32; 3]> = out
+        .xref
+        .iter()
+        .map(|&s| mesh.positions[s as usize])
+        .collect();
+    let m = measure(
+        &UvMesh {
+            positions: &positions,
+            indices: &out.indices,
+            uvs: &out.uvs,
+        },
+        &MetricSettings::default(),
+    )
+    .map_err(|e| format!("{}: measure: {e}", mesh.name))?;
+    let (t1, tn) = if time {
+        (median_ms(mesh, 1)?, median_ms(mesh, all)?)
+    } else {
+        (f64::NAN, f64::NAN)
+    };
     println!(
         "| {} | {} | {:.3} | {:.2} | {} | {} | {} | {:.3} | {:.1} ({:.2}) | {:.2} | {} | {} | {:.1} | {:.1} |",
         mesh.name,
@@ -66,7 +96,10 @@ fn report(mesh: &CorpusMesh, time: bool, all: usize, png: bool) -> Result<()> {
         tn,
     );
     if png && DRAWN.contains(&mesh.name) {
-        draw(out, &target_dir().join(format!("m15-15.0c-layout-{}.png", mesh.name)))?;
+        draw(
+            out,
+            &target_dir().join(format!("m15-15.0c-layout-{}.png", mesh.name)),
+        )?;
     }
     Ok(())
 }
@@ -74,14 +107,21 @@ fn report(mesh: &CorpusMesh, time: bool, all: usize, png: bool) -> Result<()> {
 /// Unwraps with the default settings on `threads` workers.
 fn run(mesh: &CorpusMesh, threads: usize) -> Result<Unwrapped> {
     let jobs = JobSystem::new(NonZeroUsize::new(threads).ok_or("threads must be > 0")?)?;
-    let input = UnwrapInput { positions: &mesh.positions, indices: &mesh.indices };
-    Ok(unwrap(&input, &UnwrapSettings::default(), &jobs).map_err(|e| format!("{}: {e}", mesh.name))?)
+    let input = UnwrapInput {
+        positions: &mesh.positions,
+        indices: &mesh.indices,
+    };
+    Ok(unwrap(&input, &UnwrapSettings::default(), &jobs)
+        .map_err(|e| format!("{}: {e}", mesh.name))?)
 }
 
 /// Median wall time of five unwraps, in milliseconds.
 fn median_ms(mesh: &CorpusMesh, threads: usize) -> Result<f64> {
     let jobs = JobSystem::new(NonZeroUsize::new(threads).ok_or("threads must be > 0")?)?;
-    let input = UnwrapInput { positions: &mesh.positions, indices: &mesh.indices };
+    let input = UnwrapInput {
+        positions: &mesh.positions,
+        indices: &mesh.indices,
+    };
     let mut times = Vec::new();
     for _ in 0..5 {
         let start = Instant::now();
@@ -106,17 +146,42 @@ fn target_dir() -> PathBuf {
 fn draw(out: &Unwrapped, path: &Path) -> Result<()> {
     const N: usize = 1024;
     let mut img = vec![0u8; N * N];
-    let px = |uv: [f32; 2]| [f64::from(uv[0]) * N as f64, (1.0 - f64::from(uv[1])) * N as f64];
-    for t in out.indices.chunks_exact(3) {
-        fill(&mut img, N, [px(out.uvs[t[0] as usize]), px(out.uvs[t[1] as usize]), px(out.uvs[t[2] as usize])]);
+    let px = |uv: [f32; 2]| {
+        [
+            f64::from(uv[0]) * N as f64,
+            (1.0 - f64::from(uv[1])) * N as f64,
+        ]
+    };
+    for t in out.indices.as_chunks::<3>().0 {
+        fill(
+            &mut img,
+            N,
+            [
+                px(out.uvs[t[0] as usize]),
+                px(out.uvs[t[1] as usize]),
+                px(out.uvs[t[2] as usize]),
+            ],
+        );
     }
-    let mut edges: Vec<(u32, u32)> =
-        out.indices.chunks_exact(3).flat_map(|t| (0..3).map(move |k| (t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3])))).collect();
+    let mut edges: Vec<(u32, u32)> = out
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|t| (0..3).map(move |k| (t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]))))
+        .collect();
     edges.sort_unstable();
     for g in edges.chunk_by(|a, b| a == b).filter(|g| g.len() == 1) {
-        line(&mut img, N, px(out.uvs[g[0].0 as usize]), px(out.uvs[g[0].1 as usize]));
+        line(
+            &mut img,
+            N,
+            px(out.uvs[g[0].0 as usize]),
+            px(out.uvs[g[0].1 as usize]),
+        );
     }
-    let file = std::io::BufWriter::new(std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?);
+    let file = std::io::BufWriter::new(
+        std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?,
+    );
     let mut enc = png::Encoder::new(file, N as u32, N as u32);
     enc.set_color(png::ColorType::Grayscale);
     enc.write_header()?.write_image_data(&img)?;
@@ -126,7 +191,9 @@ fn draw(out: &Unwrapped, path: &Path) -> Result<()> {
 
 /// Fills a triangle grey (pixel centres inside, either winding).
 fn fill(img: &mut [u8], n: usize, [a, b, c]: [[f64; 2]; 3]) {
-    let edge = |p: [f64; 2], q: [f64; 2], x: f64, y: f64| (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+    let edge = |p: [f64; 2], q: [f64; 2], x: f64, y: f64| {
+        (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])
+    };
     let x0 = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
     let x1 = (a[0].max(b[0]).max(c[0]).ceil() as usize).min(n - 1);
     let y0 = a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize;

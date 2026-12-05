@@ -8,6 +8,7 @@ Automatic UV generation (M15). Today (15.0a) it holds the UV quality metrics eve
 - `uv_hash(uvs, indices) -> [u8; 32]`: BLAKE3 for determinism pins
 - `MetricSettings` (default 1024 texels, 2 texels padding; `MAX_RESOLUTION` 8192), `STRETCH_CAP`
 - `corpus::{Corpus, CorpusMesh, CorpusError, NAMES, generate_obj}` (feature `corpus`)
+- Spike 15.0c (branch only): `unwrap(&UnwrapInput, &UnwrapSettings, &JobSystem) -> Result<Unwrapped, UnwrapError>`; modules `topology` (weld, manifold adjacency), `chart` (growth by normal cone + compactness), `lscm` + `solve` (LSCM, Jacobi-PCG), `stretch`, `flatten` (validate, split, retry), `skyline` / `outline` / `pack` (packing), `unwrap` (orchestration, `xref` output)
 
 ## Invariants
 - **Stretch** (Sander et al. 2001): per triangle the singular values Γ ≥ γ of the UV→3D Jacobian, after scaling the total UV area of solid triangles to their total 3D area. `l2 = √(Σ((Γ²+γ²)/2)·A / ΣA)`, `linf = max Γ`. Triangles with zero 3D area are skipped; collinear UVs with non-zero 3D area count `STRETCH_CAP` (1e6) for both and are flips. Never NaN; L2 ≥ 1 up to rounding.
@@ -34,6 +35,7 @@ Automatic UV generation (M15). Today (15.0a) it holds the UV quality metrics eve
 - Sander, Snyder, Gortler, Hoppe, *Texture Mapping Progressive Meshes* (SIGGRAPH 2001): the L2 and L∞ stretch metric.
 - Shewchuk, *Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates* (1997): the orientation filter bound and Two-Sum / Grow-Expansion.
 - The separating-axis property of convex polygons (e.g. Ericson, *Real-Time Collision Detection*, 2005, §5.2.1).
+- Spike 15.0c: Lévy, Petitjean, Ray, Maillot, *Least Squares Conformal Maps for Automatic Texture Atlas Generation* (SIGGRAPH 2002): the conformal energy and pinning; Sander, Wood, Gortler, Snyder, Hoppe, *Multi-Chart Geometry Images* (SGP 2003) and Julius, Kraevoy, Sheffer, *D-Charts* (2005): chart growth by normal deviation and compactness; Jylänki, *A Thousand Ways to Pack the Bin* (2010): skyline bottom-left and waste-map ideas; Shewchuk, *An Introduction to the Conjugate Gradient Method Without the Agonizing Pain* (1994): (Jacobi-preconditioned) CG; Andrew's monotone chain and rotating calipers (Toussaint 1983) for the minimum-area box. xatlas was not read.
 - No Unreal, Blender or other source-available engine code was consulted.
 
 ## Status

@@ -20,7 +20,11 @@ pub(crate) struct CgReport {
 impl Csr {
     /// Builds an `n × n` matrix, summing duplicate `(row, col)` entries in their given order.
     pub(crate) fn from_triplets(n: usize, mut triplets: Vec<(u32, u32, f64)>) -> Self {
-        debug_assert!(triplets.iter().all(|t| (t.0 as usize) < n && (t.1 as usize) < n));
+        debug_assert!(
+            triplets
+                .iter()
+                .all(|t| (t.0 as usize) < n && (t.1 as usize) < n)
+        );
         triplets.sort_by_key(|t| (t.0, t.1)); // stable: duplicates keep insertion order
         let mut row_start = vec![0usize; n + 1];
         let mut cols = Vec::new();
@@ -39,7 +43,11 @@ impl Csr {
         for r in 0..n {
             row_start[r + 1] = row_start[r + 1].max(row_start[r]);
         }
-        Self { row_start, cols, vals }
+        Self {
+            row_start,
+            cols,
+            vals,
+        }
     }
 
     /// Number of rows.
@@ -80,10 +88,20 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Solves `A x = b` for symmetric positive (semi-)definite `A`, starting from `x`.
-pub(crate) fn conjugate_gradient(a: &Csr, b: &[f64], x: &mut [f64], tolerance: f64, max_iterations: u32) -> CgReport {
+pub(crate) fn conjugate_gradient(
+    a: &Csr,
+    b: &[f64],
+    x: &mut [f64],
+    tolerance: f64,
+    max_iterations: u32,
+) -> CgReport {
     debug_assert!(b.len() == a.rows() && x.len() == a.rows());
     let n = a.rows();
-    let inverse_diagonal: Vec<f64> = a.diagonal().iter().map(|&d| if d > 0.0 { 1.0 / d } else { 1.0 }).collect();
+    let inverse_diagonal: Vec<f64> = a
+        .diagonal()
+        .iter()
+        .map(|&d| if d > 0.0 { 1.0 / d } else { 1.0 })
+        .collect();
     let mut r = vec![0.0; n];
     a.mul(x, &mut r);
     for i in 0..n {
@@ -96,12 +114,18 @@ pub(crate) fn conjugate_gradient(a: &Csr, b: &[f64], x: &mut [f64], tolerance: f
     let mut ap = vec![0.0; n];
     for iteration in 0..max_iterations {
         if dot(&r, &r) <= goal {
-            return CgReport { iterations: iteration, converged: true };
+            return CgReport {
+                iterations: iteration,
+                converged: true,
+            };
         }
         a.mul(&p, &mut ap);
         let pap = dot(&p, &ap);
-        if !(pap > 0.0) {
-            return CgReport { iterations: iteration, converged: false };
+        if pap.is_nan() || pap <= 0.0 {
+            return CgReport {
+                iterations: iteration,
+                converged: false,
+            };
         }
         let alpha = rz / pap;
         for i in 0..n {
@@ -116,7 +140,10 @@ pub(crate) fn conjugate_gradient(a: &Csr, b: &[f64], x: &mut [f64], tolerance: f
             p[i] = z[i] + beta * p[i];
         }
     }
-    CgReport { iterations: max_iterations, converged: dot(&r, &r) <= goal }
+    CgReport {
+        iterations: max_iterations,
+        converged: dot(&r, &r) <= goal,
+    }
 }
 
 #[cfg(test)]

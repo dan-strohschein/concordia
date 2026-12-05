@@ -8,9 +8,11 @@ mod geom;
 mod input;
 mod lscm;
 pub mod metrics;
+mod outline;
 mod pack;
 mod skyline;
 mod solve;
+mod stretch;
 mod topology;
 mod unwrap;
 

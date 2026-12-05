@@ -1,7 +1,10 @@
 //! Flattens one chart, splitting it in two and retrying while the result flips or overlaps itself.
 
-use crate::geom::{V2, V3, add, cross, length, scale, signed_area2, sub};
+use crate::geom::{
+    V2, V3, add, convex_hull, cross, length, polygon_area2, scale, signed_area2, sub,
+};
 use crate::lscm::{ChartMesh, SolverLimits, flatten};
+use crate::stretch::max_stretch;
 use crate::topology::{NONE, Topology};
 
 /// A flattened, valid piece of a chart.
@@ -19,13 +22,37 @@ pub(crate) struct FlatPiece {
     pub area: f64,
 }
 
-/// Flattens `faces` (ascending) into one or more valid pieces, in a deterministic order.
-pub(crate) fn flatten_chart(topo: &Topology, faces: &[u32], limits: SolverLimits) -> Vec<FlatPiece> {
+/// When a flattened piece is good enough to keep.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PieceLimits {
+    /// Largest worst-triangle stretch.
+    pub max_stretch: f64,
+    /// Smallest ratio of the piece's UV area to its convex hull's area (packability).
+    pub min_hull_fill: f64,
+    /// Pieces with less 3D area than this skip the hull-fill test (small pieces pack anywhere).
+    pub hull_fill_min_area: f64,
+}
+
+/// No limits beyond validity.
+#[cfg(test)]
+const ANY: PieceLimits = PieceLimits {
+    max_stretch: f64::INFINITY,
+    min_hull_fill: 0.0,
+    hull_fill_min_area: 0.0,
+};
+
+/// Flattens `faces` (ascending) into valid pieces within `keep`, in a deterministic order.
+pub(crate) fn flatten_chart(
+    topo: &Topology,
+    faces: &[u32],
+    limits: SolverLimits,
+    keep: PieceLimits,
+) -> Vec<FlatPiece> {
     let mut pieces = Vec::new();
     let mut pending = vec![faces.to_vec()];
     while let Some(faces) = pending.pop() {
         let piece = flatten_piece(topo, faces, limits);
-        if piece.faces.len() == 1 || is_valid(&piece) {
+        if piece.faces.len() == 1 || is_good(topo, &piece, keep) {
             pieces.push(piece);
         } else {
             // Reverse so the first half is processed (and emitted) first.
@@ -48,10 +75,26 @@ fn flatten_piece(topo: &Topology, faces: Vec<u32>, limits: SolverLimits) -> Flat
             })
         }));
     }
-    let chart = ChartMesh { positions: vertices.iter().map(|&w| topo.positions[w as usize]).collect(), triangles };
+    let chart = ChartMesh {
+        positions: vertices
+            .iter()
+            .map(|&w| topo.positions[w as usize])
+            .collect(),
+        triangles,
+    };
     let uvs = flatten(&chart, limits);
-    let area = chart.triangles.iter().map(|t| triangle_area(&chart, *t)).sum();
-    FlatPiece { faces, vertices, triangles: chart.triangles, uvs, area }
+    let area = chart
+        .triangles
+        .iter()
+        .map(|t| triangle_area(&chart, *t))
+        .sum();
+    FlatPiece {
+        faces,
+        vertices,
+        triangles: chart.triangles,
+        uvs,
+        area,
+    }
 }
 
 /// 3D area of a local triangle.
@@ -60,9 +103,47 @@ fn triangle_area(chart: &ChartMesh, t: [u32; 3]) -> f64 {
     0.5 * length(cross(sub(b, a), sub(c, a)))
 }
 
+/// Valid, within the stretch limit and compact enough to pack well.
+fn is_good(topo: &Topology, piece: &FlatPiece, keep: PieceLimits) -> bool {
+    is_valid(piece)
+        && piece_stretch(topo, piece) <= keep.max_stretch
+        && (piece.area < keep.hull_fill_min_area || hull_fill(piece) >= keep.min_hull_fill)
+}
+
+/// The piece's UV area over its convex hull's area (1 for convex pieces).
+fn hull_fill(piece: &FlatPiece) -> f64 {
+    let area2: f64 = piece
+        .triangles
+        .iter()
+        .map(|t| {
+            signed_area2(
+                piece.uvs[t[0] as usize],
+                piece.uvs[t[1] as usize],
+                piece.uvs[t[2] as usize],
+            )
+            .abs()
+        })
+        .sum();
+    let hull = polygon_area2(&convex_hull(&piece.uvs));
+    if hull > 0.0 { area2 / hull } else { 1.0 }
+}
+
+/// The piece's worst-triangle stretch.
+fn piece_stretch(topo: &Topology, piece: &FlatPiece) -> f64 {
+    let positions: Vec<V3> = piece
+        .vertices
+        .iter()
+        .map(|&w| topo.positions[w as usize])
+        .collect();
+    max_stretch(&positions, &piece.triangles, &piece.uvs)
+}
+
 /// True when every non-degenerate triangle keeps its orientation and the boundary does not cross itself.
 fn is_valid(piece: &FlatPiece) -> bool {
-    piece.uvs.iter().all(|uv| uv[0].is_finite() && uv[1].is_finite())
+    piece
+        .uvs
+        .iter()
+        .all(|uv| uv[0].is_finite() && uv[1].is_finite())
         && !has_flips(piece)
         && !boundary_self_intersects(&piece.uvs, &boundary_edges(&piece.triangles))
 }
@@ -84,7 +165,11 @@ fn boundary_edges(triangles: &[[u32; 3]]) -> Vec<(u32, u32)> {
         .filter(|e| e.0 != e.1)
         .collect();
     edges.sort_unstable();
-    edges.chunk_by(|a, b| a == b).filter(|g| g.len() == 1).map(|g| g[0]).collect()
+    edges
+        .chunk_by(|a, b| a == b)
+        .filter(|g| g.len() == 1)
+        .map(|g| g[0])
+        .collect()
 }
 
 /// Whether two boundary edges without a shared vertex cross, found through a uniform grid.
@@ -94,8 +179,13 @@ fn boundary_self_intersects(uvs: &[V2], edges: &[(u32, u32)]) -> bool {
     }
     let (lo, hi) = bounds(uvs, edges);
     let side = (edges.len() as f64).sqrt().ceil().clamp(1.0, 512.0) as usize;
-    let extent = [(hi[0] - lo[0]).max(f64::MIN_POSITIVE), (hi[1] - lo[1]).max(f64::MIN_POSITIVE)];
-    let cell = |p: f64, axis: usize| (((p - lo[axis]) / extent[axis] * side as f64) as usize).min(side - 1);
+    let extent = [
+        (hi[0] - lo[0]).max(f64::MIN_POSITIVE),
+        (hi[1] - lo[1]).max(f64::MIN_POSITIVE),
+    ];
+    let cell = |p: f64, axis: usize| {
+        (((p - lo[axis]) / extent[axis] * side as f64) as usize).min(side - 1)
+    };
     let mut grid: Vec<Vec<u32>> = vec![Vec::new(); side * side];
     for (e, &(a, b)) in edges.iter().enumerate() {
         let (pa, pb) = (uvs[a as usize], uvs[b as usize]);
@@ -107,7 +197,9 @@ fn boundary_self_intersects(uvs: &[V2], edges: &[(u32, u32)]) -> bool {
     }
     grid.iter().any(|bucket| {
         bucket.iter().enumerate().any(|(i, &e)| {
-            bucket[i + 1..].iter().any(|&f| edges_cross(uvs, edges[e as usize], edges[f as usize]))
+            bucket[i + 1..]
+                .iter()
+                .any(|&f| edges_cross(uvs, edges[e as usize], edges[f as usize]))
         })
     })
 }
@@ -141,7 +233,11 @@ fn split(topo: &Topology, faces: &[u32]) -> Vec<Vec<u32>> {
     let centroids: Vec<V3> = faces.iter().map(|&f| centroid(topo, f)).collect();
     let axis = longest_axis(&centroids);
     let mut order: Vec<usize> = (0..faces.len()).collect();
-    order.sort_by(|&i, &j| centroids[i][axis].total_cmp(&centroids[j][axis]).then(faces[i].cmp(&faces[j])));
+    order.sort_by(|&i, &j| {
+        centroids[i][axis]
+            .total_cmp(&centroids[j][axis])
+            .then(faces[i].cmp(&faces[j]))
+    });
     let half = faces.len() / 2;
     let mut low: Vec<u32> = order[..half].iter().map(|&i| faces[i]).collect();
     let mut high: Vec<u32> = order[half..].iter().map(|&i| faces[i]).collect();
@@ -161,11 +257,21 @@ fn centroid(topo: &Topology, f: u32) -> V3 {
 /// The axis (0, 1 or 2) along which the points spread most.
 fn longest_axis(points: &[V3]) -> usize {
     let spread = |k: usize| {
-        let (lo, hi) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[k]), hi.max(p[k])));
+        let (lo, hi) = points
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p[k]), hi.max(p[k]))
+            });
         hi - lo
     };
     let s = [spread(0), spread(1), spread(2)];
-    if s[0] >= s[1] && s[0] >= s[2] { 0 } else if s[1] >= s[2] { 1 } else { 2 }
+    if s[0] >= s[1] && s[0] >= s[2] {
+        0
+    } else if s[1] >= s[2] {
+        1
+    } else {
+        2
+    }
 }
 
 /// Connected components of `faces` (ascending) over manifold links, each ascending, ordered by first face.
@@ -203,7 +309,10 @@ mod tests {
     use super::*;
     use crate::topology::build;
 
-    const LIMITS: SolverLimits = SolverLimits { tolerance: 1e-10, max_iterations: 2000 };
+    const LIMITS: SolverLimits = SolverLimits {
+        tolerance: 1e-10,
+        max_iterations: 2000,
+    };
 
     /// A closed-ish hemisphere-like cap of `rings` latitude rings; deep caps cannot flatten without overlap.
     fn cap(rings: u32, segments: u32, max_polar: f64) -> (Vec<[f32; 3]>, Vec<u32>) {
@@ -212,7 +321,11 @@ mod tests {
             let polar = max_polar * f64::from(r) / f64::from(rings);
             for s in 0..segments {
                 let az = std::f64::consts::TAU * f64::from(s) / f64::from(segments);
-                p.push([(polar.sin() * az.cos()) as f32, (polar.sin() * az.sin()) as f32, polar.cos() as f32]);
+                p.push([
+                    (polar.sin() * az.cos()) as f32,
+                    (polar.sin() * az.sin()) as f32,
+                    polar.cos() as f32,
+                ]);
             }
         }
         let ring = |r: u32, s: u32| 1 + (r - 1) * segments + s % segments;
@@ -222,7 +335,14 @@ mod tests {
         }
         for r in 1..rings {
             for s in 0..segments {
-                i.extend([ring(r, s), ring(r + 1, s), ring(r + 1, s + 1), ring(r, s), ring(r + 1, s + 1), ring(r, s + 1)]);
+                i.extend([
+                    ring(r, s),
+                    ring(r + 1, s),
+                    ring(r + 1, s + 1),
+                    ring(r, s),
+                    ring(r + 1, s + 1),
+                    ring(r, s + 1),
+                ]);
             }
         }
         (p, i)
@@ -233,7 +353,7 @@ mod tests {
         let (p, i) = cap(4, 12, 0.6);
         let topo = build(&p, &i);
         let faces: Vec<u32> = (0..(i.len() / 3) as u32).collect();
-        let pieces = flatten_chart(&topo, &faces, LIMITS);
+        let pieces = flatten_chart(&topo, &faces, LIMITS, ANY);
         assert_eq!(pieces.len(), 1);
         assert!(is_valid(&pieces[0]));
     }
@@ -251,7 +371,11 @@ mod tests {
         for s in 0..=steps {
             let a = 3.0 * std::f64::consts::PI * f64::from(s) / f64::from(steps);
             for r in [1.0f64, 2.0] {
-                p.push([(r * a.cos()) as f32, (r * a.sin()) as f32, (0.05 * a) as f32]);
+                p.push([
+                    (r * a.cos()) as f32,
+                    (r * a.sin()) as f32,
+                    (0.05 * a) as f32,
+                ]);
             }
         }
         let i = (0..steps).flat_map(|s| {
@@ -267,11 +391,60 @@ mod tests {
         let topo = build(&p, &i);
         let faces: Vec<u32> = (0..(i.len() / 3) as u32).collect();
         assert!(!is_valid(&flatten_piece(&topo, faces.clone(), LIMITS)));
-        let pieces = flatten_chart(&topo, &faces, LIMITS);
+        let pieces = flatten_chart(&topo, &faces, LIMITS, ANY);
         assert!(pieces.len() > 1);
         assert!(pieces.iter().all(is_valid));
         let mut all: Vec<u32> = pieces.iter().flat_map(|p| p.faces.clone()).collect();
         all.sort_unstable();
         assert_eq!(all, faces);
+    }
+
+    #[test]
+    fn a_chart_stretched_past_the_limit_is_split() {
+        let (p, i) = cap(6, 16, 1.4);
+        let topo = build(&p, &i);
+        let faces: Vec<u32> = (0..(i.len() / 3) as u32).collect();
+        assert_eq!(flatten_chart(&topo, &faces, LIMITS, ANY).len(), 1);
+        let pieces = flatten_chart(
+            &topo,
+            &faces,
+            LIMITS,
+            PieceLimits {
+                max_stretch: 1.2,
+                ..ANY
+            },
+        );
+        assert!(pieces.len() > 1);
+        assert!(
+            pieces
+                .iter()
+                .all(|p| p.faces.len() == 1 || piece_stretch(&topo, p) <= 1.2)
+        );
+    }
+
+    #[test]
+    fn a_hooked_chart_is_split_for_packing() {
+        // The ramp turned only 0.9 times is valid but wraps around an empty middle.
+        let (p, i) = ramp(36);
+        let topo = build(&p, &i);
+        let faces: Vec<u32> = (0..(i.len() / 3) as u32 / 5 * 3).collect();
+        let whole = flatten_chart(&topo, &faces, LIMITS, ANY);
+        assert_eq!(whole.len(), 1);
+        assert!(hull_fill(&whole[0]) < 0.75, "{}", hull_fill(&whole[0]));
+        let pieces = flatten_chart(
+            &topo,
+            &faces,
+            LIMITS,
+            PieceLimits {
+                min_hull_fill: 0.75,
+                ..ANY
+            },
+        );
+        assert!(
+            pieces.len() > 1
+                && pieces
+                    .iter()
+                    .all(|p| p.faces.len() == 1 || hull_fill(p) >= 0.75)
+        );
     }
 }

@@ -22,11 +22,24 @@ pub(crate) struct Topology {
 pub(crate) fn build(positions: &[[f32; 3]], indices: &[u32]) -> Topology {
     let (weld, welded) = weld_positions(positions);
     let faces: Vec<[u32; 3]> = indices
-        .chunks_exact(3)
-        .map(|t| [weld[t[0] as usize], weld[t[1] as usize], weld[t[2] as usize]])
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|t| {
+            [
+                weld[t[0] as usize],
+                weld[t[1] as usize],
+                weld[t[2] as usize],
+            ]
+        })
         .collect();
     let neighbours = link_faces(&faces);
-    Topology { weld, positions: welded, faces, neighbours }
+    Topology {
+        weld,
+        positions: welded,
+        faces,
+        neighbours,
+    }
 }
 
 /// A position's bit pattern with `-0.0` folded onto `0.0`.
@@ -96,7 +109,14 @@ mod tests {
     #[test]
     fn split_vertices_weld_and_faces_link() {
         // Two triangles of a quad, the shared edge's vertices duplicated.
-        let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, -0.0], [0.0, 0.0, 0.0]];
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, -0.0],
+            [0.0, 0.0, 0.0],
+        ];
         let t = build(&p, &[0, 1, 2, 5, 3, 4]);
         assert_eq!(t.weld, vec![0, 1, 2, 2, 3, 0]);
         assert_eq!(t.positions.len(), 4);
@@ -106,14 +126,25 @@ mod tests {
 
     #[test]
     fn non_manifold_edges_are_not_links() {
-        let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, -1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ];
         let t = build(&p, &[0, 1, 2, 1, 0, 3, 1, 0, 4]);
         assert!(t.neighbours.iter().all(|n| *n == [NONE; 3]));
     }
 
     #[test]
     fn inconsistent_winding_is_not_a_link() {
-        let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0]];
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, -1.0, 0.0],
+        ];
         let t = build(&p, &[0, 1, 2, 0, 1, 3]);
         assert!(t.neighbours.iter().all(|n| *n == [NONE; 3]));
     }

@@ -194,6 +194,16 @@ New crate `concordia-unwrap` (library) with the `metrics` module and, behind the
 - **Generated corpus entries come from `concordia_gen::mesh::build`'s `MeshData`**, not the GLB bytes the provider writes: the GLB encodes the same positions and indices, and this avoids a parse. glTF entries are read with the `gltf` crate (default scene, node transforms applied, skinned meshes in their bind pose); OBJ entries with `tobj` (MIT), which 15.2a's importer will use too. Edge cases use `libm` trigonometry so a pinned unwrap hash can't move between platforms.
 - **`opt-level = 2` for the crate in dev builds** (like `concordia-gen`): measuring a 150k-triangle mesh rasterises a 1024² grid and tests millions of pairs.
 
+#### 15.0c Spike B: our own unwrapper (branch `m15/15.0c-spike-own`, not merged)
+Prototype in `concordia-unwrap` (`topology chart lscm solve stretch flatten skyline outline pack unwrap`): `unwrap(&UnwrapInput, &UnwrapSettings, &JobSystem) -> Result<Unwrapped { xref, indices, uvs, charts }, UnwrapError>`. On the corpus: 0 flips and overlaps, L2 ≤ 1.02, L∞ ≤ 1.97, utilisation 0.60–1.0 except `one_triangle` (0.25), identical at 1/2/8 threads; `obj_rock` hash pinned. Report: `target/m15-15.0c-report.md` in the spike worktree.
+
+**Decisions:**
+- **Charts grow from the largest face (ties by index) inside a 60° normal cone** around the chart's area-weighted normal, lazily re-costed from a `(cost bits, face)` heap: deterministic and simple; non-manifold and inconsistently wound edges are cuts, so such input never joins a chart across them.
+- **LSCM with two pins from a double sweep over the boundary**, pins at their planar projection, Jacobi-PCG on the normal equations with the projection as the start: exact farthest pair is O(B²); the projection start converges fast on near-planar charts.
+- **Split-and-retry by the median face centroid along the longest axis** when a piece flips, its boundary self-intersects, its worst Γ exceeds 2.0, or (if ≥ 0.2% of the mesh area) its UV area / hull area is below 0.7: one rule handles validity, L∞ and packability; ABF++ was not needed for the bars.
+- **Packing: rectangle skyline (Jylänki 2010) at the largest bisected scale, then a rasterised-outline height-map packer tried above that scale**; padding is per side, so charts are ≥ 2·padding apart, matching 15.0a's dilation.
+- **A compactness limit on growth was tried and left off** (`chart_compactness = ∞`): it cut flat planes into many charts.
+
 ## References (clean room)
 - Lévy et al., *Least Squares Conformal Maps for Automatic Texture Atlas Generation* (SIGGRAPH 2002); Sheffer et al., *ABF++* (2005); Sander et al., *Multi-Chart Geometry Images* (2003).
 - Sander et al., *Texture Mapping Progressive Meshes* (SIGGRAPH 2001; the stretch metric); Julius et al., *D-Charts* (2005); Jylänki, *A Thousand Ways to Pack the Bin* (2010).

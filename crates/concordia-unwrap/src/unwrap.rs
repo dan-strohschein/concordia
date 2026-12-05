@@ -4,8 +4,8 @@ use std::num::NonZeroUsize;
 
 use concordia_core::jobs::JobSystem;
 
-use crate::chart::{face_geometry, segment};
-use crate::flatten::{FlatPiece, flatten_chart};
+use crate::chart::{GrowLimits, face_geometry, segment};
+use crate::flatten::{FlatPiece, PieceLimits, flatten_chart};
 use crate::geom::V2;
 use crate::input::{UnwrapError, UnwrapInput, UnwrapSettings, validate_input, validate_settings};
 use crate::lscm::SolverLimits;
@@ -26,24 +26,57 @@ pub struct Unwrapped {
 }
 
 /// Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`.
-pub fn unwrap(input: &UnwrapInput<'_>, settings: &UnwrapSettings, jobs: &JobSystem) -> Result<Unwrapped, UnwrapError> {
+pub fn unwrap(
+    input: &UnwrapInput<'_>,
+    settings: &UnwrapSettings,
+    jobs: &JobSystem,
+) -> Result<Unwrapped, UnwrapError> {
     validate_input(input)?;
     validate_settings(settings)?;
     let topo = build(input.positions, input.indices);
-    let charts = segment(&topo, &face_geometry(&topo), settings.max_chart_angle_degrees);
-    let limits = SolverLimits { tolerance: settings.solver_tolerance, max_iterations: settings.solver_max_iterations };
-    let pieces = flatten_all(&topo, &charts, limits, jobs);
+    let grow = GrowLimits {
+        max_angle_degrees: settings.max_chart_angle_degrees,
+        compactness: settings.chart_compactness,
+    };
+    let geometry = face_geometry(&topo);
+    let charts = segment(&topo, &geometry, grow);
+    let limits = SolverLimits {
+        tolerance: settings.solver_tolerance,
+        max_iterations: settings.solver_max_iterations,
+    };
+    let total_area: f64 = geometry.areas.iter().sum();
+    let keep = PieceLimits {
+        max_stretch: settings.max_stretch,
+        min_hull_fill: settings.min_hull_fill,
+        hull_fill_min_area: total_area * settings.hull_fill_min_share,
+    };
+    let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
     let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();
-    pack(&mut uvs, PackSettings { resolution: settings.resolution, padding: settings.padding_texels })?;
+    let triangles: Vec<&[[u32; 3]]> = pieces.iter().map(|p| p.triangles.as_slice()).collect();
+    pack(
+        &mut uvs,
+        &triangles,
+        PackSettings {
+            resolution: settings.resolution,
+            padding: settings.padding_texels,
+        },
+    )?;
     Ok(assemble(input, &topo, &pieces, &uvs))
 }
 
 /// Flattens every chart on the job system (one chart per chunk) and concatenates the pieces in chart order.
-fn flatten_all(topo: &Topology, charts: &[Vec<u32>], limits: SolverLimits, jobs: &JobSystem) -> Vec<FlatPiece> {
-    let mut slots: Vec<(&[u32], Vec<FlatPiece>)> = charts.iter().map(|c| (c.as_slice(), Vec::new())).collect();
+fn flatten_all(
+    topo: &Topology,
+    charts: &[Vec<u32>],
+    limits: SolverLimits,
+    keep: PieceLimits,
+    jobs: &JobSystem,
+) -> Vec<FlatPiece> {
+    let mut slots: Vec<(&[u32], Vec<FlatPiece>)> =
+        charts.iter().map(|c| (c.as_slice(), Vec::new())).collect();
     jobs.par_chunks_mut(&mut slots, NonZeroUsize::MIN, |_, chunk| {
         for (faces, out) in chunk {
-            *out = flatten_chart(topo, faces, limits);
+            *out = flatten_chart(topo, faces, limits, keep);
         }
     });
     slots.into_iter().flat_map(|(_, pieces)| pieces).collect()
@@ -61,13 +94,25 @@ fn piece_area_ratio(piece: &FlatPiece) -> Option<f64> {
     let uv_area: f64 = piece
         .triangles
         .iter()
-        .map(|t| 0.5 * crate::geom::signed_area2(piece.uvs[t[0] as usize], piece.uvs[t[1] as usize], piece.uvs[t[2] as usize]).abs())
+        .map(|t| {
+            0.5 * crate::geom::signed_area2(
+                piece.uvs[t[0] as usize],
+                piece.uvs[t[1] as usize],
+                piece.uvs[t[2] as usize],
+            )
+            .abs()
+        })
         .sum();
     (piece.area > 0.0 && uv_area > 0.0).then(|| uv_area / piece.area)
 }
 
 /// Builds the output: one new vertex per (piece, source vertex) pair, in first-use order; triangles in source order.
-fn assemble(input: &UnwrapInput<'_>, topo: &Topology, pieces: &[FlatPiece], uvs: &[Vec<V2>]) -> Unwrapped {
+fn assemble(
+    input: &UnwrapInput<'_>,
+    topo: &Topology,
+    pieces: &[FlatPiece],
+    uvs: &[Vec<V2>],
+) -> Unwrapped {
     let face_count = input.indices.len() / 3;
     let mut indices = vec![0u32; input.indices.len()];
     let mut xref = Vec::new();
@@ -91,5 +136,10 @@ fn assemble(input: &UnwrapInput<'_>, topo: &Topology, pieces: &[FlatPiece], uvs:
             }
         }
     }
-    Unwrapped { xref, indices, uvs: out_uvs, charts: pieces.len() as u32 }
+    Unwrapped {
+        xref,
+        indices,
+        uvs: out_uvs,
+        charts: pieces.len() as u32,
+    }
 }

@@ -68,6 +68,43 @@ pub(crate) fn plane_basis(n: V3) -> (V3, V3) {
     (t, cross(n, t))
 }
 
+/// Counter-clockwise convex hull (Andrew's monotone chain), without collinear points.
+pub(crate) fn convex_hull(points: &[V2]) -> Vec<V2> {
+    let mut sorted = points.to_vec();
+    sorted.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    sorted.dedup();
+    if sorted.len() < 3 {
+        return sorted;
+    }
+    let mut hull: Vec<V2> = Vec::with_capacity(sorted.len() * 2);
+    for pass in [
+        &sorted[..],
+        &sorted.iter().rev().copied().collect::<Vec<_>>()[..],
+    ] {
+        let start = hull.len();
+        for &p in pass {
+            while hull.len() >= start + 2
+                && signed_area2(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 0.0
+            {
+                hull.pop();
+            }
+            hull.push(p);
+        }
+        hull.pop();
+    }
+    hull
+}
+
+/// Twice the area of a counter-clockwise simple polygon (shoelace, in vertex order).
+pub(crate) fn polygon_area2(points: &[V2]) -> f64 {
+    let mut sum = 0.0;
+    for i in 0..points.len() {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        sum += a[0] * b[1] - b[0] * a[1];
+    }
+    sum
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,5 +122,20 @@ mod tests {
     fn signed_area_is_positive_counter_clockwise() {
         assert_eq!(signed_area2([0.0, 0.0], [1.0, 0.0], [0.0, 1.0]), 1.0);
         assert_eq!(signed_area2([0.0, 0.0], [0.0, 1.0], [1.0, 0.0]), -1.0);
+    }
+
+    #[test]
+    fn hull_of_a_square_with_inner_points_is_its_corners() {
+        let pts = [
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [1.0, 1.0],
+            [2.0, 2.0],
+            [0.0, 2.0],
+            [1.0, 0.0],
+        ];
+        let hull = convex_hull(&pts);
+        assert_eq!(hull.len(), 4);
+        assert_eq!(polygon_area2(&hull), 8.0);
     }
 }

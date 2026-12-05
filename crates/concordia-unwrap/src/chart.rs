@@ -13,10 +13,20 @@ pub(crate) struct FaceGeometry {
     pub normals: Vec<Option<V3>>,
     /// Triangle area.
     pub areas: Vec<f64>,
+    /// Triangle centroid.
+    pub centroids: Vec<V3>,
 }
 
 /// Computes every face's normal and area.
 pub(crate) fn face_geometry(topo: &Topology) -> FaceGeometry {
+    let centroids = topo
+        .faces
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.map(|v| topo.positions[v as usize]);
+            scale(add(add(a, b), c), 1.0 / 3.0)
+        })
+        .collect();
     let (normals, areas) = topo
         .faces
         .iter()
@@ -28,19 +38,43 @@ pub(crate) fn face_geometry(topo: &Topology) -> FaceGeometry {
             (unit, if unit.is_some() { 0.5 * length(n) } else { 0.0 })
         })
         .unzip();
-    FaceGeometry { normals, areas }
+    FaceGeometry {
+        normals,
+        areas,
+        centroids,
+    }
+}
+
+/// Limits on how a chart grows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GrowLimits {
+    /// Largest normal deviation from the chart's average normal, in degrees.
+    pub max_angle_degrees: f64,
+    /// A face joins only within this many radii (of a disk with the chart's area) of the seed.
+    pub compactness: f64,
 }
 
 /// Splits the faces into charts; each chart is an ascending face list, charts in seed order.
-pub(crate) fn segment(topo: &Topology, geo: &FaceGeometry, max_angle_degrees: f64) -> Vec<Vec<u32>> {
-    debug_assert!(max_angle_degrees > 0.0 && max_angle_degrees < 90.0);
-    let max_cost = 1.0 - libm::cos(max_angle_degrees.to_radians());
+pub(crate) fn segment(topo: &Topology, geo: &FaceGeometry, limits: GrowLimits) -> Vec<Vec<u32>> {
+    debug_assert!(
+        limits.max_angle_degrees > 0.0
+            && limits.max_angle_degrees < 90.0
+            && limits.compactness > 0.0
+    );
+    let max_cost = 1.0 - libm::cos(limits.max_angle_degrees.to_radians());
     let mut chart_of = vec![NONE; topo.faces.len()];
     let mut charts: Vec<Vec<u32>> = Vec::new();
     for seed in seed_order(geo) {
         if chart_of[seed as usize] == NONE {
             let id = charts.len() as u32;
-            charts.push(grow(seed, id, topo, geo, max_cost, &mut chart_of));
+            charts.push(grow(
+                seed,
+                id,
+                topo,
+                geo,
+                (max_cost, limits.compactness),
+                &mut chart_of,
+            ));
         }
     }
     adopt_degenerate_faces(topo, &mut chart_of, &mut charts);
@@ -55,30 +89,51 @@ fn seed_order(geo: &FaceGeometry) -> Vec<u32> {
     let mut order: Vec<u32> = (0..geo.areas.len() as u32)
         .filter(|&f| geo.normals[f as usize].is_some())
         .collect();
-    order.sort_by(|&a, &b| geo.areas[b as usize].total_cmp(&geo.areas[a as usize]).then(a.cmp(&b)));
+    order.sort_by(|&a, &b| {
+        geo.areas[b as usize]
+            .total_cmp(&geo.areas[a as usize])
+            .then(a.cmp(&b))
+    });
     order
 }
 
-/// Grows chart `id` from `seed` over neighbours whose normal stays within the cone.
-fn grow(seed: u32, id: u32, topo: &Topology, geo: &FaceGeometry, max_cost: f64, chart_of: &mut [u32]) -> Vec<u32> {
+/// Grows chart `id` from `seed` over neighbours whose normal stays within the cone and that keep the chart compact.
+fn grow(
+    seed: u32,
+    id: u32,
+    topo: &Topology,
+    geo: &FaceGeometry,
+    (max_cost, compactness): (f64, f64),
+    chart_of: &mut [u32],
+) -> Vec<u32> {
     let mut faces = Vec::new();
     let mut normal_sum = [0.0; 3];
+    let mut area = 0.0;
+    let origin = geo.centroids[seed as usize];
     let mut heap = BinaryHeap::new();
     heap.push(Reverse((0u64, seed)));
     while let Some(Reverse((_, f))) = heap.pop() {
         if chart_of[f as usize] != NONE {
             continue;
         }
-        let Some(n) = geo.normals[f as usize] else { continue };
+        let Some(n) = geo.normals[f as usize] else {
+            continue;
+        };
         let cost = deviation(n, normal_sum);
-        if cost > max_cost {
+        let radius = ((area + geo.areas[f as usize]) / std::f64::consts::PI).sqrt();
+        if cost > max_cost || length(sub(geo.centroids[f as usize], origin)) > compactness * radius
+        {
             continue;
         }
+        area += geo.areas[f as usize];
         chart_of[f as usize] = id;
         faces.push(f);
         normal_sum = add(normal_sum, scale(n, geo.areas[f as usize]));
         for &g in &topo.neighbours[f as usize] {
-            if g != NONE && chart_of[g as usize] == NONE && let Some(m) = geo.normals[g as usize] {
+            if g != NONE
+                && chart_of[g as usize] == NONE
+                && let Some(m) = geo.normals[g as usize]
+            {
                 heap.push(Reverse((deviation(m, normal_sum).to_bits(), g)));
             }
         }
@@ -99,7 +154,10 @@ fn adopt_degenerate_faces(topo: &Topology, chart_of: &mut [u32], charts: &mut Ve
             if chart_of[f] != NONE {
                 continue;
             }
-            if let Some(&g) = topo.neighbours[f].iter().find(|&&g| g != NONE && chart_of[g as usize] != NONE) {
+            if let Some(&g) = topo.neighbours[f]
+                .iter()
+                .find(|&&g| g != NONE && chart_of[g as usize] != NONE)
+            {
                 chart_of[f] = chart_of[g as usize];
                 charts[chart_of[f] as usize].push(f as u32);
                 changed = true;
@@ -109,9 +167,9 @@ fn adopt_degenerate_faces(topo: &Topology, chart_of: &mut [u32], charts: &mut Ve
             break;
         }
     }
-    for f in 0..chart_of.len() {
-        if chart_of[f] == NONE {
-            chart_of[f] = charts.len() as u32;
+    for (f, chart) in chart_of.iter_mut().enumerate() {
+        if *chart == NONE {
+            *chart = charts.len() as u32;
             charts.push(vec![f as u32]);
         }
     }
@@ -123,15 +181,34 @@ mod tests {
     use crate::topology::build;
 
     fn cube() -> (Vec<[f32; 3]>, Vec<u32>) {
-        let p: Vec<[f32; 3]> = (0..8).map(|i| [(i & 1) as f32, ((i >> 1) & 1) as f32, ((i >> 2) & 1) as f32]).collect();
-        let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-        let i = quads.iter().flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]]).collect();
+        let p: Vec<[f32; 3]> = (0..8)
+            .map(|i| [(i & 1) as f32, ((i >> 1) & 1) as f32, ((i >> 2) & 1) as f32])
+            .collect();
+        let quads = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        let i = quads
+            .iter()
+            .flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]])
+            .collect();
         (p, i)
     }
 
     fn charts_of(p: &[[f32; 3]], i: &[u32]) -> Vec<Vec<u32>> {
         let topo = build(p, i);
-        segment(&topo, &face_geometry(&topo), 60.0)
+        segment(
+            &topo,
+            &face_geometry(&topo),
+            GrowLimits {
+                max_angle_degrees: 60.0,
+                compactness: f64::INFINITY,
+            },
+        )
     }
 
     #[test]
@@ -139,18 +216,26 @@ mod tests {
         let (p, i) = cube();
         let charts = charts_of(&p, &i);
         assert_eq!(charts.len(), 6);
-        assert!(charts.iter().all(|c| c.len() == 2 && c[1] == c[0] + 1 && c[0] % 2 == 0));
+        assert!(
+            charts
+                .iter()
+                .all(|c| c.len() == 2 && c[1] == c[0] + 1 && c[0] % 2 == 0)
+        );
     }
 
     #[test]
     fn a_flat_grid_is_one_chart() {
         let n = 5u32;
-        let p: Vec<[f32; 3]> = (0..=n).flat_map(|y| (0..=n).map(move |x| [x as f32, y as f32, 0.0])).collect();
+        let p: Vec<[f32; 3]> = (0..=n)
+            .flat_map(|y| (0..=n).map(move |x| [x as f32, y as f32, 0.0]))
+            .collect();
         let i: Vec<u32> = (0..n)
-            .flat_map(|y| (0..n).flat_map(move |x| {
-                let v = y * (n + 1) + x;
-                [v, v + 1, v + n + 2, v, v + n + 2, v + n + 1]
-            }))
+            .flat_map(|y| {
+                (0..n).flat_map(move |x| {
+                    let v = y * (n + 1) + x;
+                    [v, v + 1, v + n + 2, v, v + n + 2, v + n + 1]
+                })
+            })
             .collect();
         assert_eq!(charts_of(&p, &i), vec![(0..2 * n * n).collect::<Vec<_>>()]);
     }
@@ -158,9 +243,52 @@ mod tests {
     #[test]
     fn degenerate_faces_join_a_neighbouring_chart() {
         // A quad plus a zero-area sliver on its bottom edge.
-        let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.5, 0.0, 0.0]];
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.5, 0.0, 0.0],
+        ];
         let charts = charts_of(&p, &[0, 1, 2, 0, 2, 3, 1, 0, 4, 4, 4, 0]);
         assert_eq!(charts.iter().map(Vec::len).sum::<usize>(), 4);
         assert_eq!(charts[0], vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn compactness_cuts_a_ring_into_pieces() {
+        let n = 64u32;
+        let p: Vec<[f32; 3]> = (0..n)
+            .flat_map(|k| {
+                let a = std::f64::consts::TAU * f64::from(k) / f64::from(n);
+                [1.0f64, 1.3].map(|r| [(r * a.cos()) as f32, (r * a.sin()) as f32, 0.0])
+            })
+            .collect();
+        let i: Vec<u32> = (0..n)
+            .flat_map(|k| {
+                let (a, b) = (2 * k, 2 * ((k + 1) % n));
+                [a, b, b + 1, a, b + 1, a + 1]
+            })
+            .collect();
+        let topo = build(&p, &i);
+        let geo = face_geometry(&topo);
+        let loose = segment(
+            &topo,
+            &geo,
+            GrowLimits {
+                max_angle_degrees: 60.0,
+                compactness: f64::INFINITY,
+            },
+        );
+        let compact = segment(
+            &topo,
+            &geo,
+            GrowLimits {
+                max_angle_degrees: 60.0,
+                compactness: 2.5,
+            },
+        );
+        assert_eq!(loose.len(), 1);
+        assert!(compact.len() > 1, "{}", compact.len());
     }
 }

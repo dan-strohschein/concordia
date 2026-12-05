@@ -28,7 +28,9 @@ type Row = [(u32, bool, f64); 6];
 pub(crate) fn flatten(chart: &ChartMesh, limits: SolverLimits) -> Vec<V2> {
     let projected = project_to_plane(chart);
     let rows = conformal_rows(chart);
-    let Some(pins) = pin_pair(chart) else { return projected };
+    let Some(pins) = pin_pair(chart) else {
+        return projected;
+    };
     let mut fixed = vec![true; chart.positions.len()];
     for row in &rows {
         for &(v, _, _) in row {
@@ -49,7 +51,11 @@ fn project_to_plane(chart: &ChartMesh) -> Vec<V2> {
     }
     let n = normalize(sum).unwrap_or([0.0, 0.0, 1.0]);
     let (t, b) = plane_basis(n);
-    chart.positions.iter().map(|&p| [dot(p, t), dot(p, b)]).collect()
+    chart
+        .positions
+        .iter()
+        .map(|&p| [dot(p, t), dot(p, b)])
+        .collect()
 }
 
 /// The two real rows per non-degenerate triangle, weighted by `1/√(2·area)`.
@@ -123,7 +129,11 @@ fn boundary_vertices(chart: &ChartMesh) -> Vec<u32> {
         }
     }
     let boundary: Vec<u32> = (0..on.len() as u32).filter(|&v| on[v as usize]).collect();
-    if boundary.is_empty() { (0..chart.positions.len() as u32).collect() } else { boundary }
+    if boundary.is_empty() {
+        (0..chart.positions.len() as u32).collect()
+    } else {
+        boundary
+    }
 }
 
 /// Solves the normal equations for the free vertices; fixed vertices keep `initial`.
@@ -165,7 +175,13 @@ fn solve_free(rows: &[Row], fixed: &[bool], initial: Vec<V2>, limits: SolverLimi
             x[s + 1] = initial[v][1];
         }
     }
-    conjugate_gradient(&matrix, &rhs, &mut x, limits.tolerance, limits.max_iterations);
+    conjugate_gradient(
+        &matrix,
+        &rhs,
+        &mut x,
+        limits.tolerance,
+        limits.max_iterations,
+    );
     let mut uvs = initial;
     for v in 0..fixed.len() {
         if !fixed[v] {
@@ -181,17 +197,27 @@ mod tests {
     use super::*;
     use crate::geom::scale;
 
-    const LIMITS: SolverLimits = SolverLimits { tolerance: 1e-12, max_iterations: 5000 };
+    const LIMITS: SolverLimits = SolverLimits {
+        tolerance: 1e-12,
+        max_iterations: 5000,
+    };
 
     /// An `n × n` grid with jittered vertices, in the plane spanned by `t` and `b`.
     fn grid(n: u32, t: V3, b: V3, bend: f64) -> ChartMesh {
         let mut positions = Vec::new();
         for y in 0..=n {
             for x in 0..=n {
-                let jitter = |k: u32| f64::from(k.wrapping_mul(2_654_435_761u32) >> 24) / 255.0 * 0.3 - 0.15;
-                let (fx, fy) = (f64::from(x) + jitter(x * 31 + y), f64::from(y) + jitter(y * 17 + x + 7));
+                let jitter =
+                    |k: u32| f64::from(k.wrapping_mul(2_654_435_761u32) >> 24) / 255.0 * 0.3 - 0.15;
+                let (fx, fy) = (
+                    f64::from(x) + jitter(x * 31 + y),
+                    f64::from(y) + jitter(y * 17 + x + 7),
+                );
                 let lift = bend * (fx * 0.3).sin();
-                positions.push(add(add(scale(t, fx), scale(b, fy)), scale(cross(t, b), lift)));
+                positions.push(add(
+                    add(scale(t, fx), scale(b, fy)),
+                    scale(cross(t, b), lift),
+                ));
             }
         }
         let triangles = (0..n)
@@ -202,7 +228,10 @@ mod tests {
                 })
             })
             .collect();
-        ChartMesh { positions, triangles }
+        ChartMesh {
+            positions,
+            triangles,
+        }
     }
 
     fn tilted_basis() -> (V3, V3) {
@@ -241,7 +270,10 @@ mod tests {
         let (t, b) = tilted_basis();
         let chart = grid(4, t, b, 0.0);
         let (p, q) = pin_pair(&chart).unwrap();
-        let d = length(sub(chart.positions[p as usize], chart.positions[q as usize]));
+        let d = length(sub(
+            chart.positions[p as usize],
+            chart.positions[q as usize],
+        ));
         assert!(d > 5.0, "{d}");
     }
 }

@@ -30,15 +30,27 @@ pub(crate) struct Skyline {
 impl Skyline {
     /// An empty `width × height` bin.
     pub(crate) fn new(width: u32, height: u32) -> Self {
-        Self { width, height, segments: vec![Segment { x: 0, y: 0, width }] }
+        Self {
+            width,
+            height,
+            segments: vec![Segment { x: 0, y: 0, width }],
+        }
     }
 
     /// Places a `w × h` rectangle (or `h × w`) at the lowest top edge, ties leftmost then unrotated.
     pub(crate) fn insert(&mut self, w: u32, h: u32) -> Option<Placement> {
         let upright = self.best_spot(w, h).map(|(i, y)| (y + h, i, y, false));
-        let turned = (w != h).then(|| self.best_spot(h, w).map(|(i, y)| (y + w, i, y, true))).flatten();
+        let turned = (w != h)
+            .then(|| self.best_spot(h, w).map(|(i, y)| (y + w, i, y, true)))
+            .flatten();
         let (_, index, y, rotated) = match (upright, turned) {
-            (Some(a), Some(b)) => if (b.0, self.segments[b.1].x) < (a.0, self.segments[a.1].x) { b } else { a },
+            (Some(a), Some(b)) => {
+                if (b.0, self.segments[b.1].x) < (a.0, self.segments[a.1].x) {
+                    b
+                } else {
+                    a
+                }
+            }
             (a, b) => a.or(b)?,
         };
         let (pw, ph) = if rotated { (h, w) } else { (w, h) };
@@ -91,11 +103,22 @@ impl Skyline {
             if s_end <= end {
                 self.segments.remove(i);
             } else {
-                self.segments[i] = Segment { x: end, y: s.y, width: s_end - end };
+                self.segments[i] = Segment {
+                    x: end,
+                    y: s.y,
+                    width: s_end - end,
+                };
                 break;
             }
         }
-        self.segments.insert(index, Segment { x, y: top, width: w });
+        self.segments.insert(
+            index,
+            Segment {
+                x,
+                y: top,
+                width: w,
+            },
+        );
         self.merge();
     }
 
@@ -138,13 +161,27 @@ mod tests {
     fn a_rectangle_too_big_is_refused() {
         let mut sky = Skyline::new(10, 10);
         assert_eq!(sky.insert(11, 2), None);
-        assert_eq!(sky.insert(10, 10), Some(Placement { x: 0, y: 0, rotated: false }));
+        assert_eq!(
+            sky.insert(10, 10),
+            Some(Placement {
+                x: 0,
+                y: 0,
+                rotated: false
+            })
+        );
         assert_eq!(sky.insert(1, 1), None);
     }
 
     #[test]
     fn a_tall_rectangle_is_turned_when_that_is_lower() {
         let mut sky = Skyline::new(10, 10);
-        assert_eq!(sky.insert(2, 8), Some(Placement { x: 0, y: 0, rotated: true }));
+        assert_eq!(
+            sky.insert(2, 8),
+            Some(Placement {
+                x: 0,
+                y: 0,
+                rotated: true
+            })
+        );
     }
 }
