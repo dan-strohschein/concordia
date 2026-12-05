@@ -770,10 +770,21 @@ fn scaled_uv1_plane() -> MeshData {
 
 /// One `mesh` facing the camera with a plain material, drawn in `mode`.
 fn view_of(r: &mut Renderer, name: &str, mesh: MeshData, mode: ViewMode) -> Image {
+    view_turned(r, name, mesh, mode, facing())
+}
+
+/// One `mesh` turned by `rotation` with a plain material, drawn in `mode`.
+fn view_turned(
+    r: &mut Renderer,
+    name: &str,
+    mesh: MeshData,
+    mode: ViewMode,
+    rotation: Quat,
+) -> Image {
     let mut s = Scene::new();
     let mesh = s.assets.insert_mesh(&unique(name), mesh);
     let material = s.material(&unique("plain"), one(white()));
-    place(&mut s, &mesh, &material, Vec3::ZERO, facing());
+    place(&mut s, &mesh, &material, Vec3::ZERO, rotation);
     s.camera(EYE, Vec3::ZERO, camera());
     s.render_mode(r, W, H, mode)
 }
@@ -869,6 +880,57 @@ fn uv1_view_shows_missing_set() {
                 (0..3).all(|c| p[c].abs_diff(centre[c]) <= 2),
                 "{path:?}: flat, not a checker: {p:?} vs {centre:?}"
             );
+        }
+    }
+}
+
+/// The drawn (not clear-black) pixels of the row world `y` falls in.
+fn drawn_row(image: &Image, y: f32) -> Vec<[u8; 4]> {
+    (0..W)
+        .map(|x| pixel(image, x, row_of(y)))
+        .filter(|p| brightness(*p) > 0)
+        .collect()
+}
+
+/// The `uv1` view shades its checker by facing as `uv` does (a quad turned 70° away is darker
+/// than head-on), and draws a missing set exactly flat magenta at any angle.
+#[test]
+fn uv1_view_shades_the_checker_not_the_missing_colour() {
+    let Some(mut r) = renderer() else { return };
+    let turned = Quat::from_rotation_y(70f32.to_radians()) * facing();
+    let brightest = |image: &Image| drawn_row(image, 0.3).into_iter().map(brightness).max();
+    let head_on = view_of(&mut r, "shade_on", scaled_uv1_plane(), ViewMode::uv1);
+    let away = view_turned(
+        &mut r,
+        "shade_away",
+        scaled_uv1_plane(),
+        ViewMode::uv1,
+        turned,
+    );
+    let (on, off) = (
+        brightest(&head_on).unwrap(),
+        brightest(&away).expect("the quad is drawn"),
+    );
+    assert!(
+        off * 10 < on * 9,
+        "the turned checker is shaded darker: {off} vs {on} head-on"
+    );
+    for (rotation, what) in [(facing(), "head-on"), (turned, "turned 70°")] {
+        let lone = view_turned(
+            &mut r,
+            "shade_lone",
+            shapes::plane([2.0, 2.0]),
+            ViewMode::uv1,
+            rotation,
+        );
+        let row = drawn_row(&lone, 0.3);
+        assert!(
+            row.len() >= 10,
+            "{what}: the quad is drawn ({} pixels)",
+            row.len()
+        );
+        for p in row {
+            assert_eq!(p, [255, 0, 255, 255], "{what}: exact flat magenta");
         }
     }
 }
