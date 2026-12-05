@@ -32,8 +32,10 @@ mod reference;
 pub mod shapes;
 mod sidecar;
 mod source;
+mod unwrap_method;
 mod uv_layout;
 mod uv_provenance;
+mod uv_settings;
 mod uv_stats;
 mod weld;
 
@@ -90,11 +92,13 @@ pub use prefab_method::PrefabInstantiate;
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
+pub use unwrap_method::{AssetUnwrap, AssetUnwrapParams, AssetUnwrapResult};
 pub use uv_layout::{
     AssetUvLayout, AssetUvLayoutParams, AssetUvLayoutResult, LAYOUT_COVERED, LAYOUT_PADDING,
     LayoutSize, UV_LAYOUT_DIR, UvChart, UvLayout, UvLayoutError,
 };
 pub use uv_provenance::{UvGeneration, UvProvenance};
+pub use uv_settings::{Uv1Mode, UvEdit, UvResolution, UvsMode};
 pub use uv_stats::{
     AssetUvStats, AssetUvStatsParams, AssetUvStatsResult, MeshUvs, UvSetStats, UvWarning,
 };

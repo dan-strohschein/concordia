@@ -31,7 +31,7 @@ pub struct Unwrapped {
 }
 
 /// Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys).
-pub const ALGORITHM_VERSION: u32 = 3;
+pub const ALGORITHM_VERSION: u32 = 4;
 
 /// Wall time of an unwrap's stages, for reports (never part of the output).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -92,7 +92,14 @@ pub(crate) fn unwrap_tuned(
     let merge = MergeLimits::from_tuning(tuning, keep);
     let history = merge_pieces(&topo, pieces, limits, merge, jobs);
     let packing = Instant::now();
-    let out = choose_layout(input, &topo, &history, settings, tuning.min_utilisation)?;
+    let out = choose_layout(
+        input,
+        &topo,
+        &history,
+        settings,
+        tuning.min_utilisation,
+        jobs,
+    )?;
     let times = StageTimes {
         charts: packing - start,
         pack: packing.elapsed(),
@@ -109,9 +116,10 @@ fn choose_layout(
     history: &MergeHistory,
     settings: &UnwrapSettings,
     floor: f64,
+    jobs: &JobSystem,
 ) -> Result<Unwrapped, UnwrapError> {
     let at = |rounds: u32| -> Result<(Unwrapped, Option<f64>), UnwrapError> {
-        let out = lay_out(input, topo, &history.pieces_after(rounds), settings)?;
+        let out = lay_out(input, topo, &history.pieces_after(rounds), settings, jobs)?;
         let used = utilisation(input, &out, settings);
         Ok((out, used))
     };
@@ -120,6 +128,7 @@ fn choose_layout(
         topo,
         &history.pieces_after(history.rounds()),
         settings,
+        jobs,
     )?;
     if history.rounds() == 0 {
         return Ok(last);
@@ -152,6 +161,7 @@ fn lay_out(
     topo: &Topology,
     pieces: &[FlatPiece],
     settings: &UnwrapSettings,
+    jobs: &JobSystem,
 ) -> Result<Unwrapped, UnwrapError> {
     let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();
     let triangles: Vec<&[[u32; 3]]> = pieces.iter().map(|p| p.triangles.as_slice()).collect();
@@ -162,6 +172,7 @@ fn lay_out(
             resolution: settings.resolution,
             padding: settings.padding_texels,
         },
+        jobs,
     )?;
     Ok(assemble(input, topo, pieces, &uvs))
 }
@@ -289,6 +300,11 @@ fn assemble(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A one-worker job system for the layout helpers.
+    fn one_thread() -> JobSystem {
+        JobSystem::new(NonZeroUsize::MIN).unwrap()
+    }
     use crate::flatten::flatten_piece;
     use crate::flatten::tests::LIMITS;
     use crate::input::TUNING;
@@ -331,18 +347,25 @@ mod tests {
             indices: &i,
         };
         let settings = UnwrapSettings::default();
-        let out =
-            choose_layout(&input, &topo, &history, &settings, TUNING.min_utilisation).unwrap();
+        let out = choose_layout(
+            &input,
+            &topo,
+            &history,
+            &settings,
+            TUNING.min_utilisation,
+            &one_thread(),
+        )
+        .unwrap();
         assert_eq!(out.charts, 4);
         // Without a floor the fully merged strip wins; a floor above every round keeps the input.
         assert_eq!(
-            choose_layout(&input, &topo, &history, &settings, 0.0)
+            choose_layout(&input, &topo, &history, &settings, 0.0, &one_thread())
                 .unwrap()
                 .charts,
             1
         );
         assert_eq!(
-            choose_layout(&input, &topo, &history, &settings, 1.0)
+            choose_layout(&input, &topo, &history, &settings, 1.0, &one_thread())
                 .unwrap()
                 .charts,
             8
@@ -379,7 +402,7 @@ mod tests {
         };
         let settings = UnwrapSettings::default();
         let charts = |floor| {
-            choose_layout(&input, &topo, &history, &settings, floor)
+            choose_layout(&input, &topo, &history, &settings, floor, &one_thread())
                 .unwrap()
                 .charts
         };
@@ -397,9 +420,16 @@ mod tests {
             indices: &i,
         };
         let settings = UnwrapSettings::default();
-        let round_1 = lay_out(&input, &topo, &history.pieces_after(1), &settings).unwrap();
+        let round_1 = lay_out(
+            &input,
+            &topo,
+            &history.pieces_after(1),
+            &settings,
+            &one_thread(),
+        )
+        .unwrap();
         let floor = utilisation(&input, &round_1, &settings).unwrap();
-        let out = choose_layout(&input, &topo, &history, &settings, floor).unwrap();
+        let out = choose_layout(&input, &topo, &history, &settings, floor, &one_thread()).unwrap();
         assert_eq!(out.charts, 4);
     }
 
@@ -434,7 +464,7 @@ mod tests {
     #[test]
     fn unwrap_tuned_follows_the_merge_tuning() {
         let stairs = staircase(12);
-        assert_eq!(charts_with(&stairs, &TUNING), 8);
+        assert_eq!(charts_with(&stairs, &TUNING), 3);
         let off = Tuning {
             merge_max_faces: 0,
             ..TUNING
@@ -444,15 +474,15 @@ mod tests {
 
     #[test]
     fn unwrap_tuned_follows_the_utilisation_floor() {
-        // Twelve steps merge to 8 charts at the tuned floor; no merge round packs as well as the unmerged 0.75, so a
-        // floor of 1 (lowered to that 0.75) keeps all 12.
+        // Twelve steps merge 12 -> 6 -> 3 -> 2 -> 1, packing 0.75, 0.76, 0.76, 0.19 and 0.09: the tuned floor of 0.6
+        // stops at 3 charts, and a floor of 0.05 takes the single strip.
         let stairs = staircase(12);
-        assert_eq!(charts_with(&stairs, &TUNING), 8);
-        let raised = Tuning {
-            min_utilisation: 1.0,
+        assert_eq!(charts_with(&stairs, &TUNING), 3);
+        let lowered = Tuning {
+            min_utilisation: 0.05,
             ..TUNING
         };
-        assert_eq!(charts_with(&stairs, &raised), 12);
+        assert_eq!(charts_with(&stairs, &lowered), 1);
     }
 
     /// A flat L of 11 unit squares (UV hull fill about 0.47) and, apart, one unit square: 12 in all.

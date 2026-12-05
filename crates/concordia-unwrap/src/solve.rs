@@ -19,6 +19,7 @@ pub(crate) struct CgReport {
 
 impl Csr {
     /// Builds an `n × n` matrix, summing duplicate `(row, col)` entries in their given order.
+    #[cfg(test)]
     pub(crate) fn from_triplets(n: usize, mut triplets: Vec<(u32, u32, f64)>) -> Self {
         debug_assert!(
             triplets
@@ -48,6 +49,40 @@ impl Csr {
             cols,
             vals,
         }
+    }
+
+    /// A matrix of `-0.0` (the additive identity) entries at `cols`, row `r` spanning `row_start[r]..row_start[r + 1]`.
+    pub(crate) fn zeros(row_start: Vec<usize>, cols: Vec<u32>) -> Self {
+        debug_assert!(row_start.first() == Some(&0) && row_start.last() == Some(&cols.len()));
+        debug_assert!(row_start.windows(2).all(|w| w[0] <= w[1]));
+        let vals = vec![-0.0; cols.len()];
+        Self {
+            row_start,
+            cols,
+            vals,
+        }
+    }
+
+    /// Where column `c` sits within row `r`'s entries, if stored.
+    pub(crate) fn offset(&self, r: usize, c: u32) -> Option<usize> {
+        self.row(r).0.binary_search(&c).ok()
+    }
+
+    /// Adds `v` to row `r`'s entry at `offset` (from [`Csr::offset`]).
+    pub(crate) fn add_at(&mut self, r: usize, offset: usize, v: f64) {
+        debug_assert!(self.row_start[r] + offset < self.row_start[r + 1]);
+        self.vals[self.row_start[r] + offset] += v;
+    }
+
+    /// Row `r`'s column indices (ascending) and values.
+    pub(crate) fn row(&self, r: usize) -> (&[u32], &[f64]) {
+        let span = self.row_start[r]..self.row_start[r + 1];
+        (&self.cols[span.clone()], &self.vals[span])
+    }
+
+    /// Stored entries.
+    pub(crate) fn entries(&self) -> usize {
+        self.vals.len()
     }
 
     /// Number of rows.
@@ -171,6 +206,30 @@ mod tests {
         let mut y = vec![0.0; 3];
         a.mul(&[1.0, 1.0, 1.0], &mut y);
         assert_eq!(y, vec![2.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn zeros_sum_added_values_like_triplets() {
+        let cases = [
+            vec![-0.0],
+            vec![0.0],
+            vec![-0.0, -0.0],
+            vec![1e-300, 3.0, -3.0],
+            vec![],
+        ];
+        for values in cases {
+            let mut a = Csr::zeros(vec![0, 1, 1], vec![1]);
+            let at = a.offset(0, 1).unwrap();
+            assert_eq!(a.offset(0, 0), None);
+            for &v in &values {
+                a.add_at(0, at, v);
+            }
+            let triplets = values.iter().map(|&v| (0, 1, v)).collect();
+            let b = Csr::from_triplets(2, triplets);
+            let want = b.row(0).1.first().copied().unwrap_or(-0.0);
+            assert_eq!(a.row(0).1[0].to_bits(), want.to_bits(), "{values:?}");
+            assert!(a.row(1).0.is_empty());
+        }
     }
 
     #[test]
