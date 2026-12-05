@@ -454,4 +454,23 @@ mod tests {
         assert!(mesh.tangents.is_empty(), "tangents");
         assert!(mesh.uv0.is_empty(), "uv0");
     }
+
+    #[test]
+    fn a_cached_unwrap_with_fewer_triangles_is_rebuilt() {
+        let mesh = MeshData {
+            positions: vec![[0.0; 3]; 4],
+            indices: vec![0, 1, 2, 2, 1, 3],
+            ..Default::default()
+        };
+        let stale = CachedUnwrap {
+            xref: vec![0, 1, 2],
+            indices: vec![0, 1, 2],
+            uvs: vec![[0.0; 2]; 3],
+            charts: 1,
+        };
+        assert!(
+            fits(&encode(&stale).unwrap(), &mesh).is_none(),
+            "one triangle cached for a mesh of two, every reference in range"
+        );
+    }
 }
