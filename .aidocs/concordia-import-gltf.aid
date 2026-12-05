@@ -6,7 +6,6 @@
 @purpose The glTF 2.0 importer (`.gltf`, `.glb`): meshes, metallic-roughness materials, textures, the node hierarchy as a...
 @depends [concordia-assets, concordia-import-model]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -64,7 +63,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -73,7 +72,7 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 50
+@source_line 51
 
 ---
 
@@ -82,7 +81,7 @@
 @calls [buffers, Names.of, textures, concordia-import-model.ModelSettings.from_json, materials, meshes, lights_and_cameras, prefab, skins_and_clips, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -228,19 +227,18 @@
 ---
 
 @fn meshes
-@purpose Imports every triangle primitive, with meshlets per mesh as `meshlets` says
-@sig (doc: Document, buffers: [bytes], names: Names, meshlets: MeshletContext, out: ImportOutput) -> None ! str
-@calls [primitive_data, concordia-import-model.attach_meshlets, concordia-assets.encode]
+@purpose Imports every triangle primitive, with UVs per part as `uvs` says and meshlets per mesh as `meshlets` says
+@sig (doc: Document, buffers: [bytes], names: Names, uvs: UvContext, meshlets: MeshletContext, out: ImportOutput) -> None ! str
+@calls [primitive_data, concordia-import-model.finish_part, concordia-import-model.attach_meshlets, concordia-assets.encode]
 @source_file crates/concordia-import-gltf/src/mesh.rs
-@source_line 9
+@source_line 11
 
 ---
 
 @fn primitive_data
 @sig (primitive: Primitive, buffers: [bytes]) -> MeshData ! str
-@calls [concordia-import-model.finish_mesh]
 @source_file crates/concordia-import-gltf/src/mesh.rs
-@source_line 45
+@source_line 51
 
 ---
 

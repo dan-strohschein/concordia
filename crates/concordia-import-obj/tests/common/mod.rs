@@ -42,6 +42,20 @@ impl Project {
         self.db.import(Path::new(names[0]))
     }
 
+    /// Sets one import setting in `name`'s sidecar and re-imports it.
+    pub fn set(
+        &mut self,
+        name: &str,
+        key: &str,
+        value: serde_json::Value,
+    ) -> Result<ImportReport, AssetError> {
+        let path = concordia_assets::Sidecar::path_for(&self.dir.path().join(name));
+        let mut sidecar = concordia_assets::Sidecar::read(&path).unwrap();
+        sidecar.settings[key] = value;
+        sidecar.write(&path).unwrap();
+        self.db.import(Path::new(name))
+    }
+
     /// Writes `bytes` as `name` and imports it.
     pub fn bytes(&mut self, name: &str, bytes: &[u8]) -> Result<ImportReport, AssetError> {
         std::fs::write(self.dir.path().join(name), bytes).unwrap();

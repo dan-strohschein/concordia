@@ -66,6 +66,12 @@ pub struct Artifact {
 pub struct ImportOutput {
     /// Artifacts.
     pub artifacts: BTreeMap<String, Artifact>,
+    /// What the import generated or decided, one line each (`ImportReport::notes`).
+    #[serde(default)]
+    pub notes: Vec<String>,
+    /// The UV sets the import generated, by mesh sub-path (M15 15.2b).
+    #[serde(default)]
+    pub uv_provenance: BTreeMap<String, crate::UvProvenance>,
 }
 
 /// Sub-asset ids: existing ones from the sidecar, new ones as UUIDv5(parent, sub-path).

@@ -13,7 +13,7 @@ mod prefab;
 mod source;
 
 use concordia_assets::{AssetError, ImportInput, ImportOutput, Importer};
-use concordia_import_model::{MeshletContext, ModelSettings};
+use concordia_import_model::{MeshletContext, ModelSettings, UvContext};
 
 pub use concordia_import_model::{EntitySummary, PrefabSummary, generate_tangents, load_prefab};
 
@@ -40,7 +40,8 @@ impl Importer for GltfImporter {
         // 4 (2.4.4): clip events from the import settings.
         // 5 (M4 4.2): meshlets (`meshlets: auto | true | false`).
         // 6 (M5 5.0): texture slots' UV sets and `KHR_texture_transform`.
-        6
+        // 7 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
+        7
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -93,7 +94,20 @@ impl Importer for GltfImporter {
             jobs: input.jobs,
             cache: input.derived,
         };
-        mesh::meshes(&gltf.document, &buffers, &names, &meshlets, &mut output).map_err(fail)?;
+        let uvs = UvContext {
+            settings: settings.uv_settings(),
+            jobs: input.jobs,
+            cache: input.derived,
+        };
+        mesh::meshes(
+            &gltf.document,
+            &buffers,
+            &names,
+            &uvs,
+            &meshlets,
+            &mut output,
+        )
+        .map_err(fail)?;
         extras::lights_and_cameras(&gltf.document, &names, &mut output)?;
         let stem = input
             .path

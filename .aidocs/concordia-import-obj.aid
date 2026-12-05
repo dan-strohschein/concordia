@@ -18,6 +18,15 @@
 
 ---
 
+@const UVS_DEFAULT
+@purpose The OBJ importer's `uvs` default: OBJ files often have no `vt` (M15 R2)
+@type str
+@value "generate_if_missing"
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 23
+
+---
+
 @type ObjMesh
 @kind struct
 @purpose One mesh: an object or group name and its material parts
@@ -48,7 +57,7 @@
 @methods name, version, extensions, default_settings, import
 @implements [Debug, Clone, Copy, Default, Importer]
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 23
+@source_line 27
 
 ---
 
@@ -56,7 +65,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 26
+@source_line 30
 
 ---
 
@@ -64,7 +73,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 30
+@source_line 34
 
 ---
 
@@ -72,7 +81,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 34
+@source_line 39
 
 ---
 
@@ -81,16 +90,16 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 38
+@source_line 43
 
 ---
 
 @fn ObjImporter.import
 @sig (self, input: ImportInput) -> ImportOutput ! AssetError
-@calls [concordia-import-model.ModelSettings.from_json, parse, group, mesh_names, concordia-import-model.unique_names, values, concordia-import-model.import_textures, concordia-import-model.import_materials, prefab, meshes, concordia-assets.SubIds.id]
+@calls [concordia-import-model.ModelSettings.from_json, with_obj_defaults, parse, group, mesh_names, concordia-import-model.unique_names, values, concordia-import-model.import_textures, concordia-import-model.import_materials, prefab, meshes, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 42
+@source_line 49
 
 ---
 
@@ -125,7 +134,7 @@
   colors: bool
 @methods of
 @source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 49
+@source_line 45
 
 ---
 
@@ -133,7 +142,7 @@
 @sig (sources: [Mesh]) -> Streams
 @calls [complete]
 @source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 56
+@source_line 52
 
 ---
 
@@ -162,6 +171,14 @@
 @calls [concordia-import-model.unique_names]
 @source_file crates/concordia-import-obj/src/group.rs
 @source_line 57
+
+---
+
+@fn with_obj_defaults
+@purpose `settings` with the OBJ default for a missing or null `uvs` (sidecars written by version 1 lack it)
+@sig (settings: Value) -> Value
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 124
 
 ---
 
@@ -202,25 +219,16 @@
 @purpose The sub-path of one material part
 @sig (mesh_name: str, part: usize) -> str
 @source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 10
+@source_line 12
 
 ---
 
 @fn meshes
-@purpose Imports every part of every mesh, with meshlets per mesh as `meshlets` says; `names` are the meshes' unique names
-@sig (models: [Model], meshes: [ObjMesh], names: [str], meshlets: MeshletContext, out: ImportOutput) -> None ! str
-@calls [part_sub, build_part, concordia-import-model.attach_meshlets, concordia-import-model.insert_artifact]
+@purpose Imports every part of every mesh, with UVs per part as `uvs` says and meshlets per mesh as `meshlets` says; `names`...
+@sig (models: [Model], meshes: [ObjMesh], names: [str], (uvs,meshlets): (UvContext, MeshletContext), out: ImportOutput) -> None ! str
+@calls [part_sub, concat, concordia-import-model.finish_part, concordia-import-model.attach_meshlets, concordia-import-model.insert_artifact]
 @source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 16
-
----
-
-@fn build_part
-@purpose One part from its tobj meshes, finished (normals, UVs, tangents) and validated
-@sig (sources: [Mesh]) -> MeshData ! str
-@calls [concat, concordia-import-model.finish_mesh]
-@source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 41
+@source_line 18
 
 ---
 
@@ -228,7 +236,7 @@
 @purpose Whether every source has `width` floats of the stream per vertex; warns when some do
 @sig (sources: [Mesh], what: str, width: usize, stream: fn(Mesh) -> [f32]) -> bool
 @source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 66
+@source_line 62
 
 ---
 
@@ -237,14 +245,14 @@
 @sig (sources: [Mesh]) -> MeshData ! str
 @calls [Streams.of, push_vertices]
 @source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 81
+@source_line 77
 
 ---
 
 @fn push_vertices
 @sig (source: Mesh, streams: Streams, data: MeshData) -> None ! str
 @source_file crates/concordia-import-obj/src/mesh.rs
-@source_line 98
+@source_line 94
 
 ---
 

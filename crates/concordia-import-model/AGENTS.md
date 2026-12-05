@@ -11,6 +11,7 @@ Format-neutral model import shared by the glTF, FBX and OBJ importers: stable su
 - `ModelSettings` (2.4.4): the sidecar `settings` for models: `from_json` (unknown keys refused), `apply(&mut ClipData)` (events by clip name, sorted by time, ties in authored order, validated), `check_clips` (a named clip the file lacks is an error listing its clips)
 - `MaterialValues` / `TextureFile` with `import_textures` and `import_materials` (M15 15.2a, moved from the FBX importer): simple PBR values sanitized into one `Slab` per material (`material/<name>`), texture files decoded by first use (`texture/<file stem>`; a missing file warns and the material keeps its factor); FBX and OBJ use them
 - `unique_names`, `TextureUsage` (`settings()` for `decode_image`), `reduce_influences`, `MAX_INFLUENCES`, `insert_artifact`
+- UV generation (M15 15.2b, ADR-0321): `ModelSettings::{uvs, uv1, uv_resolution}` (`UvsMode`: `keep` | `generate_if_missing` | `regenerate`; `Uv1Mode`: `keep` | `generate`; `UvResolution` 16..=16384, default 1024; errors name the field; left out of `defaults()`), `ModelSettings::uv_settings` → `UvSettings`, `UV_PADDING_TEXELS` (2), `UvContext { settings, jobs, cache }`, `generate_uvs(&mut MeshData, &UvContext)` → `Option<UvProvenance>`, and `finish_part(mesh, sub, ctx, out)` (generate, record the notes and provenance, `finish_mesh`), which every importer's part builder calls
 - `MeshletMode` (`ModelSettings::meshlets`: `"auto"`, `true`, `false`), `AUTO_MIN_TRIANGLES` (8,192, from `concordia-cluster`), `MeshletContext` and `attach_meshlets(parts, ctx)` (M4 4.2)
 
 ## Invariants
@@ -19,10 +20,11 @@ Format-neutral model import shared by the glTF, FBX and OBJ importers: stable su
 - Names: the source name, or the index when missing; duplicates get `#<index>`; `/` becomes `_`.
 - Influences: the four largest finite, positive weights, normalized; ties keep the lower joint; none → joint 0 fully.
 - The glTF importer's artifacts were byte-identical before and after moving this code here (2.3d), and the FBX importer's after the material mapping moved (M15 15.2a).
+- UV generation runs per material part before `finish_mesh` (so before the zero-fill, MikkTSpace and meshlets). `generate_if_missing` acts when `uv0.len() != positions.len()`; `regenerate` always acts and clears the tangents; `uv1: generate` leaves `uv0` as it was; both share one unwrap. Every stream goes through `concordia_unwrap::remap`, triangles keep their order, unreferenced vertices are dropped. The unwrap is cached in the `DerivedCache` under a key of positions, indices, resolution, padding, `ALGORITHM_VERSION` and a format version (platform-independent); an entry that doesn't decode or fit is rebuilt. `DoesNotFit` asks for a larger `uv_resolution`.
 - Meshlets are decided per mesh, over all its material parts: `auto` builds for static meshes with more than 8,192 triangles; `true` is an error on a skinned mesh; each part's blob comes from the `DerivedCache` when it decodes, else is built with the default settings and cached (M4 4.2, ADR-0100).
 
 ## How to test
-`cargo nextest run -p concordia-import-model`; the glTF, FBX and OBJ importer tests cover it end to end.
+`cargo nextest run -p concordia-import-model` (`tests/uvs.rs`: UV generation); the glTF, FBX and OBJ importer tests cover it end to end.
 
 ## Common tasks
 - **A new model importer:** read the format into a `ModelTree` and `MeshData` streams (UVs V-down), then call `write_prefab`, `finish_mesh` and `reduce_influences`.
@@ -31,6 +33,7 @@ Format-neutral model import shared by the glTF, FBX and OBJ importers: stable su
 - Don't change id derivation or names: they keep imported ids stable across re-imports.
 
 ## References
+- The UV unwrap itself is `concordia-unwrap` (its references: Lévy et al. 2002, Sander et al. 2001/2003, Jylänki 2010); this crate only calls it. Unreal's public "Generate Lightmap UVs" documentation for the destination channel (ADR-0321).
 - Morten Mikkelsen, MikkTSpace (`bevy_mikktspace`, Zlib/MIT/Apache); Khronos glTF 2.0 specification (UV convention, skins).
 
 ## Status
