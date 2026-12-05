@@ -1,6 +1,9 @@
 //! Atlas packing: each chart turned to its minimum-area box, packed as padded rectangles on a skyline, then as
 //! rasterised outlines on an occupancy grid (charts may land in each other's holes) at the largest scale that fits.
 
+use concordia_core::jobs::JobSystem;
+
+use crate::bisect::bisect;
 use crate::geom::{V2, convex_hull, signed_area2};
 use crate::input::UnwrapError;
 use crate::occupancy::Occupancy;
@@ -32,6 +35,7 @@ pub(crate) fn pack(
     charts: &mut [Vec<V2>],
     triangles: &[&[[u32; 3]]],
     settings: PackSettings,
+    jobs: &JobSystem,
 ) -> Result<(), UnwrapError> {
     debug_assert_eq!(charts.len(), triangles.len());
     if charts.is_empty() {
@@ -39,13 +43,15 @@ pub(crate) fn pack(
     }
     let oriented: Vec<Oriented> = charts.iter().map(|c| orient(c)).collect();
     let (scale, placements) =
-        largest_fitting_scale(&oriented, settings).ok_or(UnwrapError::DoesNotFit {
+        largest_fitting_scale(&oriented, settings, jobs).ok_or(UnwrapError::DoesNotFit {
             charts: charts.len(),
             resolution: settings.resolution,
             padding: settings.padding,
         })?;
     let texel = 1.0 / f64::from(settings.resolution);
-    if let Some((grid_scale, spots)) = largest_grid_scale(&oriented, triangles, scale, settings) {
+    if let Some((grid_scale, spots)) =
+        largest_grid_scale(&oriented, triangles, scale, settings, jobs)
+    {
         for ((chart, o), d) in charts.iter_mut().zip(&oriented).zip(&spots) {
             for (uv, &p) in chart.iter_mut().zip(&o.points) {
                 let [lx, ly] = turn(p, [o.width, o.height], d.turn);
@@ -105,30 +111,21 @@ fn largest_grid_scale(
     triangles: &[&[[u32; 3]]],
     floor: f64,
     s: PackSettings,
+    jobs: &JobSystem,
 ) -> Option<(f64, Vec<Spot>)> {
     let areas: Vec<f64> = charts
         .iter()
         .zip(triangles)
         .map(|(c, ts)| chart_area(&c.points, ts))
         .collect();
-    let mut hi = f64::from(s.resolution) / areas.iter().sum::<f64>().sqrt();
+    let hi = f64::from(s.resolution) / areas.iter().sum::<f64>().sqrt();
     if !(hi.is_finite() && hi > floor) {
         return None;
     }
     let order = largest_first(charts, &areas);
-    let mut lo = floor;
-    let mut fit: Option<(f64, Vec<Spot>)> = None;
-    for _ in 0..GRID_STEPS {
-        let mid = 0.5 * (lo + hi);
-        match try_grid(charts, triangles, &order, mid, s) {
-            Some(spots) => {
-                lo = mid;
-                fit = Some((mid, spots));
-            }
-            None => hi = mid,
-        }
-    }
-    fit
+    bisect(floor, hi, GRID_STEPS, jobs, |mid| {
+        try_grid(charts, triangles, &order, mid, s)
+    })
 }
 
 /// A chart's UV area.
@@ -284,40 +281,56 @@ fn extent(points: &[V2], dir: V2) -> (V2, V2) {
     }
 }
 
-/// The largest texels-per-unit scale at which every padded chart fits, found by bisection.
-fn largest_fitting_scale(charts: &[Oriented], s: PackSettings) -> Option<(f64, Vec<Placement>)> {
+/// The largest scale (to bisection precision) at which every chart's padded rectangle packs, with the placements.
+fn largest_fitting_scale(
+    charts: &[Oriented],
+    s: PackSettings,
+    jobs: &JobSystem,
+) -> Option<(f64, Vec<Placement>)> {
+    search_scale(rectangle_scale_bound(charts, s), jobs, |scale| {
+        try_pack(charts, scale, s)
+    })
+}
+
+/// The rectangle search's upper bound: the boxes' area filling the atlas, or the longest side spanning it inside the
+/// padding, whichever is smaller (1 when neither is a positive finite number).
+fn rectangle_scale_bound(charts: &[Oriented], s: PackSettings) -> f64 {
     let r = f64::from(s.resolution);
     let box_area: f64 = charts.iter().map(|c| c.width * c.height).sum();
     let longest = charts
         .iter()
         .map(|c| c.width.max(c.height))
         .fold(0.0, f64::max);
-    let mut hi = (r / box_area.sqrt()).min((r - 2.0 * f64::from(s.padding)) / longest);
-    if !hi.is_finite() || hi <= 0.0 {
-        hi = 1.0;
-    }
-    if let Some(p) = try_pack(charts, hi, s) {
+    let hi = (r / box_area.sqrt()).min((r - 2.0 * f64::from(s.padding)) / longest);
+    if hi.is_finite() && hi > 0.0 { hi } else { 1.0 }
+}
+
+/// Halvings of the rectangle search's bound before it gives up on a first fit.
+const MAX_HALVINGS: u32 = 64;
+
+/// `hi` if `test` passes there; else halves to a first passing scale and bisects above it; `None` if nothing passes.
+fn search_scale<F>(hi: f64, jobs: &JobSystem, test: F) -> Option<(f64, Vec<Placement>)>
+where
+    F: Fn(f64) -> Option<Vec<Placement>> + Sync,
+{
+    if let Some(p) = test(hi) {
         return Some((hi, p));
     }
     let mut lo = hi;
     let mut fit = None;
-    for _ in 0..64 {
+    for _ in 0..MAX_HALVINGS {
         lo *= 0.5;
-        if let Some(p) = try_pack(charts, lo, s) {
+        if let Some(p) = test(lo) {
             fit = Some(p);
             break;
         }
     }
-    let mut fit = fit?;
-    for _ in 0..24 {
-        let mid = 0.5 * (lo + hi);
-        match try_pack(charts, mid, s) {
-            Some(p) => (lo, fit) = (mid, p),
-            None => hi = mid,
-        }
-    }
-    Some((lo, fit))
+    let fit = fit?;
+    Some(bisect(lo, hi, RECTANGLE_STEPS, jobs, test).unwrap_or((lo, fit)))
 }
+
+/// Bisection steps of the rectangle scale search, once a fitting scale is found.
+const RECTANGLE_STEPS: u32 = 24;
 
 /// Packs every chart's padded texel rectangle at `scale`, largest first; `None` if one does not fit.
 fn try_pack(charts: &[Oriented], scale: f64, s: PackSettings) -> Option<Vec<Placement>> {
@@ -352,6 +365,11 @@ fn try_pack(charts: &[Oriented], scale: f64, s: PackSettings) -> Option<Vec<Plac
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A small pool: the scale searches run their parallel rounds.
+    fn jobs() -> JobSystem {
+        JobSystem::new(std::num::NonZeroUsize::new(4).unwrap()).unwrap()
+    }
 
     const SETTINGS: PackSettings = PackSettings {
         resolution: 256,
@@ -390,7 +408,7 @@ mod tests {
             .collect();
         let tris: Vec<Vec<[u32; 3]>> = charts.iter().map(|_| vec![[0, 1, 2], [0, 2, 3]]).collect();
         let refs: Vec<&[[u32; 3]]> = tris.iter().map(Vec::as_slice).collect();
-        pack(&mut charts, &refs, SETTINGS).unwrap();
+        pack(&mut charts, &refs, SETTINGS, &jobs()).unwrap();
         let texel = 1.0 / 256.0;
         let boxes: Vec<(V2, V2)> = charts.iter().map(|c| extent(c, [1.0, 0.0])).collect();
         for (i, (lo, hi)) in boxes.iter().enumerate() {
@@ -427,6 +445,7 @@ mod tests {
                 resolution: 64,
                 padding: 2,
             },
+            &jobs(),
         )
         .unwrap_err();
         assert!(matches!(e, UnwrapError::DoesNotFit { charts: 5000, .. }));
@@ -438,7 +457,7 @@ mod tests {
             .map(|k| vec![[0.0, 0.0], [1.0 + f64::from(k % 3) * 0.2, 0.0], [0.0, 1.0]])
             .collect();
         let refs: Vec<&[[u32; 3]]> = charts.iter().map(|_| &[[0u32, 1, 2]][..]).collect();
-        pack(&mut charts, &refs, SETTINGS).unwrap();
+        pack(&mut charts, &refs, SETTINGS, &jobs()).unwrap();
         let used: f64 = charts
             .iter()
             .map(|c| 0.5 * crate::geom::signed_area2(c[0], c[1], c[2]).abs())
@@ -452,7 +471,7 @@ mod tests {
         // Area 5e-19 against length 1: the outline search's area bound alone would ask for ~1e11 texels per unit.
         let mut charts = vec![vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1e-18]]];
         let refs: Vec<&[[u32; 3]]> = vec![&[[0u32, 1, 2]][..]];
-        pack(&mut charts, &refs, SETTINGS).unwrap();
+        pack(&mut charts, &refs, SETTINGS, &jobs()).unwrap();
         assert!(
             charts[0]
                 .iter()
@@ -463,7 +482,7 @@ mod tests {
     /// One chart packed alone.
     fn pack_one(points: Vec<V2>, triangles: &[[u32; 3]], s: PackSettings) -> Vec<V2> {
         let mut charts = vec![points];
-        pack(&mut charts, &[triangles], s).unwrap();
+        pack(&mut charts, &[triangles], s, &jobs()).unwrap();
         charts.pop().unwrap()
     }
 
@@ -531,6 +550,7 @@ mod tests {
                 resolution: 64,
                 padding: 0,
             },
+            &jobs(),
         )
         .unwrap();
         assert_ne!(
@@ -553,6 +573,7 @@ mod tests {
                 resolution: 64,
                 padding: 2,
             },
+            &jobs(),
         )
         .unwrap();
     }
@@ -633,8 +654,8 @@ mod tests {
             resolution: 64,
             padding: 1,
         };
-        let floor = largest_fitting_scale(&charts, s).unwrap().0;
-        let (scale, _) = largest_grid_scale(&charts, &refs, floor, s).unwrap();
+        let floor = largest_fitting_scale(&charts, s, &jobs()).unwrap().0;
+        let (scale, _) = largest_grid_scale(&charts, &refs, floor, s, &jobs()).unwrap();
         let areas: Vec<f64> = charts
             .iter()
             .zip(&refs)
@@ -670,6 +691,7 @@ mod tests {
                 resolution: 64,
                 padding: 1,
             },
+            &jobs(),
         )
         .unwrap();
         let hole = &charts[0][4..8];
@@ -742,7 +764,7 @@ mod tests {
             let (mut charts, tris): (Vec<Vec<V2>>, Vec<Vec<[u32; 3]>>) =
                 shapes.iter().map(|&(k, a, b, t)| random_chart(k, a, b, t)).unzip();
             let refs: Vec<&[[u32; 3]]> = tris.iter().map(Vec::as_slice).collect();
-            if pack(&mut charts, &refs, PackSettings { resolution, padding }).is_err() {
+            if pack(&mut charts, &refs, PackSettings { resolution, padding }, &jobs()).is_err() {
                 return Ok(());
             }
             let (res, pad) = (resolution as usize, padding as usize);
@@ -766,4 +788,120 @@ mod tests {
             }
         }
     }
+
+    /// Rectangles of assorted sizes, oriented (`count` of them, sizes cycling with `seed`).
+    fn rectangles(count: u32, seed: u32) -> Vec<Oriented> {
+        (0..count)
+            .map(|k| {
+                let (w, h) = (
+                    1.0 + f64::from((k + seed) % 7),
+                    0.3 + f64::from((k * 3 + seed) % 4),
+                );
+                orient(&rotated_rect(w, h, 0.0, [0.0; 2]))
+            })
+            .collect()
+    }
+
+    /// 15.1a's sequential rectangle search: halve from the bound to a first fit, then `steps` bisection steps.
+    fn sequential_rectangle_scale(charts: &[Oriented], steps: u32) -> (f64, f64) {
+        let r = f64::from(SETTINGS.resolution);
+        let box_area: f64 = charts.iter().map(|c| c.width * c.height).sum();
+        let longest = charts
+            .iter()
+            .map(|c| c.width.max(c.height))
+            .fold(0.0, f64::max);
+        let hi = (r / box_area.sqrt()).min((r - 2.0 * f64::from(SETTINGS.padding)) / longest);
+        assert!(
+            try_pack(charts, hi, SETTINGS).is_none(),
+            "the fixture must need the search"
+        );
+        let mut lo = hi;
+        while try_pack(charts, lo, SETTINGS).is_none() {
+            lo *= 0.5;
+        }
+        let first_fit = lo;
+        let mut upper = hi;
+        for _ in 0..steps {
+            let mid = 0.5 * (lo + upper);
+            if try_pack(charts, mid, SETTINGS).is_some() {
+                lo = mid;
+            } else {
+                upper = mid;
+            }
+        }
+        (first_fit, lo)
+    }
+
+    #[test]
+    fn the_rectangle_search_takes_24_bisection_steps_past_the_first_fit() {
+        let charts = rectangles(FIXTURE.0, FIXTURE.1);
+        let (first_fit, want) = sequential_rectangle_scale(&charts, 24);
+        assert!(
+            want > first_fit,
+            "the bisection must improve on the first fit"
+        );
+        let (_, fewer) = sequential_rectangle_scale(&charts, 20);
+        assert_ne!(
+            want.to_bits(),
+            fewer.to_bits(),
+            "the fixture must tell 20 steps from 24"
+        );
+        let (scale, _) = largest_fitting_scale(&charts, SETTINGS, &jobs()).unwrap();
+        assert_eq!(scale.to_bits(), want.to_bits(), "{scale} vs {want}");
+    }
+
+    /// A box `w × h` (no outline points: the rectangle search reads only the sizes).
+    fn rect_box(w: f64, h: f64) -> Oriented {
+        Oriented {
+            points: Vec::new(),
+            width: w,
+            height: h,
+        }
+    }
+
+    #[test]
+    fn the_rectangle_bound_is_the_tighter_of_area_and_length() {
+        // r = 256, padding 2: a 10 × 0.5 sliver spans 252 texels at 25.2; four unit squares fill 256² at 128.
+        assert_eq!(
+            rectangle_scale_bound(&[rect_box(10.0, 0.5)], SETTINGS),
+            (256.0 - 4.0) / 10.0
+        );
+        assert_eq!(
+            rectangle_scale_bound(&vec![rect_box(1.0, 1.0); 4], SETTINGS),
+            256.0 / 2.0
+        );
+        assert_eq!(rectangle_scale_bound(&[], SETTINGS), 1.0);
+    }
+
+    /// A scale test that passes at or below `limit`, placing one chart at `(1, 2)`.
+    fn passes_up_to(limit: f64) -> impl Fn(f64) -> Option<Vec<Placement>> + Sync {
+        move |scale| {
+            (scale <= limit).then(|| {
+                vec![Placement {
+                    x: 1,
+                    y: 2,
+                    rotated: false,
+                }]
+            })
+        }
+    }
+
+    #[test]
+    fn a_search_with_no_pass_above_its_first_fit_keeps_that_fit() {
+        // Every bisection midpoint lies above 0.5 and fails, so the first fit's scale and placements are the answer.
+        let (scale, placements) = search_scale(1.0, &jobs(), passes_up_to(0.5)).unwrap();
+        assert_eq!(scale, 0.5);
+        assert_eq!(placements.len(), 1);
+        assert_eq!((placements[0].x, placements[0].y), (1, 2));
+    }
+
+    #[test]
+    fn the_search_halves_up_to_64_times_for_a_first_fit() {
+        let (scale, _) = search_scale(1.0, &jobs(), passes_up_to(0.5f64.powi(64))).unwrap();
+        assert_eq!(scale, 0.5f64.powi(64));
+        assert!(search_scale(1.0, &jobs(), passes_up_to(0.5f64.powi(65))).is_none());
+    }
+
+    /// `(count, seed)` of the rectangle-search fixture.
+    const FIXTURE: (u32, u32) = (30, 0);
 }

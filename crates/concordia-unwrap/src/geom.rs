@@ -105,6 +105,38 @@ pub(crate) fn polygon_area2(points: &[V2]) -> f64 {
     sum
 }
 
+/// The axis (0, 1 or 2) along which the points spread most.
+pub(crate) fn longest_axis(points: &[V3]) -> usize {
+    let spread = |k: usize| {
+        let (lo, hi) = points
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p[k]), hi.max(p[k]))
+            });
+        hi - lo
+    };
+    let s = [spread(0), spread(1), spread(2)];
+    if s[0] >= s[1] && s[0] >= s[2] {
+        0
+    } else if s[1] >= s[2] {
+        1
+    } else {
+        2
+    }
+}
+
+/// FNV-1a over `words` (little-endian bytes): a dependency-free pin for test outputs.
+#[cfg(test)]
+pub(crate) fn fnv1a(words: impl IntoIterator<Item = u64>) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for w in words {
+        for b in w.to_le_bytes() {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    h
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
