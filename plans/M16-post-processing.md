@@ -437,6 +437,35 @@ _Not started._
   - **Reused:** `FrameExposure` and the TAA/MetalFX rescale (no new rescale path), Sparx's telemetry ring (generalised, not duplicated), `Camera::exposure()`, the render graph's pass timing (the pass is timed under its name), `test_gpu` and `temporal_flicker`.
   - **Images (for review, not goldens):** manual vs auto on the m9-photon dark room and atrium (`target/m16-16.2-images/` in the worktree). Goldens: none.
   - **Perf:** not measured here (idle machine needed): the lead times `post.exposure_histogram` against the 0.8 ms `post` line (`[render] perf_mode`, an Auto camera).
+  - **Mutant follow-up:**
+    The first sweep killed 45 of 69 mutants. A re-run of the 24 survivors (`target/m16/mutants-16.2-followup.json`) killed 22 of 22. The remaining 2 survivors are handled as follows:
+    - **Killed by tests:**
+      - CPU reference (`concordia-render-types --test exposure`):
+        - low percentile ignored: `percentile_clip_ignores_a_few_bright_pixels`, which now has a dark-half case;
+        - green weight uses blue: `histogram_weights_rec709_luminance`;
+        - pixel row uses the height: `histogram_places_pixels_row_by_row`;
+        - image size lenient, min = max refused, percent excludes 100: `bad_exposure_settings_are_errors_naming_the_field`.
+      - Renderer (`auto_exposure`):
+        - metering mode ignored: `renderer_meters_with_the_camera_metering_mode`. It measured average 10.56, centre-weighted 10.93 and spot 14.31.
+        - only the lit view meters, and debug views prime: `debug_views_neither_meter_nor_prime`.
+        - invalid settings accepted: `invalid_exposure_settings_are_refused_by_render`.
+        - Manual keeps the adapted EV: `manual_after_auto_reports_no_adapted_ev`.
+        - priming keeps temporal history, and the priming frame is not counted: `priming_counts_its_frame_and_resets_temporal_history`.
+        - priming drops particle steps or callbacks: `priming_keeps_particle_steps_and_callbacks`.
+        - idle-view ring leaked: `idle_views_free_their_exposure_rings`. `ReadbackRing` now `debug_assert!`s when it is dropped while still holding buffers.
+      - Unit tests:
+        - hitch uncapped: `exposure::tests::presented_steps_follow_the_clock_up_to_the_cap`.
+        - camera cut not primed: `exposure::tests::another_camera_is_a_cut`.
+        - big-endian readout: `exposure::tests::histogram_bytes_are_little_endian_words`.
+        - oldest wins: `readback::tests::readback_ring_reads_finished_slots_once`.
+      - Sparx telemetry with `dst_offset: 0`: `sparx_reload::telemetry_rows_land_in_their_own_slots`, a test with two emitters.
+    - **Merged into one site:** the advance and primer "unfinished frame" mutants (`f < finished` changed to `<=`) were two copies of the same predicate. All three readback users (advance, primer and Sparx telemetry) now call `readback::finished_before`. Its `<=` mutant is killed by `readback::tests::finished_before_excludes_the_clocks_frame`. That mutant replaces both of the old ones.
+    - **Argued, not killed (`exposure-clear-barrier-dropped`):** this mutant removes the compute barrier between `exposure_clear` (one 64-thread group) and `exposure_histogram`, both in the same command buffer.
+      - Without the barrier, the result depends only on whether the GPU schedules the two dispatches so that they overlap.
+      - On the hardware we test, the overlap never shows up. The driver serialises back-to-back dispatches that touch the same buffer, so the histogram is correct and the existing tests pass.
+      - The harness runs core validation (`strict`), not synchronization validation, so the missing dependency is never reported.
+      - A test can only kill this mutant through synchronization validation (`VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION`). Adding that to the RHI is out of scope for 16.2 and goes to the M16 close-out as a follow-up.
+      - The barrier stays, because the Vulkan memory model requires it.
 
 #### 16.3a
 `.cube` 3D LUTs as assets (PR: `m16/16.3a-lut-assets`). `concordia-assets`: `parse_cube` → `LutData` (`cube.rs`, `lut.rs`), `LutImporter` (`lut`, version 1, extension `cube`, registered by `AssetDb::new`), `AssetKind::Lut`, `AssetDb::load_lut`, `AssetSource::lut`, `builtin:lut/identity`. `concordia-render`: `Uploads::lut` (a bindless RGBA16F `D3` texture) and `shaders/lut.slang` (`LutDomain`, `lut_sample`). Fixture: our own `tests/fixtures/lut/warm_17.cube` from `tools/fixtures/make_lut.py`. No pass uses a LUT yet, so no image changes (16.3b applies it).
