@@ -64,7 +64,11 @@ const R4_SURFACE_NETS: Bars = Bars { linf: 3.0, ..R4 };
 fn assert_bars(name: &str, s: &UvSetStats, bars: Bars) {
     assert_eq!((s.flips, s.overlaps), (0, 0), "{name}: {s:?}");
     assert_eq!(s.out_of_unit_square, 0, "{name}: {s:?}");
-    assert!(s.l2_stretch <= bars.l2, "{name}: L2 over {}: {s:?}", bars.l2);
+    assert!(
+        s.l2_stretch <= bars.l2,
+        "{name}: L2 over {}: {s:?}",
+        bars.l2
+    );
     assert!(
         s.linf_stretch <= bars.linf,
         "{name}: L∞ over {}: {s:?}",
@@ -152,11 +156,7 @@ fn set_settings(root: &Path, path: &str, settings: Value) {
 /// `Models/<rel>` of the fetched Khronos samples (`just gltf-assets`).
 fn sample(rel: &str) -> PathBuf {
     let path = Corpus::workspace().sample_path(rel);
-    assert!(
-        path.is_file(),
-        "{}: run `just gltf-assets`",
-        path.display()
-    );
+    assert!(path.is_file(), "{}: run `just gltf-assets`", path.display());
     path
 }
 
@@ -357,7 +357,11 @@ fn assert_uv1_undistorted(name: &str, meshes: &[MeshUvs]) {
     assert!(!meshes.is_empty(), "{name} has meshes");
     for part in meshes {
         let uv1 = part.uv1.as_ref().unwrap_or_else(|| panic!("{name}: uv1"));
-        assert_eq!(uv1.generated, Some(UvGeneration::Filled), "{name}: {part:?}");
+        assert_eq!(
+            uv1.generated,
+            Some(UvGeneration::Filled),
+            "{name}: {part:?}"
+        );
         assert_bars(&format!("{name} {}", part.sub_asset), uv1, R4);
     }
 }
@@ -405,12 +409,26 @@ async fn m15_agent_unwraps_over_mcp() {
     let server = mcp(&root).await;
     let open = json!({"path": "scenes/main.scene.ron"});
     agent_call(&root, &server, Some("level-designer"), "scene_open", open).await;
-    let imported = agent_call(&root, &server, MODELER, "asset_import", json!({"path": BOX})).await;
+    let imported = agent_call(
+        &root,
+        &server,
+        MODELER,
+        "asset_import",
+        json!({"path": BOX}),
+    )
+    .await;
     let asset = format!("asset:{}", imported["id"].as_str().unwrap());
     let sidecar_file = Sidecar::path_for(&root.join(BOX));
     let sidecar_before = std::fs::read(&sidecar_file).unwrap();
     let mesh_before = mesh_hash(&root, BOX);
-    let stats_before = agent_call(&root, &server, MODELER, "asset_uv_stats", json!({"asset": asset})).await;
+    let stats_before = agent_call(
+        &root,
+        &server,
+        MODELER,
+        "asset_uv_stats",
+        json!({"asset": asset}),
+    )
+    .await;
     assert!(
         stats_before["meshes"][0]["uv1"].is_null(),
         "no uv1 yet: {stats_before}"
@@ -420,7 +438,14 @@ async fn m15_agent_unwraps_over_mcp() {
     let unwrapped = agent_call(&root, &server, MODELER, "asset_unwrap", unwrap).await;
     assert_eq!(unwrapped["written"], true, "{unwrapped}");
     assert_ne!(std::fs::read(&sidecar_file).unwrap(), sidecar_before);
-    let stats = agent_call(&root, &server, MODELER, "asset_uv_stats", json!({"asset": asset})).await;
+    let stats = agent_call(
+        &root,
+        &server,
+        MODELER,
+        "asset_uv_stats",
+        json!({"asset": asset}),
+    )
+    .await;
     let meshes: Vec<MeshUvs> = serde_json::from_value(stats["meshes"].clone()).unwrap();
     assert_uv1_undistorted("box", &meshes);
     assert_ne!(mesh_hash(&root, BOX), mesh_before, "the mesh gained a uv1");
@@ -442,8 +467,18 @@ async fn m15_agent_unwraps_over_mcp() {
         "undo restores the sidecar's bytes"
     );
     assert_eq!(mesh_hash(&root, BOX), mesh_before, "undo restores the mesh");
-    let stats_after = agent_call(&root, &server, MODELER, "asset_uv_stats", json!({"asset": asset})).await;
-    assert_eq!(stats_after, stats_before, "the engine serves the old mesh again");
+    let stats_after = agent_call(
+        &root,
+        &server,
+        MODELER,
+        "asset_uv_stats",
+        json!({"asset": asset}),
+    )
+    .await;
+    assert_eq!(
+        stats_after, stats_before,
+        "the engine serves the old mesh again"
+    );
     server.shutdown().await;
 }
 
@@ -460,7 +495,10 @@ fn mesh_hash(root: &Path, path: &str) -> String {
     let mut engine = Engine::new(config).unwrap();
     let db = engine.state_mut::<AssetDb>().expect("the assets module");
     let report = db.import(Path::new(path)).unwrap();
-    assert!(report.cached, "the server imported {path} under this sidecar");
+    assert!(
+        report.cached,
+        "the server imported {path} under this sidecar"
+    );
     let mut bytes = Vec::new();
     for sub in report.sub_assets.keys().filter(|s| s.starts_with("mesh/")) {
         let reference: AssetRef = format!("asset:{}#{sub}", report.id).parse().unwrap();
@@ -598,7 +636,10 @@ fn m15_reimport_is_cached() {
     let before = tree(&ddc_root);
     let again = import(&mut b, FOX_FILE);
     assert_eq!(again["cached"], true, "{again}");
-    assert_eq!(again["notes"], first["notes"], "the same notes from the cache");
+    assert_eq!(
+        again["notes"], first["notes"],
+        "the same notes from the cache"
+    );
     assert_eq!(tree(&ddc_root), before, "nothing new in the DDC");
 
     let mut settings = sidecar(dir.path(), FOX_FILE).settings;
@@ -634,5 +675,9 @@ fn m15_reimport_is_cached() {
     let parts = out.uv_provenance.len();
     assert!(parts >= 1, "the import generated uv1: {:?}", out.notes);
     assert_eq!(*cache.puts.lock().unwrap(), 0, "nothing recomputed");
-    assert_eq!(*cache.hits.lock().unwrap(), parts, "one unwrap hit per part");
+    assert_eq!(
+        *cache.hits.lock().unwrap(),
+        parts,
+        "one unwrap hit per part"
+    );
 }

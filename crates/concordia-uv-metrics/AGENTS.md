@@ -19,6 +19,7 @@ The UV quality metrics (M15 15.0a) every unwrapper and every UV report is judged
 - **Utilisation:** a `resolution²` texel grid over [0,1]². A texel is touched when its closed square meets a triangle's UV interior; the touched set is dilated by a `(2p+1)²` square (`p = padding_texels`) and the used fraction reported. A perfectly packed atlas with the padding scores 1.0. UVs outside [0,1]² are clipped and counted in `out_of_unit_square`.
 - **Chart layout:** the same rasteriser as utilisation (`coverage::for_each_touched`) and the same dilation (`coverage::dilate`); charts as `measure` numbers them; area and centroid sums run in face order.
 - Deterministic: `f64`, fixed operation order, sorted vectors instead of hash maps. `measure` validates every input and never panics.
+- **Versioning:** the unwrapper reads `utilisation_of` (its utilisation floor), so a change to utilisation or its coverage changes unwrap output: bump `concordia-unwrap`'s `ALGORITHM_VERSION` (it keys the import's derived cache) and re-pin `unwrap_output_hash_is_pinned` in the same change. Other metric changes move `asset.uv_stats` results and the bars the M15 gate checks (`tests/gates/m15_uvs.rs`), never cached data.
 
 ## How to test
 `cargo nextest run -p concordia-uv-metrics` (unit tests), and the metric and corpus tests in `concordia-unwrap`: `cargo nextest run -p concordia-unwrap --test metrics --test corpus`.

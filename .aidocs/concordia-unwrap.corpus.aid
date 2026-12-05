@@ -110,7 +110,7 @@
 @purpose The corpus, rooted at a workspace checkout
 @fields
   root: PathBuf
-@methods workspace, at, load, load_all, build, sample
+@methods workspace, at, load, load_all, build, sample_path, sample
 @implements [Debug, Clone]
 @source_file crates/concordia-unwrap/src/corpus/mod.rs
 @source_line 80
@@ -160,12 +160,20 @@
 
 ---
 
+@fn Corpus.sample_path
+@purpose The path of Khronos sample file `rel` (e.g. `Fox/glTF-Binary/Fox.glb`) under...
+@sig (self, rel: str) -> PathBuf
+@source_file crates/concordia-unwrap/src/corpus/mod.rs
+@source_line 142
+
+---
+
 @fn Corpus.sample
 @purpose A Khronos sample under `target/gltf-sample-assets/<commit>/Models`
 @sig (self, name: str, rel: str) -> ([[f32; 3]], [u32]) ! CorpusError
-@calls [CorpusError.load, gltf_file::load]
+@calls [gltf_file::load, Corpus.sample_path]
 @source_file crates/concordia-unwrap/src/corpus/mod.rs
-@source_line 141
+@source_line 155
 
 ---
 
