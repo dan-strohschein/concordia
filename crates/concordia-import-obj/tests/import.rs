@@ -35,7 +35,9 @@ fn obj_without_uvs_imports() {
         .join("../concordia-unwrap/tests/corpus/rock.obj");
     let text = std::fs::read_to_string(rock).unwrap();
     let mut p = Project::new();
-    let report = p.bytes("rock.obj", text.as_bytes()).unwrap();
+    p.bytes("rock.obj", text.as_bytes()).unwrap();
+    // `uvs: keep` (M15 15.2b made `generate_if_missing` the OBJ default): the parse as authored.
+    let report = p.set("rock.obj", "uvs", "keep".into()).unwrap();
     let mesh = p.mesh(&report, "mesh/rock/0");
     let lines = |tag: &str| text.lines().filter(|l| l.starts_with(tag)).count();
     assert_eq!(lines("vt "), 0, "the corpus rock has no UVs");
@@ -54,7 +56,7 @@ fn obj_without_uvs_imports() {
         "{:?}",
         mesh.normals
     );
-    // No `vt`: `finish_mesh` zero-fills uv0 until 15.2b's unwrap hooks in before it.
+    // No `vt` and `uvs: keep`: `finish_mesh` zero-fills uv0.
     assert_eq!(mesh.uv0.len(), n);
     assert!(mesh.uv1.is_empty());
     let first: Vec<f32> = text
@@ -256,9 +258,69 @@ fn importer_identity_is_pinned() {
     use concordia_assets::Importer;
     use concordia_import_obj::ObjImporter;
     assert_eq!(ObjImporter.name(), "obj");
-    assert_eq!(ObjImporter.version(), 1);
+    assert_eq!(ObjImporter.version(), 2);
     assert_eq!(ObjImporter.extensions(), ["obj"]);
-    assert_eq!(ObjImporter.default_settings(), ModelSettings::defaults());
+    let mut defaults = ModelSettings::defaults();
+    defaults["uvs"] = "generate_if_missing".into();
+    assert_eq!(ObjImporter.default_settings(), defaults);
+}
+
+fn rock() -> String {
+    let rock = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../concordia-unwrap/tests/corpus/rock.obj");
+    std::fs::read_to_string(rock).unwrap()
+}
+
+#[test]
+fn obj_without_uvs_gets_generated_uv0() {
+    let text = rock();
+    let mut p = Project::new();
+    let report = p.bytes("rock.obj", text.as_bytes()).unwrap();
+    assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
+    assert!(
+        report.notes[0].starts_with("mesh/rock/0: uv0 generated ("),
+        "{:?}",
+        report.notes
+    );
+    let mesh = p.mesh(&report, "mesh/rock/0");
+    let source_vertices = text.lines().filter(|l| l.starts_with("v ")).count();
+    assert!(mesh.positions.len() > source_vertices, "seams split vertices");
+    assert_eq!(mesh.uv0.len(), mesh.positions.len());
+    assert!(mesh.uv0.iter().flatten().all(|c| (0.0..=1.0).contains(c)));
+    assert!(mesh.uv0.iter().any(|uv| *uv != [0.0, 0.0]), "not zero-filled");
+    assert!(mesh.uv1.is_empty(), "uv1 stays as the source had it");
+    let provenance = p
+        .db
+        .uv_provenance(&Project::sub(&report, "mesh/rock/0"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(provenance.uv0, Some(concordia_assets::UvGeneration::Filled));
+    assert_eq!(provenance.source_vertices as usize, source_vertices);
+
+    // An existing sidecar without `uvs` (written by version 1) gets the OBJ default too.
+    let path = concordia_assets::Sidecar::path_for(&p.dir.path().join("rock.obj"));
+    let mut sidecar = concordia_assets::Sidecar::read(&path).unwrap();
+    sidecar.settings.as_object_mut().unwrap().remove("uvs");
+    sidecar.write(&path).unwrap();
+    let again = p.db.import(std::path::Path::new("rock.obj")).unwrap();
+    assert_eq!(p.mesh(&again, "mesh/rock/0"), mesh);
+}
+
+#[test]
+fn obj_with_uvs_keeps_them() {
+    let bytes = std::fs::read(fixture("groups.obj")).unwrap();
+    let generated = import_direct("groups.obj", &bytes, obj_defaults(), &jobs(1)).unwrap();
+    let mut keep = ModelSettings::defaults();
+    keep["uvs"] = "keep".into();
+    let kept = import_direct("groups.obj", &bytes, keep, &jobs(1)).unwrap();
+    assert_eq!(generated.artifacts, kept.artifacts, "every part had its vt");
+    assert!(generated.notes.is_empty());
+}
+
+#[allow(non_snake_case)]
+fn obj_defaults() -> serde_json::Value {
+    use concordia_assets::Importer;
+    concordia_import_obj::ObjImporter.default_settings()
 }
 
 #[test]

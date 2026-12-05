@@ -1111,6 +1111,7 @@ dependencies = [
 name = "concordia-import-fbx"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "concordia-assets",
  "concordia-cluster",
  "concordia-core",
@@ -1128,6 +1129,7 @@ name = "concordia-import-gltf"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "blake3",
  "concordia-assets",
  "concordia-cluster",
  "concordia-command",
@@ -1198,6 +1200,7 @@ dependencies = [
 name = "concordia-import-obj"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "concordia-assets",
  "concordia-cluster",
  "concordia-core",

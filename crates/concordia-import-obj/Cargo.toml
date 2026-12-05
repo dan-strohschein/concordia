@@ -21,6 +21,7 @@ tobj.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+blake3.workspace = true
 concordia-cluster.workspace = true
 proptest.workspace = true
 serde.workspace = true

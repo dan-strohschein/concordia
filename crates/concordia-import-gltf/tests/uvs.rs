@@ -1,0 +1,273 @@
+//! UV generation at import (M15 15.2b): defaults change nothing, generated sets survive skinning,
+//! and the output doesn't depend on the job count.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use concordia_assets::{
+    AssetError, DerivedCache, ImportInput, ImportOutput, Importer, MeshData, NoDerivedCache,
+    SubIds, decode, import_key,
+};
+use concordia_core::id::{AssetId, TypedId};
+use concordia_core::jobs::JobSystem;
+use concordia_import_gltf::GltfImporter;
+
+/// The importer version these pins were captured at (before 15.2b's bump to 7).
+const PINNED_VERSION: u32 = 6;
+
+/// Imports `file` (under `dir`) directly with `settings` on `jobs` through `cache`.
+fn import(
+    dir: &Path,
+    file: &str,
+    settings: &serde_json::Value,
+    jobs: &JobSystem,
+    cache: &dyn DerivedCache,
+) -> Result<ImportOutput, AssetError> {
+    let bytes = std::fs::read(dir.join(file)).unwrap();
+    let parent = AssetId::try_from_uuid(concordia_core::id::Uuid::new_v5(
+        &concordia_core::id::Uuid::NAMESPACE_OID,
+        b"gltf-uvs",
+    ))
+    .unwrap();
+    let mut sub_ids = SubIds::new(parent, BTreeMap::new());
+    let read = |n: &str| -> Result<Vec<u8>, AssetError> {
+        std::fs::read(dir.join(n)).map_err(|e| AssetError::Io(e.to_string()))
+    };
+    GltfImporter.import(ImportInput {
+        path: Path::new(file),
+        bytes: &bytes,
+        settings,
+        read_relative: &read,
+        sub_ids: &mut sub_ids,
+        derived: cache,
+        jobs,
+        dependencies: &Default::default(),
+    })
+}
+
+fn jobs(threads: usize) -> JobSystem {
+    JobSystem::new(std::num::NonZeroUsize::new(threads).unwrap()).unwrap()
+}
+
+/// BLAKE3 over every artifact's sub-path, kind and bytes, in sub-path order.
+fn artifacts_hash(out: &ImportOutput) -> String {
+    let mut h = blake3::Hasher::new();
+    for (sub, a) in &out.artifacts {
+        h.update(&(sub.len() as u64).to_le_bytes());
+        h.update(sub.as_bytes());
+        h.update(format!("{:?}", a.kind).as_bytes());
+        h.update(&(a.bytes.len() as u64).to_le_bytes());
+        h.update(&a.bytes);
+    }
+    h.finalize().to_hex().to_string()
+}
+
+/// Hand-made fixtures and Khronos samples, with their artifact hash and their import key at the
+/// pinned version, captured on main before 15.2b.
+const PINS: [(&str, &str, &str); 14] = [
+    (
+        "fixtures/light.gltf",
+        "ef0af47c1223cb1078d0bf5705397d3e7d9eeeb404c3b86cd9f1ffc32af708a8",
+        "f09382f020240767d87230f5efa8fc8c52c4e6b52ddaf2216cb1d54c89e07e96",
+    ),
+    (
+        "fixtures/two_nodes.gltf",
+        "eb055d2ba4850715c6eb902686840f7d60b4816173caa33fd82cceae6ba0713e",
+        "9449bf97c1511e439bc08b283f32dce46cbfcca81d31c2f6cc31799d4f94612f",
+    ),
+    (
+        "fixtures/two_nodes_reordered.gltf",
+        "1e2b1edaada681fc9f3d8f426800d35159c2d3c3a1443efefca29bd658c651e4",
+        "3ebe5d69ef7764d295ce5d78af8f029ced722d30752168026fd6260b624e2ea2",
+    ),
+    (
+        "AlphaBlendModeTest/glTF-Binary/AlphaBlendModeTest.glb",
+        "22357416492b29a98c220f2c1db0475eabbc8eee614d40d68184a7c7e8aeb549",
+        "d464cc5935602ef6e0c98fdb5aaf613c318a22e6810551bf2cd3417e8d3918b6",
+    ),
+    (
+        "BoomBox/glTF-Binary/BoomBox.glb",
+        "6bec896c36081f0b484244ddeeaef14722825024cfa476f8dae80d678939cb02",
+        "3b71c52b7b593ca7afb8c3b4b393b9d64735d213ddea8ecc24bc06e2b1263699",
+    ),
+    (
+        "Box/glTF-Binary/Box.glb",
+        "7371b9a3f4c3d154b5689ec6c4aea1a51014974df25e041f655ef27e039aea16",
+        "8075c0f27b9afb8df801d80c525c5813cb7c039142b69d9d3c9b35d10f787d88",
+    ),
+    (
+        "FlightHelmet/glTF/FlightHelmet.gltf",
+        "91b946a9795bfd2c06eae086f0fb55a19ee45f1ef47f7fc196ce3c2bf40614ce",
+        "af5744f0086525953473eb80210d830fac6784367ceffadafd289e6a8221b0fc",
+    ),
+    (
+        "Fox/glTF-Binary/Fox.glb",
+        "0c5fb4fcf1135d92d062052f09ea9e234e66b483b4b80c849cd7101dbf985b28",
+        "07174632581ac3dd7b64be2b8b8dbb8d2b7243ea80e11e19783b2477b79cf013",
+    ),
+    (
+        "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
+        "a836597828ef9e10f6ecc10fad35b162b6799ff8794d97b8f1a64aa1346f52ca",
+        "b709ab451b1d91b4fdb94a2ca43b8581387bab1695fde8f13cc7f0da4d3f513f",
+    ),
+    (
+        "MetalRoughSpheresNoTextures/glTF-Binary/MetalRoughSpheresNoTextures.glb",
+        "0f25cb2a5ee805f6abecd52e27fb85e7dfd8a9ae92e9ef6959a41d5d3ac7cad1",
+        "bbbcecf3da2ec8023ad5bb57aff44acaa8e9a9779eeeed7228532c1ea258810f",
+    ),
+    (
+        "NormalTangentMirrorTest/glTF-Binary/NormalTangentMirrorTest.glb",
+        "d9469e33a6b93fa71aaa3dbbb5561b7e6bb2e03d748a5ac840babc55feac39fc",
+        "aa2475e92a6089ed223f0e9c1f2700db6438d02a17f8bd7bab453b2a952b80eb",
+    ),
+    (
+        "NormalTangentTest/glTF-Binary/NormalTangentTest.glb",
+        "442253b5147d9f48493d201f5a756f7576d5086697fd2cf9d2523414c522bfa1",
+        "f1222b3c22ac76f133a63a0238d1a4d09e0102f8215d308539d74db84bd6ac28",
+    ),
+    (
+        "OrientationTest/glTF-Binary/OrientationTest.glb",
+        "a003888f9737413c7afeba9d82c6e832d65be586386697035e3a5f1cca5fe6a1",
+        "a818f30d21a29faa9d903cc74bdac6a66121b8447ebe05a753753c2b74a76e0c",
+    ),
+    (
+        "SimpleSkin/glTF/SimpleSkin.gltf",
+        "b4b51240e3df86556cae2e172fff40780aaf357cb820078526883f59826d7a8e",
+        "d8b1e7fedae55c2bc8049371453ef7fdd809bd197b1f4b62c58b86396fc60d43",
+    ),
+];
+
+fn sample_dir(dir: &str) -> std::path::PathBuf {
+    match dir {
+        "fixtures" => common::fixture(""),
+        model => common::samples().join(model),
+    }
+}
+
+#[test]
+fn default_settings_keep_artifacts_byte_identical() {
+    let settings = GltfImporter.default_settings();
+    let jobs = jobs(2);
+    let mut got = Vec::new();
+    for dir in [
+        "fixtures/light.gltf",
+        "fixtures/two_nodes.gltf",
+        "fixtures/two_nodes_reordered.gltf",
+        "AlphaBlendModeTest/glTF-Binary/AlphaBlendModeTest.glb",
+        "BoomBox/glTF-Binary/BoomBox.glb",
+        "Box/glTF-Binary/Box.glb",
+        "FlightHelmet/glTF/FlightHelmet.gltf",
+        "Fox/glTF-Binary/Fox.glb",
+        "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
+        "MetalRoughSpheresNoTextures/glTF-Binary/MetalRoughSpheresNoTextures.glb",
+        "NormalTangentMirrorTest/glTF-Binary/NormalTangentMirrorTest.glb",
+        "NormalTangentTest/glTF-Binary/NormalTangentTest.glb",
+        "OrientationTest/glTF-Binary/OrientationTest.glb",
+        "SimpleSkin/glTF/SimpleSkin.gltf",
+    ] {
+        let (folder, file) = dir.rsplit_once('/').unwrap();
+        let base = match folder.split_once('/') {
+            Some((model, variant)) => sample_dir(model).join(variant),
+            None => sample_dir(folder),
+        };
+        let out = import(&base, file, &settings, &jobs, &NoDerivedCache).unwrap();
+        let bytes = std::fs::read(base.join(file)).unwrap();
+        // A fixed platform string, so the pin holds on every OS.
+        let key = import_key("gltf", PINNED_VERSION, "linux", &settings, &bytes);
+        got.push((dir.to_owned(), artifacts_hash(&out), key.to_string()));
+    }
+    println!("{got:#?}");
+    assert_eq!(got.len(), PINS.len());
+    for ((dir, hash, key), (pin_dir, pin_hash, pin_key)) in got.iter().zip(PINS) {
+        assert_eq!(dir, pin_dir);
+        assert_eq!(hash, pin_hash, "{dir}: artifacts changed under default settings");
+        assert_eq!(key, pin_key, "{dir}: the import key's settings changed");
+    }
+}
+
+fn meshes(out: &ImportOutput) -> Vec<(String, MeshData)> {
+    out.artifacts
+        .iter()
+        .filter(|(k, _)| k.starts_with("mesh/"))
+        .map(|(k, a)| (k.clone(), decode(&a.bytes).unwrap()))
+        .collect()
+}
+
+/// The default settings with `extra` on top.
+fn with(extra: serde_json::Value) -> serde_json::Value {
+    let mut s = GltfImporter.default_settings();
+    for (k, v) in extra.as_object().unwrap() {
+        s[k] = v.clone();
+    }
+    s
+}
+
+fn fox() -> std::path::PathBuf {
+    common::samples().join("Fox/glTF-Binary")
+}
+
+#[test]
+fn skinned_mesh_keeps_weights_after_split() {
+    let jobs = jobs(4);
+    let source = import(&fox(), "Fox.glb", &GltfImporter.default_settings(), &jobs, &NoDerivedCache).unwrap();
+    let settings = with(serde_json::json!({ "uv1": "generate" }));
+    let out = import(&fox(), "Fox.glb", &settings, &jobs, &NoDerivedCache).unwrap();
+    let (before, after) = (meshes(&source), meshes(&out));
+    assert_eq!(before.len(), after.len());
+    for ((name, a), (_, b)) in before.iter().zip(&after) {
+        assert!(!a.joints.is_empty(), "{name} is skinned");
+        assert!(b.positions.len() > a.positions.len(), "{name}: seams split vertices");
+        assert_eq!(b.uv1.len(), b.positions.len());
+        let corners = |m: &MeshData| -> Vec<([u16; 4], [u32; 4], [u32; 3])> {
+            m.indices
+                .iter()
+                .map(|&i| {
+                    let i = i as usize;
+                    (m.joints[i], m.weights[i].map(f32::to_bits), m.positions[i].map(f32::to_bits))
+                })
+                .collect()
+        };
+        assert_eq!(corners(a), corners(b), "{name}: every corner keeps its joints and weights");
+    }
+    assert!(
+        out.notes.iter().any(|n| n.contains(": uv1 generated (")),
+        "{:?}",
+        out.notes
+    );
+    assert!(!out.uv_provenance.is_empty());
+}
+
+#[test]
+fn generated_uvs_are_identical_across_thread_counts() {
+    let settings = with(serde_json::json!({ "uvs": "regenerate", "uv1": "generate" }));
+    let one = import(&fox(), "Fox.glb", &settings, &jobs(1), &NoDerivedCache).unwrap();
+    let eight = import(&fox(), "Fox.glb", &settings, &jobs(8), &NoDerivedCache).unwrap();
+    assert_eq!(artifacts_hash(&one), artifacts_hash(&eight));
+    assert_eq!(one.notes, eight.notes);
+    assert_eq!(one.uv_provenance, eight.uv_provenance);
+}
+
+#[test]
+fn import_report_names_the_generated_sets() {
+    let mut p = common::Project::new();
+    p.sample("Box", "glTF-Binary", "Box.glb");
+    let rel = Path::new("Box/glTF-Binary/Box.glb");
+    let sidecar = p.dir.path().join("Box/glTF-Binary/Box.glb.import.ron");
+    let text = std::fs::read_to_string(&sidecar).unwrap();
+    let text = text.replace("\"meshlets\": \"auto\"", "\"meshlets\": \"auto\", \"uv1\": \"generate\"");
+    assert!(text.contains("uv1"), "{text}");
+    std::fs::write(&sidecar, text).unwrap();
+    let first = p.db.import(rel).unwrap();
+    assert!(!first.cached);
+    assert_eq!(first.notes.len(), 1, "{:?}", first.notes);
+    assert!(first.notes[0].starts_with("mesh/Mesh/0: uv1 generated ("), "{:?}", first.notes);
+    let again = p.db.import(rel).unwrap();
+    assert!(again.cached);
+    assert_eq!(again.notes, first.notes, "a cache hit reports the same notes");
+    let reference = common::Project::sub(&again, "mesh/Mesh/0");
+    let provenance = p.db.uv_provenance(&reference).unwrap().expect("uv1 was generated");
+    assert_eq!(provenance.uv1, Some(concordia_assets::UvGeneration::Filled));
+    assert_eq!(provenance.uv0, None);
+}
