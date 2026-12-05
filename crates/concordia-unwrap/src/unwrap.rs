@@ -1,4 +1,4 @@
-//! The unwrapper: charts, parallel LSCM flattening per chart, packing, and the re-indexed output mesh.
+//! The unwrapper: charts, parallel LSCM flattening per chart, chart merging, packing, and the re-indexed output mesh.
 
 use std::num::NonZeroUsize;
 
@@ -11,6 +11,7 @@ use crate::input::{
     TUNING, UnwrapError, UnwrapInput, UnwrapSettings, validate_input, validate_settings,
 };
 use crate::lscm::SolverLimits;
+use crate::merge::merge_pieces;
 use crate::pack::{PackSettings, pack};
 use crate::topology::{Topology, build};
 
@@ -58,6 +59,7 @@ pub fn unwrap(
         max_split_depth: tuning.max_split_depth,
     };
     let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
+    let pieces = merge_pieces(&topo, pieces, limits, keep, jobs);
     let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();
     let triangles: Vec<&[[u32; 3]]> = pieces.iter().map(|p| p.triangles.as_slice()).collect();
     pack(

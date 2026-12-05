@@ -97,7 +97,7 @@ fn ensure_valid_single(topo: &Topology, mut piece: FlatPiece) -> FlatPiece {
 }
 
 /// Builds the local mesh of `faces` and flattens it with LSCM.
-fn flatten_piece(topo: &Topology, faces: Vec<u32>, limits: SolverLimits) -> FlatPiece {
+pub(crate) fn flatten_piece(topo: &Topology, faces: Vec<u32>, limits: SolverLimits) -> FlatPiece {
     let mut local = std::collections::BTreeMap::new();
     let mut vertices = Vec::new();
     let mut triangles = Vec::with_capacity(faces.len());
@@ -152,7 +152,7 @@ fn triangle_area(chart: &ChartMesh, t: [u32; 3]) -> f64 {
 }
 
 /// Valid, within the stretch limit and compact enough to pack well.
-fn is_good(topo: &Topology, piece: &FlatPiece, keep: PieceLimits) -> bool {
+pub(crate) fn is_good(topo: &Topology, piece: &FlatPiece, keep: PieceLimits) -> bool {
     is_valid(piece)
         && piece_stretch(topo, piece) <= keep.max_stretch
         && (piece.area < keep.hull_fill_min_area || hull_fill(piece) >= keep.min_hull_fill)
