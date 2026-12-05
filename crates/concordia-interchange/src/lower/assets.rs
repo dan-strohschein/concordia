@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use concordia_assets::{AssetRef, ImageSettings, TextureUv, UvSet};
 use concordia_core::id::AssetId;
-use concordia_import_model::TextureUsage;
+use concordia_import_model::{TextureUsage, Uv1Mode};
 
 use super::ctx::{Ctx, entry, source};
 use super::names::safe_relative;
@@ -37,7 +37,10 @@ impl<'d> Assets<'d> {
         let mut assets = Vec::new();
         for asset in &doc.assets {
             match safe_relative(&asset.path) {
-                true => assets.push(asset),
+                true => {
+                    report_uv1_off_models(asset, ctx);
+                    assets.push(asset);
+                }
                 false => {
                     ctx.report(entry(
                         Severity::Blocked,
@@ -179,13 +182,38 @@ impl<'d> Assets<'d> {
                         out.push(PlannedFile {
                             path: asset_path(ctx, &asset.path, None),
                             content: PlannedContent::Copy(from),
-                            asset: Some(PlannedAsset { id, settings: None }),
+                            asset: Some(PlannedAsset {
+                                id,
+                                settings: model_settings(asset),
+                            }),
                         });
                     }
                 }
             }
         }
         out
+    }
+}
+
+/// A model's settings over its importer's defaults: `uv1: generate` when asked (since 1.8).
+fn model_settings(asset: &IxAsset) -> Option<serde_json::Value> {
+    (asset.kind == IxAssetKind::Model && asset.generate_uv1 == Some(true))
+        .then(|| serde_json::json!({ "uv1": Uv1Mode::Generate }))
+}
+
+/// `generate_uv1` on an asset that isn't a model has no UV sets to generate: dropped.
+fn report_uv1_off_models(asset: &IxAsset, ctx: &mut Ctx<'_>) {
+    if asset.kind != IxAssetKind::Model && asset.generate_uv1.is_some() {
+        ctx.report(entry(
+            Severity::Dropped,
+            ReportCategory::Asset,
+            source("", asset.id.as_str(), "generate_uv1"),
+            "generate_uv1",
+            format!(
+                "generate_uv1 applies to models; {} is {:?}",
+                asset.path, asset.kind
+            ),
+        ));
     }
 }
 

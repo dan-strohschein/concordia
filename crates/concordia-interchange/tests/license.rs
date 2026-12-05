@@ -187,6 +187,7 @@ fn asset(id: &str, path: &str) -> IxAsset {
         path: path.into(),
         kind: IxAssetKind::Image,
         generate_lods: None,
+        generate_uv1: None,
     }
 }
 

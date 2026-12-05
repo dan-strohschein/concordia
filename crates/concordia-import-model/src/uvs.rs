@@ -85,13 +85,28 @@ impl<'de> Deserialize<'de> for UvsMode {
     }
 }
 
+impl Uv1Mode {
+    /// Each mode with its sidecar name.
+    const NAMES: [(&'static str, Self); 2] = [("keep", Self::Keep), ("generate", Self::Generate)];
+
+    /// The sidecar's name for this mode.
+    pub fn name(self) -> &'static str {
+        Self::NAMES
+            .iter()
+            .find(|(_, mode)| *mode == self)
+            .map_or("keep", |(name, _)| name)
+    }
+}
+
+impl Serialize for Uv1Mode {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
 impl<'de> Deserialize<'de> for Uv1Mode {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        choice(
-            d,
-            "uv1",
-            &[("keep", Self::Keep), ("generate", Self::Generate)],
-        )
+        choice(d, "uv1", &Self::NAMES)
     }
 }
 
@@ -351,6 +366,16 @@ fn carry<T: Copy>(xref: &[u32], stream: &[T]) -> Result<Vec<T>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uv1_modes_round_trip_through_their_sidecar_names() {
+        for mode in [Uv1Mode::Keep, Uv1Mode::Generate] {
+            let json = serde_json::to_value(mode).unwrap();
+            assert_eq!(json, mode.name());
+            assert_eq!(serde_json::from_value::<Uv1Mode>(json).unwrap(), mode);
+        }
+        assert_eq!(Uv1Mode::Generate.name(), "generate");
+    }
 
     #[test]
     fn the_cache_key_reads_only_what_the_unwrap_reads() {

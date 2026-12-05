@@ -902,6 +902,7 @@ fn grid_terrain(dir: &Path) -> IxDocument {
             path: path.into(),
             kind: IxAssetKind::Other,
             generate_lods: None,
+            generate_uv1: None,
         });
     }
     let layer = |w: &str| IxTerrainLayer {
@@ -993,6 +994,7 @@ fn builtin_meshes_and_model_materials_lower_to_asset_refs() {
         path: "m.glb".into(),
         kind: IxAssetKind::Model,
         generate_lods: None,
+        generate_uv1: None,
     });
     d.materials.push(IxMaterial {
         from_model: Some(IxMeshRef {
@@ -1062,6 +1064,7 @@ fn encoded_terrain(dir: &Path) -> IxDocument {
             path: path.into(),
             kind,
             generate_lods: None,
+            generate_uv1: None,
         });
     }
     d.textures.push(IxTexture {
@@ -1278,4 +1281,46 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
         [Severity::NeedsAgent],
         "no instances: nothing to expand"
     );
+}
+
+#[test]
+fn generate_uv1_lowers_to_the_model_uv1_setting() {
+    let mut d = doc();
+    for (asset, path, kind, uv1) in [
+        ("lit", "lit.glb", IxAssetKind::Model, Some(true)),
+        ("plain", "plain.glb", IxAssetKind::Model, None),
+        ("kept", "kept.glb", IxAssetKind::Model, Some(false)),
+        ("img", "grass.png", IxAssetKind::Image, Some(true)),
+    ] {
+        d.assets.push(IxAsset {
+            id: id(asset),
+            path: path.into(),
+            kind,
+            generate_lods: None,
+            generate_uv1: uv1,
+        });
+    }
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let settings = |name: &str| {
+        plan.files
+            .iter()
+            .find(|f| f.path == format!("{DEST}/assets/{name}"))
+            .unwrap_or_else(|| panic!("{name} is copied"))
+            .asset
+            .as_ref()
+            .unwrap()
+            .settings
+            .clone()
+    };
+    assert_eq!(settings("lit.glb"), Some(json!({"uv1": "generate"})));
+    assert_eq!(settings("plain.glb"), None, "unset keeps the defaults");
+    assert_eq!(settings("kept.glb"), None, "false is the default, keep");
+    assert_eq!(settings("grass.png"), None, "only models have UV sets");
+    let dropped = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == "img" && e.source_ref.property_path == "generate_uv1")
+        .expect("generate_uv1 on an image is reported");
+    assert_eq!(dropped.severity, Severity::Dropped);
 }

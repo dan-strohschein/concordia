@@ -315,7 +315,8 @@ fn model_import_params_become_model_settings() {
             .unwrap_or_else(|| panic!("no {prop}: {about:#?}"))
             .severity
     };
-    assert_eq!(sev("meshes/light_baking"), Severity::Approximated);
+    // M15 15.2c: Static Lightmaps (2) now maps to `uv1: generate`; it was Approximated.
+    assert_eq!(sev("meshes/light_baking"), Severity::Info);
     assert_eq!(sev("_subresources"), Severity::NeedsAgent);
     assert!(
         about
@@ -348,4 +349,115 @@ fn srgb(c: f32) -> f32 {
     } else {
         ((c + 0.055) / 1.055).powf(2.4)
     }
+}
+
+/// `models/crate.glb.import` with `params` in its `[params]` section.
+fn with_import_params(params: &str) -> Project {
+    let p = project();
+    p.write(
+        "models/crate.glb.import",
+        &format!("[remap]\n\nimporter=\"scene\"\n\n[params]\n\n{params}"),
+    );
+    p
+}
+
+/// The crate model's asset and the settings its lowered copy's sidecar gets.
+fn crate_uv1(p: &Project) -> (Option<bool>, Option<serde_json::Value>, Vec<ReportEntry>) {
+    let doc = p.read();
+    let asset = doc
+        .assets
+        .iter()
+        .find(|a| a.path == "models/crate.glb")
+        .unwrap();
+    let plan = p.lower(&doc);
+    let settings = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("assets/models/crate.glb"))
+        .expect("the model is copied")
+        .asset
+        .as_ref()
+        .unwrap()
+        .settings
+        .clone();
+    let about = entries(&doc.report.entries, "res://models/crate.glb.import")
+        .into_iter()
+        .cloned()
+        .collect();
+    (asset.generate_uv1, settings, about)
+}
+
+fn entry_at<'e>(about: &'e [ReportEntry], property: &str) -> Option<&'e ReportEntry> {
+    about
+        .iter()
+        .find(|e| e.source_ref.property_path == property)
+}
+
+#[test]
+fn godot_static_lightmaps_maps_to_uv1_generate() {
+    let p = with_import_params("meshes/light_baking=2\n");
+    let (uv1, settings, about) = crate_uv1(&p);
+    assert_eq!(uv1, Some(true));
+    assert_eq!(settings, Some(serde_json::json!({"uv1": "generate"})));
+    let mapped = entry_at(&about, "meshes/light_baking").expect("reported");
+    assert_eq!(mapped.severity, Severity::Info, "Mapped: {mapped:?}");
+    assert!(
+        mapped.message.contains("uv1: generate"),
+        "{}",
+        mapped.message
+    );
+    // Godot's texel size is world units per texel; the engine pads in atlas texels.
+    let p = with_import_params("meshes/light_baking=2\nmeshes/lightmap_texel_size=0.05\n");
+    let (uv1, _, about) = crate_uv1(&p);
+    assert_eq!(uv1, Some(true));
+    let texel = entry_at(&about, "meshes/lightmap_texel_size").expect("reported");
+    assert_eq!(texel.severity, Severity::Approximated);
+    assert!(texel.message.contains("uv_resolution"), "{}", texel.message);
+    // Values past Static Lightmaps aren't mapped: approximated, with the reason.
+    let p = with_import_params("meshes/light_baking=3\n");
+    let (uv1, settings, about) = crate_uv1(&p);
+    assert_eq!((uv1, settings), (None, None));
+    let other = entry_at(&about, "meshes/light_baking").expect("reported");
+    assert_eq!(other.severity, Severity::Approximated);
+    assert!(other.message.contains('3'), "{}", other.message);
+}
+
+#[test]
+fn static_lightmaps_with_the_default_texel_size_reports_no_texel_size() {
+    for params in [
+        "meshes/light_baking=2\n",
+        "meshes/light_baking=2\nmeshes/lightmap_texel_size=0.2\n",
+    ] {
+        let p = with_import_params(params);
+        let (uv1, _, about) = crate_uv1(&p);
+        assert_eq!(uv1, Some(true));
+        assert!(
+            entry_at(&about, "meshes/lightmap_texel_size").is_none(),
+            "{params}: {about:#?}"
+        );
+    }
+}
+
+#[test]
+fn godot_light_baking_off_keeps_uvs() {
+    // Static (1) is Godot's default: nothing to report, UVs kept.
+    let p = with_import_params("meshes/light_baking=1\n");
+    let (uv1, settings, about) = crate_uv1(&p);
+    assert_eq!((uv1, settings), (None, None));
+    assert!(
+        entry_at(&about, "meshes/light_baking").is_none(),
+        "{about:#?}"
+    );
+    // Disabled (0): UVs kept, and Godot's exclusion from baked GI is dropped.
+    let p = with_import_params("meshes/light_baking=0\n");
+    let (uv1, settings, about) = crate_uv1(&p);
+    assert_eq!((uv1, settings), (None, None));
+    let dropped = entry_at(&about, "meshes/light_baking").expect("reported");
+    assert_eq!(dropped.severity, Severity::Dropped);
+    // A texel size without Static Lightmaps has nothing to size.
+    let p = with_import_params("meshes/light_baking=1\nmeshes/lightmap_texel_size=0.05\n");
+    let (_, settings, about) = crate_uv1(&p);
+    assert_eq!(settings, None);
+    let texel = entry_at(&about, "meshes/lightmap_texel_size").expect("reported");
+    assert_eq!(texel.severity, Severity::Dropped);
 }
