@@ -79,7 +79,9 @@ export type ViewMode =
   | "shadow_transmittance"
   | "uv"
   | "texel_density"
-  | "bloom";
+  | "bloom"
+  | "exposure_histogram"
+  | "coc";
 /**
  * Which world: the scene being edited or the running simulation.
  */

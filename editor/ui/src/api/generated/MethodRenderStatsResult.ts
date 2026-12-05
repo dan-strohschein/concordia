@@ -14,6 +14,10 @@ export type GiTier = "low" | "medium" | "high" | "epic";
  */
 export type PassTiming = "off" | "unsupported" | "measured";
 /**
+ * Manual or auto.
+ */
+export type PostExposureMode = "manual" | "auto";
+/**
  * How opaque static geometry reached the rasterizer: `forward`, or `compute_indirect` or
  * `mesh_shader` when meshes with meshlets took a meshlet path (ADR-0100).
  */
@@ -78,7 +82,9 @@ export type ViewMode =
   | "shadow_transmittance"
   | "uv"
   | "texel_density"
-  | "bloom";
+  | "bloom"
+  | "exposure_histogram"
+  | "coc";
 
 /**
  * `render.stats` result.
@@ -389,6 +395,8 @@ export interface PassTime {
  */
 export interface PostStats {
   bloom: PostBloomStats;
+  depth_of_field: PostDofStats;
+  exposure: PostExposureStats;
   /**
    * The `post.*` passes and the tonemap together (ms); null until timed.
    */
@@ -437,6 +445,37 @@ export interface Bloom {
    * Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).
    */
   threshold?: number;
+}
+/**
+ * Depth of field's live settings (M16 16.4).
+ */
+export interface PostDofStats {
+  /**
+   * The aperture (f-stop).
+   */
+  aperture: number;
+  /**
+   * The focus distance (m).
+   */
+  focus_distance: number;
+  /**
+   * Whether depth of field is on.
+   */
+  on: boolean;
+}
+/**
+ * Exposure's mode, adapted EV and metered target (M16 16.2).
+ */
+export interface PostExposureStats {
+  /**
+   * The EV100 auto-exposure gave the frame (before compensation); null under Manual.
+   */
+  adapted_ev100?: null | number;
+  mode: PostExposureMode;
+  /**
+   * The EV100 the latest metering asks for (clamped to the range); null under Manual.
+   */
+  target_ev100?: null | number;
 }
 /**
  * The sun's shadows: the technique that ran (and why `vsm` fell back) and the virtual shadow

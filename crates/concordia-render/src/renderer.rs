@@ -397,8 +397,8 @@ struct FrameTarget {
     overlays: Option<crate::Overlays>,
     /// The mode the scene's passes draw in (`lit` under a post view).
     view_mode: crate::ViewMode,
-    /// The post effect shown alone in place of the frame (M16 16.7a).
-    post_view: Option<crate::view_mode::PostView>,
+    /// The mode asked for (a post view's own, M16 16.7a; else `view_mode`).
+    shown: crate::ViewMode,
     debug: Vec<concordia_api::DebugGeometry>,
     rigs: Vec<concordia_anim::RigView>,
     ui: concordia_api::UiDrawList,
@@ -704,7 +704,7 @@ impl Renderer {
     /// How many frames [`Renderer::render_settled`] renders for `request` (`frames`, or a jitter
     /// cycle, with temporal on and the lit view; else 1).
     pub fn settle_frames(&self, request: &RenderRequest, frames: Option<u32>) -> u32 {
-        match self.temporal.is_on() && request.view_mode.scene_mode() == crate::ViewMode::lit {
+        match self.temporal.is_on() && request.view_mode.resolves() {
             true => frames.unwrap_or(self.temporal.upscale.phases()).max(1),
             false => 1,
         }
@@ -864,10 +864,6 @@ impl Renderer {
             .bloom
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
-        self.post_settings = crate::post_stats::PostSettings {
-            bloom: view.camera.bloom,
-            ..Default::default()
-        };
         let aspect = width.get() as f32 / height.get() as f32;
         let grid = ClusterGrid::new(self.clusters, &view.camera.projection, aspect)?;
         let keep = match output {
@@ -886,7 +882,7 @@ impl Renderer {
             output,
             overlays: request.overlays.clone(),
             view_mode: request.view_mode.scene_mode(),
-            post_view: request.view_mode.post_view(),
+            shown: request.view_mode,
             debug: request.debug.clone(),
             rigs: request.rigs.clone(),
             ui: request.ui.clone(),
@@ -900,6 +896,7 @@ impl Renderer {
             }
             Err(e) => Err(e),
         };
+        self.note_post_settings(&view.camera);
         self.leave_view();
         if !matches!(output, Output::Readback) {
             // A pipelined frame's culling arrives when it retires: report the latest retired one.
@@ -963,7 +960,7 @@ impl Renderer {
             self.adapted_ev100 = None;
             return Ok(None);
         };
-        let meters = primer.view_mode == crate::ViewMode::lit;
+        let meters = primer.shown.resolves();
         let priming = self
             .current
             .as_ref()
@@ -1030,6 +1027,40 @@ impl Renderer {
             }
             None => Ok(auto.start_ev100()),
         }
+    }
+
+    /// The `exposure_histogram` view's overlay (M16 16.7a): the view's last metering (none under
+    /// Manual) with its percentiles and target, and `camera`'s EV.
+    fn histogram_overlay(&self, camera: &crate::Camera, size: (f32, f32)) -> Vec<f32> {
+        let auto = camera.exposure.auto();
+        let metering = self.current.as_ref().map(|v| &v.metering);
+        let histogram = metering
+            .and_then(|m| m.last.as_ref())
+            .filter(|_| auto.is_some());
+        let percentile = |p: fn(&crate::AutoExposure) -> f32| {
+            auto.zip(histogram)
+                .and_then(|(a, h)| h.percentile_ev100(p(a)))
+        };
+        let marks = crate::post::histogram_view::HistogramMarks {
+            low: percentile(|a| a.low_percent),
+            high: percentile(|a| a.high_percent),
+            target: auto.and(metering.and_then(|m| m.target)),
+            ev100: camera.exposure_ev100,
+        };
+        crate::post::histogram_view::triangles(histogram, &marks, size)
+    }
+
+    /// Notes the post settings `camera` drew the frame with (`render.stats` `post`, M16 16.7a).
+    fn note_post_settings(&mut self, camera: &crate::Camera) {
+        let auto = camera.exposure.auto().is_some();
+        let target = self.current.as_ref().and_then(|v| v.metering.target);
+        self.post_settings = crate::post_stats::PostSettings {
+            bloom: camera.bloom,
+            exposure: camera.exposure,
+            adapted_ev100: self.adapted_ev100,
+            target_ev100: target.filter(|_| auto),
+            depth_of_field: camera.depth_of_field,
+        };
     }
 
     /// The EV100 auto-exposure gave the last frame (before compensation; `None` for Manual).
@@ -1454,7 +1485,7 @@ impl Renderer {
             output,
             overlays,
             view_mode,
-            post_view,
+            shown,
             debug,
             rigs,
             ui,
@@ -1480,7 +1511,7 @@ impl Renderer {
         // `width` and `height` are the scene's from here, `output_size` the image's.
         let output_size = (width, height);
         let temporal = self.temporal_frame(
-            view_mode,
+            shown.resolves(),
             output_size,
             view.camera.exposure(),
             &view.camera.projection.matrix(aspect)?,
@@ -1490,7 +1521,7 @@ impl Renderer {
             (Some(_), _) | (None, Msaa::Off) => SampleCount::X1,
             (None, Msaa::X4) => SampleCount::X4,
         };
-        let dof = self.dof_job(&view.camera, view_mode, (width, height), aspect)?;
+        let dof = self.dof_job(&view.camera, shown, (width, height), aspect)?;
         frame.adopt(std::mem::take(&mut self.retired));
         let mut up = Uploads::pooled(self.recycle.pool.clone());
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
@@ -2429,6 +2460,14 @@ impl Renderer {
             )),
             _ => None,
         };
+        // The `exposure_histogram` view's panel, over the editor's overlays (M16 16.7a).
+        let post_overlay = match shown.post_view() {
+            Some(crate::view_mode::PostView::ExposureHistogram) => self.histogram_overlay(
+                &view.camera,
+                (output_size.0.get() as f32, output_size.1.get() as f32),
+            ),
+            _ => Vec::new(),
+        };
         let plan = FramePlan {
             draws,
             cull,
@@ -2462,31 +2501,35 @@ impl Renderer {
                 }
                 false => None,
             },
-            overlay: overlays
-                .clone()
-                .or_else(|| (!debug.is_empty()).then(crate::Overlays::default))
-                .as_ref()
-                .map_or_else(Vec::new, |o| {
-                    let projector = crate::overlay::Projector::new(
-                        view_proj,
-                        output_size.0.get() as f32,
-                        output_size.1.get() as f32,
-                    );
-                    let boxes: Vec<_> = skinning
-                        .placements
-                        .iter()
-                        .map(|p| (p.world, p.bounds))
-                        .collect();
-                    crate::overlay::triangles(o, world, &projector, &boxes, (&debug, &rigs))
-                }),
-            tonemap: match view_mode.tonemapped() {
+            overlay: [
+                overlays
+                    .clone()
+                    .or_else(|| (!debug.is_empty()).then(crate::Overlays::default))
+                    .as_ref()
+                    .map_or_else(Vec::new, |o| {
+                        let projector = crate::overlay::Projector::new(
+                            view_proj,
+                            output_size.0.get() as f32,
+                            output_size.1.get() as f32,
+                        );
+                        let boxes: Vec<_> = skinning
+                            .placements
+                            .iter()
+                            .map(|p| (p.world, p.bounds))
+                            .collect();
+                        crate::overlay::triangles(o, world, &projector, &boxes, (&debug, &rigs))
+                    }),
+                post_overlay,
+            ]
+            .concat(),
+            tonemap: match shown.tonemapped() {
                 true => view.camera.tonemap,
                 false => Tonemap::Linear,
             },
             bloom: crate::bloom::BloomOutput::for_frame(
-                view_mode.tonemapped(),
+                shown.tonemapped(),
                 view.camera.bloom.is_on(),
-                post_view,
+                shown.post_view(),
             )
             .map(|shown| (view.camera.bloom, shown)),
             ui,
@@ -2494,8 +2537,8 @@ impl Renderer {
             particles,
             particle_shadows,
             scene_depth: scene_depth.is_some(),
-            metering: match (view_mode, view.camera.exposure.auto()) {
-                (crate::ViewMode::lit, Some(auto)) => Some((auto.metering, view.camera.exposure())),
+            metering: match (shown.resolves(), view.camera.exposure.auto()) {
+                (true, Some(auto)) => Some((auto.metering, view.camera.exposure())),
                 _ => None,
             },
         };
@@ -4138,28 +4181,35 @@ impl Renderer {
     }
 
     /// This frame's depth of field at the scene's `size`, or `None`: off, a debug view (raw data),
-    /// or an orthographic camera (no thin lens). Enabled settings are validated.
+    /// or an orthographic camera (no thin lens). Under the `coc` view only the CoC pass runs, on
+    /// or off (M16 16.7a). Settings in use are validated.
     fn dof_job(
         &mut self,
         camera: &crate::Camera,
-        view_mode: crate::ViewMode,
+        shown: crate::ViewMode,
         (width, height): (NonZeroU32, NonZeroU32),
         aspect: f32,
     ) -> Result<Option<crate::post::dof::DofJob>, RenderError> {
         let dof = &camera.depth_of_field;
-        if !dof.enabled {
+        let coc_view = shown == crate::ViewMode::coc;
+        if !dof.enabled && !coc_view {
             return Ok(None);
         }
         dof.validate()?;
         let crate::Projection::Perspective { fov_y, .. } = camera.projection else {
             return Ok(None);
         };
-        if view_mode != crate::ViewMode::lit {
+        if shown.scene_mode() != crate::ViewMode::lit {
             return Ok(None);
         }
         let terms = dof.lens(fov_y)?.terms(width.get(), height.get())?;
+        let device = self.device.as_ref();
+        let work = match coc_view {
+            true => crate::post::dof::DofWork::CocView(self.pipelines.dof_coc(device)?),
+            false => crate::post::dof::DofWork::Bokeh(self.pipelines.dof(device)?),
+        };
         Ok(Some(crate::post::dof::DofJob {
-            pipelines: self.pipelines.dof(self.device.as_ref())?,
+            work,
             terms,
             depth_terms: crate::temporal::depth_terms(&camera.projection.matrix(aspect)?),
         }))
@@ -4169,7 +4219,7 @@ impl Renderer {
     /// which show this frame's raw data); a view without it forgets its history.
     fn temporal_frame(
         &mut self,
-        view_mode: crate::ViewMode,
+        resolves: bool,
         output: (NonZeroU32, NonZeroU32),
         exposure: f32,
         proj: &concordia_core::math::Mat4,
@@ -4179,7 +4229,7 @@ impl Renderer {
         let Some(view) = self.current.as_mut() else {
             return Ok(None);
         };
-        if !settings.is_on() || view_mode != crate::ViewMode::lit {
+        if !settings.is_on() || !resolves {
             view.pause();
             return Ok(None);
         }

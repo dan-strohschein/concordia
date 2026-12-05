@@ -51,7 +51,9 @@ export type ViewMode =
   | "shadow_transmittance"
   | "uv"
   | "texel_density"
-  | "bloom";
+  | "bloom"
+  | "exposure_histogram"
+  | "coc";
 
 /**
  * What the engine draws over the viewport.

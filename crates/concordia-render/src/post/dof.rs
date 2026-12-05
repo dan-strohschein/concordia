@@ -63,10 +63,22 @@ impl DofPipelines {
     }
 }
 
-/// A frame's depth of field: its lens terms at the internal size and the pipelines.
+/// The `coc` view's pass (M16 16.7a): the signed circle of confusion as colours.
+pub(crate) const COC_VIEW_PASS: &str = "post.dof_coc";
+
+/// What a frame's depth of field runs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum DofWork {
+    /// The bokeh: every pass in [`PASSES`].
+    Bokeh(DofPipelines),
+    /// The `coc` view's one pass (`dof_coc_view`), in place of the bokeh.
+    CocView(Pipeline),
+}
+
+/// A frame's depth of field: its lens terms at the internal size and what runs.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DofJob {
-    pub(crate) pipelines: DofPipelines,
+    pub(crate) work: DofWork,
     pub(crate) terms: CocTerms,
     /// Linearize reverse-Z depth (`temporal::depth_terms` of the projection).
     pub(crate) depth_terms: [f32; 4],
@@ -222,6 +234,16 @@ pub(crate) fn add_passes(
 ) -> GraphTexture {
     let sizes = Sizes::of(internal);
     let usage = TextureUsage::SAMPLED | TextureUsage::STORAGE | TextureUsage::BINDLESS;
+    let push = push_for(job, sizes);
+    let pipelines = match job.work {
+        DofWork::Bokeh(pipelines) => pipelines.in_order(),
+        DofWork::CocView(view) => {
+            let target =
+                graph.create_texture(desc(internal, HDR, SampleCount::X1, usage, "dof coc"));
+            add_coc_view(graph, device, view, (depth, target, push), internal);
+            return target;
+        }
+    };
     let mut make =
         |size, name: &str| graph.create_texture(desc(size, HDR, SampleCount::X1, usage, name));
     let t = Textures {
@@ -234,8 +256,7 @@ pub(crate) fn add_passes(
         near_field: make(sizes.half, "dof near"),
         target: make(sizes.internal, "dof out"),
     };
-    let push = push_for(job, sizes);
-    let pipelines = job.pipelines.in_order();
+
     let reads: [&[GraphTexture]; 5] = [
         &[t.color, t.depth],
         &[t.half_res],
@@ -287,6 +308,35 @@ pub(crate) fn add_passes(
         );
     }
     t.target
+}
+
+/// The `coc` view's pass: `depth`'s circle of confusion, coloured, into `target`.
+fn add_coc_view(
+    graph: &mut RenderGraph,
+    device: Arc<dyn Device>,
+    pipeline: Pipeline,
+    (depth, target, push): (GraphTexture, GraphTexture, DofPush),
+    internal: (NonZeroU32, NonZeroU32),
+) {
+    graph.add_pass_recorded(
+        COC_VIEW_PASS,
+        |p| {
+            p.uses(depth, Use::SampledRead);
+            p.uses(target, Use::StorageWrite);
+        },
+        Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            let index = |g| device.texture_index(ctx.texture(g)).map(|i| i.0);
+            let bound = DofPush {
+                depth: index(depth)?,
+                target: index(target)?,
+                ..push
+            };
+            ctx.commands.push(Command::SetPipeline(pipeline));
+            ctx.commands.push(Command::PushConstants(bound.bytes()));
+            ctx.commands.push(crate::temporal::own::dispatch(internal));
+            Ok(())
+        })),
+    );
 }
 
 /// The push's sizes and lens terms (texture indices are bound per pass).

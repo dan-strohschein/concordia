@@ -736,7 +736,7 @@
 @purpose A metering histogram: per bin, the summed weights of the pixels in it
 @fields
   bins: [u32; BINS] — Weighted pixel counts, darkest bin first
-@methods default, from_pixels, total, metered_ev100
+@methods default, from_pixels, total, percentile_ev100, metered_ev100
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-render-types/src/exposure.rs
 @source_line 206
@@ -768,12 +768,21 @@
 
 ---
 
+@fn Histogram.percentile_ev100
+@purpose The EV100 below which `percent` of the weight lies (linear inside its bin), as the metering clips at it (16.7a's `exposure_histogram` view marks it); `None` when nothing was weighed
+@sig (self, percent: f32) -> f32?
+@calls [Histogram.total]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 257
+
+---
+
 @fn Histogram.metered_ev100
 @purpose The metered EV100: the weighted mean log2 luminance between the `low` and `high` percentiles of the weight, plus...
 @sig (self, low: f32, high: f32) -> f32?
 @calls [Histogram.total, bin_center_log2]
 @source_file crates/concordia-render-types/src/exposure.rs
-@source_line 257
+@source_line 276
 
 ---
 

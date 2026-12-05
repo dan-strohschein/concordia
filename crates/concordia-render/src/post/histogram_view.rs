@@ -21,16 +21,37 @@ pub(crate) struct HistogramMarks {
 /// The panel's rectangle in pixels: `[left, top, right, bottom]`.
 pub(crate) type Panel = [f32; 4];
 
+/// The panel's margin from the image's edges and its share of the image's height.
+const MARGIN: f32 = 8.0;
+const HEIGHT_SHARE: f32 = 0.25;
+/// The bars' inset from the panel's edges, and the marks' width (pixels).
+const INSET: f32 = 2.0;
+const MARK_WIDTH: f32 = 2.0;
+/// Colours (linear; the overlay target encodes sRGB): a translucent black panel (premultiplied),
+/// grey bars, yellow percentiles, a cyan target and the frame's EV in white.
+const PANEL: [f32; 4] = [0.0, 0.0, 0.0, 0.6];
+const BAR: [f32; 3] = [0.45, 0.45, 0.45];
+const PERCENTILE: [f32; 3] = [1.0, 0.8, 0.05];
+const TARGET: [f32; 3] = [0.05, 0.8, 1.0];
+const EV: [f32; 3] = [1.0, 1.0, 1.0];
+
 /// The panel along the bottom of a `width` × `height` image.
 pub(crate) fn panel((width, height): (f32, f32)) -> Panel {
-    let _ = (width, height);
-    [0.0; 4]
+    let margin = MARGIN.min(width / 8.0).min(height / 8.0);
+    let bottom = height - margin;
+    [
+        margin,
+        bottom - height * HEIGHT_SHARE,
+        width - margin,
+        bottom,
+    ]
 }
 
 /// Where `ev100` falls across `panel` (clamped to the histogram's range).
 pub(crate) fn ev_x(panel: Panel, ev100: f32) -> f32 {
-    let _ = (panel, ev100);
-    0.0
+    let (lo, hi) = (LOG2_MIN + EV100_OFFSET, LOG2_MAX + EV100_OFFSET);
+    let t = ((ev100 - lo) / (hi - lo)).clamp(0.0, 1.0);
+    panel[0] + t * (panel[2] - panel[0])
 }
 
 /// The view's triangles (overlay vertices) for an image of `size`: the panel, a bar per weighed
@@ -40,16 +61,48 @@ pub(crate) fn triangles(
     marks: &HistogramMarks,
     size: (f32, f32),
 ) -> Vec<f32> {
-    let _ = (
-        histogram,
-        marks,
-        size,
-        BINS,
-        EV100_OFFSET,
-        LOG2_MAX,
-        LOG2_MIN,
-    );
-    Vec::new()
+    let p = panel(size);
+    let mut out = Vec::new();
+    crate::overlay::rect(&mut out, p, PANEL);
+    if let Some(h) = histogram {
+        bars(&mut out, p, h);
+    }
+    let lines = [
+        (marks.low, PERCENTILE),
+        (marks.high, PERCENTILE),
+        (marks.target, TARGET),
+        (Some(marks.ev100), EV),
+    ];
+    for (ev, color) in lines {
+        if let Some(ev) = ev.filter(|e| e.is_finite()) {
+            let x = ev_x(p, ev);
+            crate::overlay::line(&mut out, [x, p[1]], [x, p[3]], MARK_WIDTH, color);
+        }
+    }
+    debug_assert_eq!(out.len() % VERTEX_FLOATS, 0);
+    out
+}
+
+/// A bar per weighed bin, its height in proportion to the heaviest bin's.
+fn bars(out: &mut Vec<f32>, p: Panel, h: &Histogram) {
+    let heaviest = h.bins.iter().copied().max().unwrap_or(0);
+    if heaviest == 0 {
+        return;
+    }
+    let edge = |bin: usize| {
+        let log2 = LOG2_MIN + bin as f32 * (LOG2_MAX - LOG2_MIN) / BINS as f32;
+        ev_x(p, log2 + EV100_OFFSET)
+    };
+    let (floor, room) = (p[3] - INSET, (p[3] - p[1] - 2.0 * INSET).max(0.0));
+    for (bin, &count) in h.bins.iter().enumerate().filter(|(_, c)| **c > 0) {
+        let height = room * count as f32 / heaviest as f32;
+        let color = [BAR[0], BAR[1], BAR[2], 1.0];
+        crate::overlay::rect(
+            out,
+            [edge(bin), floor - height, edge(bin + 1), floor],
+            color,
+        );
+    }
 }
 
 #[cfg(test)]

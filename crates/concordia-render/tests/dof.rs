@@ -748,4 +748,5 @@ fn coc_view_is_not_resolved() {
         !passes.iter().any(|p| p.starts_with("temporal")),
         "{passes:?}"
     );
+    assert!(passes.iter().any(|p| p == "post.dof_coc"), "{passes:?}");
 }

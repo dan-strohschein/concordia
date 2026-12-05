@@ -130,6 +130,13 @@ pub(crate) enum PostView {
     Coc,
 }
 
+impl PostView {
+    /// Whether the temporal resolve runs under it (the CoC is this frame's raw data).
+    pub(crate) fn resolves(self) -> bool {
+        self != Self::Coc
+    }
+}
+
 impl ViewMode {
     /// The mode number `forward.slang` switches on.
     pub(crate) fn shader_index(self) -> u32 {
@@ -152,6 +159,7 @@ impl ViewMode {
                 | Self::radiance_cache
                 | Self::shadow_transmittance
                 | Self::bloom
+                | Self::exposure_histogram
         )
     }
 
@@ -159,6 +167,8 @@ impl ViewMode {
     pub(crate) fn post_view(self) -> Option<PostView> {
         match self {
             Self::bloom => Some(PostView::Bloom),
+            Self::exposure_histogram => Some(PostView::ExposureHistogram),
+            Self::coc => Some(PostView::Coc),
             _ => None,
         }
     }
@@ -174,7 +184,10 @@ impl ViewMode {
     /// Whether the temporal resolve runs (the lit image and the post views over it; debug data
     /// shows this frame's raw values).
     pub(crate) fn resolves(self) -> bool {
-        self == Self::lit || self == Self::bloom
+        match self.post_view() {
+            Some(post) => post.resolves(),
+            None => self == Self::lit,
+        }
     }
 
     /// Whether GI draws this view into a texture the forward pass shows (Photon's views).

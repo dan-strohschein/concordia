@@ -305,6 +305,14 @@ expression: capture.input_schema.as_ref()
         {
           "const": "bloom",
           "description": "Bloom's chain alone, before it is composited (M16 16.7a): what bloom would add to the lit\nimage under the camera's threshold, knee and radius, whatever its intensity; tonemapped."
+        },
+        {
+          "const": "exposure_histogram",
+          "description": "The lit frame with auto-exposure's metering histogram over it (M16 16.7a): 64 bins of\nlog2 luminance as EV100, the low and high percentiles, the metered target and the adapted\nEV; tonemapped. Under Manual exposure only the camera's EV is marked."
+        },
+        {
+          "const": "coc",
+          "description": "Depth of field's signed circle of confusion (M16 16.7a): near (in front of the focus)\norange, far blue, brighter as the circle grows to its limit, black in focus; not\ntonemapped, not resolved."
         }
       ],
       "title": "ViewMode",

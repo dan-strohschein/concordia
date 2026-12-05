@@ -105,14 +105,17 @@ impl PostStats {
                 settings: settings.bloom,
             },
             exposure: PostExposureStats {
-                mode: PostExposureMode::manual,
-                adapted_ev100: None,
-                target_ev100: None,
+                mode: match settings.exposure.auto() {
+                    Some(_) => PostExposureMode::auto,
+                    None => PostExposureMode::manual,
+                },
+                adapted_ev100: settings.adapted_ev100,
+                target_ev100: settings.target_ev100,
             },
             depth_of_field: PostDofStats {
-                on: false,
-                focus_distance: 0.0,
-                aperture: 0.0,
+                on: settings.depth_of_field.enabled,
+                focus_distance: settings.depth_of_field.focus_distance,
+                aperture: settings.depth_of_field.aperture,
             },
         }
     }
