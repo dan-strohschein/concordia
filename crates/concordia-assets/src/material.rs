@@ -464,6 +464,34 @@ impl Material {
         }
     }
 
+    /// The texture slots that read UV set `set`, as "<node>.<slot>", in node order: slots with a
+    /// texture, on reachable nodes, outside triplanar slabs (which read no UV set).
+    pub fn slots_reading(&self, set: UvSet) -> Vec<String> {
+        let mut out = Vec::new();
+        for (name, node) in self
+            .reachable()
+            .into_iter()
+            .filter_map(|n| self.nodes.get_key_value(n))
+        {
+            let slots = match node {
+                MaterialNode::Slab(slab) => slab.textured_uv_slots(),
+                MaterialNode::Horizontal {
+                    mix_texture: Some(_),
+                    mix_uv,
+                    ..
+                } => vec![("mix_uv", mix_uv)],
+                _ => Vec::new(),
+            };
+            out.extend(
+                slots
+                    .into_iter()
+                    .filter(|(_, uv)| uv.set == set)
+                    .map(|(slot, _)| format!("{name}.{slot}")),
+            );
+        }
+        out
+    }
+
     /// Nodes reachable from the root, in name order (missing names are skipped).
     pub fn reachable(&self) -> BTreeSet<&str> {
         let mut seen = BTreeSet::new();
@@ -604,6 +632,26 @@ impl Slab {
             t.check_ranges(&field("triplanar"))?;
         }
         Ok(())
+    }
+
+    /// The UV settings of the slots that read a UV set: those with a texture, unless triplanar.
+    pub fn textured_uv_slots(&self) -> Vec<(&'static str, &TextureUv)> {
+        if self.triplanar.is_some() {
+            return Vec::new();
+        }
+        let textures = [
+            &self.base_color_texture,
+            &self.metallic_roughness_texture,
+            &self.normal_texture,
+            &self.occlusion_texture,
+            &self.emissive_texture,
+        ];
+        self.uv_slots()
+            .into_iter()
+            .zip(textures)
+            .filter(|(_, texture)| texture.is_some())
+            .map(|(slot, _)| slot)
+            .collect()
     }
 
     /// Each texture slot's UV settings, by field name.

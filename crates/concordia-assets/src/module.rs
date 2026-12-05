@@ -100,6 +100,7 @@ impl EngineModule for AssetsModule {
             MethodInfo::of::<AssetImport>(),
             MethodInfo::of::<AssetList>(),
             MethodInfo::of::<crate::meshlet_stats::AssetMeshletStats>(),
+            MethodInfo::of::<crate::uv_stats::AssetUvStats>(),
             MethodInfo::of::<crate::prefab_method::PrefabInstantiate>(),
             MethodInfo::of::<crate::files::ProjectFiles>(),
             MethodInfo::of::<crate::material_method::MaterialGet>(),
@@ -171,12 +172,15 @@ impl EngineModule for AssetsModule {
 }
 
 pub(crate) fn db(engine: &mut Engine) -> Result<&mut AssetDb, ApiError> {
-    engine.state_mut::<AssetDb>().ok_or_else(|| {
-        ApiError::new(
-            ApiErrorKind::Internal,
-            "the asset database failed to load; see log.tail",
-        )
-    })
+    engine.state_mut::<AssetDb>().ok_or_else(no_db)
+}
+
+/// The error when the asset database failed to load.
+pub(crate) fn no_db() -> ApiError {
+    ApiError::new(
+        ApiErrorKind::Internal,
+        "the asset database failed to load; see log.tail",
+    )
 }
 
 /// Tells `asset` subscribers that a file was written or imported.

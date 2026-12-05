@@ -28,4 +28,6 @@ thiserror.workspace = true
 blake3.workspace = true
 concordia-cluster.workspace = true
 concordia-command.workspace = true
+concordia-reflect.workspace = true
+concordia-uv-metrics.workspace = true
 tempfile.workspace = true

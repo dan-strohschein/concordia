@@ -24,6 +24,7 @@ mod material;
 mod material_importer;
 mod material_m1;
 mod material_method;
+mod mesh_parts;
 mod meshlet_stats;
 mod module;
 mod prefab_method;
@@ -32,6 +33,7 @@ pub mod shapes;
 mod sidecar;
 mod source;
 mod uv_provenance;
+mod uv_stats;
 mod weld;
 
 pub use anim_graph::{
@@ -88,6 +90,9 @@ pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
 pub use uv_provenance::{UvGeneration, UvProvenance};
+pub use uv_stats::{
+    AssetUvStats, AssetUvStatsParams, AssetUvStatsResult, MeshUvs, UvSetStats, UvWarning,
+};
 pub use weld::{Welded, weld_positions};
 
 /// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`) and the

@@ -68,6 +68,7 @@ concordia-studio = { path = "crates/concordia-studio" }
 concordia-pathtrace = { path = "crates/concordia-pathtrace" }
 concordia-perf = { path = "crates/concordia-perf" }
 concordia-reflect = { path = "crates/concordia-reflect" }
+concordia-uv-metrics = { path = "crates/concordia-uv-metrics" }
 concordia-material = { path = "crates/concordia-material" }
 concordia-nav = { path = "crates/concordia-nav" }
 concordia-assert = { path = "crates/concordia-assert" }
@@ -187,4 +188,7 @@ opt-level = 2
 # The UV metrics (M15 15.0a) rasterise a 1024² coverage grid per measure and run on 100k-triangle
 # corpus meshes; unoptimized, the proptests and corpus tests take minutes.
 [profile.dev.package.concordia-unwrap]
+opt-level = 2
+
+[profile.dev.package.concordia-uv-metrics]
 opt-level = 2

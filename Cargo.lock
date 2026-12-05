@@ -823,6 +823,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-scene",
  "concordia-terra",
+ "concordia-uv-metrics",
  "half",
  "ignore",
  "image",
@@ -1135,8 +1136,10 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-import-model",
+ "concordia-reflect",
  "concordia-scene",
  "concordia-terra",
+ "concordia-uv-metrics",
  "gltf",
  "postcard",
  "serde",
@@ -2108,10 +2111,10 @@ dependencies = [
 name = "concordia-unwrap"
 version = "0.0.0"
 dependencies = [
- "blake3",
  "concordia-core",
  "concordia-gen",
  "concordia-unwrap",
+ "concordia-uv-metrics",
  "gltf",
  "libm",
  "png",
@@ -2119,6 +2122,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tobj",
+]
+
+[[package]]
+name = "concordia-uv-metrics"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
