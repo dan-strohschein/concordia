@@ -28,7 +28,7 @@ pub struct Unwrapped {
 }
 
 /// Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys).
-pub const ALGORITHM_VERSION: u32 = 1;
+pub const ALGORITHM_VERSION: u32 = 2;
 
 /// Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`.
 pub fn unwrap(

@@ -1,6 +1,6 @@
 //! A fill-reducing elimination order for a sparse symmetric matrix: geometric nested dissection.
 
-use crate::geom::V3;
+use crate::geom::{V3, longest_axis};
 use crate::solve::Csr;
 
 /// Regions this small are ordered as they are, ascending.
@@ -9,7 +9,51 @@ const LEAF: usize = 64;
 /// `order[new] = old`: halves the rows at the median point along the longest axis, the separator last.
 pub(crate) fn nested_dissection(a: &Csr, points: &[V3]) -> Vec<u32> {
     debug_assert_eq!(points.len(), a.rows());
-    (0..a.rows() as u32).collect()
+    let mut order = Vec::with_capacity(a.rows());
+    let mut right = vec![false; a.rows()];
+    dissect(
+        a,
+        points,
+        (0..a.rows() as u32).collect(),
+        &mut right,
+        &mut order,
+    );
+    debug_assert_eq!(order.len(), a.rows());
+    order
+}
+
+/// Appends `region`'s rows to `order`: each half's (recursively), then the rows that couple them.
+fn dissect(a: &Csr, points: &[V3], mut region: Vec<u32>, right: &mut [bool], order: &mut Vec<u32>) {
+    if region.len() <= LEAF {
+        region.sort_unstable();
+        order.extend(region);
+        return;
+    }
+    let axis = longest_axis(
+        &region
+            .iter()
+            .map(|&r| points[r as usize])
+            .collect::<Vec<_>>(),
+    );
+    region.sort_by(|&i, &j| {
+        points[i as usize][axis]
+            .total_cmp(&points[j as usize][axis])
+            .then(i.cmp(&j))
+    });
+    let high = region.split_off(region.len() / 2);
+    for &r in &high {
+        right[r as usize] = true;
+    }
+    let (mut separator, low): (Vec<u32>, Vec<u32>) = region
+        .into_iter()
+        .partition(|&r| a.row(r as usize).0.iter().any(|&c| right[c as usize]));
+    for &r in &high {
+        right[r as usize] = false;
+    }
+    dissect(a, points, low, right, order);
+    dissect(a, points, high, right, order);
+    separator.sort_unstable();
+    order.extend(separator);
 }
 
 #[cfg(test)]
@@ -64,6 +108,9 @@ pub(crate) mod tests {
     #[test]
     fn a_small_matrix_keeps_its_order() {
         let (a, points) = grid_laplacian(5, 0.0);
-        assert_eq!(nested_dissection(&a, &points), (0..25).collect::<Vec<u32>>());
+        assert_eq!(
+            nested_dissection(&a, &points),
+            (0..25).collect::<Vec<u32>>()
+        );
     }
 }

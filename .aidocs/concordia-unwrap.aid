@@ -9,11 +9,47 @@
 
 ---
 
+@const cholesky::NONE
+@purpose Unset entries of the elimination tree and its work arrays
+@type usize
+@value usize::MAX
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 21
+
+---
+
+@const PIVOT_FLOOR
+@purpose A pivot must exceed this fraction of its matrix diagonal entry, or the matrix counts as singular
+@type f64
+@value 1e-12
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 24
+
+---
+
 @const TUNING
 @purpose The tuning every unwrap uses
 @type Tuning
 @source_file crates/concordia-unwrap/src/input.rs
 @source_line 52
+
+---
+
+@const MAX_FILL_RATIO
+@purpose The factor may hold at most this many times the matrix's entries before the solve falls back to CG
+@type usize
+@value 32
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 281
+
+---
+
+@const LEAF
+@purpose Regions this small are ordered as they are, ascending
+@type usize
+@value 64
+@source_file crates/concordia-unwrap/src/order.rs
+@source_line 7
 
 ---
 
@@ -26,7 +62,7 @@
 
 ---
 
-@const NONE
+@const topology::NONE
 @purpose No neighbour across an edge (boundary, non-manifold or inconsistently wound)
 @type u32
 @value u32::MAX
@@ -38,7 +74,7 @@
 @const ALGORITHM_VERSION
 @purpose Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys)
 @type u32
-@value 1
+@value 2
 @source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 31
 
@@ -69,6 +105,81 @@
 
 ---
 
+@type FactorError
+@kind enum
+@purpose Why a matrix was not factored
+@variants
+  | NotPositiveDefinite(row: usize) — A pivot was not clearly positive (the matrix is singular or indefinite) at this permuted row
+  | TooMuchFill(entries: usize) — The factor would hold more than the allowed number of entries
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 7
+
+---
+
+@type Cholesky
+@kind struct
+@purpose The factor `L` of a permuted symmetric positive definite matrix, stored by columns
+@fields
+  order: [u32] — `order[new] = old`
+  col_start: [usize] — Where each column starts in `rows` / `vals`; the diagonal comes first, then rows ascending
+  rows: [u32] — Row of each entry
+  vals: [f64] — Value of each entry
+@methods factor, numeric, solve
+@implements [Debug, Clone]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 28
+
+---
+
+@fn Cholesky.factor
+@purpose Factors `a` (symmetric) in `order` (`order[new] = old`, a permutation); refuses factors over `max_entries` entries
+@sig (a: Csr, order: [u32], max_entries: usize) -> Cholesky ! FactorError
+@calls [Csr.rows, is_permutation, elimination_tree, row_pattern, Cholesky.numeric]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 113
+
+---
+
+@fn Cholesky.numeric
+@purpose Fills the factor's values row by row
+@sig (mut self, m: Permuted, parent: [usize], mark: [usize]) -> None ! FactorError
+@calls [row_pattern, Permuted.lower]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 161
+
+---
+
+@fn Cholesky.solve
+@purpose Solves `A x = b`
+@sig (self, b: [f64]) -> [f64]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 209
+
+---
+
+@type Permuted
+@kind struct
+@purpose `P A Pᵀ` read row by row from `a` without forming it
+@fields
+  a: Csr
+  order: [u32]
+  inverse: [u32]
+@methods lower
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 40
+
+---
+
+@fn Permuted.lower
+@purpose Entries `(column, value)` of permuted row `k` at or left of the diagonal
+@sig (self, k: usize) -> impl Iterator[Item=(usize, f64)]
+@calls [Csr.row]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 48
+
+---
+
 @type FlatPiece
 @kind struct
 @purpose A flattened, valid piece of a chart
@@ -80,7 +191,7 @@
   area: f64 — Total 3D area of the faces
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 12
+@source_line 13
 
 ---
 
@@ -94,7 +205,7 @@
   max_split_depth: u32 — Splits deeper than this keep any valid piece; an invalid one becomes single triangles
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -194,7 +305,7 @@
   triangles: [[u32; 3]] — Triangles over `positions`
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 8
+@source_line 10
 
 ---
 
@@ -206,17 +317,29 @@
   max_iterations: u32 — Iteration cap
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 17
+@source_line 19
 
 ---
 
 @type Row
 @kind alias
-@purpose One real row of the LSCM system: up to six `(vertex, is_v, coefficient)` entries
+@purpose One real row of the LSCM system: three `(vertex, [u coefficient, v coefficient])` entries
 @fields
-  (alias): [(u32, bool, f64); 6]
+  (alias): [(u32, [f64; 2]); 3]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 25
+@source_line 27
+
+---
+
+@type Solver
+@kind enum
+@purpose How the LSCM normal equations are solved
+@variants
+  | Direct — Sparse Cholesky, falling back to conjugate gradients when the system is singular or fills too much
+  | ConjugateGradient — Jacobi-preconditioned conjugate gradients from the planar projection (15.1a's solver, the tests' reference)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 31
 
 ---
 
@@ -405,18 +528,51 @@
   row_start: [usize]
   cols: [u32]
   vals: [f64]
-@methods from_triplets, rows, mul, diagonal
+@methods zeros, offset, add_at, row, entries, rows, mul, diagonal
 @implements [Debug, Clone]
 @source_file crates/concordia-unwrap/src/solve.rs
 @source_line 5
 
 ---
 
-@fn Csr.from_triplets
-@purpose Builds an `n × n` matrix, summing duplicate `(row, col)` entries in their given order
-@sig (n: usize, triplets: [(u32, u32, f64)]) -> Csr
+@fn Csr.zeros
+@purpose A matrix of `-0.0` (the additive identity) entries at `cols`, row `r` spanning `row_start[r]..row_start[r + 1]`
+@sig (row_start: [usize], cols: [u32]) -> Csr
 @source_file crates/concordia-unwrap/src/solve.rs
-@source_line 22
+@source_line 55
+
+---
+
+@fn Csr.offset
+@purpose Where column `c` sits within row `r`'s entries, if stored
+@sig (self, r: usize, c: u32) -> usize?
+@calls [Csr.row]
+@source_file crates/concordia-unwrap/src/solve.rs
+@source_line 67
+
+---
+
+@fn Csr.add_at
+@purpose Adds `v` to row `r`'s entry at `offset` (from [`Csr::offset`])
+@sig (mut self, r: usize, offset: usize, v: f64) -> None
+@source_file crates/concordia-unwrap/src/solve.rs
+@source_line 72
+
+---
+
+@fn Csr.row
+@purpose Row `r`'s column indices (ascending) and values
+@sig (self, r: usize) -> ([u32], [f64])
+@source_file crates/concordia-unwrap/src/solve.rs
+@source_line 78
+
+---
+
+@fn Csr.entries
+@purpose Stored entries
+@sig (self) -> usize
+@source_file crates/concordia-unwrap/src/solve.rs
+@source_line 84
 
 ---
 
@@ -424,7 +580,7 @@
 @purpose Number of rows
 @sig (self) -> usize
 @source_file crates/concordia-unwrap/src/solve.rs
-@source_line 54
+@source_line 89
 
 ---
 
@@ -432,7 +588,7 @@
 @purpose `y = A x`
 @sig (self, x: [f64], y: [f64]) -> None
 @source_file crates/concordia-unwrap/src/solve.rs
-@source_line 59
+@source_line 94
 
 ---
 
@@ -441,7 +597,7 @@
 @sig (self) -> [f64]
 @calls [Csr.rows]
 @source_file crates/concordia-unwrap/src/solve.rs
-@source_line 70
+@source_line 105
 
 ---
 
@@ -537,12 +693,38 @@
 
 ---
 
+@fn is_permutation
+@purpose Whether `order` holds each of `0..n` exactly once
+@sig (order: [u32], n: usize) -> bool
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 58
+
+---
+
+@fn elimination_tree
+@purpose The elimination tree's parent of every permuted row (`NONE` for roots)
+@sig (m: Permuted, n: usize) -> [usize]
+@calls [Permuted.lower]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 67
+
+---
+
+@fn row_pattern
+@purpose Row `k`'s off-diagonal pattern of `L` in a topological order, written to `pattern[top..]`; returns `top`
+@sig (m: Permuted, k: usize, parent: [usize], mark: [usize], path: [usize], pattern: [usize]) -> usize
+@calls [Permuted.lower]
+@source_file crates/concordia-unwrap/src/cholesky.rs
+@source_line 86
+
+---
+
 @fn flatten_chart
 @purpose Flattens `faces` (ascending) into valid pieces within `keep`, in a deterministic order
 @sig (topo: Topology, faces: [u32], limits: SolverLimits, keep: PieceLimits) -> [FlatPiece]
 @calls [flatten_piece, ensure_valid_single, is_good, is_valid, split]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 50
+@source_line 51
 
 ---
 
@@ -551,7 +733,7 @@
 @sig (topo: Topology, piece: FlatPiece) -> FlatPiece
 @calls [is_valid, lay_out_triangle]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 85
+@source_line 86
 
 ---
 
@@ -560,7 +742,7 @@
 @sig (topo: Topology, faces: [u32], limits: SolverLimits) -> FlatPiece
 @calls [flatten, triangle_area]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -569,7 +751,7 @@
 @sig ([p0,p1,p2]: [V3; 3]) -> [V2; 3]
 @calls [sub, length, geom::dot, cross]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 135
+@source_line 136
 
 ---
 
@@ -578,7 +760,7 @@
 @sig (chart: ChartMesh, t: [u32; 3]) -> f64
 @calls [length, cross, sub]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 149
+@source_line 150
 
 ---
 
@@ -587,7 +769,7 @@
 @sig (topo: Topology, piece: FlatPiece, keep: PieceLimits) -> bool
 @calls [is_valid, piece_stretch, hull_fill]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 155
+@source_line 156
 
 ---
 
@@ -596,7 +778,7 @@
 @sig (piece: FlatPiece) -> f64
 @calls [signed_area2, polygon_area2, convex_hull]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 162
+@source_line 163
 
 ---
 
@@ -605,7 +787,7 @@
 @sig (topo: Topology, piece: FlatPiece) -> f64
 @calls [max_stretch]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 180
+@source_line 181
 
 ---
 
@@ -614,7 +796,7 @@
 @sig (piece: FlatPiece) -> bool
 @calls [has_flips, boundary_self_intersects, boundary_edges]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 190
+@source_line 191
 
 ---
 
@@ -623,7 +805,7 @@
 @sig (piece: FlatPiece) -> bool
 @calls [signed_area2]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 200
+@source_line 201
 
 ---
 
@@ -631,7 +813,7 @@
 @purpose Edges used by exactly one triangle, sorted
 @sig (triangles: [[u32; 3]]) -> [(u32, u32)]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 209
+@source_line 210
 
 ---
 
@@ -640,7 +822,7 @@
 @sig (uvs: [V2], edges: [(u32, u32)]) -> bool
 @calls [bounds, edges_cross]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 224
+@source_line 225
 
 ---
 
@@ -648,7 +830,7 @@
 @purpose The bounding box of the edges' endpoints
 @sig (uvs: [V2], edges: [(u32, u32)]) -> (V2, V2)
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 256
+@source_line 257
 
 ---
 
@@ -657,7 +839,7 @@
 @sig (uvs: [V2], e: (u32, u32), f: (u32, u32)) -> bool
 @calls [signed_area2]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 269
+@source_line 270
 
 ---
 
@@ -666,7 +848,7 @@
 @sig (topo: Topology, faces: [u32]) -> [[u32]]
 @calls [centroid, longest_axis, connected_parts]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 280
+@source_line 281
 
 ---
 
@@ -675,15 +857,7 @@
 @sig (topo: Topology, f: u32) -> V3
 @calls [scale, add]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 300
-
----
-
-@fn longest_axis
-@purpose The axis (0, 1 or 2) along which the points spread most
-@sig (points: [V3]) -> usize
-@source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 306
+@source_line 301
 
 ---
 
@@ -691,7 +865,7 @@
 @purpose Connected components of `faces` (ascending) over manifold links, each ascending, ordered by first face
 @sig (topo: Topology, faces: [u32]) -> [[u32]]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 326
+@source_line 307
 
 ---
 
@@ -795,6 +969,14 @@
 
 ---
 
+@fn longest_axis
+@purpose The axis (0, 1 or 2) along which the points spread most
+@sig (points: [V3]) -> usize
+@source_file crates/concordia-unwrap/src/geom.rs
+@source_line 109
+
+---
+
 @fn validate_input
 @purpose Checks the mesh: whole triangles, in-range indices, finite positions
 @sig (input: UnwrapInput) -> None ! UnwrapError
@@ -814,9 +996,18 @@
 @fn flatten
 @purpose Flattens a chart conformally; vertices the energy does not reach stay at their planar projection
 @sig (chart: ChartMesh, limits: SolverLimits) -> [V2]
+@calls [flatten_by]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 40
+
+---
+
+@fn flatten_by
+@purpose [`flatten`] with a chosen solver
+@sig (chart: ChartMesh, limits: SolverLimits, solver: Solver) -> [V2]
 @calls [project_to_plane, conformal_rows, pin_pair, solve_free]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 28
+@source_line 45
 
 ---
 
@@ -825,7 +1016,7 @@
 @sig (chart: ChartMesh) -> [V2]
 @calls [add, cross, sub, normalize, plane_basis, geom::dot]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 46
+@source_line 63
 
 ---
 
@@ -834,7 +1025,7 @@
 @sig (chart: ChartMesh) -> [Row]
 @calls [sub, length, geom::dot, cross]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 62
+@source_line 79
 
 ---
 
@@ -843,7 +1034,7 @@
 @sig (chart: ChartMesh) -> (u32, u32)?
 @calls [boundary_vertices, length, sub]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 97
+@source_line 105
 
 ---
 
@@ -851,16 +1042,69 @@
 @purpose Vertices on edges used by exactly one triangle, ascending; every vertex for a closed chart
 @sig (chart: ChartMesh) -> [u32]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 116
+@source_line 124
 
 ---
 
 @fn solve_free
 @purpose Solves the normal equations for the free vertices; fixed vertices keep `initial`
-@sig (rows: [Row], fixed: [bool], initial: [V2], limits: SolverLimits) -> [V2]
-@calls [Csr.from_triplets, conjugate_gradient]
+@sig (rows: [Row], fixed: [bool], initial: [V2], limits: SolverLimits, solver: Solver) -> [V2]
+@calls [free_slots, normal_pattern, accumulate_normal_equations, solve_direct, conjugate_gradient]
 @source_file crates/concordia-unwrap/src/lscm.rs
-@source_line 140
+@source_line 148
+
+---
+
+@fn free_slots
+@purpose Each free vertex's index among the free vertices (`u32::MAX` when fixed), and how many are free
+@sig (fixed: [bool]) -> ([u32], u32)
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 196
+
+---
+
+@fn normal_pattern
+@purpose The normal equations' pattern, all `-0.0`: a full 2×2 block (u, v) for every pair of free vertices sharing a row
+@sig (rows: [Row], slot: [u32], free: u32) -> Csr
+@calls [Csr.zeros]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 209
+
+---
+
+@fn accumulate_normal_equations
+@purpose Adds every row's `cᵀc` into `matrix` and its fixed-vertex terms into `rhs`, rows in order
+@sig (rows: [Row], slot: [u32], initial: [V2], matrix: Csr, rhs: [f64]) -> None
+@calls [Csr.offset, Csr.add_at]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 242
+
+---
+
+@fn solve_direct
+@purpose Solves `A x = b` by sparse Cholesky in nested-dissection order of the unknowns' planar `guess` positions
+@sig (a: Csr, b: [f64], guess: [f64]) -> [f64]?
+@calls [nested_dissection, Cholesky.factor, Csr.entries, Cholesky.solve]
+@source_file crates/concordia-unwrap/src/lscm.rs
+@source_line 286
+
+---
+
+@fn nested_dissection
+@purpose `order[new] = old`: halves the rows at the median point along the longest axis, the separator last
+@sig (a: Csr, points: [V3]) -> [u32]
+@calls [Csr.rows, dissect]
+@source_file crates/concordia-unwrap/src/order.rs
+@source_line 10
+
+---
+
+@fn dissect
+@purpose Appends `region`'s rows to `order`: each half's (recursively), then the rows that couple them
+@sig (a: Csr, points: [V3], region: [u32], right: [bool], order: [u32]) -> None
+@calls [longest_axis, Csr.row]
+@source_file crates/concordia-unwrap/src/order.rs
+@source_line 26
 
 ---
 
@@ -998,7 +1242,7 @@
 @purpose Sequential dot product in index order
 @sig (a: [f64], b: [f64]) -> f64
 @source_file crates/concordia-unwrap/src/solve.rs
-@source_line 82
+@source_line 117
 
 ---
 
@@ -1007,7 +1251,7 @@
 @sig (a: Csr, b: [f64], x: [f64], tolerance: f64, max_iterations: u32) -> CgReport
 @calls [Csr.rows, Csr.diagonal, Csr.mul, solve::dot]
 @source_file crates/concordia-unwrap/src/solve.rs
-@source_line 91
+@source_line 126
 
 ---
 

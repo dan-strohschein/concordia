@@ -1,6 +1,8 @@
 //! Least squares conformal maps (Lévy et al. 2002) with two pinned boundary vertices.
 
+use crate::cholesky::Cholesky;
 use crate::geom::{V2, V3, add, cross, dot, length, normalize, plane_basis, sub};
+use crate::order::nested_dissection;
 use crate::solve::{Csr, conjugate_gradient};
 
 /// One chart's own vertices and triangles (indices into `positions`).
@@ -21,15 +23,16 @@ pub(crate) struct SolverLimits {
     pub max_iterations: u32,
 }
 
-/// One real row of the LSCM system: up to six `(vertex, is_v, coefficient)` entries.
-type Row = [(u32, bool, f64); 6];
+/// One real row of the LSCM system: three `(vertex, [u coefficient, v coefficient])` entries.
+type Row = [(u32, [f64; 2]); 3];
 
 /// How the LSCM normal equations are solved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Solver {
     /// Sparse Cholesky, falling back to conjugate gradients when the system is singular or fills too much.
     Direct,
-    /// Jacobi-preconditioned conjugate gradients from the planar projection (15.1a's solver).
+    /// Jacobi-preconditioned conjugate gradients from the planar projection (15.1a's solver, the tests' reference).
+    #[cfg(test)]
     ConjugateGradient,
 }
 
@@ -47,7 +50,7 @@ fn flatten_by(chart: &ChartMesh, limits: SolverLimits, solver: Solver) -> Vec<V2
     };
     let mut fixed = vec![true; chart.positions.len()];
     for row in &rows {
-        for &(v, _, _) in row {
+        for &(v, _) in row {
             fixed[v as usize] = false;
         }
     }
@@ -92,17 +95,8 @@ fn conformal_rows(chart: &ChartMesh) -> Vec<Row> {
         let w = 1.0 / d.sqrt();
         // W_j = edge opposite corner j: P3-P2, P1-P3, P2-P1 with P1=(0,0), P2=(x2,0), P3=(x3,y3).
         let ws = [[(x3 - x2) * w, y3 * w], [-x3 * w, -y3 * w], [x2 * w, 0.0]];
-        let mut real = [(0, false, 0.0); 6];
-        let mut imag = [(0, false, 0.0); 6];
-        for j in 0..3 {
-            let [a, b] = ws[j];
-            real[2 * j] = (t[j], false, a);
-            real[2 * j + 1] = (t[j], true, -b);
-            imag[2 * j] = (t[j], false, b);
-            imag[2 * j + 1] = (t[j], true, a);
-        }
-        rows.push(real);
-        rows.push(imag);
+        rows.push([0, 1, 2].map(|j| (t[j], [ws[j][0], -ws[j][1]])));
+        rows.push([0, 1, 2].map(|j| (t[j], [ws[j][1], ws[j][0]])));
     }
     rows
 }
@@ -158,36 +152,11 @@ fn solve_free(
     limits: SolverLimits,
     solver: Solver,
 ) -> Vec<V2> {
-    let _ = solver;
-    let mut slot = vec![u32::MAX; fixed.len()];
-    let mut free = 0u32;
-    for (v, &is_fixed) in fixed.iter().enumerate() {
-        if !is_fixed {
-            slot[v] = free;
-            free += 1;
-        }
-    }
+    let (slot, free) = free_slots(fixed);
     let n = 2 * free as usize;
-    let var = |v: u32, is_v: bool| 2 * slot[v as usize] + u32::from(is_v);
-    let mut triplets = Vec::with_capacity(rows.len() * 36);
+    let mut matrix = normal_pattern(rows, &slot, free);
     let mut rhs = vec![0.0; n];
-    for row in rows {
-        for &(vp, pv, cp) in row {
-            if fixed[vp as usize] {
-                continue;
-            }
-            let p = var(vp, pv);
-            for &(vq, qv, cq) in row {
-                if fixed[vq as usize] {
-                    let value = initial[vq as usize][usize::from(qv)];
-                    rhs[p as usize] -= cp * cq * value;
-                } else {
-                    triplets.push((p, var(vq, qv), cp * cq));
-                }
-            }
-        }
-    }
-    let matrix = Csr::from_triplets(n, triplets);
+    accumulate_normal_equations(rows, &slot, &initial, &mut matrix, &mut rhs);
     let mut x = vec![0.0; n];
     for v in 0..fixed.len() {
         if !fixed[v] {
@@ -196,13 +165,23 @@ fn solve_free(
             x[s + 1] = initial[v][1];
         }
     }
-    conjugate_gradient(
-        &matrix,
-        &rhs,
-        &mut x,
-        limits.tolerance,
-        limits.max_iterations,
-    );
+    let exact = match solver {
+        Solver::Direct => solve_direct(&matrix, &rhs, &x),
+        #[cfg(test)]
+        Solver::ConjugateGradient => None,
+    };
+    match exact {
+        Some(exact) => x = exact,
+        None => {
+            conjugate_gradient(
+                &matrix,
+                &rhs,
+                &mut x,
+                limits.tolerance,
+                limits.max_iterations,
+            );
+        }
+    }
     let mut uvs = initial;
     for v in 0..fixed.len() {
         if !fixed[v] {
@@ -211,6 +190,107 @@ fn solve_free(
         }
     }
     uvs
+}
+
+/// Each free vertex's index among the free vertices (`u32::MAX` when fixed), and how many are free.
+fn free_slots(fixed: &[bool]) -> (Vec<u32>, u32) {
+    let mut slot = vec![u32::MAX; fixed.len()];
+    let mut free = 0u32;
+    for (v, &is_fixed) in fixed.iter().enumerate() {
+        if !is_fixed {
+            slot[v] = free;
+            free += 1;
+        }
+    }
+    (slot, free)
+}
+
+/// The normal equations' pattern, all `-0.0`: a full 2×2 block (u, v) for every pair of free vertices sharing a row.
+fn normal_pattern(rows: &[Row], slot: &[u32], free: u32) -> Csr {
+    let mut pairs: Vec<(u32, u32)> = Vec::with_capacity(rows.len() * 9);
+    for row in rows {
+        for &(a, _) in row {
+            for &(b, _) in row {
+                let (sa, sb) = (slot[a as usize], slot[b as usize]);
+                if sa != u32::MAX && sb != u32::MAX {
+                    pairs.push((sa, sb));
+                }
+            }
+        }
+    }
+    pairs.sort_unstable();
+    pairs.dedup();
+    let mut row_start = Vec::with_capacity(2 * free as usize + 1);
+    row_start.push(0);
+    let mut cols = Vec::with_capacity(pairs.len() * 4);
+    let mut rest = pairs.as_slice();
+    for s in 0..free {
+        let count = rest.iter().take_while(|p| p.0 == s).count();
+        let (neighbours, tail) = rest.split_at(count);
+        rest = tail;
+        for _ in 0..2 {
+            cols.extend(neighbours.iter().flat_map(|&(_, t)| [2 * t, 2 * t + 1]));
+            row_start.push(cols.len());
+        }
+    }
+    Csr::zeros(row_start, cols)
+}
+
+/// Adds every row's `cᵀc` into `matrix` and its fixed-vertex terms into `rhs`, rows in order.
+///
+/// Each entry gets at most one term per row (a row's vertices are distinct), so its sum runs in row order.
+fn accumulate_normal_equations(
+    rows: &[Row],
+    slot: &[u32],
+    initial: &[V2],
+    matrix: &mut Csr,
+    rhs: &mut [f64],
+) {
+    for row in rows {
+        for &(vp, cp) in row {
+            let sp = slot[vp as usize];
+            if sp == u32::MAX {
+                continue;
+            }
+            let u_row = 2 * sp as usize;
+            for &(vq, cq) in row {
+                let sq = slot[vq as usize];
+                if sq == u32::MAX {
+                    let value = initial[vq as usize];
+                    for (pv, &c_p) in cp.iter().enumerate() {
+                        for (&c_q, &known) in cq.iter().zip(&value) {
+                            rhs[u_row + pv] -= c_p * c_q * known;
+                        }
+                    }
+                    continue;
+                }
+                let at = matrix.offset(u_row, 2 * sq);
+                debug_assert!(at.is_some(), "block ({sp}, {sq}) is not in the pattern");
+                let Some(at) = at else { continue };
+                for (pv, &c_p) in cp.iter().enumerate() {
+                    for (qv, &c_q) in cq.iter().enumerate() {
+                        matrix.add_at(u_row + pv, at + qv, c_p * c_q);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The factor may hold at most this many times the matrix's entries before the solve falls back to CG.
+const MAX_FILL_RATIO: usize = 32;
+
+/// Solves `A x = b` by sparse Cholesky in nested-dissection order of the unknowns' planar `guess` positions.
+///
+/// `None` when the system is singular or its factor would be too large.
+fn solve_direct(a: &Csr, b: &[f64], guess: &[f64]) -> Option<Vec<f64>> {
+    let points: Vec<V3> = (0..guess.len())
+        .map(|i| [guess[i & !1], guess[i | 1], 0.0])
+        .collect();
+    let order = nested_dissection(a, &points);
+    let factor = Cholesky::factor(a, order, a.entries().saturating_mul(MAX_FILL_RATIO)).ok()?;
+    let x = factor.solve(b);
+    x.iter().all(|c| c.is_finite()).then_some(x)
 }
 
 #[cfg(test)]

@@ -139,19 +139,19 @@ fn split_vertices_carry_every_stream() {
 const PINNED: &[(&str, &str)] = &[
     (
         "obj_rock",
-        "4353c6963d8f734345ddc7155c34e7d80eef6307231b77486221457ee43c6f3a",
+        "dce010efffabb8fb2763554cf3d70688366c7148b47796d761a1ec38818cbd42",
     ),
     (
         "obj_torus",
-        "8b3614d55c71c0759affca0b7cde7bd8453d8a3b6354403e0816622fa04e3c9a",
+        "087cd97a9ef1098644d8a640a8add0548c9e2ff2e9678e4e9d0f446ebd104901",
     ),
     (
         "open_cylinder",
-        "5b7cb32dec5c70faa799814a1fc32e43494d7af0ca27d3532e48687da6050a5e",
+        "ad5cf2400f9c0214933d934e57689c8ae4fe62bd6a7ce2f809fa7187bac0e52e",
     ),
     (
         "non_manifold_edge",
-        "a14fbc3d8ea9fc11bb6e21c1d544cff41e56bbe7735e208107aeb30d34afcd4d",
+        "9ce4853f145301a52239c44dc8120e746373edeeb9baa7ab99b0408ea68feb61",
     ),
     (
         "zero_area_triangles",
