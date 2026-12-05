@@ -108,7 +108,12 @@ fn obj_v_is_flipped() {
     let mut p = Project::new();
     let obj = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.25 0.75\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n";
     let report = p.bytes("tri.obj", obj).unwrap();
-    let mesh = p.mesh(&report, "mesh/0/0");
+    let mesh = p.mesh(&report, "mesh/tri/0");
+    assert_eq!(
+        p.renderers(&report).len(),
+        1,
+        "a file without o/g is one mesh, named after it"
+    );
     let uv_at = |pos: [f32; 3]| {
         let i = mesh.positions.iter().position(|p| *p == pos).unwrap();
         mesh.uv0[i]
@@ -181,11 +186,11 @@ fn missing_mtl_is_a_warning_not_a_failure() {
             "{:?}",
             report.sub_assets
         );
-        assert_eq!(p.renderers(&report)["0"].1, DEFAULT_MATERIAL);
+        assert_eq!(p.renderers(&report)["missing_mtl"].1, DEFAULT_MATERIAL);
         let bad_mtl = b"mtllib bad.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Red\nf 1 2 3\n";
         std::fs::write(p.dir.path().join("bad.mtl"), b"newmtl Red\nKd 1 2\n").unwrap();
         let report = p.bytes("bad_mtl.obj", bad_mtl).unwrap();
-        assert_eq!(p.renderers(&report)["0"].1, DEFAULT_MATERIAL);
+        assert_eq!(p.renderers(&report)["bad_mtl"].1, DEFAULT_MATERIAL);
     });
     let warnings: Vec<String> = ring
         .tail(None)

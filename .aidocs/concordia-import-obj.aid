@@ -1,0 +1,307 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-obj
+@lang rust
+@version 0.0.0
+@purpose The Wavefront OBJ importer (`.obj`, with `.mtl` companions, through tobj): each object or group is a mesh, each...
+@depends [concordia-assets, concordia-import-model, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const UNNAMED
+@purpose tobj's name for faces outside any `o`/`g` (or under an empty one)
+@type str
+@value "unnamed_object"
+@source_file crates/concordia-import-obj/src/group.rs
+@source_line 8
+
+---
+
+@type ObjMesh
+@kind struct
+@purpose One mesh: an object or group name and its material parts
+@fields
+  name: str — The `o`/`g` name (tobj's `unnamed_object` for faces outside any)
+  parts: [ObjPart] — Parts in order of their material's first use
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-obj/src/group.rs
+@source_line 12
+
+---
+
+@type ObjPart
+@kind struct
+@purpose One part: every face of a mesh drawn with one material
+@fields
+  material: usize? — The material index (`None`: no `usemtl`, or one the libraries don't define)
+  models: [usize] — The tobj models whose faces it holds, in file order
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-obj/src/group.rs
+@source_line 21
+
+---
+
+@type ObjImporter
+@kind struct
+@purpose The OBJ importer
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 23
+
+---
+
+@fn ObjImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 26
+
+---
+
+@fn ObjImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 30
+
+---
+
+@fn ObjImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 34
+
+---
+
+@fn ObjImporter.default_settings
+@sig (self) -> Value
+@calls [concordia-import-model.ModelSettings.defaults]
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 38
+
+---
+
+@fn ObjImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [concordia-import-model.ModelSettings.from_json, parse, group, mesh_names, concordia-import-model.unique_names, values, concordia-import-model.import_textures, concordia-import-model.import_materials, prefab, meshes, concordia-assets.SubIds.id]
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 42
+
+---
+
+@type Files
+@kind struct
+@purpose Texture files in order of first use, deduplicated by path
+@fields
+  list: [TextureFile]
+  index: dict[str, usize]
+@methods of
+@implements [Default]
+@source_file crates/concordia-import-obj/src/material.rs
+@source_line 17
+
+---
+
+@fn Files.of
+@purpose The index of the file a texture statement names (`None` when it names none)
+@sig (mut self, statement: str?) -> usize?
+@calls [texture_path]
+@source_file crates/concordia-import-obj/src/material.rs
+@source_line 24
+
+---
+
+@type Streams
+@kind struct
+@purpose Which optional streams every source has in full (a partial one is dropped with a warning)
+@fields
+  normals: bool
+  uvs: bool
+  colors: bool
+@methods of
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 49
+
+---
+
+@fn Streams.of
+@sig (sources: [Mesh]) -> Streams
+@calls [complete]
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 56
+
+---
+
+@type Parsed
+@kind struct
+@purpose What tobj read: one model per object, group or `usemtl` run (file order), and the materials
+@fields
+  models: [Model]
+  materials: [Material]
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 11
+
+---
+
+@fn group
+@purpose Groups models by name, then by material; empty models are skipped
+@sig (models: [Model]) -> [ObjMesh]
+@source_file crates/concordia-import-obj/src/group.rs
+@source_line 29
+
+---
+
+@fn mesh_names
+@purpose Unique mesh names; faces outside any object or group are named after the file (`stem`)
+@sig (meshes: [ObjMesh], stem: str) -> [str]
+@calls [concordia-import-model.unique_names]
+@source_file crates/concordia-import-obj/src/group.rs
+@source_line 57
+
+---
+
+@fn values
+@purpose The materials (same order as tobj's) and the distinct texture files they use
+@sig (materials: [Material]) -> ([MaterialValues], [TextureFile])
+@calls [material]
+@source_file crates/concordia-import-obj/src/material.rs
+@source_line 9
+
+---
+
+@fn material
+@sig (m: Material, files: Files) -> MaterialValues
+@calls [Files.of]
+@source_file crates/concordia-import-obj/src/material.rs
+@source_line 38
+
+---
+
+@fn roughness
+@purpose Blinn-Phong exponent → GGX roughness, `sqrt(2 / (Ns + 2))` (NaN, i.e. the default, when `Ns` is negative or not finite)
+@sig (ns: f32) -> f32
+@source_file crates/concordia-import-obj/src/material.rs
+@source_line 57
+
+---
+
+@fn texture_path
+@purpose The file a texture statement names: the whole text, or after `-option value...` flags its last word (a path with...
+@sig (statement: str) -> str?
+@source_file crates/concordia-import-obj/src/material.rs
+@source_line 66
+
+---
+
+@fn part_sub
+@purpose The sub-path of one material part
+@sig (mesh_name: str, part: usize) -> str
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 10
+
+---
+
+@fn meshes
+@purpose Imports every part of every mesh, with meshlets per mesh as `meshlets` says; `names` are the meshes' unique names
+@sig (models: [Model], meshes: [ObjMesh], names: [str], meshlets: MeshletContext, out: ImportOutput) -> None ! str
+@calls [part_sub, build_part, concordia-import-model.attach_meshlets, concordia-import-model.insert_artifact]
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 16
+
+---
+
+@fn build_part
+@purpose One part from its tobj meshes, finished (normals, UVs, tangents) and validated
+@sig (sources: [Mesh]) -> MeshData ! str
+@calls [concat, concordia-import-model.finish_mesh]
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 41
+
+---
+
+@fn complete
+@purpose Whether every source has `width` floats of the stream per vertex; warns when some do
+@sig (sources: [Mesh], what: str, width: usize, stream: fn(Mesh) -> [f32]) -> bool
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 66
+
+---
+
+@fn concat
+@purpose The sources' vertices and triangles in order, with V flipped (OBJ's V points up)
+@sig (sources: [Mesh]) -> MeshData ! str
+@calls [Streams.of, push_vertices]
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 81
+
+---
+
+@fn push_vertices
+@sig (source: Mesh, streams: Streams, data: MeshData) -> None ! str
+@source_file crates/concordia-import-obj/src/mesh.rs
+@source_line 98
+
+---
+
+@fn options
+@purpose Faces triangulated as fans, corners welded by (v, vt, vn), points and lines skipped
+@sig () -> LoadOptions
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 17
+
+---
+
+@fn parse
+@purpose Parses `bytes`, reading `mtllib` files through `read_relative`
+@sig (bytes: bytes, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> Parsed ! str
+@calls [guarded, options, material_library]
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 27
+
+---
+
+@fn material_library
+@purpose One `mtllib`'s materials; a missing or malformed file warns and gives none
+@sig (path: Path, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> MTLLoadResult
+@calls [guarded]
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 46
+
+---
+
+@fn guarded
+@purpose Runs a tobj call, turning a parser panic (it indexes unchecked on some bad input) into an error
+@sig [T](what: str, f: fn() -> T) -> T ! str
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 66
+
+---
+
+@fn prefab
+@purpose Writes the prefab; `names` are the meshes' and `materials` the materials' unique names
+@sig (meshes: [ObjMesh], names: [str], materials: [str], stem: str, sub_ids: SubIds, out: ImportOutput) -> None ! AssetError
+@calls [concordia-import-model.write_prefab, tree]
+@source_file crates/concordia-import-obj/src/prefab.rs
+@source_line 11
+
+---
+
+@fn tree
+@sig (meshes: [ObjMesh], names: [str], materials: [str]) -> ModelTree
+@calls [concordia-scene.Transform.default, parts]
+@source_file crates/concordia-import-obj/src/prefab.rs
+@source_line 22
+
+---
+
+@fn parts
+@purpose One renderer per part, with its material (the default when it has none or an unknown one)
+@sig (mesh: ObjMesh, name: str, materials: [str]) -> [MeshPart]
+@calls [part_sub]
+@source_file crates/concordia-import-obj/src/prefab.rs
+@source_line 40
