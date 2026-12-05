@@ -225,3 +225,71 @@ fn bad_bloom_settings_are_errors_naming_the_field() {
     let old: Camera = serde_json::from_str(r#"{"exposure_ev100": 9.0}"#).unwrap();
     assert_eq!(old.bloom, Bloom::default());
 }
+
+/// Each range's ends are accepted, and just past the top is an error naming the field.
+#[test]
+fn bloom_setting_bounds_are_inclusive() {
+    let top = Bloom {
+        intensity: 1.0,
+        threshold: 64.0,
+        knee: 1.0,
+        radius: 4.0,
+    };
+    assert_eq!(top.validate(), Ok(()));
+    let bottom = Bloom {
+        intensity: 0.0,
+        threshold: 0.0,
+        knee: 0.0,
+        radius: 0.0,
+    };
+    assert_eq!(bottom.validate(), Ok(()));
+    let past = [
+        (
+            "intensity",
+            Bloom {
+                intensity: 1.001,
+                ..top
+            },
+        ),
+        (
+            "threshold",
+            Bloom {
+                threshold: 64.01,
+                ..top
+            },
+        ),
+        ("knee", Bloom { knee: 1.001, ..top }),
+        (
+            "radius",
+            Bloom {
+                radius: 4.001,
+                ..top
+            },
+        ),
+    ];
+    for (field, settings) in past {
+        let err = settings.validate().expect_err(field);
+        assert!(
+            matches!(err, BloomError::OutOfRange { field: f, .. } if f == field),
+            "{field}: {err:?}"
+        );
+    }
+}
+
+/// An image whose pixels don't fill its size, too few or too many, is refused.
+#[test]
+fn hdr_image_refuses_pixels_that_dont_fill_it() {
+    for got in [5, 7] {
+        let err = HdrImage::new(nz(3), nz(2), vec![[0.0; 3]; got]).unwrap_err();
+        assert_eq!(
+            err,
+            BloomError::ImageSize {
+                width: 3,
+                height: 2,
+                expected: 6,
+                got,
+            }
+        );
+    }
+    assert!(HdrImage::new(nz(3), nz(2), vec![[0.0; 3]; 6]).is_ok());
+}
