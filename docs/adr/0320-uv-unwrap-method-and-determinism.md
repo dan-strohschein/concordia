@@ -20,10 +20,10 @@ Spike numbers at 1024², padding 2 (ours / xatlas):
 | lamplighter | 1.000 / 1.000 | 1.00 / 1.01 | 120 / 120 | 0.925 / 0.803 | 410 / 20 |
 | one_triangle | 1.000 / 1.000 | 1.00 / 1.00 | 1 / 1 | 0.254 / 0.504 | 3 / 23 |
 
-Both had 0 flips and 0 overlaps everywhere and were bit-identical at 1, 2 and 8 threads. Ours met every bar (L∞ ≤ 2.0 even on the surface-nets rock, where xatlas reached 83.9); xatlas missed L∞ on three meshes. Ours makes more charts on low-poly assets (fox 1.4×, obj_rock 1.9×, canyon_tile 3.8×), packs worse where charts have holes (flight_helmet 0.68 against 0.89), and is slower on large charts with all threads (gen_sdf_rock 9.7 s against the 1 s per 100k triangles bar).
+Both had 0 flips and 0 overlaps everywhere and were bit-identical at 1, 2 and 8 threads. Ours met every bar (L∞ ≤ 1.97, even on the surface-nets rock, where xatlas reached 83.9); xatlas missed L∞ on four meshes (2.28, 3.78, 83.9, 27.6), changed its output with mesh scale, and needed its maths and its `qsort` redirected to stay deterministic. Ours makes more charts on low-poly assets (fox 1.4×, obj_rock 1.9×, canyon_tile 3.8×), packs worse where charts have holes (flight_helmet 0.68 against 0.89), and misses the time bar on large charts (gen_sdf_rock about 6.4 s per 100k triangles, against ≤ 1 s), though xatlas was 3–29× slower still on the large generated meshes. Neither side met R3's rule cleanly; the author chose ours ("start with ours… gaps worked on, optimized and filled later").
 
 ## Decision
-1. **Our own unwrapper** (`concordia-unwrap`, safe Rust), the author's decision on 2026-12-05. xatlas is not vendored (ADR-0322 withdrawn). Why: it meets the stretch bars xatlas misses, needs no C++ toolchain, libm redirect or per-platform pin of a foreign library, and every stage can be tuned and tested in-tree. Its gaps against xatlas are closed in 15.1b–d.
+1. **Our own unwrapper** (`concordia-unwrap`, safe Rust), the author's decision on 2026-12-05. xatlas is not vendored (ADR-0322 withdrawn). Why: it meets the stretch bars xatlas misses, is faster on the large meshes, needs no C++ toolchain, libm redirect or per-platform pin of a foreign library, and every stage can be tuned and tested in-tree. Its gaps against xatlas are closed in 15.1b–d.
 2. **The method:**
    - **Weld and adjacency:** vertices weld by exact position bits (−0 = +0); faces link only across manifold, consistently wound edges, so non-manifold and flipped edges are cuts.
    - **Charts:** greedy growth from seeds (largest face first) over neighbours whose normal is within 60° of the chart's area-weighted average normal, cheapest deviation first (Sander et al. 2003; Lévy et al. 2002). Zero-area faces join a neighbouring chart.
@@ -38,12 +38,12 @@ Both had 0 flips and 0 overlaps everywhere and were bit-identical at 1, 2 and 8 
 7. **The existing packers are not reused.** The UI glyph atlas shelf-packs integer glyph rectangles online into pages, and Photon's surface-cache atlas allocates power-of-two squares from a quadtree that frees and merges at runtime. The unwrapper packs a fixed set offline into one square, searches the scale, turns charts, and packs padded chart *outlines*, not boxes: neither allocator does any of that, and bending them to would mix online allocation with offline layout.
 
 ## Consequences
-- Known weaker points, each with its step: chart counts on low-poly assets and jagged median-plane split borders (more seam length) go to **15.1c** (chart merging); a packer that can't fill holes (rings and frames waste their inside: flight_helmet 0.68 against xatlas's 0.89) to **15.1b** (a hole-filling bitmap packer); large charts' solve time (gen_sdf_rock about 9.7 s, against ≤ 1 s per 100k triangles) to **15.1d**. Pins use a double sweep, not the exact farthest pair.
+- Known weaker points, each with its step: chart counts on low-poly assets and jagged median-plane split borders (more seam length) go to **15.1c** (chart merging); a packer that can't fill holes (rings and frames waste their inside: flight_helmet 0.68 against xatlas's 0.89) to **15.1b** (a hole-filling bitmap packer); large charts' solve time (gen_sdf_rock about 6.4 s per 100k triangles, against ≤ 1 s) to **15.1d**. Bars still missed at the gate become known gaps in M7. Pins use a double sweep, not the exact farthest pair.
 - One triangle alone packs at 0.25 utilisation (its padded box): exempt from the utilisation bar.
 - f32 rounding of the final UVs is the one step outside `f64`; a triangle smaller than f32's resolution in the unit square could collapse. The corpus and the proptests show none.
 - Unwrapping splits vertices along seams, so every stream is remapped (15.2b), and MikkTSpace runs again.
 
 ## Alternatives considered
-- **xatlas (15.0b):** fewer charts and better hole packing on some meshes, but L∞ up to 83.9 on surface-nets meshes, 13× slower on the canyon tile, and a C++ dependency whose platform maths needed a forced-include libm redirect to stay deterministic.
+- **xatlas (15.0b):** fewer charts and better hole packing on some meshes, but L∞ up to 83.9 on surface-nets meshes, output that changes with mesh scale, 3–29× slower on the large generated meshes, and a C++ dependency whose maths and `qsort` needed redirecting to stay deterministic.
 - **ABF++ (Sheffer et al. 2005):** lower angle distortion per chart, but not needed to meet the bars and much more code; revisit if an asset needs lower L∞ at fewer charts.
 - **Exposing the tuning as settings:** more knobs for users and a larger cache key, with no consumer asking for them.
