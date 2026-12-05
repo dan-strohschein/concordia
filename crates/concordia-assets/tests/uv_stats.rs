@@ -14,7 +14,7 @@ use concordia_assets::{
     ImportOutput, Importer, Material, MeshData, MeshRenderer, MeshUvs, Slab, TextureUv, UvSet,
     UvWarning, encode,
 };
-use concordia_core::id::{AssetId, EntityId, PrefabId, TypedId, name_based};
+use concordia_core::id::{AssetId, EntityId, PrefabId, name_based};
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::{EntityDoc, FORMAT_VERSION, PrefabDoc, write_prefab};
 use serde_json::{Value, json};

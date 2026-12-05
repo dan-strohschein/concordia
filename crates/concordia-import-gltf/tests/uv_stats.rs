@@ -69,6 +69,18 @@ fn overlapping() -> Prim {
     }
 }
 
+/// The overlapping triangles with disjoint half-size `uv0`s and the overlapping UVs as `uv1`.
+fn overlapping_uv1() -> Prim {
+    let o = overlapping();
+    let half = |dx: f32| [[dx, 0.0], [dx + 0.5, 0.0], [dx, 0.5]];
+    Prim {
+        name: "Uv1Overlap",
+        uv1: o.uv0.clone(),
+        uv0: Some([half(0.0), half(0.5)].concat()),
+        ..o
+    }
+}
+
 /// A quad without `TEXCOORD_0`.
 fn no_uvs() -> Prim {
     Prim {
@@ -199,7 +211,19 @@ fn measured(positions: &[[f32; 3]], indices: &[u32], uvs: &[[f32; 2]]) -> UvSetS
         indices,
         uvs,
     };
-    UvSetStats::from_metrics(&measure(&mesh, &MetricSettings::default()).unwrap())
+    let m = measure(&mesh, &MetricSettings::default()).unwrap();
+    // Field by field (not `from_metrics`), so a swapped field shows.
+    UvSetStats {
+        l2_stretch: m.l2_stretch,
+        linf_stretch: m.linf_stretch,
+        flips: m.flips,
+        overlaps: m.overlaps,
+        charts: m.charts,
+        utilisation: m.utilisation,
+        seam_length: m.seam_length,
+        seam_length_normalised: m.seam_length_normalised,
+        out_of_unit_square: m.out_of_unit_square,
+    }
 }
 
 /// Each part's entry matches its mesh's counts and `measure` on each set.
@@ -288,6 +312,11 @@ fn uv_stats_reports_the_metrics_per_part() {
     let stats = p.db.uv_stats(&whole(&boom), &registry()).unwrap();
     assert!(!stats.is_empty());
     check_against_measure(&mut p, &boom, &stats);
+    let uv0 = &stats[0].uv0;
+    assert!(
+        uv0.l2_stretch != uv0.linf_stretch && uv0.seam_length != uv0.seam_length_normalised,
+        "distinct values, so a swapped field can't pass: {uv0:?}"
+    );
     assert!(stats.iter().all(|s| s.uv1.is_none()));
 }
 
@@ -335,6 +364,40 @@ fn uv_stats_flags_overlapping_and_zero_uvs() {
     let zero = part(&stats, "mesh/NoUvs/0");
     assert_eq!(codes(zero), [(UvWarning::UVS_ALL_ZERO, UvSet::Uv0)]);
     assert!(part(&stats, "mesh/Clean/0").warnings.is_empty());
+}
+
+#[test]
+fn uv_stats_flags_the_second_set_and_orders_warnings() {
+    let mut p = Project::new();
+    let zero_uv1 = Prim {
+        uv1: Some(vec![[0.0, 0.0]; 4]),
+        ..quad("Uv1Zero", false, READS_UV0)
+    };
+    let reads_missing = Prim {
+        name: "ReadsMissingOverlap",
+        material: READS_UV1,
+        ..overlapping()
+    };
+    let report = import(&mut p, &[overlapping_uv1(), zero_uv1, reads_missing]);
+    let stats = stats(&mut p, &report);
+    let uv1 = part(&stats, "mesh/Uv1Overlap/0");
+    assert_eq!(uv1.uv0.overlaps, 0, "{:?}", uv1.uv0);
+    assert_eq!(codes(uv1), [(UvWarning::UVS_OVERLAP, UvSet::Uv1)]);
+    assert!(
+        uv1.warnings[0].message.contains("in uv1"),
+        "{:?}",
+        uv1.warnings
+    );
+    let zero = part(&stats, "mesh/Uv1Zero/0");
+    assert_eq!(codes(zero), [(UvWarning::UVS_ALL_ZERO, UvSet::Uv1)]);
+    assert_eq!(
+        codes(part(&stats, "mesh/ReadsMissingOverlap/0")),
+        [
+            (UvWarning::UV1_MISSING_BUT_READ, UvSet::Uv1),
+            (UvWarning::UVS_OVERLAP, UvSet::Uv0)
+        ],
+        "material warnings first, then the sets'"
+    );
 }
 
 #[test]
