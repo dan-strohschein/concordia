@@ -1433,6 +1433,30 @@ fn only_the_modeler_and_tech_artist_read_uv_stats() {
     assert_eq!(with, ["modeler", "tech-artist"]);
 }
 
+/// Both roles that read UV statistics are told what the tool reports and its warning codes.
+#[test]
+fn uv_stats_roles_know_the_warning_codes() {
+    let (_dir, roster) = roster();
+    for role in ["modeler", "tech-artist"] {
+        let file = roster
+            .roles()
+            .iter()
+            .find(|r| r.role.as_str() == role)
+            .unwrap();
+        for needle in [
+            "mcp__concordia__asset_uv_stats",
+            "uv1_missing_but_read",
+            "uvs_overlap",
+            "uvs_all_zero",
+        ] {
+            assert!(
+                file.body.contains(needle),
+                "{role}'s prompt explains {needle}"
+            );
+        }
+    }
+}
+
 /// The tech artist knows the shadow cache's hint (M4 4.7b): when to use each `mobility` value,
 /// and the stat that says a `Static` hint is wrong.
 #[test]
