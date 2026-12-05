@@ -1,0 +1,161 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/post
+@lang rust
+@version 0.0.0
+@purpose Post-processing on the scene's HDR (M16, ADR-0018): passes named `post.*`.
+@depends [concordia-render, concordia-render-types, concordia-render/graph, concordia-render/temporal, concordia-rhi]
+@aid_version 0.2
+
+---
+
+@const PASSES
+@purpose The passes, in order
+@type [str; 3]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 18
+
+---
+
+@const TILES
+@purpose The tile textures' format: exact vectors in output pixels (they are tiny)
+@type Format
+@value Format::Rgba32Float
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 25
+
+---
+
+@const FRAME_SECONDS
+@purpose The frame interval the shutter assumes until a frame clock reaches the renderer: captures step 1/60 s (only...
+@type f32
+@value 1.0 / 60.0
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 29
+
+---
+
+@type MotionBlurPipelines
+@kind struct
+@purpose The three compute pipelines, compiled on the first frame with motion blur
+@fields
+  tiles: Pipeline
+  neighbours: Pipeline
+  gather: Pipeline
+@methods new, in_order
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 33
+
+---
+
+@fn MotionBlurPipelines.new
+@purpose Compiles `motion_blur.slang`'s kernels
+@sig (device: dyn Device, compiler: dyn ShaderCompiler) -> MotionBlurPipelines ! RenderError
+@calls [concordia-render.compute_pipeline]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 41
+
+---
+
+@fn MotionBlurPipelines.in_order
+@purpose The pipelines in [`PASSES`] order
+@sig (self) -> [Pipeline; 3]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 54
+
+---
+
+@type MotionBlurJob
+@kind struct
+@purpose A frame's motion blur: its terms at the output size, depth's linearizing terms and pipelines
+@fields
+  pipelines: MotionBlurPipelines
+  terms: BlurTerms
+  depth_terms: [f32; 4] — Linearize reverse-Z depth (`temporal::depth_terms` of the projection)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 61
+
+---
+
+@type MotionBlurPush
+@kind struct
+@purpose Push constants of every `motion_blur.slang` kernel (mirrors `MotionBlurPush`)
+@fields
+  color: u32 — The HDR input, output size (sampled)
+  depth: u32 — The internal depth, reverse-Z (sampled)
+  motion: u32 — The internal motion vectors (sampled)
+  tiles: u32 — Each tile's longest radius vector
+  neighbours: u32 — Each tile's longest within reach, clamped
+  target: u32 — The blurred HDR
+  width: u32 — The output width
+  height: u32 — The output height
+  internal_width: u32 — The internal width
+  internal_height: u32 — The internal height
+  tiles_width: u32 — Tiles across
+  tiles_height: u32 — Tiles down
+  reach: u32 — How many tiles around its own a radius reaches
+  pad0: u32 — Padding
+  pad1: u32 — Padding
+  pad2: u32 — Padding
+  depth_terms: [f32; 4] — Linearize reverse-Z depth
+  half_shutter: f32 — Half the shutter (motion to radius)
+  max_radius: f32 — The longest radius in output pixels
+  pad3: f32 — Padding
+  pad4: f32 — Padding
+@methods bytes, new
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 71
+
+---
+
+@fn MotionBlurPush.bytes
+@purpose The little-endian bytes the shaders read
+@sig (self) -> bytes
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 142
+
+---
+
+@fn MotionBlurPush.new
+@purpose The sizes and terms of a frame (texture indices are bound per pass)
+@sig (job: MotionBlurJob, output: (NonZeroU32, NonZeroU32), internal: (NonZeroU32, NonZeroU32)) -> MotionBlurPush
+@calls [concordia-render-types.tile_count, concordia-render-types.BlurTerms.reach]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 175
+
+---
+
+@type Textures
+@kind struct
+@purpose The graph textures the passes share
+@fields
+  color: GraphTexture
+  depth: GraphTexture
+  motion: GraphTexture
+  tiles: GraphTexture
+  neighbours: GraphTexture
+  target: GraphTexture
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 199
+
+---
+
+@fn tiles_size
+@purpose The tiles over an output of `output` pixels
+@sig (output: (NonZeroU32, NonZeroU32)) -> (NonZeroU32, NonZeroU32)
+@calls [concordia-render-types.tile_count]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 209
+
+---
+
+@fn add_passes
+@purpose Adds the [`PASSES`] over `color` (`output` size) with the internal `depth` and `motion` (`internal` size,...
+@sig (graph: RenderGraph, device: Arc[dyn Device], job: MotionBlurJob, (color,depth,motion): (GraphTexture, GraphTexture, GraphTexture), (output,internal): ((NonZeroU32, NonZeroU32), (NonZeroU32, NonZeroU32))) -> GraphTexture
+@calls [tiles_size, concordia-render/graph.RenderGraph.create_texture, concordia-render.desc, MotionBlurPush.new, MotionBlurPipelines.in_order, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, MotionBlurPush.bytes, concordia-render/temporal.dispatch]
+@source_file crates/concordia-render/src/post/motion_blur.rs
+@source_line 217

@@ -71,6 +71,33 @@
 
 ---
 
+@const TILE
+@purpose A tile's side in output pixels
+@type u32
+@value 20
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 16
+
+---
+
+@const MIN_TARGET_FPS
+@purpose The lowest `target_fps`
+@type f32
+@value 1.0
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 18
+
+---
+
+@const MAX_TARGET_FPS
+@purpose The highest `target_fps`
+@type f32
+@value 1000.0
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 20
+
+---
+
 @const AGX_INSET
 @purpose AgX inset matrix (rows)
 @type [[f32; 3]; 3]
@@ -285,6 +312,7 @@
   exposure_ev100: f32 — Exposure as EV100 (physical camera; 15 suits direct sunlight)
   tonemap: Tonemap — Tone mapping
   bloom: Bloom — Bloom (off by default; M16 16.1).
+  motion_blur: MotionBlur — Motion blur (off by default; M16 16.5).
   priority: i32 — The highest priority camera is the default view
 @methods default, exposure
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
@@ -295,10 +323,10 @@
 
 @fn Camera.default
 @sig () -> Camera
-@calls [Projection.default, Bloom.default]
+@calls [Projection.default, Bloom.default, MotionBlur.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 88
+@source_line 90
 
 ---
 
@@ -306,7 +334,7 @@
 @purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^EV100) (Lagarde & de Rousiers 2014)
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 103
+@source_line 106
 
 ---
 
@@ -321,7 +349,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 112
+@source_line 115
 
 ---
 
@@ -329,7 +357,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 128
+@source_line 131
 
 ---
 
@@ -345,7 +373,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 142
+@source_line 145
 
 ---
 
@@ -353,7 +381,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 160
+@source_line 163
 
 ---
 
@@ -371,7 +399,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 175
+@source_line 178
 
 ---
 
@@ -379,7 +407,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 199
+@source_line 202
 
 ---
 
@@ -392,7 +420,7 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 216
+@source_line 219
 
 ---
 
@@ -485,6 +513,150 @@
 @sig (self, axis: Vec3, u: f32, w: f32) -> Vec3
 @source_file crates/concordia-render-types/src/fog.rs
 @source_line 141
+
+---
+
+@type MotionBlur
+@kind struct
+@purpose Motion blur on a camera (off while `amount` is 0, the default until M16's gate)
+@fields
+  amount: f32 — The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter
+  max: f32 — The longest blur as a fraction of the screen width (Unreal's Max)
+  target_fps: f32? — The frame rate the shutter is relative to (Unreal's Target FPS); none: the real one
+@methods default, validate, is_on, shutter, terms
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 25
+
+---
+
+@fn MotionBlur.default
+@sig () -> MotionBlur
+@trait_impl Default
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 37
+
+---
+
+@fn MotionBlur.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 80
+
+---
+
+@fn MotionBlur.is_on
+@purpose Whether the passes run (a shutter and a longest blur above 0)
+@sig (self) -> bool
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 102
+
+---
+
+@fn MotionBlur.shutter
+@purpose The shutter as a fraction of a frame of `frame_seconds`: `amount`, or with a target frame rate `amount` of the...
+@sig (self, frame_seconds: f32) -> f32 ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 108
+
+---
+
+@fn MotionBlur.terms
+@purpose The passes' terms for an output `width` pixels wide and a frame of `frame_seconds`
+@sig (self, width: NonZeroU32, frame_seconds: f32) -> BlurTerms ! MotionBlurError
+@calls [MotionBlur.validate, MotionBlur.shutter]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 119
+
+---
+
+@type MotionBlurError
+@kind enum
+@purpose Why motion blur settings or a field were refused
+@variants
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
+  | FrameSeconds(f32) — A frame's duration was not finite and positive
+  | FieldSize(width: u32, height: u32, expected: usize, got: usize) — A field's values didn't fill its size
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 48
+
+---
+
+@type BlurTerms
+@kind struct
+@purpose What the passes need from the settings: half the shutter (motion to radius) and the longest radius, in output pixels
+@fields
+  half_shutter: f32 — Half the shutter: a pixel's motion over the frame times this is its blur radius
+  max_radius: f32 — The longest blur radius in output pixels
+@methods reach
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 135
+
+---
+
+@fn BlurTerms.reach
+@purpose How many tiles around its own a radius of up to `max_radius` reaches (at least 1)
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 144
+
+---
+
+@type VectorField
+@kind struct
+@purpose A field of 2D vectors (row-major): motion in UV units, or radius vectors in output pixels
+@fields
+  width: NonZeroU32
+  height: NonZeroU32
+  values: [[f32; 2]]
+@methods new, width, height, values, at
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 152
+
+---
+
+@fn VectorField.new
+@purpose A field of `width` × `height` `values`, refused when they don't fill it
+@sig (width: NonZeroU32, height: NonZeroU32, values: [[f32; 2]]) -> VectorField ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 160
+
+---
+
+@fn VectorField.width
+@purpose Its width
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 182
+
+---
+
+@fn VectorField.height
+@purpose Its height
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 187
+
+---
+
+@fn VectorField.values
+@purpose Its values, row by row
+@sig (self) -> [[f32; 2]]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 192
+
+---
+
+@fn VectorField.at
+@purpose The value at (`x`, `y`), clamped to the edges
+@sig (self, x: i64, y: i64) -> [f32; 2]
+@calls [VectorField.width, VectorField.height]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 197
 
 ---
 
@@ -717,14 +889,14 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 228
+@source_line 231
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 232
+@source_line 235
 
 ---
 
@@ -749,7 +921,82 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 25
+@source_line 27
+
+---
+
+@fn tile_count
+@purpose The tiles over an output of `output` pixels
+@sig (output: [NonZeroU32; 2]) -> [u32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 205
+
+---
+
+@fn internal_pixel
+@purpose The internal pixel output pixel `p` reads (the motion and depth are at the internal size)
+@sig (p: [u32; 2], output: [NonZeroU32; 2], internal: [NonZeroU32; 2]) -> [u32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 210
+
+---
+
+@fn velocity
+@purpose An output pixel's blur radius vector from its `motion` (UV units), before the clamp
+@sig (motion: [f32; 2], output: [NonZeroU32; 2], terms: BlurTerms) -> [f32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 218
+
+---
+
+@fn clamp_length
+@purpose `v` shortened to at most `max` long
+@sig (v: [f32; 2], max: f32) -> [f32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 223
+
+---
+
+@fn tile_max
+@purpose Each tile's longest radius vector (unclamped; the first in row order on a tie), from the internal-size `motion` for...
+@sig (motion: VectorField, output: [NonZeroU32; 2], terms: BlurTerms) -> VectorField
+@calls [tile_count, longest, internal_pixel, velocity, VectorField.at, field]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 233
+
+---
+
+@fn neighbour_max
+@purpose Each tile's longest tile maximum within [`BlurTerms::reach`] tiles (the first in row order on a tie), clamped to...
+@sig (tiles: VectorField, terms: BlurTerms) -> VectorField
+@calls [VectorField.width, VectorField.height, BlurTerms.reach, VectorField.at, clamp_length, longest, field]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 253
+
+---
+
+@fn longest
+@purpose The longest of `vectors` (the first on a tie; zero when none is longer than zero)
+@sig (vectors: impl Iterator[Item=[f32; 2]]) -> [f32; 2]
+@calls [length_squared]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 273
+
+---
+
+@fn length_squared
+@purpose The squared length of `v`
+@sig (v: [f32; 2]) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 285
+
+---
+
+@fn field
+@purpose A field of `size` (its values are built to fill it)
+@sig (size: [u32; 2], values: [[f32; 2]]) -> VectorField
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 290
 
 ---
 

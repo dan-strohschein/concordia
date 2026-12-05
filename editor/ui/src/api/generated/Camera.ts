@@ -61,6 +61,7 @@ export interface Camera {
    * Exposure as EV100 (physical camera; 15 suits direct sunlight).
    */
   exposure_ev100?: number;
+  motion_blur?: MotionBlur;
   msaa?: Msaa;
   /**
    * The highest priority camera is the default view.
@@ -89,4 +90,21 @@ export interface Bloom {
    * Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).
    */
   threshold?: number;
+}
+/**
+ * Motion blur (off by default; M16 16.5).
+ */
+export interface MotionBlur {
+  /**
+   * The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter.
+   */
+  amount?: number;
+  /**
+   * The longest blur as a fraction of the screen width (Unreal's Max).
+   */
+  max?: number;
+  /**
+   * The frame rate the shutter is relative to (Unreal's Target FPS); none: the real one.
+   */
+  target_fps?: null | number;
 }

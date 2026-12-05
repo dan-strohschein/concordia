@@ -4,19 +4,21 @@
 The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer (`concordia-pathtrace`, M4 4.1b): the reflected render components, their camera math, photometric units and the CPU tone-mapping references. Both renderers read the same definitions, so a reference image and a rendered one describe the same scene (ADR-0101).
 
 ## Public entry points
-- Components: `Camera` (`exposure()`; `bloom: Bloom`, M16 16.1), `Projection` (`matrix(aspect)` → `ProjectionError`), `Msaa`, `Tonemap`, `DirectionalLight` (with `CascadeSettings`, `PcfKernel`; `CascadeSettings::validate`), `PointLight`, `SpotLight`, `Environment`, `Fog` (M9 9.8a2: `validate`, `extinction_at`, closed-form `optical_depth` and its inverse `distance_for_depth`, `transmittance`, the Henyey–Greenstein `phase`; `fog_medium.slang` in `concordia-shaders` is its shader twin).
+- Components: `Camera` (`exposure()`; `bloom: Bloom`, M16 16.1; `motion_blur: MotionBlur`, M16 16.5), `Projection` (`matrix(aspect)` → `ProjectionError`), `Msaa`, `Tonemap`, `DirectionalLight` (with `CascadeSettings`, `PcfKernel`; `CascadeSettings::validate`), `PointLight`, `SpotLight`, `Environment`, `Fog` (M9 9.8a2: `validate`, `extinction_at`, closed-form `optical_depth` and its inverse `distance_for_depth`, `transmittance`, the Henyey–Greenstein `phase`; `fog_medium.slang` in `concordia-shaders` is its shader twin).
 - `view_matrix(world)`, `pick_camera(cameras, requested)` (highest priority, ties to the lowest id), `candela(lumens)`, `lumens(candela)` (M5 5.1, for imports), `distance_window(d², range)` (the falloff windowed to zero at `range`), `SpotCone` (`attenuation`), `equirect::{dir_to_uv, uv_to_dir}`.
 - `tonemap::{apply, srgb_encode}`: the CPU references `tonemap.slang` must match.
 - `bloom` (M16 16.1, ADR-0340): `Bloom { intensity, threshold, knee, radius }` (`validate` → `BloomError` naming the field, `is_on`), `HdrImage`, and the CPU reference `bloom.slang` and the `tonemap_bloom` composite must match: `level_sizes`, `prefilter`, `chain` (the upsampled sum of every level), `composite`.
+- `motion_blur` (M16 16.5, ADR-0344): `MotionBlur { amount, max, target_fps }` (`validate` → `MotionBlurError` naming the field, `is_on`, `shutter(frame_seconds)`, `terms(width, frame_seconds)` → `BlurTerms { half_shutter, max_radius }` with `reach()`), `VectorField`, and the CPU reference of `motion_blur.slang`'s tile passes: `TILE` (20), `tile_count`, `internal_pixel`, `velocity`, `clamp_length`, `tile_max` (unclamped, first on a tie), `neighbour_max` (within `reach` tiles, clamped).
 
 ## Invariants
 - **No GPU dependencies:** never `concordia-render`, `concordia-rhi*` or `concordia-shaders` (`repo_hygiene::gpu_free_crates_keep_their_dependencies`). This is what lets the path tracer and the future CPU-only path (M14) use it.
 - `concordia-render` re-exports everything here under its old paths (`concordia_render::Camera`, `concordia_render::tonemap::apply`, …); reflected type names are unchanged, so scenes, schemas and snapshots are too.
 - Bloom is off while `intensity` is 0 (the default until M16's gate): `composite` returns the image unchanged, and the renderer runs nothing, so the frame is bit for bit today's.
+- Motion blur is off while `amount` or `max` is 0 (`amount` 0 is the default until M16's gate); the renderer then adds no pass. `tile_max` and `neighbour_max` mirror `motion_blur.slang` order for order (row order, strict `>`), so ties resolve alike on the GPU.
 - Errors here are plain values (`ProjectionError`, validation reasons as `String`); each renderer wraps them in its own error type.
 
 ## How to test
-`cargo nextest run -p concordia-render-types`. Behavior is covered where it is used: `concordia-render`'s camera, shadow and tonemap tests (the tonemap shader is compared with `tonemap::apply`).
+`cargo nextest run -p concordia-render-types` (`--test bloom`, `--test motion_blur` for M16's references). Behavior is covered where it is used: `concordia-render`'s camera, shadow and tonemap tests (the tonemap shader is compared with `tonemap::apply`).
 
 ## Common tasks
 - **Add a render component:** define it here (reflected, validated), re-export it from `concordia-render`, register it in `RenderModule`, and have each renderer read it.
@@ -29,10 +31,11 @@ The render vocabulary shared by the GPU renderer (`concordia-render`) and the re
 - Lagarde & de Rousiers, "Moving Frostbite to PBR" (SIGGRAPH 2014): EV100 exposure and photometric units.
 - Khronos PBR Neutral Tone Mapper specification; AgX after Troy Sobotka (minimal analytic fit, Benjamin Wrensch 2023; Godot 4.4, MIT); ACES fitted after Krzysztof Narkowicz (2015).
 - Bloom (M16 16.1): Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare" (SIGGRAPH 2014; the 13-tap downsample, the tent upsample, the mip chain); Karis, "High Quality Temporal Supersampling" (SIGGRAPH 2014; the `1 / (1 + luma)` weighted average). Talks only; no engine code consulted.
+- Motion blur (M16 16.5): McGuire, Hennessy, Bukowski & Osman, "A Reconstruction Filter for Plausible Motion Blur" (I3D 2012; tile max, neighbour max). Paper only; Epic's public Motion Blur docs for the settings (Amount, Max, Target FPS) only.
 - Fog (M9 9.8a2): Henyey & Greenstein, "Diffuse radiation in the Galaxy" (ApJ 1941); Pharr, Jakob & Humphreys, *PBRT* 4th ed. ch. 11 (exponential media, transmittance).
 
 ## Status
-M16 16.1: `bloom`, the settings and the CPU reference of bloom. M9 9.8a2: `Fog`, the medium both renderers read. M4 phase 4.1b2: the light falloff, the spot cone, the equirect mapping and the camera rule, shared with the path tracer. M4 phase 4.1b1: moved out of `concordia-render` (components, `CascadeSettings`, camera math, `candela`, the CPU tonemap).
+M16 16.5: `motion_blur`, the settings and the CPU reference of the tile passes. M16 16.1: `bloom`, the settings and the CPU reference of bloom. M9 9.8a2: `Fog`, the medium both renderers read. M4 phase 4.1b2: the light falloff, the spot cone, the equirect mapping and the camera rule, shared with the path tracer. M4 phase 4.1b1: moved out of `concordia-render` (components, `CascadeSettings`, camera math, `candela`, the CPU tonemap).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
