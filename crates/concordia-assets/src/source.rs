@@ -1,7 +1,9 @@
 //! Where renderers get CPU asset data by reference: the project's `AssetDb`, or any other source
 //! (the renderer's in-memory assets, test fixtures). Shared by the renderer and the path tracer.
 
-use crate::{AssetDb, AssetKind, AssetRef, Material, MeshData, TextureData};
+use crate::{
+    AssetDb, AssetKind, AssetRef, Builtin, BuiltinAsset, LutData, Material, MeshData, TextureData,
+};
 
 /// Loads mesh, material and texture data by reference (errors are human-readable).
 pub trait AssetSource {
@@ -18,6 +20,13 @@ pub trait AssetSource {
     fn material(&mut self, reference: &AssetRef) -> Result<Material, String>;
     /// A texture.
     fn texture(&mut self, reference: &AssetRef) -> Result<TextureData, String>;
+    /// A 3D colour LUT (M16 16.3a). Sources without imported LUTs serve only the built-ins.
+    fn lut(&mut self, reference: &AssetRef) -> Result<LutData, String> {
+        match Builtin::of(reference) {
+            Some(BuiltinAsset::Lut(lut)) => Ok(lut),
+            _ => Err(format!("{reference}: this asset source holds no such LUT")),
+        }
+    }
 }
 
 impl AssetSource for AssetDb {
@@ -39,5 +48,9 @@ impl AssetSource for AssetDb {
 
     fn texture(&mut self, reference: &AssetRef) -> Result<TextureData, String> {
         self.load_texture(reference).map_err(|e| e.to_string())
+    }
+
+    fn lut(&mut self, reference: &AssetRef) -> Result<LutData, String> {
+        self.load_lut(reference).map_err(|e| e.to_string())
     }
 }

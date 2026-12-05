@@ -23,6 +23,8 @@ pub mod graph;
 mod hzb;
 pub mod ibl;
 mod lighting;
+#[cfg(test)]
+mod lut_check;
 mod material_rows;
 mod meshlet;
 mod meshlet_pass;

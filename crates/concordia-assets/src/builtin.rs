@@ -1,6 +1,7 @@
 //! Built-in assets with fixed names (`builtin:mesh/cube`, ...), generated in code.
 
 use crate::data::{MeshData, TextureData, TextureFormat};
+use crate::lut::{IDENTITY_LUT_SIZE, LutData};
 use crate::material::{Material, Slab};
 use crate::reference::AssetRef;
 use crate::shapes;
@@ -14,6 +15,8 @@ pub enum BuiltinAsset {
     Texture(TextureData),
     /// A material.
     Material(Material),
+    /// A 3D colour LUT.
+    Lut(LutData),
 }
 
 /// Lookup of built-in assets.
@@ -35,6 +38,15 @@ impl Builtin {
                     ..Slab::default()
                 })))
             }
+            "lut" => Self::lut(name).map(BuiltinAsset::Lut),
+            _ => None,
+        }
+    }
+
+    /// `identity` (size [`IDENTITY_LUT_SIZE`] over 0..1).
+    pub fn lut(name: &str) -> Option<LutData> {
+        match name {
+            "identity" => LutData::identity(IDENTITY_LUT_SIZE).ok(),
             _ => None,
         }
     }

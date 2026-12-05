@@ -1256,6 +1256,7 @@
   | Mesh(MeshData) — A mesh
   | Texture(TextureData) — A texture
   | Material(Material) — A material
+  | Lut(LutData) — A 3D colour LUT
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-assets/src/builtin.rs
 @source_line 10
@@ -1265,7 +1266,7 @@
 @type Builtin
 @kind struct
 @purpose Lookup of built-in assets. They are generated in code on every lookup and never stored in the DDC [src: crates/concordia-assets/src/builtin.rs:1] [src: crates/concordia-assets/src/builtin.rs:25-66]
-@methods of, mesh, texture
+@methods of, lut, mesh, texture
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-assets/src/builtin.rs
 @source_line 21
@@ -1764,7 +1765,7 @@
   importing: [PathBuf] — Sources being imported, innermost last (a dependency cycle is refused, not followed)
   revision: u64 — Bumped by every import attempt (see [`AssetDb::revision`])
   changes: dyn FileChanges? — Where reported file changes come from, when the project is watched
-@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, artifact, mesh, material, texture
+@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_lut, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, artifact, mesh, material, texture, lut
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 66
@@ -2268,6 +2269,8 @@
   fn mesh(mut self, reference: AssetRef) -> MeshData ! str
   fn material(mut self, reference: AssetRef) -> Material ! str
   fn texture(mut self, reference: AssetRef) -> TextureData ! str
+@provided
+  fn lut(mut self, reference: AssetRef) -> LutData ! str — built-ins only by default (M16 16.3a)
 @implementors [AssetDb, BuiltinsOnly, LoadedAssets, MemoryAssets]
 @source_file crates/concordia-assets/src/source.rs
 @source_line 7
@@ -2745,6 +2748,7 @@
   | VfxModule — `concordia_sparx::module_import::ProjectModule` (M11 11.3b).
   | Rig — `concordia_rig::format::Rig`, validated (M12 12.1).
   | Skeleton — `concordia_anim::Skeleton`: a rig's skeleton, bound for baking (M12 12.11).
+  | Lut — `LutData`: a 3D colour LUT from a `.cube` file (M16 16.3a).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 16
@@ -2927,7 +2931,7 @@
   fn import(self, input: ImportInput) -> ImportOutput ! AssetError
 @provided
   fn companions(self, path: Path) -> [str] — default empty
-@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter, EffectImporter, concordia-sparx.VfxModuleImporter, concordia-rig.RigImporter]
+@implementors [AnimGraphImporter, ImageImporter, LutImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter, EffectImporter, concordia-sparx.VfxModuleImporter, concordia-rig.RigImporter]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 167
 @pre What implementors must guarantee [src: crates/concordia-assets/src/importer.rs:160-169] [src: crates/concordia-assets/src/key.rs:22-29] [src: crates/concordia-assets/src/db.rs:183-190]. name() is unique and stable, since it is written to sidecars and hashed into the key. version() is bumped whenever output changes, or stale DDC entries keep being served. import() is deterministic given its bytes, settings and read_relative files. Keys that default_settings() sets to null take the project's defaults
@@ -4426,3 +4430,389 @@
 @calls [DataDoc.validate, concordia-scene.write_document]
 @source_file crates/concordia-assets/src/data_doc.rs
 @source_line 144
+
+---
+
+@const LUT_SIZES
+@purpose The smallest and largest LUT sides accepted (a 64³ LUT is 2 MiB as RGBA16F)
+@type RangeInclusive[u32]
+@value 2..=64
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 7
+
+---
+
+@const IDENTITY_LUT_SIZE
+@purpose Side of the built-in identity LUT: its grid points `k / 32` are exact in f16, and a fine grid keeps the GPU's 8-bit...
+@type u32
+@value 33
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 11
+
+---
+
+@const TEXEL_BYTES
+@purpose Bytes per texel (RGBA16F)
+@type usize
+@value 8
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 14
+
+---
+
+@fn Builtin.lut
+@purpose `identity` (size [`IDENTITY_LUT_SIZE`] over 0..1).
+@sig (name: str) -> LutData?
+@calls [LutData.identity]
+@source_file crates/concordia-assets/src/builtin.rs
+@source_line 47
+
+---
+
+@type CubeError
+@kind enum
+@purpose Why a `.cube` file was refused; every error but [`CubeError::NoSize`] names its 1-based line
+@variants
+  | Line(line: usize, reason: str) — A line is malformed or out of place
+  | OneDimensional(line: usize, keyword: str) — The file is a 1D LUT (or has a 1D shaper), which Concordia doesn't import
+  | NoSize — The file never gives `LUT_3D_SIZE`
+@methods line
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 8
+
+---
+
+@fn CubeError.line
+@purpose The 1-based line the error is on, if it is on one
+@sig (self) -> usize?
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 35
+
+---
+
+@type Parser
+@kind struct
+@purpose The parse state: the header seen so far, then the table
+@fields
+  line: usize
+  title: str?
+  size: u32?
+  domain_min: ([f32; 3], usize)?
+  domain_max: ([f32; 3], usize)?
+  rows: [[f32; 3]]
+@methods error, feed, keyword, title_of, size_of, triple, numbers, row, finish
+@implements [Default]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 55
+
+---
+
+@fn Parser.error
+@sig (self, reason: impl Into[str]) -> CubeError
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 65
+
+---
+
+@fn Parser.feed
+@purpose One trimmed line: blank, comment, keyword or table row
+@sig (mut self, line: str) -> None ! CubeError
+@calls [is_float_word, Parser.row, Parser.keyword]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 73
+
+---
+
+@fn Parser.keyword
+@sig (mut self, keyword: str, rest: str) -> None ! CubeError
+@calls [Parser.error, Parser.title_of, Parser.size_of, Parser.triple, Parser.numbers]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 88
+
+---
+
+@fn Parser.title_of
+@sig (self, rest: str) -> str ! CubeError
+@calls [Parser.error]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 120
+
+---
+
+@fn Parser.size_of
+@sig (self, rest: str) -> u32 ! CubeError
+@calls [Parser.error]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 127
+
+---
+
+@fn Parser.triple
+@sig (self, keyword: str, rest: str) -> [f32; 3] ! CubeError
+@calls [Parser.numbers]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 143
+
+---
+
+@fn Parser.numbers
+@purpose Exactly `N` finite numbers, each within f16's range
+@sig [const N: usize](self, what: str, rest: str) -> [f32; N] ! CubeError
+@calls [Parser.error]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 148
+
+---
+
+@fn Parser.row
+@sig (mut self, line: str) -> None ! CubeError
+@calls [Parser.error, Parser.numbers]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 171
+
+---
+
+@fn Parser.finish
+@sig (self) -> LutData ! CubeError
+@calls [Parser.error, LutData.new]
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 186
+
+---
+
+@fn AssetDb.load_lut
+@purpose A 3D colour LUT (imported or built-in), validated
+@sig (mut self, reference: AssetRef) -> LutData ! AssetError
+@calls [Builtin.of, AssetDb.load_as, LutData.validate]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 696
+
+---
+
+@fn AssetDb.lut
+@sig (mut self, reference: AssetRef) -> LutData ! str
+@calls [AssetDb.load_lut]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/source.rs
+@source_line 53
+
+---
+
+@type LutError
+@kind enum
+@purpose Why a LUT's data is invalid
+@variants
+  | Size(u32) — The side is outside [`LUT_SIZES`]
+  | Domain(channel: usize, min: f32, max: f32) — A channel's domain is empty, reversed or not finite
+  | Count(size: u32, expected: usize, found: usize) — The table doesn't hold size³ entries
+  | Value(index: usize, value: f32) — An entry isn't finite or doesn't fit in f16
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 18
+
+---
+
+@type LutData
+@kind struct
+@purpose A 3D LUT: `size`³ RGB entries over a per-channel input domain, red varying fastest, then green, then blue (the...
+@fields
+  size: u32
+  domain_min: [f32; 3]
+  domain_max: [f32; 3]
+  title: str?
+  texels: bytes
+@methods new, identity, with_title, validate, size, domain_min, domain_max, title, rgba16f_bytes, texel, sample, cell
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 55
+
+---
+
+@fn LutData.new
+@purpose A LUT of side `size` over `domain_min..domain_max` from `rows` (red fastest), validated
+@sig (size: u32, domain_min: [f32; 3], domain_max: [f32; 3], rows: [[f32; 3]]) -> LutData ! LutError
+@calls [check_size, check_domain]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 65
+
+---
+
+@fn LutData.identity
+@purpose The identity over 0..1 (`builtin:lut/identity` has size [`IDENTITY_LUT_SIZE`])
+@sig (size: u32) -> LutData ! LutError
+@calls [check_size, LutData.new]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 102
+
+---
+
+@fn LutData.with_title
+@purpose The same LUT titled `title` (a `.cube`'s `TITLE`)
+@sig (self, title: str?) -> LutData
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 117
+
+---
+
+@fn LutData.validate
+@purpose Checks decoded derived data (a bad DDC entry is an error, never a panic)
+@sig (self) -> None ! LutError
+@calls [check_size, check_domain]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 123
+
+---
+
+@fn LutData.size
+@purpose Entries along each side
+@sig (self) -> u32
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 139
+
+---
+
+@fn LutData.domain_min
+@purpose The input that maps to the first entry, per channel
+@sig (self) -> [f32; 3]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 144
+
+---
+
+@fn LutData.domain_max
+@purpose The input that maps to the last entry, per channel
+@sig (self) -> [f32; 3]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 149
+
+---
+
+@fn LutData.title
+@purpose The `.cube` title, if it had one
+@sig (self) -> str?
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 154
+
+---
+
+@fn LutData.rgba16f_bytes
+@purpose The texels as uploaded: RGBA16F little-endian, red fastest, then green, then blue
+@sig (self) -> bytes
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 159
+
+---
+
+@fn LutData.texel
+@purpose The entry at grid point (`r`, `g`, `b`), clamped to the grid, as stored (f16)
+@sig (self, r: u32, g: u32, b: u32) -> [f32; 3]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 164
+
+---
+
+@fn LutData.sample
+@purpose Trilinear sample at `rgb`: each channel mapped through the domain to 0..1 and clamped (NaN reads as the domain's...
+@sig (self, rgb: [f32; 3]) -> [f32; 3]
+@calls [LutData.cell, LutData.texel]
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 179
+
+---
+
+@fn LutData.cell
+@purpose The lower grid index and the fraction towards the next for channel `c` at `value`
+@sig (self, c: usize, value: f32) -> (u32, f32)
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 188
+
+---
+
+@type LutImporter
+@kind struct
+@purpose The `.cube` 3D LUT importer
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-assets/src/lut_importer.rs
+@source_line 10
+
+---
+
+@fn LutImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-assets/src/lut_importer.rs
+@source_line 13
+
+---
+
+@fn LutImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-assets/src/lut_importer.rs
+@source_line 17
+
+---
+
+@fn LutImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/lut_importer.rs
+@source_line 21
+
+---
+
+@fn LutImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-assets/src/lut_importer.rs
+@source_line 25
+
+---
+
+@fn LutImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [parse_cube, encode]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/lut_importer.rs
+@source_line 29
+
+---
+
+@fn AssetSource.lut
+@purpose A 3D colour LUT (M16 16.3a). Sources without imported LUTs serve only the built-ins
+@sig (mut self, reference: AssetRef) -> LutData ! str
+@calls [Builtin.of]
+@source_file crates/concordia-assets/src/source.rs
+@source_line 24
+
+---
+
+@fn parse_cube
+@purpose Parses `.cube` text into a validated [`LutData`] (its `TITLE` kept)
+@sig (text: str) -> LutData ! CubeError
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 44
+
+---
+
+@fn is_float_word
+@purpose `nan`, `inf` and friends, which `f32::from_str` accepts: rows, so they fail as non-finite
+@sig (word: str) -> bool
+@source_file crates/concordia-assets/src/cube.rs
+@source_line 209
+
+---
+
+@fn check_size
+@sig (size: u32) -> None ! LutError
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 198
+
+---
+
+@fn check_domain
+@sig (min: [f32; 3], max: [f32; 3]) -> None ! LutError
+@source_file crates/concordia-assets/src/lut.rs
+@source_line 205
