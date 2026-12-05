@@ -20,6 +20,7 @@ concordia-reflect.workspace = true
 concordia-scene.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

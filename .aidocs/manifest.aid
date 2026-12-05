@@ -251,6 +251,12 @@
 
 ---
 
+@package concordia-import-obj
+@aid_file concordia-import-obj.aid
+@layer skeleton
+
+---
+
 @package concordia-input
 @aid_file concordia-input.aid
 @layer skeleton

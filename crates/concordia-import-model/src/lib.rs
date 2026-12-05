@@ -1,9 +1,10 @@
-//! Format-neutral model import shared by the glTF and FBX importers.
+//! Format-neutral model import shared by the glTF, FBX and OBJ importers.
 //!
 //! An importer reads its format into a [`ModelTree`] and mesh streams; this crate names the
 //! sub-assets, writes the prefab, finishes meshes (normals, UVs, tangents), picks texture color
 //! spaces and reduces skin weights, so every model format produces the same artifacts.
 
+mod material;
 mod mesh;
 mod meshlets;
 mod names;
@@ -13,6 +14,7 @@ mod settings;
 mod skin;
 mod texture;
 
+pub use material::{MaterialValues, TextureFile, import_materials, import_textures};
 pub use mesh::{finish_mesh, generate_tangents};
 pub use meshlets::{AUTO_MIN_TRIANGLES, MeshletContext, MeshletMode, attach_meshlets};
 pub use names::unique_names;

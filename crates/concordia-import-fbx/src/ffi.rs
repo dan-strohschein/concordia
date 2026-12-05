@@ -6,6 +6,7 @@ use std::marker::PhantomData;
 use std::os::raw::c_char;
 use std::ptr::NonNull;
 
+use concordia_import_model::{MaterialValues, TextureFile};
 use ufbx_sys as u;
 
 const ERROR_LEN: usize = 512;
@@ -38,25 +39,6 @@ pub(crate) struct Mesh {
 pub(crate) struct Cluster {
     pub(crate) bone: usize,
     pub(crate) geometry_to_bone: [f32; 16],
-}
-
-/// A material's PBR values and texture files.
-pub(crate) struct MaterialValues {
-    pub(crate) name: String,
-    pub(crate) base_color: [f32; 4],
-    pub(crate) metallic: f32,
-    pub(crate) roughness: f32,
-    pub(crate) emissive: [f32; 3],
-    pub(crate) emissive_strength: f32,
-    pub(crate) base_color_texture: Option<usize>,
-    pub(crate) normal_texture: Option<usize>,
-    pub(crate) emissive_texture: Option<usize>,
-}
-
-/// An image a texture uses: its relative path and any embedded bytes.
-pub(crate) struct TextureFile {
-    pub(crate) relative_filename: String,
-    pub(crate) content: Vec<u8>,
 }
 
 /// An animation stack.
