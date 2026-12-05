@@ -248,9 +248,18 @@
   keep: PieceLimits — The limits every piece meets
   max_l2_stretch: f64 — Largest area-weighted L2 stretch
   max_faces: usize — Most faces a merged piece may have (bounds each solve)
+@methods from_tuning
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 15
+@source_line 16
+
+---
+
+@fn MergeLimits.from_tuning
+@purpose The merge limits of `tuning`, on top of the split's `keep`
+@sig (tuning: Tuning, keep: PieceLimits) -> MergeLimits
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 27
 
 ---
 
@@ -263,7 +272,7 @@
   shared: f64 — Total 3D length of the edges the two pieces share
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 26
+@source_line 38
 
 ---
 
@@ -279,7 +288,7 @@
 @methods rounds, pieces_after
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 101
+@source_line 113
 
 ---
 
@@ -287,7 +296,7 @@
 @purpose Number of merge rounds that ran
 @sig (self) -> u32
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 116
+@source_line 128
 
 ---
 
@@ -295,7 +304,7 @@
 @purpose The pieces after the first `rounds` rounds, in the order of each piece's first input part
 @sig (self, rounds: u32) -> [FlatPiece]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 121
+@source_line 133
 
 ---
 
@@ -970,7 +979,7 @@
 @sig (topo: Topology, piece_of: [u32]) -> [Candidate]
 @calls [edge_length]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 36
+@source_line 48
 
 ---
 
@@ -979,7 +988,7 @@
 @sig (topo: Topology, f: usize, k: usize) -> f64
 @calls [length, sub]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 71
+@source_line 83
 
 ---
 
@@ -987,7 +996,7 @@
 @purpose One round's attempts: candidates in order, each piece at most once, skipping pairs that already failed
 @sig (candidates: [Candidate], failed_with: [[u32]]) -> [Candidate]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 82
+@source_line 94
 
 ---
 
@@ -996,7 +1005,7 @@
 @sig (topo: Topology, pieces: [FlatPiece], limits: SolverLimits, merge: MergeLimits, jobs: JobSystem) -> MergeHistory
 @calls [pick_round, candidates, attempt_all, inherit_failures]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 139
+@source_line 151
 
 ---
 
@@ -1004,7 +1013,7 @@
 @purpose Gives merged piece `id` the failures of both its parts: a union that failed stays failed when either side grows
 @sig (failed_with: [[u32]], c: Candidate, id: u32) -> None
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 191
+@source_line 203
 
 ---
 
@@ -1013,7 +1022,7 @@
 @sig (topo: Topology, pieces: [FlatPiece], round: [Candidate], limits: SolverLimits, merge: MergeLimits, jobs: JobSystem) -> [FlatPiece?]
 @calls [concordia-core.JobSystem.par_chunks_mut, attempt]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 207
+@source_line 219
 
 ---
 
@@ -1022,7 +1031,7 @@
 @sig (topo: Topology, a: FlatPiece, b: FlatPiece, limits: SolverLimits, merge: MergeLimits) -> FlatPiece?
 @calls [flatten_piece, is_good, piece_l2_stretch, hull_fill, joint_hull_fill]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 231
+@source_line 243
 
 ---
 
@@ -1031,7 +1040,7 @@
 @sig (a: FlatPiece, b: FlatPiece) -> f64
 @calls [hull_fill]
 @source_file crates/concordia-unwrap/src/merge.rs
-@source_line 251
+@source_line 263
 
 ---
 
@@ -1342,7 +1351,7 @@
 @fn unwrap
 @purpose Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`
 @sig (input: UnwrapInput, settings: UnwrapSettings, jobs: JobSystem) -> Unwrapped ! UnwrapError
-@calls [validate_input, validate_settings, build, face_geometry, segment, flatten_all, merge_pieces, choose_layout]
+@calls [validate_input, validate_settings, build, face_geometry, segment, flatten_all, MergeLimits.from_tuning, merge_pieces, choose_layout]
 @source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 36
 
@@ -1353,7 +1362,7 @@
 @sig (input: UnwrapInput, topo: Topology, history: MergeHistory, settings: UnwrapSettings, floor: f64) -> Unwrapped ! UnwrapError
 @calls [lay_out, MergeHistory.pieces_after, utilisation, MergeHistory.rounds]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 75
+@source_line 71
 
 ---
 
@@ -1362,7 +1371,7 @@
 @sig (input: UnwrapInput, topo: Topology, pieces: [FlatPiece], settings: UnwrapSettings) -> Unwrapped ! UnwrapError
 @calls [pack, assemble]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 122
+@source_line 118
 
 ---
 
@@ -1371,7 +1380,7 @@
 @sig (input: UnwrapInput, out: Unwrapped, settings: UnwrapSettings) -> f64?
 @calls [concordia-uv-metrics.utilisation_of]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 142
+@source_line 138
 
 ---
 
@@ -1379,7 +1388,7 @@
 @purpose Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split
 @sig [T: Copy](xref: [u32], stream: [T]) -> [T] ! UnwrapError
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 165
+@source_line 161
 
 ---
 
@@ -1388,7 +1397,7 @@
 @sig (topo: Topology, charts: [[u32]], limits: SolverLimits, keep: PieceLimits, jobs: JobSystem) -> [FlatPiece]
 @calls [concordia-core.JobSystem.par_chunks_mut, flatten_chart]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 182
+@source_line 178
 
 ---
 
@@ -1397,7 +1406,7 @@
 @sig (piece: FlatPiece) -> [V2]
 @calls [piece_area_ratio]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 200
+@source_line 196
 
 ---
 
@@ -1406,7 +1415,7 @@
 @sig (piece: FlatPiece) -> f64?
 @calls [signed_area2]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 207
+@source_line 203
 
 ---
 
@@ -1414,4 +1423,4 @@
 @purpose Builds the output: one new vertex per (piece, source vertex) pair, in first-use order; triangles in source order
 @sig (input: UnwrapInput, topo: Topology, pieces: [FlatPiece], uvs: [[V2]]) -> Unwrapped
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 224
+@source_line 220
