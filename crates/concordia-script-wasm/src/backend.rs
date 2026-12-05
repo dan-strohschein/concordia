@@ -20,7 +20,7 @@ use crate::wasi::RunWasi;
 use crate::{WasmConfig, convert};
 
 /// The Wasmtime version components are compiled with (pinned in the workspace manifest).
-pub const WASMTIME_VERSION: &str = "51.0.0";
+pub const WASMTIME_VERSION: &str = "51.0.1";
 
 /// The DDC namespace of precompiled components (bump to invalidate every entry).
 const CACHE_NAMESPACE: &[u8] = b"concordia-script-wasm/component/v1";
