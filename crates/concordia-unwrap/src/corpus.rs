@@ -33,6 +33,12 @@ pub const NAMES: &[&str] = &[
     "zero_area_triangles",
 ];
 
+/// The OBJ text (positions and faces, no `vt`) for a generated OBJ entry (`obj_rock`, `obj_torus`).
+pub fn generate_obj(name: &str) -> Result<String, CorpusError> {
+    let _ = name;
+    todo!("15.0a")
+}
+
 /// Why a corpus entry could not be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum CorpusError {
