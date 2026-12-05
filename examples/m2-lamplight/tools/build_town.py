@@ -437,6 +437,9 @@ class Town:
             "Camera": {
                 "projection": {"Perspective": {"fov_y": 0.87, "near": 0.1, "far": 200.0}},
                 "exposure_ev100": 0.0,
+                # Auto-exposure may darken for bright lamps but never lift the night above its
+                # authored EV (M16 16.8, ADR-0345): min_ev100 is the manual exposure.
+                "exposure": {"mode": {"Auto": {"min_ev100": 0.0}}},
                 "clear": [0.02, 0.03, 0.07, 1.0],
             },
             "AudioListener": {},

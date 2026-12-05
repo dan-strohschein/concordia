@@ -25,7 +25,7 @@ Group a look in one transaction so one undo takes it back:
 ## Recipes
 `<camera id>` is the camera's entity id. Each line is one patch inside your transaction.
 
-A new camera blooms (intensity 0.1, threshold 0) and auto-exposes (the settings below, meter calibration +1.5); everything else is off. For the look before M16 (no bloom, the camera's `exposure_ev100` as is): `{"bloom": {"intensity": 0.0}, "exposure": {"mode": "Manual"}}`. A scene lit in the dark (fire, sparks on black) should expose by hand: auto-exposure lifts a mostly black frame to `min_ev100`.
+A new camera blooms (intensity 0.1, threshold 0) and auto-exposes (the settings below, meter calibration +1.5); everything else is off. For the look before M16 (no bloom, the camera's `exposure_ev100` as is): `{"bloom": {"intensity": 0.0}, "exposure": {"mode": "Manual"}}`. A scene lit in the dark (fire, sparks on black) should expose by hand: auto-exposure lifts a mostly black frame to `min_ev100`. A night that should stay dark but react to bright lights keeps auto and sets `min_ev100` to its manual `exposure_ev100`.
 
 **Bloom** (`intensity` 0 is off, 1 is all glow; an energy-conserving mix, so it never adds light):
 `mcp__concordia__component_patch {"entity": "<camera id>", "component": "Camera", "patch": {"bloom": {"intensity": 0.1, "threshold": 0.0}}}`

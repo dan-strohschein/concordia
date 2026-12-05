@@ -25769,6 +25769,11 @@ Scene(
                 ),
                 "Camera": (
                     clear: (0.02, 0.03, 0.07, 1.0),
+                    exposure: (
+                        mode: Auto((
+                            min_ev100: 0.0,
+                        )),
+                    ),
                     exposure_ev100: 0.0,
                     msaa: X4,
                     priority: 0,

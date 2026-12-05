@@ -884,7 +884,8 @@ The gate: reference scenes pinned post-off, `Camera`'s defaults flipped to bloom
   - M8's `spawn_camera`, which is shared by the destruction aftermath and the caped-mannequin garment golden;
   - the M11 comet-ribbon extent test (it measures against a bare frame);
   - `concordia-app`'s image-comparing fixtures: the `anim`, `nav` and `vfx_frames` cameras, and a reference camera in `anim`'s pose-source stage and in `rig_overlay`'s scene (the M12 rig control and debug goldens were white fields under auto-exposure).
-- **Showcase, full defaults** (`m16_post::SHOWCASE`): Lamplight (`town`, `harbour_watch`; the M2 title and mid-night goldens) and the m9-photon `dark_room` and `fog_hall`.
+- **Showcase, full defaults** (`m16_post::SHOWCASE`): the m9-photon `dark_room` and `fog_hall`.
+- **Showcase, auto-exposure with an authored floor** (`m16_post::NIGHT`): Lamplight (`town`, `harbour_watch` and `tools/build_town.py`; the M2 title and mid-night goldens) keeps the default bloom and `Exposure::Auto`, with `min_ev100` set to the camera's manual `exposure_ev100` (0) and the rest default. The eye can darken for bright lamps but never lifts the night above its authored exposure. This is the pattern for dark-by-intent games: author the floor per scene, as an Unreal artist sets Min EV100.
 - **Showcase, bloom with authored Manual exposure** (`m16_post::SPARX`): all seven M11 Sparx scenes write `exposure: (mode: Manual, compensation: 0.0)` at their own EV, as an Unreal artist sets Min = Max for a scene lit in the dark.
 - **M5 imports:**
   - The Godot sample now imports Manual and matches main's `m5_godot_playable` goldens again.
@@ -908,7 +909,6 @@ The gate: reference scenes pinned post-off, `Camera`'s defaults flipped to bloom
 - `m5_unreal_import/courtyard`.
 
 **Known gaps:**
-- Lamplight's night adapts towards daylight under the default range; a darker night would mean narrowing `min_ev100`, which is left to the author.
 - A Godot scene with no `WorldEnvironment` still takes the engine's auto default: the camera mapper can't see the scene's environment, and a camera-level Manual would override an environment's auto-exposure.
 - The editor e2e fixture `editor/ui/tests/fixtures/scenes/stack.scene.ron` is not pinned (it has no radiometric test).
 - Discovery skipped tests named `*_perf*` and `*_live*`.

@@ -43,14 +43,20 @@ pub(crate) const PINNED: [&str; 23] = [
     "examples/m12-rig/scenes/strider.scene.ron",
 ];
 
-/// Showcase scenes that take the full defaults (Lamplight, the dark room and fog hall); their
-/// goldens are re-blessed once. Tests that compare their radiometry pin them in the harness
+/// Showcase scenes that take the full defaults (the dark room and fog hall); their goldens are
+/// re-blessed once. Tests that compare their radiometry pin them in the harness
 /// (`concordia_tests::post_pin`).
-pub(crate) const SHOWCASE: [&str; 4] = [
-    "examples/m2-lamplight/scenes/harbour_watch.scene.ron",
-    "examples/m2-lamplight/scenes/town.scene.ron",
+pub(crate) const SHOWCASE: [&str; 2] = [
     "examples/m9-photon/scenes/dark_room.scene.ron",
     "examples/m9-photon/scenes/fog_hall.scene.ron",
+];
+
+/// Lamplight's night scenes: the default bloom and auto-exposure, with `min_ev100` authored at
+/// the camera's manual EV, so the eye can darken for bright lamps but never adapt the night into
+/// day (ADR-0345's pattern for dark-by-intent games).
+pub(crate) const NIGHT: [&str; 2] = [
+    "examples/m2-lamplight/scenes/harbour_watch.scene.ron",
+    "examples/m2-lamplight/scenes/town.scene.ron",
 ];
 
 /// Sparx's scenes: lit in the dark, so they keep the default bloom but author Manual exposure at
@@ -125,6 +131,32 @@ fn m16_showcase_scenes_take_the_defaults() {
                 camera.exposure, defaults.exposure,
                 "{path}: default exposure"
             );
+        }
+    }
+}
+
+/// Lamplight auto-exposes no brighter than its authored night.
+#[test]
+fn m16_night_scenes_never_adapt_above_their_authored_ev() {
+    let defaults = Camera::default();
+    for path in NIGHT {
+        for camera in cameras(path) {
+            assert_eq!(camera.bloom, defaults.bloom, "{path}: default bloom");
+            let auto = camera.exposure.auto().expect("auto-exposure");
+            assert_eq!(
+                auto.min_ev100, camera.exposure_ev100,
+                "{path}: min is the night's EV"
+            );
+            let rest = concordia_render::AutoExposure {
+                min_ev100: defaults.exposure.auto().unwrap().min_ev100,
+                ..*auto
+            };
+            assert_eq!(
+                &rest,
+                defaults.exposure.auto().unwrap(),
+                "{path}: the rest default"
+            );
+            assert_eq!(camera.exposure.compensation, 0.0);
         }
     }
 }
