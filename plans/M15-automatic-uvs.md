@@ -1,5 +1,5 @@
 # M15: Automatic UV generation
-Status: **Refined (15.0 approved 2026-12-05); spike running** · Depends on: M5 (5.0's UV sets and the `uv` and `texel_density` view modes; the importers), M3 (`concordia-gen`) · Runs before M14, which stays the last milestone · Detail level: **Refined; the [Refinement](#refinement-150-approved-2026-12-05) section wins over the outline below** · Estimated effort: about 4 weeks (3–6) with xatlas, about 6 (5–8) with our own; the spike decides
+Status: **In progress (wave 1)**. 15.0 approved 2026-12-05; the spike is done and the author chose our own Rust unwrapper (R3). 15.0a, 15.2a and 15.4a are merged · Depends on: M5 (5.0's UV sets and the `uv` and `texel_density` view modes; the importers), M3 (`concordia-gen`) · Runs before M14, which stays the last milestone · Detail level: **Refined; the [Refinement](#refinement-150-approved-2026-12-05) section wins over the outline below** · Estimated effort: about 4 weeks (3–6) with xatlas, about 6 (5–8) with our own; the spike decides
 
 > Added on 2026-11-28 by the author's decision, while placing UV work across the plans: materials use UVs fully in M5 5.0, fractured pieces keep their source's UVs in M8 8.15, and generating UVs for meshes that have none (or need unique ones) is this milestone.
 
@@ -91,6 +91,27 @@ Checked against main b0cc86f0 and approved by the author on 2026-12-05. Where th
   - `uv_resolution`: the texels that padding is measured in, 1024 by default.
   - **Unreal:** "Generate Lightmap UVs" writes channel 1, and we match that. Unreal turns it on by default at import, with a minimum resolution of 64; we differ on both, by design. Lightmaps aren't a goal, and generating by default would change every existing artifact. ADR-0321 records this.
 - **R3. xatlas or our own: the spike decides.** Choose xatlas if it meets the bars and stays bit-identical with nothing more than the forced-include libm shim. Otherwise choose our own, provided its prototype is within 20% of xatlas's L2 stretch and within 0.05 of its utilisation. The author makes the call from the numbers.
+- **R3, decided (2026-12-05):** the spike was measured on the 13-mesh corpus, with release timings on an idle machine.
+  - **Our own:**
+    - meets every quality bar (L2 ≤ 1.02, L∞ ≤ 1.97);
+    - utilisation is ≥ 0.60 everywhere except a lone triangle;
+    - bit-identical at 1, 2 and 8 threads;
+    - pure Rust.
+  - **xatlas:**
+    - misses L∞ on four meshes (2.28, 3.78, 83.9, 27.6);
+    - changes its output with mesh scale;
+    - needs its maths and its `qsort` redirected to stay deterministic;
+    - is 3–29× slower on the large generated meshes (SDF rock 30 s against our 9.7 s).
+  - **Where ours is weaker:**
+    - more charts (rock, torus and canyon are over 1.5× xatlas's);
+    - lower utilisation where xatlas fills the holes inside rings (FlightHelmet 0.68 against 0.89);
+    - the SDF rock misses the time bar (about 6.4 s per 100k triangles).
+  
+  Neither side met R3's rule cleanly. **The author chose our own** ("start with ours… gaps worked on, optimized and filled later"). 15.1 is therefore split:
+  - **15.1a** the production core, from the spike;
+  - then, in parallel, **15.1b** a hole-filling packer, **15.1c** chart merging and **15.1d** large-chart speed.
+  
+  Bars still missed at the gate become known gaps in M7. ADR-0322 is withdrawn. The tables and layouts are on the "M15 Automatic UVs goldens" artifact.
 - **R4. Thresholds**, approved:
 
 | Metric | Bar |
@@ -131,7 +152,7 @@ Checked against main b0cc86f0 and approved by the author on 2026-12-05. Where th
   - **15.0b** spike A, in parallel with **15.0c** spike B;
   - then the author's decision and ADR-0320.
 - **Wave 1:**
-  - **15.1** `concordia-unwrap` (plus `xatlas-sys` if chosen): `unwrap_has_no_flips_or_overlaps`, `reference_meshes_meet_the_stretch_bars`, `unwrap_is_identical_across_thread_counts`, `unwrap_output_hash_is_pinned`, `bad_meshes_are_refused_not_panicked`, `split_vertices_carry_every_stream`;
+  - **15.1** `concordia-unwrap` (our own; split per R3 into 15.1a core, then 15.1b packing, 15.1c charts and 15.1d speed): `unwrap_has_no_flips_or_overlaps`, `reference_meshes_meet_the_stretch_bars`, `unwrap_is_identical_across_thread_counts`, `unwrap_output_hash_is_pinned`, `bad_meshes_are_refused_not_panicked`, `split_vertices_carry_every_stream`;
   - **15.2a** `concordia-import-obj`: `obj_without_uvs_imports`, `obj_groups_become_parts`, `obj_import_is_deterministic`;
   - **15.4a** the `uv1` view: `uv1_view_renders`, plus the golden `render/view_mode_uv1`.
 - **Wave 2:**
