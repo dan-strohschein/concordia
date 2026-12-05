@@ -1076,9 +1076,17 @@
 @fn staged_sidecar
 @purpose The sidecar text for `file`, from importing a staged copy
 @sig (engine: Engine, root: Path, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
-@calls [concordia-api.Engine.state_mut, apply::invalid, io_error, concordia-assets.Sidecar.path_for]
+@calls [concordia-api.Engine.state_mut, apply::invalid, overlay, io_error, concordia-assets.Sidecar.path_for]
 @source_file crates/concordia-interchange/src/apply.rs
 @source_line 84
+
+---
+
+@fn overlay
+@purpose `planned` over the importer's `defaults`: each planned key replaces its default; a planned value that isn't an object replaces them all
+@sig (defaults: serde_json.Value, planned: serde_json.Value)
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 117
 
 ---
 

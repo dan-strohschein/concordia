@@ -122,6 +122,7 @@ fn clip(
             path: anim.file.relative().to_owned(),
             kind: IxAssetKind::Model,
             generate_lods: None,
+            generate_uv1: None,
         });
         return Some(IxAnimation {
             id: anim.id(),

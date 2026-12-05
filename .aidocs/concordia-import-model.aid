@@ -387,10 +387,27 @@
 @variants
   | Keep — The source's second set, if any
   | Generate — A unique, non-overlapping set generated for every part
-@methods deserialize
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@methods name, serialize, deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-import-model/src/uvs.rs
 @source_line 38
+
+---
+
+@fn Uv1Mode.name
+@purpose The sidecar's name for this mode
+@sig (self) -> str
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 93
+
+---
+
+@fn Uv1Mode.serialize
+@sig [S: Serializer](self, s: S) -> S.Ok ! S.Error
+@calls [Uv1Mode.name]
+@trait_impl Serialize
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 102
 
 ---
 
@@ -399,7 +416,7 @@
 @calls [choice]
 @trait_impl Deserialize
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 89
+@source_line 108
 
 ---
 

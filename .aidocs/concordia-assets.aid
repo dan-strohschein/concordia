@@ -1851,7 +1851,7 @@
   importing: [PathBuf] — Sources being imported, innermost last (a dependency cycle is refused, not followed)
   revision: u64 — Bumped by every import attempt (see [`AssetDb::revision`])
   changes: dyn FileChanges? — Where reported file changes come from, when the project is watched
-@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_lut, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, uv_stats, part_materials, uv1_readers, mesh_selection, artifact, mesh, material, texture, lut
+@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_lut, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, uv_layout, uv_stats, part_materials, uv1_readers, mesh_selection, artifact, mesh, material, texture, lut
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 66
@@ -5166,3 +5166,222 @@
 @sig (set: UvSet) -> str
 @source_file crates/concordia-assets/src/uv_stats.rs
 @source_line 263
+
+---
+
+@const UV_LAYOUT_DIR
+@purpose The project folder layouts are written to (scratch, rebuilt on demand)
+@type str
+@value ".concordia/uv-layout"
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 16
+
+---
+
+@const LAYOUT_COVERED
+@purpose The G value of a texel a chart touches
+@type u8
+@value 255
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 19
+
+---
+
+@const LAYOUT_PADDING
+@purpose The G value of a texel in a chart's padding only
+@type u8
+@value 128
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 22
+
+---
+
+@fn AssetDb.uv_layout
+@purpose The chart layout of one mesh part's UV set (`part` names a `mesh/...` sub-asset)
+@sig (mut self, part: AssetRef, set: UvSet, size: LayoutSize) -> UvLayout ! UvLayoutError
+@calls [AssetDb.mesh_selection, AssetDb.load_mesh, uv_layout::set_name, LayoutSize.get, concordia-uv-metrics.MetricSettings.default, concordia-uv-metrics.chart_layout, encode_png, legend]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 101
+
+---
+
+@type LayoutSize
+@kind newtype
+@purpose A layout's side in texels: 256..=4096.
+@fields
+  0: u32
+@methods get, try_from
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, TryFrom[u32]]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 26
+
+---
+
+@fn LayoutSize.get
+@purpose Texels per side
+@sig (self) -> u32
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 37
+
+---
+
+@fn LayoutSize.try_from
+@sig (size: u32) -> LayoutSize ! UvLayoutError
+@trait_impl TryFrom[u32]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 45
+
+---
+
+@type UvLayoutError
+@kind enum
+@purpose Why a layout could not be made
+@variants
+  | Asset(AssetError) — The part could not be found or read
+  | Size(u32) — The size is out of range
+  | MissingSet(part: str, set: str) — The part has no such UV set
+@implements [Debug, Error]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 55
+
+---
+
+@type UvChart
+@kind struct
+@purpose One chart of a layout: its mask value, and where it is on the model
+@fields
+  chart: u32 — The chart's number (0-based, as `asset.uv_stats` counts charts)
+  mask: u8 — Its R value in the PNG: 1 + (chart % 254)
+  area: f64 — Its 3D area, in mesh units²
+  centroid: [f64; 3] — Its area-weighted 3D centroid, in mesh space
+  texels: u32 — Texels it owns in the PNG
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 77
+
+---
+
+@type UvLayout
+@kind struct
+@purpose A rendered layout: the PNG's bytes and the chart legend
+@fields
+  png: bytes — The encoded RGB8 PNG
+  legend: [UvChart] — Each chart, in chart order
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 92
+
+---
+
+@type AssetUvLayout
+@kind struct
+@purpose Writes a PNG of a mesh part's UV charts: R = chart mask (0 none, else 1 + chart % 254), G = 255 on charts and 128 in...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 258
+
+---
+
+@fn AssetUvLayout.call
+@sig (engine: Engine, _: CallCtx, p: AssetUvLayoutParams) -> AssetUvLayoutResult ! ApiError
+@calls [LayoutSize.try_from, part_ref, concordia-api.Engine.project, db, AssetDb.uv_layout, layout_path, uv_layout::write_file]
+@trait_impl Method
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 292
+
+---
+
+@type AssetUvLayoutParams
+@kind struct
+@purpose `asset.uv_layout` params
+@fields
+  asset: str — The model, "asset:<id>"
+  part: str — The mesh part, e.g. "mesh/Rock/0" (as `asset.uv_stats` names it)
+  set: UvSet — The UV set to lay out
+  size: u32? — Texels per side, 256..=4096 (default 1024)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 263
+
+---
+
+@type AssetUvLayoutResult
+@kind struct
+@purpose `asset.uv_layout` result
+@fields
+  path: str — The PNG, project-relative (under `.concordia/uv-layout/`).
+  charts: u32 — Chart count
+  legend: [UvChart] — Each chart, in chart order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 277
+
+---
+
+@fn mask
+@purpose The R mask value of a chart: 1 + (chart % 254), so 0 stays "no chart"
+@sig (chart: u32) -> u8
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 145
+
+---
+
+@fn legend
+@purpose The legend entries, in chart order
+@sig (layout: ChartLayout) -> [UvChart]
+@calls [mask]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 151
+
+---
+
+@fn encode_png
+@purpose The layout as an RGB8 PNG: R the chart mask, G coverage then padding, B 0; row 0 is v = 0
+@sig (layout: ChartLayout) -> bytes ! AssetError
+@calls [mask]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 165
+
+---
+
+@fn uv_layout::set_name
+@purpose "uv0" or "uv1"
+@sig (set: UvSet) -> str
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 193
+
+---
+
+@fn layout_path
+@purpose The project-relative file a layout is written to
+@sig (id: AssetId, part: str, set: UvSet, size: LayoutSize) -> str
+@calls [uv_layout::set_name, LayoutSize.get]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 201
+
+---
+
+@fn part_ref
+@purpose The whole-asset reference `asset` must be, and the part reference it names with `part`
+@sig (asset: str, part: str) -> (AssetId, AssetRef) ! ApiError
+@calls [api_error, concordia-api.ApiError.at, concordia-api.ApiError.new]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 219
+
+---
+
+@fn layout_error
+@purpose The API error for a layout that could not be made
+@sig (e: UvLayoutError) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, api_error]
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 242
+
+---
+
+@fn uv_layout::write_file
+@purpose Writes `bytes` to `file`, creating its folders
+@sig (file: Path, bytes: bytes) -> None ! AssetError
+@source_file crates/concordia-assets/src/uv_layout.rs
+@source_line 316

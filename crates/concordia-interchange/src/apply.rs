@@ -98,7 +98,7 @@ fn staged_sidecar(
         .sidecar_for(&staged, asset.id)
         .map_err(|e| invalid(format!("{}: {e}", file.path)))?;
     if let Some(settings) = &asset.settings {
-        sidecar.settings = settings.clone();
+        overlay(&mut sidecar.settings, settings);
     }
     let abs = root.join(&staged);
     let io = |e: std::io::Error| io_error(&abs, e);
@@ -110,6 +110,19 @@ fn staged_sidecar(
     db.import(&staged)
         .map_err(|e| invalid(format!("importing {} failed: {e}", file.path)))?;
     std::fs::read_to_string(Sidecar::path_for(&abs)).map_err(|e| io_error(&abs, e))
+}
+
+/// `planned` over the importer's `defaults`: each planned key replaces its default; a planned
+/// value that isn't an object replaces them all.
+fn overlay(defaults: &mut serde_json::Value, planned: &serde_json::Value) {
+    match (defaults.as_object_mut(), planned.as_object()) {
+        (Some(defaults), Some(planned)) => {
+            for (key, value) in planned {
+                defaults.insert(key.clone(), value.clone());
+            }
+        }
+        _ => *defaults = planned.clone(),
+    }
 }
 
 /// A text document op, or none if the file already holds `text`.
@@ -195,5 +208,32 @@ mod tests {
             asset: None,
         };
         assert_eq!(content(&file).unwrap(), b"glTF\0\x01");
+    }
+
+    #[test]
+    fn planned_settings_overlay_object_defaults_key_by_key() {
+        let mut defaults = serde_json::json!({"meshlets": "auto", "uv1": "keep"});
+        overlay(&mut defaults, &serde_json::json!({"uv1": "generate"}));
+        assert_eq!(
+            defaults,
+            serde_json::json!({"meshlets": "auto", "uv1": "generate"})
+        );
+    }
+
+    /// Not refused: lowering's settings are its whole intent, replacing was the behaviour before
+    /// the overlay, and the importer validates what it reads (errors name the field).
+    #[test]
+    fn settings_that_are_not_both_objects_are_replaced_whole() {
+        let planned = serde_json::json!({"uv1": "generate"});
+        let mut defaults = serde_json::Value::Null;
+        overlay(&mut defaults, &planned);
+        assert_eq!(defaults, planned, "defaults without keys keep nothing");
+        let mut defaults = serde_json::json!({"meshlets": "auto"});
+        overlay(&mut defaults, &serde_json::json!("custom"));
+        assert_eq!(
+            defaults,
+            serde_json::json!("custom"),
+            "a non-object plan wins"
+        );
     }
 }
