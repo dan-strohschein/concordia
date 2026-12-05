@@ -1475,7 +1475,10 @@ fn the_modeler_reads_uv_layouts() {
         .find(|r| r.role.as_str() == "modeler")
         .unwrap();
     for needle in ["mcp__concordia__asset_uv_layout", "legend", "Uv1"] {
-        assert!(modeler.body.contains(needle), "the modeler's prompt explains {needle}");
+        assert!(
+            modeler.body.contains(needle),
+            "the modeler's prompt explains {needle}"
+        );
     }
 }
 
