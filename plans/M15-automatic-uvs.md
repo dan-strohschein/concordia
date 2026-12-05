@@ -1,5 +1,5 @@
 # M15: Automatic UV generation
-Status: Planned · Depends on: M5 (5.0's UV sets and the `uv` and `texel_density` view modes; the importers), M3 (`concordia-gen`) · Runs before M14, which stays the last milestone · Detail level: **Outline; needs refinement when it starts** · Estimated effort: to be set at refinement
+Status: **Refined (15.0 approved 2026-12-05); spike running** · Depends on: M5 (5.0's UV sets and the `uv` and `texel_density` view modes; the importers), M3 (`concordia-gen`) · Runs before M14, which stays the last milestone · Detail level: **Refined; the [Refinement](#refinement-150-approved-2026-12-05) section wins over the outline below** · Estimated effort: about 4 weeks (3–6) with xatlas, about 6 (5–8) with our own; the spike decides
 
 > Added on 2026-11-28 by the author's decision, while placing UV work across the plans: materials use UVs fully in M5 5.0, fractured pieces keep their source's UVs in M8 8.15, and generating UVs for meshes that have none (or need unique ones) is this milestone.
 
@@ -53,7 +53,126 @@ Baked lightmaps are **not** a reason: M9 rejected them (Photon GI replaces them)
 ## ADRs to write
 - Automatic UV generation: the method, determinism, where it runs and how it's cached (numbered at refinement).
 
+## Refinement (15.0, approved 2026-12-05)
+Checked against main b0cc86f0 and approved by the author on 2026-12-05. Where this section and the outline above differ, this section wins.
+
+### Facts from the code that change the outline
+1. **There is no OBJ importer.** The model importers are glTF (`concordia-import-gltf`, importer version 6) and FBX (`concordia-import-fbx`, version 5). Both finish their parts through `concordia-import-model`. The gate's "OBJ without UVs" needs a new importer, `concordia-import-obj` over `tobj` (MIT).
+2. **"No UVs" is lost early.** `finish_mesh` (`concordia-import-model/src/mesh.rs`) zero-fills a missing `uv0`, and `generate_tangents` then treats all-zero UVs as "no UVs". FBX clears `uv0` when the mesh has none, and glTF leaves it empty, so `uv0.len() != n` is a reliable "missing" signal in both.
+3. **The unwrap is a new per-part step, not code inside `finish_mesh`.** `finish_mesh` gets no settings, cache or job pool. The model is `MeshletContext`: a `UvContext { settings, derived, jobs }` is passed to each importer's part builder and runs before `finish_mesh`. It is therefore before MikkTSpace and before `attach_meshlets`, which the importers call afterwards for each mesh. Each material part gets its own 0–1 atlas, which suits per-material texture slots.
+4. **Seams split vertices.** Every stream (normals, colours, joints, weights, `uv0`/`uv1`) is remapped through an `xref` (new vertex → source vertex), and the indices change. Regenerating `uv0` also drops the source's tangents, so MikkTSpace runs again.
+5. **Views.** The `uv` view (mode 33) shows `uv0` only, with 8 checker cells per unit. `texel_density` (34) needs a texture. `UvPoint::uv1` silently falls back to `uv0` when a mesh has no second set. A new `uv1` view mode is appended (`view_mode_order_is_stable`).
+6. **Caching.** `ImportInput::derived` (`DerivedCache`) and `concordia-cluster/src/blob.rs::cache_key` are the template. The key hashes only what the unwrap reads, plus the algorithm and library versions, and doesn't depend on the platform.
+7. **Undo needs no new path.** `Engine::write_text` writes the sidecar with an actor, and the assets module's `documents_changed` re-imports every record whose sidecar changed (`AssetDb::source_files` includes the sidecar). That covers edit, undo and redo alike. Precedents: `concordia-cloth/src/methods.rs` and `concordia-fracture/src/methods.rs`.
+8. **`ImportReport` has no notes field**, so nothing can yet say which UVs were generated. `asset.meshlet_stats` is the template for a read-only statistics method.
+9. **Generated meshes.** `concordia-gen` writes planar `TEXCOORD_0` (SDF meshes over XZ), and `mesh/mod.rs::import_settings` already sets `meshlets: true` for `Rock` and `CanyonTile`. Unwrapping at import leaves the generators' bytes and provenance hashes unchanged.
+10. **Native code.** `manifold-sys` and `meshopt-sys` set the pattern: upstream vendored unmodified, `-O2`, `-ffp-contract=off`, threading off, and hand-written bindings checked against a header BLAKE3. The workspace already has `libm`.
+11. **ADR numbers.** No block was recorded for M14 or M15. M15 takes 0320–0339 and leaves 0300–0319 free for M14.
+12. Godot's `meshes/light_baking` is mapped as Approximated today (`concordia-import-godot/src/map/import_params.rs`). Unity's "Generate Lightmap UVs" belongs to M17.
+
+### Overlaps with sibling milestones
+| Sibling | Owns | M15 does |
+|---|---|---|
+| M5 5.0 | UV sets, slot transforms, the `uv` and `texel_density` views | Reuses them; appends a `uv1` view and leaves modes 33 and 34 alone |
+| M5 importers (glTF, FBX, Godot, Unreal GLB) | Parsing | Integrates once, in `concordia-import-model`. glTF goes to version 7 and FBX to 6. Godot's `light_baking = 2` becomes `uv1: generate`. Unreal GLBs keep their exported `TEXCOORD_1` |
+| M4 4.2 meshlets | `attach_meshlets` and its key | The unwrap runs first, so the meshlet key changes only for unwrapped meshes |
+| M3 `concordia-gen` | Generators, provenance | Generators unchanged; `import_settings` adds `uv1: generate` |
+| M8 8.15 (planned) | Attributes through the cut | No code overlap; a backlog item covers unique `uv1` on interior faces |
+| M9 Photon | GI without lightmaps | Nothing; lightmaps stay a non-goal |
+| M17 Unity | Unity import | A note: "Generate Lightmap UVs" becomes `uv1: generate` |
+| M14 | Not yet refined | No dependency; ADR block 0300–0319 is left to it |
+| Existing packers (UI atlas, Photon's quadtree) | Integer rectangles | Not reused, because they don't pack padded chart outlines; ADR-0320 records why |
+
+### Decisions on the open questions
+- **R1. First consumer: agent-generated textures.** They need only `uv1` and `asset.uv_layout`, a PNG of chart masks that an agent paints over through `gen` or the Blender bridge, and they fit rule zero. AO baking comes second. Texture painting needs editor UI and goes to the backlog.
+- **R2. Generated UVs go to `uv1` by default.** The settings:
+  - `uvs: keep | generate_if_missing | regenerate`, for `uv0`. The default is `keep`; the OBJ importer defaults to `generate_if_missing`.
+  - `uv1: keep | generate`, with `keep` as the default.
+  - `uv_resolution`: the texels that padding is measured in, 1024 by default.
+  - **Unreal:** "Generate Lightmap UVs" writes channel 1, and we match that. Unreal turns it on by default at import, with a minimum resolution of 64; we differ on both, by design. Lightmaps aren't a goal, and generating by default would change every existing artifact. ADR-0321 records this.
+- **R3. xatlas or our own: the spike decides.** Choose xatlas if it meets the bars and stays bit-identical with nothing more than the forced-include libm shim. Otherwise choose our own, provided its prototype is within 20% of xatlas's L2 stretch and within 0.05 of its utilisation. The author makes the call from the numbers.
+- **R4. Thresholds**, approved:
+
+| Metric | Bar |
+|---|---|
+| Flips, overlaps | 0 |
+| L2 stretch (Sander et al. 2001) | ≤ 1.10 |
+| L∞ stretch | ≤ 2.0 (≤ 3.0 on surface-nets meshes) |
+| Utilisation (2-texel padding at 1024²) | ≥ 0.60 |
+| Charts, seams | Reported; ours within 1.5× of xatlas |
+| Time | ≤ 1 s per 100k triangles with all threads; reported, not asserted |
+| Determinism (a gate item) | Bit-identical at 1, 2 and 8 threads; one pinned hash on Linux, with the Mac run on the pre-release list |
+
+- **R5. Defaults change nothing.** Imports keep their existing UVs by default, so no existing artifact or golden changes until a step deliberately turns generation on.
+
+### Spike protocol (15.0b and 15.0c; throwaway branches, only the metrics are kept)
+- **A, xatlas:** an `xatlas-sys` prototype.
+  - jpcy/xatlas is vendored unmodified at a pinned commit.
+  - A forced-include header sends its platform maths (`sinf`, `cosf`, `atan2f`, `acosf`, `sqrtf` and the rest it calls) to Rust `libm` exports.
+  - It is built with `-ffp-contract=off`, with `XA_MULTITHREADED` set to 0 and to 1 as two variants.
+- **B, our own, in safe Rust:**
+  - charts grown by normal deviation (Sander et al. 2003; Lévy et al. 2002);
+  - LSCM in `f64`, solved by sequential conjugate gradient;
+  - charts that flip are split and run again;
+  - a skyline packer (Jylänki 2010) over charts rotated to their minimum-area box;
+  - parallel across charts only;
+  - ABF++ (Sheffer et al. 2005) if L∞ fails.
+- **The corpus:**
+  - a rock and a torus as OBJ files without `vt` lines;
+  - `concordia-gen`'s SDF rock and `CanyonTile`;
+  - Fox and our own `lamplighter.glb`;
+  - FlightHelmet and BoomBox;
+  - edge cases: one triangle, an open plane, a cylinder, a non-manifold edge, zero-area triangles.
+- **The report:** a metrics table and UV layout images, on the "M15 Automatic UVs goldens" artifact.
+
+### Steps and waves (one PR each, tests first, at most 4 implementers)
+- **Wave 0:**
+  - **15.0a** metrics and the corpus (`concordia-unwrap::metrics`);
+  - **15.0b** spike A, in parallel with **15.0c** spike B;
+  - then the author's decision and ADR-0320.
+- **Wave 1:**
+  - **15.1** `concordia-unwrap` (plus `xatlas-sys` if chosen): `unwrap_has_no_flips_or_overlaps`, `reference_meshes_meet_the_stretch_bars`, `unwrap_is_identical_across_thread_counts`, `unwrap_output_hash_is_pinned`, `bad_meshes_are_refused_not_panicked`, `split_vertices_carry_every_stream`;
+  - **15.2a** `concordia-import-obj`: `obj_without_uvs_imports`, `obj_groups_become_parts`, `obj_import_is_deterministic`;
+  - **15.4a** the `uv1` view: `uv1_view_renders`, plus the golden `render/view_mode_uv1`.
+- **Wave 2:**
+  - **15.2b** import integration: `UvContext`, the settings, the derived-cache key, glTF version 7 and FBX version 6, notes on `ImportReport`. Tests: `missing_uvs_are_detected_before_the_zero_fill`, `uv1_generate_leaves_uv0_and_shading_unchanged`, `unwrap_hits_the_derived_cache`, `default_settings_keep_artifacts_byte_identical`, `skinned_mesh_keeps_weights_after_split`;
+  - **15.4b** `asset.uv_stats` and the MCP tool `asset_uv_stats`: `uv_stats_reports_the_metrics_per_part`, `uv_stats_names_which_set_was_generated`.
+- **Wave 3:**
+  - **15.3** `gen` asks for `uv1: generate` on `Rock`, `Sdf` and `CanyonTile`: `generated_rock_gets_unique_uv1`, `provenance_output_hash_is_unchanged`;
+  - **15.4c** `asset.unwrap` (a sidecar edit through `write_text`, with an actor) and its Studio tool: `unwrap_is_one_undo_step`, `undo_restores_the_previous_mesh`, `unwrap_without_actor_is_refused`;
+  - **15.4d** `asset.uv_layout` (PNG): `layout_marks_every_chart_texel`;
+  - **15.2c** Godot's `light_baking` mapping and the M17 note: `godot_static_lightmaps_maps_to_uv1_generate`.
+- **Wave 4:** **15.5** the gate, the docs, the `AGENTS.md` files and the pre-release Mac rows.
+
+### Amended gate (`just gate M15`)
+1. `m15_obj_without_uvs`: the OBJ fixture imports with a generated `uv0`. It has 0 flips and 0 overlaps, meets the stretch and utilisation bars, and matches the pinned hash at 1, 2 and 8 threads.
+2. `m15_generated_rock_uv1`: `gen.run` makes a rock with a unique `uv1`. Its `uv0` and its provenance output are bit-identical to before.
+3. `m15_uv1_view`: a golden of the rock and the Fox, plus a numeric L∞ check (a golden alone can't prove "no visible distortion").
+4. `m15_agent_unwraps_over_mcp`: `asset_unwrap`, then `asset_uv_stats`, then `txn_undo` restores the sidecar and the mesh hash.
+5. `m15_defaults_change_nothing`: every existing glTF and FBX fixture's artifacts are byte-identical under default settings.
+6. `m15_reimport_is_cached`: re-importing reports `cached: true`.
+
+### Risks
+| Risk | Mitigation |
+|---|---|
+| libm or FMA differences in xatlas | The forced-include redirect and `-ffp-contract=off`; the pin checked on both operating systems |
+| Vertex splits grow meshes and change meshlets | Reported in `uv_stats`; off by default |
+| The silent `uv1`→`uv0` fallback hides a missing set | `uv_stats` warns about slots that read a missing set |
+| Large canyon meshes are slow | DDC caching, the time bar, charts in parallel |
+| Fractured pieces lose uniqueness | A backlog item, not M15 |
+| No Mac in the loop | Pinned hashes and pre-release rows, as fracture does |
+
+### ADRs (block 0320–0339)
+- **0320** The method (xatlas or our own) and the determinism contract.
+- **0321** Where unwrapping runs: the settings, the `uv0`/`uv1` policy and the Unreal differences, the DDC key, the report.
+- **0322** (if xatlas) Vendoring xatlas: the flags and the libm redirect.
+
+## As built
+(Each step fills its `#### 15.<n>` entry.)
+
 ## References (clean room)
 - Lévy et al., *Least Squares Conformal Maps for Automatic Texture Atlas Generation* (SIGGRAPH 2002); Sheffer et al., *ABF++* (2005); Sander et al., *Multi-Chart Geometry Images* (2003).
-- xatlas (MIT) and its documentation, if chosen.
+- Sander et al., *Texture Mapping Progressive Meshes* (SIGGRAPH 2001; the stretch metric); Julius et al., *D-Charts* (2005); Jylänki, *A Thousand Ways to Pack the Bin* (2010).
+- xatlas (MIT) and its documentation, if chosen; `tobj` (MIT) for OBJ.
+- Never Blender's unwrapper (GPL).
 - No Unreal or other source-available engine code.
