@@ -1,6 +1,7 @@
 //! The unwrapper: charts, parallel LSCM flattening per chart, packing, and the re-indexed output mesh.
 
 use std::num::NonZeroUsize;
+use std::time::{Duration, Instant};
 
 use concordia_core::jobs::JobSystem;
 
@@ -28,7 +29,16 @@ pub struct Unwrapped {
 }
 
 /// Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys).
-pub const ALGORITHM_VERSION: u32 = 1;
+pub const ALGORITHM_VERSION: u32 = 2;
+
+/// Wall time of an unwrap's stages, for reports (never part of the output).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StageTimes {
+    /// Weld, charts and flattening.
+    pub charts: Duration,
+    /// Packing into the atlas.
+    pub pack: Duration,
+}
 
 /// Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`.
 pub fn unwrap(
@@ -36,6 +46,16 @@ pub fn unwrap(
     settings: &UnwrapSettings,
     jobs: &JobSystem,
 ) -> Result<Unwrapped, UnwrapError> {
+    unwrap_timed(input, settings, jobs).map(|(out, _)| out)
+}
+
+/// [`unwrap`], also returning how long its stages took.
+pub fn unwrap_timed(
+    input: &UnwrapInput<'_>,
+    settings: &UnwrapSettings,
+    jobs: &JobSystem,
+) -> Result<(Unwrapped, StageTimes), UnwrapError> {
+    let start = Instant::now();
     validate_input(input)?;
     validate_settings(settings)?;
     let topo = build(input.positions, input.indices);
@@ -60,6 +80,7 @@ pub fn unwrap(
     let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
     let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();
     let triangles: Vec<&[[u32; 3]]> = pieces.iter().map(|p| p.triangles.as_slice()).collect();
+    let packing = Instant::now();
     pack(
         &mut uvs,
         &triangles,
@@ -68,7 +89,11 @@ pub fn unwrap(
             padding: settings.padding_texels,
         },
     )?;
-    Ok(assemble(input, &topo, &pieces, &uvs))
+    let times = StageTimes {
+        charts: packing - start,
+        pack: packing.elapsed(),
+    };
+    Ok((assemble(input, &topo, &pieces, &uvs), times))
 }
 
 /// Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split.

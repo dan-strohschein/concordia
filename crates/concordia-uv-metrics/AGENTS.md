@@ -5,6 +5,7 @@ The UV quality metrics (M15 15.0a) every unwrapper and every UV report is judged
 
 ## Public entry points
 - `measure(&UvMesh, &MetricSettings) -> Result<UvMetrics, MetricsError>`
+- `touched_texels(&[[[f32; 2]; 3]], resolution) -> Result<Vec<bool>, MetricsError>`: the texels utilisation counts as touched, row-major (the packer's proptest oracle)
 - `uv_hash(uvs, indices) -> [u8; 32]`: BLAKE3 for determinism pins
 - `MetricSettings` (default 1024 texels, 2 texels padding; `MAX_RESOLUTION` 8192), `STRETCH_CAP`
 
