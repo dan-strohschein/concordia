@@ -2086,9 +2086,12 @@ name = "concordia-unwrap"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-core",
  "concordia-gen",
  "concordia-unwrap",
  "gltf",
+ "libm",
+ "png",
  "proptest",
  "thiserror 2.0.21",
 ]
