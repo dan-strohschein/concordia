@@ -1482,6 +1482,61 @@ fn the_modeler_reads_uv_layouts() {
     }
 }
 
+/// `asset_unwrap` (M15 15.4c) goes to the modeler only (the tech artist is at its tool budget),
+/// and the modeler's prompt says what it does and that it needs an open scene.
+#[test]
+fn only_the_modeler_unwraps_and_knows_how() {
+    let (_dir, roster) = roster();
+    let with: Vec<&str> = roster
+        .roles()
+        .iter()
+        .filter(|r| r.mcp_tools.iter().any(|t| t == "asset_unwrap"))
+        .map(|r| r.role.as_str())
+        .collect();
+    assert_eq!(with, ["modeler"]);
+    let modeler = roster
+        .roles()
+        .iter()
+        .find(|r| r.role.as_str() == "modeler")
+        .unwrap();
+    for needle in [
+        "mcp__concordia__asset_unwrap",
+        "uv1",
+        "generate_if_missing",
+        "uv_resolution",
+        "undoable",
+        "open scene",
+    ] {
+        assert!(
+            modeler.body.contains(needle),
+            "the modeler's prompt explains {needle}"
+        );
+    }
+}
+
+/// A role that can mutate with `asset_unwrap` can undo its own edit and read the history
+/// (M15 15.4c, the lead's decision).
+#[test]
+fn the_modeler_can_undo_its_unwrap() {
+    let (_dir, roster) = roster();
+    let modeler = roster
+        .roles()
+        .iter()
+        .find(|r| r.role.as_str() == "modeler")
+        .unwrap();
+    for tool in ["asset_unwrap", "txn_undo", "txn_history"] {
+        assert!(
+            modeler.mcp_tools.iter().any(|t| t == tool),
+            "{tool}: {:?}",
+            modeler.mcp_tools
+        );
+    }
+    assert!(
+        modeler.body.contains("mcp__concordia__txn_undo"),
+        "the modeler's prompt says how to undo"
+    );
+}
+
 /// The tech artist knows the shadow cache's hint (M4 4.7b): when to use each `mobility` value,
 /// and the stat that says a `Static` hint is wrong.
 #[test]

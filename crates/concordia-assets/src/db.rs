@@ -81,6 +81,15 @@ impl ImportIndex {
     }
 }
 
+/// One import's outcome, before its sidecar and records are updated.
+struct Built {
+    key: DdcKey,
+    cached: bool,
+    sub_assets: BTreeMap<String, AssetId>,
+    notes: Vec<String>,
+    dependencies: Vec<AssetId>,
+}
+
 #[derive(Debug, Clone)]
 struct Record {
     path: PathBuf,
@@ -312,46 +321,16 @@ impl AssetDb {
             true => Sidecar::read(&sidecar_path)?,
             false => self.new_sidecar(importer.as_ref())?,
         };
-        let dependencies = self.import_dependencies(importer.as_ref(), &rel, &bytes);
-        let key = import_key(
-            importer.name(),
-            importer.version(),
-            PLATFORM,
-            &self.effective_settings(importer.as_ref(), &sidecar.settings),
-            &self.keyed_bytes(importer.as_ref(), &rel, &bytes, 0)?,
-        );
-        // An index this build can't read (an older format) is a miss: the import runs again.
-        let index = self
-            .ddc
-            .get(&key)
-            .map_err(|e| AssetError::Io(e.to_string()))?
-            .and_then(|bytes| ImportIndex::decode(&bytes));
-        let cached = index.is_some();
-        let notes;
-        if let Some(index) = index {
-            sidecar.sub_assets = cached_sub_ids(&sidecar, &index);
-            notes = index.notes;
-        } else {
-            (sidecar.sub_assets, notes) = self.run(
-                importer.as_ref(),
-                &rel,
-                &bytes,
-                &sidecar,
-                &key,
-                &dependencies,
-            )?;
-        }
-        self.dependencies.insert(
-            sidecar.id,
-            dependencies.keys().filter_map(asset_id).collect(),
-        );
+        let built = self.build(importer.as_ref(), &rel, &bytes, &sidecar)?;
+        sidecar.sub_assets = built.sub_assets;
+        self.dependencies.insert(sidecar.id, built.dependencies);
         sidecar.write(&sidecar_path)?;
         let report = ImportReport {
             id: sidecar.id,
-            key,
-            cached,
+            key: built.key,
+            cached: built.cached,
             sub_assets: sidecar.sub_assets.clone(),
-            notes,
+            notes: built.notes,
         };
         if let Some(previous) = self.keys.insert(sidecar.id, report.key)
             && previous != report.key
@@ -362,6 +341,68 @@ impl AssetDb {
         self.records
             .insert(sidecar.id, Record { path: rel, sidecar });
         Ok(report)
+    }
+
+    /// Imports `rel` as `sidecar` describes into the DDC, or finds it there.
+    fn build(
+        &mut self,
+        importer: &dyn Importer,
+        rel: &Path,
+        bytes: &[u8],
+        sidecar: &Sidecar,
+    ) -> Result<Built, AssetError> {
+        let dependencies = self.import_dependencies(importer, rel, bytes);
+        let key = import_key(
+            importer.name(),
+            importer.version(),
+            PLATFORM,
+            &self.effective_settings(importer, &sidecar.settings),
+            &self.keyed_bytes(importer, rel, bytes, 0)?,
+        );
+        // An index this build can't read (an older format) is a miss: the import runs again.
+        let index = self
+            .ddc
+            .get(&key)
+            .map_err(|e| AssetError::Io(e.to_string()))?
+            .and_then(|bytes| ImportIndex::decode(&bytes));
+        let cached = index.is_some();
+        let (sub_assets, notes) = match index {
+            Some(index) => (cached_sub_ids(sidecar, &index), index.notes),
+            None => self.run(importer, rel, bytes, sidecar, &key, &dependencies)?,
+        };
+        Ok(Built {
+            key,
+            cached,
+            sub_assets,
+            notes,
+            dependencies: dependencies.keys().filter_map(asset_id).collect(),
+        })
+    }
+
+    /// Imports asset `id` as it would be with import `settings`, into the DDC only: its sidecar,
+    /// records and loaded artifacts stay as they are. A settings edit is checked with it before
+    /// it is written, and the re-import after the edit is then a cache hit (`asset.unwrap`).
+    pub fn import_with_settings(
+        &mut self,
+        id: AssetId,
+        settings: &serde_json::Value,
+    ) -> Result<(), AssetError> {
+        let record = self
+            .records
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| AssetError::NotFound(format!("asset:{id}")))?;
+        let abs = self.root.join(&record.path);
+        let bytes = std::fs::read(&abs).map_err(|e| io(&abs, e))?;
+        let importer = self.importer_for(&record.path)?;
+        let sidecar = Sidecar {
+            settings: settings.clone(),
+            ..record.sidecar
+        };
+        self.importing.push(record.path.clone());
+        let built = self.build(importer.as_ref(), &record.path, &bytes, &sidecar);
+        self.importing.pop();
+        built.map(drop)
     }
 
     fn new_sidecar(&mut self, importer: &dyn Importer) -> Result<Sidecar, AssetError> {
