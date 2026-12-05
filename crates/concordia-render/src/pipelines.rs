@@ -11,6 +11,7 @@ use concordia_rhi::{
 };
 use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderModule, Stage, Target};
 
+use crate::grade::TonemapFeatures;
 use crate::RenderError;
 use crate::shape::ProgramShape;
 
@@ -267,7 +268,10 @@ pub(crate) struct Pipelines {
     /// The forward fragment shader specialized to each layered program shape seen.
     shaped: BTreeMap<ProgramShape, ShaderSource>,
     tonemap: (ShaderSource, ShaderSource),
-    tonemaps: BTreeMap<u8, Pipeline>,
+    /// The tonemap family's fragment shaders by features (the plain entry is `tonemap.1`).
+    tonemap_post: BTreeMap<TonemapFeatures, ShaderSource>,
+    /// Its pipelines by features and output format.
+    tonemaps: BTreeMap<(TonemapFeatures, u8), Pipeline>,
     /// Bloom's chain and its tonemap variant's fragment shader, compiled on the first frame
     /// that blooms (M16 16.1: frames without bloom never pay).
     bloom: Option<(crate::bloom::BloomPipelines, ShaderSource)>,
@@ -437,6 +441,7 @@ impl Pipelines {
             meshlet_vs,
             shaped: BTreeMap::new(),
             tonemap,
+            tonemap_post: BTreeMap::new(),
             tonemaps: BTreeMap::new(),
             bloom: None,
             tonemap_blooms: BTreeMap::new(),
@@ -468,29 +473,66 @@ impl Pipelines {
         })
     }
 
-    /// The tonemap pipeline writing `format` (sRGB RGBA for captures, BGRA for window surfaces).
+    /// The tonemap pipeline composing `features`, writing `format` (sRGB RGBA for captures, BGRA
+    /// for window surfaces); with no feature, the plain `tonemap` entry (M16 16.3b).
     pub(crate) fn tonemap(
         &mut self,
         device: &dyn Device,
         format: Format,
+        features: TonemapFeatures,
     ) -> Result<Pipeline, RenderError> {
-        let key = format as u8;
+        let key = (features, format as u8);
         if let Some(p) = self.tonemaps.get(&key) {
             return Ok(*p);
         }
+        let label = match features.is_empty() {
+            true => format!("tonemap {format:?}"),
+            false => format!("tonemap {features:?} {format:?}"),
+        };
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex: self.tonemap.0.clone(),
-            fragment: Some(self.tonemap.1.clone()),
+            fragment: Some(self.tonemap_fragment(device, features)?),
             color_formats: vec![format],
             depth: None,
             samples: SampleCount::X1,
             cull: CullMode::None,
             blend: BlendMode::Opaque,
             color_writes: concordia_rhi::ColorWrites::ALL,
-            label: format!("tonemap {format:?}"),
+            label,
         })?;
         self.tonemaps.insert(key, pipeline);
         Ok(pipeline)
+    }
+
+    /// The family's fragment shader for `features`, compiled on first use.
+    pub(crate) fn tonemap_fragment(
+        &mut self,
+        device: &dyn Device,
+        features: TonemapFeatures,
+    ) -> Result<ShaderSource, RenderError> {
+        if features.is_empty() {
+            return Ok(self.tonemap.1.clone());
+        }
+        if let Some(source) = self.tonemap_post.get(&features) {
+            return Ok(source.clone());
+        }
+        let source = compile_with(
+            device,
+            self.compiler.as_ref(),
+            "tonemap.slang",
+            features.entry(),
+            Stage::Fragment,
+            features.defines(),
+        )?
+        .source();
+        self.tonemap_post.insert(features, source.clone());
+        Ok(source)
+    }
+
+    /// The plain `tonemap` entry's fragment shader, compiled at startup.
+    #[cfg(test)]
+    pub(crate) fn plain_tonemap_fragment(&self) -> ShaderSource {
+        self.tonemap.1.clone()
     }
 
     /// Bloom's chain (`bloom.slang`) and its tonemap variant's fragment shader, compiled once.

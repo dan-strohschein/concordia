@@ -80,6 +80,9 @@ pub struct Camera {
     pub tonemap: Tonemap,
     /// Bloom (off by default; M16 16.1).
     pub bloom: crate::Bloom,
+    /// Colour grading: white balance and corrections before the tonemapper, a LUT after it
+    /// (the identity by default; M16 16.3b).
+    pub grading: crate::Grading,
     /// The highest priority camera is the default view.
     pub priority: i32,
 }
@@ -93,6 +96,7 @@ impl Default for Camera {
             exposure_ev100: 15.0,
             tonemap: Tonemap::default(),
             bloom: crate::Bloom::default(),
+            grading: crate::Grading::default(),
             priority: 0,
         }
     }

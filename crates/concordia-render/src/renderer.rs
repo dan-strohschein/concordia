@@ -3472,7 +3472,7 @@ impl Renderer {
         };
         let tonemap = match &bloom {
             Some(_) => self.pipelines.tonemap_bloom(device, format)?,
-            None => self.pipelines.tonemap(device, format)?,
+            None => self.pipelines.tonemap(device, format, Default::default())?,
         };
         let overlay = match overlay.is_empty() {
             true => None,

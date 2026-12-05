@@ -20,6 +20,7 @@ mod frame_log;
 pub mod gi;
 mod gizmo;
 mod gpu;
+mod grade;
 pub mod graph;
 mod hzb;
 pub mod ibl;
@@ -70,6 +71,7 @@ mod wrap_check;
 
 pub use assets::{AssetSource, MemoryAssets, resolve};
 pub use bloom::{BloomCompositePush, BloomPush};
+pub use grade::TonemapPostPush;
 pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};

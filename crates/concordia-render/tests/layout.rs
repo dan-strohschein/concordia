@@ -2,7 +2,7 @@
 
 use concordia_render::{
     BloomCompositePush, BloomPush, CompactPush, CullPush, DrawPush, HzbPush, MeshletPush,
-    ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
+    ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, TonemapPostPush, shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
@@ -233,4 +233,11 @@ fn bloom_pushes_match_bloom_slang() {
     check_push_in::<BloomPush>("bloom.slang", "bloom_up", Stage::Compute);
     check_push_in::<BloomCompositePush>("bloom.slang", "bloom_composite_check", Stage::Compute);
     check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom", Stage::Fragment);
+}
+
+/// The tonemap family's push (M16 16.3b): bloom's composite inputs plus the grade buffer.
+#[test]
+fn tonemap_post_push_matches_tonemap_slang() {
+    check_push_in::<TonemapPostPush>("tonemap.slang", "tonemap_post", Stage::Fragment);
+    assert!(TonemapPostPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
 }

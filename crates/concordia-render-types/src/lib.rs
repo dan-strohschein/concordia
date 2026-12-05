@@ -1,12 +1,13 @@
 //! The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path
 //! tracer (`concordia-pathtrace`): reflected render components, photometric units and the CPU
-//! tone-mapping and bloom references. No GPU types or dependencies (ADR-0101).
+//! tone-mapping, bloom and grading references. No GPU types or dependencies (ADR-0101).
 
 pub mod bloom;
 mod camera;
 mod components;
 pub mod equirect;
 mod fog;
+pub mod grading;
 mod shadow_settings;
 pub mod tonemap;
 mod units;
@@ -17,6 +18,7 @@ pub use components::{
     Camera, DirectionalLight, Environment, Msaa, PointLight, Projection, SpotLight, Tonemap,
 };
 pub use fog::Fog;
+pub use grading::{ColorCorrection, Grading, GradingError, WhiteBalance};
 pub use shadow_settings::{CascadeSettings, LocalShadowSettings, PcfKernel};
 pub use units::{SpotCone, candela, distance_window, lumens};
 

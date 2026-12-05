@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{AssetRef, Builtin, BuiltinAsset, Material, MeshData, TextureData};
+use concordia_assets::{
+    AssetRef, Builtin, BuiltinAsset, LutData, Material, MeshData, TextureData,
+};
 use concordia_core::id::AssetId;
 use concordia_sparx::Effect;
 use concordia_sparx::format::RendererDesc;
@@ -20,6 +22,8 @@ pub struct MemoryAssets {
     effects: BTreeMap<AssetRef, Effect>,
     /// Sparx project modules the effects use.
     vfx_modules: BTreeMap<AssetRef, ProjectModule>,
+    /// 3D colour LUTs cameras grade with (M16 16.3b).
+    luts: BTreeMap<AssetRef, LutData>,
 }
 
 /// The asset id under which in-memory assets live (sub-paths `<kind>/<name>`).
@@ -71,6 +75,13 @@ impl MemoryAssets {
         r
     }
 
+    /// Stores a 3D colour LUT and returns its reference.
+    pub fn insert_lut(&mut self, name: &str, lut: LutData) -> AssetRef {
+        let r = memory_ref("lut", name);
+        self.luts.insert(r.clone(), lut);
+        r
+    }
+
     /// Whether any asset under `reference` is stored.
     pub fn contains(&self, reference: &AssetRef) -> bool {
         self.meshes.contains_key(reference)
@@ -78,6 +89,7 @@ impl MemoryAssets {
             || self.textures.contains_key(reference)
             || self.effects.contains_key(reference)
             || self.vfx_modules.contains_key(reference)
+            || self.luts.contains_key(reference)
     }
 
     /// Moves every asset of `other` in (replacing same references).
@@ -87,6 +99,7 @@ impl MemoryAssets {
         self.textures.extend(other.textures);
         self.effects.extend(other.effects);
         self.vfx_modules.extend(other.vfx_modules);
+        self.luts.extend(other.luts);
     }
 
     /// References of every stored asset.
@@ -97,6 +110,7 @@ impl MemoryAssets {
             .chain(self.textures.keys())
             .chain(self.effects.keys())
             .chain(self.vfx_modules.keys())
+            .chain(self.luts.keys())
     }
 
     /// The stored effects.
@@ -121,6 +135,10 @@ impl MemoryAssets {
         self.textures.iter()
     }
 
+    pub(crate) fn luts(&self) -> impl Iterator<Item = (&AssetRef, &LutData)> {
+        self.luts.iter()
+    }
+
     /// Every stored asset with its kind.
     pub(crate) fn kinds(&self) -> impl Iterator<Item = (&AssetRef, AssetKind)> {
         let kind = |k| move |r| (r, k);
@@ -131,6 +149,7 @@ impl MemoryAssets {
             .chain(self.textures.keys().map(kind(AssetKind::Texture)))
             .chain(self.effects.keys().map(kind(AssetKind::Effect)))
             .chain(self.vfx_modules.keys().map(kind(AssetKind::VfxModule)))
+            .chain(self.luts.keys().map(kind(AssetKind::Lut)))
     }
 }
 
@@ -145,6 +164,8 @@ pub(crate) enum AssetKind {
     /// A Sparx project module (re-sent when its descriptor or `.slang` is re-imported; M11
     /// 11.11b).
     VfxModule,
+    /// A 3D colour LUT (M16 16.3b).
+    Lut,
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
@@ -215,6 +236,10 @@ pub(crate) fn reload(
                 let code: ProjectModule =
                     postcard::from_bytes(&bytes).map_err(|e| fail(reference)(e.to_string()))?;
                 out.vfx_modules.insert(reference.clone(), code);
+            }
+            AssetKind::Lut => {
+                let lut = source.lut(reference).map_err(fail(reference))?;
+                out.luts.insert(reference.clone(), lut);
             }
         }
     }
@@ -423,6 +448,17 @@ impl AssetSource for MemoryAssets {
             Some(BuiltinAsset::Texture(t)) => Ok(t),
             _ => self
                 .textures
+                .get(reference)
+                .cloned()
+                .ok_or_else(|| missing(reference)),
+        }
+    }
+
+    fn lut(&mut self, reference: &AssetRef) -> Result<LutData, String> {
+        match Builtin::of(reference) {
+            Some(BuiltinAsset::Lut(l)) => Ok(l),
+            _ => self
+                .luts
                 .get(reference)
                 .cloned()
                 .ok_or_else(|| missing(reference)),
