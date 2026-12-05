@@ -209,7 +209,7 @@ Done 2026-12-04: see Refinement.
 
 **Objective:** `.cube` LUTs as assets, ready for 16.3b to sample. No renderer composite yet.
 
-**Where it sits:** a `.cube` importer (`AssetKind::Lut`); the 3D texture as derived data in the DDC; upload as a `TextureDimension::D3` texture; a CPU trilinear reference in `concordia-render-types`.
+**Where it sits:** a `.cube` importer (`AssetKind::Lut`); the 3D texture as derived data in the DDC; upload as a `TextureDimension::D3` texture; a CPU trilinear reference in `concordia-assets` beside the data (moved from `concordia-render-types` when built; see the As built).
 
 **Tests first:**
 - `cube_parses_sizes_domain_and_comments`;
@@ -450,7 +450,22 @@ Tests (red first: CPU stubs failed by assertion; on the GPU no pass ran, no vali
 _Not started._
 
 #### 16.3a
-_Not started._
+`.cube` 3D LUTs as assets (PR: `m16/16.3a-lut-assets`). `concordia-assets`: `parse_cube` → `LutData` (`cube.rs`, `lut.rs`), `LutImporter` (`lut`, version 1, extension `cube`, registered by `AssetDb::new`), `AssetKind::Lut`, `AssetDb::load_lut`, `AssetSource::lut`, `builtin:lut/identity`. `concordia-render`: `Uploads::lut` (a bindless RGBA16F `D3` texture) and `shaders/lut.slang` (`LutDomain`, `lut_sample`). Fixture: our own `tests/fixtures/lut/warm_17.cube` from `tools/fixtures/make_lut.py`. No pass uses a LUT yet, so no image changes (16.3b applies it).
+
+Tests: `cargo nextest run -p concordia-assets --test lut` (`cube_parses_sizes_domain_and_comments`, `malformed_cube_errors_name_the_line`, `one_d_cube_is_rejected_clearly`, `identity_lut_samples_to_identity`, `lut_sample_is_trilinear_between_texels`, `lut_reimport_is_deterministic`, `lut_asset_round_trips_through_sidecar`; proptests `cube_parser_never_panics`, `samples_stay_within_their_cell`) and `cargo nextest run -p concordia-render --lib -E 'test(lut_gpu_sample_matches_cpu_reference)'` (Vulkan). Red first: the asset tests failed to compile (no `parse_cube`, `LutData`, `load_lut`); the GPU test ran against a stub `lut_sample` and failed on all 1024 points.
+
+**Decisions:**
+- **RGBA16F, not RGBA32F.** Linear filtering of RGBA16F is mandatory in Vulkan (RGBA32F's is optional), it halves the memory (a 64³ LUT is 2 MiB), and half precision is ample for display-referred grades. The derived data holds the GPU-ready texels (red fastest, alpha 1), and the CPU reference reads the same f16 values, so CPU and GPU agree on every texel.
+- **Data and CPU reference in `concordia-assets`, not `concordia-render-types`.** The importer, the derived data and its sampler belong together; `concordia-render-types` already depends on `concordia-assets`, so every renderer-free consumer (the path tracer, tools, importers) reaches it, and the reverse placement would need a dependency cycle.
+- **Domain-aware sampling, Adobe's mapping.** Each channel maps through `DOMAIN_MIN..DOMAIN_MAX` (default 0..1; Resolve's `LUT_3D_INPUT_RANGE` sets all three), is clamped to it (NaN reads as the minimum), and lands on texel centres, `(t · (size − 1) + 0.5) / size`, so the domain's ends hit the end entries exactly.
+- **A strict parser.** Sizes 2..=64; exactly three finite values per row, within f16's ±65504; unknown keywords, keywords after the table, rows before `LUT_3D_SIZE`, a duplicate size, an empty or reversed domain, and a short or long table are errors naming the 1-based line. Any `LUT_1D_*` keyword (a 1D LUT or a shaper) is refused as `CubeError::OneDimensional`, asking for a `LUT_3D_SIZE` export. Strict over lenient so a mis-exported grade fails at import rather than looking wrong.
+- **The DDC key is the existing import key** (importer name and version, platform, settings, source bytes); the artifact is the postcard `LutData`. `load_lut` validates what it decodes, so a bad DDC entry is an error, never a panic.
+- **`builtin:lut/identity` is 33³:** its grid points `k / 32` are exact in f16, and a fine grid keeps the error from the GPU's 8-bit filtering weights small.
+- **GPU tolerance: 3 × the LUT's largest neighbour step / 256 + 1e-4.** Vulkan filtering hardware may quantise each axis's weight to 8 bits, so each axis can be off by 1/256 of a step.
+- **No RHI change.** 3D textures, RGBA16F and whole-mip 3D uploads were already there and conformance-tested (M9 9.0b3); a device without 3D textures refuses the upload through `texture_supported`.
+- **`AssetSource::lut` serves only the built-ins by default** (`MemoryAssets`); `AssetDb` serves imported LUTs too. 16.3b loads a camera's LUT through it.
+- **`project.files` still lists `.cube` as kind `other`** (with importer `lut`): a new `FileKind` changes the editor schemas, which 16.7a's editor work can do with its other changes.
+- **No 2D strip importer yet.** Unreal's Color Grading LUT is a 256×16 strip (a 16³ LUT unrolled) and Godot's `adjustment_color_correction` takes a `Texture3D` or a strip; 16.7c's importer mappings need one (converting the strip into a `LutData` at import), so it belongs there, not here.
 
 #### 16.3b
 _Not started._

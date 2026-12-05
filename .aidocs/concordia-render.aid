@@ -2490,7 +2490,7 @@
   buffers: [Buffer]
   textures: [Texture]
   pool: SharedPool? — Where per-frame buffers come from (none: create and destroy them)
-@methods new, pooled, alloc, stage, buffer, buffer_with, write_into, texture, into_commands, flush
+@methods new, pooled, alloc, stage, buffer, buffer_with, write_into, texture, lut, into_commands, flush
 @source_file crates/concordia-render/src/gpu.rs
 @source_line 82
 @note No Drop impl: dropping Uploads without flush/into_commands leaks its staging and destination resources [src: crates/concordia-render/src/gpu.rs:82-89]
@@ -12500,3 +12500,12 @@
 @calls [BloomLayout.bytes]
 @source_file crates/concordia-render/src/bloom.rs
 @source_line 353
+
+---
+
+@fn Uploads.lut
+@purpose A 3D colour LUT as a sampled bindless RGBA16F volume (`lut.slang`'s `lut_sample` reads it)
+@sig (mut self, device: dyn Device, lut: LutData, label: str) -> Texture ! RhiError
+@calls [concordia-assets.LutData.validate, concordia-rhi.RhiError.invalid, concordia-assets.LutData.size, concordia-rhi.Device.create_texture, Uploads.stage, concordia-assets.LutData.rgba16f_bytes, concordia-rhi.CommandList.push]
+@source_file crates/concordia-render/src/gpu.rs
+@source_line 239
