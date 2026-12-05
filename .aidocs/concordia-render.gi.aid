@@ -4,8 +4,9 @@
 @lang rust
 @version 0.0.0
 @purpose Dynamic diffuse GI from probes (M4 4.8, DDGI: Majercik et al. 2019 and 2021): the CPU model of the math the GPU...
-@depends [concordia-api, concordia-bvh, concordia-render, concordia-render-types, concordia-render/gi/photon, concordia-rhi, meshopt-sys]
+@depends [concordia-api, concordia-bvh, concordia-render, concordia-render-types, concordia-render/gi/photon, concordia-render/shaders, concordia-rhi, meshopt-sys]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -473,7 +474,7 @@
 @fn GiProbes.new
 @purpose Compiles the kernels
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> GiProbes ! RenderError
-@calls [concordia-render.compute_pipeline, concordia-rhi.Device.caps, concordia-render.compute_pipeline_with, Slot.gpu]
+@calls [concordia-render.compute_pipeline, concordia-rhi.Device.caps, concordia-render.compute_pipeline_with, Slot.gpu, concordia-render/shaders.gi_trace]
 @source_file crates/concordia-render/src/gi/gpu.rs
 @source_line 309
 
@@ -1495,7 +1496,7 @@
 
 @fn light_rows
 @purpose Four rows per light: position + range, axis, intensity, (spot scale, offset, shadowed, 0)
-@sig (lights: [GiLight]) -> [f32]
+@sig (lights: [GiLight]) -> [[f32; 4]]
 @source_file crates/concordia-render/src/gi/gpu.rs
 @source_line 721
 

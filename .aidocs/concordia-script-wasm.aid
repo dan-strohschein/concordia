@@ -6,14 +6,14 @@
 @purpose The WASM script backend (ADR-0062): gameplay modules as WebAssembly components of the WIT world...
 @depends [concordia-core, concordia-script, concordia-script-protocol]
 @aid_version 0.2
-@code_version git:2c3fe4b5
+@code_version git:843e1a68
 
 ---
 
 @const WASMTIME_VERSION
 @purpose The Wasmtime version components are compiled with (pinned in the workspace manifest)
 @type str
-@value "51.0.0"
+@value "51.0.1"
 @source_file crates/concordia-script-wasm/src/backend.rs
 @source_line 23
 

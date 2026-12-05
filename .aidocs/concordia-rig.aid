@@ -9,6 +9,7 @@
   PREFAB_TYPES: LazyLock[TypeRegistry] — static
   BUILTINS: LazyLock[dict[str, UnitDescriptor]] — static
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -1461,7 +1462,7 @@
 
 @fn moved
 @purpose Bone `j`'s part `get` in every pose, or nothing when every pose keeps its `rest` bits
-@sig [const N: usize](poses: [Pose], rest: Transform, j: usize, get: fn(Transform) -> [f32; N]) -> [f32]
+@sig [const N: usize](poses: [Pose], rest: Transform, j: usize, get: fn(Transform) -> [f32; N]) -> [[f32; N]]
 @source_file crates/concordia-rig/src/bake.rs
 @source_line 409
 

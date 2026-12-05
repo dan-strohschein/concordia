@@ -1,0 +1,546 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-material/shaders
+@lang slang
+@version 0.0.0
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const PI
+@type float
+@value 3.14159265
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 6
+
+---
+
+@const TAU
+@type float
+@value 6.28318531
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 7
+
+---
+
+@const FEATURE_HAZE
+@type uint
+@value 1
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 8
+
+---
+
+@const FEATURE_FUZZ
+@type uint
+@value 2
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 9
+
+---
+
+@const FEATURE_SUBSURFACE
+@type uint
+@value 4
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 10
+
+---
+
+@const FEATURE_THIN_FILM
+@type uint
+@value 8
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 11
+
+---
+
+@const SSS_SCALE
+@purpose Mean free path (metres) at which the subsurface wrap reaches one half (`SSS_SCALE`).
+@type float
+@value 0.01
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 13
+
+---
+
+@const NO_UV
+@purpose ---- Texture coordinates (`uv.rs`, M5 5.0): each slot's UV set and KHR_texture_transform, or its slab's triplanar projection (Golus's axes and normal blends).
+@type uint
+@value 0xffffffff
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 284
+
+---
+
+@const TRIPLANAR_ON
+@type uint
+@value 1
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 285
+
+---
+
+@const TRIPLANAR_OBJECT
+@type uint
+@value 2
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 286
+
+---
+
+@const TRIPLANAR_RNM
+@type uint
+@value 4
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 287
+
+---
+
+@type Closure
+@kind struct
+@purpose ---- One slab, its textures applied by the caller (the CPU reference takes factors only).
+@fields
+  base: float3
+  alpha: float
+  emissive: float3
+  metallic: float
+  transmittance: float3
+  specular: float
+  roughness: float
+  occlusion: float
+  features: uint
+  haze_roughness: float
+  haze_weight: float
+  film_thickness: float
+  film_ior: float
+  fuzz: float3
+  fuzz_roughness: float
+  mfp: float3
+  n: float3
+  nov: float — View-only terms, computed once per pixel: |N·V| + 1e-5, the diffuse share 1 − E_spec(N·V), the sheen albedo at N·V and the transmittance toward the view.
+  diffuse_weight: float3
+  sheen_e: float
+  tv: float3
+  f0: float3 — Light-independent factors: F0, the GGX alphas, and diffuse albedo × its share / π.
+  a: float
+  haze_a: float
+  diffuse: float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 24
+
+---
+
+@type Entry
+@kind struct
+@purpose ---- The closure program (`program.rs`): postfix ops over a stack of entries.
+@fields
+  color: float3
+  emissive: float3
+  alpha: float
+  tv: float3
+  tl: float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 196
+
+---
+
+@type UvPoint
+@kind struct
+@purpose Where a surface point is (`UvPoint`): both UV sets, its position and normal in world and object space.
+@fields
+  uv0: float2
+  uv1: float2
+  world: float3
+  world_normal: float3
+  object: float3
+  object_normal: float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 290
+
+---
+
+@type SlotUv
+@kind struct
+@purpose A slot's transform (`uv_matrix`, uv' = (m0 · (u, v, 1), m1 · (u, v, 1))) and UV set.
+@fields
+  m0: float3
+  m1: float3
+  set: uint
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 305
+
+---
+
+@type Projection
+@kind struct
+@purpose A slab's projection (`Triplanar`; row 9 of its rows): TRIPLANAR_* flags (0: UV sets), scale and sharpness.
+@fields
+  flags: uint
+  scale: float
+  sharpness: float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 330
+
+---
+
+@type Projected
+@kind struct
+@purpose `triplanar_coords`: the X, Y and Z projections (z, y), (x, z) and (x, y) at `scale`.
+@fields
+  x: float2
+  y: float2
+  z: float2
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 361
+
+---
+
+@trait IAlbedoTables
+@purpose The albedo tables (`dfg`): the direct lobe's (A, B) and the sheen albedo at (N·V, roughness).
+@requires
+  fn direct_albedo(nov: float, roughness: float) -> float2
+  fn sheen_albedo(nov: float, roughness: float) -> float
+@implementors [Tables, FrameTables]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 18
+
+---
+
+@fn IAlbedoTables.direct_albedo
+@sig (nov: float, roughness: float) -> float2
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 19
+
+---
+
+@fn IAlbedoTables.sheen_albedo
+@sig (nov: float, roughness: float) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 20
+
+---
+
+@trait ITexels
+@purpose A texture source: the caller's sampler (the renderer's bindless one, the path tracer's own).
+@requires
+  fn texel(tex: uint, uv: float2) -> float4
+@implementors [TracerTexels, BindlessTexels]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 372
+
+---
+
+@fn ITexels.texel
+@sig (tex: uint, uv: float2) -> float4
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 372
+
+---
+
+@fn max3
+@sig (c: float3) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 15
+
+---
+
+@fn has
+@sig (c: Closure, feature: uint) -> bool
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 40
+
+---
+
+@fn alpha_of
+@purpose ---- The slab BSDF (`bsdf.rs`).
+@sig (roughness: float) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 43
+
+---
+
+@fn f0_of
+@sig (c: Closure) -> float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 45
+
+---
+
+@fn d_ggx
+@sig (noh: float, a: float) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 47
+
+---
+
+@fn v_smith
+@sig (nov: float, nol: float, a: float) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 53
+
+---
+
+@fn airy
+@purpose Unpolarized Airy reflectance: air → film (n1, d nm) → base (n2), at lambda nm (`film.rs`).
+@sig (cos0: float, n1: float, n2: float, d: float, lambda: float) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 61
+
+---
+
+@fn thin_film
+@purpose Thin-film reflectance at 630, 532 and 465 nm over a base whose IOR comes from F0.
+@sig (f0: float3, cos_theta: float, thickness: float, ior: float) -> float3
+@calls [airy]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 76
+
+---
+
+@fn fresnel
+@sig (c: Closure, voh: float) -> float3
+@calls [has, thin_film]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 85
+
+---
+
+@fn specular_energy
+@purpose Directional albedo of the slab's specular lobes at cosine mu (the direct-lobe table).
+@sig [T: IAlbedoTables](tables: T, c: Closure, mu: float) -> float3
+@calls [has, thin_film, IAlbedoTables.direct_albedo]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 92
+
+---
+
+@fn wrap
+@purpose Energy-conserving wrapped diffuse per channel: max(cos + w, 0) / (1 + w)², w = mfp / (mfp + scale).
+@sig (cos_l: float, mfp: float3) -> float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 105
+
+---
+
+@fn sheen_lambda
+@purpose Estevez–Kulla Λ for the sheen visibility.
+@sig (cos_theta: float, a: float) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 112
+
+---
+
+@fn sheen_lobe
+@purpose The Charlie sheen lobe × N·L.
+@sig (nov: float, nol: float, noh: float, roughness: float) -> float
+@calls [alpha_of, sheen_lambda]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 126
+
+---
+
+@fn eval_plain
+@purpose `eval_slab` for a slab without optional features: one GGX lobe (Schlick) and diffuse.
+@sig (c: Closure, v: float3, l: float3) -> float3
+@calls [d_ggx, v_smith]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 136
+
+---
+
+@fn eval_slab
+@purpose BSDF × N·L of one closure for view v and light l (`eval_slab`).
+@sig (c: Closure, v: float3, l: float3) -> float3
+@calls [eval_plain, d_ggx, v_smith, has, fresnel, wrap, sheen_lobe, max3]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 146
+
+---
+
+@fn transmittance
+@purpose Light passing through a closure toward a direction at cosine `cos_theta` (`slab_transmittance`).
+@sig [T: IAlbedoTables](tables: T, c: Closure, cos_theta: float) -> float3
+@calls [has, max3, IAlbedoTables.sheen_albedo, specular_energy]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 175
+
+---
+
+@fn blended_transmittance
+@purpose What a blended surface of unlit `color` and coverage `alpha` lets a shadow ray through (M10 10.3, `blended_transmittance`): its hue (colour over its brightest channel; white when black) × (1 − alpha).
+@sig (color: float3, alpha: float) -> float3
+@calls [max3]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 186
+
+---
+
+@fn albedo_of
+@purpose Diffuse albedo seen head-on: the medium's share of a dielectric, or a metal's base color.
+@sig (c: Closure) -> float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 193
+
+---
+
+@fn nothing
+@sig () -> Entry
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 198
+
+---
+
+@fn layer
+@sig (top: Entry, bottom: Entry) -> Entry
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 208
+
+---
+
+@fn mix_entries
+@sig (a: Entry, b: Entry, t: float) -> Entry
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 218
+
+---
+
+@fn cover
+@sig (x: Entry, coverage: float) -> Entry
+@calls [mix_entries, nothing]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 228
+
+---
+
+@fn closure_factors
+@purpose ---- A closure from its slab's rows (`rows.rs`): the factors alone; callers multiply in their texture samples, then call `finish_closure`.
+@sig (r: *uint4, features: uint) -> Closure
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 232
+
+---
+
+@fn apply_texels
+@purpose Sampled texels applied to a slab's factors (`MaterialProgram::textured`): base × rgb, alpha × a, emission × rgb, metallic × b and roughness × g (saturated).
+@sig (inout c: Closure, base: float4, emissive: float4, mr: float4) -> None
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 258
+
+---
+
+@fn finish_closure
+@purpose The terms that follow from a closure's values, normal `n` and view `v`: F0, the GGX alphas, the diffuse share and albedo, the sheen albedo and (when layered) the transmittance toward v.
+@sig [T: IAlbedoTables](inout c: Closure, tables: T, n: float3, v: float3, layered: bool) -> None
+@calls [f0_of, alpha_of, specular_energy, has, IAlbedoTables.sheen_albedo, transmittance]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 268
+
+---
+
+@fn flat_point
+@purpose A point with one UV set and no object of its own (particles): the set twice, world as object.
+@sig (uv: float2, world: float3, n: float3) -> UvPoint
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 293
+
+---
+
+@fn slot_uv
+@purpose The UV entry at row `entry` of the material at `rows` (`rows.rs`); NO_UV: uv0, untransformed.
+@sig (rows: *uint4, entry: uint) -> SlotUv
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 308
+
+---
+
+@fn transform_uv
+@purpose `transform_uv`.
+@sig (s: SlotUv, uv: float2) -> float2
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 323
+
+---
+
+@fn projection_of
+@sig (r: *uint4) -> Projection
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 332
+
+---
+
+@fn no_projection
+@purpose No projection (mix textures read their UV set).
+@sig () -> Projection
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 341
+
+---
+
+@fn projected
+@sig (pr: Projection) -> bool
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 349
+
+---
+
+@fn projection_position
+@sig (pr: Projection, p: UvPoint) -> float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 350
+
+---
+
+@fn projection_normal
+@sig (pr: Projection, p: UvPoint) -> float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 351
+
+---
+
+@fn triplanar_weights
+@purpose `triplanar_weights`: |n|^sharpness, summing to one (even for a zero normal).
+@sig (n: float3, sharpness: float) -> float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 354
+
+---
+
+@fn triplanar_coords
+@sig (p: float3, scale: float) -> Projected
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 362
+
+---
+
+@fn read_slot
+@purpose `sample_slot`: texture `tex` (present) at `p` through slot `s`, or blended over the projection.
+@sig [T: ITexels](texels: T, tex: uint, s: SlotUv, pr: Projection, p: UvPoint) -> float4
+@calls [projected, ITexels.texel, transform_uv, triplanar_weights, projection_normal, triplanar_coords, projection_position]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 375
+
+---
+
+@fn rnm
+@purpose Reoriented normal mapping of `detail` onto `base` (`rnm`).
+@sig (base: float3, detail: float3) -> float3
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 384
+
+---
+
+@fn sign_or_one
+@sig (c: float) -> float
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 390
+
+---
+
+@fn triplanar_normal
+@purpose `triplanar_normal`: three unpacked tangent-space maps (X, Y, Z) blended with `n` by `w`.
+@sig (n: float3, tx: float3, ty: float3, tz: float3, w: float3, reoriented: bool) -> float3
+@calls [rnm, sign_or_one]
+@source_file crates/concordia-material/shaders/material.slang
+@source_line 393

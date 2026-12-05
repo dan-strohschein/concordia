@@ -6,6 +6,7 @@
 @purpose `.clip.ron` (M12 12.10a, ADR-0264): control curves keyed at integer frames, sampled bone tracks and events, read and...
 @depends [concordia-anim, concordia-core]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

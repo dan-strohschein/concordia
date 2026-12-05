@@ -6,6 +6,7 @@
 @purpose The playtest assertion language (M3 phase 3.2): `within 600 ticks: distance(tag("player"), tag("door")) < 2m`
 @depends [concordia-reflect]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

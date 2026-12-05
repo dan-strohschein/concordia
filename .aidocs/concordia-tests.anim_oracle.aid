@@ -6,6 +6,7 @@
 @purpose The Godot oracle's Rust side (M13 13.0): each committed case in `tests/fixtures/anim/oracle/` is rebuilt as engine...
 @depends [concordia-anim, concordia-assets, concordia-core, concordia-gen/glb, concordia-import-model, concordia-tests]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

@@ -6,6 +6,7 @@
 @purpose The licence report (M5 5.13, ADR-0125): where imported content probably came from, the evidence with its confidence,...
 @depends [concordia-interchange, concordia-reflect, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

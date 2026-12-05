@@ -8,6 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -2147,7 +2148,7 @@
 @fields
   stiffness: [f32]? — Per vertex, 0 to 1 (none: every link at full stiffness)
   damping: [f32]? — Per vertex, per second (none: the solver's own rate)
-  backstop: [f32] — Per vertex `[distance behind, radius]` (empty: no backstop)
+  backstop: [[f32; 2]] — Per vertex `[distance behind, radius]` (empty: no backstop)
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-cloth/src/solver.rs
 @source_line 155
@@ -2159,11 +2160,11 @@
 @purpose A cloth's constraints, ready to solve
 @fields
   rest: [Vec3]
-  faces: [u32]
+  faces: [[u32; 3]]
   inv_masses: [f32]
   max_distance: [f32]
   damping: [f32]? — Per-vertex damping rates (none: the solver's own)
-  backstop: [f32] — Per-vertex `[distance behind, radius]` of the backstop (empty: none)
+  backstop: [[f32; 2]] — Per-vertex `[distance behind, radius]` of the backstop (empty: none)
   stretch: Coloured[Link]
   bend: Coloured[Link]
   tethers: Coloured[Tether]

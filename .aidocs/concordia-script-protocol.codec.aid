@@ -5,4 +5,4 @@
 @version 0.0.0
 @purpose The binary run envelope for native modules (ADR-0061): a call (processor, tick context, batch) in, a reply (log...
 @aid_version 0.2
-@code_version git:3cacc58a
+@code_version git:843e1a68

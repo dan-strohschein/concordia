@@ -6,6 +6,7 @@
 @purpose The map tables (`maps/godot-api.map.ron`, `maps/idioms.ron`): how Godot APIs and GDScript idioms translate, each...
 @depends [concordia-graph, concordia-reflect, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

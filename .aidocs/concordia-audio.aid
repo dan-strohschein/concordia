@@ -6,7 +6,7 @@
 @purpose Concordia audio (M2 phase 2.7a, ADR-0066): WAV (hound) and Ogg Vorbis (lewton) decoding, the `sound` and `cue`...
 @depends [concordia-api, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-terra]
 @aid_version 0.2
-@code_version git:4afe6233
+@code_version git:843e1a68
 
 ---
 

@@ -6,6 +6,7 @@
 @purpose Baking (12.11, R7): a control clip evaluated through its rig at every frame into bone tracks ([`bake_bones`], shared...
 @depends [concordia-anim, concordia-rig]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

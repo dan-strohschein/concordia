@@ -6,6 +6,7 @@
 @purpose The `rig.*` methods (12.9, 12.11, 12.12, 12.13b): `rig.validate`, `rig.apply`, `rig.evaluate`, `rig.bake`,...
 @depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-api/methods, concordia-core, concordia-rig, concordia-rig/engine, concordia-rig/pose_library, concordia-rig/program, concordia-rig/validate, concordia-scene, concordia-terra]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

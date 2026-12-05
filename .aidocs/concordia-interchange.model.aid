@@ -6,6 +6,7 @@
 @purpose The interchange v1 types: engine-neutral, reflected, the same on the JSON wire and in RON
 @depends [concordia-interchange]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -74,9 +75,9 @@
 @kind struct
 @purpose One bone's sampled local transform; an empty list leaves that part at rest
 @fields
-  translation: [f64] — Translations, one per frame
-  rotation: [f64] — Rotations (`x, y, z, w`), one per frame
-  scale: [f64] — Scales, one per frame
+  translation: [[f64; 3]] — Translations, one per frame
+  rotation: [[f64; 4]] — Rotations (`x, y, z, w`), one per frame
+  scale: [[f64; 3]] — Scales, one per frame
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
 @source_line 67
@@ -500,7 +501,7 @@
   damping: [f64; 2] — Speed lost per second `[min, max]`
   size: [f64; 2] — Size `[width, height]` at scale 1
   scale: [f64; 2] — Scale `[min, max]`
-  scale_curve: [f64] — Scale over normalized age, `(age, factor)` keys (empty: constant)
+  scale_curve: [[f64; 2]] — Scale over normalized age, `(age, factor)` keys (empty: constant)
   color: [f64; 4] — Colour at spawn
   color_ramp: [IxGradientStop] — Colour multiplier over normalized age (empty: constant)
   material: IxId? — The particles' material (none: the engine default)
@@ -876,8 +877,8 @@
   | ConvexMesh(mesh: IxMeshRef) — The convex hull of a mesh
   | TriMesh(mesh: IxMeshRef) — A triangle mesh (static only)
   | Cylinder(radius: f64, half_height: f64, axis: IxShapeAxis) — A cylinder along a local axis (since 1.2).
-  | ConvexPoints(points: [f64]) — The convex hull of points in the node's space (since 1.2).
-  | Triangles(vertices: [f64], indices: [u32]) — A triangle soup in the node's space, counter-clockwise seen from the front (since 1.2).
+  | ConvexPoints(points: [[f64; 3]]) — The convex hull of points in the node's space (since 1.2).
+  | Triangles(vertices: [[f64; 3]], indices: [[u32; 3]]) — A triangle soup in the node's space, counter-clockwise seen from the front (since 1.2).
   | Heightfield(terrain: IxId) — A terrain's heightfield
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
@@ -964,7 +965,7 @@
 @fields
   gravity: [f64; 3]? — Gravity in document units per second squared (none: the engine's)
   layer_names: [str] — Layer names by index
-  layer_pairs: [u32] — Pairs of layers that collide
+  layer_pairs: [[u32; 2]] — Pairs of layers that collide
   materials: [IxPhysicsMaterial] — Physics materials
   fixed_timestep: f64? — Fixed step in seconds (none: the engine's)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]

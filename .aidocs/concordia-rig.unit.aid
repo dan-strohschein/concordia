@@ -6,6 +6,7 @@
 @purpose Unit descriptors (12.1) and the `RigUnit` trait (12.2): each unit's fields, outputs, purity and invertibility as...
 @depends [concordia-anim, concordia-rig, concordia-rig/program, concordia-rig/solve, concordia-rig/validate, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

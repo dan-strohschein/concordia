@@ -5,7 +5,7 @@
 @version 0.0.0
 @purpose Vendored Recast and Detour v1.6.0 (zlib) through Concordia's flat C shim, and the safe API over it
 @aid_version 0.2
-@code_version git:5b1c3035
+@code_version git:843e1a68
 
 ---
 
@@ -283,7 +283,7 @@
 @purpose One ground polygon
 @fields
   reference: PolyRef — Its reference
-  vertices: [f32] — Its vertices, counter-clockwise seen from above
+  vertices: [[f32; 3]] — Its vertices, counter-clockwise seen from above
   area: Area — Its area
 @implements [Debug, Clone, PartialEq]
 @source_file crates/recast-sys/src/navmesh.rs
@@ -496,7 +496,7 @@
 
 @fn DtQuery.straight_path
 @purpose Corner points along `corridor` from `start` to `end` (both included), at most `max`
-@sig (mut self, start: [f32; 3], end: [f32; 3], corridor: [PolyRef], max: usize) -> [f32] ! RecastError
+@sig (mut self, start: [f32; 3], end: [f32; 3], corridor: [PolyRef], max: usize) -> [[f32; 3]] ! RecastError
 @calls [finite, raw, check]
 @source_file crates/recast-sys/src/query.rs
 @source_line 171
@@ -550,7 +550,7 @@
 
 @fn DtQuery.wall_segments
 @purpose `getPolyWallSegments`: up to `max` (1..=65536) of `poly`'s walls, the edges with no passable neighbour, as point...
-@sig (mut self, costs: AreaCosts, poly: PolyRef, max: usize) -> [[f32] ! RecastError
+@sig (mut self, costs: AreaCosts, poly: PolyRef, max: usize) -> [[[f32; 3]; 2]] ! RecastError
 @calls [slots, AreaCosts.filter, raw, check]
 @source_file crates/recast-sys/src/query.rs
 @source_line 366

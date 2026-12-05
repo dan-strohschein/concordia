@@ -6,6 +6,7 @@
 @purpose The `translate.*` methods
 @depends [concordia-api, concordia-command, concordia-graph, concordia-interchange, concordia-replay, concordia-scene, concordia-translate, concordia-translate/gdscript, concordia-translate/maps, concordia-translate/scaffold]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

@@ -1,0 +1,507 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-shaders/shaders
+@lang slang
+@version 0.0.0
+@global_state
+  g_buffers: ParameterBlock[BufferTable] — shader parameter (bindless.slang:45)
+  g_textures: ParameterBlock[TextureTable] — shader parameter (bindless.slang:46)
+  g_storage: ParameterBlock[StorageTable] — shader parameter (bindless.slang:47)
+  g_accels: ParameterBlock[AccelTable] — shader parameter, binding 0 set 3, register(b4, space3) (raytracing.slang:11)
+@aid_version 0.2
+@code_version git:843e1a68
+
+---
+
+@const BINDLESS_CAPACITY
+@type uint
+@value 16384
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 9
+
+---
+
+@const SAMPLER_LINEAR_REPEAT
+@purpose Static samplers (concordia_rhi::StaticSampler): g_textures.samplers[SAMPLER_*].
+@type uint
+@value 0
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 12
+
+---
+
+@const SAMPLER_LINEAR_CLAMP
+@type uint
+@value 1
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 13
+
+---
+
+@const SAMPLER_NEAREST_CLAMP
+@type uint
+@value 2
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 14
+
+---
+
+@const SAMPLER_NEAREST_REPEAT
+@type uint
+@value 3
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 15
+
+---
+
+@const BINDLESS_3D_CAPACITY
+@purpose 3D textures (M9 9.0b3) have their own index space of BINDLESS_3D_CAPACITY slots, `tex3d`: on Metal after the samplers in the shared texture table (the storage view skips the samplers' entries), on SPIR-V set 1 binding 2 and set 2 binding 1.
+@type uint
+@value 1024
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 25
+
+---
+
+@const DISPATCH_ROW
+@purpose Groups per row, and rows per layer (`concordia_rhi::MAX_DISPATCH_GROUPS`).
+@type uint
+@value 65535
+@source_file crates/concordia-shaders/shaders/dispatch.slang
+@source_line 6
+
+---
+
+@const FOG_MAX_EXPONENT
+@visibility internal
+@type float
+@value 80.0
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 7
+
+---
+
+@const FOG_STRAIGHT
+@visibility internal
+@type float
+@value 1e-4
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 8
+
+---
+
+@const ACCEL_CAPACITY
+@type uint
+@value 256
+@source_file crates/concordia-shaders/shaders/raytracing.slang
+@source_line 7
+
+---
+
+@const SPARX_GROUP
+@purpose Threads per group of every Sparx pass, and groups per dispatch row (larger dispatches are 2D).
+@type uint
+@value 64
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 12
+
+---
+
+@const SPARX_ROW_GROUPS
+@type uint
+@value 65535
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 13
+
+---
+
+@const SPARX_ALIVE
+@purpose Counters, SPARX_COUNTER_WORDS per slice: the five of ADR-0241 item 1, then the current step's.
+@type uint
+@value 0
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 16
+
+---
+
+@const SPARX_DEAD
+@type uint
+@value 1
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 17
+
+---
+
+@const SPARX_SPAWNED
+@type uint
+@value 2
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 18
+
+---
+
+@const SPARX_KILLED
+@type uint
+@value 3
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 19
+
+---
+
+@const SPARX_DROPPED
+@type uint
+@value 4
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 20
+
+---
+
+@const SPARX_SPAWN_NOW
+@type uint
+@value 5
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 21
+
+---
+
+@const SPARX_WORK_NOW
+@type uint
+@value 6
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 22
+
+---
+
+@const SPARX_COUNTER_WORDS
+@type uint
+@value 8
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 23
+
+---
+
+@const SPARX_RECORD_FLAGS
+@purpose Per step and slice, SPARX_RECORD_WORDS words uploaded by the CPU.
+@type uint
+@value 0
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 26
+
+---
+
+@const SPARX_RECORD_REQUESTED
+@type uint
+@value 1
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 27
+
+---
+
+@const SPARX_RECORD_TICK
+@type uint
+@value 2
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 28
+
+---
+
+@const SPARX_RECORD_SEED_LO
+@type uint
+@value 3
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 29
+
+---
+
+@const SPARX_RECORD_SEED_HI
+@type uint
+@value 4
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 30
+
+---
+
+@const SPARX_RECORD_DT
+@type uint
+@value 5
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 31
+
+---
+
+@const SPARX_RECORD_SPAWN_AGE
+@type uint
+@value 6
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 32
+
+---
+
+@const SPARX_RECORD_UPDATE_AGE
+@type uint
+@value 7
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 33
+
+---
+
+@const SPARX_RECORD_PLACE_FIRST
+@purpose Where the step's spawns are placed along the instance's movement (`sim::SpawnPlacement`, fractions from last tick's transform to this tick's): the first `trail` at `first + j * spacing`, the rest at `rest` (floats but `trail`).
+@type uint
+@value 8
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 37
+
+---
+
+@const SPARX_RECORD_PLACE_SPACING
+@type uint
+@value 9
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 38
+
+---
+
+@const SPARX_RECORD_PLACE_TRAIL
+@type uint
+@value 10
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 39
+
+---
+
+@const SPARX_RECORD_PLACE_REST
+@type uint
+@value 11
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 40
+
+---
+
+@const SPARX_RECORD_WORDS
+@type uint
+@value 12
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 41
+
+---
+
+@const SPARX_ACTIVE
+@purpose Record flags.
+@type uint
+@value 1
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 44
+
+---
+
+@const SPARX_PAUSED
+@type uint
+@value 2
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 45
+
+---
+
+@const SPARX_VISIBLE
+@type uint
+@value 4
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 46
+
+---
+
+@const SPARX_VERTICES
+@purpose Vertices per particle in the finalized draw arguments (a two-triangle quad; 11.8 pulls them).
+@type uint
+@value 6
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 49
+
+---
+
+@type BufferTable
+@kind struct
+@fields
+  ptr: StructuredBuffer[*uint]
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 18
+
+---
+
+@type TextureTable
+@kind struct
+@fields
+  tex: [Texture2D[float4]; BINDLESS_CAPACITY]
+  samplers: [SamplerState; 4]
+  tex3d: [Texture3D[float4]; BINDLESS_3D_CAPACITY]
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 27
+
+---
+
+@type StorageTable
+@kind struct
+@fields
+  tex: [RWTexture2D[float4]; BINDLESS_CAPACITY]
+  tex3d: [RWTexture3D[float4]; BINDLESS_3D_CAPACITY]
+  _samplers: [SamplerState; 4]
+@source_file crates/concordia-shaders/shaders/bindless.slang
+@source_line 33
+
+---
+
+@type FogMedium
+@kind struct
+@purpose density = extinction at the base height (per metre); falloff = per metre; base = metres; g = Henyey–Greenstein asymmetry.
+@fields
+  density: float
+  falloff: float
+  base: float
+  g: float
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 12
+
+---
+
+@type AccelTable
+@kind struct
+@fields
+  accel: [RaytracingAccelerationStructure; ACCEL_CAPACITY]
+@source_file crates/concordia-shaders/shaders/raytracing.slang
+@source_line 9
+
+---
+
+@type SparxSimPush
+@kind struct
+@purpose Bindless buffer indices and sizes, the same for every pass of one pool and step.
+@fields
+  attributes: uint
+  params: uint
+  records: uint
+  counters: uint
+  dead: uint
+  alive: uint
+  next: uint
+  flags: uint
+  prefix: uint
+  spawn_counts: uint
+  spawn_prefix: uint
+  work_counts: uint
+  work_prefix: uint
+  dispatch: uint
+  draws: uint
+  interfaces: uint
+  slices: uint
+  capacity: uint
+  record_base: uint
+  param_words: uint
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 52
+
+---
+
+@fn dispatch_group
+@purpose The flat index of `group` (`SV_GroupID`): `(z · ROW + y) · ROW + x`.
+@sig (group: uint3) -> uint
+@source_file crates/concordia-shaders/shaders/dispatch.slang
+@source_line 9
+
+---
+
+@fn dispatch_index
+@purpose The flat thread index of `id` (`SV_DispatchThreadID`) in groups of `size` × 1 × 1 threads.
+@sig (id: uint3, size: uint) -> uint
+@source_file crates/concordia-shaders/shaders/dispatch.slang
+@source_line 14
+
+---
+
+@fn fog_extinction
+@purpose Extinction per metre at `height`.
+@sig (m: FogMedium, height: float) -> float
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 20
+
+---
+
+@fn fog_optical_depth
+@purpose Optical depth from `origin` along unit `dir` over `dist` (may be infinite).
+@sig (m: FogMedium, origin: float3, dir: float3, dist: float) -> float
+@calls [fog_extinction]
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 25
+
+---
+
+@fn fog_distance_for_depth
+@purpose The distance along unit `dir` from `origin` where optical depth reaches `depth` (-1: never).
+@sig (m: FogMedium, origin: float3, dir: float3, depth: float) -> float
+@calls [fog_extinction]
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 36
+
+---
+
+@fn fog_phase
+@purpose The Henyey–Greenstein phase function (per steradian) at `cos_theta` between the light's travel and the scattered direction.
+@sig (m: FogMedium, cos_theta: float) -> float
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 48
+
+---
+
+@fn fog_sample_phase_cos
+@purpose The cosine to the axis of a direction drawn with density `fog_phase` from uniform `u` (M9 9.8b1; `Fog::sample_phase`, which also turns it about the axis).
+@sig (m: FogMedium, u: float) -> float
+@source_file crates/concordia-shaders/shaders/fog_medium.slang
+@source_line 56
+
+---
+
+@fn sparx_buffer
+@sig (index: uint) -> *uint
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 76
+
+---
+
+@fn sparx_thread
+@purpose The linear thread index of a (possibly 2D) Sparx dispatch.
+@sig (tid: uint3) -> uint
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 82
+
+---
+
+@fn sparx_slice_of
+@purpose The slice whose run of the exclusive sums `prefix` (`slices + 1` words) holds item `t` (`t < prefix[slices]`): the last `s` with `prefix[s] <= t`.
+@sig (prefix: *uint, slices: uint, t: uint) -> uint
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 89
+
+---
+
+@fn sparx_record
+@purpose Word `word` of slice `s`'s record for this step.
+@sig (push: SparxSimPush, s: uint, word: uint) -> uint
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 109
+
+---
+
+@fn sparx_counter
+@purpose Word `word` of slice `s`'s counters.
+@sig (push: SparxSimPush, s: uint, word: uint) -> uint
+@source_file crates/concordia-shaders/shaders/sparx_sim.slang
+@source_line 115
+
+---
+
+@fn wrap
+@sig (a: int, n: int) -> int
+@sig (a: int2, n: int2) -> int2
+@sig (a: int3, n: int3) -> int3
+@source_file crates/concordia-shaders/shaders/wrap.slang
+@source_line 7

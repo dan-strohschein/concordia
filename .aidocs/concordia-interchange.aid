@@ -6,6 +6,7 @@
 @purpose Interchange v1 (M5 5.1, ADR-0120): the engine-neutral model every importer targets, the import report, coordinate...
 @depends [concordia-api, concordia-assets, concordia-command, concordia-core, concordia-interchange/license, concordia-interchange/lower, concordia-interchange/model, concordia-reflect, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

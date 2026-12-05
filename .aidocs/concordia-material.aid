@@ -8,6 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -937,7 +938,7 @@
 
 @fn brdf_lut
 @purpose A `size`×`size` table of [`integrate_brdf`], rows by roughness, columns by N·V (texel centers)
-@sig (size: usize, samples: u32) -> [f32]
+@sig (size: usize, samples: u32) -> [[f32; 2]]
 @calls [integrate_brdf]
 @source_file crates/concordia-material/src/dfg.rs
 @source_line 40

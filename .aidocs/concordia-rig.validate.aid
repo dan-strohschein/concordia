@@ -6,6 +6,7 @@
 @purpose Rig diagnostics (12.1): every problem in a rig is collected, each with a JSON Pointer and a fix
 @depends [concordia-core, concordia-rig]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

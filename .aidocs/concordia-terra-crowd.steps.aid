@@ -6,7 +6,7 @@
 @purpose The crowd's steps, one module each, and what they share
 @depends [concordia-nav, concordia-terra, concordia-terra-crowd]
 @aid_version 0.2
-@code_version git:5b1c3035
+@code_version git:843e1a68
 
 ---
 

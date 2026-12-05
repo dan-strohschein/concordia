@@ -6,6 +6,7 @@
 @purpose Concordia's Unreal Engine importer (M5 5.11): reads the `.ixbundle` the exporter plugin (`tools/unreal-exporter`,...
 @depends [concordia-import-model, concordia-interchange, concordia-interchange/model]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -613,7 +614,7 @@
 @kind alias
 @purpose Vertices and triangles
 @fields
-  (alias): ([f64], [u32])
+  (alias): ([[f64; 3]], [[u32; 3]])
 @source_file crates/concordia-import-unreal/src/glb.rs
 @source_line 64
 

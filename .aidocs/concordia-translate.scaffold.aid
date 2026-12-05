@@ -6,6 +6,7 @@
 @purpose Scaffolds that fail first (M5 5.7): one `todo!` test per GDScript suite label, and a typed Rust module skeleton per...
 @depends [concordia-graph, concordia-translate, concordia-translate/maps]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

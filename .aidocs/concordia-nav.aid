@@ -6,7 +6,7 @@
 @purpose Concordia navigation (M2 phase 2.5a, ADR-0077): tiled navmeshes built with Recast from the static colliders inside a...
 @depends [concordia-api, concordia-api/methods, concordia-core, concordia-input, concordia-physics, concordia-terra, concordia-terra/query, recast-sys]
 @aid_version 0.2
-@code_version git:e8cf1318
+@code_version git:843e1a68
 
 ---
 
@@ -341,7 +341,7 @@
 
 @fn Grid.coords
 @purpose Tiles in (z, x) order
-@sig (self) -> [i32]
+@sig (self) -> [[i32; 2]]
 @source_file crates/concordia-nav/src/build.rs
 @source_line 71
 
@@ -357,7 +357,7 @@
 
 @fn Grid.bucket
 @purpose Each tile's triangle indices, in input order
-@sig (self, input: NavInput) -> [[u32]]
+@sig (self, input: NavInput) -> [[[u32; 3]]]
 @calls [Grid.span]
 @source_file crates/concordia-nav/src/build.rs
 @source_line 84
@@ -725,8 +725,8 @@
   settings: NavSettings — Build settings
   min: Vec3 — The volume's bounds
   max: Vec3 — The volume's bounds
-  vertices: [f32] — Triangle vertices (world space)
-  triangles: [u32] — Triangles, facing outward from their solids
+  vertices: [[f32; 3]] — Triangle vertices (world space)
+  triangles: [[u32; 3]] — Triangles, facing outward from their solids
   marks: [BoxMark] — Area marks in order: `NavArea`s, then `NavAreaGrid`s, each by entity id
   costs: [(u8, f32)] — Travel cost of each cost area id
 @methods gather, key, add_solids, cost_area, push_mark, add_grid
@@ -1274,7 +1274,7 @@
 
 @fn NavMesh.wall_segments
 @purpose Up to `max` of `poly`'s walls, the edges with no passable neighbour (`getPolyWallSegments`)
-@sig (self, poly: u64, max: usize) -> [Vec3] ! NavError
+@sig (self, poly: u64, max: usize) -> [[Vec3; 2]] ! NavError
 @calls [poly_ref, NavMesh.with_query]
 @source_file crates/concordia-nav/src/navmesh.rs
 @source_line 343
@@ -1925,7 +1925,7 @@
 
 @fn triangles
 @purpose A shape's triangles in local space, facing outward
-@sig (shape: ColliderShape) -> [Vec3]
+@sig (shape: ColliderShape) -> [[Vec3; 3]]
 @calls [concordia-physics.hull_triangles, cuboid, lathe, arc]
 @source_file crates/concordia-nav/src/tessellate.rs
 @source_line 33
@@ -1943,7 +1943,7 @@
 
 @fn lathe
 @purpose A surface of revolution about y from a (radius, y) profile
-@sig (profile: [(f32, f32)]) -> [Vec3]
+@sig (profile: [(f32, f32)]) -> [[Vec3; 3]]
 @calls [unit]
 @source_file crates/concordia-nav/src/tessellate.rs
 @source_line 94
@@ -1951,7 +1951,7 @@
 ---
 
 @fn cuboid
-@sig (h: Vec3) -> [Vec3]
+@sig (h: Vec3) -> [[Vec3; 3]]
 @source_file crates/concordia-nav/src/tessellate.rs
 @source_line 111
 

@@ -9,6 +9,7 @@
   BLENDER_PATH: str — read by BlenderProvider.executable
   PATH: str — read by BlenderConfig.default_candidates
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

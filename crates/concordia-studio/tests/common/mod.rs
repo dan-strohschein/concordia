@@ -13,8 +13,8 @@ use concordia_core::id::SessionId;
 use concordia_studio::{StudioModule, ToolCatalog};
 use serde_json::{Value, json};
 
-/// Tools a `concordia new` project offers (core + physics, nav, assets, anim, rig, audio, UI,
-/// render, fracture, destruction, cloth, VFX and Studio).
+/// Tools a `concordia new` project offers (core + physics, nav, assets, import, translate, anim,
+/// rig, audio, UI, render, fracture, destruction, cloth, VFX and Studio).
 pub const PROJECT_TOOLS: &[&str] = &[
     "anim_inspect",
     "anim_key_delete",
@@ -67,6 +67,10 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "graph_list_nodes",
     "graph_read",
     "graph_trace",
+    "import_licenses",
+    "import_report",
+    "import_run",
+    "import_scan",
     "input_inject",
     "log_tail",
     "material_get",

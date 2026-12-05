@@ -6,6 +6,7 @@
 @purpose Replay (ADR-0072; v1 in M3 phase 3.1): record a play session as per-tick action changes, checkpoint hashes and every...
 @depends [concordia-api, concordia-core, concordia-scene, concordia-terra, concordia-terra-sim]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -1182,10 +1183,20 @@
 ---
 
 @fn shared_lhs
-@purpose A comparison's left side, or the one left side both halves of a range check (`x >= lo and x <= hi`) share
+@purpose A comparison's left side, the one left side both halves of a range check (`x >= lo and x <= hi`) share, or the one a...
 @sig (p: Pred) -> Expr?
+@calls [guarded_range]
 @source_file crates/concordia-replay/src/eval.rs
-@source_line 229
+@source_line 231
+
+---
+
+@fn guarded_range
+@purpose The left side of `guard and (x >= lo and x <= hi)`'s range
+@sig (p: Pred) -> Expr?
+@calls [shared_lhs]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 247
 
 ---
 

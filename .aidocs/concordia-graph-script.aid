@@ -6,7 +6,7 @@
 @purpose Compiled gameplay graphs as script modules (M4 4.10b, J1): a `.graph.ron` Event graph loads as a...
 @depends [concordia-graph, concordia-graph/ir, concordia-script, concordia-script-protocol, concordia-script-wasm]
 @aid_version 0.2
-@code_version git:cf1cb932
+@code_version git:843e1a68
 
 ---
 

@@ -6,6 +6,7 @@
 @purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment and data documents, lowered onto their...
 @depends [concordia-assets, concordia-audio, concordia-interchange, concordia-interchange/lower, concordia-nav, concordia-sparx, concordia-ui]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

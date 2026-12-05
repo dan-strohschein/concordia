@@ -111,3 +111,27 @@ fn journal_entry_snapshot() {
     let entry = lines(&path).remove(0);
     insta::assert_json_snapshot!(entry, { ".ts_ms" => "[ts]" });
 }
+
+#[test]
+fn two_journals_on_one_scene_append_whole_lines() {
+    // Two engines with the same scene open (e.g. parallel test processes on one example project)
+    // each hold the journal; every line either writes must stay whole and at the end.
+    let dir = tempfile::tempdir().unwrap();
+    let path = journal_path(&dir);
+    let mut first = fixture_with_journal(&path);
+    let a = first.entity_id();
+    first.one("agent:first", spawn(a, "A", 1.0));
+
+    let mut second = Fixture::new();
+    let (journal, loaded) = Journal::open(&path, JournalConfig::default()).unwrap();
+    assert_eq!(loaded.entries.len(), 1);
+    second.log.attach_journal(journal);
+    let b = second.entity_id();
+    second.one("agent:second", spawn(b, "B", 2.0));
+
+    first.one("agent:first", set_pos(a, 3.0));
+
+    let loaded = Journal::load(&path).unwrap_or_else(|e| panic!("journal stays readable: {e}"));
+    assert_eq!(loaded.entries.len(), 3, "no line is overwritten");
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+}

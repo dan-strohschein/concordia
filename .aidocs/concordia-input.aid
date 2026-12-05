@@ -6,7 +6,7 @@
 @purpose Input actions and bindings (`.input.ron`), deterministic per-tick sampling, pointer rays and `input.inject`. Raw...
 @depends [concordia-api, concordia-core, concordia-scene, concordia-terra]
 @aid_version 0.2
-@code_version git:0a0d6b19
+@code_version git:843e1a68
 
 ---
 

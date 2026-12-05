@@ -6,6 +6,7 @@
 @purpose Format-neutral model import shared by the glTF and FBX importers
 @depends [concordia-assets, concordia-cluster, concordia-core, concordia-reflect, concordia-scene]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

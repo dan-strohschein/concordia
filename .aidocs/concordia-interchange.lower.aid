@@ -6,6 +6,7 @@
 @purpose Lowering (pure): a document to an [`ImportPlan`], the project files an import writes
 @depends [concordia-anim, concordia-anim/clip_text, concordia-assets, concordia-command, concordia-gen, concordia-gen/glb, concordia-import-model, concordia-interchange, concordia-interchange/license, concordia-interchange/lower/world, concordia-interchange/model, concordia-physics, concordia-reflect, concordia-render-types, concordia-rig, concordia-scene, concordia-ui]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -701,10 +702,10 @@
 @fields
   columns: u32
   rows: u32
-  positions: [f64]
+  positions: [[f64; 3]]
   normals: [DVec3]
   tangent: DVec3
-  triangles: [u32]
+  triangles: [[u32; 3]]
   flip: bool
 @methods new, quads, handedness, chunks, chunk
 @source_file crates/concordia-interchange/src/lower/terrain.rs
@@ -722,7 +723,7 @@
 
 @fn Built.quads
 @purpose Two triangles per quad in the ranges, facing up, with `index` naming vertices
-@sig (self, is: Range[u32], js: Range[u32], index: fn(u32, u32) -> u32) -> [u32]
+@sig (self, is: Range[u32], js: Range[u32], index: fn(u32, u32) -> u32) -> [[u32; 3]]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
 @source_line 275
 

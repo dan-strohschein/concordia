@@ -5,7 +5,7 @@
 @version 0.0.0
 @purpose Raw FFI to vendored meshoptimizer v1.3 (built with `cc`) and a small checked wrapper, [`safe`], that validates every...
 @aid_version 0.2
-@code_version git:37e0a930
+@code_version git:843e1a68
 
 ---
 

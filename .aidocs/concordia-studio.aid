@@ -9,7 +9,7 @@
   ANTHROPIC_API_KEY: str — read by DoctorEnv.from_process
   PATH: str — read by DoctorEnv.from_process
 @aid_version 0.2
-@code_version git:e8cf1318
+@code_version git:843e1a68
 
 ---
 

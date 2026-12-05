@@ -6,6 +6,7 @@
 @purpose Concordia reflection: every engine type describes its shape, docs, defaults and ranges, so tools and agents can...
 @depends [concordia-core, concordia-reflect/wire]
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 

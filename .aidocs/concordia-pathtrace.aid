@@ -8,6 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
+@code_version git:843e1a68
 
 ---
 
@@ -168,7 +169,7 @@
 @fields
   width: u32 — Width
   height: u32 — Height
-  pixels: [f32] — Linear RGB per pixel
+  pixels: [[f32; 3]] — Linear RGB per pixel
 @methods to_rgba8
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-pathtrace/src/cpu.rs
@@ -868,9 +869,9 @@
 @purpose A built scene
 @fields
   accel: Accel — Geometry
-  normals: [[Vec3]] — Corner normals per mesh, per triangle (object space)
-  uvs: [[Vec2]] — Corner texture coordinates per mesh, per triangle (empty for a mesh without them)
-  uv1s: [[Vec2]] — Corner second-set texture coordinates per mesh, per triangle (empty for a mesh without them: the first set stands...
+  normals: [[[Vec3; 3]]] — Corner normals per mesh, per triangle (object space)
+  uvs: [[[Vec2; 3]]] — Corner texture coordinates per mesh, per triangle (empty for a mesh without them)
+  uv1s: [[[Vec2; 3]]] — Corner second-set texture coordinates per mesh, per triangle (empty for a mesh without them: the first set stands...
   textures: [SceneTexture] — Textures, in the order materials' rows index them
   texture_ids: dict[AssetRef, u32] — Each texture's index in `textures`
   instances: [InstanceShading] — Per instance
@@ -946,7 +947,7 @@
 @kind alias
 @purpose A mesh's BVH with its corner normals and both sets of texture coordinates per triangle
 @fields
-  (alias): (Bvh, [Vec3], [[Vec2]; 2])
+  (alias): (Bvh, [[Vec3; 3]], [[[Vec2; 3]]; 2])
 @source_file crates/concordia-pathtrace/src/scene.rs
 @source_line 163
 
@@ -1091,7 +1092,7 @@
 @fields
   width: u32 — Width in texels
   height: u32 — Height in texels
-  texels: [f32] — Linear RGBA, rows from the top
+  texels: [[f32; 4]] — Linear RGBA, rows from the top
 @methods new, sample
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-pathtrace/src/texture.rs
@@ -1731,7 +1732,7 @@
 
 @fn corner_uvs
 @purpose A mesh's coordinates in `set` per triangle corner (empty unless every vertex has one)
-@sig (set: [[f32; 2]], indices: [u32], vertices: usize) -> [Vec2]
+@sig (set: [[f32; 2]], indices: [u32], vertices: usize) -> [[Vec2; 3]]
 @source_file crates/concordia-pathtrace/src/scene.rs
 @source_line 433
 
@@ -1739,7 +1740,7 @@
 
 @fn interpolate
 @purpose Per-corner coordinates on triangle `prim` of mesh `mesh` at barycentrics (u, w)
-@sig (uvs: [[Vec2]], mesh: u32, prim: u32, u: f32, w: f32) -> Vec2?
+@sig (uvs: [[[Vec2; 3]]], mesh: u32, prim: u32, u: f32, w: f32) -> Vec2?
 @source_file crates/concordia-pathtrace/src/scene.rs
 @source_line 447
 
