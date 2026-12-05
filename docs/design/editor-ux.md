@@ -4,7 +4,8 @@ Living document. The author's direction (2026-11-18):
 - The editor's **layout and UX follow Godot 4.6.**
 - **Godot is the reference** for widget behaviour, gizmo interaction and docking.
 - **Features Godot lacks** (Concordia-specific, or Unreal-style) are listed under *Needs visual design* and left basic until designed.
-- **Look and feel stays deliberately basic** for now: a plain dark theme with system fonts and no polish.
+- **Look and feel stays deliberately basic** for now: a plain dark theme with system fonts and no polish. *Superseded 2026-12-05 by ADR-0380 (Nightfall, M18).*
+- **Drag-and-drop editors open as viewport tabs** (2026-12-05, ADR-0381): the centre of the window is a tabbed workspace with the scene first.
 
 Godot is MIT-licensed, so following its UX is compatible with the clean-room rule (`docs/clean-room.md`). Unreal is used only as a list of features, never as a source of design or code.
 
@@ -70,5 +71,18 @@ Shown in a basic form until designed:
 - **Screenshot capture** (`capture.screenshot`), as a viewport action.
 - **Journal and crash recovery status** (Unreal-like "restore" prompts).
 
-## Look and feel (for now)
-A dark neutral theme, system UI font, 13 px, compact rows, and no icons beyond simple glyphs. No animations, theming system or polish until a dedicated pass.
+## Look and feel
+The dedicated pass is M18 (`plans/M18-nightfall-editor.md`), with the identity in ADR-0380 and the tabbed workspace in ADR-0381. Until each area's M18 step lands, that area keeps the old look: a dark neutral theme, system UI font, 13 px, compact rows, and simple glyphs.
+
+### Tabbed viewport (ADR-0381)
+```
+┌──────────────┬──────────────────────────────────────────┬─────────────────┐
+│ Scene dock   │ [quarry_ridge] [enemy.graph ×] [Board ×] │ Inspector       │
+│              │ ┌──────────────────────────────────────┐ │                 │
+├──────────────┤ │ the active tab, full size: the 3D    │ │                 │
+│ FileSystem   │ │ viewport, a graph or the task board  │ ├─────────────────┤
+│              │ └──────────────────────────────────────┘ │ Agent Activity  │
+├──────────────┴──────────────────────────────────────────┴─────────────────┤
+│ Bottom panel: Output │ Approvals │ Studio status │ Claude Code            │
+└───────────────────────────────────────────────────────────────────────────┘
+```

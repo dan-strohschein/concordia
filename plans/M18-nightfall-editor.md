@@ -1,0 +1,159 @@
+# M18: Nightfall, the editor's look and workspace
+Status: **Refinement (18.0) in review** · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0); every step ready to execute once the author approves** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+
+> Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
+
+## Goal & context
+The editor works, but it looks like a placeholder: every colour is a hex literal typed into a component's inline style (about 80 of them across 30 components), there is no stylesheet, no icon set, system fonts, and no hover or focus states beyond the browser's. The author wants the editor to say, at first sight, that this is an AI-first engine: **a bridge console where you and a crew of agents build a game together.**
+
+Two decisions, both from the author on 2026-12-05 and drawn in the author's theme lab, a design canvas outside the repo:
+1. **The Nightfall identity** (ADR-0380): a deep navy hull, **ion cyan for what the human touches, synapse violet for what agents touch**, three signal colours (green live, amber attention, red fault), Chakra Petch / Inter / JetBrains Mono, Phosphor icons, four hover effects with distinct jobs, and quiet synthesized sounds, mostly for agent events.
+2. **A tabbed viewport** (ADR-0381): the centre of the window is a tabbed workspace. The scene is always the first tab; every drag-and-drop editor (graphs and the task board now; materials and animation later) opens as its own full-size tab. The bottom panel and docks keep the non-visual tools.
+
+It stays the same editor: an Engine API client with no editor-only logic (ADR-0047). M18 changes how it looks, sounds and where editors open; it adds no engine methods.
+
+## Scope / Non-goals
+**Scope**
+- A theme layer: design tokens in one TypeScript module, applied as CSS variables, plus CSS Modules for hover, focus and pressed states.
+- Bundled fonts and the Phosphor icon set; a licence check for the UI's npm dependencies (there is none today).
+- Shared building blocks (`src/ui/`): button, icon button, tabs, dock header, field, role badge, menu, dialog.
+- Viewport tabs: the tab model, the strip, the Graph editor and the Studio task board moved into tabs, and the native viewport hidden (and not grabbing input) while another tab shows.
+- Sound: synthesized cues bound to engine events, per-viewer settings.
+- Every existing screen restyled, one step per area, each reviewed by the author from screenshots.
+
+**Non-goals**
+- **Floating tabs** (a tab dragged out into its own window): the later backlog (author, 2026-12-05).
+- A light theme or user-made themes. The tokens make one possible; none ships.
+- Rearrangeable docks (still the backlog item from M1).
+- New panels or features: anything that needs an engine method belongs to its own milestone.
+- Restyling in-game UI (`concordia-ui`, `.theme.ron`): that is the game's look, not the editor's.
+
+## Dependencies (what must already exist, from which milestone)
+- M1: the shell (`editor/ui/src/shell`), native viewport slot (`viewport/native.ts`, `slot_rect` in `src-tauri`), Vitest and Playwright suites.
+- M3 3.8: `studio/` (TaskBoard, Approvals, StudioStatus, Launcher, RoleBadge) and the roster's role colours (`studio.roster`'s `color`).
+- M4 4.11: `graph/` (GraphPanel, GraphNode on `@xyflow/react`).
+- M8 8.10c: `fracture/`, `garment/` and panel-owned viewport layers.
+
+## Crates, modules & directories (created / touched)
+- **Created:** `editor/ui/src/theme/` (tokens, contrast maths, `applyTheme`), `editor/ui/src/ui/` (building blocks, each with a `.module.css`), `editor/ui/src/icons/` (the one Phosphor wrapper and the engine-specific glyphs), `editor/ui/src/workspace/` (tab model and strip), `editor/ui/src/sound/` (cues, player, bindings, settings), `editor/ui/scripts/check-licenses.mjs`.
+- **Touched:** every component under `editor/ui/src` (restyle), `shell/docks.ts` (Graph and the board leave the bottom panel), `shell/Editor.tsx`, `viewport/native.ts` and `Viewport.tsx` (visibility), `editor/src-tauri/src/main.rs` and `native/{mod,macos,linux}.rs`, `input.rs` (a `slot_visible` command), `editor/AGENTS.md`, `docs/design/editor-ux.md`, `.github/workflows/editor.yml` (licence step).
+- No engine crate changes.
+
+## Phases
+
+### Phase 18.0: Refinement (this document)
+- Objective: the plan, ADR-0380 and ADR-0381, `editor-ux.md` and `docs/design.md` updated, the backlog item for floating tabs.
+- Done criteria: the author approves the PR.
+
+### Phase 18.1: Theme foundation
+- Objective: one place for every colour, size, font and motion value, enforced.
+- Deliverables:
+  - `theme/tokens.ts`: surfaces (void `#05070D`, hull `#0B1020`, deck `#111831`, rim `#1E2A4A`), text (starlight `#E6EEFF`, haze `#8FA0C4`, mute `#7385AB`, faint `#5B6A8E` disabled only), signals (ion `#3EE6FF`, synapse `#A78BFA`, pulse `#3DF5A6`, amber `#FFB547`, plasma `#FF4D6D`), the axis colours, type scale (12, 13 base, 15, 20, 28), radii, spacing, motion durations. Typed `as const`.
+  - `theme/applyTheme.ts`: writes the tokens as CSS variables on the root at startup (`main.tsx`). The native shell keeps the transparent page ground (`isNative()`), so the hull colour goes on docks, never on the viewport slot.
+  - Fonts: `@fontsource/chakra-petch`, `@fontsource/inter`, `@fontsource/jetbrains-mono` (OFL-1.1), imported once; no network at run time.
+  - Icons: `@phosphor-icons/react` (MIT) behind `icons/Icon.tsx`, Light weight for tools, Duotone for agent things; components import the wrapper, never the package.
+  - `scripts/check-licenses.mjs` (`pnpm licenses`): every production dependency's licence is on an allowlist (MIT, ISC, Apache-2.0, BSD-2/3-Clause, OFL-1.1, 0BSD); a CI step in `editor.yml`.
+- Tests first:
+  - `theme.test.ts::every_text_pair_meets_wcag_aa`: each declared text/surface pair has a contrast ratio of at least 4.5:1 (3:1 for the large-text pairs listed as such); `faint` is declared disabled-only and may not pair with body text.
+  - `theme.test.ts::signals_differ_in_lightness_not_only_hue`: ion vs synapse, pulse vs plasma differ in relative luminance by a set margin (colour-blind safety).
+  - `theme.test.ts::apply_theme_writes_every_token_as_a_variable`.
+  - `no-raw-colours.test.ts::no_colour_literals_outside_the_theme`: scans `src/**/*.{ts,tsx,css}` (except `theme/` and `api/generated/`) for hex, `rgb(`, `hsl(` literals; fails naming file and line. It is marked `.todo` per area until that area's restyle step (18.5–18.9) turns it on, so the build stays green; the gate requires all areas on.
+  - `licenses.test.ts::the_allowlist_rejects_a_gpl_package` (the checker's own logic on a fixture list).
+- Done criteria: tests green; the app looks the same except for fonts and the page ground; `pnpm lint` clean.
+
+### Phase 18.2: Building blocks
+- Objective: the small set of controls every screen is rebuilt from, with the four hover effects.
+- Deliverables (`src/ui/`): `Button` (variants: plain, primary with the scan sweep, danger), `IconButton` (needs an `aria-label` by type), `Tabs`, `DockHeader` (title, icon, badge slot), `Field` (text and number, the existing draft/commit behaviour from `inspector/fields.tsx` moved here rather than duplicated), `Badge` (role badge: the roster colour at low alpha; `studio/RoleBadge.tsx` becomes a use of it), `Menu` (the existing `popup` look from `shell/MenuBar.tsx` moves here; MenuBar and EntityMenu use it), `Dialog` (from `files/dialogs.tsx`'s shared frame).
+  - Hover effects, each with one job: **ion edge** (every control), **target lock** corner brackets (selectable things: entities, assets, cards, nodes), **scan sweep** (primary actions only), **synapse glow** (anything an agent made, owns or touches now). Focus is a solid 2 px ion ring, never a glow.
+- Tests first:
+  - `ui.test.tsx::icon_button_requires_a_label` (type-level, plus a runtime check in dev).
+  - `ui.test.tsx::focus_ring_shows_on_keyboard_focus_only` (`:focus-visible` class applied).
+  - `ui.test.tsx::agent_owned_controls_carry_the_synapse_state` (`data-agent` → class).
+  - `ui.test.tsx::motion_stops_under_reduced_motion` (the module's reduce-motion rule exists for each animated class; checked from the CSS module text).
+  - `ui.test.tsx::menu_keeps_escape_and_outside_click` (existing MenuBar behaviour preserved through the move).
+- Done criteria: MenuBar, EntityMenu, RoleBadge and the dialogs use the blocks with their existing tests green; no new duplicate of a moved behaviour.
+
+### Phase 18.3: Viewport tabs
+- Objective: ADR-0381's workspace.
+- Deliverables:
+  - `workspace/tabs.ts`, a pure model: `Tab = { kind: "scene" } | { kind: "graph"; path } | { kind: "board" }`; `open` (focuses an existing tab for the same kind and path instead of opening a second), `close` (the scene tab can't close; closing the active tab activates its left neighbour), `activate`, `reorder`.
+  - `workspace/WorkspaceTabs.tsx`: the strip (icon, name, agent-presence dot when an agent is editing that document, close button, + menu of the openable editors) and the tab body.
+  - The Graph editor opens from FileSystem's double-click on a `.graph.ron` (today it switches the bottom panel); the task board opens from a Studio menu entry and the Studio panel. `docks.ts` drops `Graph` from the bottom panel; the Studio panel keeps Approvals, Status and Claude Code. `docks.test.ts::the_bottom_panel_grows_for_the_studio_board` is changed deliberately, since the board and graph no longer live there (ADR-0381).
+  - Native viewport visibility: a `slot_visible(visible: bool)` shell command. macOS hides the `NSView` and the shell's native input stops grabbing the slot; Linux unmaps the X11 child window (it sits above the webview, so it would cover the tab). The page stops calling `viewport.present` while the scene tab is hidden; in browser mode the streamed screenshots stop too.
+- Tests first:
+  - `tabs.test.ts::opening_the_same_graph_twice_focuses_one_tab`, `::the_scene_tab_cannot_close`, `::closing_the_active_tab_activates_its_left_neighbour`, `::reorder_keeps_the_scene_first`.
+  - `workspace.test.tsx::switching_away_from_the_scene_hides_the_native_view_and_stops_presenting` (fake shell and session).
+  - `workspace.test.tsx::an_agent_edit_marks_its_documents_tab` (an `edit` event by an `agent:*` actor on the graph's path shows the dot).
+  - `src-tauri`: `native::tests::slot_visible_false_stops_native_input_in_the_slot` (input routing state, no GPU).
+  - e2e `graph.spec.ts` and `studio.spec.ts` updated: double-clicking a graph opens a tab; dragging a card on the board still calls `task.update`.
+- Done criteria: unit and e2e green; on the Mac the native view hides and shows with no stale frame (checked by the author on the M3 Pro); Linux covered by the Vulkan CI job's e2e.
+
+### Phase 18.4: Sound
+- Objective: quiet, synthesized cues, mostly for the crew.
+- Deliverables (`src/sound/`): `cues.ts` (each cue as data: oscillator type, frequencies, envelope, as in the theme lab), `player.ts` (one `AudioContext` created on the first user gesture; master volume), `bindings.ts` (engine events → cues: agent joined or task done, escalation, an agent commit (at most one cue per 2 s), sim play and stop, a refused call; click and hover only from the building blocks), `settings.ts` (per-viewer, in `localStorage` like the launcher's terminal choice: master on/off, volume, interface ticks on/off), and an Editor menu entry for them.
+- Defaults: agent, escalation, commit, run, confirm and refused cues on; click and hover ticks off.
+- Tests first (fake `AudioContext`):
+  - `sound.test.ts::nothing_plays_before_the_first_user_gesture`.
+  - `sound.test.ts::interface_ticks_are_off_by_default`.
+  - `sound.test.ts::agent_commits_are_rate_limited` (ten edits in a second → one cue).
+  - `sound.test.ts::muted_settings_play_nothing_and_persist`.
+  - `sound.test.ts::escalation_plays_even_while_commits_are_limited`.
+- Done criteria: tests green; the author hears each cue in the shell and approves the levels.
+
+### Phases 18.5–18.9: Screen by screen
+Each step restyles one area with the building blocks and tokens, turns on `no_colour_literals_outside_the_theme` for its files, keeps every existing unit and e2e test green, and ends with **screenshots posted to the theme lab canvas for the author's approval before merge** (Playwright's `capture` helper writes them to `target/m18/<step>/`; they are review images, not goldens, because font rendering differs across machines).
+
+| Step | Area | Components |
+|---|---|---|
+| 18.5 | Window frame | `shell/Editor.tsx`, `MenuBar`, the run toolbar (with a clear "playing" state: the pulse colour and a live strip, as `editor-ux.md` asked), `useSceneMenu` dialogs, `EngineLost`, the title bar's agent-presence chip and escalation count |
+| 18.6 | Left docks | `outliner/Outliner.tsx` (target lock, agent dots on entities an agent touched recently), `EntityMenu`, `files/FileSystem.tsx` |
+| 18.7 | Viewport overlays | `viewport/Viewport.tsx` toolbar and View menu, `RenderStatsReadout`, the agent cursor label (from `edit` events with a position, when the event carries one; otherwise none) |
+| 18.8 | Right docks | `inspector/*` (axis-coloured fields), `fracture/FracturePanel.tsx`, `garment/GarmentPaint.tsx`, `activity/Activity.tsx`, `questions/TeamQuestions.tsx` |
+| 18.9 | Bottom panel and tab editors | `output/Output.tsx`, `studio/{Approvals,StudioStatus,Launcher,StudioPanel}`, `graph/{GraphPanel,GraphNode}` and `studio/TaskBoard.tsx` in their tabs |
+
+### Phase 18.10: Gate assembly and docs
+- The `just gate M18` recipe and `editor/ui/tests/e2e/m18.spec.ts`.
+- `editor/AGENTS.md` (theme rules: no colour literals, which hover effect means what, references), `editor/README.md`, `editor-ux.md`'s "Look and feel" section rewritten from "for now" to the shipped rules.
+
+## Milestone gate
+`just gate M18` (it runs `just editor-test`, then `pnpm e2e` with `tests/e2e/m18.spec.ts`) asserts:
+1. `no_colour_literals_outside_the_theme` is on for every area (no `.todo` left).
+2. `every_text_pair_meets_wcag_aa` and `signals_differ_in_lightness_not_only_hue` pass.
+3. The licence check passes on the lockfile.
+4. `m18.spec.ts`: from a fresh editor against a headless engine, double-clicking a `.graph.ron` opens a graph tab; switching back to the scene tab shows a new viewport frame; closing the graph tab returns to the scene; an agent's (`agent:test`) edit on that graph while it is open shows the tab's agent dot; a card moved on the board tab calls `task.update`.
+5. Every existing editor unit and e2e test passes.
+6. The author has approved every step's screenshots (recorded in this plan's As built).
+
+## Risks & mitigations
+| Risk | Mitigation |
+|---|---|
+| A big restyle breaks the e2e suite, which finds things by role and label | Keep every `aria-label` and role; the building blocks take them as required props |
+| Hiding the native view leaves a stale frame or input grab | `slot_visible` is one command for both; a shell test for the input state; the author checks on the M3 Pro |
+| The Linux X11 child window covers the tab body | It is unmapped while hidden (above-the-webview is the reason) |
+| Glow and blur cost GPU time next to the viewport | No `backdrop-filter` (it can't blur the native layer anyway); glows are static shadows; only one animation (the presence pulse), off under reduced motion |
+| Sound annoys | Interface ticks off by default; agent commits rate-limited; one mute |
+| New npm dependencies bring unvetted licences | 18.1's licence check runs in CI from then on |
+
+## Open questions
+- None blocking. The theme lab's tweaks (accent shades, sound levels) may move during 18.5–18.9 reviews; tokens make that a one-line change.
+
+## ADRs to write (block 0380–0399)
+- **0380** The editor's visual identity: Nightfall (tokens, two crews' colours, type, icons, hover jobs, sound). Amends ADR-0004's and `editor-ux.md`'s "basic look for now".
+- **0381** The tabbed viewport: drag-and-drop editors open as viewport tabs; the native viewport hides while another tab shows. Amends the default layout in `editor-ux.md`.
+
+## Effort estimate
+| Step | Estimate |
+|---|---|
+| 18.0 Refinement | 0.5 day |
+| 18.1 Theme foundation | 1–2 days |
+| 18.2 Building blocks | 2–3 days |
+| 18.3 Viewport tabs (with the shell work) | 3–4 days |
+| 18.4 Sound | 1–2 days |
+| 18.5–18.9 Screens (with review rounds) | 5–8 days |
+| 18.10 Gate and docs | 1 day |
+
+## References (clean room)
+- Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.
+- WCAG 2.2, success criteria 1.4.3 (contrast minimum) and 1.4.11 (non-text contrast): the contrast formula.
+- Web Audio API (W3C): oscillators and gain envelopes for the cues.
+- Phosphor Icons (MIT), Fontsource packages of Chakra Petch, Inter and JetBrains Mono (SIL OFL 1.1).
