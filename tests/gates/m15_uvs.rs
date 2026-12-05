@@ -448,18 +448,17 @@ async fn m15_agent_unwraps_over_mcp() {
 }
 
 /// BLAKE3 (as `gen`'s output hash) of the mesh artifacts the project at `root` holds for `path` under its sidecar as it
-/// is now (read from the DDC the server wrote; the sidecar is left untouched).
+/// is now, read from the DDC the server wrote by a second engine on the project (with the
+/// project's setting defaults, so the import key is the server's); the sidecar is left untouched.
 fn mesh_hash(root: &Path, path: &str) -> String {
     let sidecar_file = Sidecar::path_for(&root.join(path));
     let text = std::fs::read(&sidecar_file).unwrap();
-    let mut db = AssetDb::new(
-        root,
-        Box::new(concordia_core::id::DeterministicIdGen::new(15)),
-    )
-    .unwrap();
-    for importer in concordia_app::model_importers() {
-        db.register(importer);
-    }
+    let config = concordia_app::Project::load(root)
+        .unwrap()
+        .engine_config()
+        .unwrap();
+    let mut engine = Engine::new(config).unwrap();
+    let db = engine.state_mut::<AssetDb>().expect("the assets module");
     let report = db.import(Path::new(path)).unwrap();
     assert!(report.cached, "the server imported {path} under this sidecar");
     let mut bytes = Vec::new();
