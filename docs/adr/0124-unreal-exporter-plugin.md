@@ -1,5 +1,5 @@
 # ADR-0124: Unreal exporter plugin
-- Status: Proposed (M5 refinement, 2026-12-03; completed by steps 5.10 and 5.11)
+- Status: Accepted (M5 done, 2026-12-04); was Proposed (M5 refinement, 2026-12-03; completed by steps 5.10 and 5.11)
 - Date: 2026-12-03
 
 ## Decision

@@ -1,5 +1,5 @@
 # ADR-0123: Logic translation workflow
-- Status: Proposed (M5 refinement, 2026-12-03; completed by steps 5.7 and 5.12)
+- Status: Accepted (M5 done, 2026-12-04); was Proposed (M5 refinement, 2026-12-03; completed by steps 5.7 and 5.12)
 - Date: 2026-12-03
 - Replaces: the reserved, never-written ADR-0065
 

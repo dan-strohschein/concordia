@@ -1,5 +1,5 @@
 # ADR-0122: Flattened instances and the provenance sidecar
-- Status: Proposed (M5 refinement, 2026-12-03; completed by steps 5.1 and 5.4)
+- Status: Accepted (M5 done, 2026-12-04); was Proposed (M5 refinement, 2026-12-03; completed by steps 5.1 and 5.4)
 - Date: 2026-12-03
 
 ## Context
