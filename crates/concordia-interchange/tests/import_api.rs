@@ -569,6 +569,21 @@ struct DoorComponent {
     speed: f64,
 }
 
+/// A component the door's translation needs beside its own, registered by the same module.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+    concordia_reflect::Reflect,
+)]
+#[reflect(name = "doorgame.Lamp", default)]
+struct LampComponent {
+    lumens: f64,
+}
+
 #[derive(Debug)]
 struct DoorGame;
 
@@ -581,7 +596,8 @@ impl concordia_api::EngineModule for DoorGame {
         &self,
         registry: &mut concordia_reflect::TypeRegistry,
     ) -> Result<(), concordia_reflect::RegistryError> {
-        concordia_terra::register_component::<DoorComponent>(registry)
+        concordia_terra::register_component::<DoorComponent>(registry)?;
+        concordia_terra::register_component::<LampComponent>(registry)
     }
 }
 
@@ -598,7 +614,7 @@ impl UnitWriter for BoundUnits {
         Ok(text.contains("Translated").then(|| ScriptBinding {
             component: "doorgame.Door".into(),
             nodes: Default::default(),
-            with: Default::default(),
+            with: [("doorgame.Lamp".to_owned(), json!({"lumens": 40.0}))].into(),
         }))
     }
 }
@@ -643,6 +659,10 @@ fn import_run_attaches_scripts_through_their_units() {
     assert!(
         bound.contains("\"doorgame.Door\": (\n                    speed: 2.5"),
         "{bound}"
+    );
+    assert!(
+        bound.contains("\"doorgame.Lamp\": (\n                    lumens: 40.0"),
+        "the binding's `with` components attach through the registry: {bound}"
     );
 }
 

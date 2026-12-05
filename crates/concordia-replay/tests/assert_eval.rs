@@ -262,6 +262,26 @@ fn a_sign_agnostic_range_check_witnesses_its_shared_left_side() {
     );
 }
 
+/// Only the sign-agnostic shape is witnessed: a band guarded by something other than one
+/// comparison, or a one-sided band (`s >= 0 and x >= lo`), reads two values like any other
+/// conjunction, so no single value stands for it.
+#[test]
+fn only_a_guarded_range_check_witnesses_its_shared_left_side() {
+    let mut rig = walked();
+    let key = r#"name("Mover 0").Transform.translation.z"#;
+    let sign = r#"name("Mover 0").Transform.translation.x"#;
+    let boxed = format!(
+        "at 90 ticks: ({sign} >= -1 and {sign} <= 1) and ({key} >= 2.9 and {key} <= 3.1) or ({sign} >= 1 and {sign} <= 2) and ({key} >= -3.1 and {key} <= -2.9)"
+    );
+    let one_sided =
+        format!("at 90 ticks: {sign} >= 0 and {key} >= 2.9 or {sign} < 0 and {key} <= -2.9");
+    for check in [boxed, one_sided] {
+        let r = &eval(&mut rig, &[&check])["results"][0];
+        assert_eq!(r["status"], "passed", "{check}: {r}");
+        assert_eq!(r["witness"], json!({}), "{check}: {r}");
+    }
+}
+
 /// A range check (`x >= lo and x <= hi`, as `translate.oracle` writes for a tolerance) reports
 /// its shared left side, so a failure shows the value read (M5 5.7).
 #[test]

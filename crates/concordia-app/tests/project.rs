@@ -1227,6 +1227,15 @@ fn physics_layer_pairs_set_which_layers_collide() {
     );
 }
 
+/// The physics module gets the manifest's gravity and body cap, not the defaults.
+#[test]
+fn physics_settings_carry_gravity_and_max_bodies() {
+    let (_dir, project) = project_with("[physics]\ngravity = [0.0, -3.5, 1.0]\nmax_bodies = 128\n");
+    let settings = project.unwrap().manifest.physics.unwrap().settings();
+    assert_eq!(settings.gravity.to_array(), [0.0, -3.5, 1.0]);
+    assert_eq!(settings.max_bodies, 128);
+}
+
 /// `layer_pairs = []` would stop every collision, never what an import means: it is refused,
 /// naming the key and the way to collide everything (leave it unset).
 #[test]

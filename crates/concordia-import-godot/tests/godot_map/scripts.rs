@@ -186,3 +186,37 @@ fn script_node_paths_become_node_references() {
     assert_eq!(IxScriptRef::node_ref(&json!({"node": 3})), None);
     assert_eq!(IxScriptRef::node_ref(&json!("Door")), None);
 }
+
+const ROOT_SCRIPT: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/door.gd" id="1_door"]
+
+[node name="Root" type="Node3D"]
+script = ExtResource("1_door")
+child = NodePath("Door/Hinge")
+itself = NodePath(".")
+
+[node name="Door" type="Node3D" parent="."]
+
+[node name="Hinge" type="Node3D" parent="Door"]
+"#;
+
+/// A script on the scene's root resolves its node paths from the root (`.`), to the same ids
+/// as the nodes' own (M5 5.8).
+#[test]
+fn root_script_node_paths_resolve_from_the_root() {
+    let p = Project::new();
+    p.write("scripts/door.gd", "extends Node3D\n");
+    p.write("scenes/root.tscn", ROOT_SCRIPT);
+    let doc = p.read();
+    let scene = scene(&doc, "scenes/root.tscn");
+    let root = node(scene, ".");
+    let IxComponent::Script(s) = component(root, "Script") else {
+        unreachable!()
+    };
+    assert_eq!(
+        serde_json::to_value(&s.field_values).unwrap(),
+        json!({"child": {"node": "Door/Hinge"}, "itself": {"node": "."}})
+    );
+    node(scene, "Door/Hinge");
+}
