@@ -302,13 +302,15 @@ fn skin_inputs(request: &MeshRequest, skins: &crate::skin::Skins) -> Vec<(String
 }
 
 /// Import settings a request's mesh needs: rocks and canyon strips always take the meshlet path
-/// (M4 4.4c), whatever the `auto` rule becomes.
+/// (M4 4.4c), whatever the `auto` rule becomes; they and SDF shapes get a unique `uv1` (M15 15.3).
 fn import_settings(request: &MeshRequest) -> Option<serde_json::Value> {
-    matches!(
-        request,
-        MeshRequest::Rock { .. } | MeshRequest::CanyonTile { .. }
-    )
-    .then(|| serde_json::json!({ "meshlets": true }))
+    match request {
+        MeshRequest::Rock { .. } | MeshRequest::CanyonTile { .. } => {
+            Some(serde_json::json!({ "meshlets": true, "uv1": "generate" }))
+        }
+        MeshRequest::Sdf { .. } => Some(serde_json::json!({ "uv1": "generate" })),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
