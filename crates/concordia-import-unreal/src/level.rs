@@ -456,6 +456,9 @@ fn map_actor(n: &IxNode, scale: DVec3, cx: &mut Cx<'_>) -> Vec<IxNode> {
     }
     if let Some(r) = &record {
         crate::landscape::map_landscape(r.raw, &mut actor, scale, &at, cx);
+        if short_class(r.class) == "PostProcessVolume" {
+            crate::post::map_volume(r.raw, &mut actor, &at, cx);
+        }
     }
     out.push(actor);
     out.extend(children);

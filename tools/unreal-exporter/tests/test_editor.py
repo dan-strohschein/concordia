@@ -113,3 +113,45 @@ def test_unreadable_instances_are_listed_not_dropped():
 def test_only_instanced_meshes_have_extra_keys():
     assert tables.extra_keys("StaticMeshComponent") == ()
     assert tables.extra_keys("NoSuchComponent") == ()
+
+
+def _post(**values):
+    settings = unreal.PostProcessSettings()
+    for field, value in values.items():
+        settings.set_editor_property(field, value)
+    return settings
+
+
+def test_only_overridden_post_settings_are_written():
+    settings = _post(override_bloom_intensity=True, bloom_intensity=0.5, bloom_threshold=2.0,
+                     override_color_saturation=True, color_saturation=unreal.Vector4(1, 1, 1, 0.9),
+                     override_auto_exposure_method=True,
+                     auto_exposure_method=unreal.AutoExposureMethod("AEM_MANUAL"))
+    out = editor.read_post_settings(settings, _refs())
+    assert out == {"bloom_intensity": 0.5, "color_saturation": [1, 1, 1, 0.9],
+                   "auto_exposure_method": "AEM_MANUAL"}, "bloom_threshold isn't overridden"
+
+
+@pytest.mark.parametrize("cls", ["CameraComponent", "CineCameraComponent"])
+def test_cameras_list_their_post_settings(cls):
+    assert tables.extra_keys(cls) == ("post_process_settings",)
+    comp = getattr(unreal, cls)("/Game/X.X:PersistentLevel.A.Cam", relative_location=unreal.Vector(),
+                                relative_rotation=unreal.Rotator(), relative_scale3d=unreal.Vector(1, 1, 1),
+                                post_process_blend_weight=0.5,
+                                post_process_settings=_post(override_vignette_intensity=True,
+                                                            vignette_intensity=0.3))
+    record = editor.component_record(comp, {"Cam"}, _refs())
+    assert record.properties["post_process_settings"] == {"vignette_intensity": 0.3}
+    assert record.properties["post_process_blend_weight"] == 0.5
+
+
+def test_post_process_volumes_record_their_settings_and_bounds_flags():
+    volume = unreal.PostProcessVolume("/Game/X.X:PersistentLevel.PPV", "PPV", enabled=True, unbound=False,
+                                      priority=2.0, blend_radius=50.0, blend_weight=0.75,
+                                      settings=_post(override_bloom_intensity=True, bloom_intensity=1.0))
+    record = editor.actor_record(volume, _refs())
+    assert record.extra == {"post_process": {"enabled": True, "unbound": False, "priority": 2.0,
+                                             "blend_radius": 50.0, "blend_weight": 0.75,
+                                             "settings": {"bloom_intensity": 1.0}}}
+    plain = unreal.Actor("/Game/X.X:PersistentLevel.A", "A")
+    assert editor.actor_record(plain, _refs()).extra == {}

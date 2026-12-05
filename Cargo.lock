@@ -1201,6 +1201,8 @@ dependencies = [
  "concordia-import-gltf",
  "concordia-import-model",
  "concordia-interchange",
+ "concordia-render-types",
+ "concordia-scene",
  "glam",
  "gltf",
  "insta",

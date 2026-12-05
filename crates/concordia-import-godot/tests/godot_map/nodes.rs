@@ -358,7 +358,8 @@ fn check_values(doc: &IxDocument, level: &IxScene) {
                 near: 0.1,
                 far: 500.0
             },
-            priority: 1
+            priority: 1,
+            post: None
         })
     );
     assert_eq!(
@@ -369,7 +370,8 @@ fn check_values(doc: &IxDocument, level: &IxScene) {
                 near: 0.05,
                 far: 4000.0
             },
-            priority: 0
+            priority: 0,
+            post: None
         })
     );
     check_physics(doc, level);

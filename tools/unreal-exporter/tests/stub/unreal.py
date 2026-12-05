@@ -114,6 +114,11 @@ class Vector2D(StructBase):
         self.x, self.y = float(x), float(y)
 
 
+class Vector4(StructBase):
+    def __init__(self, x=0.0, y=0.0, z=0.0, w=0.0):
+        self.x, self.y, self.z, self.w = x, y, z, w
+
+
 class Quat(StructBase):
     def __init__(self, x=0.0, y=0.0, z=0.0, w=1.0):
         self.x, self.y, self.z, self.w = float(x), float(y), float(z), float(w)
@@ -207,7 +212,7 @@ for _enum in ("ComponentMobility", "CollisionEnabled", "CameraProjectionMode", "
               "TextureCompressionSettings", "TextureGroup", "TextureAddress", "TextureFilter",
               "FrictionCombineMode", "BlendMode", "MaterialShadingModel", "MaterialSamplerType",
               "NoiseFunction", "WorldPositionIncludedOffsets", "LandscapeLayerBlendType",
-              "MaterialProperty", "AttachmentRule"):
+              "MaterialProperty", "AttachmentRule", "AutoExposureMethod", "TemperatureMethod"):
     globals()[_enum] = _EnumMeta(_enum, (EnumBase,), {})
 
 
@@ -243,6 +248,15 @@ class CameraFocusSettings(_Struct):
 
 class LayerBlendInput(_Struct):
     pass
+
+
+class PostProcessSettings(_Struct):
+    """`FPostProcessSettings`: every `override_*` flag is False until set."""
+
+    def get_editor_property(self, name):
+        if name.startswith("override_") and name not in self._props:
+            return False
+        return super().get_editor_property(name)
 
 
 class MulticastDelegate:
@@ -454,11 +468,13 @@ class BoxComponent(SceneComponent):
 
 class CameraComponent(SceneComponent):
     CLASS = "/Script/Engine.CameraComponent"
+    DEFAULTS = {"post_process_settings": PostProcessSettings, "post_process_blend_weight": lambda: 1.0}
 
 
 class CineCameraComponent(CameraComponent):
     CLASS = "/Script/CinematicCamera.CineCameraComponent"
-    DEFAULTS = {"filmback": CameraFilmbackSettings, "focus_settings": CameraFocusSettings}
+    DEFAULTS = dict(CameraComponent.DEFAULTS, filmback=CameraFilmbackSettings,
+                    focus_settings=CameraFocusSettings)
 
 
 class PointLightComponent(SceneComponent):
@@ -487,6 +503,15 @@ class AudioComponent(SceneComponent):
 
 class ExponentialHeightFogComponent(SceneComponent):
     CLASS = "/Script/Engine.ExponentialHeightFogComponent"
+
+
+class PrimitiveComponent(SceneComponent):
+    CLASS = "/Script/Engine.PrimitiveComponent"
+
+
+class BrushComponent(PrimitiveComponent):
+    CLASS = "/Script/Engine.BrushComponent"
+    DEFAULTS = {"body_instance": BodyInstance}
 
 
 class SoundCue(Object):
@@ -589,6 +614,10 @@ _native("RectLight", "Engine", (("LightComponent0", RectLightComponent, None),))
 _native("SkyLight", "Engine", (("SkyLightComponent0", SkyLightComponent, None),))
 _native("AmbientSound", "Engine", (("AudioComponent0", AudioComponent, None),))
 _native("ExponentialHeightFog", "Engine", (("HeightFogComponent0", ExponentialHeightFogComponent, None),))
+_native("PostProcessVolume", "Engine", (("BrushComponent0", BrushComponent, None),))
+PostProcessVolume.PROPS = {"enabled": lambda: True, "unbound": lambda: False, "priority": lambda: 0.0,
+                           "blend_radius": lambda: 100.0, "blend_weight": lambda: 1.0,
+                           "settings": PostProcessSettings}
 _native("CineCameraActor", "CinematicCamera", (("SceneComponent", SceneComponent, None),
                                                ("CameraComponent", CineCameraComponent, "SceneComponent")))
 
@@ -679,7 +708,7 @@ class EditorActorSubsystem:
             name, cls, path = actor_class.__name__, actor_class, actor_class.CLASS
         n = sum(1 for a in _ACTORS if a.get_name().startswith(name + "_"))
         actor = cls("%s:PersistentLevel.%s_%d" % (_LEVEL[0], name, n), "%s%d" % (name, n), path,
-                    transform=Transform(location))
+                    transform=Transform(location), **{k: v() for k, v in getattr(cls, "PROPS", {}).items()})
         for comp_name, comp_cls, parent in getattr(cls, "COMPONENTS", ()):
             parent_comp = next((c for c in actor._components if c.get_name() == parent), None)
             actor._add_component(comp_name, comp_cls, parent_comp)

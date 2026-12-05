@@ -1487,6 +1487,48 @@
       "type": "object",
       "x-concordia-type": "IxBlendChild"
     },
+    "IxBloom": {
+      "additionalProperties": false,
+      "description": "Energy-conserving bloom.",
+      "properties": {
+        "intensity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The bloom's share of the image (0: off; 1: all of it)."
+        },
+        "knee": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The soft knee's width as a fraction of the threshold."
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Pre-exposed brightness below which nothing blooms (0: everything blooms)."
+        }
+      },
+      "title": "IxBloom",
+      "type": "object",
+      "x-concordia-type": "IxBloom"
+    },
     "IxBody": {
       "additionalProperties": false,
       "description": "A rigid body.",
@@ -1602,6 +1644,17 @@
       "additionalProperties": false,
       "description": "A camera; it looks along the document's `forward` axis.",
       "properties": {
+        "post": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxPost"
+            }
+          ],
+          "description": "The camera's own post-processing, over its scene's environment (since 1.6)."
+        },
         "priority": {
           "description": "The highest priority camera is the default view.",
           "maximum": 2147483647,
@@ -1680,6 +1733,95 @@
       "title": "IxCollider",
       "type": "object",
       "x-concordia-type": "IxCollider"
+    },
+    "IxColorCorrection": {
+      "additionalProperties": false,
+      "description": "One correction set: RGB plus a luminance channel (`w`).",
+      "properties": {
+        "contrast": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Contrast around middle grey (1: none)."
+        },
+        "gain": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Multiplier (1: none)."
+        },
+        "gamma": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Midtone power (1: none)."
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Added after the gain (0: none)."
+        },
+        "saturation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Saturation (1: none)."
+        }
+      },
+      "title": "IxColorCorrection",
+      "type": "object",
+      "x-concordia-type": "IxColorCorrection"
     },
     "IxCombine": {
       "description": "How two materials' values combine.",
@@ -2387,6 +2529,81 @@
       "title": "IxDataValue",
       "x-concordia-type": "IxDataValue"
     },
+    "IxDepthOfField": {
+      "additionalProperties": false,
+      "description": "Thin-lens depth of field.",
+      "properties": {
+        "aperture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "f-number."
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether the frame is blurred by depth."
+        },
+        "focus_distance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The distance in focus (document units)."
+        },
+        "max_coc": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The largest blur radius as a fraction of the image width."
+        },
+        "sensor_height": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Sensor height in millimetres."
+        },
+        "sensor_width": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Sensor width in millimetres."
+        }
+      },
+      "title": "IxDepthOfField",
+      "type": "object",
+      "x-concordia-type": "IxDepthOfField"
+    },
     "IxEmission": {
       "description": "Where particles spawn.",
       "oneOf": [
@@ -2490,7 +2707,7 @@
     },
     "IxEnvironment": {
       "additionalProperties": false,
-      "description": "Fog and sky light for the whole world (the first in a scene is used).",
+      "description": "Fog, sky light and post-processing for the whole world (the first fog and sky in a scene\nare used; the highest-priority post).",
       "properties": {
         "fog": {
           "anyOf": [
@@ -2502,6 +2719,21 @@
             }
           ],
           "description": "Height fog."
+        },
+        "post": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxPost"
+            }
+          ],
+          "description": "Post-processing for the scene's cameras (since 1.6)."
+        },
+        "post_priority": {
+          "description": "Among a scene's environments with `post`, the highest priority applies (since 1.6).",
+          "type": "number"
         },
         "sky": {
           "anyOf": [
@@ -2518,6 +2750,140 @@
       "title": "IxEnvironment",
       "type": "object",
       "x-concordia-type": "IxEnvironment"
+    },
+    "IxExposure": {
+      "additionalProperties": false,
+      "description": "Exposure: a mode, a manual EV100 (or a physical camera giving it), auto limits and a\ncompensation.",
+      "properties": {
+        "camera": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxPhysicalCamera"
+            }
+          ],
+          "description": "A physical camera whose EV100 is the manual exposure (wins over `ev100`)."
+        },
+        "compensation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Stops brighter (+) or darker (−)."
+        },
+        "ev100": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The manual exposure (EV100)."
+        },
+        "high_percent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Auto: the percentage below which pixels count."
+        },
+        "low_percent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Auto: the percentage of the darkest pixels ignored."
+        },
+        "max_ev100": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Auto: the brightest scene exposure allowed (EV100)."
+        },
+        "min_ev100": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Auto: the darkest scene exposure allowed (EV100)."
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxExposureMode"
+            }
+          ],
+          "description": "Manual or auto."
+        },
+        "speed_down": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Auto: adaptation from bright to dark (f-stops per second)."
+        },
+        "speed_up": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Auto: adaptation from dark to bright (f-stops per second)."
+        }
+      },
+      "title": "IxExposure",
+      "type": "object",
+      "x-concordia-type": "IxExposure"
+    },
+    "IxExposureMode": {
+      "description": "How exposure is picked.",
+      "oneOf": [
+        {
+          "const": "Manual",
+          "description": "A fixed EV100."
+        },
+        {
+          "const": "Auto",
+          "description": "Metered and adapted."
+        }
+      ],
+      "title": "IxExposureMode",
+      "x-concordia-type": "IxExposureMode"
     },
     "IxFallback": {
       "additionalProperties": false,
@@ -2603,6 +2969,97 @@
       "title": "IxGradientStop",
       "type": "object",
       "x-concordia-type": "IxGradientStop"
+    },
+    "IxGrading": {
+      "additionalProperties": false,
+      "description": "Scene-referred colour grading and a display LUT.",
+      "properties": {
+        "global": {
+          "$ref": "#/$defs/IxColorCorrection",
+          "description": "Every tonal range."
+        },
+        "highlights": {
+          "$ref": "#/$defs/IxColorCorrection",
+          "description": "The highlights."
+        },
+        "highlights_min": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Luminance at which the highlights' weight starts to rise."
+        },
+        "lut": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "A `.cube` 3D LUT asset applied after the tonemapper."
+        },
+        "lut_intensity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "How much of the LUT's result is used."
+        },
+        "midtones": {
+          "$ref": "#/$defs/IxColorCorrection",
+          "description": "The midtones."
+        },
+        "shadows": {
+          "$ref": "#/$defs/IxColorCorrection",
+          "description": "The shadows."
+        },
+        "shadows_max": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Luminance at which the shadows' weight reaches 0."
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The scene light's temperature in kelvin (white-balance convention)."
+        },
+        "tint": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Green (−) to magenta (+)."
+        }
+      },
+      "title": "IxGrading",
+      "type": "object",
+      "x-concordia-type": "IxGrading"
     },
     "IxId": {
       "description": "A source-stable id, e.g. `godot:uid://b2x/Level.tscn:Door` or\n`unreal:/Game/Maps/Courtyard.Courtyard:PersistentLevel.BP_Door_2`.",
@@ -2826,6 +3283,103 @@
       "title": "IxInventoryItem",
       "type": "object",
       "x-concordia-type": "IxInventoryItem"
+    },
+    "IxLens": {
+      "additionalProperties": false,
+      "description": "Lens effects.",
+      "properties": {
+        "chromatic_aberration": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Chromatic aberration intensity (0..=5)."
+        },
+        "chromatic_aberration_start": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Normalised radius where the aberration starts."
+        },
+        "dirt": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "A dirt mask image asset."
+        },
+        "dirt_intensity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The dirt's intensity (0..=16)."
+        },
+        "grain": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Grain amplitude (0..=1)."
+        },
+        "grain_response": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "How much brighter pixels get less grain (0..=1)."
+        },
+        "grain_size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Grain cell size in pixels."
+        },
+        "vignette": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Vignette intensity (0..=1)."
+        }
+      },
+      "title": "IxLens",
+      "type": "object",
+      "x-concordia-type": "IxLens"
     },
     "IxLight": {
       "additionalProperties": false,
@@ -3216,6 +3770,48 @@
       ],
       "title": "IxMotion",
       "x-concordia-type": "IxMotion"
+    },
+    "IxMotionBlur": {
+      "additionalProperties": false,
+      "description": "Motion blur.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The shutter as a fraction of the frame (0: off)."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The longest blur as a fraction of the screen width."
+        },
+        "target_fps": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The frame rate the shutter is relative to (0: the real one)."
+        }
+      },
+      "title": "IxMotionBlur",
+      "type": "object",
+      "x-concordia-type": "IxMotionBlur"
     },
     "IxMouseButton": {
       "description": "A mouse button.",
@@ -3806,6 +4402,32 @@
       "type": "object",
       "x-concordia-type": "IxPbr"
     },
+    "IxPhysicalCamera": {
+      "additionalProperties": false,
+      "description": "A physical camera's exposure triangle (aperture is an f-number, shutter in seconds).",
+      "properties": {
+        "aperture": {
+          "description": "f-number.",
+          "type": "number"
+        },
+        "iso": {
+          "description": "Sensitivity (ISO).",
+          "type": "number"
+        },
+        "shutter_s": {
+          "description": "Shutter time in seconds.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "aperture",
+        "shutter_s",
+        "iso"
+      ],
+      "title": "IxPhysicalCamera",
+      "type": "object",
+      "x-concordia-type": "IxPhysicalCamera"
+    },
     "IxPhysicsMaterial": {
       "additionalProperties": false,
       "description": "Friction and bounciness.",
@@ -3903,6 +4525,54 @@
       "title": "IxPhysicsSettings",
       "type": "object",
       "x-concordia-type": "IxPhysicsSettings"
+    },
+    "IxPost": {
+      "additionalProperties": false,
+      "description": "Post-processing settings; set fields override, unset ones keep what is under them.",
+      "properties": {
+        "bloom": {
+          "$ref": "#/$defs/IxBloom",
+          "description": "Bloom."
+        },
+        "depth_of_field": {
+          "$ref": "#/$defs/IxDepthOfField",
+          "description": "Depth of field."
+        },
+        "exposure": {
+          "$ref": "#/$defs/IxExposure",
+          "description": "Exposure."
+        },
+        "grading": {
+          "$ref": "#/$defs/IxGrading",
+          "description": "Colour grading."
+        },
+        "lens": {
+          "$ref": "#/$defs/IxLens",
+          "description": "Lens effects."
+        },
+        "motion_blur": {
+          "$ref": "#/$defs/IxMotionBlur",
+          "description": "Motion blur."
+        },
+        "tonemap": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTonemap"
+            }
+          ],
+          "description": "The tonemapper."
+        },
+        "weight": {
+          "description": "How strongly these settings apply (0..=1; 1 replaces what is under them).",
+          "type": "number"
+        }
+      },
+      "title": "IxPost",
+      "type": "object",
+      "x-concordia-type": "IxPost"
     },
     "IxPrefab": {
       "additionalProperties": false,
@@ -4921,6 +5591,29 @@
       "title": "IxTextureRef",
       "type": "object",
       "x-concordia-type": "IxTextureRef"
+    },
+    "IxTonemap": {
+      "description": "The engine's tonemappers.",
+      "oneOf": [
+        {
+          "const": "AgX",
+          "description": "AgX."
+        },
+        {
+          "const": "KhronosPbrNeutral",
+          "description": "Khronos PBR Neutral."
+        },
+        {
+          "const": "AcesFitted",
+          "description": "ACES fitted."
+        },
+        {
+          "const": "Linear",
+          "description": "Clamp to 0..1."
+        }
+      ],
+      "title": "IxTonemap",
+      "x-concordia-type": "IxTonemap"
     },
     "IxTraceFrame": {
       "additionalProperties": false,
@@ -7987,6 +8680,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.5",
+  "x-concordia-schema-version": "1.6",
   "x-concordia-type": "IxDocument"
 }

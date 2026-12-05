@@ -16,7 +16,7 @@ use super::material::lower_materials;
 use super::names::unique_slugs;
 use super::terrain::{expand, materials as terrain_materials};
 use super::ui::{report_ui_scaling, ui_root};
-use super::world::{audio, data, ui};
+use super::world::{audio, data, post, ui};
 use super::{CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedContent, PlannedFile};
 use crate::error::IxError;
 use crate::model::{IxDocument, IxSource};
@@ -146,6 +146,7 @@ fn scenes(
         };
         let mut nodes = flattener.scene(s.id.as_str(), &s.nodes, ctx);
         hoist_bodies(s.id.as_str(), &mut nodes, ctx);
+        post::scene_post(s.id.as_str(), &mut nodes, ctx);
         let target = Target {
             container: s.id.as_str(),
             output: &path,

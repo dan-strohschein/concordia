@@ -6,7 +6,6 @@
 @purpose Interchange v1 (M5 5.1, ADR-0120): the engine-neutral model every importer targets, the import report, coordinate...
 @depends [concordia-api, concordia-assets, concordia-command, concordia-core, concordia-interchange/license, concordia-interchange/lower, concordia-interchange/model, concordia-reflect, concordia-scene]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -49,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 5
+@value 6
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -58,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.5"
+@value "1.6"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -1392,17 +1391,25 @@
 
 @fn environment
 @sig (b: Basis, e: IxEnvironment) -> None
-@calls [Basis.length]
+@calls [Basis.length, post_lengths]
 @source_file crates/concordia-interchange/src/normalize.rs
 @source_line 357
 
 ---
 
-@fn camera_lengths
-@sig (b: Basis, camera: IxCamera) -> None
+@fn post_lengths
+@sig (b: Basis, post: IxPost) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 365
+@source_line 368
+
+---
+
+@fn camera_lengths
+@sig (b: Basis, camera: IxCamera) -> None
+@calls [post_lengths, Basis.length]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 374
 
 ---
 
@@ -1410,7 +1417,7 @@
 @sig (b: Basis, collider: IxCollider) -> None
 @calls [Basis.point, Basis.sizes, Basis.length, Basis.shape_axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 379
+@source_line 391
 
 ---
 
@@ -1418,7 +1425,7 @@
 @sig (b: Basis, terrain: IxTerrain) -> None
 @calls [Basis.length, Basis.axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 424
+@source_line 436
 
 ---
 
@@ -1427,7 +1434,7 @@
 @sig (b: Basis, o: IxOverride) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 435
+@source_line 447
 
 ---
 
@@ -1436,7 +1443,7 @@
 @sig (b: Basis, t: IxBehaviorTrace) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 440
+@source_line 452
 
 ---
 
@@ -1445,7 +1452,7 @@
 @sig (b: Basis, path: str, value: Value) -> None
 @calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 447
+@source_line 459
 
 ---
 

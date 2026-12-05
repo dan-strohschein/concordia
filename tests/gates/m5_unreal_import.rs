@@ -16,8 +16,9 @@ use concordia_core::math::Vec3;
 use concordia_render::{Projection, View};
 use concordia_tests::known_gap::{GateGaps, judge};
 use concordia_tests::read_repo_file;
+use serde_json::{Value, json};
 
-use crate::import_gate::{ImportGate, UNREAL, assert_goldens};
+use crate::import_gate::{ACTOR, ImportGate, UNREAL, assert_goldens};
 use crate::unreal_port::{YAW_COMPONENT_BAR, committed_bp_door_worst_difference};
 
 /// The golden suite.
@@ -67,11 +68,14 @@ fn m5_unreal_import_bp_door_replays_within_half_a_degree() {
 /// sky sphere, a captured-scene sky light), and Unreal's exponential height fog covers the sky to
 /// infinity while the engine's froxel fog reaches `[render.fog] max_distance` (100 m), so the sky
 /// stays the camera's clear colour. Judged as the fraction of the frame at the clear colour,
-/// against none, with its known gap.
+/// against none, with its known gap. It measures fog alone, so post is off on the imported camera
+/// first (M16 16.7c): the volume's threshold-0 bloom spreads the lit courtyard into the black sky,
+/// and its auto exposure rescales it, both of which hide the clear colour without any fog.
 #[test]
 fn m5_unreal_import_sky_is_covered_by_fog() {
     let mut gate = level();
     let camera = gate.camera(None);
+    post_off(&mut gate, &camera);
     let Some(image) = gate.capture(&camera, (1280, 720), None) else {
         return;
     };
@@ -111,6 +115,15 @@ fn m5_unreal_import_matches_goldens() {
         return;
     };
     assert_goldens(SUITE, &[("courtyard", image)]);
+}
+
+/// Turns `camera`'s bloom off and its exposure to Manual at its own `exposure_ev100`.
+fn post_off(gate: &mut ImportGate, camera: &Value) {
+    gate.ok(
+        "component.patch",
+        json!({"actor": ACTOR, "entity": camera, "component": "Camera",
+            "patch": {"bloom": {"intensity": 0.0}, "exposure": {"mode": "Manual"}}}),
+    );
 }
 
 /// A fresh engine with the bundle imported and its level open.

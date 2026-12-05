@@ -35,7 +35,7 @@ FixturesLock(
             regenerate: "just godot-sample",
         ),
         "unreal-bundle": (
-            date: "2026-12-04",
+            date: "2026-12-05",
             editor: "none (synthetic: tools/fixtures/unreal/make_bundle.py)",
             inputs: [
                 "tools/unreal-exporter/ConcordiaExporter",
@@ -45,11 +45,11 @@ FixturesLock(
                 "tests/src/unreal_bundle.rs",
                 "tests/src/gen_assets.rs",
             ],
-            inputs_sha256: "ffab69255d483fcb5120eb5ee97bf829744ffeed01f0113daa94c404e65207b6",
+            inputs_sha256: "f6f85f5ff9c2af01a7f9db95a1d428243076bf7b76953cd30c8d0f9600c1c66a",
             outputs: [
                 "tests/fixtures/unreal/sample.ixbundle",
             ],
-            outputs_sha256: "d4d6febe07f1cc1ae41d9793c84ac394f93bf96e1c01346270d9d40b382716d4",
+            outputs_sha256: "b714015d8cef0b43ecdf3104b336f9e159792afbe83c7e9695fd90cd095dd5cc",
             regenerate: "just unreal-bundle",
         ),
     },

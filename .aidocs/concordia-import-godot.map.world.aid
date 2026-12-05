@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment and data resources, mapped onto...
-@depends [concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-interchange]
+@depends [concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-interchange, concordia-interchange/model]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -31,7 +30,7 @@
 @type ReportCategory
 @value ReportCategory::Environment
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 16
+@source_line 17
 
 ---
 
@@ -39,22 +38,7 @@
 @purpose `Environment` properties the mapper reads
 @type [str; 16]
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 19
-
----
-
-@const POST
-@purpose Post-processing the engine adds in M16 (by property prefix)
-@type [str; 8]
-@source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 39
-
----
-
-@const M16
-@type str
-@source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 83
+@source_line 20
 
 ---
 
@@ -113,6 +97,106 @@
 @type [str; 18]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
 @source_line 25
+
+---
+
+@const post::C
+@type ReportCategory
+@value ReportCategory::Environment
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 15
+
+---
+
+@const ADDITIVE
+@purpose `glow_blend_mode` values (Godot 4: Additive, Screen, Softlight, Replace, Mix)
+@type i64
+@value 0
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 18
+
+---
+
+@const SCREEN
+@type i64
+@value 1
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 19
+
+---
+
+@const DEFAULT_BLEND
+@purpose Godot's default blend mode
+@type i64
+@value SCREEN
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 21
+
+---
+
+@const MIDDLE_GREY
+@purpose The luminance the meter centres on (middle grey), for `auto_exposure_scale`
+@type f64
+@value 0.18
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 23
+
+---
+
+@const GODOT_BLUR_AMOUNT
+@purpose Godot's default DoF blur amount, which the engine's default `max_coc` stands for
+@type f64
+@value 0.1
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 25
+
+---
+
+@const ENGINE_MAX_COC
+@type f64
+@value 0.025
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 26
+
+---
+
+@const RAMP_APERTURE
+@purpose The aperture fitted to Godot's distance-ramp DoF (a fast lens, so the blur reads)
+@type f64
+@value 2.8
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 28
+
+---
+
+@const GLOW
+@purpose Glow properties the mapping reads when glow maps
+@type [str; 15]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 31
+
+---
+
+@const GLOW_LEVEL_7
+@type str
+@value "glow_levels/7"
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 48
+
+---
+
+@const ADJUSTMENT
+@type [str; 4]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 49
+
+---
+
+@const TONEMAP
+@type [str; 3]
+@value ["tonemap_mode", "tonemap_exposure", "tonemap_white"]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 55
 
 ---
 
@@ -293,7 +377,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 51
+@source_line 40
 
 ---
 
@@ -301,16 +385,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 54
+@source_line 43
 
 ---
 
 @fn WorldEnvironment.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, Res.of_node, concordia-import-godot/map.MappedNode.reject, Res.keep_unread, fog, sky]
+@calls [Res.of_node, concordia-import-godot/map.MappedNode.reject, environment, Res.keep_unread, attributes, fog, sky]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 58
+@source_line 47
 
 ---
 
@@ -471,6 +555,17 @@
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
 @source_line 97
+
+---
+
+@type EnvPost
+@kind struct
+@purpose What the environment's post mapping produced, and the properties it read
+@fields
+  post: IxPost
+  read: set[str]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 58
 
 ---
 
@@ -902,11 +997,12 @@
 
 ---
 
-@fn judge
+@fn environment::judge
 @purpose The severity of an `Environment` property no field takes
 @sig (key: str) -> (Severity, str)
+@calls [post::judge]
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 88
+@source_line 70
 
 ---
 
@@ -915,7 +1011,7 @@
 @sig (env: Res, out: MappedNode) -> IxFog?
 @calls [Res.boolean, Res.float, rgb, Res.color, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 99
+@source_line 80
 
 ---
 
@@ -923,7 +1019,7 @@
 @sig (c: [f64; 4]) -> [f64; 3]
 @calls [linear]
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 132
+@source_line 113
 
 ---
 
@@ -932,7 +1028,7 @@
 @sig (env: Res, out: MappedNode) -> IxSky?
 @calls [Res.int, Res.get, concordia-import-godot/map.MappedNode.note, Res.sub, panorama, rgb, Res.color, Res.float]
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 138
+@source_line 119
 
 ---
 
@@ -941,7 +1037,7 @@
 @sig (material: Res, out: MappedNode) -> (IxId, f64)?
 @calls [concordia-import-godot/map.MappedNode.note, Res.external_path, Res.get, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset, Res.float]
 @source_file crates/concordia-import-godot/src/map/world/environment.rs
-@source_line 171
+@source_line 152
 
 ---
 
@@ -949,7 +1045,7 @@
 @purpose The node mappers 5.6 registers
 @sig () -> [Arc[dyn NodeMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -957,7 +1053,7 @@
 @purpose The project mappers 5.6 registers
 @sig () -> [Arc[dyn ProjectMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 39
+@source_line 40
 
 ---
 
@@ -1044,6 +1140,97 @@
 @calls [Res.of_node, Res.get, concordia-import-godot/map.MappedNode.note, Res.sub, Res.id]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
 @source_line 298
+
+---
+
+@fn environment
+@purpose The environment's glow, tonemapping and adjustments
+@sig (env: Res, out: MappedNode) -> EnvPost
+@calls [concordia-interchange/model.IxPost.default, glow, tonemap, adjustments]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 64
+
+---
+
+@fn glow
+@sig (env: Res, r: EnvPost, out: MappedNode) -> None
+@calls [Res.boolean, Res.int, concordia-import-godot/map.MappedNode.note, Res.float]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 75
+
+---
+
+@fn tonemap
+@sig (env: Res, r: EnvPost, out: MappedNode) -> None
+@calls [Res.int, concordia-import-godot/map.MappedNode.note, Res.float, Res.get]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 134
+
+---
+
+@fn adjustments
+@sig (env: Res, r: EnvPost, out: MappedNode) -> None
+@calls [Res.boolean, Res.float, concordia-import-godot/map.MappedNode.note, lut]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 171
+
+---
+
+@fn lut
+@sig (env: Res, r: EnvPost, out: MappedNode) -> None
+@calls [Res.get, Res.external_path, concordia-import-godot.ResPath.as_str, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.file_asset, concordia-import-godot/map.file_id]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 193
+
+---
+
+@fn post::judge
+@purpose How an `Environment` post property no mapping read is reported, if it is one
+@sig (key: str) -> (Severity, str)?
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 218
+
+---
+
+@fn attributes
+@purpose A `CameraAttributesPractical` or `CameraAttributesPhysical` over `post`
+@sig (attr: Res, post: IxPost, out: MappedNode) -> None
+@calls [exposure_common, physical_attributes, practical_attributes, Res.keep_unread]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 252
+
+---
+
+@fn exposure_common
+@purpose Multiplier, sensitivity and auto exposure, shared by both kinds
+@sig (attr: Res, physical: bool, post: IxPost, out: MappedNode) -> None
+@calls [Res.float, Res.boolean, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 277
+
+---
+
+@fn unit_camera_ev100
+@purpose EV100 of ISO `iso` on the unit camera (f/1, 1 s): Practical has no aperture or shutter
+@sig (iso: f64) -> f64
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 313
+
+---
+
+@fn practical_attributes
+@sig (attr: Res, post: IxPost, read: set[str], out: MappedNode) -> None
+@calls [Res.float, unit_camera_ev100, Res.boolean, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 317
+
+---
+
+@fn physical_attributes
+@sig (attr: Res, post: IxPost, read: set[str], out: MappedNode) -> None
+@calls [Res.float, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/post.rs
+@source_line 378
 
 ---
 

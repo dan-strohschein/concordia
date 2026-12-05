@@ -97,11 +97,9 @@ def test_build_sample_lays_out_what_the_synthetic_bundle_holds(project, tmp_path
             assert getattr(got.transform, field) == pytest.approx(getattr(want.transform, field)), path
         if want.blueprint:
             continue  # the Blueprint's components are its own (made by hand)
+        assert got.extra == want.extra, path
         for comp in want.components:
-            read = editor.read_properties(_component(actor, comp), editor.table_for(_component(actor, comp)), refs)
-            if comp.properties.get("instances"):
-                read["instances"] = editor.component_record(_component(actor, comp), set(), refs) \
-                    .properties["instances"]
+            read = editor.component_record(_component(actor, comp), set(), refs).properties
             assert read == comp.properties, "%s.%s" % (path, comp.name)
     assert ("save_current_level",) in unreal.CALLS
 

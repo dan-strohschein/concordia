@@ -1,11 +1,13 @@
-//! A world's environment (since 1.3): fog and the sky's light.
+//! A world's environment (since 1.3): fog, the sky's light and (since 1.6) post-processing.
 
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::id::IxId;
+use crate::model::post::IxPost;
 
-/// Fog and sky light for the whole world (the first in a scene is used).
+/// Fog, sky light and post-processing for the whole world (the first fog and sky in a scene
+/// are used; the highest-priority post).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxEnvironment {
@@ -15,6 +17,12 @@ pub struct IxEnvironment {
     /// Sky light and background.
     #[serde(default)]
     pub sky: Option<IxSky>,
+    /// Post-processing for the scene's cameras (since 1.6).
+    #[serde(default)]
+    pub post: Option<IxPost>,
+    /// Among a scene's environments with `post`, the highest priority applies (since 1.6).
+    #[serde(default)]
+    pub post_priority: f64,
 }
 
 /// Participating-media fog (lengths in document units).
