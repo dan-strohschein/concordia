@@ -1,10 +1,11 @@
 //! The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path
 //! tracer (`concordia-pathtrace`): reflected render components, photometric units and the CPU
-//! tone-mapping references. No GPU types or dependencies (ADR-0101).
+//! tone-mapping and exposure references. No GPU types or dependencies (ADR-0101).
 
 mod camera;
 mod components;
 pub mod equirect;
+pub mod exposure;
 mod fog;
 mod shadow_settings;
 pub mod tonemap;
@@ -13,6 +14,9 @@ mod units;
 pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{
     Camera, DirectionalLight, Environment, Msaa, PointLight, Projection, SpotLight, Tonemap,
+};
+pub use exposure::{
+    AutoExposure, Exposure, ExposureError, ExposureMode, Metering, ev100_from_camera,
 };
 pub use fog::Fog;
 pub use shadow_settings::{CascadeSettings, LocalShadowSettings, PcfKernel};

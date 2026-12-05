@@ -1,7 +1,7 @@
 //! Rust mirrors of shader structs match Slang's reflected layout.
 
 use concordia_render::{
-    CompactPush, CullPush, DrawPush, HzbPush, MeshletPush, ScanAddPush, ScanPush,
+    CompactPush, CullPush, DrawPush, ExposurePush, HzbPush, MeshletPush, ScanAddPush, ScanPush,
     ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
 };
 use concordia_shaders::{
@@ -224,4 +224,11 @@ fn sparx_shadow_push_matches_its_shaders() {
         check_push_in::<SparxShadowPush>("sparx_draw.slang", entry, stage);
     }
     assert!(SparxShadowPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}
+
+/// Auto-exposure's metering push (M16 16.2).
+#[test]
+fn exposure_push_matches_exposure_slang() {
+    check_push_in::<ExposurePush>("exposure.slang", "exposure_histogram", Stage::Compute);
+    check_push_in::<ExposurePush>("exposure.slang", "exposure_clear", Stage::Compute);
 }

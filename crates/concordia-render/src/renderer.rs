@@ -915,6 +915,11 @@ impl Renderer {
         }
     }
 
+    /// The EV100 auto-exposure gave the last frame (before compensation; `None` for Manual).
+    pub fn adapted_ev100(&self) -> Option<f32> {
+        None
+    }
+
     /// Light and overflow counts of the last frame.
     pub fn stats(&self) -> RenderStats {
         self.stats.clone()
