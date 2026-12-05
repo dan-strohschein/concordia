@@ -306,6 +306,38 @@ fn render_stats_reports_post_passes() {
     let settings = &on["bloom"]["settings"];
     assert_eq!(settings["intensity"].as_f64(), Some(0.3f32 as f64), "{on}");
     assert_eq!(settings["threshold"], 1.5, "{on}");
+    assert_eq!(off["exposure"]["mode"], "manual", "{off}");
+    assert!(off["exposure"]["adapted_ev100"].is_null(), "{off}");
+    assert!(off["exposure"]["target_ev100"].is_null(), "{off}");
+    assert_eq!(off["depth_of_field"]["on"], false, "{off}");
+
+    // Auto-exposure (16.2) and depth of field (16.4): their passes and live settings.
+    h.ok(
+        "component.patch",
+        json!({"actor": "agent:test", "entity": camera, "component": "Camera",
+        "patch": {"exposure": {"mode": {"Auto": {}}},
+            "depth_of_field": {"enabled": true, "aperture": 2.8, "focus_distance": 3.5}}}),
+    );
+    let both = timed_post(&mut h);
+    let names: Vec<&str> = both["passes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"post.exposure_histogram"), "{both}");
+    assert!(names.contains(&"post.dof_gather"), "{both}");
+    assert_eq!(both["exposure"]["mode"], "auto", "{both}");
+    let adapted = both["exposure"]["adapted_ev100"].as_f64().expect("adapted");
+    let target = both["exposure"]["target_ev100"].as_f64().expect("target");
+    assert!(
+        (adapted - target).abs() < 1.0,
+        "a primed capture is near its target: {both}"
+    );
+    let dof = &both["depth_of_field"];
+    assert_eq!(dof["on"], true, "{both}");
+    assert_eq!(dof["aperture"].as_f64(), Some(2.8f32 as f64), "{both}");
+    assert_eq!(dof["focus_distance"], 3.5, "{both}");
 }
 
 #[test]

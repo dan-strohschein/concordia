@@ -109,6 +109,14 @@ pub enum ViewMode {
     /// Bloom's chain alone, before it is composited (M16 16.7a): what bloom would add to the lit
     /// image under the camera's threshold, knee and radius, whatever its intensity; tonemapped.
     bloom,
+    /// The lit frame with auto-exposure's metering histogram over it (M16 16.7a): 64 bins of
+    /// log2 luminance as EV100, the low and high percentiles, the metered target and the adapted
+    /// EV; tonemapped. Under Manual exposure only the camera's EV is marked.
+    exposure_histogram,
+    /// Depth of field's signed circle of confusion (M16 16.7a): near (in front of the focus)
+    /// orange, far blue, brighter as the circle grows to its limit, black in focus; not
+    /// tonemapped, not resolved.
+    coc,
 }
 
 /// A post effect's own output, drawn by the post stack over the lit scene (M16 16.7a).
@@ -116,6 +124,10 @@ pub enum ViewMode {
 pub(crate) enum PostView {
     /// Bloom's chain, before the composite.
     Bloom,
+    /// The metering histogram over the lit frame.
+    ExposureHistogram,
+    /// The circle of confusion.
+    Coc,
 }
 
 impl ViewMode {
@@ -157,6 +169,12 @@ impl ViewMode {
             Some(_) => Self::lit,
             None => self,
         }
+    }
+
+    /// Whether the temporal resolve runs (the lit image and the post views over it; debug data
+    /// shows this frame's raw values).
+    pub(crate) fn resolves(self) -> bool {
+        self == Self::lit || self == Self::bloom
     }
 
     /// Whether GI draws this view into a texture the forward pass shows (Photon's views).
@@ -217,6 +235,35 @@ mod tests {
         assert_eq!(ViewMode::bloom.post_view(), Some(PostView::Bloom));
         assert_eq!(ViewMode::bloom.scene_mode(), ViewMode::lit);
         assert!(ViewMode::bloom.scene_mode().tonemapped());
+        assert!(
+            ViewMode::exposure_histogram.tonemapped(),
+            "drawn over the lit frame"
+        );
+        assert_eq!(
+            ViewMode::exposure_histogram.post_view(),
+            Some(PostView::ExposureHistogram)
+        );
+        assert!(!ViewMode::coc.tonemapped(), "the CoC is data, shown as is");
+        assert_eq!(ViewMode::coc.post_view(), Some(PostView::Coc));
+        for mode in [ViewMode::exposure_histogram, ViewMode::coc] {
+            assert_eq!(mode.scene_mode(), ViewMode::lit, "{mode:?}");
+        }
+    }
+
+    /// The lit image and the post views over it resolve; the CoC and debug views show raw data.
+    #[test]
+    fn only_lit_views_resolve() {
+        for mode in [ViewMode::lit, ViewMode::bloom, ViewMode::exposure_histogram] {
+            assert!(mode.resolves(), "{mode:?}");
+        }
+        for mode in [
+            ViewMode::coc,
+            ViewMode::normals,
+            ViewMode::motion,
+            ViewMode::unlit,
+        ] {
+            assert!(!mode.resolves(), "{mode:?}");
+        }
     }
 
     /// Every other view is its own scene mode and shows no post effect.

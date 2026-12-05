@@ -462,3 +462,24 @@ fn cameras_without_exposure_load_as_manual() {
     let auto: Exposure = serde_json::from_str(r#"{"mode": {"Auto": {}}}"#).unwrap();
     assert_eq!(auto.auto(), Some(&AutoExposure::default()));
 }
+
+/// The percentile EV the `exposure_histogram` view marks (M16 16.7a): the EV100 below which that
+/// share of the weight lies, interpolated inside its bin; none for an empty histogram.
+#[test]
+fn percentile_ev100_finds_where_the_weight_crosses_the_percent() {
+    use concordia_render_types::exposure::{BINS, EV100_OFFSET, Histogram, LOG2_MAX, LOG2_MIN};
+    let width = (LOG2_MAX - LOG2_MIN) / BINS as f32;
+    let ev_at = |edge: f32| LOG2_MIN + edge * width + EV100_OFFSET;
+    assert_eq!(Histogram::default().percentile_ev100(50.0), None);
+    let mut h = Histogram::default();
+    h.bins[10] = 30;
+    h.bins[20] = 70;
+    assert!((h.percentile_ev100(0.0).unwrap() - ev_at(10.0)).abs() < 1e-4);
+    assert!((h.percentile_ev100(15.0).unwrap() - ev_at(10.5)).abs() < 1e-4);
+    assert!((h.percentile_ev100(30.0).unwrap() - ev_at(11.0)).abs() < 1e-4);
+    assert!((h.percentile_ev100(65.0).unwrap() - ev_at(20.5)).abs() < 1e-4);
+    assert!((h.percentile_ev100(100.0).unwrap() - ev_at(21.0)).abs() < 1e-4);
+    let mut one = Histogram::default();
+    one.bins[0] = 4;
+    assert!((one.percentile_ev100(50.0).unwrap() - ev_at(0.5)).abs() < 1e-4);
+}

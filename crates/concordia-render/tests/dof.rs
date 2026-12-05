@@ -699,3 +699,53 @@ fn near_circles_dont_widen_gathers_they_cannot_reach() {
         }
     }
 }
+
+/// The `coc` view (M16 16.7a) shows the signed circle of confusion: focused between the post and
+/// the wall, the post (near) is orange and the wall (far) blue; focused on the wall, the wall is
+/// black. It needs no `enabled` (the view is for choosing the focus), runs only the CoC pass, and
+/// isn't resolved or tonemapped.
+#[test]
+fn coc_view_shows_near_and_far_in_two_colours() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, id) = post_and_wall(DepthOfField::default());
+    let (left, right) = post_columns(&render(&mut r, &mut scene));
+    let post = ((left + right) / 2, SIZE.1 / 2);
+    let wall = (SIZE.0 - 20, SIZE.1 / 2);
+    let mut view = |scene: &mut Scene, dof| {
+        set_dof(scene, id, dof);
+        scene.render_mode(&mut r, SIZE.0, SIZE.1, concordia_render::ViewMode::coc)
+    };
+    let between = DepthOfField {
+        enabled: false,
+        ..focused(4.0, 1.4)
+    };
+    let image = view(&mut scene, between);
+    let [pr, _, pb, _] = common::pixel(&image, post.0, post.1);
+    let [wr, _, wb, _] = common::pixel(&image, wall.0, wall.1);
+    assert!(pr > 64 && pr > pb, "the near post is orange: {pr} {pb}");
+    assert!(wb > 64 && wb > wr, "the far wall is blue: {wr} {wb}");
+    let on_wall = view(&mut scene, focused(WALL, 1.4));
+    let w = common::pixel(&on_wall, wall.0, wall.1);
+    assert!(w[..3].iter().all(|&c| c < 8), "the wall is in focus: {w:?}");
+    assert!(
+        dof_passes(&r).iter().all(|p| p == "post.dof_coc"),
+        "only the CoC pass runs: {:?}",
+        r.stats().passes
+    );
+    assert!(!dof_passes(&r).is_empty(), "{:?}", r.stats().passes);
+}
+
+/// With temporal on, the `coc` view still shows this frame's raw circle (no resolve runs).
+#[test]
+fn coc_view_is_not_resolved() {
+    let Some(mut r) = renderer() else { return };
+    r.set_temporal(own());
+    let (mut scene, id) = post_and_wall(focused(4.0, 1.4));
+    let _ = id;
+    scene.render_mode(&mut r, SIZE.0, SIZE.1, concordia_render::ViewMode::coc);
+    let passes = r.stats().passes;
+    assert!(
+        !passes.iter().any(|p| p.starts_with("temporal")),
+        "{passes:?}"
+    );
+}

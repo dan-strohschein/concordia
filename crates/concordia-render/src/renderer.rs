@@ -866,6 +866,7 @@ impl Renderer {
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         self.post_settings = crate::post_stats::PostSettings {
             bloom: view.camera.bloom,
+            ..Default::default()
         };
         let aspect = width.get() as f32 / height.get() as f32;
         let grid = ClusterGrid::new(self.clusters, &view.camera.projection, aspect)?;

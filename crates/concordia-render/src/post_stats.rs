@@ -4,8 +4,8 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::Bloom;
 use crate::perf::PassTime;
+use crate::{Bloom, DepthOfField, Exposure};
 
 /// The prefix every post pass's name starts with (`post.bloom`, …).
 pub const PASS_PREFIX: &str = "post.";
@@ -21,6 +21,46 @@ const TONEMAP_PASS: &str = "tonemap";
 pub(crate) struct PostSettings {
     /// Bloom's settings.
     pub(crate) bloom: Bloom,
+    /// Exposure's settings.
+    pub(crate) exposure: Exposure,
+    /// The EV100 auto-exposure gave the frame (before compensation; `None` for Manual).
+    pub(crate) adapted_ev100: Option<f32>,
+    /// The EV100 adaptation heads for (the latest metering's; `None` for Manual).
+    pub(crate) target_ev100: Option<f32>,
+    /// Depth of field's settings.
+    pub(crate) depth_of_field: DepthOfField,
+}
+
+/// Exposure's mode, as `render.stats` names it.
+#[allow(non_camel_case_types)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum PostExposureMode {
+    /// The camera's `exposure_ev100`.
+    manual,
+    /// Auto-exposure (M16 16.2).
+    auto,
+}
+
+/// Exposure as the frame drew it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct PostExposureStats {
+    /// Manual or auto.
+    pub mode: PostExposureMode,
+    /// The EV100 auto-exposure gave the frame (before compensation); null under Manual.
+    pub adapted_ev100: Option<f32>,
+    /// The EV100 the latest metering asks for (clamped to the range); null under Manual.
+    pub target_ev100: Option<f32>,
+}
+
+/// Depth of field as the frame drew it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct PostDofStats {
+    /// Whether depth of field is on.
+    pub on: bool,
+    /// The focus distance (m).
+    pub focus_distance: f32,
+    /// The aperture (f-stop).
+    pub aperture: f32,
 }
 
 /// Bloom as the frame drew it.
@@ -46,6 +86,10 @@ pub struct PostStats {
     pub line_ms: f64,
     /// Bloom's live settings.
     pub bloom: PostBloomStats,
+    /// Exposure's mode, adapted EV and metered target (M16 16.2).
+    pub exposure: PostExposureStats,
+    /// Depth of field's live settings (M16 16.4).
+    pub depth_of_field: PostDofStats,
 }
 
 impl PostStats {
@@ -59,6 +103,16 @@ impl PostStats {
             bloom: PostBloomStats {
                 on: settings.bloom.is_on(),
                 settings: settings.bloom,
+            },
+            exposure: PostExposureStats {
+                mode: PostExposureMode::manual,
+                adapted_ev100: None,
+                target_ev100: None,
+            },
+            depth_of_field: PostDofStats {
+                on: false,
+                focus_distance: 0.0,
+                aperture: 0.0,
             },
         }
     }
@@ -99,7 +153,49 @@ mod tests {
                 threshold: 1.5,
                 ..Bloom::default()
             },
+            ..PostSettings::default()
         }
+    }
+
+    /// Auto-exposure and depth of field report their mode, EVs and lens (M16 16.2, 16.4).
+    #[test]
+    fn exposure_and_depth_of_field_report_their_live_settings() {
+        let manual = PostStats::new(&PostSettings::default());
+        assert_eq!(manual.exposure.mode, PostExposureMode::manual);
+        assert_eq!(manual.exposure.adapted_ev100, None);
+        assert_eq!(manual.exposure.target_ev100, None);
+        assert!(!manual.depth_of_field.on);
+        assert_eq!(
+            manual.depth_of_field.focus_distance,
+            DepthOfField::default().focus_distance
+        );
+        let settings = PostSettings {
+            exposure: Exposure {
+                mode: crate::ExposureMode::Auto(crate::AutoExposure::default()),
+                compensation: 0.0,
+            },
+            adapted_ev100: Some(9.5),
+            target_ev100: Some(11.0),
+            depth_of_field: DepthOfField {
+                enabled: true,
+                aperture: 2.8,
+                focus_distance: 4.0,
+                ..DepthOfField::default()
+            },
+            ..PostSettings::default()
+        };
+        let stats = PostStats::new(&settings);
+        assert_eq!(stats.exposure.mode, PostExposureMode::auto);
+        assert_eq!(stats.exposure.adapted_ev100, Some(9.5));
+        assert_eq!(stats.exposure.target_ev100, Some(11.0));
+        assert_eq!(
+            stats.depth_of_field,
+            PostDofStats {
+                on: true,
+                focus_distance: 4.0,
+                aperture: 2.8
+            }
+        );
     }
 
     #[test]
