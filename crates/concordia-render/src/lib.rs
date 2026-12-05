@@ -78,7 +78,7 @@ pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
     AutoExposure, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Exposure,
-    ExposureMode, Fog, Metering, Msaa, PointLight, Projection, Sensor, SpotLight, Tonemap,
+    ExposureMode, Fog, Grading, Metering, Msaa, PointLight, Projection, Sensor, SpotLight, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
@@ -115,6 +115,7 @@ pub use pointer::{
     clip_from_world, scene_camera, world_ui_lens,
 };
 pub use post::dof::DofPush;
+pub use post::grade::TonemapPostPush;
 pub use prepass::PrepassImage;
 pub use renderer::{
     FrameCallbacks, Image, MAX_SIZE, MotionImage, RenderRequest, RenderStats, Renderer,

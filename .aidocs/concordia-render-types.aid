@@ -3,9 +3,9 @@
 @module concordia-render-types
 @lang rust
 @version 0.0.0
-@code_version git:644a0cb4
+@code_version git:8083aa8f
 @purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
-@depends [concordia-terra]
+@depends [concordia-assets, concordia-terra]
 @aid_version 0.2
 
 ---
@@ -123,6 +123,84 @@
 @value 1e-4
 @source_file crates/concordia-render-types/src/fog.rs
 @source_line 12
+
+---
+
+@const MIDDLE_GREY
+@purpose Contrast's pivot: middle grey
+@type f32
+@value 0.18
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 28
+
+---
+
+@const MAX_GRADED
+@purpose The largest value a correction step yields (half float's largest, the HDR target's), so extreme powers stay finite...
+@type f32
+@value 65504.0
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 31
+
+---
+
+@const NEUTRAL_TEMPERATURE
+@purpose The white balance's neutral temperature (K)
+@type f32
+@value 6500.0
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 33
+
+---
+
+@const LUMA
+@purpose Rec
+@type [f32; 3]
+@value [0.2126, 0.7152, 0.0722]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 35
+
+---
+
+@const TEMPERATURE_RANGE
+@purpose The coldest and hottest temperatures the locus fit covers (K)
+@type (f32, f32)
+@value (1667.0, 25000.0)
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 37
+
+---
+
+@const TINT_DUV
+@purpose How far a tint of ±1 moves the white off the locus (CIE 1960 Duv)
+@type f64
+@value 0.05
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 39
+
+---
+
+@const CORRECTION_RANGES
+@purpose Each correction field's name and allowed range
+@type [(str, f32, f32); 5]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 159
+
+---
+
+@const RGB_TO_XYZ
+@purpose Linear sRGB (D65) → CIE XYZ
+@type [[f64; 3]; 3]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 373
+
+---
+
+@const BRADFORD
+@purpose CIE XYZ → Bradford cone responses (Lam 1985)
+@type [[f64; 3]; 3]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 379
 
 ---
 
@@ -342,6 +420,7 @@
   tonemap: Tonemap — Tone mapping
   bloom: Bloom — Bloom (off by default; M16 16.1).
   depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
+  grading: Grading — Colour grading: white balance and corrections before the tonemapper, a LUT after it (the identity by default; M16...
   priority: i32 — The highest priority camera is the default view
 @methods default, exposure
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
@@ -352,10 +431,10 @@
 
 @fn Camera.default
 @sig () -> Camera
-@calls [Projection.default, Bloom.default, DepthOfField.default]
+@calls [Projection.default, Bloom.default, DepthOfField.default, Grading.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 92
+@source_line 95
 
 ---
 
@@ -363,7 +442,7 @@
 @purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde & de Rousiers 2014;...
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 110
+@source_line 114
 
 ---
 
@@ -378,7 +457,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 119
+@source_line 123
 
 ---
 
@@ -386,7 +465,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 135
+@source_line 139
 
 ---
 
@@ -402,7 +481,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 149
+@source_line 153
 
 ---
 
@@ -410,7 +489,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 167
+@source_line 171
 
 ---
 
@@ -428,7 +507,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 182
+@source_line 186
 
 ---
 
@@ -436,7 +515,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 206
+@source_line 210
 
 ---
 
@@ -449,7 +528,7 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 223
+@source_line 227
 
 ---
 
@@ -657,7 +736,7 @@
 @fn AutoExposure.validate
 @purpose Refuses non-finite or inconsistent settings, naming the field
 @sig (self) -> None ! ExposureError
-@calls [finite, check, positive, percent]
+@calls [finite, exposure::check, positive, percent]
 @source_file crates/concordia-render-types/src/exposure.rs
 @source_line 155
 
@@ -682,7 +761,7 @@
 @fn AutoExposure.adapt
 @purpose One adaptation step of `dt` seconds from `current` toward `target`, linear in EV at the speed limit (never past the...
 @sig (self, current: f32, target: f32, dt: f32) -> f32 ! ExposureError
-@calls [finite, check]
+@calls [finite, exposure::check]
 @source_file crates/concordia-render-types/src/exposure.rs
 @source_line 188
 
@@ -754,7 +833,7 @@
 @fn Histogram.from_pixels
 @purpose The histogram of a pre-exposed `width` × `height` HDR image (rows top to bottom), each pixel's luminance divided by...
 @sig (pixels: [[f32; 3]], (width,height): (NonZeroU32, NonZeroU32), exposure: f32, metering: Metering) -> Histogram ! ExposureError
-@calls [finite, check, Histogram.default, metering_weight, luminance_bin]
+@calls [finite, exposure::check, Histogram.default, metering_weight, luminance_bin]
 @source_file crates/concordia-render-types/src/exposure.rs
 @source_line 220
 
@@ -866,6 +945,208 @@
 @sig (self, axis: Vec3, u: f32, w: f32) -> Vec3
 @source_file crates/concordia-render-types/src/fog.rs
 @source_line 141
+
+---
+
+@type WhiteBalance
+@kind struct
+@purpose White balance: the scene light's colour temperature and its green–magenta tint
+@fields
+  temperature: f32 — The scene light's temperature in kelvin (6500: neutral; lower cools, higher warms)
+  tint: f32 — Green (−) to magenta (+) correction (0: none)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 44
+
+---
+
+@fn WhiteBalance.default
+@sig () -> WhiteBalance
+@trait_impl Default
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 54
+
+---
+
+@type ColorCorrection
+@kind struct
+@purpose One correction set: each value is RGB plus a luminance channel (`w`) applied to all three
+@fields
+  saturation: [f32; 4] — Purity around the luminance (1: none; 0: grey)
+  contrast: [f32; 4] — Contrast around middle grey (1: none)
+  gamma: [f32; 4] — Midtone power, `x^(1/gamma)` (1: none)
+  gain: [f32; 4] — Multiplier (1: none)
+  offset: [f32; 4] — Added after the gain (0: none)
+@methods default, fields, validate
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 65
+
+---
+
+@fn ColorCorrection.default
+@sig () -> ColorCorrection
+@trait_impl Default
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 79
+
+---
+
+@fn ColorCorrection.fields
+@purpose The fields in `CORRECTION_RANGES`' order
+@sig (self) -> [[f32; 4]; 5]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 181
+
+---
+
+@fn ColorCorrection.validate
+@purpose Refuses values out of range, naming the field as `<set>.<field>[<channel>]`.
+@sig (self, set: str) -> None ! GradingError
+@calls [ColorCorrection.fields, grading::check]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 192
+
+---
+
+@type Grading
+@kind struct
+@purpose Colour grading on a camera (the identity by default)
+@fields
+  white_balance: WhiteBalance — White balance (before the corrections)
+  global: ColorCorrection — Applies to every tonal range
+  shadows: ColorCorrection — Applies to the shadows (luminance under `shadows_max`)
+  midtones: ColorCorrection — Applies to what the shadows and highlights leave
+  highlights: ColorCorrection — Applies to the highlights (luminance over `highlights_min`)
+  shadows_max: f32 — Luminance at which the shadows' weight reaches 0
+  highlights_min: f32 — Luminance at which the highlights' weight starts to rise (it reaches 1 at 1)
+  lut: AssetRef? — A 3D LUT (`.cube`) applied to the display values after the tonemapper
+  lut_intensity: f32 — How much of the LUT's result is used (0: none; 1: all)
+@methods default, validate, sets, grades, applied_lut, constants
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 93
+
+---
+
+@fn Grading.default
+@sig () -> Grading
+@calls [WhiteBalance.default, ColorCorrection.default]
+@trait_impl Default
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 118
+
+---
+
+@fn Grading.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! GradingError
+@calls [grading::check, Grading.sets, ColorCorrection.validate]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 204
+
+---
+
+@fn Grading.sets
+@purpose The four correction sets by name
+@sig (self) -> [(str, ColorCorrection); 4]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 228
+
+---
+
+@fn Grading.grades
+@purpose Whether white balance or a correction changes the HDR (otherwise the pass skips them)
+@sig (self) -> bool
+@calls [WhiteBalance.default, Grading.sets, ColorCorrection.default]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 238
+
+---
+
+@fn Grading.applied_lut
+@purpose The LUT to apply after the tonemapper, if any and with a non-zero intensity
+@sig (self) -> AssetRef?
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 247
+
+---
+
+@fn Grading.constants
+@purpose The folded constants the shader reads (global combined into each range)
+@sig (self) -> GradeConstants
+@calls [CorrectionSet.combined, white_balance]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 252
+
+---
+
+@type GradingError
+@kind enum
+@purpose Why grading settings were refused
+@variants
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
+  | Overlap(shadows_max: f32, highlights_min: f32) — The shadows' range ends above where the highlights' begins
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 135
+
+---
+
+@type CorrectionSet
+@kind struct
+@purpose One range's correction with the luminance channel and the global set folded in
+@fields
+  saturation: [f32; 3] — Saturation per channel
+  contrast: [f32; 3] — Contrast per channel
+  gamma: [f32; 3] — Gamma per channel
+  gain: [f32; 3] — Gain per channel
+  offset: [f32; 3] — Offset per channel
+@methods default, combined
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 269
+
+---
+
+@fn CorrectionSet.default
+@sig () -> CorrectionSet
+@trait_impl Default
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 283
+
+---
+
+@fn CorrectionSet.combined
+@purpose `global` and `range` combined: products for the multiplicative values, sums for offset
+@sig (global: ColorCorrection, range: ColorCorrection) -> CorrectionSet
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 296
+
+---
+
+@type GradeConstants
+@kind struct
+@purpose What the shader's grade needs: the white balance matrix and the three ranges' sets
+@fields
+  white_balance: [[f32; 3]; 3] — Linear RGB → white-balanced linear RGB (rows)
+  sets: [CorrectionSet; 3] — Shadows, midtones and highlights
+  shadows_max: f32 — See [`Grading::shadows_max`]
+  highlights_min: f32 — See [`Grading::highlights_min`]
+@methods apply
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 311
+
+---
+
+@fn GradeConstants.apply
+@purpose Grades pre-exposed linear HDR `c`: white balance, then the luminance-weighted ranges
+@sig (self, c: [f32; 3]) -> [f32; 3]
+@calls [grading::mul, range_weights, grading::luma, correct]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 324
 
 ---
 
@@ -984,7 +1265,7 @@
 
 ---
 
-@fn luma
+@fn bloom::luma
 @purpose Rec
 @sig (c: [f32; 3]) -> f32
 @source_file crates/concordia-render-types/src/bloom.rs
@@ -1030,7 +1311,7 @@
 @fn corner
 @purpose The average of the 2 × 2 texels around the texel corner `c`, Karis-weighted when `karis`
 @sig (source: HdrImage, [x,y]: [i64; 2], karis: bool) -> [f32; 3]
-@calls [HdrImage.at, luma]
+@calls [HdrImage.at, bloom::luma]
 @source_file crates/concordia-render-types/src/bloom.rs
 @source_line 286
 
@@ -1098,14 +1379,14 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 235
+@source_line 239
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 239
+@source_line 243
 
 ---
 
@@ -1174,7 +1455,7 @@
 
 ---
 
-@fn check
+@fn exposure::check
 @purpose `value`, refused unless `ok`
 @sig (field: str, value: f32, ok: bool, rule: str) -> None ! ExposureError
 @source_file crates/concordia-render-types/src/exposure.rs
@@ -1185,7 +1466,7 @@
 @fn positive
 @purpose `value`, refused unless finite and above 0
 @sig (field: str, value: f32) -> None ! ExposureError
-@calls [finite, check]
+@calls [finite, exposure::check]
 @source_file crates/concordia-render-types/src/exposure.rs
 @source_line 343
 
@@ -1194,9 +1475,154 @@
 @fn percent
 @purpose `value`, refused unless a finite percentage
 @sig (field: str, value: f32) -> None ! ExposureError
-@calls [finite, check]
+@calls [finite, exposure::check]
 @source_file crates/concordia-render-types/src/exposure.rs
 @source_line 349
+
+---
+
+@fn grading::check
+@sig (field: impl Into[str], value: f32, (min,max): (f32, f32)) -> None ! GradingError
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 167
+
+---
+
+@fn grading::luma
+@purpose Rec
+@sig (c: [f32; 3]) -> f32
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 337
+
+---
+
+@fn grading::mul
+@sig (m: [[f32; 3]; 3], v: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 341
+
+---
+
+@fn smoothstep
+@purpose Hermite smoothstep of `x` from `e0` to `e1` (`e0 < e1`)
+@sig (e0: f32, e1: f32, x: f32) -> f32
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 346
+
+---
+
+@fn range_weights
+@purpose The shadows', midtones' and highlights' weights at luminance `luma` (they sum to 1)
+@sig (luma: f32, shadows_max: f32, highlights_min: f32) -> [f32; 3]
+@calls [smoothstep]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 353
+
+---
+
+@fn correct
+@purpose One set's correction of `c`: saturation, contrast, gamma, gain, offset (each step within 0..=`MAX_GRADED`).
+@sig (c: [f32; 3], set: CorrectionSet) -> [f32; 3]
+@calls [grading::luma]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 361
+
+---
+
+@fn white_balance
+@purpose The white balance matrix for `wb`: exactly the identity at 6500 K and no tint
+@sig (wb: WhiteBalance) -> [[f32; 3]; 3]
+@calls [white_xy, mul64, xyz, matmul, inverse]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 386
+
+---
+
+@fn white_rgb
+@purpose The linear sRGB colour (luminance 1) of the white `wb` names: what the balance neutralises
+@sig (wb: WhiteBalance) -> [f32; 3]
+@calls [mul64, inverse, xyz, white_xy]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 405
+
+---
+
+@fn white_xy
+@purpose The CIE xy of the Planckian locus at `t` kelvin (Kim et al. 2002), moved `tint` · `TINT_DUV` across it in CIE 1960...
+@sig (t: f64, tint: f64) -> [f64; 2]
+@calls [planck_xy, uv, xy_from_uv]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 415
+
+---
+
+@fn planck_xy
+@purpose Kim et al.'s cubic fit of the Planckian locus (valid for 1667–25000 K)
+@sig (t: f64) -> [f64; 2]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 432
+
+---
+
+@fn uv
+@sig ([x,y]: [f64; 2]) -> [f64; 2]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 449
+
+---
+
+@fn xy_from_uv
+@sig ([u,v]: [f64; 2]) -> [f64; 2]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 454
+
+---
+
+@fn xyz
+@purpose XYZ of chromaticity `xy` at Y = 1
+@sig ([x,y]: [f64; 2]) -> [f64; 3]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 460
+
+---
+
+@fn mul64
+@sig (m: [[f64; 3]; 3], v: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 464
+
+---
+
+@fn matmul
+@sig (a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 468
+
+---
+
+@fn inverse
+@purpose The inverse of an invertible 3 × 3 matrix (the constant ones above)
+@sig (m: [[f64; 3]; 3]) -> [[f64; 3]; 3]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 473
+
+---
+
+@fn apply_lut
+@purpose `lut` applied to linear display values `display`: sampled on sRGB-encoded values (as LUTs are authored), blended by...
+@sig (lut: LutData, intensity: f32, display: [f32; 3]) -> [f32; 3]
+@calls [concordia-assets.LutData.sample, srgb_decode]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 486
+
+---
+
+@fn display
+@purpose The tonemap pass's colour for pre-exposed HDR `hdr` (after any bloom composite): the grade, the operator, then `lut`...
+@sig (grading: Grading, tonemap: Tonemap, lut: LutData?, hdr: [f32; 3]) -> [f32; 3]
+@calls [Grading.grades, Grading.constants, GradeConstants.apply, apply, apply_lut]
+@source_file crates/concordia-render-types/src/grading.rs
+@source_line 495
 
 ---
 
@@ -1205,7 +1631,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 32
+@source_line 34
 
 ---
 
@@ -1226,39 +1652,47 @@
 
 ---
 
-@fn mul
+@fn srgb_decode
+@purpose The sRGB transfer function's inverse (encoded → linear)
+@sig (encoded: f32) -> f32
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 47
+
+---
+
+@fn tonemap::mul
 @sig (m: [[f32; 3]; 3], v: [f32; 3]) -> [f32; 3]
 @source_file crates/concordia-render-types/src/tonemap.rs
-@source_line 46
+@source_line 56
 
 ---
 
 @fn agx_contrast
 @sig (x: f32) -> f32
 @source_file crates/concordia-render-types/src/tonemap.rs
-@source_line 50
+@source_line 60
 
 ---
 
 @fn agx
 @sig (color: [f32; 3]) -> [f32; 3]
-@calls [mul, agx_contrast]
+@calls [tonemap::mul, agx_contrast]
 @source_file crates/concordia-render-types/src/tonemap.rs
-@source_line 56
+@source_line 66
 
 ---
 
 @fn pbr_neutral
 @sig (color: [f32; 3]) -> [f32; 3]
 @source_file crates/concordia-render-types/src/tonemap.rs
-@source_line 64
+@source_line 74
 
 ---
 
 @fn aces
 @sig (x: f32) -> f32
 @source_file crates/concordia-render-types/src/tonemap.rs
-@source_line 80
+@source_line 90
 
 ---
 
