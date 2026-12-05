@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use concordia_assets::{
-    AssetError, ImportInput, ImportOutput, Importer, NoDerivedCache, SubIds, import_jobs,
-    import_key,
+    AssetError, ImportInput, ImportOutput, Importer, MeshData, NoDerivedCache, SubIds,
+    UvGeneration, decode, import_jobs, import_key,
 };
 use concordia_core::id::{AssetId, TypedId};
 use concordia_import_fbx::FbxImporter;
@@ -122,4 +122,49 @@ fn default_settings_keep_artifacts_byte_identical() {
         );
         assert_eq!(key, pin_key, "{file}: the import key's settings changed");
     }
+}
+
+#[test]
+fn fbx_importer_version_is_6() {
+    assert_eq!(FbxImporter.version(), 6);
+}
+
+#[test]
+fn fbx_parts_generate_uvs_as_the_settings_ask() {
+    let defaults = FbxImporter.default_settings();
+    let mut settings = defaults.clone();
+    settings["uvs"] = "regenerate".into();
+    settings["uv1"] = "generate".into();
+    let source = import("static_quad.fbx", &defaults).unwrap();
+    let out = import("static_quad.fbx", &settings).unwrap();
+    let sub = "mesh/Quad/0".to_owned();
+    let mesh = |o: &ImportOutput| -> MeshData { decode(&o.artifacts[&sub].bytes).unwrap() };
+    let (before, after) = (mesh(&source), mesh(&out));
+    assert!(source.notes.is_empty() && source.uv_provenance.is_empty());
+    let p = &out.uv_provenance[&sub];
+    assert_eq!(p.uv0, Some(UvGeneration::Replaced), "the quad has UVs");
+    assert!(p.uv1.is_some());
+    let parts = out
+        .artifacts
+        .keys()
+        .filter(|k| k.starts_with("mesh/"))
+        .count();
+    assert_eq!(
+        out.notes.len(),
+        2 * parts,
+        "a note per set per part: {:?}",
+        out.notes
+    );
+    assert!(
+        out.notes.contains(&format!(
+            "{sub}: uv0 regenerated (1 charts, 1.00× vertices)"
+        )),
+        "{:?}",
+        out.notes
+    );
+    assert_eq!(after.uv1.len(), after.positions.len());
+    assert_eq!(after.uv0, after.uv1, "one unwrap for both sets");
+    let corners =
+        |m: &MeshData| -> Vec<[f32; 2]> { m.indices.iter().map(|&i| m.uv0[i as usize]).collect() };
+    assert_ne!(corners(&before), corners(&after), "uv0 was replaced");
 }

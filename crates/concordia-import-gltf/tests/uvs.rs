@@ -303,3 +303,8 @@ fn import_report_names_the_generated_sets() {
     assert_eq!(provenance.uv1, Some(concordia_assets::UvGeneration::Filled));
     assert_eq!(provenance.uv0, None);
 }
+
+#[test]
+fn gltf_importer_version_is_7() {
+    assert_eq!(GltfImporter.version(), 7);
+}

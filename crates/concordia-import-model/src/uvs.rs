@@ -432,4 +432,26 @@ mod tests {
             "partial normals are recomputed later"
         );
     }
+
+    #[test]
+    fn partial_streams_finish_mesh_fills_are_dropped_not_carried() {
+        let mut mesh = MeshData {
+            positions: vec![[0.0; 3]; 3],
+            indices: vec![0, 1, 2],
+            normals: vec![[0.0, 0.0, 1.0]; 2],
+            tangents: vec![[1.0, 0.0, 0.0, 1.0]; 2],
+            uv0: vec![[0.5; 2]; 2],
+            ..Default::default()
+        };
+        let u = CachedUnwrap {
+            xref: vec![0, 1, 2],
+            indices: vec![0, 1, 2],
+            uvs: vec![[0.0; 2]; 3],
+            charts: 1,
+        };
+        split(&mut mesh, &u).unwrap();
+        assert!(mesh.normals.is_empty(), "normals");
+        assert!(mesh.tangents.is_empty(), "tangents");
+        assert!(mesh.uv0.is_empty(), "uv0");
+    }
 }

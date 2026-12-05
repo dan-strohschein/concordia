@@ -401,3 +401,80 @@ fn defaults_json_does_not_list_the_uv_keys() {
         assert!(d.get(key).is_none(), "{key}");
     }
 }
+
+/// The smallest gap, in texels at `resolution`, between the UV bounds of any two charts (a
+/// chart: triangles joined through shared vertices).
+fn min_chart_gap(indices: &[u32], uvs: &[[f32; 2]], resolution: u32) -> f32 {
+    let mut parent: Vec<usize> = (0..uvs.len()).collect();
+    fn root(p: &mut [usize], mut v: usize) -> usize {
+        while p[v] != v {
+            v = p[v];
+        }
+        v
+    }
+    for t in indices.chunks(3) {
+        let a = root(&mut parent, t[0] as usize);
+        for &v in &t[1..] {
+            let b = root(&mut parent, v as usize);
+            parent[b] = a;
+        }
+    }
+    let mut bounds: BTreeMap<usize, [f32; 4]> = BTreeMap::new();
+    for (v, uv) in uvs.iter().enumerate() {
+        let r = root(&mut parent, v);
+        let b = bounds
+            .entry(r)
+            .or_insert([f32::MAX, f32::MAX, f32::MIN, f32::MIN]);
+        *b = [
+            b[0].min(uv[0]),
+            b[1].min(uv[1]),
+            b[2].max(uv[0]),
+            b[3].max(uv[1]),
+        ];
+    }
+    let boxes: Vec<[f32; 4]> = bounds.into_values().collect();
+    assert!(boxes.len() > 1, "more than one chart");
+    let mut gap = f32::MAX;
+    for (i, a) in boxes.iter().enumerate() {
+        for b in &boxes[i + 1..] {
+            let dx = (b[0] - a[2]).max(a[0] - b[2]);
+            let dy = (b[1] - a[3]).max(a[1] - b[3]);
+            gap = gap.min(dx.max(dy));
+        }
+    }
+    gap * resolution as f32
+}
+
+#[test]
+fn the_padding_reaches_the_unwrap() {
+    let resolution = 64;
+    let mut m = cube();
+    let s = UvSettings {
+        resolution,
+        ..settings(UvsMode::Keep, Uv1Mode::Generate)
+    };
+    generate_uvs(&mut m, &ctx(s, &NoDerivedCache))
+        .unwrap()
+        .unwrap();
+    let padded = min_chart_gap(&m.indices, &m.uv1, resolution);
+    let source = cube();
+    let tight = concordia_unwrap::unwrap(
+        &concordia_unwrap::UnwrapInput {
+            positions: &source.positions,
+            indices: &source.indices,
+        },
+        &concordia_unwrap::UnwrapSettings {
+            resolution,
+            padding_texels: 0,
+        },
+        import_jobs().unwrap(),
+    )
+    .unwrap();
+    let unpadded = min_chart_gap(&tight.indices, &tight.uvs, resolution);
+    assert_eq!(concordia_import_model::UV_PADDING_TEXELS, 2);
+    assert!(padded >= 1.5, "charts {padded} texels apart at padding 2");
+    assert!(
+        unpadded < 1.0,
+        "charts {unpadded} texels apart at padding 0"
+    );
+}
