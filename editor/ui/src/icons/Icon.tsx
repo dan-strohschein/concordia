@@ -1,0 +1,71 @@
+// The one icon wrapper (ADR-0380): Phosphor, Light weight for tools and Duotone for agent things.
+// Components use `Icon`, never the package; each glyph is imported on its own to keep the bundle small.
+import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
+import { ChatCircleIcon } from "@phosphor-icons/react/dist/csr/ChatCircle";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { CubeIcon } from "@phosphor-icons/react/dist/csr/Cube";
+import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
+import { FolderIcon } from "@phosphor-icons/react/dist/csr/Folder";
+import { GearIcon } from "@phosphor-icons/react/dist/csr/Gear";
+import { GraphIcon } from "@phosphor-icons/react/dist/csr/Graph";
+import { KanbanIcon } from "@phosphor-icons/react/dist/csr/Kanban";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PaletteIcon } from "@phosphor-icons/react/dist/csr/Palette";
+import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
+import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
+import { StopIcon } from "@phosphor-icons/react/dist/csr/Stop";
+import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
+import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+
+const GLYPHS = {
+  add: PlusIcon,
+  agent: SparkleIcon,
+  approve: CheckIcon,
+  board: KanbanIcon,
+  close: XIcon,
+  entity: CubeIcon,
+  folder: FolderIcon,
+  graph: GraphIcon,
+  inspect: MagnifyingGlassIcon,
+  light: SunIcon,
+  material: PaletteIcon,
+  pause: PauseIcon,
+  play: PlayIcon,
+  question: ChatCircleIcon,
+  redo: ArrowClockwiseIcon,
+  scene: StackIcon,
+  settings: GearIcon,
+  stop: StopIcon,
+  undo: ArrowCounterClockwiseIcon,
+  view: EyeIcon,
+  warning: WarningIcon,
+} as const;
+
+/** An icon's name in the editor's set. */
+export type IconName = keyof typeof GLYPHS;
+
+/** Every icon name, for pickers and tests. */
+export const ICON_NAMES = Object.keys(GLYPHS) as IconName[];
+
+interface Props {
+  name: IconName;
+  /** Drawn for something an agent made, owns or is doing: the Duotone weight. */
+  agent?: boolean;
+  /** Size in px (16 by default). */
+  size?: number;
+  /** Makes the icon an image with this name; without it the icon is decorative. */
+  label?: string;
+}
+
+/** One icon in the current colour. */
+export function Icon({ name, agent = false, size = 16, label }: Props) {
+  const Glyph = GLYPHS[name];
+  if (Glyph === undefined) return null;
+  const a11y = label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label };
+  return <Glyph size={size} weight={agent ? "duotone" : "light"} {...a11y} />;
+}

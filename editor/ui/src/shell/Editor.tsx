@@ -108,7 +108,7 @@ export function Editor({ session }: { session: EditorSession }) {
         height: "100vh",
         background: isNative() ? "transparent" : "#1b1b1b",
         color: "#ddd",
-        font: "13px system-ui",
+        font: "var(--size-base) var(--font-ui)",
       }}
     >
       <header

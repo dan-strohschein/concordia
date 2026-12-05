@@ -9,12 +9,16 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "lint": "tsc --noEmit && eslint . && prettier --check .",
+    "lint": "tsc --noEmit && eslint . && prettier --check . && node scripts/check-licenses.mjs",
     "schemas": "node scripts/gen-schemas.mjs",
     "e2e": "vite build && playwright test"
   },
   "dependencies": {
     "@dagrejs/dagre": "1.1.8",
+    "@fontsource/chakra-petch": "5.3.0",
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@phosphor-icons/react": "2.1.10",
     "@tauri-apps/api": "2.12.4",
     "@xyflow/react": "12.12.1",
     "react": "19.3.1",

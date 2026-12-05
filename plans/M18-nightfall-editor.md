@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409) · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 in review · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -151,6 +151,16 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 | 18.4 Sound | 1–2 days |
 | 18.5–18.9 Screens (with review rounds) | 5–8 days |
 | 18.10 Gate and docs | 1 day |
+
+## As built
+### 18.1 Theme foundation
+- `src/theme/`: `tokens.ts` (colours, the axis map, declared text and distinct pairs, font stacks, size, radius, space, motion), `contrast.ts` (WCAG relative luminance and ratio), `applyTheme.ts` (`--c-*`, `--font-*`, `--size-*`, `--radius-*`, `--space-*`, `--motion-*` on the document element, plus `color-scheme: dark`), `literals.ts` (the colour-literal finder), `fonts.ts`.
+- `src/icons/Icon.tsx`: 21 glyphs, each imported from its own Phosphor module (`@phosphor-icons/react/dist/csr/<Name>`), so the bundle carries only those.
+- **Finding:** the lab's Z axis in ion cyan failed `signals_differ_in_lightness_not_only_hue` against the pulse-green Y axis (ratio 1.07). Z is now `cobalt #4D8DFF` (Y vs Z 2.3:1); ADR-0380 is amended.
+- The licence check runs at the end of `pnpm lint`, so CI's lint step and `just editor-test` both run it; no separate workflow step was needed. `tsconfig.json` gained `allowJs` so tests import `scripts/licenses.mjs`.
+- `no_colour_literals_outside_the_theme` is on for `theme`, `icons`, `bench` and `engine`; the other 13 areas are `todo` until their restyle step. `every_area_is_listed` fails if a new folder or top-level file appears without an entry.
+- Visible change: the editor's text is Inter (`var(--font-ui)`); nothing else moved.
+- Tests: 22 new (`theme`, `no-raw-colours`, `licenses`, `icons`); 170 pass, 13 todo. Mutating `mute` darker and `cobalt` to cyan each failed the matching test.
 
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.
