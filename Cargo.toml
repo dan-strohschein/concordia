@@ -83,7 +83,6 @@ jolt-sys = { path = "crates/jolt-sys" }
 ufbx-sys = { path = "crates/ufbx-sys" }
 recast-sys = { path = "crates/recast-sys" }
 meshopt-sys = { path = "crates/meshopt-sys" }
-xatlas-sys = { path = "crates/xatlas-sys" }
 manifold-sys = { path = "crates/manifold-sys" }
 concordia-fracture = { path = "crates/concordia-fracture" }
 concordia-destruction = { path = "crates/concordia-destruction" }

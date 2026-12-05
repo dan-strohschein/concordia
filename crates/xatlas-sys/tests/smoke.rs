@@ -11,7 +11,8 @@ fn root() -> PathBuf {
 fn bindings_match_the_header_hash() {
     let header = std::fs::read(root().join("third_party/xatlas/source/xatlas_c.h")).unwrap();
     let expected = format!("// header blake3: {}", blake3::hash(&header).to_hex());
-    let bindings = std::fs::read_to_string(root().join("crates/xatlas-sys/src/bindings.rs")).unwrap();
+    let bindings =
+        std::fs::read_to_string(root().join("crates/xatlas-sys/src/bindings.rs")).unwrap();
     assert!(
         bindings.lines().any(|l| l == expected),
         "xatlas_c.h changed: update src/bindings.rs by hand, then its hash line ({expected})"
@@ -39,13 +40,19 @@ fn struct_sizes_match_the_c_compiler() {
 #[test]
 fn transcendental_calls_are_routed_to_rust_libm() {
     // The archive's undefined symbols are what it imports from the platform.
-    let syms = std::process::Command::new("nm").arg("-u").arg(env!("XATLAS_ARCHIVE")).output();
+    let syms = std::process::Command::new("nm")
+        .arg("-u")
+        .arg(env!("XATLAS_ARCHIVE"))
+        .output();
     let Ok(out) = syms else { return };
     assert!(out.status.success(), "nm failed");
     let undefined = String::from_utf8_lossy(&out.stdout);
     for f in ["sinf", "cosf", "acosf", "atan2f", "qsort"] {
         assert!(
-            !undefined.lines().any(|l| l.split_whitespace().last().is_some_and(|s| s.starts_with(&format!("{f}@")) || s == f)),
+            !undefined.lines().any(|l| l
+                .split_whitespace()
+                .last()
+                .is_some_and(|s| s.starts_with(&format!("{f}@")) || s == f)),
             "{f} is still imported from the platform libc"
         );
     }

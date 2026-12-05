@@ -47,7 +47,10 @@ pub unsafe extern "C" fn cm_xa_qsort(base: *mut c_void, count: usize, size: usiz
     // SAFETY: both pointers are elements of the caller's array.
     let after = |a: usize, b: usize| unsafe { cmp(at(a), at(b)) } > 0;
     merge_sort(&mut order, &mut scratch, &after);
-    let sorted: Vec<u8> = order.iter().flat_map(|&i| bytes[i * size..(i + 1) * size].to_vec()).collect();
+    let sorted: Vec<u8> = order
+        .iter()
+        .flat_map(|&i| bytes[i * size..(i + 1) * size].to_vec())
+        .collect();
     bytes.copy_from_slice(&sorted);
 }
 
@@ -63,7 +66,13 @@ fn merge_sort(order: &mut [usize], scratch: &mut [usize], after: &dyn Fn(usize, 
     let (mut i, mut j) = (0, mid);
     for slot in scratch.iter_mut().take(n) {
         let take_right = j < n && (i >= mid || after(order[i], order[j]));
-        *slot = if take_right { j += 1; order[j - 1] } else { i += 1; order[i - 1] };
+        *slot = if take_right {
+            j += 1;
+            order[j - 1]
+        } else {
+            i += 1;
+            order[i - 1]
+        };
     }
     order.copy_from_slice(&scratch[..n]);
 }

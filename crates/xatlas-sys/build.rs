@@ -25,6 +25,15 @@ fn main() {
         .flag("-include")
         .flag(path(&shim.join("xatlas_libm.h")))
         .warnings(false);
+    // Spike-only: XATLAS_SYS_NATIVE=math,qsort builds without those redirects, to measure them.
+    println!("cargo:rerun-if-env-changed=XATLAS_SYS_NATIVE");
+    let native = std::env::var("XATLAS_SYS_NATIVE").unwrap_or_default();
+    if native.contains("math") {
+        build.define("CM_XA_NATIVE_MATH", None);
+    }
+    if native.contains("qsort") {
+        build.define("CM_XA_NATIVE_QSORT", None);
+    }
     let objects_mt = build
         .clone()
         .define("XA_MULTITHREADED", "1")

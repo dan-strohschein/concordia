@@ -28,10 +28,15 @@ void cm_xa_qsort(void *base, size_t count, size_t size, int (*cmp)(const void *,
 }
 #endif
 
+// CM_XA_NATIVE_MATH / CM_XA_NATIVE_QSORT: spike-only switches to measure what each redirect changes.
+#ifndef CM_XA_NATIVE_MATH
 #define sinf cm_xa_sinf
 #define cosf cm_xa_cosf
 #define acosf cm_xa_acosf
 #define atan2f cm_xa_atan2f
+#endif
+#ifndef CM_XA_NATIVE_QSORT
 #define qsort cm_xa_qsort
+#endif
 
 #endif

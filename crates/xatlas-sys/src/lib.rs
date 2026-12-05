@@ -49,11 +49,28 @@ pub mod ffi {
         };
     }
 
-    variant!(mt, "xatlasCreate", "xatlasDestroy", "xatlasAddMesh", "xatlasGenerate",
-        "xatlasChartOptionsInit", "xatlasPackOptionsInit", "xatlasMeshDeclInit", "xatlasSetPrint");
-    variant!(st, "xatlasStCreate", "xatlasStDestroy", "xatlasStAddMesh", "xatlasStGenerate",
-        "xatlasStChartOptionsInit", "xatlasStPackOptionsInit", "xatlasStMeshDeclInit",
-        "xatlasStSetPrint");
+    variant!(
+        mt,
+        "xatlasCreate",
+        "xatlasDestroy",
+        "xatlasAddMesh",
+        "xatlasGenerate",
+        "xatlasChartOptionsInit",
+        "xatlasPackOptionsInit",
+        "xatlasMeshDeclInit",
+        "xatlasSetPrint"
+    );
+    variant!(
+        st,
+        "xatlasStCreate",
+        "xatlasStDestroy",
+        "xatlasStAddMesh",
+        "xatlasStGenerate",
+        "xatlasStChartOptionsInit",
+        "xatlasStPackOptionsInit",
+        "xatlasStMeshDeclInit",
+        "xatlasStSetPrint"
+    );
 
     unsafe extern "C" {
         /// Sets the thread count xatlas sees as `std::thread::hardware_concurrency()`.
