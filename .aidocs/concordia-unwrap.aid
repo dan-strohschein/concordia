@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Automatic UV unwrapping and the UV quality metrics it is measured with
-@depends [concordia-core]
+@depends [concordia-core, concordia-unwrap/metrics]
 @aid_version 0.2
 
 ---
@@ -13,7 +13,7 @@
 @purpose The tuning every unwrap uses
 @type Tuning
 @source_file crates/concordia-unwrap/src/input.rs
-@source_line 52
+@source_line 58
 
 ---
 
@@ -23,6 +23,24 @@
 @value 8
 @source_file crates/concordia-unwrap/src/pack.rs
 @source_line 133
+
+---
+
+@const CREASE_WEIGHT
+@purpose How much more crossing an edge costs per unit of `1 - cos` of its dihedral angle
+@type f64
+@value 10.0
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 11
+
+---
+
+@const SMOOTHING_PASSES
+@purpose Border smoothing passes at most
+@type usize
+@value 8
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 14
 
 ---
 
@@ -38,9 +56,9 @@
 @const ALGORITHM_VERSION
 @purpose Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys)
 @type u32
-@value 1
+@value 2
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 31
+@source_line 33
 
 ---
 
@@ -80,7 +98,7 @@
   area: f64 — Total 3D area of the faces
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 12
+@source_line 11
 
 ---
 
@@ -94,7 +112,7 @@
   max_split_depth: u32 — Splits deeper than this keep any valid piece; an invalid one becomes single triangles
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 27
+@source_line 26
 
 ---
 
@@ -161,6 +179,9 @@
   min_hull_fill: f64 — Smallest UV-area / convex-hull-area ratio a chart keeps before it is split (packability)
   hull_fill_min_share: f64 — Charts below this share of the mesh's area skip the hull-fill split
   max_split_depth: u32 — Splits of one chart deeper than this keep any valid piece (stretch and hull fill no longer split it)
+  merge_max_l2_stretch: f64 — Largest area-weighted L2 stretch a merged chart may have
+  merge_max_faces: usize — Most faces a merged chart may have; bounds the cost of each merge's solve
+  min_utilisation: f64 — Utilisation (plan R4's bar) below which merge rounds are undone, unless the unmerged layout is lower still
   solver_tolerance: f64 — Relative residual at which the LSCM conjugate-gradient solve stops
   solver_max_iterations: u32 — Iteration cap of the LSCM conjugate-gradient solve
 @implements [Debug, Clone, Copy, PartialEq]
@@ -182,7 +203,7 @@
   | DoesNotFit(charts: usize, resolution: u32, padding: u32) — The charts cannot fit the atlas at the requested padding
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-unwrap/src/input.rs
-@source_line 66
+@source_line 75
 
 ---
 
@@ -217,6 +238,64 @@
   (alias): [(u32, bool, f64); 6]
 @source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 25
+
+---
+
+@type MergeLimits
+@kind struct
+@purpose When a merged piece is kept: the split limits, an L2 stretch limit, and a hull fill no worse than its parts' together
+@fields
+  keep: PieceLimits — The limits every piece meets
+  max_l2_stretch: f64 — Largest area-weighted L2 stretch
+  max_faces: usize — Most faces a merged piece may have (bounds each solve)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 15
+
+---
+
+@type Candidate
+@kind struct
+@purpose Two neighbouring pieces (`a < b`) and the 3D length of the border they share
+@fields
+  a: u32 — The lower piece id
+  b: u32 — The higher piece id
+  shared: f64 — Total 3D length of the edges the two pieces share
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 26
+
+---
+
+@type MergeHistory
+@kind struct
+@purpose Every piece a merge made, with the round it appeared in and the round it was merged away in
+@fields
+  pieces: [FlatPiece] — The input pieces, then each merged piece in the order it was made
+  rank: [u32] — Output order: the input index of each piece's first part
+  born: [u32] — The round that made each piece (0 for the input)
+  died: [u32] — The round that merged each piece away (`u32::MAX` while it lives)
+  rounds: u32 — Rounds that ran
+@methods rounds, pieces_after
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 101
+
+---
+
+@fn MergeHistory.rounds
+@purpose Number of merge rounds that ran
+@sig (self) -> u32
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 116
+
+---
+
+@fn MergeHistory.pieces_after
+@purpose The pieces after the first `rounds` rounds, in the order of each piece's first input part
+@sig (self, rounds: u32) -> [FlatPiece]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 121
 
 ---
 
@@ -457,6 +536,27 @@
 
 ---
 
+@type LocalFaces
+@kind struct
+@purpose A piece's faces with their centroids, unit normals and in-piece neighbours (local indices)
+@fields
+  centroids: [V3]
+  normals: [V3?]
+  neighbours: [[u32; 3]]
+@methods new
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 33
+
+---
+
+@fn LocalFaces.new
+@sig (topo: Topology, faces: [u32]) -> LocalFaces
+@calls [centroid, face_normal]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 40
+
+---
+
 @type Topology
 @kind struct
 @purpose A welded triangle mesh with face adjacency
@@ -481,7 +581,7 @@
   charts: u32 — Number of charts
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 19
+@source_line 21
 
 ---
 
@@ -542,7 +642,7 @@
 @sig (topo: Topology, faces: [u32], limits: SolverLimits, keep: PieceLimits) -> [FlatPiece]
 @calls [flatten_piece, ensure_valid_single, is_good, is_valid, split]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 50
+@source_line 49
 
 ---
 
@@ -551,16 +651,34 @@
 @sig (topo: Topology, piece: FlatPiece) -> FlatPiece
 @calls [is_valid, lay_out_triangle]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 85
+@source_line 84
 
 ---
 
 @fn flatten_piece
 @purpose Builds the local mesh of `faces` and flattens it with LSCM
 @sig (topo: Topology, faces: [u32], limits: SolverLimits) -> FlatPiece
-@calls [flatten, triangle_area]
+@calls [flatten, pin_free_vertices, triangle_area]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 100
+@source_line 99
+
+---
+
+@fn pin_free_vertices
+@purpose Moves each vertex that no solid triangle uses onto a nearer corner of a collapsed triangle it shares
+@sig (chart: ChartMesh, uvs: [V2]) -> None
+@calls [triangle_area, nearer_anchor]
+@source_file crates/concordia-unwrap/src/flatten.rs
+@source_line 137
+
+---
+
+@fn nearer_anchor
+@purpose Of the anchored corners `a` and `b`, the one nearer to `v` in 3D (ties to `a`)
+@sig (chart: ChartMesh, v: usize, [a,b]: [usize; 2], anchored: [bool]) -> usize
+@calls [length, sub]
+@source_file crates/concordia-unwrap/src/flatten.rs
+@source_line 164
 
 ---
 
@@ -569,7 +687,7 @@
 @sig ([p0,p1,p2]: [V3; 3]) -> [V2; 3]
 @calls [sub, length, geom::dot, cross]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 135
+@source_line 180
 
 ---
 
@@ -578,7 +696,7 @@
 @sig (chart: ChartMesh, t: [u32; 3]) -> f64
 @calls [length, cross, sub]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 149
+@source_line 194
 
 ---
 
@@ -587,7 +705,7 @@
 @sig (topo: Topology, piece: FlatPiece, keep: PieceLimits) -> bool
 @calls [is_valid, piece_stretch, hull_fill]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 155
+@source_line 200
 
 ---
 
@@ -596,16 +714,33 @@
 @sig (piece: FlatPiece) -> f64
 @calls [signed_area2, polygon_area2, convex_hull]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 162
+@source_line 207
 
 ---
 
 @fn piece_stretch
 @purpose The piece's worst-triangle stretch
 @sig (topo: Topology, piece: FlatPiece) -> f64
-@calls [max_stretch]
+@calls [max_stretch, piece_positions]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 180
+@source_line 225
+
+---
+
+@fn piece_l2_stretch
+@purpose The piece's area-weighted L2 stretch
+@sig (topo: Topology, piece: FlatPiece) -> f64
+@calls [l2_stretch, piece_positions]
+@source_file crates/concordia-unwrap/src/flatten.rs
+@source_line 230
+
+---
+
+@fn piece_positions
+@purpose 3D position of each local vertex
+@sig (topo: Topology, piece: FlatPiece) -> [V3]
+@source_file crates/concordia-unwrap/src/flatten.rs
+@source_line 235
 
 ---
 
@@ -614,7 +749,7 @@
 @sig (piece: FlatPiece) -> bool
 @calls [has_flips, boundary_self_intersects, boundary_edges]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 190
+@source_line 244
 
 ---
 
@@ -623,15 +758,15 @@
 @sig (piece: FlatPiece) -> bool
 @calls [signed_area2]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 200
+@source_line 254
 
 ---
 
 @fn boundary_edges
-@purpose Edges used by exactly one triangle, sorted
+@purpose Edges used by exactly one triangle with distinct corners, sorted (a collapsed triangle bounds nothing)
 @sig (triangles: [[u32; 3]]) -> [(u32, u32)]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 209
+@source_line 263
 
 ---
 
@@ -640,7 +775,7 @@
 @sig (uvs: [V2], edges: [(u32, u32)]) -> bool
 @calls [bounds, edges_cross]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 224
+@source_line 278
 
 ---
 
@@ -648,7 +783,7 @@
 @purpose The bounding box of the edges' endpoints
 @sig (uvs: [V2], edges: [(u32, u32)]) -> (V2, V2)
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 256
+@source_line 310
 
 ---
 
@@ -657,41 +792,7 @@
 @sig (uvs: [V2], e: (u32, u32), f: (u32, u32)) -> bool
 @calls [signed_area2]
 @source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 269
-
----
-
-@fn split
-@purpose Halves `faces` at the median face centroid along the longest axis, then splits each half into connected parts
-@sig (topo: Topology, faces: [u32]) -> [[u32]]
-@calls [centroid, longest_axis, connected_parts]
-@source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 280
-
----
-
-@fn centroid
-@purpose Face centroid
-@sig (topo: Topology, f: u32) -> V3
-@calls [scale, add]
-@source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 300
-
----
-
-@fn longest_axis
-@purpose The axis (0, 1 or 2) along which the points spread most
-@sig (points: [V3]) -> usize
-@source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 306
-
----
-
-@fn connected_parts
-@purpose Connected components of `faces` (ascending) over manifold links, each ascending, ordered by first face
-@sig (topo: Topology, faces: [u32]) -> [[u32]]
-@source_file crates/concordia-unwrap/src/flatten.rs
-@source_line 326
+@source_line 323
 
 ---
 
@@ -799,7 +900,7 @@
 @purpose Checks the mesh: whole triangles, in-range indices, finite positions
 @sig (input: UnwrapInput) -> None ! UnwrapError
 @source_file crates/concordia-unwrap/src/input.rs
-@source_line 117
+@source_line 126
 
 ---
 
@@ -807,7 +908,7 @@
 @purpose Checks every setting is in its usable range
 @sig (s: UnwrapSettings) -> None ! UnwrapError
 @source_file crates/concordia-unwrap/src/input.rs
-@source_line 143
+@source_line 152
 
 ---
 
@@ -861,6 +962,76 @@
 @calls [Csr.from_triplets, conjugate_gradient]
 @source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 140
+
+---
+
+@fn candidates
+@purpose Every pair of pieces that share an edge: longest shared border first, ties by `(a, b)`
+@sig (topo: Topology, piece_of: [u32]) -> [Candidate]
+@calls [edge_length]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 36
+
+---
+
+@fn edge_length
+@purpose 3D length of face `f`'s edge `k` (corner `k` to `k + 1`)
+@sig (topo: Topology, f: usize, k: usize) -> f64
+@calls [length, sub]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 71
+
+---
+
+@fn pick_round
+@purpose One round's attempts: candidates in order, each piece at most once, skipping pairs that already failed
+@sig (candidates: [Candidate], failed_with: [[u32]]) -> [Candidate]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 82
+
+---
+
+@fn merge_pieces
+@purpose Merges neighbouring pieces while the union stays within `merge`, round by round
+@sig (topo: Topology, pieces: [FlatPiece], limits: SolverLimits, merge: MergeLimits, jobs: JobSystem) -> MergeHistory
+@calls [pick_round, candidates, attempt_all, inherit_failures]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 139
+
+---
+
+@fn inherit_failures
+@purpose Gives merged piece `id` the failures of both its parts: a union that failed stays failed when either side grows
+@sig (failed_with: [[u32]], c: Candidate, id: u32) -> None
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 191
+
+---
+
+@fn attempt_all
+@purpose Flattens each candidate's union on the job system; `Some` where it is good enough to keep
+@sig (topo: Topology, pieces: [FlatPiece], round: [Candidate], limits: SolverLimits, merge: MergeLimits, jobs: JobSystem) -> [FlatPiece?]
+@calls [concordia-core.JobSystem.par_chunks_mut, attempt]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 207
+
+---
+
+@fn attempt
+@purpose The union of two pieces flattened afresh, if it is good enough to keep
+@sig (topo: Topology, a: FlatPiece, b: FlatPiece, limits: SolverLimits, merge: MergeLimits) -> FlatPiece?
+@calls [flatten_piece, is_good, piece_l2_stretch, hull_fill, joint_hull_fill]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 231
+
+---
+
+@fn joint_hull_fill
+@purpose The hull fill two pieces have together: their area over the sum of their hull areas, at uniform density
+@sig (a: FlatPiece, b: FlatPiece) -> f64
+@calls [hull_fill]
+@source_file crates/concordia-unwrap/src/merge.rs
+@source_line 251
 
 ---
 
@@ -935,9 +1106,18 @@
 @fn try_outlines
 @purpose Drops every chart's outline (largest first, best of four turns) at `scale`; `None` if one does not fit
 @sig (charts: [Oriented], triangles: [[[u32; 3]]], scale: f64, s: PackSettings) -> [Drop]?
-@calls [HeightMap.new, turn, chart_mask, HeightMap.best_drop, HeightMap.commit]
+@calls [HeightMap.new, best_turn, HeightMap.commit]
 @source_file crates/concordia-unwrap/src/pack.rs
 @source_line 136
+
+---
+
+@fn best_turn
+@purpose The least wasteful (then lowest-topped, then first) of a chart's four quarter turns dropped on `map`
+@sig (map: HeightMap, c: Oriented, triangles: [[u32; 3]], scale: f64, padding: u32) -> (Drop, Mask)?
+@calls [turn, chart_mask, HeightMap.best_drop]
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 171
 
 ---
 
@@ -946,7 +1126,7 @@
 @sig (points: [V2]) -> Oriented
 @calls [convex_hull, extent, rotate]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 199
+@source_line 209
 
 ---
 
@@ -954,7 +1134,7 @@
 @purpose `p` in the frame whose x axis is the unit vector `dir`
 @sig (p: V2, dir: V2) -> V2
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 232
+@source_line 242
 
 ---
 
@@ -963,7 +1143,7 @@
 @sig (points: [V2], dir: V2) -> (V2, V2)
 @calls [rotate]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 237
+@source_line 247
 
 ---
 
@@ -972,7 +1152,7 @@
 @sig (charts: [Oriented], s: PackSettings) -> (f64, [Placement])?
 @calls [try_pack]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 253
+@source_line 263
 
 ---
 
@@ -981,7 +1161,7 @@
 @sig (charts: [Oriented], scale: f64, s: PackSettings) -> [Placement]?
 @calls [Skyline.new, Skyline.insert]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 288
+@source_line 298
 
 ---
 
@@ -1002,21 +1182,126 @@
 
 ---
 
+@fn split
+@purpose Splits `faces` (ascending, at least two) in two along creases, then each side into connected parts
+@sig (topo: Topology, faces: [u32]) -> [[u32]]
+@calls [LocalFaces.new, far_ends, grow_two, smooth_border, connected_parts]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 17
+
+---
+
+@fn centroid
+@purpose Face centroid
+@sig (topo: Topology, f: u32) -> V3
+@calls [scale, add]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 59
+
+---
+
+@fn face_normal
+@purpose Unit face normal, `None` when degenerate
+@sig (topo: Topology, f: u32) -> V3?
+@calls [normalize, cross, sub]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 65
+
+---
+
+@fn far_ends
+@purpose Two faces far apart over the piece (a double sweep of shortest paths from face 0), as local indices
+@sig (local: LocalFaces) -> [u32; 2]
+@calls [farthest, distances]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 71
+
+---
+
+@fn distances
+@purpose Shortest centroid-path distance from face `from` to every face (infinity where unreached)
+@sig (local: LocalFaces, from: u32) -> [f64]
+@calls [length, sub]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 82
+
+---
+
+@fn farthest
+@purpose The reached face at the largest distance, ties by the lowest index
+@sig (dist: [f64]) -> u32
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 106
+
+---
+
+@fn step_cost
+@purpose Cost of stepping between neighbouring faces: centroid distance, raised by the crease between them
+@sig (local: LocalFaces, i: usize, j: usize) -> f64
+@calls [length, sub, geom::dot]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 117
+
+---
+
+@fn grow_two
+@purpose Grows sides 0 and 1 from the two seeds at once (cheapest path first); each face takes the side that reaches it first
+@sig (local: LocalFaces, seeds: [u32; 2]) -> bytes
+@calls [step_cost]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 127
+
+---
+
+@fn smooth_border
+@purpose Moves a face to the other side while more of its in-piece neighbours are there (a shorter border); seeds stay
+@sig (local: LocalFaces, seeds: [u32; 2], side: bytes) -> None
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 156
+
+---
+
+@fn connected_parts
+@purpose Connected components of `faces` (ascending) over manifold links, each ascending, ordered by first face
+@sig (topo: Topology, faces: [u32]) -> [[u32]]
+@source_file crates/concordia-unwrap/src/split.rs
+@source_line 185
+
+---
+
 @fn max_stretch
 @purpose Largest Γ over the piece's non-degenerate triangles, after scaling its UV area to its 3D area
 @sig (positions: [V3], triangles: [[u32; 3]], uvs: [V2]) -> f64
-@calls [length, cross, sub, signed_area2, smallest_singular_value]
+@calls [area_normalisation, singular_values]
 @source_file crates/concordia-unwrap/src/stretch.rs
 @source_line 6
 
 ---
 
-@fn smallest_singular_value
-@purpose The smaller singular value of the 3D-to-UV Jacobian of a triangle; `None` if degenerate in 3D
-@sig (positions: [V3], uvs: [V2], t: [u32; 3]) -> f64?
+@fn l2_stretch
+@purpose Area-weighted L2 stretch of the piece (Sander et al. 2001), after scaling its UV area to its 3D area
+@sig (positions: [V3], triangles: [[u32; 3]], uvs: [V2]) -> f64
+@calls [area_normalisation, singular_values]
+@source_file crates/concordia-unwrap/src/stretch.rs
+@source_line 24
+
+---
+
+@fn area_normalisation
+@purpose √(UV area / 3D area) of the piece, `None` when either is zero
+@sig (positions: [V3], triangles: [[u32; 3]], uvs: [V2]) -> f64?
+@calls [length, cross, sub, signed_area2]
+@source_file crates/concordia-unwrap/src/stretch.rs
+@source_line 47
+
+---
+
+@fn singular_values
+@purpose The larger and smaller singular values of the 3D-to-UV Jacobian of a triangle and its 3D area; `None` if degenerate...
+@sig (positions: [V3], uvs: [V2], t: [u32; 3]) -> (f64, f64, f64)?
 @calls [sub, length, geom::dot, cross]
 @source_file crates/concordia-unwrap/src/stretch.rs
-@source_line 32
+@source_line 59
 
 ---
 
@@ -1057,9 +1342,36 @@
 @fn unwrap
 @purpose Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`
 @sig (input: UnwrapInput, settings: UnwrapSettings, jobs: JobSystem) -> Unwrapped ! UnwrapError
-@calls [validate_input, validate_settings, build, face_geometry, segment, flatten_all, pack, assemble]
+@calls [validate_input, validate_settings, build, face_geometry, segment, flatten_all, merge_pieces, choose_layout]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 34
+@source_line 36
+
+---
+
+@fn choose_layout
+@purpose The most-merged layout whose utilisation stays at or above `floor` (or the unmerged layout's, when that is lower)
+@sig (input: UnwrapInput, topo: Topology, history: MergeHistory, settings: UnwrapSettings, floor: f64) -> Unwrapped ! UnwrapError
+@calls [lay_out, MergeHistory.pieces_after, utilisation, MergeHistory.rounds]
+@source_file crates/concordia-unwrap/src/unwrap.rs
+@source_line 75
+
+---
+
+@fn lay_out
+@purpose Packs `pieces` into the unit square and builds the output mesh
+@sig (input: UnwrapInput, topo: Topology, pieces: [FlatPiece], settings: UnwrapSettings) -> Unwrapped ! UnwrapError
+@calls [pack, assemble]
+@source_file crates/concordia-unwrap/src/unwrap.rs
+@source_line 122
+
+---
+
+@fn utilisation
+@purpose The layout's utilisation as `measure` reports it, at the unwrap's resolution (capped at the metrics' maximum) and...
+@sig (input: UnwrapInput, out: Unwrapped, settings: UnwrapSettings) -> f64?
+@calls [concordia-unwrap/metrics.utilisation_of]
+@source_file crates/concordia-unwrap/src/unwrap.rs
+@source_line 142
 
 ---
 
@@ -1067,7 +1379,7 @@
 @purpose Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split
 @sig [T: Copy](xref: [u32], stream: [T]) -> [T] ! UnwrapError
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 75
+@source_line 165
 
 ---
 
@@ -1076,7 +1388,7 @@
 @sig (topo: Topology, charts: [[u32]], limits: SolverLimits, keep: PieceLimits, jobs: JobSystem) -> [FlatPiece]
 @calls [concordia-core.JobSystem.par_chunks_mut, flatten_chart]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 92
+@source_line 182
 
 ---
 
@@ -1085,7 +1397,7 @@
 @sig (piece: FlatPiece) -> [V2]
 @calls [piece_area_ratio]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 110
+@source_line 200
 
 ---
 
@@ -1094,7 +1406,7 @@
 @sig (piece: FlatPiece) -> f64?
 @calls [signed_area2]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 117
+@source_line 207
 
 ---
 
@@ -1102,4 +1414,4 @@
 @purpose Builds the output: one new vertex per (piece, source vertex) pair, in first-use order; triangles in source order
 @sig (input: UnwrapInput, topo: Topology, pieces: [FlatPiece], uvs: [[V2]]) -> Unwrapped
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 134
+@source_line 224

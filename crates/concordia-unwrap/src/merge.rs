@@ -38,7 +38,10 @@ pub(crate) fn candidates(topo: &Topology, piece_of: &[u32]) -> Vec<Candidate> {
     let mut edges: Vec<(u32, u32, f64)> = Vec::new();
     for (f, links) in topo.neighbours.iter().enumerate() {
         for (k, &g) in links.iter().enumerate() {
-            let (p, q) = (piece_of[f], piece_of.get(g as usize).copied().unwrap_or(NONE));
+            let (p, q) = (
+                piece_of[f],
+                piece_of.get(g as usize).copied().unwrap_or(NONE),
+            );
             if g == NONE || (f as u32) > g || p == q || p == NONE || q == NONE {
                 continue;
             }
@@ -124,7 +127,8 @@ impl MergeHistory {
     }
 
     /// The pieces after every round.
-    pub(crate) fn last(&self) -> Vec<FlatPiece> {
+    #[cfg(test)]
+    fn last(&self) -> Vec<FlatPiece> {
         self.pieces_after(self.rounds)
     }
 }
@@ -211,7 +215,13 @@ fn attempt_all(
     let mut work: Vec<(Candidate, Option<FlatPiece>)> = round.iter().map(|&c| (c, None)).collect();
     jobs.par_chunks_mut(&mut work, NonZeroUsize::MIN, |_, chunk| {
         for (c, out) in chunk {
-            *out = attempt(topo, &pieces[c.a as usize], &pieces[c.b as usize], limits, merge);
+            *out = attempt(
+                topo,
+                &pieces[c.a as usize],
+                &pieces[c.b as usize],
+                limits,
+                merge,
+            );
         }
     });
     work.into_iter().map(|(_, out)| out).collect()
@@ -377,7 +387,8 @@ mod tests {
             max_faces: 24,
             ..MERGE
         };
-        let merged = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, capped, &jobs(2)).last();
+        let merged =
+            merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, capped, &jobs(2)).last();
         assert_eq!(merged.len(), 3);
         assert!(merged.iter().all(|p| p.faces.len() == 24));
     }

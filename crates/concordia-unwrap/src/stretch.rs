@@ -36,7 +36,11 @@ pub(crate) fn l2_stretch(positions: &[V3], triangles: &[[u32; 3]], uvs: &[V2]) -
             weight += area;
         }
     }
-    if weight > 0.0 { (sum / weight).sqrt() } else { 1.0 }
+    if weight > 0.0 {
+        (sum / weight).sqrt()
+    } else {
+        1.0
+    }
 }
 
 /// √(UV area / 3D area) of the piece, `None` when either is zero.
@@ -121,5 +125,12 @@ mod tests {
         let uv = [[0.0, 0.0], [0.5, 0.0], [0.5, 1.0], [0.0, 1.0]];
         let s = max_stretch(&p, &[[0, 1, 2], [0, 2, 3]], &uv);
         assert!((s - 2f64.sqrt()).abs() < 1e-12, "{s}");
+    }
+
+    #[test]
+    fn collapsed_uvs_report_no_stretch() {
+        // Validity (a flip), not stretch, rejects a piece with no UV area.
+        let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        assert_eq!(max_stretch(&p, &TRI, &[[0.5, 0.5]; 3]), 1.0);
     }
 }

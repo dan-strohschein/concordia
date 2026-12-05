@@ -135,19 +135,19 @@ fn split_vertices_carry_every_stream() {
     assert!(e.to_string().starts_with("xref["), "{e}");
 }
 
-/// BLAKE3 of the unwraps (UVs and indices) with the default settings, pinned on Linux x86-64.
+/// BLAKE3 of the unwraps (UVs and indices) with the default settings, pinned on Linux x86-64 (re-pinned in 15.1c: merging and crease splits).
 const PINNED: &[(&str, &str)] = &[
     (
         "obj_rock",
-        "4353c6963d8f734345ddc7155c34e7d80eef6307231b77486221457ee43c6f3a",
+        "73d24e24820560e4d128cb1cab5b2cff200632af6908a48e93839969138720ea",
     ),
     (
         "obj_torus",
-        "8b3614d55c71c0759affca0b7cde7bd8453d8a3b6354403e0816622fa04e3c9a",
+        "f3fdf36f60893b678f07901ca547515fb34484373abba1be23f46e6dcbfcd26e",
     ),
     (
         "open_cylinder",
-        "5b7cb32dec5c70faa799814a1fc32e43494d7af0ca27d3532e48687da6050a5e",
+        "ef50bf6cd452c6469f725d727a5572543ab11c7d6aabdbe3046938653189a7a4",
     ),
     (
         "non_manifold_edge",

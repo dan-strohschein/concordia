@@ -1,8 +1,6 @@
 //! Flattens one chart, splitting it in two and retrying while the result flips or overlaps itself.
 
-use crate::geom::{
-    V2, V3, convex_hull, cross, dot, length, polygon_area2, signed_area2, sub,
-};
+use crate::geom::{V2, V3, convex_hull, cross, dot, length, polygon_area2, signed_area2, sub};
 use crate::lscm::{ChartMesh, SolverLimits, flatten};
 use crate::split::split;
 use crate::stretch::{l2_stretch, max_stretch};
@@ -117,7 +115,8 @@ pub(crate) fn flatten_piece(topo: &Topology, faces: Vec<u32>, limits: SolverLimi
             .collect(),
         triangles,
     };
-    let uvs = flatten(&chart, limits);
+    let mut uvs = flatten(&chart, limits);
+    pin_free_vertices(&chart, &mut uvs);
     let area = chart
         .triangles
         .iter()
@@ -130,6 +129,51 @@ pub(crate) fn flatten_piece(topo: &Topology, faces: Vec<u32>, limits: SolverLimi
         uvs,
         area,
     }
+}
+
+/// Moves each vertex that no solid triangle uses onto a nearer corner of a collapsed triangle it shares.
+///
+/// LSCM gives such a vertex no energy, so its UV is arbitrary and could poke into a neighbour; on a corner the collapsed triangle stays collapsed.
+fn pin_free_vertices(chart: &ChartMesh, uvs: &mut [V2]) {
+    let mut anchored = vec![false; uvs.len()];
+    for t in &chart.triangles {
+        if triangle_area(chart, *t) > 0.0 {
+            t.iter().for_each(|&v| anchored[v as usize] = true);
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for t in &chart.triangles {
+            for k in 0..3 {
+                let v = t[k] as usize;
+                let (a, b) = (t[(k + 1) % 3] as usize, t[(k + 2) % 3] as usize);
+                if anchored[v] || !(anchored[a] || anchored[b]) {
+                    continue;
+                }
+                let near = nearer_anchor(chart, v, [a, b], &anchored);
+                uvs[v] = uvs[near];
+                anchored[v] = true;
+                changed = true;
+            }
+        }
+    }
+}
+
+/// Of the anchored corners `a` and `b`, the one nearer to `v` in 3D (ties to `a`).
+fn nearer_anchor(chart: &ChartMesh, v: usize, [a, b]: [usize; 2], anchored: &[bool]) -> usize {
+    if !anchored[b] {
+        return a;
+    }
+    if !anchored[a] {
+        return b;
+    }
+    let p = chart.positions[v];
+    let (da, db) = (
+        length(sub(chart.positions[a], p)),
+        length(sub(chart.positions[b], p)),
+    );
+    if db < da { b } else { a }
 }
 
 /// An isometric layout of one triangle: corner 0 at the origin, corner 1 on +u, counter-clockwise.
@@ -215,12 +259,12 @@ fn has_flips(piece: &FlatPiece) -> bool {
     })
 }
 
-/// Edges used by exactly one triangle, sorted.
+/// Edges used by exactly one triangle with distinct corners, sorted (a collapsed triangle bounds nothing).
 fn boundary_edges(triangles: &[[u32; 3]]) -> Vec<(u32, u32)> {
     let mut edges: Vec<(u32, u32)> = triangles
         .iter()
+        .filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2])
         .flat_map(|t| (0..3).map(move |k| (t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]))))
-        .filter(|e| e.0 != e.1)
         .collect();
     edges.sort_unstable();
     edges
@@ -473,6 +517,13 @@ mod tests {
         );
         assert_eq!(pieces.len(), faces.len());
         assert!(pieces.iter().all(|p| p.faces.len() == 1 && is_valid(p)));
+        // Emitted in face order.
+        assert!(
+            pieces
+                .iter()
+                .enumerate()
+                .all(|(k, p)| p.faces == [k as u32])
+        );
     }
 
     #[test]
@@ -484,5 +535,41 @@ mod tests {
         assert!(signed_area2(uvs[0], uvs[1], uvs[2]) > 0.0);
         let d02 = (uvs[2][0].powi(2) + uvs[2][1].powi(2)).sqrt();
         assert!((d02 - 2.0).abs() < 1e-12, "{d02}");
+    }
+
+    #[test]
+    fn a_collapsed_triangle_does_not_hide_a_boundary_edge() {
+        // Triangle (0, 0, 1) runs along edge 0-1 both ways; it must not make that edge interior.
+        let edges = boundary_edges(&[[0, 1, 2], [0, 0, 1]]);
+        assert_eq!(edges, vec![(0, 1), (0, 2), (1, 2)]);
+    }
+
+    #[test]
+    fn a_vertex_only_in_collapsed_triangles_lands_on_a_corner() {
+        // A solid triangle and a collapsed one (corner 3 on the line through 1 and 2) sharing edge 1-2.
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [2.0, -1.0, 0.0],
+        ];
+        let topo = build(&p, &[0, 1, 2, 2, 1, 3]);
+        let piece = flatten_piece(&topo, vec![0, 1], LIMITS);
+        let free = piece.vertices.iter().position(|&w| w == 3).unwrap();
+        let corner = piece.vertices.iter().position(|&w| w == 1).unwrap();
+        assert_eq!(piece.uvs[free], piece.uvs[corner]);
+    }
+
+    #[test]
+    fn collinear_uvs_are_a_flip() {
+        let piece = FlatPiece {
+            faces: vec![0],
+            vertices: vec![0, 1, 2],
+            triangles: vec![[0, 1, 2]],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]],
+            area: 1.0,
+        };
+        assert!(has_flips(&piece));
+        assert!(!is_valid(&piece));
     }
 }

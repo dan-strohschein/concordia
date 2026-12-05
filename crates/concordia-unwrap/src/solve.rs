@@ -184,4 +184,78 @@ mod tests {
         assert!(report.converged, "{report:?}");
         assert!(x.iter().zip(&want).all(|(x, w)| (x - w).abs() < 1e-8));
     }
+
+    /// `‖b − A x‖ / ‖b‖`.
+    fn relative_residual(a: &Csr, b: &[f64], x: &[f64]) -> f64 {
+        let mut ax = vec![0.0; b.len()];
+        a.mul(x, &mut ax);
+        let r: f64 = b.iter().zip(&ax).map(|(b, ax)| (b - ax) * (b - ax)).sum();
+        (r / dot(b, b)).sqrt()
+    }
+
+    #[test]
+    fn an_empty_row_keeps_the_rows_after_it() {
+        // Row 1 has no entries (a variable no row of the system touches).
+        let a = Csr::from_triplets(3, vec![(0, 0, 2.0), (2, 2, 3.0), (2, 0, 1.0)]);
+        assert_eq!(a.diagonal(), vec![2.0, 0.0, 3.0]);
+        let mut y = vec![0.0; 3];
+        a.mul(&[1.0, 5.0, 1.0], &mut y);
+        assert_eq!(y, vec![2.0, 0.0, 4.0]);
+    }
+
+    #[test]
+    fn conjugate_gradient_reaches_the_tolerance_relative_to_b() {
+        // A long, ill-conditioned chain: the residual falls slowly, so an unsquared tolerance (1e-2 here) stops far short.
+        let a = tridiagonal(400);
+        let b: Vec<f64> = (0..400).map(|i| f64::from(i % 7) - 3.0).collect();
+        let mut x = vec![0.0; 400];
+        let report = conjugate_gradient(&a, &b, &mut x, 1e-4, 2000);
+        assert!(report.converged, "{report:?}");
+        let residual = relative_residual(&a, &b, &x);
+        assert!(residual <= 1e-4, "{residual}");
+        assert!(
+            residual > 1e-9,
+            "stops at the tolerance, not past it: {residual}"
+        );
+    }
+
+    #[test]
+    fn conjugate_gradient_uses_its_whole_iteration_budget() {
+        let a = tridiagonal(60);
+        let b: Vec<f64> = (0..60).map(|i| f64::from(i % 7) - 3.0).collect();
+        let mut x = vec![0.0; 60];
+        let report = conjugate_gradient(&a, &b, &mut x, 1e-10, 40);
+        assert!(!report.converged);
+        assert_eq!(report.iterations, 40);
+        let mut x = vec![0.0; 60];
+        let report = conjugate_gradient(&a, &b, &mut x, 1e-10, 100);
+        assert!(report.converged && report.iterations > 25, "{report:?}");
+    }
+
+    #[test]
+    fn jacobi_preconditioning_solves_a_badly_scaled_diagonal_at_once() {
+        let n = 12u32;
+        let a = Csr::from_triplets(
+            n as usize,
+            (0..n).map(|i| (i, i, 10f64.powi(i as i32 % 6))).collect(),
+        );
+        let b: Vec<f64> = (0..n).map(|i| f64::from(i) + 1.0).collect();
+        let mut x = vec![0.0; n as usize];
+        let report = conjugate_gradient(&a, &b, &mut x, 1e-12, 100);
+        // Plain CG needs one iteration per distinct eigenvalue (six here).
+        assert_eq!(report.iterations, 1, "{report:?}");
+        assert!(relative_residual(&a, &b, &x) <= 1e-12);
+    }
+
+    #[test]
+    fn conjugate_gradient_starts_from_the_given_guess() {
+        let a = tridiagonal(30);
+        let want: Vec<f64> = (0..30).map(|i| f64::from(i) * 0.25 - 1.0).collect();
+        let mut b = vec![0.0; 30];
+        a.mul(&want, &mut b);
+        let mut x = want.clone();
+        let report = conjugate_gradient(&a, &b, &mut x, 1e-9, 100);
+        assert_eq!(report.iterations, 0, "{report:?}");
+        assert_eq!(x, want);
+    }
 }

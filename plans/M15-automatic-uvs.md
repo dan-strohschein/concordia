@@ -230,6 +230,38 @@ Decisions:
 - **Tests split into binaries** (`unwrap`, `bars`, `robustness`, `perf`) so mutant runs can name the cheap ones; `bars` unwraps the whole corpus (~15 s in the dev profile, `opt-level = 2`).
 - **By-design differences:** xatlas (and Blender's Smart UV Project) make fewer charts on low-poly meshes and fill holes when packing; 15.1b and 15.1c close that. Unreal's lightmap UV generation is documented only as a per-mesh option writing a destination channel at a minimum resolution; our settings map onto it in 15.2b (ADR-0321).
 
+#### 15.1c Fewer, cleaner charts
+Chart merging after flattening (new module `merge`) and crease-following splits (new module `split`, replacing the median-plane halving in `flatten`), with a utilisation floor over the merge rounds in `unwrap`. `ALGORITHM_VERSION` 2 (bump again on merging with 15.1b; take the higher plus one). Tests: `tests/charts.rs` (`merging_reduces_charts_without_breaking_bars`, `chart_counts_are_within_one_and_a_half_xatlas` with xatlas's counts pinned from the 15.0b log, `seam_length_does_not_grow` against 15.1a's pinned seams; every corpus mesh), unit tests `merge::tests::{merge_order_is_deterministic, a_round_takes_each_piece_once_and_skips_failed_pairs, a_failed_pair_is_not_retried_after_either_side_grows, a_flat_grid_cut_into_strips_merges_back_into_one_piece, a_union_over_the_face_cap_is_not_merged, a_union_that_would_stretch_past_the_limit_is_not_merged}`, `split::tests::{a_split_follows_a_crease_off_the_middle, a_split_border_on_a_flat_grid_is_short, every_face_lands_in_exactly_one_part}`, `stretch::tests::l2_stretch_of_a_two_to_one_squash_is_known`. `unwrap_output_hash_is_pinned` re-pinned deliberately (obj_rock, obj_torus, open_cylinder moved; the other two pins are unchanged).
+
+Charts and normalised seams per corpus mesh (1024², padding 2; 15.1a → 15.1c; xatlas's charts; every R4 bar met, 1/2/8 threads identical):
+
+| mesh | charts 15.1a → 15.1c (xatlas, 1.5× bar) | seams 15.1a → 15.1c | L∞ | util |
+|---|---|---|---|---|
+| obj_rock | 26 → 8 (14, 21) | 9.14 → 5.35 | 1.55 | 0.705 |
+| obj_torus | 22 → 8 (14, 21) | 8.73 → 3.67 | 1.13 | 0.631 |
+| gen_sdf_rock | 848 → 398 (904) | 45.52 → 31.27 | 2.00 (≤ 3.0) | 0.682 |
+| canyon_tile | 107 → 42 (28, 42) | 18.74 → 13.90 | 1.63 | 0.751 |
+| fox | 97 → 48 (70) | 24.67 → 15.28 | 1.75 | 0.634 |
+| flight_helmet | 2861 → 1304 (3536) | 100.97 → 73.74 | 1.98 | 0.678 |
+| boom_box | 152 → 117 (117) | 16.05 → 11.17 | 1.97 | 0.677 |
+| lamplighter | 120 → 90 (120) | 21.68 → 18.39 | 1.38 | 0.861 |
+| open_cylinder | 4 → 2 (4) | 2.26 → 1.13 | 1.00 | 0.782 |
+| one_triangle, plane_grid, non_manifold_edge, zero_area_triangles | unchanged | unchanged | | |
+
+Layouts before and after: `target/m15-15.1c-layout-{fox,obj_rock,obj_torus}-{before,after}.png`.
+
+Decisions:
+- **Merging in rounds, by shared border length.** Each round sorts neighbouring pairs by shared 3D border length (longest first, ties by piece ids), takes them greedily with each piece at most once, flattens the unions in parallel and applies them in that order. Why: the brief's deterministic order (Sander et al. 2003, Julius et al. 2005) with the parallelism kept; output is bit-identical at 1, 2 and 8 threads.
+- **A union is kept when it passes the split test (valid, Γ ≤ 2, hull fill) and also has L2 ≤ 1.05 and a hull fill no lower than its parts' joint hull fill** (their area over their summed hull areas). Why: without the last two, merging took obj_rock to 4 charts at utilisation 0.53 and obj_torus to L2 1.096; a sweep of hull-fill floors, area caps and L2 limits (target/m15-15.1c-sweep*.txt) found the joint-hull rule kept packing best with no area or hull floor knob.
+- **Failures are inherited.** A pair that failed stays failed when either side later grows. Why: the union of a grown piece with the same neighbour almost always fails too, and retrying made gen_sdf_rock's merge cost unbounded; this bounds the solves to about the number of neighbouring pairs plus merges.
+- **Unions over 4096 faces aren't tried.** Why: each attempt is a fresh LSCM solve; large unions on the big meshes dominated the cost. 4096 against 8192 left canyon_tile and flight_helmet unchanged and gen_sdf_rock at 398 against 325 charts (xatlas 904).
+- **Utilisation floor.** If the fully merged layout packs below 0.60 while the unmerged one does not, the merge rounds are bisected for the last that still packs at 0.60 (or at the unmerged layout's own utilisation when that is lower). Why: the current packer is sensitive to chart shapes (obj_torus swung between 0.535 and 0.631 across tunings), and the R4 bar must hold whatever 15.1b's packer does. It didn't trigger on the final tuning; it costs extra packs only when it does.
+- **Crease-following splits.** Seeds at the ends of a double sweep of centroid shortest paths; two fronts grow at once with step cost distance × (1 + 10 (1 − cos dihedral)); up to 8 smoothing passes move a face to the side holding most of its neighbours. Why: the median-plane halving cut straight through faces and left jagged, long borders; this follows creases (Lévy et al. 2002's feature-guided growth) and shortens seams. 15.1a's tests of the median split's axis and tie order (`an_axis_tie_splits_along_x`, `a_median_tie_goes_by_face_index`) were removed with it.
+- **Vertices used only by collapsed (zero 3D area) triangles are moved onto the nearer corner they share**, and collapsed triangles no longer count toward a piece's boundary edges. Found by the 5000-case `random_soups_unwrap_validly_or_are_refused` (seed committed): LSCM gives such a vertex no energy, so its UV was arbitrary and a collapsed sliver poked into its neighbour (1 overlap); and a triangle like (0, 0, 1) walked edge 0–1 both ways, hiding it from the crossing test. Both are 15.1a behaviours; no pinned hash moved.
+- **`stretch::l2_stretch`** (per piece) shares `max_stretch`'s area normalisation and singular values (refactored, bit-identical). **`metrics::utilisation_of`** reuses `measure`'s validation and coverage, so the floor is the bar's own definition.
+- **Seams and charts are compared with `measure`**, which is independent of packing positions, so the tests survive 15.1b's packer; the utilisation half of the bars depends on the packer and is rechecked after merging main.
+- **By-design differences:** xatlas makes fewer charts on boom_box (117 = 117) and canyon_tile (42 against 28, at the 1.5× bar); ours keeps L∞ ≤ 2 where xatlas reaches 3.78 on canyon_tile.
+
 #### 15.2a OBJ importer
 `concordia-import-obj` (importer `obj`, version 1) parses with `tobj` 4.0.5 (MIT, no default features) and finishes everything through `concordia-import-model`; `concordia-app`'s `model_importers()` registers it beside glTF and FBX. Tests: `obj_without_uvs_imports` (the corpus `obj_rock`, `concordia-unwrap/tests/corpus/rock.obj`), `obj_groups_become_parts`, `obj_v_is_flipped`, `obj_mtl_maps_to_material`, `missing_mtl_is_a_warning_not_a_failure`, `obj_import_is_deterministic` (`tests/import.rs`), `malformed_obj_is_refused_not_panicked` and the proptest `random_obj_lines_never_panic` (`tests/robustness.rs`), unit tests for grouping and the MTL mapping, and `project::assets_module_imports_obj_through_the_api` in `concordia-app`.
 

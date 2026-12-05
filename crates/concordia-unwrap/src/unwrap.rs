@@ -79,17 +79,29 @@ fn choose_layout(
     settings: &UnwrapSettings,
     floor: f64,
 ) -> Result<Unwrapped, UnwrapError> {
-    let at = |rounds: u32| -> Result<(Unwrapped, f64), UnwrapError> {
+    let at = |rounds: u32| -> Result<(Unwrapped, Option<f64>), UnwrapError> {
         let out = lay_out(input, topo, &history.pieces_after(rounds), settings)?;
         let used = utilisation(input, &out, settings);
         Ok((out, used))
     };
-    let (last, used_last) = at(history.rounds())?;
-    if used_last >= floor || history.rounds() == 0 {
+    let last = lay_out(
+        input,
+        topo,
+        &history.pieces_after(history.rounds()),
+        settings,
+    )?;
+    if history.rounds() == 0 {
+        return Ok(last);
+    }
+    // A layout the metrics can't judge (no solid triangles) is kept as it is.
+    let Some(used_last) = utilisation(input, &last, settings) else {
+        return Ok(last);
+    };
+    if used_last >= floor {
         return Ok(last);
     }
     let (first, used_first) = at(0)?;
-    let floor = floor.min(used_first);
+    let floor = used_first.map_or(floor, |u| floor.min(u));
     if used_last >= floor {
         return Ok(last);
     }
@@ -97,7 +109,7 @@ fn choose_layout(
     while bad - good > 1 {
         let mid = good + (bad - good) / 2;
         let (out, used) = at(mid)?;
-        if used >= floor {
+        if used.is_some_and(|u| u >= floor) {
             (good, best) = (mid, out);
         } else {
             bad = mid;
@@ -126,9 +138,13 @@ fn lay_out(
     Ok(assemble(input, topo, pieces, &uvs))
 }
 
-/// The layout's utilisation as `measure` reports it, at the unwrap's resolution (capped at the metrics' maximum) and padding.
-fn utilisation(input: &UnwrapInput<'_>, out: &Unwrapped, settings: &UnwrapSettings) -> f64 {
-    let positions: Vec<[f32; 3]> = out.xref.iter().map(|&s| input.positions[s as usize]).collect();
+/// The layout's utilisation as `measure` reports it, at the unwrap's resolution (capped at the metrics' maximum) and padding; `None` when it can't be measured.
+fn utilisation(input: &UnwrapInput<'_>, out: &Unwrapped, settings: &UnwrapSettings) -> Option<f64> {
+    let positions: Vec<[f32; 3]> = out
+        .xref
+        .iter()
+        .map(|&s| input.positions[s as usize])
+        .collect();
     let resolution = settings.resolution.min(MAX_RESOLUTION);
     let metric = MetricSettings {
         resolution,
@@ -142,6 +158,7 @@ fn utilisation(input: &UnwrapInput<'_>, out: &Unwrapped, settings: &UnwrapSettin
         },
         &metric,
     )
+    .ok()
 }
 
 /// Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split.
@@ -238,5 +255,28 @@ fn assemble(
         indices,
         uvs: out_uvs,
         charts: pieces.len() as u32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remap_refuses_an_xref_past_the_stream() {
+        let stream = [10u8, 20, 30];
+        assert_eq!(remap(&[2, 0, 2], &stream), Ok(vec![30, 10, 30]));
+        assert_eq!(
+            remap(&[0, 3], &stream),
+            Err(UnwrapError::XrefOutOfRange {
+                at: 1,
+                source_vertex: 3,
+                len: 3
+            })
+        );
+        assert!(matches!(
+            remap::<u8>(&[0], &[]),
+            Err(UnwrapError::XrefOutOfRange { len: 0, .. })
+        ));
     }
 }

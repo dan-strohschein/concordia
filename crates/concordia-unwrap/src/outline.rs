@@ -236,4 +236,56 @@ mod tests {
         // Stacked boxes would top out at 64; interlocked, only the conservative diagonal costs a few rows.
         assert!(x <= 2 && y <= 2 && top <= 34, "{x} {y} {top}");
     }
+
+    #[test]
+    fn a_mask_wider_than_the_atlas_does_not_drop() {
+        let mask = Mask {
+            columns: vec![Some((0, 1)); 9],
+            height: 1,
+        };
+        assert_eq!(HeightMap::new(8).best_drop(&mask), None);
+        let fits = Mask {
+            columns: vec![Some((0, 1)); 8],
+            height: 1,
+        };
+        assert_eq!(HeightMap::new(8).best_drop(&fits), Some((0, 0, 1, 0)));
+    }
+
+    #[test]
+    fn a_zero_width_chart_still_covers_a_column() {
+        let m = chart_mask(
+            &[[0.0, 0.0], [0.0, 1.0], [0.0, 2.0]],
+            &[[0, 1, 2]],
+            4.0,
+            0,
+            [0.0, 2.0],
+        );
+        assert_eq!(m.columns.len(), 1);
+        assert!(m.columns[0].is_some_and(|(lo, hi)| lo < hi), "{m:?}");
+    }
+
+    #[test]
+    fn a_zero_height_chart_still_covers_a_row() {
+        let m = chart_mask(
+            &[[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]],
+            &[[0, 1, 2]],
+            4.0,
+            0,
+            [2.0, 0.0],
+        );
+        assert!(m.height >= 1);
+        assert!(
+            m.columns.iter().flatten().all(|&(lo, hi)| lo < hi)
+                && m.columns.iter().any(Option::is_some),
+            "{m:?}"
+        );
+    }
+
+    #[test]
+    fn a_chart_without_triangles_is_masked_at_its_points() {
+        let m = chart_mask(&[[0.5, 0.5], [3.5, 1.5]], &[], 1.0, 0, [4.0, 2.0]);
+        assert_eq!(m.columns[0], Some((0, 1)));
+        assert_eq!(m.columns[3], Some((1, 2)));
+        assert_eq!(m.columns[1], None);
+    }
 }

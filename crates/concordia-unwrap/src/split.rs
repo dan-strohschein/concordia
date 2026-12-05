@@ -91,7 +91,10 @@ fn distances(local: &LocalFaces, from: u32) -> Vec<f64> {
         dist[i as usize] = d;
         for &j in &local.neighbours[i as usize] {
             if j != NONE && !dist[j as usize].is_finite() {
-                let step = length(sub(local.centroids[j as usize], local.centroids[i as usize]));
+                let step = length(sub(
+                    local.centroids[j as usize],
+                    local.centroids[i as usize],
+                ));
                 heap.push(Reverse(((d + step).to_bits(), j)));
             }
         }
@@ -287,7 +290,11 @@ mod tests {
         let sizes = [parts[0].len(), parts[1].len()];
         assert!(sizes.iter().all(|&s| s >= faces.len() / 4), "{sizes:?}");
         // A straight cut across the grid's short side crosses at most 2n - 1 edges; jagged ones cross more.
-        assert!(border_edges(&topo, &parts) < 2 * n as usize, "{}", border_edges(&topo, &parts));
+        assert!(
+            border_edges(&topo, &parts) < 2 * n as usize,
+            "{}",
+            border_edges(&topo, &parts)
+        );
     }
 
     #[test]
