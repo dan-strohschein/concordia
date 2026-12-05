@@ -27,6 +27,8 @@ M11 11.11a also merged `Engine.after_sim` (now run after `sim.step` too) into `c
 
 M12 12.8 merged `EngineModule.documents_changed` (`concordia-api`) and `AssetsModule.documents_changed` (`concordia-assets`) by hand, without refreshing `.l1/`. Still to re-check in `concordia-api`: `Engine.notify_documents`, `Engine.write_text`/`call`/`poll`/`close_session`/`abort_held` (they now notify modules, and a refused abort keeps the hold), the `TxnConflict` error map (`map.rs`: document conflicts carry `path`, `expected`, `found`), `TxnAbort` and `edit_all` (a refused rollback keeps the transaction held).
 
+M16 16.4 (depth of field) changed `concordia-render` without a Layer 2 pass: the `DofPush`, `DepthOfField`, `Sensor` and `DofError` re-exports, `Renderer::dof_job`, `Pipelines::dof`, `FramePlan.dof`, `ForwardTargets.sampled_depth`, `add_forward`'s `(keep_depth, sample_depth)` and `add_temporal`'s `color`; the new `post/` directory is Layer 1 (`concordia-render.post.aid`). Its `.l1/` snapshot was not refreshed.
+
 `concordia-assets` also gained `AssetSource::artifact` (M11 11.8.1; a default method, `AssetDb` overrides it): its source-trait claims should mention it. `concordia-core`, `concordia-graph`, `concordia-physics`, `concordia-rhi`, `concordia-script` and `concordia-ui` have no stale claims, and their Layer 1 is unchanged apart from `@code_version`.
 
 M5 5.6 (2026-12-03) merged the `data_doc.rs` entries (`DataDoc`, `DataValue`, `DataObject`, `DataDocError`, `read_data_doc`, `write_data_doc`, `DATA_DOC_VERSION`) into `concordia-assets` from Layer 1 by hand, without refreshing `.l1/`; `register_types` now registers `DataDoc` too.

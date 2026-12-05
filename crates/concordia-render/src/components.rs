@@ -1,8 +1,8 @@
 //! Render components: defined in `concordia-render-types` (shared with the path tracer).
 
 pub use concordia_render_types::{
-    Bloom, Camera, DirectionalLight, Environment, Fog, Msaa, PointLight, Projection, SpotLight,
-    Tonemap,
+    Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Fog, Msaa, PointLight,
+    Projection, Sensor, SpotLight, Tonemap,
 };
 
 /// The mode index `tonemap.slang` switches on.

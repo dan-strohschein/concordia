@@ -1,0 +1,177 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/post
+@lang rust
+@version 0.0.0
+@code_version git:71aa60b8
+@purpose Post-processing on the scene's HDR (M16, ADR-0018): passes named `post.*`.
+@depends [concordia-render, concordia-render/graph, concordia-render/temporal, concordia-rhi]
+@aid_version 0.2
+
+---
+
+@const TILE
+@purpose A tile's side in internal pixels (mirrors `dof.slang`'s `TILE`)
+@type u32
+@value 16
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 17
+
+---
+
+@const PASSES
+@purpose The passes, in order
+@type [str; 5]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 20
+
+---
+
+@type DofPipelines
+@kind struct
+@purpose The five compute pipelines, compiled on the first frame with depth of field
+@fields
+  prepare: Pipeline
+  tiles: Pipeline
+  dilate: Pipeline
+  gather: Pipeline
+  composite: Pipeline
+@methods new, in_order
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 30
+
+---
+
+@fn DofPipelines.new
+@purpose Compiles `dof.slang`'s kernels
+@sig (device: dyn Device, compiler: dyn ShaderCompiler) -> DofPipelines ! RenderError
+@calls [concordia-render.compute_pipeline]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 40
+
+---
+
+@fn DofPipelines.in_order
+@purpose The pipelines in [`PASSES`] order
+@sig (self) -> [Pipeline; 5]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 55
+
+---
+
+@type DofJob
+@kind struct
+@purpose A frame's depth of field: its lens terms at the internal size and the pipelines
+@fields
+  pipelines: DofPipelines
+  terms: CocTerms
+  depth_terms: [f32; 4] — Linearize reverse-Z depth (`temporal::depth_terms` of the projection)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 68
+
+---
+
+@type DofPush
+@kind struct
+@purpose Push constants of every `dof.slang` kernel (mirrors `DofPush`)
+@fields
+  color: u32 — The internal HDR (sampled)
+  depth: u32 — The internal depth, reverse-Z (sampled)
+  half_res: u32 — Half-size colour and CoC
+  tiles: u32 — Each tile's largest near radius
+  dilated: u32 — The same, dilated by the tiles a radius can cross
+  far_field: u32 — The far field, premultiplied by coverage
+  near_field: u32 — The near field, premultiplied by coverage
+  target: u32 — The composite's output
+  width: u32 — The internal width
+  height: u32 — The internal height
+  half_width: u32 — The half-size width
+  half_height: u32 — The half-size height
+  tiles_width: u32 — Tiles across
+  tiles_height: u32 — Tiles down
+  reach: u32 — How many tiles the largest near radius crosses
+  pad0: u32 — Padding
+  depth_terms: [f32; 4] — Linearize reverse-Z depth
+  coc_scale: f32 — `K`, the CoC diameter of a point at infinity, in internal pixels
+  focus: f32 — The focus distance in metres
+  max_radius: f32 — The largest CoC radius in internal pixels
+  pad1: f32 — Padding
+@methods bytes
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 78
+
+---
+
+@fn DofPush.bytes
+@purpose The little-endian bytes the shaders read
+@sig (self) -> bytes
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 149
+
+---
+
+@type Sizes
+@kind struct
+@purpose The sizes the passes work at: internal, half and tiles
+@fields
+  internal: (NonZeroU32, NonZeroU32)
+  half: (NonZeroU32, NonZeroU32)
+  tiles: (NonZeroU32, NonZeroU32)
+@methods of
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 184
+
+---
+
+@fn Sizes.of
+@sig (internal: (NonZeroU32, NonZeroU32)) -> Sizes
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 191
+
+---
+
+@type Textures
+@kind struct
+@purpose The graph textures the passes share
+@fields
+  color: GraphTexture
+  depth: GraphTexture
+  half_res: GraphTexture
+  tiles: GraphTexture
+  dilated: GraphTexture
+  far_field: GraphTexture
+  near_field: GraphTexture
+  target: GraphTexture
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 203
+
+---
+
+@fn add_passes
+@purpose Adds the [`PASSES`] over `color` and its single-sample `depth` at `internal` size; returns the composited HDR (same...
+@sig (graph: RenderGraph, device: Arc[dyn Device], job: DofJob, (color,depth): (GraphTexture, GraphTexture), internal: (NonZeroU32, NonZeroU32)) -> GraphTexture
+@calls [Sizes.of, concordia-render/graph.RenderGraph.create_texture, concordia-render.desc, push_for, DofPipelines.in_order, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, DofPush.bytes, concordia-render/temporal.dispatch]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 216
+
+---
+
+@fn push_for
+@purpose The push's sizes and lens terms (texture indices are bound per pass)
+@sig (job: DofJob, sizes: Sizes) -> DofPush
+@calls [reach]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 293
+
+---
+
+@fn reach
+@purpose The tiles a near circle of up to `max_radius` internal pixels crosses from its own tile
+@sig (max_radius: f32) -> u32
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 314
