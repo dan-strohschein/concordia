@@ -1344,6 +1344,17 @@
           ],
           "description": "Models: build level-of-detail clusters for its meshes (none: the engine's default;\nsince 1.2)."
         },
+        "generate_uv1": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Models: generate `uv1` at import, as `uv1: generate` (none: keep the file's; since 1.8)."
+        },
         "id": {
           "$ref": "#/$defs/IxId",
           "description": "Source-stable id."
@@ -8691,6 +8702,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.7",
+  "x-concordia-schema-version": "1.8",
   "x-concordia-type": "IxDocument"
 }

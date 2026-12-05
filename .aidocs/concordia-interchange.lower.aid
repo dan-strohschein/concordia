@@ -848,6 +848,24 @@
 
 ---
 
+@fn model_settings
+@purpose A model's settings over its importer's defaults: `uv1: generate` when asked (since 1.8)
+@sig (asset: IxAsset) -> serde_json.Value?
+@calls [concordia-import-model.Uv1Mode.serialize]
+@source_file crates/concordia-interchange/src/lower/assets.rs
+@source_line 199
+
+---
+
+@fn report_uv1_off_models
+@purpose `generate_uv1` on an asset that isn't a model has no UV sets to generate: dropped
+@sig (asset: IxAsset, ctx: Ctx)
+@calls [entry, source]
+@source_file crates/concordia-interchange/src/lower/assets.rs
+@source_line 205
+
+---
+
 @fn asset_path
 @purpose `<dest>/assets/<path>`, with `.<tag>` before the extension for a variant
 @sig (ctx: Ctx, path: str, tag: str?) -> str

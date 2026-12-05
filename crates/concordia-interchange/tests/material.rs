@@ -20,6 +20,7 @@ fn with_texture(mut d: IxDocument) -> IxDocument {
         path: "textures/normal_dx.png".into(),
         kind: IxAssetKind::Image,
         generate_lods: None,
+        generate_uv1: None,
     });
     d.textures.push(IxTexture {
         id: id("tex:normal"),

@@ -1457,6 +1457,31 @@ fn uv_stats_roles_know_the_warning_codes() {
     }
 }
 
+/// UV layouts (M15 15.4d) go to the modeler, who paints textures over them (the tech artist's
+/// tool budget is full, ADR-0073), and the modeler knows the mask's channels.
+#[test]
+fn the_modeler_reads_uv_layouts() {
+    let (_dir, roster) = roster();
+    let with: Vec<&str> = roster
+        .roles()
+        .iter()
+        .filter(|r| r.mcp_tools.iter().any(|t| t == "asset_uv_layout"))
+        .map(|r| r.role.as_str())
+        .collect();
+    assert_eq!(with, ["modeler"]);
+    let modeler = roster
+        .roles()
+        .iter()
+        .find(|r| r.role.as_str() == "modeler")
+        .unwrap();
+    for needle in ["mcp__concordia__asset_uv_layout", "legend", "Uv1"] {
+        assert!(
+            modeler.body.contains(needle),
+            "the modeler's prompt explains {needle}"
+        );
+    }
+}
+
 /// `asset_unwrap` (M15 15.4c) goes to the modeler only (the tech artist is at its tool budget),
 /// and the modeler's prompt says what it does and that it needs an open scene.
 #[test]

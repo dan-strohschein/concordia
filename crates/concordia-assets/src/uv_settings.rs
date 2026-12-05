@@ -2,7 +2,7 @@
 //! shared by the model importers and `asset.unwrap`.
 
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The sidecar's `uvs`: what an import does with `uv0`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -76,6 +76,18 @@ impl Uv1Mode {
     /// The sidecar spelling.
     pub fn name(self) -> &'static str {
         name_of(&Self::NAMES, self)
+    }
+}
+
+impl Serialize for UvsMode {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
+impl Serialize for Uv1Mode {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
     }
 }
 
@@ -180,6 +192,7 @@ mod tests {
                 serde_json::from_value::<UvsMode>(json!(name)).unwrap(),
                 mode
             );
+            assert_eq!(json!(mode), json!(name), "serialised by name");
         }
         for (name, mode) in Uv1Mode::NAMES {
             assert_eq!(mode.name(), name);
@@ -187,6 +200,7 @@ mod tests {
                 serde_json::from_value::<Uv1Mode>(json!(name)).unwrap(),
                 mode
             );
+            assert_eq!(json!(mode), json!(name), "serialised by name");
         }
     }
 

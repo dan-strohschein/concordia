@@ -245,6 +245,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn uv1_modes_round_trip_through_their_sidecar_names() {
+        for mode in [Uv1Mode::Keep, Uv1Mode::Generate] {
+            let json = serde_json::to_value(mode).unwrap();
+            assert_eq!(json, mode.name());
+            assert_eq!(serde_json::from_value::<Uv1Mode>(json).unwrap(), mode);
+        }
+        assert_eq!(Uv1Mode::Generate.name(), "generate");
+    }
+
+    #[test]
     fn the_cache_key_reads_only_what_the_unwrap_reads() {
         let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
         let s = UnwrapSettings::default();

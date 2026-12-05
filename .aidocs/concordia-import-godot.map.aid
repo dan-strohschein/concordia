@@ -280,6 +280,7 @@
 @fields
   root_scale: f64 — `nodes/root_scale`
   generate_lods: bool? — `meshes/generate_lods`, when written
+  generate_uv1: bool — `meshes/light_baking` is Static Lightmaps: generate `uv1`
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Default]
 @source_file crates/concordia-import-godot/src/map/import_params.rs
@@ -1189,9 +1190,26 @@
 @fn model_settings
 @purpose The settings in `model`'s `.import` file (defaults if it has none)
 @sig (root: Path, model: ResPath, entries: [ReportEntry]) -> ModelSettings
-@calls [concordia-import-godot.ResPath.relative, ModelSettings.default, entry, concordia-import-godot.ImportFile.parse, number, is_default]
+@calls [concordia-import-godot.ResPath.relative, ModelSettings.default, entry, concordia-import-godot.ImportFile.parse, number, light_baking, is_default, texel_size]
 @source_file crates/concordia-import-godot/src/map/import_params.rs
-@source_line 65
+@source_line 76
+
+---
+
+@fn light_baking
+@purpose Whether `meshes/light_baking` asks for lightmap UVs, reporting what isn't Godot's default
+@sig (value: GodotVariant, report: impl FnMut(Severity, str, String)) -> bool
+@calls [number, concordia-import-godot/text.emit_variant]
+@source_file crates/concordia-import-godot/src/map/import_params.rs
+@source_line 149
+
+---
+
+@fn texel_size
+@purpose How a non-default `meshes/lightmap_texel_size` is reported
+@sig (generate_uv1: bool) -> (Severity, str)
+@source_file crates/concordia-import-godot/src/map/import_params.rs
+@source_line 189
 
 ---
 
@@ -1199,7 +1217,7 @@
 @sig (key: str, value: GodotVariant) -> bool
 @calls [concordia-import-godot/text.parse_variant, number]
 @source_file crates/concordia-import-godot/src/map/import_params.rs
-@source_line 130
+@source_line 203
 
 ---
 

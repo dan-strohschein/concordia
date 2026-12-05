@@ -270,3 +270,11 @@ fn ix_rejects_unusable_node_ids() {
     );
     assert!(id("godot:level:/root/Fire").problem().is_none());
 }
+
+#[test]
+fn interchange_version_is_1_8() {
+    // 1.8 (M15 15.2c) added IxAsset.generate_uv1.
+    assert_eq!(CURRENT_VERSION, "1.8");
+    assert_eq!(version::CURRENT_MINOR, 8);
+    assert_eq!(doc().schema_version, "1.8");
+}

@@ -1,6 +1,7 @@
 //! A model's `.import` `[params]` as model settings: `nodes/root_scale` is baked under the
-//! model's root, `meshes/generate_lods` becomes the asset's LOD setting, and other changes from
-//! Godot's defaults are reported.
+//! model's root, `meshes/generate_lods` becomes the asset's LOD setting, Static Lightmaps
+//! (`meshes/light_baking = 2`) becomes `uv1: generate`, and other changes from Godot's defaults
+//! are reported.
 
 use std::path::Path;
 
@@ -43,6 +44,13 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("gltf/texture_map_mode", "1"),
 ];
 
+/// `meshes/light_baking`'s Static Lightmaps: Godot generates UV2 for lightmaps at import.
+const STATIC_LIGHTMAPS: f64 = 2.0;
+/// `meshes/light_baking`'s Static, Godot's default.
+const STATIC: f64 = 1.0;
+/// `meshes/light_baking`'s Disabled.
+const DISABLED: f64 = 0.0;
+
 /// What a model's import settings change.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ModelSettings {
@@ -50,6 +58,8 @@ pub(crate) struct ModelSettings {
     pub root_scale: f64,
     /// `meshes/generate_lods`, when written.
     pub generate_lods: Option<bool>,
+    /// `meshes/light_baking` is Static Lightmaps: generate `uv1`.
+    pub generate_uv1: bool,
 }
 
 impl Default for ModelSettings {
@@ -57,6 +67,7 @@ impl Default for ModelSettings {
         Self {
             root_scale: 1.0,
             generate_lods: None,
+            generate_uv1: false,
         }
     }
 }
@@ -97,6 +108,7 @@ pub(crate) fn model_settings(
         }
     };
     let mut out = ModelSettings::default();
+    let mut texel_size_set = false;
     for p in &file.params {
         match (p.key.as_str(), &p.value) {
             ("nodes/root_scale", v) => match number(v).filter(|s| *s > 0.0) {
@@ -108,6 +120,8 @@ pub(crate) fn model_settings(
                 ),
             },
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
+            ("meshes/light_baking", v) => out.generate_uv1 = light_baking(v, &mut report),
+            (key @ "meshes/lightmap_texel_size", v) => texel_size_set = !is_default(key, v),
             ("_subresources", GodotVariant::Dictionary(d)) if d.is_empty() => {}
             ("_subresources", _) => report(
                 Severity::NeedsAgent,
@@ -124,7 +138,66 @@ pub(crate) fn model_settings(
             ),
         }
     }
+    if texel_size_set {
+        let (severity, message) = texel_size(out.generate_uv1);
+        report(severity, "meshes/lightmap_texel_size", message.into());
+    }
     out
+}
+
+/// Whether `meshes/light_baking` asks for lightmap UVs, reporting what isn't Godot's default.
+fn light_baking(value: &GodotVariant, report: &mut impl FnMut(Severity, &str, String)) -> bool {
+    let key = "meshes/light_baking";
+    match number(value) {
+        Some(STATIC_LIGHTMAPS) => {
+            report(
+                Severity::Info,
+                key,
+                "Static Lightmaps: the model's import settings get `uv1: generate` (lightmap UVs \
+                 in UV set 1, Godot's UV2)"
+                    .into(),
+            );
+            true
+        }
+        Some(STATIC) => false,
+        Some(DISABLED) => {
+            report(
+                Severity::Dropped,
+                key,
+                "Disabled leaves the meshes out of Godot's baked GI; the engine has no per-mesh \
+                 GI exclusion, and the model's UVs are kept"
+                    .into(),
+            );
+            false
+        }
+        _ => {
+            report(
+                Severity::Approximated,
+                key,
+                format!(
+                    "light_baking {} is not Disabled (0), Static (1) or Static Lightmaps (2); \
+                     imported as Static, keeping the model's UVs",
+                    crate::text::emit_variant(value, crate::text::Format::V4)
+                ),
+            );
+            false
+        }
+    }
+}
+
+/// How a non-default `meshes/lightmap_texel_size` is reported.
+fn texel_size(generate_uv1: bool) -> (Severity, &'static str) {
+    match generate_uv1 {
+        true => (
+            Severity::Approximated,
+            "lightmap_texel_size is world units per lightmap texel; the engine pads generated UVs \
+             in atlas texels (`uv_resolution`), which keeps its default",
+        ),
+        false => (
+            Severity::Dropped,
+            "lightmap_texel_size only sizes Static Lightmaps, which this model doesn't use",
+        ),
+    }
 }
 
 fn is_default(key: &str, value: &GodotVariant) -> bool {

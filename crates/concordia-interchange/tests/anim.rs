@@ -41,6 +41,7 @@ fn model_clip(d: &mut IxDocument) -> IxAnimation {
         path: "hero.glb".into(),
         kind: IxAssetKind::Model,
         generate_lods: None,
+        generate_uv1: None,
     });
     IxAnimation {
         id: id("clip:wave"),

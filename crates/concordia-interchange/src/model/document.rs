@@ -129,6 +129,9 @@ pub struct IxAsset {
     /// since 1.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generate_lods: Option<bool>,
+    /// Models: generate `uv1` at import, as `uv1: generate` (none: keep the file's; since 1.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generate_uv1: Option<bool>,
 }
 
 /// What an asset file holds.

@@ -22,5 +22,8 @@ M5 outline gate items 1 (`m5_unity_import`, renamed `m17_unity_import`), 3 (the 
 1. Is the `.uasset` reader still wanted, or does it go to the backlog?
 2. Unity 2021.3 best effort, or 2022.3 and 6000.x only?
 
+## Notes
+- **Lightmap UVs (from M15 15.2c):** a model's "Generate Lightmap UVs" maps to the engine's `uv1: generate` (as Godot's Static Lightmaps does, `IxAsset.generate_uv1` since interchange 1.8), and its `secondaryUVPackMargin` to the unwrap's padding. The padding is the fixed `UV_PADDING_TEXELS` today, so a non-default margin is reported Approximated unless a padding setting exists by then.
+
 ## ADRs to write
 Block 0360–0379: Unity reader and prefab semantics; the Unity exporter package.

@@ -409,6 +409,7 @@ fn add_parts(
             .and_then(|p| models.get(&p));
         if let Some(s) = settings {
             a.generate_lods = s.generate_lods;
+            a.generate_uv1 = s.generate_uv1.then_some(true);
         }
     }
     doc.assets.extend(materials.assets);

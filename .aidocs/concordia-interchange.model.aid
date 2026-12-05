@@ -447,6 +447,7 @@
   path: str — Path relative to the source root, `/`-separated (kept under the import's `assets/`)
   kind: IxAssetKind — What the file holds
   generate_lods: bool? — Models: build level-of-detail clusters for its meshes (none: the engine's default; since 1.2).
+  generate_uv1: bool? — Models: generate `uv1` at import, as `uv1: generate` (none: keep the file's; since 1.8).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
 @source_line 121
