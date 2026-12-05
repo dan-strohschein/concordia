@@ -142,12 +142,18 @@ fn keep_is_the_default_and_changes_nothing() {
         UvSettings::default()
     );
     let s = UvSettings::default();
-    assert_eq!((s.uvs, s.uv1, s.resolution), (UvsMode::Keep, Uv1Mode::Keep, 1024));
+    assert_eq!(
+        (s.uvs, s.uv1, s.resolution),
+        (UvsMode::Keep, Uv1Mode::Keep, 1024)
+    );
     let mut m = cube();
     let mut out = ImportOutput::default();
     finish_part(&mut m, "mesh/cube/0", &ctx(s, &NoDerivedCache), &mut out).unwrap();
     assert_eq!(m.positions.len(), 8);
-    assert!(m.uv0.iter().all(|uv| *uv == [0.0, 0.0]), "zero-filled as before");
+    assert!(
+        m.uv0.iter().all(|uv| *uv == [0.0, 0.0]),
+        "zero-filled as before"
+    );
     assert!(out.notes.is_empty() && out.uv_provenance.is_empty());
 }
 
@@ -189,7 +195,10 @@ fn split_vertices_carry_every_stream() {
     let mut m = source.clone();
     generate_uvs(
         &mut m,
-        &ctx(settings(UvsMode::Regenerate, Uv1Mode::Keep), &NoDerivedCache),
+        &ctx(
+            settings(UvsMode::Regenerate, Uv1Mode::Keep),
+            &NoDerivedCache,
+        ),
     )
     .unwrap()
     .unwrap();
@@ -222,7 +231,10 @@ fn regenerate_replaces_uv0_and_retangents() {
     finish_part(
         &mut m,
         "mesh/cube/0",
-        &ctx(settings(UvsMode::Regenerate, Uv1Mode::Keep), &NoDerivedCache),
+        &ctx(
+            settings(UvsMode::Regenerate, Uv1Mode::Keep),
+            &NoDerivedCache,
+        ),
         &mut out,
     )
     .unwrap();
@@ -307,9 +319,7 @@ fn corrupt_cache_entries_are_rebuilt() {
 fn isolated_vertices_are_dropped() {
     let mut m = full_cube();
     m.positions.push([5.0, 5.0, 5.0]);
-    for s in [&mut m.normals] {
-        s.push([0.0, 1.0, 0.0]);
-    }
+    m.normals.push([0.0, 1.0, 0.0]);
     m.tangents.push([1.0, 0.0, 0.0, 1.0]);
     m.uv0.push([0.0, 0.0]);
     m.colors.push([1.0; 4]);
@@ -356,8 +366,14 @@ fn bad_uv_settings_are_refused_naming_the_field() {
     };
     bad(serde_json::json!({ "uv_resolution": 0 }), "uv_resolution");
     bad(serde_json::json!({ "uv_resolution": 15 }), "uv_resolution");
-    bad(serde_json::json!({ "uv_resolution": 16385 }), "uv_resolution");
-    bad(serde_json::json!({ "uv_resolution": "big" }), "uv_resolution");
+    bad(
+        serde_json::json!({ "uv_resolution": 16385 }),
+        "uv_resolution",
+    );
+    bad(
+        serde_json::json!({ "uv_resolution": "big" }),
+        "uv_resolution",
+    );
     bad(serde_json::json!({ "uvs": "bogus" }), "uvs");
     bad(serde_json::json!({ "uvs": true }), "uvs");
     bad(serde_json::json!({ "uv1": "regenerate" }), "uv1");

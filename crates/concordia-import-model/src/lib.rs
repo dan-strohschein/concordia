@@ -1,7 +1,7 @@
 //! Format-neutral model import shared by the glTF, FBX and OBJ importers.
 //!
 //! An importer reads its format into a [`ModelTree`] and mesh streams; this crate names the
-//! sub-assets, writes the prefab, finishes meshes (normals, UVs, tangents), picks texture color
+//! sub-assets, writes the prefab, generates UVs, finishes meshes (normals, UVs, tangents), picks texture color
 //! spaces and reduces skin weights, so every model format produces the same artifacts.
 
 mod material;
@@ -13,6 +13,7 @@ mod prefab;
 mod settings;
 mod skin;
 mod texture;
+mod uvs;
 
 pub use material::{MaterialValues, TextureFile, import_materials, import_textures};
 pub use mesh::{finish_mesh, generate_tangents};
@@ -26,6 +27,10 @@ pub use prefab::{
 pub use settings::ModelSettings;
 pub use skin::{MAX_INFLUENCES, reduce_influences};
 pub use texture::TextureUsage;
+pub use uvs::{
+    UV_PADDING_TEXELS, Uv1Mode, UvContext, UvResolution, UvSettings, UvsMode, finish_part,
+    generate_uvs,
+};
 
 use concordia_assets::{Artifact, AssetError, AssetKind, ImportOutput, encode};
 

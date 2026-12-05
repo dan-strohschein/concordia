@@ -223,6 +223,9 @@ pub struct AssetImportResult {
     pub cached: bool,
     /// Sub-asset paths ("asset:<id>#<path>").
     pub sub_assets: Vec<String>,
+    /// What the import generated, one line each, e.g. "mesh/rock/0: uv0 generated (12 charts, 1.34× vertices)".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 impl Method for AssetImport {
@@ -247,6 +250,7 @@ impl Method for AssetImport {
             id: report.id,
             cached: report.cached,
             sub_assets: report.sub_assets.into_keys().collect(),
+            notes: report.notes,
         })
     }
 }

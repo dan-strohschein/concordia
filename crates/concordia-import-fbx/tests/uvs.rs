@@ -116,7 +116,10 @@ fn default_settings_keep_artifacts_byte_identical() {
     assert_eq!(got.len(), PINS.len());
     for ((file, hash, key), (pin_file, pin_hash, pin_key)) in got.iter().zip(PINS) {
         assert_eq!(file, pin_file);
-        assert_eq!(hash, pin_hash, "{file}: artifacts changed under default settings");
+        assert_eq!(
+            hash, pin_hash,
+            "{file}: artifacts changed under default settings"
+        );
         assert_eq!(key, pin_key, "{file}: the import key's settings changed");
     }
 }

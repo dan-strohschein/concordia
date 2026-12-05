@@ -89,6 +89,7 @@ concordia-fracture = { path = "crates/concordia-fracture" }
 concordia-destruction = { path = "crates/concordia-destruction" }
 concordia-cloth = { path = "crates/concordia-cloth" }
 concordia-cluster = { path = "crates/concordia-cluster" }
+concordia-unwrap = { path = "crates/concordia-unwrap" }
 bitflags = "2.13"
 blake3 = "1.8"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }

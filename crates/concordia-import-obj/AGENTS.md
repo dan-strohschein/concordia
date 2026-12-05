@@ -4,7 +4,7 @@
 The Wavefront OBJ importer (`.obj`, through `tobj`): each object or group is a mesh, each `usemtl` material a part, `.mtl` materials one `Slab` each (through `concordia-import-model`'s shared material mapping), and the objects a prefab. Everything after parsing comes from `concordia-import-model`.
 
 ## Public entry points
-- `ObjImporter` (an `concordia_assets::Importer`, name `obj`, version 1), registered by `concordia-app`'s `model_importers()`.
+- `ObjImporter` (an `concordia_assets::Importer`, name `obj`, version 2), registered by `concordia-app`'s `model_importers()`. Its `default_settings()` adds `"uvs": "generate_if_missing"` to `ModelSettings::defaults()`, and an import fills a missing or null `uvs` with it (sidecars written by version 1).
 
 ## Invariants
 - Sub-asset paths: `mesh/<mesh>/<part>`, `material/<name>`, `texture/<file stem>`, the prefab at `""`. A mesh is an `o`/`g` name (faces outside any are named after the file; the same name twice is one mesh); its parts are its materials in order of first use (two `usemtl` runs of one material are one part). Names follow `unique_names`.
@@ -32,7 +32,7 @@ The Wavefront OBJ importer (`.obj`, through `tobj`): each object or group is a m
 - Unreal's public import documentation for the grouping (one material slot per material). No engine code was consulted.
 
 ## Status
-M15 15.2a: version 1. 15.2b adds the UV unwrap (`generate_if_missing` by default for OBJ).
+M15 15.2a: version 1. Version 2 in 15.2b: each part goes through `finish_part` (the UV unwrap), and `uvs` defaults to `generate_if_missing`, so an OBJ without `vt` gets a generated `uv0` (ADR-0321).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

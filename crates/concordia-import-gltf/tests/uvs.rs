@@ -182,7 +182,10 @@ fn default_settings_keep_artifacts_byte_identical() {
     assert_eq!(got.len(), PINS.len());
     for ((dir, hash, key), (pin_dir, pin_hash, pin_key)) in got.iter().zip(PINS) {
         assert_eq!(dir, pin_dir);
-        assert_eq!(hash, pin_hash, "{dir}: artifacts changed under default settings");
+        assert_eq!(
+            hash, pin_hash,
+            "{dir}: artifacts changed under default settings"
+        );
         assert_eq!(key, pin_key, "{dir}: the import key's settings changed");
     }
 }
@@ -211,25 +214,41 @@ fn fox() -> std::path::PathBuf {
 #[test]
 fn skinned_mesh_keeps_weights_after_split() {
     let jobs = jobs(4);
-    let source = import(&fox(), "Fox.glb", &GltfImporter.default_settings(), &jobs, &NoDerivedCache).unwrap();
+    let source = import(
+        &fox(),
+        "Fox.glb",
+        &GltfImporter.default_settings(),
+        &jobs,
+        &NoDerivedCache,
+    )
+    .unwrap();
     let settings = with(serde_json::json!({ "uv1": "generate" }));
     let out = import(&fox(), "Fox.glb", &settings, &jobs, &NoDerivedCache).unwrap();
     let (before, after) = (meshes(&source), meshes(&out));
     assert_eq!(before.len(), after.len());
     for ((name, a), (_, b)) in before.iter().zip(&after) {
         assert!(!a.joints.is_empty(), "{name} is skinned");
-        assert!(b.positions.len() > a.positions.len(), "{name}: seams split vertices");
+        // The Fox is a triangle soup (no shared vertices), so a split never needs a new vertex.
+        assert!(b.positions.len() >= a.positions.len(), "{name}");
         assert_eq!(b.uv1.len(), b.positions.len());
         let corners = |m: &MeshData| -> Vec<([u16; 4], [u32; 4], [u32; 3])> {
             m.indices
                 .iter()
                 .map(|&i| {
                     let i = i as usize;
-                    (m.joints[i], m.weights[i].map(f32::to_bits), m.positions[i].map(f32::to_bits))
+                    (
+                        m.joints[i],
+                        m.weights[i].map(f32::to_bits),
+                        m.positions[i].map(f32::to_bits),
+                    )
                 })
                 .collect()
         };
-        assert_eq!(corners(a), corners(b), "{name}: every corner keeps its joints and weights");
+        assert_eq!(
+            corners(a),
+            corners(b),
+            "{name}: every corner keeps its joints and weights"
+        );
     }
     assert!(
         out.notes.iter().any(|n| n.contains(": uv1 generated (")),
@@ -256,18 +275,31 @@ fn import_report_names_the_generated_sets() {
     let rel = Path::new("Box/glTF-Binary/Box.glb");
     let sidecar = p.dir.path().join("Box/glTF-Binary/Box.glb.import.ron");
     let text = std::fs::read_to_string(&sidecar).unwrap();
-    let text = text.replace("\"meshlets\": \"auto\"", "\"meshlets\": \"auto\", \"uv1\": \"generate\"");
+    let text = text.replace(
+        "\"meshlets\": \"auto\"",
+        "\"meshlets\": \"auto\", \"uv1\": \"generate\"",
+    );
     assert!(text.contains("uv1"), "{text}");
     std::fs::write(&sidecar, text).unwrap();
     let first = p.db.import(rel).unwrap();
     assert!(!first.cached);
     assert_eq!(first.notes.len(), 1, "{:?}", first.notes);
-    assert!(first.notes[0].starts_with("mesh/Mesh/0: uv1 generated ("), "{:?}", first.notes);
+    assert!(
+        first.notes[0].starts_with("mesh/Mesh/0: uv1 generated ("),
+        "{:?}",
+        first.notes
+    );
     let again = p.db.import(rel).unwrap();
     assert!(again.cached);
-    assert_eq!(again.notes, first.notes, "a cache hit reports the same notes");
+    assert_eq!(
+        again.notes, first.notes,
+        "a cache hit reports the same notes"
+    );
     let reference = common::Project::sub(&again, "mesh/Mesh/0");
-    let provenance = p.db.uv_provenance(&reference).unwrap().expect("uv1 was generated");
+    let provenance =
+        p.db.uv_provenance(&reference)
+            .unwrap()
+            .expect("uv1 was generated");
     assert_eq!(provenance.uv1, Some(concordia_assets::UvGeneration::Filled));
     assert_eq!(provenance.uv0, None);
 }

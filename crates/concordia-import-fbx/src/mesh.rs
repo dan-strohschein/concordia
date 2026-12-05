@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use concordia_assets::{AssetKind, ImportOutput, MeshData};
 use concordia_import_model::{
-    MeshletContext, attach_meshlets, finish_mesh, insert_artifact, reduce_influences,
+    MeshletContext, UvContext, attach_meshlets, finish_part, insert_artifact, reduce_influences,
 };
 
 use crate::ffi::{Corner, Mesh, Scene};
@@ -15,14 +15,14 @@ pub(crate) fn part_sub(names: &Names, mesh: usize, part: usize) -> String {
     format!("mesh/{}/{part}", names.meshes[mesh])
 }
 
-/// Imports every non-empty part, with meshlets per mesh as `meshlets` says; `clusters` holds
-/// each used skin's cluster count.
+/// Imports every non-empty part, with UVs per part as `uvs` says and meshlets per mesh as
+/// `meshlets` says; `clusters` holds each used skin's cluster count.
 pub(crate) fn meshes(
     scene: &Scene<'_>,
     meshes: &[Mesh],
     clusters: &BTreeMap<usize, usize>,
     names: &Names,
-    meshlets: &MeshletContext<'_>,
+    (uvs, meshlets): (&UvContext<'_>, &MeshletContext<'_>),
     out: &mut ImportOutput,
 ) -> Result<(), String> {
     for (m, mesh) in meshes.iter().enumerate() {
@@ -30,10 +30,10 @@ pub(crate) fn meshes(
         let mut parts = Vec::new();
         for (p, triangles) in mesh.triangles.iter().enumerate().filter(|(_, t)| **t > 0) {
             let sub = part_sub(names, m, p);
-            parts.push(
-                part(scene, mesh, (m, p, *triangles), clusters)
-                    .map_err(|e| format!("{sub}: {e}"))?,
-            );
+            let mut data = part(scene, mesh, (m, p, *triangles), clusters)
+                .map_err(|e| format!("{sub}: {e}"))?;
+            finish_part(&mut data, &sub, uvs, out).map_err(|e| format!("{sub}: {e}"))?;
+            parts.push(data);
             subs.push(sub);
         }
         attach_meshlets(&mut parts, meshlets)
@@ -76,7 +76,6 @@ fn part(
             .ok_or("its skin has no clusters")?;
         weights(scene, skin, count, &logical, &mut data);
     }
-    finish_mesh(&mut data)?;
     Ok(data)
 }
 

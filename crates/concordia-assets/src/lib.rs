@@ -31,6 +31,7 @@ mod reference;
 pub mod shapes;
 mod sidecar;
 mod source;
+mod uv_provenance;
 mod weld;
 
 pub use anim_graph::{
@@ -86,6 +87,7 @@ pub use prefab_method::PrefabInstantiate;
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
+pub use uv_provenance::{UvGeneration, UvProvenance};
 pub use weld::{Welded, weld_positions};
 
 /// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`) and the

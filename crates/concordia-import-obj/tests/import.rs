@@ -284,16 +284,21 @@ fn obj_without_uvs_gets_generated_uv0() {
     );
     let mesh = p.mesh(&report, "mesh/rock/0");
     let source_vertices = text.lines().filter(|l| l.starts_with("v ")).count();
-    assert!(mesh.positions.len() > source_vertices, "seams split vertices");
+    assert!(
+        mesh.positions.len() > source_vertices,
+        "seams split vertices"
+    );
     assert_eq!(mesh.uv0.len(), mesh.positions.len());
     assert!(mesh.uv0.iter().flatten().all(|c| (0.0..=1.0).contains(c)));
-    assert!(mesh.uv0.iter().any(|uv| *uv != [0.0, 0.0]), "not zero-filled");
+    assert!(
+        mesh.uv0.iter().any(|uv| *uv != [0.0, 0.0]),
+        "not zero-filled"
+    );
     assert!(mesh.uv1.is_empty(), "uv1 stays as the source had it");
-    let provenance = p
-        .db
-        .uv_provenance(&Project::sub(&report, "mesh/rock/0"))
-        .unwrap()
-        .unwrap();
+    let provenance =
+        p.db.uv_provenance(&Project::sub(&report, "mesh/rock/0"))
+            .unwrap()
+            .unwrap();
     assert_eq!(provenance.uv0, Some(concordia_assets::UvGeneration::Filled));
     assert_eq!(provenance.source_vertices as usize, source_vertices);
 

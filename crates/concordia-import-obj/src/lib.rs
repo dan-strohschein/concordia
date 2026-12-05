@@ -15,8 +15,12 @@ mod prefab;
 
 use concordia_assets::{AssetError, ImportInput, ImportOutput, Importer};
 use concordia_import_model::{
-    MeshletContext, ModelSettings, TextureFile, import_materials, import_textures, unique_names,
+    MeshletContext, ModelSettings, TextureFile, UvContext, import_materials, import_textures,
+    unique_names,
 };
+
+/// The OBJ importer's `uvs` default: OBJ files often have no `vt` (M15 R2).
+const UVS_DEFAULT: &str = "generate_if_missing";
 
 /// The OBJ importer.
 #[derive(Debug, Clone, Copy, Default)]
@@ -28,7 +32,8 @@ impl Importer for ObjImporter {
     }
 
     fn version(&self) -> u32 {
-        1
+        // 2 (M15 15.2b): `uvs` defaults to `generate_if_missing`; UV generation and import notes.
+        2
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -36,7 +41,9 @@ impl Importer for ObjImporter {
     }
 
     fn default_settings(&self) -> serde_json::Value {
-        ModelSettings::defaults()
+        let mut settings = ModelSettings::defaults();
+        settings["uvs"] = UVS_DEFAULT.into();
+        settings
     }
 
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError> {
@@ -44,7 +51,8 @@ impl Importer for ObjImporter {
             path: input.path.to_path_buf(),
             reason: format!("OBJ: {reason}"),
         };
-        let settings = ModelSettings::from_json(input.settings).map_err(&fail)?;
+        let settings =
+            ModelSettings::from_json(&with_obj_defaults(input.settings)).map_err(&fail)?;
         settings.check_clips([]).map_err(&fail)?;
         let parsed = parse::parse(input.bytes, input.read_relative).map_err(&fail)?;
         let meshes = group::group(&parsed.models);
@@ -91,11 +99,34 @@ impl Importer for ObjImporter {
             jobs: input.jobs,
             cache: input.derived,
         };
-        mesh::meshes(&parsed.models, &meshes, &mesh_names, &meshlets, &mut output)
-            .map_err(&fail)?;
+        let uvs = UvContext {
+            settings: settings.uv_settings(),
+            jobs: input.jobs,
+            cache: input.derived,
+        };
+        mesh::meshes(
+            &parsed.models,
+            &meshes,
+            &mesh_names,
+            (&uvs, &meshlets),
+            &mut output,
+        )
+        .map_err(&fail)?;
         for sub in output.artifacts.keys().filter(|k| !k.is_empty()) {
             input.sub_ids.id(sub);
         }
         Ok(output)
     }
+}
+
+/// `settings` with the OBJ default for a missing or null `uvs` (sidecars written by version 1
+/// lack it).
+fn with_obj_defaults(settings: &serde_json::Value) -> serde_json::Value {
+    let mut settings = settings.clone();
+    if let Some(map) = settings.as_object_mut()
+        && map.get("uvs").is_none_or(serde_json::Value::is_null)
+    {
+        map.insert("uvs".into(), UVS_DEFAULT.into());
+    }
+    settings
 }
