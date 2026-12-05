@@ -1,5 +1,8 @@
 //! UV quality metrics: stretch (Sander et al. 2001), flips, overlaps, charts, utilisation, seams.
 
+/// The stretch reported for a triangle with zero UV area and non-zero 3D area.
+pub const STRETCH_CAP: f64 = 1.0e6;
+
 /// A triangle mesh with one UV per vertex, borrowed for measuring.
 #[derive(Debug, Clone, Copy)]
 pub struct UvMesh<'a> {
@@ -55,6 +58,9 @@ pub struct UvMetrics {
 /// Why [`measure`] refused its input.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum MetricsError {
+    /// `indices` is empty.
+    #[error("indices: no triangles")]
+    NoTriangles,
     /// `indices.len()` is not a multiple of three.
     #[error("indices: length {0} is not a multiple of 3")]
     IndicesNotTriangles(usize),
