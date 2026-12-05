@@ -21,10 +21,10 @@ mod gizmo;
 mod gpu;
 pub mod graph;
 mod hzb;
-#[cfg(test)]
-mod lut_check;
 pub mod ibl;
 mod lighting;
+#[cfg(test)]
+mod lut_check;
 mod material_rows;
 mod meshlet;
 mod meshlet_pass;

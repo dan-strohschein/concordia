@@ -2203,6 +2203,36 @@
 
 ---
 
+@type LutDomain
+@kind struct
+@purpose The input range the LUT's first and last entries map from, per channel (`.cube` DOMAIN_MIN/MAX).
+@fields
+  min: float3
+  max: float3
+@source_file crates/concordia-render/shaders/lut.slang
+@source_line 7
+
+---
+
+@type LutPush
+@kind struct
+@fields
+  lut: uint
+  size: uint
+  points: uint
+  out: uint
+  count: uint
+  min_r: float
+  min_g: float
+  min_b: float
+  max_r: float
+  max_g: float
+  max_b: float
+@source_file crates/concordia-render/shaders/lut_check.slang
+@source_line 6
+
+---
+
 @type CullView
 @kind struct
 @purpose One view (`cull::CullView::rows`): inward planes (unnormalized), the perspective eye, flags (and the near plane's distance in .y); for occlusion the view matrix's first three rows, the projection terms (x and y scale, depth p22 and p32) ...
@@ -5440,6 +5470,25 @@
 @calls [distance_attenuation, spot_attenuation]
 @source_file crates/concordia-render/shaders/light.slang
 @source_line 23
+
+---
+
+@fn lut_sample
+@purpose Trilinear sample of a `size`³ LUT at `rgb`: each channel mapped through `domain` to 0..1 and clamped (NaN reads as the minimum), then onto texel centres so 0 and 1 hit the end entries.
+@sig (lut: uint, size: uint, domain: LutDomain, rgb: float3) -> float3
+@source_file crates/concordia-render/shaders/lut.slang
+@source_line 11
+
+---
+
+@fn lut_check
+@sig (id: uint3, uniform push: LutPush) -> None
+@calls [lut_sample]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/lut_check.slang
+@source_line 13
 
 ---
 

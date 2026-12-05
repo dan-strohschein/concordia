@@ -63,25 +63,60 @@ fn cube_parses_sizes_domain_and_comments() {
         ([0.0; 3], [4.0; 3]),
         "Resolve's LUT_3D_INPUT_RANGE sets the domain on every channel"
     );
-    assert_eq!(parse_cube(&identity_cube(64, 0.0, 1.0, "")).unwrap().size(), 64);
+    assert_eq!(
+        parse_cube(&identity_cube(64, 0.0, 1.0, "")).unwrap().size(),
+        64
+    );
 }
 
 #[test]
 fn malformed_cube_errors_name_the_line() {
     let table = "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
     let cases: [(String, usize, &str); 12] = [
-        (format!("LUT_3D_SIZE 2\n0 0 0\n1 x 0\n{}", &table[12..]), 3, "x"),
-        (format!("LUT_3D_SIZE 2\n0 0\n{}", &table[6..]), 2, "3 values"),
-        (format!("LUT_3D_SIZE 2\n0 0 0 0\n{}", &table[6..]), 2, "3 values"),
-        (format!("LUT_3D_SIZE 2\nnan 0 0\n{}", &table[6..]), 2, "finite"),
-        (format!("LUT_3D_SIZE 2\ninf 0 0\n{}", &table[6..]), 2, "finite"),
+        (
+            format!("LUT_3D_SIZE 2\n0 0 0\n1 x 0\n{}", &table[12..]),
+            3,
+            "x",
+        ),
+        (
+            format!("LUT_3D_SIZE 2\n0 0\n{}", &table[6..]),
+            2,
+            "3 values",
+        ),
+        (
+            format!("LUT_3D_SIZE 2\n0 0 0 0\n{}", &table[6..]),
+            2,
+            "3 values",
+        ),
+        (
+            format!("LUT_3D_SIZE 2\nnan 0 0\n{}", &table[6..]),
+            2,
+            "finite",
+        ),
+        (
+            format!("LUT_3D_SIZE 2\ninf 0 0\n{}", &table[6..]),
+            2,
+            "finite",
+        ),
         (format!("# c\nLUT_3D_SIZE 65\n{table}"), 2, "2..=64"),
         (format!("LUT_3D_SIZE 1\n{table}"), 1, "2..=64"),
-        (format!("DOMAIN_MIN 0 1 0\nDOMAIN_MAX 1 1 1\nLUT_3D_SIZE 2\n{table}"), 2, "DOMAIN"),
-        (format!("LUT_3D_SIZE 2\nLUT_FLAVOUR 3\n{table}"), 2, "LUT_FLAVOUR"),
+        (
+            format!("DOMAIN_MIN 0 1 0\nDOMAIN_MAX 1 1 1\nLUT_3D_SIZE 2\n{table}"),
+            2,
+            "DOMAIN",
+        ),
+        (
+            format!("LUT_3D_SIZE 2\nLUT_FLAVOUR 3\n{table}"),
+            2,
+            "LUT_FLAVOUR",
+        ),
         (format!("LUT_3D_SIZE 2\n{table}1 1 1\n"), 10, "8"),
         (format!("LUT_3D_SIZE 2\n{}", &table[6..]), 8, "8"),
-        (format!("0 0 0\nLUT_3D_SIZE 2\n{}", &table[6..]), 1, "LUT_3D_SIZE"),
+        (
+            format!("0 0 0\nLUT_3D_SIZE 2\n{}", &table[6..]),
+            1,
+            "LUT_3D_SIZE",
+        ),
     ];
     for (text, line, mentions) in cases {
         let err = parse_cube(&text).expect_err(&text);
@@ -93,7 +128,10 @@ fn malformed_cube_errors_name_the_line() {
         );
     }
     let keyword_after_table = format!("LUT_3D_SIZE 2\n{table}TITLE \"late\"\n");
-    assert_eq!(parse_cube(&keyword_after_table).unwrap_err().line(), Some(10));
+    assert_eq!(
+        parse_cube(&keyword_after_table).unwrap_err().line(),
+        Some(10)
+    );
     assert_eq!(parse_cube("# nothing\n").unwrap_err(), CubeError::NoSize);
 
     let mut p = Project::new();
@@ -132,7 +170,11 @@ fn identity_lut_samples_to_identity() {
             }
         }
     }
-    assert_eq!(identity.sample([-0.5, 1.5, f32::NAN]), [0.0, 1.0, 0.0], "clamped");
+    assert_eq!(
+        identity.sample([-0.5, 1.5, f32::NAN]),
+        [0.0, 1.0, 0.0],
+        "clamped"
+    );
 
     let Some(BuiltinAsset::Lut(builtin)) =
         Builtin::of(&"builtin:lut/identity".parse::<AssetRef>().unwrap())
@@ -141,13 +183,19 @@ fn identity_lut_samples_to_identity() {
     };
     assert_eq!(builtin, identity);
     let mut p = Project::new();
-    let loaded = p.db.load_lut(&"builtin:lut/identity".parse().unwrap()).unwrap();
+    let loaded =
+        p.db.load_lut(&"builtin:lut/identity".parse().unwrap())
+            .unwrap();
     assert_eq!(loaded, identity);
 
     // Domain-aware: an identity over 0..4 maps 0..4 to itself, not 0..1.
     let wide = parse_cube(&identity_cube(5, 0.0, 4.0, "DOMAIN_MAX 4 4 4\n")).unwrap();
     for v in [0.0, 0.7, 2.0, 3.3, 4.0] {
-        assert!(close(wide.sample([v, 4.0 - v, v / 2.0]), [v, 4.0 - v, v / 2.0], 2e-3));
+        assert!(close(
+            wide.sample([v, 4.0 - v, v / 2.0]),
+            [v, 4.0 - v, v / 2.0],
+            2e-3
+        ));
     }
     assert_eq!(wide.sample([5.0, -1.0, 4.0]), [4.0, 0.0, 4.0]);
 }
@@ -156,7 +204,10 @@ fn identity_lut_samples_to_identity() {
 fn lut_sample_is_trilinear_between_texels() {
     let lut = parse_cube(WARM).unwrap();
     let step = 1.0 / 16.0;
-    assert_eq!(lut.sample([3.0 * step, 5.0 * step, 7.0 * step]), lut.texel(3, 5, 7));
+    assert_eq!(
+        lut.sample([3.0 * step, 5.0 * step, 7.0 * step]),
+        lut.texel(3, 5, 7)
+    );
     let mid = lut.sample([3.5 * step, 5.0 * step, 7.0 * step]);
     let (a, b) = (lut.texel(3, 5, 7), lut.texel(4, 5, 7));
     assert!(close(mid, [0, 1, 2].map(|c| (a[c] + b[c]) / 2.0), 1e-6));
@@ -172,8 +223,12 @@ fn lut_reimport_is_deterministic() {
     let ia = a.db.import(Path::new("grade.cube")).unwrap();
     let ib = b.db.import(Path::new("grade.cube")).unwrap();
     assert_eq!(ia.key, ib.key, "same source and settings, same DDC key");
-    let (ka, bytes_a) = a.db.load_artifact(&format!("asset:{}", ia.id).parse().unwrap()).unwrap();
-    let (kb, bytes_b) = b.db.load_artifact(&format!("asset:{}", ib.id).parse().unwrap()).unwrap();
+    let (ka, bytes_a) =
+        a.db.load_artifact(&format!("asset:{}", ia.id).parse().unwrap())
+            .unwrap();
+    let (kb, bytes_b) =
+        b.db.load_artifact(&format!("asset:{}", ib.id).parse().unwrap())
+            .unwrap();
     assert_eq!((ka, bytes_a.len()), (kb, bytes_b.len()));
     assert_eq!(bytes_a, bytes_b, "same derived bytes");
 
@@ -182,10 +237,14 @@ fn lut_reimport_is_deterministic() {
     std::fs::remove_dir_all(a.path(".concordia/ddc")).unwrap();
     let rebuilt = a.db.import(Path::new("grade.cube")).unwrap();
     assert!(!rebuilt.cached);
-    let (_, bytes) = a.db.load_artifact(&format!("asset:{}", ia.id).parse().unwrap()).unwrap();
+    let (_, bytes) =
+        a.db.load_artifact(&format!("asset:{}", ia.id).parse().unwrap())
+            .unwrap();
     assert_eq!(bytes, bytes_b, "a rebuilt DDC entry is byte-identical");
 
-    let lut = a.db.load_lut(&format!("asset:{}", ia.id).parse().unwrap()).unwrap();
+    let lut =
+        a.db.load_lut(&format!("asset:{}", ia.id).parse().unwrap())
+            .unwrap();
     assert_eq!(lut, parse_cube(WARM).unwrap());
     let gpu = lut.rgba16f_bytes();
     assert_eq!(gpu.len(), 17 * 17 * 17 * 8, "RGBA16F, tightly packed");
