@@ -77,6 +77,56 @@ fn percentile_clip_ignores_a_few_bright_pixels() {
         unclipped > 3.0 + 0.2,
         "2 % of pixels at 2^14 cd/m² move an unclipped meter, got {unclipped}"
     );
+    // Half the frame at 1/16 cd/m², half at 1: a low percentile of 60 ignores the dark half.
+    let halves = image(w, h, exposure, |_, y| if y < h / 2 { 0.0625 } else { 1.0 });
+    let low = AutoExposure {
+        low_percent: 60.0,
+        high_percent: 100.0,
+        ..auto
+    };
+    let bright = metered(&halves, (w, h), exposure, &low);
+    assert!(
+        (bright - 3.0).abs() <= HALF_BIN,
+        "the dark half is clipped: {bright}"
+    );
+}
+
+/// Luminance is Rec. 709's: pure green weighs 0.7152, pure blue 0.0722.
+#[test]
+fn histogram_weights_rec709_luminance() {
+    let one = (nz(1), nz(1));
+    for (pixel, weight) in [
+        ([0.0, 64.0, 0.0], 0.7152),
+        ([0.0, 0.0, 64.0], 0.0722),
+        ([64.0, 0.0, 0.0], 0.2126),
+    ] {
+        let h = Histogram::from_pixels(&[pixel], one, 1.0, Metering::Average).unwrap();
+        let bin = luminance_bin(64.0 * weight).unwrap();
+        assert_eq!(
+            h.bins[bin], FULL_WEIGHT,
+            "{pixel:?} lands in bin {bin}: {:?}",
+            h.bins
+        );
+    }
+}
+
+/// Pixels are read row by row (x = i mod width): a wide image's weights follow its own columns.
+#[test]
+fn histogram_places_pixels_row_by_row() {
+    let (w, h) = (9, 4);
+    // Every pixel in its own bin, so the histogram shows which weight each one got.
+    let luminance = |x: u32, y: u32| 2f32.powf(LOG2_MIN + 0.2 + 0.375 * (y * w + x) as f32);
+    let pixels = image(w, h, 1.0, luminance);
+    let got =
+        Histogram::from_pixels(&pixels, (nz(w), nz(h)), 1.0, Metering::CenterWeighted).unwrap();
+    let mut want = Histogram::default();
+    for y in 0..h {
+        for x in 0..w {
+            let bin = luminance_bin(luminance(x, y)).unwrap();
+            want.bins[bin] += metering_weight(Metering::CenterWeighted, (x, y), (w, h));
+        }
+    }
+    assert_eq!(got, want);
 }
 
 /// The meter reads absolute luminance: the same scene pre-exposed differently meters the same.
@@ -354,6 +404,23 @@ fn bad_exposure_settings_are_errors_naming_the_field() {
             ..
         })
     ));
+    assert!(matches!(
+        Histogram::from_pixels(&[[1.0; 3]; 5], (nz(2), nz(2)), 1.0, Metering::Average),
+        Err(ExposureError::ImageSize {
+            expected: 4,
+            got: 5,
+            ..
+        })
+    ));
+    // The bounds themselves are allowed: min = max, 0 and 100 percent.
+    let edges = AutoExposure {
+        min_ev100: 7.0,
+        max_ev100: 7.0,
+        low_percent: 0.0,
+        high_percent: 100.0,
+        ..auto
+    };
+    assert_eq!(edges.validate(), Ok(()));
     for (args, field) in [
         ((0.0, 0.01, 100.0), "aperture"),
         ((2.8, -1.0, 100.0), "shutter_s"),

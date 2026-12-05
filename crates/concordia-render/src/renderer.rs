@@ -28,6 +28,7 @@ use crate::lighting::punctual_lights;
 use crate::meshlet_pass::{BucketKey, FrameTables, MeshletJob, RoutePipelines};
 use crate::pipelines::{Geometry, OUTPUT, Pipelines};
 use crate::programs::Programs;
+use crate::readback::finished_before;
 use crate::shadow::{Cascade, CascadeSettings, fit_cascades};
 use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
@@ -958,7 +959,7 @@ impl Renderer {
                     Some(v) => {
                         let dt = v.metering.step(presented);
                         v.metering
-                            .advance(device.as_ref(), &auto, dt, |f| f < finished)?
+                            .advance(device.as_ref(), &auto, dt, finished_before(finished))?
                     }
                     None => auto.start_ev100(),
                 }
@@ -1000,8 +1001,12 @@ impl Renderer {
         match self.current.as_mut() {
             Some(v) => {
                 v.pause();
-                v.metering
-                    .settle(device.as_ref(), auto, view.entity, |f| f < finished)
+                v.metering.settle(
+                    device.as_ref(),
+                    auto,
+                    view.entity,
+                    finished_before(finished),
+                )
             }
             None => Ok(auto.start_ev100()),
         }
@@ -1062,6 +1067,12 @@ impl Renderer {
     ) -> Result<Vec<crate::sparx::telemetry::SliceCounters>, RenderError> {
         self.device.wait_idle()?;
         self.particles.read_counters(self.device.as_ref())
+    }
+
+    /// Particle steps queued for the next frame with effects (tests: priming must keep them).
+    #[doc(hidden)]
+    pub fn queued_particle_steps(&self) -> usize {
+        self.particles.queued_steps()
     }
 
     /// Pools held by every Sparx definition, current or replaced (tests: none may leak).

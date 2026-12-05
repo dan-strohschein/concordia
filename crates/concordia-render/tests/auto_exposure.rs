@@ -10,7 +10,7 @@ use concordia_core::math::{Quat, Vec3};
 use concordia_render::gi::{Gi, GiTechnique};
 use concordia_render::temporal::{Temporal, TemporalBackend, Upscale};
 use concordia_render::{
-    AutoExposure, Camera, DirectionalLight, Exposure, ExposureMode, Image, Msaa, Renderer,
+    AutoExposure, Camera, DirectionalLight, Exposure, ExposureMode, Image, Metering, Msaa, Renderer,
 };
 use concordia_testkit::flicker::temporal_flicker;
 
@@ -304,4 +304,215 @@ fn exposure_step_stays_under_flicker_bound() {
         flicker <= FLICKER_BOUND,
         "flicker {flicker} over the bound {FLICKER_BOUND}"
     );
+}
+
+/// A dark floor (albedo 0.05) under a sun of `lux` with a white cube where the camera aims.
+fn pedestal(camera: Camera) -> Scene {
+    let mut s = Scene::new();
+    let dark = s.material(
+        "dark",
+        Material::from_slab(Slab {
+            base_color: [0.05, 0.05, 0.05, 1.0],
+            roughness: 1.0,
+            ..Slab::default()
+        }),
+    );
+    let white = s.material(
+        "white",
+        Material::from_slab(Slab {
+            base_color: [0.9, 0.9, 0.9, 1.0],
+            roughness: 1.0,
+            ..Slab::default()
+        }),
+    );
+    s.mesh(
+        "cube",
+        dark,
+        Vec3::new(0.0, -0.5, 0.0),
+        Quat::IDENTITY,
+        Vec3::new(60.0, 1.0, 60.0),
+    );
+    s.mesh(
+        "cube",
+        white,
+        Vec3::new(0.0, 0.5, 0.0),
+        Quat::IDENTITY,
+        Vec3::splat(1.2),
+    );
+    s.sun(Vec3::new(0.0, -1.0, -0.2), 10_000.0);
+    s.camera(Vec3::new(0.0, 4.0, 5.0), Vec3::new(0.0, 0.5, 0.0), camera);
+    s
+}
+
+/// The renderer meters with the camera's mode: a spot on the white cube meters brighter than
+/// the average over the dark floor, and centre-weighting falls between.
+#[test]
+fn renderer_meters_with_the_camera_metering_mode() {
+    let ev = |metering| {
+        let mut r = renderer()?;
+        let mut scene = pedestal(auto(AutoExposure {
+            metering,
+            ..AutoExposure::default()
+        }));
+        let _ = scene.render(&mut r, SIZE.0, SIZE.1);
+        r.adapted_ev100()
+    };
+    let (Some(average), Some(centre), Some(spot)) = (
+        ev(Metering::Average),
+        ev(Metering::CenterWeighted),
+        ev(Metering::Spot),
+    ) else {
+        return;
+    };
+    eprintln!("average {average}, centre-weighted {centre}, spot {spot}");
+    assert!(spot > average + 1.0, "spot {spot} vs average {average}");
+    assert!(
+        average < centre && centre < spot,
+        "{average} < {centre} < {spot}"
+    );
+}
+
+/// A debug view neither meters nor primes: it renders at the start EV until the lit view has
+/// metered, then keeps the adapted EV.
+#[test]
+fn debug_views_neither_meter_nor_prime() {
+    let Some(mut r) = renderer() else { return };
+    let settings = AutoExposure::default();
+    let (mut scene, _, _) = yard(20_000.0, auto(settings));
+    let debug = concordia_render::ViewMode::shadow_cascades;
+    let _ = scene.render_mode(&mut r, SIZE.0, SIZE.1, debug);
+    assert!(!has_pass(&r), "a debug view doesn't meter");
+    assert_eq!(r.frames(), 1, "nor prime");
+    assert_eq!(r.adapted_ev100(), Some(settings.start_ev100()));
+    let _ = scene.render(&mut r, SIZE.0, SIZE.1);
+    let lit = r.adapted_ev100().unwrap();
+    assert!(
+        (lit - settings.start_ev100()).abs() > 2.0,
+        "the lit view primed: {lit}"
+    );
+    let _ = scene.render_mode(&mut r, SIZE.0, SIZE.1, concordia_render::ViewMode::normals);
+    assert!(!has_pass(&r));
+    assert_eq!(
+        r.adapted_ev100(),
+        Some(lit),
+        "the debug view keeps the adapted EV"
+    );
+}
+
+/// `render` refuses a camera whose exposure settings are invalid, naming the field.
+#[test]
+fn invalid_exposure_settings_are_refused_by_render() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, _, _) = yard(
+        1_000.0,
+        auto(AutoExposure {
+            speed_up: 0.0,
+            ..AutoExposure::default()
+        }),
+    );
+    let world = concordia_render::RenderWorld::extract(&scene.world);
+    let err = r
+        .render(&world, &mut scene.assets, &request())
+        .expect_err("speed_up 0 is refused");
+    assert!(
+        matches!(&err, concordia_render::RenderError::InvalidCamera(m) if m.contains("speed_up")),
+        "{err}"
+    );
+}
+
+fn request() -> concordia_render::RenderRequest {
+    concordia_render::RenderRequest {
+        camera: None,
+        view: None,
+        width: SIZE.0,
+        height: SIZE.1,
+        overlays: None,
+        view_mode: concordia_render::ViewMode::lit,
+        debug: Vec::new(),
+        rigs: Vec::new(),
+        ui: Default::default(),
+    }
+}
+
+/// Switching a camera from Auto back to Manual stops metering and reports no adapted EV.
+#[test]
+fn manual_after_auto_reports_no_adapted_ev() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, _, camera) = yard(5_000.0, auto(AutoExposure::default()));
+    let _ = scene.render(&mut r, SIZE.0, SIZE.1);
+    assert!(r.adapted_ev100().is_some());
+    let mut c: Camera = scene.world.get::<Camera>(camera).unwrap().clone();
+    c.exposure = Exposure::default();
+    scene.world.insert(camera, c).unwrap();
+    let _ = scene.render(&mut r, SIZE.0, SIZE.1);
+    assert_eq!(r.adapted_ev100(), None);
+    assert!(!has_pass(&r));
+}
+
+/// Priming is a counted frame of its own, and the first real frame starts temporal history
+/// afresh (the priming frame's history, made at the start EV, is dropped).
+#[test]
+fn priming_counts_its_frame_and_resets_temporal_history() {
+    let Some(mut r) = renderer() else { return };
+    r.set_temporal(own());
+    let (mut scene, _, _) = yard(20_000.0, auto(AutoExposure::default()));
+    let _ = scene.render(&mut r, SIZE.0, SIZE.1);
+    assert_eq!(r.frames(), 2, "the priming frame and the real one");
+    let t = r.stats().temporal;
+    assert!(
+        t.reset && t.phase == 0,
+        "the first real frame starts history: {t:?}"
+    );
+    let _ = scene.render(&mut r, SIZE.0, SIZE.1);
+    assert_eq!(r.frames(), 3, "no priming after");
+    assert!(!r.stats().temporal.reset, "then history accumulates");
+}
+
+/// Priming sets the caller's particle steps and callbacks aside and gives them back: the steps
+/// stay queued, and the real frame reports its GPU time.
+#[test]
+fn priming_keeps_particle_steps_and_callbacks() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, _, _) = yard(20_000.0, auto(AutoExposure::default()));
+    common::sparx::steps(&mut r, 1, 3);
+    let queued = r.queued_particle_steps();
+    assert!(queued > 0);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let world = concordia_render::RenderWorld::extract(&scene.world);
+    let callbacks = concordia_render::FrameCallbacks {
+        gpu_time: Some(Box::new(move |t| tx.send(t).unwrap())),
+        ..Default::default()
+    };
+    let _ = r
+        .render_with(&world, &mut scene.assets, &request(), callbacks)
+        .unwrap();
+    assert_eq!(r.frames(), 2, "the frame primed");
+    assert_eq!(
+        r.queued_particle_steps(),
+        queued,
+        "a world without effects keeps its steps"
+    );
+    let _ = scene.render(&mut r, SIZE.0, SIZE.1);
+    assert!(
+        rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok(),
+        "the real frame's GPU time arrives"
+    );
+}
+
+/// A view left idle long enough is freed with its exposure ring (`ReadbackRing` asserts, when
+/// dropped, that it holds no buffers).
+#[test]
+fn idle_views_free_their_exposure_rings() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, _, camera) = yard(5_000.0, auto(AutoExposure::default()));
+    r.select_history(7);
+    let _ = scene.render(&mut r, 16, 16);
+    let mut c: Camera = scene.world.get::<Camera>(camera).unwrap().clone();
+    c.exposure = Exposure::default();
+    scene.world.insert(camera, c).unwrap();
+    r.select_history(0);
+    for _ in 0..125 {
+        let _ = scene.render(&mut r, 16, 16);
+    }
+    drop(r);
 }

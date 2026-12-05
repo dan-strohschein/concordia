@@ -12,6 +12,12 @@ use crate::RenderError;
 /// Slots in a ring (the renderer keeps at most three frames in flight).
 pub(crate) const RING: usize = 3;
 
+/// The `finished` test the rings take, given that frames numbered below `finished` are known
+/// finished on the GPU (`Renderer::finished_frames`).
+pub(crate) fn finished_before(finished: u64) -> impl Fn(u64) -> bool {
+    move |frame| frame < finished
+}
+
 /// One slot: its buffer, the frame last written into it, the bytes written and what the writer
 /// noted about them.
 #[derive(Debug)]
@@ -170,6 +176,16 @@ impl<T> ReadbackRing<T> {
     }
 }
 
+impl<T> Drop for ReadbackRing<T> {
+    fn drop(&mut self) {
+        debug_assert!(
+            std::thread::panicking() || self.slots.iter().all(Option::is_none),
+            "{}: a ring dropped holding its buffers (take_buffers or destroy it first)",
+            self.label
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use concordia_rhi::Command;
@@ -246,6 +262,18 @@ mod tests {
             Some((7, 70, 70))
         );
         put(device, &mut ring, 8, 80);
+        put(device, &mut ring, 9, 90);
+        assert_eq!(
+            word(ring.read_newest(device, all).unwrap()),
+            Some((9, 90, 90)),
+            "of two finished slots the newer wins"
+        );
+        assert_eq!(
+            word(ring.read_newest(device, all).unwrap()),
+            None,
+            "the older is dropped"
+        );
+        put(device, &mut ring, 10, 100);
         ring.discard();
         assert_eq!(
             word(ring.read_newest(device, all).unwrap()),
@@ -253,5 +281,14 @@ mod tests {
             "discarded"
         );
         ring.destroy(device);
+    }
+
+    /// Frames numbered below the clock are finished; the clock's own frame is not.
+    #[test]
+    fn finished_before_excludes_the_clocks_frame() {
+        let finished = finished_before(5);
+        assert!(finished(0) && finished(4));
+        assert!(!finished(5) && !finished(6));
+        assert!(!finished_before(0)(0));
     }
 }

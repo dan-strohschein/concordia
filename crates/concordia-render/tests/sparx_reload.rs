@@ -291,3 +291,44 @@ fn reloading_an_effect_destroys_the_replaced_pipelines() {
     assert!(fx.counters()[2] > 0, "the last kernels still spawn");
     assert_eq!(fx.r.sparx_pools(), 1);
 }
+
+/// With two emitters, each telemetry row is its own emitter's counters: the copies land one
+/// after another in the ring slot, not on top of each other.
+#[test]
+fn telemetry_rows_land_in_their_own_slots() {
+    let Some(mut fx) = Fx::new() else { return };
+    let material = fx.scene.material("white", unlit([1.0; 4]));
+    let burst = Sprites {
+        count: 16,
+        ..Sprites::default()
+    }
+    .add(&mut fx.scene, &material, "burst");
+    play(&mut fx.scene, &burst, Vec3::new(1.0, 0.0, 0.0), 0);
+    let mut read = Vec::new();
+    for _ in 0..6 {
+        let number = fx.r.frames() + 1;
+        fx.frame();
+        read.push((number, fx.r.read_sparx_counters().unwrap()));
+    }
+    let latest = fx.telemetry.latest().expect("counts arrived");
+    assert_eq!(latest.emitters.len(), 2, "{latest:?}");
+    let (_, counters) = read
+        .iter()
+        .find(|r| r.0 == latest.counts_frame)
+        .expect("the frame read back");
+    for row in &latest.emitters {
+        let c = counters
+            .iter()
+            .find(|c| c.0 == row.effect)
+            .unwrap_or_else(|| panic!("{row:?}"))
+            .3;
+        assert_eq!(
+            [row.alive, row.spawned, row.killed, row.dropped],
+            [c[0], c[2], c[3], c[4]],
+            "{}'s row",
+            row.effect
+        );
+    }
+    let alive: Vec<u32> = latest.emitters.iter().map(|e| e.alive).collect();
+    assert!(alive.contains(&16), "the burst's 16 alive: {alive:?}");
+}

@@ -375,6 +375,49 @@ mod tests {
         (texture, staging)
     }
 
+    /// Bins read back little-endian, one word each; a short readout is no histogram.
+    #[test]
+    fn histogram_bytes_are_little_endian_words() {
+        let bytes: Vec<u8> = (0..BINS as u32)
+            .flat_map(|i| (i * 1000 + 1).to_le_bytes())
+            .collect();
+        let h = histogram_from_bytes(&bytes).unwrap();
+        assert_eq!((h.bins[0], h.bins[1], h.bins[63]), (1, 1001, 63_001));
+        assert_eq!(histogram_from_bytes(&bytes[..bytes.len() - 4]), None);
+    }
+
+    /// A view primes on its first frame and on another camera, not on its own camera's next frame.
+    #[test]
+    fn another_camera_is_a_cut() {
+        let (a, b) = (
+            "0193a1c2-7e40-7000-8000-000000000001".parse().unwrap(),
+            "0193a1c2-7e40-7000-8000-000000000002".parse().unwrap(),
+        );
+        let mut view = ViewExposure::default();
+        assert!(view.needs_priming(a), "a fresh view");
+        view.ev100 = Some(8.0);
+        view.camera = Some(a);
+        assert!(!view.needs_priming(a));
+        assert!(view.needs_priming(b), "another camera");
+        view.forget();
+        assert!(view.needs_priming(a), "a forgotten view");
+    }
+
+    /// Captures step 1/60 s; presented frames step by the time since the last present, at most
+    /// `MAX_STEP` (a hitch doesn't jump the exposure), and 1/60 s on their first.
+    #[test]
+    fn presented_steps_follow_the_clock_up_to_the_cap() {
+        let mut view = ViewExposure::default();
+        assert_eq!(view.step(false), CAPTURE_STEP);
+        assert_eq!(view.presented, None, "captures don't start the clock");
+        assert_eq!(view.step(true), CAPTURE_STEP, "the first present");
+        view.presented = Some(std::time::Instant::now() - std::time::Duration::from_secs(3));
+        assert_eq!(view.step(true), MAX_STEP, "a 3 s hitch steps 0.25 s");
+        view.presented = Some(std::time::Instant::now() - std::time::Duration::from_millis(100));
+        let dt = view.step(true);
+        assert!((0.1..0.2).contains(&dt), "100 ms later: {dt}");
+    }
+
     /// Pixels spread over the whole histogram range and beyond, with black, NaN and infinite ones.
     fn pixels((w, h): (u32, u32), exposure: f32) -> Vec<[f32; 3]> {
         (0..w * h)

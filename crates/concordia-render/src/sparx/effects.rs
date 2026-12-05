@@ -299,6 +299,11 @@ impl Particles {
         self.mode = mode;
     }
 
+    /// How many steps are queued.
+    pub(crate) fn queued_steps(&self) -> usize {
+        self.steps.len()
+    }
+
     /// Takes the queued steps (auto-exposure's priming frame draws without stepping).
     pub(crate) fn take_steps(&mut self) -> VecDeque<ParticleStep> {
         std::mem::take(&mut self.steps)
@@ -421,8 +426,11 @@ impl Particles {
             return Ok(None);
         }
         let (frame, finished) = input.frame;
-        self.telemetry
-            .publish(input.set.device, frame, |f| f < finished)?;
+        self.telemetry.publish(
+            input.set.device,
+            frame,
+            crate::readback::finished_before(finished),
+        )?;
         let emitters = self.define(&input.set)?;
         self.observe_transforms(input.set.effects);
         let bindable: Vec<&Emitted> = emitters
