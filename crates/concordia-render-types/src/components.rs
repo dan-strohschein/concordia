@@ -86,6 +86,9 @@ pub struct Camera {
     pub depth_of_field: crate::DepthOfField,
     /// Motion blur (off by default; M16 16.5).
     pub motion_blur: crate::MotionBlur,
+    /// Colour grading: white balance and corrections before the tonemapper, a LUT after it
+    /// (the identity by default; M16 16.3b).
+    pub grading: crate::Grading,
     /// The highest priority camera is the default view.
     pub priority: i32,
 }
@@ -102,6 +105,7 @@ impl Default for Camera {
             bloom: crate::Bloom::default(),
             depth_of_field: crate::DepthOfField::default(),
             motion_blur: crate::MotionBlur::default(),
+            grading: crate::Grading::default(),
             priority: 0,
         }
     }

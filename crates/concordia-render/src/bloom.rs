@@ -1,5 +1,5 @@
 //! Bloom (M16 16.1, ADR-0340): the `post.bloom` compute chain (`bloom.slang`) over the
-//! pre-exposed HDR image, composited by the tonemap pass's `tonemap_bloom` variant. The CPU
+//! pre-exposed HDR image, composited by the tonemap pass's `tonemap_post` family (`TONEMAP_BLOOM`). The CPU
 //! reference and the settings are `concordia-render-types::bloom`, re-exported here; with bloom
 //! off nothing here runs and the tonemap pass is today's.
 
@@ -154,7 +154,7 @@ impl BloomPush {
     }
 }
 
-/// Push constants of `tonemap_bloom` and `bloom_composite_check` (mirrors `bloom.slang`).
+/// Push constants of `bloom_composite_check`, and bloom's part of `tonemap_post`'s (mirrors `bloom.slang`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct BloomCompositePush {
@@ -224,7 +224,7 @@ impl BloomCompositePush {
     }
 
     /// The push constants' bytes.
-    pub(crate) fn bytes(&self) -> Vec<u8> {
+    pub fn bytes(&self) -> Vec<u8> {
         let words = [
             self.hdr,
             self.mode,

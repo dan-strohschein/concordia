@@ -27,6 +27,7 @@ use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
 use crate::lighting::punctual_lights;
 use crate::meshlet_pass::{BucketKey, FrameTables, MeshletJob, RoutePipelines};
 use crate::pipelines::{Geometry, OUTPUT, Pipelines};
+use crate::post::grade::{TonemapFeatures, TonemapPostPush};
 use crate::programs::Programs;
 use crate::readback::finished_before;
 use crate::shadow::{Cascade, CascadeSettings, fit_cascades};
@@ -366,6 +367,8 @@ struct FramePlan<'a> {
     tonemap: Tonemap,
     /// Bloom's settings while it is on and the view is tonemapped (M16 16.1).
     bloom: Option<crate::Bloom>,
+    /// The grade while it changes the image and the view is tonemapped (M16 16.3b).
+    grading: Option<crate::Grading>,
     /// The in-game UI's buffers, drawn after tonemapping and before the editor overlays.
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
@@ -857,6 +860,10 @@ impl Renderer {
             .map_err(crate::exposure::invalid)?;
         view.camera
             .bloom
+            .validate()
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        view.camera
+            .grading
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         view.camera
@@ -1399,7 +1406,7 @@ impl Renderer {
         self.programs.set_project_budget(project)
     }
 
-    /// Drops the GPU copy of a mesh, texture or environment map, so the next frame uploads it again.
+    /// Drops the GPU copy of a mesh, texture, LUT or environment map, so the next frame uploads it again.
     pub fn forget(&mut self, reference: &AssetRef) {
         if let Some(mesh) = self.assets.meshes.remove(reference) {
             self.retired.buffers.extend(mesh.buffers());
@@ -1407,6 +1414,9 @@ impl Renderer {
         self.assets.joint_bounds.remove(reference);
         if let Some((texture, _)) = self.assets.textures.remove(reference) {
             self.retired.textures.push(texture);
+        }
+        if let Some(lut) = self.assets.luts.remove(reference) {
+            self.retired.textures.push(lut.texture);
         }
         self.retired
             .textures
@@ -2475,6 +2485,7 @@ impl Renderer {
             },
             bloom: (view_mode.tonemapped() && view.camera.bloom.is_on())
                 .then_some(view.camera.bloom),
+            grading: grading_of(&view.camera.grading, view_mode),
             ui,
             cloth: garments.commands,
             particles,
@@ -2952,6 +2963,12 @@ impl Renderer {
                 (texture, device.texture_index(texture)?.0),
             );
         }
+        for (reference, lut) in resolved.luts() {
+            let gpu = crate::post::grade::GpuLut::upload(device, up, lut, &reference.to_string())?;
+            if let Some(old) = self.assets.luts.insert(reference.clone(), gpu) {
+                self.retired.textures.push(old.texture);
+            }
+        }
         for (reference, material) in resolved.materials() {
             self.gi.add_material(reference, material);
         }
@@ -2988,6 +3005,7 @@ impl Renderer {
     fn holds(&self, reference: &AssetRef) -> bool {
         (self.assets.meshes.contains_key(reference) && self.gi.holds_mesh(reference))
             || self.assets.textures.contains_key(reference)
+            || self.assets.luts.contains_key(reference)
             || self.environments.holds(reference)
     }
 
@@ -3420,6 +3438,7 @@ impl Renderer {
             grid,
             tonemap: tonemap_mode,
             bloom,
+            grading,
             ui,
             cloth,
             particles,
@@ -3622,14 +3641,25 @@ impl Renderer {
             Some(settings) => self.add_bloom(&mut graph, frame, post_input, size, settings)?,
             None => None,
         };
-        let tonemap = match &bloom {
-            Some(_) => self.pipelines.tonemap_bloom(device, format)?,
-            None => self.pipelines.tonemap(device, format)?,
+        let grade = match &grading {
+            Some(g) => Some(self.grade_buffer(device, frame, g)?),
+            None => None,
         };
         // Metering reads the resolved image before motion blur and bloom (ADR-0341, ADR-0344).
         if let Some(metering) = metering {
             self.add_metering(&mut graph, (hdr, (w, h)), metering, frame)?;
         }
+        let features = TonemapFeatures::default()
+            .with(TonemapFeatures::BLOOM, bloom.is_some())
+            .with(
+                TonemapFeatures::GRADE,
+                grading.as_ref().is_some_and(|g| g.grades()),
+            )
+            .with(
+                TonemapFeatures::LUT,
+                grading.as_ref().is_some_and(|g| g.applied_lut().is_some()),
+            );
+        let tonemap = self.pipelines.tonemap(device, format, features)?;
         let overlay = match overlay.is_empty() {
             true => None,
             false => Some(self.overlay_draw(device, frame, &overlay, format, size)?),
@@ -3650,7 +3680,7 @@ impl Renderer {
         };
         add_tonemap(
             &mut graph,
-            (post_input, bloom),
+            (post_input, bloom, grade),
             out,
             (tonemap, ui, overlay),
             tonemap_mode,
@@ -4024,6 +4054,38 @@ impl Renderer {
         })
     }
 
+    /// This frame's grade buffer (`grade::grade_data`) for `grading`, with its LUT, as a bindless
+    /// index; a LUT the GPU doesn't hold is an error naming it.
+    fn grade_buffer(
+        &mut self,
+        device: &dyn Device,
+        frame: &mut FrameResources,
+        grading: &crate::Grading,
+    ) -> Result<u32, RenderError> {
+        let lut = match grading.applied_lut() {
+            Some(r) => Some((
+                self.assets.luts.get(r).ok_or_else(|| RenderError::Asset {
+                    reference: r.to_string(),
+                    message: "the LUT is not loaded".into(),
+                })?,
+                grading.lut_intensity,
+            )),
+            None => None,
+        };
+        let bytes = crate::post::grade::grade_data(&grading.constants(), lut);
+        let buffer = frame.keep(self.recycle.buffer(
+            device,
+            &BufferDesc {
+                size: NonZeroU64::new(bytes.len() as u64).unwrap_or(NonZeroU64::MIN),
+                usage: BufferUsage::STORAGE | BufferUsage::BINDLESS,
+                memory: MemoryLocation::Upload,
+                label: "grade data".into(),
+            },
+        )?);
+        device.write_buffer(buffer, 0, &bytes)?;
+        Ok(device.buffer_index(buffer)?.0)
+    }
+
     /// Adds the `post.bloom` chain over `input` (output size) with a levels buffer for this frame,
     /// or nothing when the output is too small for a level.
     fn add_bloom(
@@ -4367,6 +4429,12 @@ impl Drop for Renderer {
     }
 }
 
+/// `grading` when it changes the image of `view_mode` (tonemapped views only).
+fn grading_of(grading: &crate::Grading, view_mode: crate::ViewMode) -> Option<crate::Grading> {
+    let changes = grading.grades() || grading.applied_lut().is_some();
+    (view_mode.tonemapped() && changes).then(|| grading.clone())
+}
+
 /// `view` with its camera at `ev100` (auto-exposure's pick; compensation still applies).
 fn exposed_at(view: &CameraView, ev100: f32) -> CameraView {
     CameraView {
@@ -4457,11 +4525,12 @@ struct OverlayDraw {
     size: [f32; 2],
 }
 
-/// With `bloom` it composites the chain first (`tonemap_bloom`; its pass runs before, being added
-/// before this one); without, the push constants and output are today's.
+/// With `bloom` it composites the chain first (its pass runs before, being added before this
+/// one) and with `grade` (the grade buffer's index) grades; without either, the push constants
+/// and output are today's (`tonemap_post`'s family, M16 16.3b).
 fn add_tonemap(
     graph: &mut RenderGraph,
-    (hdr, bloom): (GraphTexture, Option<crate::bloom::BloomFrame>),
+    (hdr, bloom, grade): (GraphTexture, Option<crate::bloom::BloomFrame>, Option<u32>),
     out: GraphTexture,
     (pipeline, ui, overlay): (Pipeline, Option<UiDraw>, Option<OverlayDraw>),
     tonemap: Tonemap,
@@ -4487,15 +4556,18 @@ fn add_tonemap(
                 extent: None,
             }));
             ctx.commands.push(Command::SetPipeline(pipeline));
-            let push = match &bloom {
-                Some(b) => crate::bloom::BloomCompositePush {
-                    hdr: index,
-                    mode,
+            let composite = match &bloom {
+                Some(b) => Some(crate::bloom::BloomCompositePush {
                     buffer: device.buffer_index(b.buffer)?.0,
                     ..b.composite()
+                }),
+                None => None,
+            };
+            let push = match (composite, grade) {
+                (None, None) => [index.to_le_bytes(), mode.to_le_bytes()].concat(),
+                (composite, grade) => {
+                    TonemapPostPush::new(index, mode, composite, grade.unwrap_or(0)).bytes()
                 }
-                .bytes(),
-                None => [index.to_le_bytes(), mode.to_le_bytes()].concat(),
             };
             ctx.commands.push(Command::PushConstants(push));
             ctx.commands.push(Command::Draw {

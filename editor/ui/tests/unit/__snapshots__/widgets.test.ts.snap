@@ -278,6 +278,318 @@ exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
       "max": 30,
       "min": -10,
     },
+    "grading": {
+      "fields": [
+        {
+          "doc": "Applies to every tonal range.",
+          "label": "Global",
+          "name": "global",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "Contrast around middle grey (1: none).",
+                "label": "Contrast",
+                "name": "contrast",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Multiplier (1: none).",
+                "label": "Gain",
+                "name": "gain",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Midtone power, \`x^(1/gamma)\` (1: none).",
+                "label": "Gamma",
+                "name": "gamma",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Added after the gain (0: none).",
+                "label": "Offset",
+                "name": "offset",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Purity around the luminance (1: none; 0: grey).",
+                "label": "Saturation",
+                "name": "saturation",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+        {
+          "doc": "Applies to the highlights (luminance over \`highlights_min\`).",
+          "label": "Highlights",
+          "name": "highlights",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "Contrast around middle grey (1: none).",
+                "label": "Contrast",
+                "name": "contrast",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Multiplier (1: none).",
+                "label": "Gain",
+                "name": "gain",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Midtone power, \`x^(1/gamma)\` (1: none).",
+                "label": "Gamma",
+                "name": "gamma",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Added after the gain (0: none).",
+                "label": "Offset",
+                "name": "offset",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Purity around the luminance (1: none; 0: grey).",
+                "label": "Saturation",
+                "name": "saturation",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+        {
+          "doc": "Luminance at which the highlights' weight starts to rise (it reaches 1 at 1).",
+          "label": "Highlights Min",
+          "name": "highlights_min",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 0.999,
+            "min": 0.001,
+          },
+        },
+        {
+          "doc": "A 3D LUT (\`.cube\`) applied to the display values after the tonemapper.",
+          "label": "Lut",
+          "name": "lut",
+          "optional": true,
+          "widget": {
+            "inner": {
+              "kind": "asset",
+            },
+            "kind": "option",
+          },
+        },
+        {
+          "doc": "How much of the LUT's result is used (0: none; 1: all).",
+          "label": "Lut Intensity",
+          "name": "lut_intensity",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "Applies to what the shadows and highlights leave.",
+          "label": "Midtones",
+          "name": "midtones",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "Contrast around middle grey (1: none).",
+                "label": "Contrast",
+                "name": "contrast",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Multiplier (1: none).",
+                "label": "Gain",
+                "name": "gain",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Midtone power, \`x^(1/gamma)\` (1: none).",
+                "label": "Gamma",
+                "name": "gamma",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Added after the gain (0: none).",
+                "label": "Offset",
+                "name": "offset",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Purity around the luminance (1: none; 0: grey).",
+                "label": "Saturation",
+                "name": "saturation",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+        {
+          "doc": "Applies to the shadows (luminance under \`shadows_max\`).",
+          "label": "Shadows",
+          "name": "shadows",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "Contrast around middle grey (1: none).",
+                "label": "Contrast",
+                "name": "contrast",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Multiplier (1: none).",
+                "label": "Gain",
+                "name": "gain",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Midtone power, \`x^(1/gamma)\` (1: none).",
+                "label": "Gamma",
+                "name": "gamma",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Added after the gain (0: none).",
+                "label": "Offset",
+                "name": "offset",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+              {
+                "doc": "Purity around the luminance (1: none; 0: grey).",
+                "label": "Saturation",
+                "name": "saturation",
+                "optional": true,
+                "widget": {
+                  "kind": "json",
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+        {
+          "doc": "Luminance at which the shadows' weight reaches 0.",
+          "label": "Shadows Max",
+          "name": "shadows_max",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0.001,
+          },
+        },
+        {
+          "doc": "White balance (before the corrections).",
+          "label": "White Balance",
+          "name": "white_balance",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "The scene light's temperature in kelvin (6500: neutral; lower cools, higher warms).",
+                "label": "Temperature",
+                "name": "temperature",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 25000,
+                  "min": 1667,
+                },
+              },
+              {
+                "doc": "Green (−) to magenta (+) correction (0: none).",
+                "label": "Tint",
+                "name": "tint",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 1,
+                  "min": -1,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+      ],
+      "kind": "struct",
+    },
     "motion_blur": {
       "fields": [
         {

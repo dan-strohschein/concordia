@@ -2,8 +2,8 @@
 
 pub use concordia_render_types::{
     AutoExposure, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Exposure,
-    ExposureMode, Fog, Metering, MotionBlur, MotionBlurError, Msaa, PointLight, Projection, Sensor,
-    SpotLight, Tonemap,
+    ExposureMode, Fog, Grading, Metering, MotionBlur, MotionBlurError, Msaa, PointLight,
+    Projection, Sensor, SpotLight, Tonemap,
 };
 
 /// The mode index `tonemap.slang` switches on.
