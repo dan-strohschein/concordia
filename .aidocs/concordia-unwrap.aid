@@ -9,6 +9,15 @@
 
 ---
 
+@const MAX_LEVELS
+@purpose Most bisection levels evaluated per round (15 midpoints)
+@type u32
+@value 4
+@source_file crates/concordia-unwrap/src/bisect.rs
+@source_line 8
+
+---
+
 @const cholesky::NONE
 @purpose Unset entries of the elimination tree and its work arrays
 @type usize
@@ -58,7 +67,16 @@
 @type u32
 @value 8
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 133
+@source_line 128
+
+---
+
+@const RECTANGLE_STEPS
+@purpose Bisection steps of the rectangle scale search, once a fitting scale is found
+@type u32
+@value 24
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 295
 
 ---
 
@@ -400,7 +418,7 @@
   padding: u32 — Empty texels around each chart
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 10
+@source_line 13
 
 ---
 
@@ -413,7 +431,7 @@
   height: f64
 @implements [Debug, Clone]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 19
+@source_line 22
 
 ---
 
@@ -426,7 +444,7 @@
   turn: u8
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 74
+@source_line 78
 
 ---
 
@@ -638,6 +656,31 @@
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 19
+
+---
+
+@fn bisect
+@purpose After `steps` bisection steps of `[lo, hi]` (a fitting midpoint raises `lo`, a failing one lowers `hi`), the last...
+@sig [T: Send, F: fn(f64) -> T? + Sync](lo: f64, hi: f64, steps: u32, jobs: JobSystem, fit: F) -> (f64, T)?
+@calls [levels_per_round, concordia-core.JobSystem.threads, midpoint_tree, concordia-core.JobSystem.par_chunks_mut]
+@source_file crates/concordia-unwrap/src/bisect.rs
+@source_line 15
+
+---
+
+@fn levels_per_round
+@purpose The deepest complete tree of midpoints the workers can test at once: `2^k - 1 ≤ threads`, at most [`MAX_LEVELS`]
+@sig (threads: usize) -> u32
+@source_file crates/concordia-unwrap/src/bisect.rs
+@source_line 58
+
+---
+
+@fn midpoint_tree
+@purpose The midpoints of `levels` bisection steps from `[lo, hi]` in heap order: node `i`'s children are `2i + 1` (it...
+@sig (lo: f64, hi: f64, levels: u32) -> [f64]
+@source_file crates/concordia-unwrap/src/bisect.rs
+@source_line 68
 
 ---
 
@@ -1152,10 +1195,10 @@
 
 @fn pack
 @purpose Moves every chart's UVs (in common 3D units) into `[0, 1]²`, padded and non-overlapping
-@sig (charts: [[V2]], triangles: [[[u32; 3]]], settings: PackSettings) -> None ! UnwrapError
+@sig (charts: [[V2]], triangles: [[[u32; 3]]], settings: PackSettings, jobs: JobSystem) -> None ! UnwrapError
 @calls [orient, largest_fitting_scale, largest_outline_scale, turn]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 28
+@source_line 31
 
 ---
 
@@ -1163,16 +1206,16 @@
 @purpose `p` in a `size` box turned `quarters` × 90° counter-clockwise, lower-left kept at the origin
 @sig (p: V2, size: V2, quarters: u8) -> V2
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 81
+@source_line 85
 
 ---
 
 @fn largest_outline_scale
 @purpose The largest scale above `floor` at which the outlines pack, by bisection; `None` if they never beat the rectangles
-@sig (charts: [Oriented], triangles: [[[u32; 3]]], floor: f64, s: PackSettings) -> (f64, [Drop])?
-@calls [signed_area2, try_outlines]
+@sig (charts: [Oriented], triangles: [[[u32; 3]]], floor: f64, s: PackSettings, jobs: JobSystem) -> (f64, [Drop])?
+@calls [signed_area2, bisect, try_outlines]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 91
+@source_line 95
 
 ---
 
@@ -1181,7 +1224,7 @@
 @sig (charts: [Oriented], triangles: [[[u32; 3]]], scale: f64, s: PackSettings) -> [Drop]?
 @calls [HeightMap.new, best_turn, HeightMap.commit]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 136
+@source_line 131
 
 ---
 
@@ -1190,7 +1233,7 @@
 @sig (map: HeightMap, c: Oriented, triangles: [[u32; 3]], scale: f64, padding: u32) -> (Drop, Mask)?
 @calls [turn, chart_mask, HeightMap.best_drop]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 171
+@source_line 166
 
 ---
 
@@ -1199,7 +1242,7 @@
 @sig (points: [V2]) -> Oriented
 @calls [convex_hull, extent, rotate]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 209
+@source_line 204
 
 ---
 
@@ -1207,7 +1250,7 @@
 @purpose `p` in the frame whose x axis is the unit vector `dir`
 @sig (p: V2, dir: V2) -> V2
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 242
+@source_line 237
 
 ---
 
@@ -1216,16 +1259,16 @@
 @sig (points: [V2], dir: V2) -> (V2, V2)
 @calls [rotate]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 247
+@source_line 242
 
 ---
 
 @fn largest_fitting_scale
 @purpose The largest texels-per-unit scale at which every padded chart fits, found by bisection
-@sig (charts: [Oriented], s: PackSettings) -> (f64, [Placement])?
-@calls [try_pack]
+@sig (charts: [Oriented], s: PackSettings, jobs: JobSystem) -> (f64, [Placement])?
+@calls [try_pack, bisect]
 @source_file crates/concordia-unwrap/src/pack.rs
-@source_line 263
+@source_line 258
 
 ---
 
@@ -1320,7 +1363,7 @@
 @purpose Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split
 @sig [T: Copy](xref: [u32], stream: [T]) -> [T] ! UnwrapError
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 75
+@source_line 76
 
 ---
 
@@ -1329,7 +1372,7 @@
 @sig (topo: Topology, charts: [[u32]], limits: SolverLimits, keep: PieceLimits, jobs: JobSystem) -> [FlatPiece]
 @calls [concordia-core.JobSystem.par_chunks_mut, flatten_chart]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 92
+@source_line 93
 
 ---
 
@@ -1338,7 +1381,7 @@
 @sig (piece: FlatPiece) -> [V2]
 @calls [piece_area_ratio]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -1347,7 +1390,7 @@
 @sig (piece: FlatPiece) -> f64?
 @calls [signed_area2]
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 117
+@source_line 118
 
 ---
 
@@ -1355,4 +1398,4 @@
 @purpose Builds the output: one new vertex per (piece, source vertex) pair, in first-use order; triangles in source order
 @sig (input: UnwrapInput, topo: Topology, pieces: [FlatPiece], uvs: [[V2]]) -> Unwrapped
 @source_file crates/concordia-unwrap/src/unwrap.rs
-@source_line 134
+@source_line 135
