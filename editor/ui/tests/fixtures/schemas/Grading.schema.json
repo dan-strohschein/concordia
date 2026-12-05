@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "ColorCorrection": {
+      "additionalProperties": false,
+      "description": "One correction set: each value is RGB plus a luminance channel (`w`) applied to all three.",
+      "properties": {
+        "contrast": {
+          "description": "Contrast around middle grey (1: none).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "gain": {
+          "description": "Multiplier (1: none).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "gamma": {
+          "description": "Midtone power, `x^(1/gamma)` (1: none).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "offset": {
+          "description": "Added after the gain (0: none).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "saturation": {
+          "description": "Purity around the luminance (1: none; 0: grey).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "title": "ColorCorrection",
+      "type": "object",
+      "x-concordia-type": "ColorCorrection"
+    },
+    "WhiteBalance": {
+      "additionalProperties": false,
+      "description": "White balance: the scene light's colour temperature and its green–magenta tint.",
+      "properties": {
+        "temperature": {
+          "description": "The scene light's temperature in kelvin (6500: neutral; lower cools, higher warms).",
+          "maximum": 25000.0,
+          "minimum": 1667.0,
+          "type": "number"
+        },
+        "tint": {
+          "description": "Green (−) to magenta (+) correction (0: none).",
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "type": "number"
+        }
+      },
+      "title": "WhiteBalance",
+      "type": "object",
+      "x-concordia-type": "WhiteBalance"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Colour grading on a camera (the identity by default).",
+  "properties": {
+    "global": {
+      "$ref": "#/$defs/ColorCorrection",
+      "description": "Applies to every tonal range."
+    },
+    "highlights": {
+      "$ref": "#/$defs/ColorCorrection",
+      "description": "Applies to the highlights (luminance over `highlights_min`)."
+    },
+    "highlights_min": {
+      "description": "Luminance at which the highlights' weight starts to rise (it reaches 1 at 1).",
+      "maximum": 0.999,
+      "minimum": 0.001,
+      "type": "number"
+    },
+    "lut": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "A 3D LUT (`.cube`) applied to the display values after the tonemapper."
+    },
+    "lut_intensity": {
+      "description": "How much of the LUT's result is used (0: none; 1: all).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "midtones": {
+      "$ref": "#/$defs/ColorCorrection",
+      "description": "Applies to what the shadows and highlights leave."
+    },
+    "shadows": {
+      "$ref": "#/$defs/ColorCorrection",
+      "description": "Applies to the shadows (luminance under `shadows_max`)."
+    },
+    "shadows_max": {
+      "description": "Luminance at which the shadows' weight reaches 0.",
+      "maximum": 1.0,
+      "minimum": 0.001,
+      "type": "number"
+    },
+    "white_balance": {
+      "$ref": "#/$defs/WhiteBalance",
+      "description": "White balance (before the corrections)."
+    }
+  },
+  "title": "Grading",
+  "type": "object",
+  "x-concordia-type": "Grading"
+}

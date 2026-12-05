@@ -217,7 +217,10 @@ fn graded_frame_matches_cpu_reference() {
         let (mut s, _) = flat(clear, tonemap, warm_grade());
         let got = centre(&mut r, &mut s);
         let want = encoded(grading::display(&warm_grade(), tonemap, None, clear));
-        assert!(within(got, want, 1), "{clear:?} {tonemap:?}: {got:?} against {want:?}");
+        assert!(
+            within(got, want, 1),
+            "{clear:?} {tonemap:?}: {got:?} against {want:?}"
+        );
     }
 }
 
@@ -238,9 +241,20 @@ fn lut_applies_after_tonemap_with_intensity() {
         set_grading(&mut s, camera, grading.clone());
         let got = centre(&mut r, &mut s);
         let want = encoded(grading::display(&grading, Tonemap::AgX, Some(&warm), clear));
-        assert!(within(got, want, 1), "at {intensity}: {got:?} against {want:?}");
-        let plain = encoded(grading::display(&Grading::default(), Tonemap::AgX, None, clear));
-        assert!(got[0] > plain[0] && got[2] < plain[2], "warmer than {plain:?}: {got:?}");
+        assert!(
+            within(got, want, 1),
+            "at {intensity}: {got:?} against {want:?}"
+        );
+        let plain = encoded(grading::display(
+            &Grading::default(),
+            Tonemap::AgX,
+            None,
+            clear,
+        ));
+        assert!(
+            got[0] > plain[0] && got[2] < plain[2],
+            "warmer than {plain:?}: {got:?}"
+        );
     }
 }
 
@@ -304,7 +318,9 @@ fn bad_grading_settings_are_errors_naming_the_field() {
 #[test]
 fn a_missing_lut_is_an_error_naming_it() {
     let Some(mut r) = renderer() else { return };
-    let missing: AssetRef = "builtin:lut/no-such-lut".parse().unwrap();
+    // A reference minted by other assets, so the scene's don't hold it.
+    let missing = concordia_render::MemoryAssets::default()
+        .insert_lut("elsewhere", concordia_assets::LutData::identity(2).unwrap());
     let grading = Grading {
         lut: Some(missing.clone()),
         ..Grading::default()

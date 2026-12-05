@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "White balance: the scene light's colour temperature and its green–magenta tint.",
+  "properties": {
+    "temperature": {
+      "description": "The scene light's temperature in kelvin (6500: neutral; lower cools, higher warms).",
+      "maximum": 25000.0,
+      "minimum": 1667.0,
+      "type": "number"
+    },
+    "tint": {
+      "description": "Green (−) to magenta (+) correction (0: none).",
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "type": "number"
+    }
+  },
+  "title": "WhiteBalance",
+  "type": "object",
+  "x-concordia-type": "WhiteBalance"
+}

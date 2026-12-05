@@ -11,8 +11,8 @@ use concordia_rhi::{
 };
 use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderModule, Stage, Target};
 
-use crate::grade::TonemapFeatures;
 use crate::RenderError;
+use crate::grade::TonemapFeatures;
 use crate::shape::ProgramShape;
 
 /// HDR scene color.
@@ -272,11 +272,9 @@ pub(crate) struct Pipelines {
     tonemap_post: BTreeMap<TonemapFeatures, ShaderSource>,
     /// Its pipelines by features and output format.
     tonemaps: BTreeMap<(TonemapFeatures, u8), Pipeline>,
-    /// Bloom's chain and its tonemap variant's fragment shader, compiled on the first frame
-    /// that blooms (M16 16.1: frames without bloom never pay).
-    bloom: Option<(crate::bloom::BloomPipelines, ShaderSource)>,
-    /// The `tonemap_bloom` pipelines by output format.
-    tonemap_blooms: BTreeMap<u8, Pipeline>,
+    /// Bloom's chain, compiled on the first frame that blooms (M16 16.1: frames without bloom
+    /// never pay).
+    bloom: Option<crate::bloom::BloomPipelines>,
     overlay: (ShaderSource, ShaderSource),
     overlays: BTreeMap<u8, Pipeline>,
     ui: (ShaderSource, ShaderSource),
@@ -444,7 +442,6 @@ impl Pipelines {
             tonemap_post: BTreeMap::new(),
             tonemaps: BTreeMap::new(),
             bloom: None,
-            tonemap_blooms: BTreeMap::new(),
             shadow,
             shadow_layers: (shadow_cutout, shadow_optical),
             meshlet_shadow,
@@ -535,63 +532,21 @@ impl Pipelines {
         self.tonemap.1.clone()
     }
 
-    /// Bloom's chain (`bloom.slang`) and its tonemap variant's fragment shader, compiled once.
-    fn bloom_set(
+    /// Bloom's chain pipelines (M16 16.1), compiled once.
+    pub(crate) fn bloom(
         &mut self,
         device: &dyn Device,
-    ) -> Result<(crate::bloom::BloomPipelines, ShaderSource), RenderError> {
-        if let Some(set) = &self.bloom {
-            return Ok(set.clone());
+    ) -> Result<crate::bloom::BloomPipelines, RenderError> {
+        if let Some(set) = self.bloom {
+            return Ok(set);
         }
         let compiler = self.compiler.as_ref();
         let chain = crate::bloom::BloomPipelines {
             down: compute_pipeline(device, compiler, "bloom.slang", "bloom_down")?,
             up: compute_pipeline(device, compiler, "bloom.slang", "bloom_up")?,
         };
-        let fragment = compile(
-            device,
-            compiler,
-            "tonemap.slang",
-            "tonemap_bloom",
-            Stage::Fragment,
-        )?
-        .source();
-        self.bloom = Some((chain, fragment.clone()));
-        Ok((chain, fragment))
-    }
-
-    /// Bloom's chain pipelines (M16 16.1).
-    pub(crate) fn bloom(
-        &mut self,
-        device: &dyn Device,
-    ) -> Result<crate::bloom::BloomPipelines, RenderError> {
-        Ok(self.bloom_set(device)?.0)
-    }
-
-    /// The tonemap pipeline compositing bloom first (`tonemap_bloom`), writing `format`.
-    pub(crate) fn tonemap_bloom(
-        &mut self,
-        device: &dyn Device,
-        format: Format,
-    ) -> Result<Pipeline, RenderError> {
-        let key = format as u8;
-        if let Some(p) = self.tonemap_blooms.get(&key) {
-            return Ok(*p);
-        }
-        let fragment = self.bloom_set(device)?.1;
-        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
-            vertex: self.tonemap.0.clone(),
-            fragment: Some(fragment),
-            color_formats: vec![format],
-            depth: None,
-            samples: SampleCount::X1,
-            cull: CullMode::None,
-            blend: BlendMode::Opaque,
-            color_writes: concordia_rhi::ColorWrites::ALL,
-            label: format!("tonemap bloom {format:?}"),
-        })?;
-        self.tonemap_blooms.insert(key, pipeline);
-        Ok(pipeline)
+        self.bloom = Some(chain);
+        Ok(chain)
     }
 
     /// The editor-overlay pipeline writing `format` (premultiplied alpha over the image).

@@ -226,18 +226,33 @@ pub(crate) fn grade_data(constants: &GradeConstants, lut: Option<(&GpuLut, f32)>
     let mut rows: Vec<[f32; 4]> = constants.white_balance.map(|r| v(r, 0.0)).to_vec();
     for set in &constants.sets {
         rows.extend(
-            [set.saturation, set.contrast, set.gamma, set.gain, set.offset].map(|x| v(x, 0.0)),
+            [
+                set.saturation,
+                set.contrast,
+                set.gamma,
+                set.gain,
+                set.offset,
+            ]
+            .map(|x| v(x, 0.0)),
         );
     }
     let (intensity, min, max, index, size) = match lut {
         Some((l, intensity)) => (intensity, l.min, l.max, l.index, l.size),
         None => (0.0, [0.0; 3], [1.0; 3], 0, 0),
     };
-    rows.push([constants.shadows_max, constants.highlights_min, intensity, 0.0]);
+    rows.push([
+        constants.shadows_max,
+        constants.highlights_min,
+        intensity,
+        0.0,
+    ]);
     rows.push(v(min, f32::from_bits(index)));
     rows.push(v(max, f32::from_bits(size)));
     debug_assert_eq!(rows.len(), GRADE_ROWS);
-    rows.iter().flatten().flat_map(|f| f.to_le_bytes()).collect()
+    rows.iter()
+        .flatten()
+        .flat_map(|f| f.to_le_bytes())
+        .collect()
 }
 
 /// How many float4s `grade_data` writes.
@@ -315,8 +330,13 @@ mod tests {
     }
 
     /// `grade.slang`'s `grade_hdr` of `points` under `constants`, on the GPU.
-    fn gpu_grade(device: &dyn Device, constants: &GradeConstants, points: &[[f32; 3]]) -> Vec<[f32; 3]> {
-        let upload = |bytes: &[u8], label| concordia_rhi::transfer::upload(device, bytes, label).unwrap();
+    fn gpu_grade(
+        device: &dyn Device,
+        constants: &GradeConstants,
+        points: &[[f32; 3]],
+    ) -> Vec<[f32; 3]> {
+        let upload =
+            |bytes: &[u8], label| concordia_rhi::transfer::upload(device, bytes, label).unwrap();
         let grade = upload(&grade_data(constants, None), "grade data");
         let bytes: Vec<u8> = points
             .iter()
@@ -350,7 +370,9 @@ mod tests {
             ],
         );
         let got = test_gpu::download(device, out, size);
-        [grade, input, out].into_iter().for_each(|b| device.destroy_buffer(b));
+        [grade, input, out]
+            .into_iter()
+            .for_each(|b| device.destroy_buffer(b));
         got.as_chunks::<4>()
             .0
             .iter()
@@ -424,8 +446,14 @@ mod tests {
     fn tonemap_features_name_entries_and_defines() {
         use TonemapFeatures as F;
         assert_eq!(F::default().entry(), "tonemap");
-        assert!(F::default().defines().is_empty(), "off is the plain entry, no defines");
-        let all = F::default().with(F::BLOOM, true).with(F::GRADE, true).with(F::LUT, true);
+        assert!(
+            F::default().defines().is_empty(),
+            "off is the plain entry, no defines"
+        );
+        let all = F::default()
+            .with(F::BLOOM, true)
+            .with(F::GRADE, true)
+            .with(F::LUT, true);
         assert_eq!(all.entry(), "tonemap_post");
         assert_eq!(
             all.defines().keys().cloned().collect::<Vec<_>>(),
@@ -452,14 +480,23 @@ mod tests {
                 let p = pipelines
                     .tonemap(device, format, features)
                     .unwrap_or_else(|e| panic!("{features:?} {format:?}: {e}"));
-                assert_eq!(pipelines.tonemap(device, format, features).unwrap(), p, "cached");
-                assert!(!seen.contains(&p), "{features:?} {format:?} has its own pipeline");
+                assert_eq!(
+                    pipelines.tonemap(device, format, features).unwrap(),
+                    p,
+                    "cached"
+                );
+                assert!(
+                    !seen.contains(&p),
+                    "{features:?} {format:?} has its own pipeline"
+                );
                 seen.push(p);
             }
         }
         assert_eq!(seen.len(), 16);
         assert_eq!(
-            pipelines.tonemap_fragment(device, TonemapFeatures::default()).unwrap(),
+            pipelines
+                .tonemap_fragment(device, TonemapFeatures::default())
+                .unwrap(),
             pipelines.plain_tonemap_fragment(),
             "off is today's entry"
         );

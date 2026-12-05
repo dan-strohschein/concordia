@@ -26,6 +26,9 @@ use crate::Tonemap;
 
 /// Contrast's pivot: middle grey.
 pub const MIDDLE_GREY: f32 = 0.18;
+/// The largest value a correction step yields (half float's largest, the HDR target's), so
+/// extreme powers stay finite and a zero range weight never meets infinity.
+pub const MAX_GRADED: f32 = 65504.0;
 /// The white balance's neutral temperature (K).
 pub const NEUTRAL_TEMPERATURE: f32 = 6500.0;
 /// Rec. 709 luminance weights (linear).
@@ -199,8 +202,27 @@ impl ColorCorrection {
 impl Grading {
     /// Refuses values out of range, naming the field.
     pub fn validate(&self) -> Result<(), GradingError> {
-    Ok(()) // 16.3b stub
-}
+        let wb = &self.white_balance;
+        check(
+            "white_balance.temperature",
+            wb.temperature,
+            TEMPERATURE_RANGE,
+        )?;
+        check("white_balance.tint", wb.tint, (-1.0, 1.0))?;
+        for (set, correction) in self.sets() {
+            correction.validate(set)?;
+        }
+        check("shadows_max", self.shadows_max, (0.001, 1.0))?;
+        check("highlights_min", self.highlights_min, (0.001, 0.999))?;
+        check("lut_intensity", self.lut_intensity, (0.0, 1.0))?;
+        match self.shadows_max <= self.highlights_min {
+            true => Ok(()),
+            false => Err(GradingError::Overlap {
+                shadows_max: self.shadows_max,
+                highlights_min: self.highlights_min,
+            }),
+        }
+    }
 
     /// The four correction sets by name.
     fn sets(&self) -> [(&'static str, &ColorCorrection); 4] {
@@ -329,14 +351,22 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
 
 /// The shadows', midtones' and highlights' weights at luminance `luma` (they sum to 1).
 pub fn range_weights(luma: f32, shadows_max: f32, highlights_min: f32) -> [f32; 3] {
-    let _ = (luma, shadows_max, highlights_min);
-    [0.0, 1.0, 0.0] // 16.3b stub
+    let shadows = 1.0 - smoothstep(0.0, shadows_max, luma);
+    let highlights = smoothstep(highlights_min, 1.0, luma);
+    [shadows, 1.0 - shadows - highlights, highlights]
 }
 
-/// One set's correction of `c`: saturation, contrast, gamma, gain, offset (never below 0).
+/// One set's correction of `c`: saturation, contrast, gamma, gain, offset (each step within
+/// 0..=`MAX_GRADED`).
 pub fn correct(c: [f32; 3], set: &CorrectionSet) -> [f32; 3] {
-    let _ = set;
-    c // 16.3b stub
+    let y = luma(c);
+    let bound = |v: f32| v.clamp(0.0, MAX_GRADED);
+    [0, 1, 2].map(|k| {
+        let saturated = bound(y + (c[k] - y) * set.saturation[k]);
+        let contrasted = bound((saturated / MIDDLE_GREY).powf(set.contrast[k]) * MIDDLE_GREY);
+        let gamma = bound(contrasted.powf(1.0 / set.gamma[k]));
+        bound(gamma * set.gain[k] + set.offset[k])
+    })
 }
 
 /// Linear sRGB (D65) → CIE XYZ.
@@ -354,14 +384,30 @@ const BRADFORD: [[f64; 3]; 3] = [
 
 /// The white balance matrix for `wb`: exactly the identity at 6500 K and no tint.
 pub fn white_balance(wb: WhiteBalance) -> [[f32; 3]; 3] {
-    let _ = wb;
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] // 16.3b stub
+    let source = white_xy(wb.temperature as f64, wb.tint as f64);
+    let target = white_xy(NEUTRAL_TEMPERATURE as f64, 0.0);
+    if source == target {
+        return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    }
+    let cone = |xy| mul64(&BRADFORD, xyz(xy));
+    let (from, to) = (cone(source), cone(target));
+    let scale = [0, 1, 2].map(|k| {
+        let mut row = [0.0; 3];
+        row[k] = to[k] / from[k];
+        row
+    });
+    let forward = matmul(&BRADFORD, &RGB_TO_XYZ);
+    let m = matmul(&inverse(&forward), &matmul(&scale, &forward));
+    m.map(|row| row.map(|v| v as f32))
 }
 
 /// The linear sRGB colour (luminance 1) of the white `wb` names: what the balance neutralises.
 pub fn white_rgb(wb: WhiteBalance) -> [f32; 3] {
-    let _ = wb;
-    [1.0; 3] // 16.3b stub
+    let rgb = mul64(
+        &inverse(&RGB_TO_XYZ),
+        xyz(white_xy(wb.temperature as f64, wb.tint as f64)),
+    );
+    rgb.map(|v| v as f32)
 }
 
 /// The CIE xy of the Planckian locus at `t` kelvin (Kim et al. 2002), moved `tint` · `TINT_DUV`
@@ -439,13 +485,20 @@ fn inverse(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 /// `lut` applied to linear display values `display`: sampled on sRGB-encoded values (as LUTs
 /// are authored), blended by `intensity` there, and decoded back to linear.
 pub fn apply_lut(lut: &LutData, intensity: f32, display: [f32; 3]) -> [f32; 3] {
-    let _ = (lut, intensity);
-    display // 16.3b stub
+    let encoded = display.map(crate::tonemap::srgb_encode);
+    let graded = lut.sample(encoded);
+    [0, 1, 2]
+        .map(|k| crate::tonemap::srgb_decode(encoded[k] + (graded[k] - encoded[k]) * intensity))
 }
 
 /// The tonemap pass's colour for pre-exposed HDR `hdr` (after any bloom composite): the grade,
 /// the operator, then `lut` (the camera's `grading.lut`, loaded) at `lut_intensity`.
-pub fn display(grading: &Grading, tonemap: Tonemap, lut: Option<&LutData>, hdr: [f32; 3]) -> [f32; 3] {
+pub fn display(
+    grading: &Grading,
+    tonemap: Tonemap,
+    lut: Option<&LutData>,
+    hdr: [f32; 3],
+) -> [f32; 3] {
     let graded = match grading.grades() {
         true => grading.constants().apply(hdr),
         false => hdr,

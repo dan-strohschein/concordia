@@ -232,7 +232,6 @@ fn bloom_pushes_match_bloom_slang() {
     check_push_in::<BloomPush>("bloom.slang", "bloom_down", Stage::Compute);
     check_push_in::<BloomPush>("bloom.slang", "bloom_up", Stage::Compute);
     check_push_in::<BloomCompositePush>("bloom.slang", "bloom_composite_check", Stage::Compute);
-    check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom", Stage::Fragment);
 }
 
 /// The tonemap family's push (M16 16.3b): bloom's composite inputs plus the grade buffer.

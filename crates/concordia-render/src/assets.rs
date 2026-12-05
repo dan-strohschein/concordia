@@ -2,9 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{
-    AssetRef, Builtin, BuiltinAsset, LutData, Material, MeshData, TextureData,
-};
+use concordia_assets::{AssetRef, Builtin, BuiltinAsset, LutData, Material, MeshData, TextureData};
 use concordia_core::id::AssetId;
 use concordia_sparx::Effect;
 use concordia_sparx::format::RendererDesc;
@@ -169,7 +167,7 @@ pub(crate) enum AssetKind {
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
-/// meshes, materials (with their textures) and the environment map.
+/// meshes, materials (with their textures), the cameras' LUTs and the environment map.
 pub fn resolve(
     world: &crate::RenderWorld,
     source: &mut dyn AssetSource,
@@ -192,6 +190,16 @@ pub fn resolve(
     }
     for instance in &world.effects {
         add_effect(&mut out, source, &instance.effect, held)?;
+    }
+    for lut in world
+        .cameras
+        .iter()
+        .filter_map(|c| c.camera.grading.applied_lut())
+    {
+        if wanted(&out, lut) {
+            out.luts
+                .insert(lut.clone(), source.lut(lut).map_err(fail(lut))?);
+        }
     }
     if let Some(env) = &world.environment
         && wanted(&out, &env.map)

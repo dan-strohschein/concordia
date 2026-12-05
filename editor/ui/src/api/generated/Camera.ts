@@ -61,6 +61,7 @@ export interface Camera {
    * Exposure as EV100 (physical camera; 15 suits direct sunlight).
    */
   exposure_ev100?: number;
+  grading?: Grading;
   msaa?: Msaa;
   /**
    * The highest priority camera is the default view.
@@ -89,4 +90,204 @@ export interface Bloom {
    * Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).
    */
   threshold?: number;
+}
+/**
+ * Colour grading: white balance and corrections before the tonemapper, a LUT after it
+ * (the identity by default; M16 16.3b).
+ */
+export interface Grading {
+  global?: ColorCorrection;
+  highlights?: ColorCorrection1;
+  /**
+   * Luminance at which the highlights' weight starts to rise (it reaches 1 at 1).
+   */
+  highlights_min?: number;
+  /**
+   * A 3D LUT (`.cube`) applied to the display values after the tonemapper.
+   */
+  lut?: null | string;
+  /**
+   * How much of the LUT's result is used (0: none; 1: all).
+   */
+  lut_intensity?: number;
+  midtones?: ColorCorrection2;
+  shadows?: ColorCorrection3;
+  /**
+   * Luminance at which the shadows' weight reaches 0.
+   */
+  shadows_max?: number;
+  white_balance?: WhiteBalance;
+}
+/**
+ * Applies to every tonal range.
+ */
+export interface ColorCorrection {
+  /**
+   * Contrast around middle grey (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  contrast?: [number, number, number, number];
+  /**
+   * Multiplier (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gain?: [number, number, number, number];
+  /**
+   * Midtone power, `x^(1/gamma)` (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gamma?: [number, number, number, number];
+  /**
+   * Added after the gain (0: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  offset?: [number, number, number, number];
+  /**
+   * Purity around the luminance (1: none; 0: grey).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  saturation?: [number, number, number, number];
+}
+/**
+ * Applies to the highlights (luminance over `highlights_min`).
+ */
+export interface ColorCorrection1 {
+  /**
+   * Contrast around middle grey (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  contrast?: [number, number, number, number];
+  /**
+   * Multiplier (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gain?: [number, number, number, number];
+  /**
+   * Midtone power, `x^(1/gamma)` (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gamma?: [number, number, number, number];
+  /**
+   * Added after the gain (0: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  offset?: [number, number, number, number];
+  /**
+   * Purity around the luminance (1: none; 0: grey).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  saturation?: [number, number, number, number];
+}
+/**
+ * Applies to what the shadows and highlights leave.
+ */
+export interface ColorCorrection2 {
+  /**
+   * Contrast around middle grey (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  contrast?: [number, number, number, number];
+  /**
+   * Multiplier (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gain?: [number, number, number, number];
+  /**
+   * Midtone power, `x^(1/gamma)` (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gamma?: [number, number, number, number];
+  /**
+   * Added after the gain (0: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  offset?: [number, number, number, number];
+  /**
+   * Purity around the luminance (1: none; 0: grey).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  saturation?: [number, number, number, number];
+}
+/**
+ * Applies to the shadows (luminance under `shadows_max`).
+ */
+export interface ColorCorrection3 {
+  /**
+   * Contrast around middle grey (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  contrast?: [number, number, number, number];
+  /**
+   * Multiplier (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gain?: [number, number, number, number];
+  /**
+   * Midtone power, `x^(1/gamma)` (1: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  gamma?: [number, number, number, number];
+  /**
+   * Added after the gain (0: none).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  offset?: [number, number, number, number];
+  /**
+   * Purity around the luminance (1: none; 0: grey).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  saturation?: [number, number, number, number];
+}
+/**
+ * White balance (before the corrections).
+ */
+export interface WhiteBalance {
+  /**
+   * The scene light's temperature in kelvin (6500: neutral; lower cools, higher warms).
+   */
+  temperature?: number;
+  /**
+   * Green (−) to magenta (+) correction (0: none).
+   */
+  tint?: number;
 }
