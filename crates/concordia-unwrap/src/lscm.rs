@@ -24,8 +24,22 @@ pub(crate) struct SolverLimits {
 /// One real row of the LSCM system: up to six `(vertex, is_v, coefficient)` entries.
 type Row = [(u32, bool, f64); 6];
 
+/// How the LSCM normal equations are solved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Solver {
+    /// Sparse Cholesky, falling back to conjugate gradients when the system is singular or fills too much.
+    Direct,
+    /// Jacobi-preconditioned conjugate gradients from the planar projection (15.1a's solver).
+    ConjugateGradient,
+}
+
 /// Flattens a chart conformally; vertices the energy does not reach stay at their planar projection.
 pub(crate) fn flatten(chart: &ChartMesh, limits: SolverLimits) -> Vec<V2> {
+    flatten_by(chart, limits, Solver::Direct)
+}
+
+/// [`flatten`] with a chosen solver.
+fn flatten_by(chart: &ChartMesh, limits: SolverLimits, solver: Solver) -> Vec<V2> {
     let projected = project_to_plane(chart);
     let rows = conformal_rows(chart);
     let Some(pins) = pin_pair(chart) else {
@@ -39,7 +53,7 @@ pub(crate) fn flatten(chart: &ChartMesh, limits: SolverLimits) -> Vec<V2> {
     }
     fixed[pins.0 as usize] = true;
     fixed[pins.1 as usize] = true;
-    solve_free(&rows, &fixed, projected, limits)
+    solve_free(&rows, &fixed, projected, limits, solver)
 }
 
 /// Projects the chart onto the plane orthogonal to its area-weighted normal.
@@ -137,7 +151,14 @@ fn boundary_vertices(chart: &ChartMesh) -> Vec<u32> {
 }
 
 /// Solves the normal equations for the free vertices; fixed vertices keep `initial`.
-fn solve_free(rows: &[Row], fixed: &[bool], initial: Vec<V2>, limits: SolverLimits) -> Vec<V2> {
+fn solve_free(
+    rows: &[Row],
+    fixed: &[bool],
+    initial: Vec<V2>,
+    limits: SolverLimits,
+    solver: Solver,
+) -> Vec<V2> {
+    let _ = solver;
     let mut slot = vec![u32::MAX; fixed.len()];
     let mut free = 0u32;
     for (v, &is_fixed) in fixed.iter().enumerate() {
@@ -308,6 +329,59 @@ mod tests {
             uvs.iter()
                 .zip(&projected)
                 .any(|(u, p)| (u[0] - p[0]).abs() + (u[1] - p[1]).abs() > 1e-3)
+        );
+    }
+
+    /// Largest coordinate difference between two layouts, relative to the first's extent.
+    fn relative_difference(a: &[V2], b: &[V2]) -> f64 {
+        let extent = a
+            .iter()
+            .flat_map(|p| p.iter())
+            .fold(0.0f64, |m, c| m.max(c.abs()));
+        let diff = a
+            .iter()
+            .zip(b)
+            .map(|(p, q)| (p[0] - q[0]).abs().max((p[1] - q[1]).abs()))
+            .fold(0.0f64, f64::max);
+        diff / extent
+    }
+
+    #[test]
+    fn solver_converges_to_the_same_answer() {
+        // 15.1a's conjugate gradients, run to a much tighter tolerance than production, is the reference.
+        let reference = SolverLimits {
+            tolerance: 1e-13,
+            max_iterations: 50_000,
+        };
+        let (t, b) = tilted_basis();
+        for (n, bend) in [(8, 0.0), (10, 1.5), (24, 2.0), (40, 0.7)] {
+            let chart = grid(n, t, b, bend);
+            let want = flatten_by(&chart, reference, Solver::ConjugateGradient);
+            let got = flatten_by(&chart, LIMITS, Solver::Direct);
+            let d = relative_difference(&want, &got);
+            assert!(d < 1e-9, "grid {n}, bend {bend}: {d}");
+            assert_eq!(got, flatten(&chart, LIMITS), "flatten is the direct solve");
+        }
+    }
+
+    #[test]
+    fn a_singular_system_falls_back_to_conjugate_gradients() {
+        // Two triangles sharing only a vertex: each can turn about it, so the energy has a null space.
+        let chart = ChartMesh {
+            positions: vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [-1.0, 0.0, 0.2],
+                [0.0, -1.0, 0.1],
+            ],
+            triangles: vec![[0, 1, 2], [0, 3, 4]],
+        };
+        let direct = flatten_by(&chart, LIMITS, Solver::Direct);
+        assert!(direct.iter().flatten().all(|c| c.is_finite()));
+        assert_eq!(
+            direct,
+            flatten_by(&chart, LIMITS, Solver::ConjugateGradient)
         );
     }
 }

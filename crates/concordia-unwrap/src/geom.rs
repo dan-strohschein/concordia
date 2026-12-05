@@ -105,6 +105,26 @@ pub(crate) fn polygon_area2(points: &[V2]) -> f64 {
     sum
 }
 
+/// The axis (0, 1 or 2) along which the points spread most.
+pub(crate) fn longest_axis(points: &[V3]) -> usize {
+    let spread = |k: usize| {
+        let (lo, hi) = points
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p[k]), hi.max(p[k]))
+            });
+        hi - lo
+    };
+    let s = [spread(0), spread(1), spread(2)];
+    if s[0] >= s[1] && s[0] >= s[2] {
+        0
+    } else if s[1] >= s[2] {
+        1
+    } else {
+        2
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

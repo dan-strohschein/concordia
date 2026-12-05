@@ -1,6 +1,7 @@
 //! Automatic UV unwrapping and the UV quality metrics it is measured with.
 
 mod chart;
+mod cholesky;
 #[cfg(feature = "corpus")]
 pub mod corpus;
 mod flatten;
@@ -8,6 +9,7 @@ mod geom;
 mod input;
 mod lscm;
 pub mod metrics;
+mod order;
 mod outline;
 mod pack;
 mod skyline;

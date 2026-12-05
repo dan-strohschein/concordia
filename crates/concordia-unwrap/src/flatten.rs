@@ -1,7 +1,8 @@
 //! Flattens one chart, splitting it in two and retrying while the result flips or overlaps itself.
 
 use crate::geom::{
-    V2, V3, add, convex_hull, cross, dot, length, polygon_area2, scale, signed_area2, sub,
+    V2, V3, add, convex_hull, cross, dot, length, longest_axis, polygon_area2, scale, signed_area2,
+    sub,
 };
 use crate::lscm::{ChartMesh, SolverLimits, flatten};
 use crate::stretch::max_stretch;
@@ -300,26 +301,6 @@ fn split(topo: &Topology, faces: &[u32]) -> Vec<Vec<u32>> {
 fn centroid(topo: &Topology, f: u32) -> V3 {
     let [a, b, c] = topo.faces[f as usize].map(|v| topo.positions[v as usize]);
     scale(add(add(a, b), c), 1.0 / 3.0)
-}
-
-/// The axis (0, 1 or 2) along which the points spread most.
-fn longest_axis(points: &[V3]) -> usize {
-    let spread = |k: usize| {
-        let (lo, hi) = points
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p[k]), hi.max(p[k]))
-            });
-        hi - lo
-    };
-    let s = [spread(0), spread(1), spread(2)];
-    if s[0] >= s[1] && s[0] >= s[2] {
-        0
-    } else if s[1] >= s[2] {
-        1
-    } else {
-        2
-    }
 }
 
 /// Connected components of `faces` (ascending) over manifold links, each ascending, ordered by first face.
