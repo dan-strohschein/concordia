@@ -76,6 +76,7 @@ export interface Camera {
    */
   exposure_ev100?: number;
   grading?: Grading;
+  motion_blur?: MotionBlur;
   msaa?: Msaa;
   /**
    * The highest priority camera is the default view.
@@ -380,4 +381,21 @@ export interface WhiteBalance {
    * Green (−) to magenta (+) correction (0: none).
    */
   tint?: number;
+}
+/**
+ * Motion blur (off by default; M16 16.5).
+ */
+export interface MotionBlur {
+  /**
+   * The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter.
+   */
+  amount?: number;
+  /**
+   * The longest blur as a fraction of the screen width (Unreal's Max).
+   */
+  max?: number;
+  /**
+   * The frame rate the shutter is relative to (Unreal's Target FPS); none: the real one.
+   */
+  target_fps?: null | number;
 }
