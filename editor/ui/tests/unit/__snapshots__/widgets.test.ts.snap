@@ -3,6 +3,59 @@
 exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
 {
   "Camera": {
+    "bloom": {
+      "fields": [
+        {
+          "doc": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.",
+          "label": "Intensity",
+          "name": "intensity",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The soft knee's width as a fraction of \`threshold\` (0: a hard cut).",
+          "label": "Knee",
+          "name": "knee",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The upsample's tent radius, in texels of the smaller level.",
+          "label": "Radius",
+          "name": "radius",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 4,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).",
+          "label": "Threshold",
+          "name": "threshold",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 64,
+            "min": 0,
+          },
+        },
+      ],
+      "kind": "struct",
+    },
     "clear": {
       "alpha": true,
       "kind": "color",

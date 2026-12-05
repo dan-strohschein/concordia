@@ -1,0 +1,24 @@
+// Bloom's halo flicker and its known gaps (M16 16.1; `concordia-render`'s
+// `bloom_is_stable_under_camera_motion`, through `concordia_tests::known_gap`). Small emissive cubes
+// on black, an orthographic camera strafing a fifth of a pixel per frame, 128 × 96; the value is
+// `temporal_flicker` over the pixels lit only by bloom (black in every frame without it), in 8-bit
+// luma. The limit, 0.05, is the halo of a linear chain (the first level without its Karis
+// weighting: 0.036 with TAA off, 0.036 with the own TAA, RTX 3090, Vulkan, 2026-12-04) plus about
+// 40% for 8-bit steps and drivers. With the own TAA the Karis-weighted chain meets it (0.038).
+// Without TAA it doesn't: the per-texel Karis weights follow the emitters' aliased edges as they
+// cross pixels, so the halo flickers about 2.6 × a linear chain's (0.095). The fix (a temporally
+// stable firefly filter, or a first level that sees anti-aliased input) is an M7 item.
+GateGaps(
+    // The render is deterministic run to run; this allows for driver updates only.
+    margin: 0.01,
+    bars: {
+        "halo_flicker": (
+            limit: 0.05,
+            backends: {
+                "vulkan": {
+                    "temporal_off": (measured: 0.0953, plan: "M7 (bloom flicker without TAA)"),
+                },
+            },
+        ),
+    },
+)

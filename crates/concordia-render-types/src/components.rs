@@ -78,6 +78,8 @@ pub struct Camera {
     pub exposure_ev100: f32,
     /// Tone mapping.
     pub tonemap: Tonemap,
+    /// Bloom (off by default; M16 16.1).
+    pub bloom: crate::Bloom,
     /// The highest priority camera is the default view.
     pub priority: i32,
 }
@@ -90,6 +92,7 @@ impl Default for Camera {
             msaa: Msaa::default(),
             exposure_ev100: 15.0,
             tonemap: Tonemap::default(),
+            bloom: crate::Bloom::default(),
             priority: 0,
         }
     }
