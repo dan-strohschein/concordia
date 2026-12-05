@@ -590,6 +590,151 @@ exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
       ],
       "kind": "struct",
     },
+    "lens": {
+      "fields": [
+        {
+          "doc": "Colour fringes towards the corners.",
+          "label": "Chromatic Aberration",
+          "name": "chromatic_aberration",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "How far red and blue split (0: off).",
+                "label": "Intensity",
+                "name": "intensity",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 5,
+                  "min": 0,
+                },
+              },
+              {
+                "doc": "Normalised radius where the split starts (0: the centre; 1: the corners).",
+                "label": "Start Offset",
+                "name": "start_offset",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 1,
+                  "min": 0,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+        {
+          "doc": "Dirt lit by bloom.",
+          "label": "Dirt",
+          "name": "dirt",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "The glow's multiplier through the mask (0: off).",
+                "label": "Intensity",
+                "name": "intensity",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 16,
+                  "min": 0,
+                },
+              },
+              {
+                "doc": "The dirt mask, stretched over the frame (none: off).",
+                "label": "Texture",
+                "name": "texture",
+                "optional": true,
+                "widget": {
+                  "inner": {
+                    "kind": "asset",
+                  },
+                  "kind": "option",
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+        {
+          "doc": "Film grain.",
+          "label": "Grain",
+          "name": "grain",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "The noise's amplitude in encoded display values (0: off).",
+                "label": "Intensity",
+                "name": "intensity",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 1,
+                  "min": 0,
+                },
+              },
+              {
+                "doc": "How much brighter pixels get less grain (0: uniform; 1: none at white).",
+                "label": "Response",
+                "name": "response",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 1,
+                  "min": 0,
+                },
+              },
+              {
+                "doc": "The grain's cell size in whole pixels.",
+                "label": "Size",
+                "name": "size",
+                "optional": true,
+                "widget": {
+                  "integer": true,
+                  "kind": "number",
+                  "max": 8,
+                  "min": 1,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+        {
+          "doc": "Darkening towards the corners.",
+          "label": "Vignette",
+          "name": "vignette",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "How much the corners darken (0: off; 1: the full cos⁴ falloff).",
+                "label": "Intensity",
+                "name": "intensity",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 1,
+                  "min": 0,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+      ],
+      "kind": "struct",
+    },
     "motion_blur": {
       "fields": [
         {

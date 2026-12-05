@@ -2,8 +2,9 @@
 //! features, its push constants, and one frame's grade data, which `grade.slang` reads. The CPU
 //! reference is `concordia_render_types::grading`; a test keeps the GPU equal to it.
 //!
-//! The pass composes, in order: bloom's composite, white balance and the grade (scene-referred,
-//! before the operator), the operator, the LUT (display values, after it). Each is a feature bit;
+//! The pass composes, in order: chromatic aberration (16.6), bloom's composite with lens dirt,
+//! white balance and the grade (scene-referred, before the operator), the operator, the LUT
+//! (display values, after it), then the vignette and grain (16.6). Each is a feature bit;
 //! the family is one entry point (`tonemap_post`) specialised by `#define`s, cached by features
 //! and format. With every feature off the plain `tonemap` entry runs, so the frame is bit for bit.
 
@@ -14,6 +15,7 @@ use concordia_render_types::grading::GradeConstants;
 use concordia_rhi::{Device, RhiError, Texture};
 
 use crate::bloom::BloomCompositePush;
+use crate::post::lens::LensConstants;
 
 /// Which effects a tonemap pipeline composes (a bitset); none: the plain `tonemap` entry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,14 +28,17 @@ impl TonemapFeatures {
     pub(crate) const GRADE: Self = Self(2);
     /// The LUT, after the operator.
     pub(crate) const LUT: Self = Self(4);
+    /// The lens effects (M16 16.6): chromatic aberration, dirt, vignette and grain.
+    pub(crate) const LENS: Self = Self(8);
     /// The `bloom` view: bloom's chain alone in place of the frame (M16 16.7a; never with the
     /// others).
-    pub(crate) const BLOOM_VIEW: Self = Self(8);
+    pub(crate) const BLOOM_VIEW: Self = Self(16);
     /// Each feature with its `tonemap.slang` define.
-    const DEFINES: [(Self, &'static str); 4] = [
+    const DEFINES: [(Self, &'static str); 5] = [
         (Self::BLOOM, "TONEMAP_BLOOM"),
         (Self::GRADE, "TONEMAP_GRADE"),
         (Self::LUT, "TONEMAP_LUT"),
+        (Self::LENS, "TONEMAP_LENS"),
         (Self::BLOOM_VIEW, "TONEMAP_BLOOM_VIEW"),
     ];
 
@@ -76,12 +81,13 @@ impl TonemapFeatures {
     /// mix, then the `bloom` view alone.
     #[cfg(test)]
     pub(crate) fn every() -> impl Iterator<Item = Self> {
-        (0..8).map(Self).chain([Self::BLOOM_VIEW])
+        (0..16).map(Self).chain([Self::BLOOM_VIEW])
     }
 }
 
 /// Push constants of `tonemap_post` (mirrors `tonemap.slang`): bloom's composite inputs (unused
-/// without bloom) and the grade buffer's index (unused without a grade or LUT).
+/// without bloom), the grade buffer's index (unused without a grade or LUT) and the lens
+/// settings (unused without the lens feature).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct TonemapPostPush {
@@ -115,6 +121,24 @@ pub struct TonemapPostPush {
     pub inv_levels: f32,
     /// The grade buffer (`grade_data`).
     pub grade: u32,
+    /// The vignette's intensity.
+    pub vignette: f32,
+    /// Chromatic aberration's intensity.
+    pub ca_intensity: f32,
+    /// Its start offset.
+    pub ca_start: f32,
+    /// Grain's intensity.
+    pub grain_intensity: f32,
+    /// Its response.
+    pub grain_response: f32,
+    /// Its cell size in pixels.
+    pub grain_size: u32,
+    /// The frame index grain is seeded with.
+    pub frame: u32,
+    /// The dirt mask's bindless index.
+    pub dirt: u32,
+    /// The dirt's intensity.
+    pub dirt_intensity: f32,
 }
 
 concordia_shaders::shader_struct!(TonemapPostPush {
@@ -132,13 +156,27 @@ concordia_shaders::shader_struct!(TonemapPostPush {
     knee,
     radius,
     inv_levels,
-    grade
+    grade,
+    vignette,
+    ca_intensity,
+    ca_start,
+    grain_intensity,
+    grain_response,
+    grain_size,
+    frame,
+    dirt,
+    dirt_intensity
 });
 
 impl TonemapPostPush {
     /// The push for HDR texture `hdr` under tonemapper `mode`, with `bloom`'s composite (its
-    /// indices filled in) and grade buffer `grade`.
-    pub(crate) fn new(hdr: u32, mode: u32, bloom: Option<BloomCompositePush>, grade: u32) -> Self {
+    /// indices filled in), grade buffer `grade` and the lens settings `lens`.
+    pub(crate) fn new(
+        (hdr, mode): (u32, u32),
+        bloom: Option<BloomCompositePush>,
+        grade: u32,
+        lens: LensConstants,
+    ) -> Self {
         let b = bloom.unwrap_or_default();
         Self {
             hdr,
@@ -156,6 +194,30 @@ impl TonemapPostPush {
             radius: b.radius,
             inv_levels: b.inv_levels,
             grade,
+            vignette: lens.vignette,
+            ca_intensity: lens.ca_intensity,
+            ca_start: lens.ca_start,
+            grain_intensity: lens.grain_intensity,
+            grain_response: lens.grain_response,
+            grain_size: lens.grain_size,
+            frame: lens.frame,
+            dirt: lens.dirt,
+            dirt_intensity: lens.dirt_intensity,
+        }
+    }
+
+    /// The lens settings it carries.
+    fn lens(&self) -> LensConstants {
+        LensConstants {
+            vignette: self.vignette,
+            ca_intensity: self.ca_intensity,
+            ca_start: self.ca_start,
+            grain_intensity: self.grain_intensity,
+            grain_response: self.grain_response,
+            grain_size: self.grain_size,
+            frame: self.frame,
+            dirt: self.dirt,
+            dirt_intensity: self.dirt_intensity,
         }
     }
 
@@ -184,6 +246,7 @@ impl TonemapPostPush {
             .flat_map(|w| w.to_le_bytes())
             .chain(floats.iter().flat_map(|f| f.to_le_bytes()))
             .chain(self.grade.to_le_bytes())
+            .chain(self.lens().words().iter().flat_map(|w| w.to_le_bytes()))
             .collect()
     }
 }
@@ -534,19 +597,25 @@ mod tests {
         let all = F::default()
             .with(F::BLOOM, true)
             .with(F::GRADE, true)
-            .with(F::LUT, true);
+            .with(F::LUT, true)
+            .with(F::LENS, true);
         assert_eq!(all.entry(), "tonemap_post");
         assert_eq!(
             all.defines().keys().cloned().collect::<Vec<_>>(),
-            ["TONEMAP_BLOOM", "TONEMAP_GRADE", "TONEMAP_LUT"]
+            [
+                "TONEMAP_BLOOM",
+                "TONEMAP_GRADE",
+                "TONEMAP_LENS",
+                "TONEMAP_LUT"
+            ]
         );
         let lut = F::default().with(F::LUT, true).with(F::GRADE, false);
         assert_eq!(lut.defines().len(), 1);
         assert!(lut.contains(F::LUT) && !lut.contains(F::GRADE));
         assert_eq!(
             F::every().count(),
-            9,
-            "8 mixes and the bloom view (M16 16.7a)"
+            17,
+            "16 mixes and the bloom view (M16 16.7a)"
         );
         let view = F::default().with(F::BLOOM_VIEW, true);
         assert_eq!(view.entry(), "tonemap_post");
@@ -592,8 +661,8 @@ mod tests {
         }
         assert_eq!(
             seen.len(),
-            18,
-            "9 feature sets (8 mixes and the bloom view) × 2 formats"
+            34,
+            "17 feature sets (16 mixes and the bloom view) × 2 formats"
         );
         assert_eq!(
             pipelines

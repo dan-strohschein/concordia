@@ -10063,8 +10063,8 @@
 ---
 
 @fn add_tonemap
-@purpose Tonemap pass: HDR (read by bindless index) → sRGB output in one render pass. A full-screen triangle draws first, then the in-game UI in display space, then the editor overlays on top. The output is loaded with DontCare, so the tonemap triangle must cover every pixel [src: crates/concordia-render/src/renderer.rs:3904] [src: crates/concordia-render/src/renderer.rs:3928-3970]. With bloom or a grade it pushes `TonemapPostPush` (M16 16.3b), else today's 8 bytes
-@sig (graph: RenderGraph, (hdr,bloom,grade): (GraphTexture, BloomFrame?, u32?), out: GraphTexture, (pipeline,ui,overlay): (Pipeline, UiDraw?, OverlayDraw?), tonemap: Tonemap, device: Arc[dyn Device]) -> None
+@purpose Tonemap pass: HDR (read by bindless index) → sRGB output in one render pass. A full-screen triangle draws first, then the in-game UI in display space, then the editor overlays on top. The output is loaded with DontCare, so the tonemap triangle must cover every pixel [src: crates/concordia-render/src/renderer.rs:3904] [src: crates/concordia-render/src/renderer.rs:3928-3970]. With bloom, a grade or lens effects it pushes `TonemapPostPush` (M16 16.3b; lens settings 16.6), else today's 8 bytes
+@sig (graph: RenderGraph, (hdr,bloom,grade,lens): (GraphTexture, BloomFrame?, u32?, LensConstants?), out: GraphTexture, (pipeline,ui,overlay): (Pipeline, UiDraw?, OverlayDraw?), tonemap: Tonemap, device: Arc[dyn Device]) -> None
 @calls [tonemap_shader_mode, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push]
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 4320
@@ -13039,12 +13039,39 @@
 
 ---
 
-@fn grading_of
-@purpose `grading` when it changes the image `shown` (tonemapped views, not the `bloom` view)
-@sig (grading: Grading, shown: ViewMode) -> Grading?
-@calls [ViewMode.post_view]
+@fn shows_picture
+@purpose Whether `shown` shows the picture the post stack finishes (tonemapped views other than the `bloom` view, which shows the chain alone: no grade, no lens; M16 16.7a)
+@sig (shown: ViewMode) -> bool
+@calls [ViewMode.tonemapped, ViewMode.post_view]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 4233
+@source_line 4554
+
+---
+
+@fn lens_of
+@purpose `camera`'s lens effects when one changes the picture `shown` (dirt counts only while bloom is on)
+@sig (camera: Camera, shown: ViewMode) -> Lens?
+@calls [shows_picture]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4560
+
+---
+
+@fn Renderer.lens_constants
+@purpose This frame's lens settings for `lens`, with the dirt mask's index while `bloom` runs; a mask the GPU doesn't hold is an error naming it
+@sig (self, lens: Lens, bloom: bool) -> LensConstants ! RenderError
+@calls [LensDirt.applied_texture, LensConstants.new]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4085
+
+---
+
+@fn grading_of
+@purpose `grading` when it changes the picture `shown`
+@sig (grading: Grading, shown: ViewMode) -> Grading?
+@calls [shows_picture]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4566
 
 ---
 

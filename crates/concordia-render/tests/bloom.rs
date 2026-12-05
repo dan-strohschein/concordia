@@ -405,8 +405,9 @@ fn bloom_view_leaves_the_lit_frame_unchanged() {
 }
 
 /// A flat unlit grey (`grey` linear) filling an orthographic view, seen at unit exposure through
-/// the linear display, with `bloom` and `grading`: every pixel is the same radiance.
-fn flat_field(grey: f32, bloom: Bloom, grading: concordia_render::Grading) -> Scene {
+/// the linear display, with `bloom` and `grading`: every pixel is the same radiance. Returns the
+/// scene and its camera.
+fn flat_field(grey: f32, bloom: Bloom, grading: concordia_render::Grading) -> (Scene, EntityId) {
     let mut s = Scene::new();
     let flat = s.material("flat", common::unlit([grey, grey, grey, 1.0]));
     s.mesh(
@@ -416,7 +417,7 @@ fn flat_field(grey: f32, bloom: Bloom, grading: concordia_render::Grading) -> Sc
         Quat::IDENTITY,
         Vec3::new(40.0, 40.0, 0.1),
     );
-    s.camera(
+    let camera = s.camera(
         Vec3::new(0.0, 0.0, 5.0),
         Vec3::ZERO,
         Camera {
@@ -433,7 +434,7 @@ fn flat_field(grey: f32, bloom: Bloom, grading: concordia_render::Grading) -> Sc
             ..Camera::default()
         },
     );
-    s
+    (s, camera)
 }
 
 /// An 8-bit sRGB channel as linear.
@@ -459,7 +460,7 @@ fn bloom_view_level_matches_the_cpu_reference_glow() {
         threshold: 0.0,
         ..Bloom::default()
     };
-    let mut scene = flat_field(0.2, open, Default::default());
+    let (mut scene, _) = flat_field(0.2, open, Default::default());
     let lit = scene.render(&mut r, w, h);
     let view = scene.render_mode(&mut r, w, h, ViewMode::bloom);
     let field = HdrImage::new(
@@ -495,14 +496,42 @@ fn bloom_view_is_not_graded() {
     };
     let mut grade = concordia_render::Grading::default();
     grade.global.gain = [0.5, 0.8, 1.0, 1.0];
-    let mut plain = flat_field(0.2, open, Default::default());
-    let mut graded = flat_field(0.2, open, grade);
+    let (mut plain, _) = flat_field(0.2, open, Default::default());
+    let (mut graded, _) = flat_field(0.2, open, grade);
     let lit = plain.render(&mut r, 160, 120);
     let lit_graded = graded.render(&mut r, 160, 120);
     assert_ne!(lit.rgba, lit_graded.rgba, "the grade changes the lit frame");
     let view = plain.render_mode(&mut r, 160, 120, ViewMode::bloom);
     let view_graded = graded.render_mode(&mut r, 160, 120, ViewMode::bloom);
     assert_eq!(view.rgba, view_graded.rgba, "the bloom view is ungraded");
+}
+
+/// Nor do the lens effects (M16 16.6) touch the bloom view: a vignette that darkens the lit
+/// frame's corners leaves the view byte for byte.
+#[test]
+fn bloom_view_has_no_lens_effects() {
+    let Some(mut r) = renderer() else { return };
+    let open = Bloom {
+        threshold: 0.0,
+        ..Bloom::default()
+    };
+    let (mut plain, _) = flat_field(0.2, open, Default::default());
+    let (mut lensed, camera) = flat_field(0.2, open, Default::default());
+    let mut c = lensed.world.get::<Camera>(camera).unwrap().clone();
+    c.lens.vignette.intensity = 0.8;
+    lensed.world.insert(camera, c).unwrap();
+    let lit = plain.render(&mut r, 160, 120);
+    let lit_lensed = lensed.render(&mut r, 160, 120);
+    assert_ne!(
+        lit.rgba, lit_lensed.rgba,
+        "the vignette changes the lit frame"
+    );
+    let view = plain.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let view_lensed = lensed.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert_eq!(
+        view.rgba, view_lensed.rgba,
+        "the bloom view has no lens effects"
+    );
 }
 
 /// With perf mode on, bloom is timed as its own pass, just before the tonemap.

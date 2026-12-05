@@ -372,6 +372,8 @@ struct FramePlan<'a> {
     bloom: Option<(crate::Bloom, crate::bloom::BloomOutput)>,
     /// The grade while it changes the image and the view is tonemapped (M16 16.3b).
     grading: Option<crate::Grading>,
+    /// The lens effects while one changes the image and the view is tonemapped (M16 16.6).
+    lens: Option<crate::Lens>,
     /// The in-game UI's buffers, drawn after tonemapping and before the editor overlays.
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
@@ -871,6 +873,10 @@ impl Renderer {
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         view.camera
             .grading
+            .validate()
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        view.camera
+            .lens
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         view.camera
@@ -2547,6 +2553,7 @@ impl Renderer {
             )
             .map(|shown| (view.camera.bloom, shown)),
             grading: grading_of(&view.camera.grading, shown),
+            lens: lens_of(&view.camera, shown),
             ui,
             cloth: garments.commands,
             particles,
@@ -3500,6 +3507,7 @@ impl Renderer {
             tonemap: tonemap_mode,
             bloom,
             grading,
+            lens,
             ui,
             cloth,
             particles,
@@ -3714,6 +3722,10 @@ impl Renderer {
         if let Some(metering) = metering {
             self.add_metering(&mut graph, (hdr, (w, h)), metering, frame)?;
         }
+        let lens = match &lens {
+            Some(l) => Some(self.lens_constants(l, bloom.is_some())?),
+            None => None,
+        };
         let features = TonemapFeatures::default()
             .with(
                 TonemapFeatures::BLOOM,
@@ -3723,6 +3735,7 @@ impl Renderer {
                 TonemapFeatures::BLOOM_VIEW,
                 shown_bloom == Some(crate::bloom::BloomOutput::Alone),
             )
+            .with(TonemapFeatures::LENS, lens.is_some())
             .with(
                 TonemapFeatures::GRADE,
                 grading.as_ref().is_some_and(|g| g.grades()),
@@ -3752,7 +3765,7 @@ impl Renderer {
         };
         add_tonemap(
             &mut graph,
-            (post_input, bloom, grade),
+            (post_input, bloom, grade, lens),
             out,
             (tonemap, ui, overlay),
             tonemap_mode,
@@ -4158,6 +4171,33 @@ impl Renderer {
         Ok(device.buffer_index(buffer)?.0)
     }
 
+    /// This frame's lens settings for `lens`, with the dirt mask's index while `bloom` runs; a mask
+    /// the GPU doesn't hold is an error naming it.
+    fn lens_constants(
+        &self,
+        lens: &crate::Lens,
+        bloom: bool,
+    ) -> Result<crate::post::lens::LensConstants, RenderError> {
+        let dirt = match lens.dirt.applied_texture().filter(|_| bloom) {
+            Some(r) => Some(
+                self.assets
+                    .textures
+                    .get(r)
+                    .map(|(_, i)| *i)
+                    .ok_or_else(|| RenderError::Asset {
+                        reference: r.to_string(),
+                        message: "the lens dirt texture is not loaded".into(),
+                    })?,
+            ),
+            None => None,
+        };
+        Ok(crate::post::lens::LensConstants::new(
+            lens,
+            self.frames as u32,
+            dirt,
+        ))
+    }
+
     /// Adds the `post.bloom` chain over `input` (output size) with a levels buffer for this frame,
     /// or nothing when the output is too small for a level.
     fn add_bloom(
@@ -4509,12 +4549,23 @@ impl Drop for Renderer {
     }
 }
 
-/// `grading` when it changes the image `shown` (tonemapped views, not the `bloom` view).
+/// Whether `shown` shows the picture the post stack finishes (tonemapped views other than the
+/// `bloom` view, which shows the chain alone: no grade, no lens; M16 16.7a).
+fn shows_picture(shown: crate::ViewMode) -> bool {
+    shown.tonemapped() && shown.post_view() != Some(crate::view_mode::PostView::Bloom)
+}
+
+/// `camera`'s lens effects when one changes the picture `shown` (dirt counts only while bloom is
+/// on).
+fn lens_of(camera: &crate::Camera, shown: crate::ViewMode) -> Option<crate::Lens> {
+    let on = camera.lens.is_on(camera.bloom.is_on());
+    (shows_picture(shown) && on).then(|| camera.lens.clone())
+}
+
+/// `grading` when it changes the picture `shown`.
 fn grading_of(grading: &crate::Grading, shown: crate::ViewMode) -> Option<crate::Grading> {
     let changes = grading.grades() || grading.applied_lut().is_some();
-    // The `bloom` view shows the chain alone, ungraded (M16 16.7a).
-    let bloom_view = shown.post_view() == Some(crate::view_mode::PostView::Bloom);
-    (shown.tonemapped() && !bloom_view && changes).then(|| grading.clone())
+    (shows_picture(shown) && changes).then(|| grading.clone())
 }
 
 /// `view` with its camera at `ev100` (auto-exposure's pick; compensation still applies).
@@ -4609,11 +4660,16 @@ struct OverlayDraw {
 
 /// With `bloom` it reads the chain (its pass runs before, being added before this one):
 /// composited, or alone under the `bloom` view (M16 16.7a); with `grade` (the grade buffer's
-/// index) it grades; without either, the push constants and output are today's (`tonemap_post`'s
-/// family, M16 16.3b).
+/// index) it grades and with `lens` adds the lens effects; without any, the push constants and
+/// output are today's (`tonemap_post`'s family, M16 16.3b).
 fn add_tonemap(
     graph: &mut RenderGraph,
-    (hdr, bloom, grade): (GraphTexture, Option<crate::bloom::BloomFrame>, Option<u32>),
+    (hdr, bloom, grade, lens): (
+        GraphTexture,
+        Option<crate::bloom::BloomFrame>,
+        Option<u32>,
+        Option<crate::post::lens::LensConstants>,
+    ),
     out: GraphTexture,
     (pipeline, ui, overlay): (Pipeline, Option<UiDraw>, Option<OverlayDraw>),
     tonemap: Tonemap,
@@ -4646,11 +4702,15 @@ fn add_tonemap(
                 }),
                 None => None,
             };
-            let push = match (composite, grade) {
-                (None, None) => [index.to_le_bytes(), mode.to_le_bytes()].concat(),
-                (composite, grade) => {
-                    TonemapPostPush::new(index, mode, composite, grade.unwrap_or(0)).bytes()
-                }
+            let push = match (composite, grade, lens) {
+                (None, None, None) => [index.to_le_bytes(), mode.to_le_bytes()].concat(),
+                (composite, grade, lens) => TonemapPostPush::new(
+                    (index, mode),
+                    composite,
+                    grade.unwrap_or(0),
+                    lens.unwrap_or_default(),
+                )
+                .bytes(),
             };
             ctx.commands.push(Command::PushConstants(push));
             ctx.commands.push(Command::Draw {
