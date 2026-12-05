@@ -133,8 +133,10 @@ fn weight_is_reported_where_it_comes_from() {
     assert!(at.len() == 1 && at[0].ends_with("world"), "{at:?}");
 
     // The camera's own weight: reported at the camera.
-    let mut own = IxPost::default();
-    own.weight = 0.5;
+    let own = IxPost {
+        weight: 0.5,
+        ..IxPost::default()
+    };
     let d = level(vec![
         ("world", environment(bloom(0.25), 0.0)),
         ("eye", camera(Some(own))),
