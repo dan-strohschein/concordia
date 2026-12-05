@@ -11,6 +11,7 @@ const SRC = join(__dirname, "../../src");
 const AREAS: Record<string, boolean> = {
   theme: true,
   icons: true,
+  ui: true,
   bench: true,
   engine: true,
   "main.tsx": false,

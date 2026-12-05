@@ -1,0 +1,129 @@
+/* The hover effects and the focus ring (ADR-0380), each with one job:
+   edge on every control, lock on selectable things, sweep on primary actions, glow on agent things.
+   Elements opt in with data-effect="edge lock sweep glow" (any of them) and data-agent="true". */
+
+[data-effect] {
+  transition:
+    border-color var(--motion-base),
+    box-shadow var(--motion-base),
+    color var(--motion-base),
+    background-color var(--motion-base);
+}
+
+/* Keyboard focus: a solid ring, never a glow. */
+[data-effect]:focus-visible,
+.cn-focusable:focus-visible {
+  outline: 2px solid var(--c-ion);
+  outline-offset: 2px;
+}
+
+/* Ion edge: every control. */
+[data-effect~="edge"]:hover:not(:disabled) {
+  border-color: var(--c-ion);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--c-ion) 35%, transparent),
+    0 0 18px color-mix(in srgb, var(--c-ion) 25%, transparent);
+  color: var(--c-starlight);
+}
+
+/* Target lock: corner brackets on selectable things. */
+[data-effect~="lock"] {
+  position: relative;
+}
+[data-effect~="lock"]::before,
+[data-effect~="lock"]::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0 solid var(--c-ion);
+  transition:
+    opacity var(--motion-base),
+    inset var(--motion-base);
+}
+[data-effect~="lock"]::before {
+  top: -4px;
+  left: -4px;
+  border-width: 2px 0 0 2px;
+}
+[data-effect~="lock"]::after {
+  bottom: -4px;
+  right: -4px;
+  border-width: 0 2px 2px 0;
+}
+[data-effect~="lock"]:hover::before,
+[data-effect~="lock"][aria-selected="true"]::before {
+  opacity: 1;
+  top: -1px;
+  left: -1px;
+}
+[data-effect~="lock"]:hover::after,
+[data-effect~="lock"][aria-selected="true"]::after {
+  opacity: 1;
+  bottom: -1px;
+  right: -1px;
+}
+
+/* Scan sweep: one pass of light on primary actions only. */
+[data-effect~="sweep"] {
+  position: relative;
+  overflow: hidden;
+}
+[data-effect~="sweep"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--c-ion) 22%, transparent) 50%,
+    transparent 70%
+  );
+  transform: translateX(-110%);
+}
+[data-effect~="sweep"]:hover:not(:disabled)::after {
+  transform: translateX(110%);
+  transition: transform var(--motion-sweep) ease;
+}
+
+/* Synapse glow: anything an agent made, owns or is touching now. */
+[data-agent="true"] {
+  border-color: color-mix(in srgb, var(--c-synapse) 55%, transparent);
+}
+[data-effect~="glow"]:hover:not(:disabled) {
+  border-color: var(--c-synapse);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--c-synapse) 35%, transparent),
+    0 0 22px color-mix(in srgb, var(--c-synapse) 28%, transparent);
+  color: var(--c-starlight);
+}
+
+/* Agent presence: the only looping animation. */
+[data-presence] {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-synapse);
+  box-shadow: 0 0 6px var(--c-synapse);
+  animation: cn-presence var(--motion-pulse) ease-in-out infinite;
+}
+@keyframes cn-presence {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-effect],
+  [data-effect]::before,
+  [data-effect]::after,
+  [data-presence] {
+    animation: none;
+    transition: none;
+  }
+}
