@@ -104,21 +104,46 @@ pub enum DofError {
 impl DepthOfField {
     /// Refuses values out of range, naming the field.
     pub fn validate(&self) -> Result<(), DofError> {
-        let _ = self;
-        Ok(())
+        in_range("aperture", self.aperture, 0.7, 64.0)?;
+        in_range("focus_distance", self.focus_distance, 0.01, 100_000.0)?;
+        in_range("sensor.width", self.sensor.width, 1.0, 100.0)?;
+        in_range("sensor.height", self.sensor.height, 1.0, 100.0)?;
+        in_range("max_coc", self.max_coc, 0.001, 0.1)
     }
 
     /// The thin lens of a perspective camera with vertical field of view `fov_y` (radians).
     pub fn lens(&self, fov_y: f32) -> Result<ThinLens, DofError> {
         self.validate()?;
-        let _ = fov_y;
+        if fov_y.is_nan() || fov_y <= 0.0 || fov_y >= std::f32::consts::PI {
+            return Err(DofError::FieldOfView(fov_y));
+        }
+        let focal_mm = self.sensor.height / (2.0 * (fov_y * 0.5).tan());
+        if self.focus_distance * 1000.0 <= focal_mm {
+            return Err(DofError::FocusInsideLens {
+                focus: self.focus_distance,
+                focal: focal_mm / 1000.0,
+            });
+        }
         Ok(ThinLens {
-            focal_mm: 1.0,
+            focal_mm,
             aperture: self.aperture,
             focus_m: self.focus_distance,
             sensor_height_mm: self.sensor.height,
             max_coc: self.max_coc,
         })
+    }
+}
+
+/// `Ok` when `value` is finite and in `min..=max`, else the error naming `field`.
+fn in_range(field: &'static str, value: f32, min: f32, max: f32) -> Result<(), DofError> {
+    match (min..=max).contains(&value) {
+        true => Ok(()),
+        false => Err(DofError::OutOfRange {
+            field,
+            value,
+            min,
+            max,
+        }),
     }
 }
 
@@ -150,11 +175,19 @@ impl ThinLens {
         self.focal_mm
     }
 
+    /// `K` in millimetres: the sensor diameter of a point at infinity, `f² / (N · (s − f))`.
+    fn scale_mm(&self) -> f32 {
+        let f = self.focal_mm;
+        f * f / (self.aperture * (self.focus_m * 1000.0 - f))
+    }
+
     /// The signed diameter on the sensor in millimetres of a point at view depth `z` metres
     /// (negative in front of the focus, positive behind it; 0 for a depth that isn't positive).
     pub fn coc_mm(&self, z: f32) -> f32 {
-        let _ = z;
-        0.0
+        match z > 0.0 {
+            true => self.scale_mm() * (1.0 - self.focus_m / z),
+            false => 0.0,
+        }
     }
 
     /// The per-pixel terms for an image of `width` × `height` pixels.
@@ -163,9 +196,9 @@ impl ThinLens {
             return Err(DofError::ImageSize { width, height });
         }
         Ok(CocTerms {
-            scale: 0.0,
+            scale: self.scale_mm() / self.sensor_height_mm * height as f32,
             focus: self.focus_m,
-            max_radius: self.max_coc * width as f32 * 0.0 + self.sensor_height_mm * 0.0,
+            max_radius: self.max_coc * width as f32,
         })
     }
 }
@@ -173,7 +206,10 @@ impl ThinLens {
 impl CocTerms {
     /// The signed diameter in pixels of a point at view depth `z` metres, clamped to the largest.
     pub fn diameter(&self, z: f32) -> f32 {
-        let _ = z;
-        0.0
+        if z.is_nan() || z <= 0.0 {
+            return 0.0;
+        }
+        let limit = 2.0 * self.max_radius;
+        (self.scale * (1.0 - self.focus / z)).clamp(-limit, limit)
     }
 }

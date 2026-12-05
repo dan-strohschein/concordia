@@ -41,7 +41,11 @@ fn focal_length_follows_fov_and_sensor() {
         },
         ..dof
     };
-    assert!(close(tall.lens(fov).unwrap().focal_length_mm(), 100.0, 1e-3));
+    assert!(close(
+        tall.lens(fov).unwrap().focal_length_mm(),
+        100.0,
+        1e-3
+    ));
     // The width never changes the focal length (fov_y pairs with the height).
     let wide = DepthOfField {
         sensor: Sensor {
@@ -57,9 +61,10 @@ fn focal_length_follows_fov_and_sensor() {
 }
 
 /// The thin lens by hand: 50 mm at f/2 focused at 2 m, a point at 4 m blurs into
-/// 25 · 50 · 2000 / (4000 · 1950) = 0.32051 mm, at 1 m into −1.28205 mm, at the focus into 0, and
-/// at infinity into 25 · 50 / 1950 = 0.64103 mm. On a 24 mm tall sensor imaged by 1080 rows that
-/// is 14.423 px, −57.69 px (clamped to twice the largest radius, 0.01 × 1920) and 28.846 px.
+/// 25 · 50 · 2000 / (4000 · 1950) = 0.32051 mm, at 1 m into −25 · 50 · 1000 / (1000 · 1950) =
+/// −0.64103 mm, at the focus into 0, and at infinity into 25 · 50 / 1950 = 0.64103 mm. On a 24 mm
+/// tall sensor imaged by 1080 rows that is 14.423 px, −28.846 px and 28.846 px; at 0.5 m it is
+/// −86.54 px, clamped to twice the largest radius (0.01 × 1920).
 #[test]
 fn coc_matches_thin_lens_reference() {
     let dof = DepthOfField {
@@ -72,7 +77,8 @@ fn coc_matches_thin_lens_reference() {
     let lens = dof.lens(fov_for(50.0, 24.0)).unwrap();
     let mm = [
         (4.0, 0.320_513),
-        (1.0, -1.282_051),
+        (1.0, -0.641_026),
+        (0.5, -1.923_077),
         (2.0, 0.0),
         (1e9, 0.641_026),
     ];
@@ -86,8 +92,9 @@ fn coc_matches_thin_lens_reference() {
     assert!(close(terms.max_radius, 0.01 * 1920.0, 1e-6), "{terms:?}");
     assert!(close(terms.diameter(4.0), 14.423, 1e-3));
     assert_eq!(terms.diameter(2.0), 0.0);
-    // 57.69 px wide in front, clamped to twice the largest radius (19.2 px).
-    assert!(close(terms.diameter(1.0), -38.4, 1e-4));
+    assert!(close(terms.diameter(1.0), -28.846, 1e-3));
+    // 86.54 px wide in front, clamped to twice the largest radius (19.2 px).
+    assert!(close(terms.diameter(0.5), -38.4, 1e-4));
     // Monotonic in depth, near negative and far positive, never past the clamp.
     let mut last = f32::NEG_INFINITY;
     for i in 1..400 {
@@ -100,7 +107,11 @@ fn coc_matches_thin_lens_reference() {
     }
     // The pixel form is the millimetre form scaled by rows / sensor height.
     for z in [1.5f32, 2.5, 3.0, 10.0, 100.0] {
-        assert!(close(terms.diameter(z), lens.coc_mm(z) / 24.0 * 1080.0, 1e-4));
+        assert!(close(
+            terms.diameter(z),
+            lens.coc_mm(z) / 24.0 * 1080.0,
+            1e-4
+        ));
     }
     assert_eq!(lens.coc_mm(0.0), 0.0, "no depth, no blur");
     assert!(lens.terms(0, 10).is_err());
@@ -118,6 +129,7 @@ fn aperture_widens_the_circle_but_not_the_exposure() {
         };
         dof.lens(fov).unwrap().coc_mm(10.0)
     };
+    assert!(at(4.0) > 0.0, "a far point blurs");
     assert!(close(at(2.0), 2.0 * at(4.0), 1e-5));
     let camera = Camera::default();
     let open = Camera {
@@ -138,15 +150,75 @@ fn bad_dof_settings_are_errors_naming_the_field() {
     let good = DepthOfField::default();
     good.validate().unwrap();
     let cases: [(&str, DepthOfField); 9] = [
-        ("aperture", DepthOfField { aperture: 0.0, ..good }),
-        ("aperture", DepthOfField { aperture: f32::NAN, ..good }),
-        ("focus_distance", DepthOfField { focus_distance: -1.0, ..good }),
-        ("focus_distance", DepthOfField { focus_distance: f32::INFINITY, ..good }),
-        ("sensor.width", DepthOfField { sensor: Sensor { width: 0.0, height: 24.0 }, ..good }),
-        ("sensor.height", DepthOfField { sensor: Sensor { width: 36.0, height: 500.0 }, ..good }),
-        ("max_coc", DepthOfField { max_coc: 0.0, ..good }),
-        ("max_coc", DepthOfField { max_coc: 0.5, ..good }),
-        ("max_coc", DepthOfField { max_coc: f32::NAN, ..good }),
+        (
+            "aperture",
+            DepthOfField {
+                aperture: 0.0,
+                ..good
+            },
+        ),
+        (
+            "aperture",
+            DepthOfField {
+                aperture: f32::NAN,
+                ..good
+            },
+        ),
+        (
+            "focus_distance",
+            DepthOfField {
+                focus_distance: -1.0,
+                ..good
+            },
+        ),
+        (
+            "focus_distance",
+            DepthOfField {
+                focus_distance: f32::INFINITY,
+                ..good
+            },
+        ),
+        (
+            "sensor.width",
+            DepthOfField {
+                sensor: Sensor {
+                    width: 0.0,
+                    height: 24.0,
+                },
+                ..good
+            },
+        ),
+        (
+            "sensor.height",
+            DepthOfField {
+                sensor: Sensor {
+                    width: 36.0,
+                    height: 500.0,
+                },
+                ..good
+            },
+        ),
+        (
+            "max_coc",
+            DepthOfField {
+                max_coc: 0.0,
+                ..good
+            },
+        ),
+        (
+            "max_coc",
+            DepthOfField {
+                max_coc: 0.5,
+                ..good
+            },
+        ),
+        (
+            "max_coc",
+            DepthOfField {
+                max_coc: f32::NAN,
+                ..good
+            },
+        ),
     ];
     for (field, dof) in cases {
         let err = dof.validate().expect_err(field);
@@ -155,8 +227,13 @@ fn bad_dof_settings_are_errors_naming_the_field() {
             text.contains(&format!("depth_of_field.{field}")),
             "{field}: {text}"
         );
-        assert!(matches!(err, DofError::OutOfRange { .. }), "{field}: {err:?}");
-        assert_eq!(dof.lens(1.0).expect_err(field), err, "lens validates too");
+        assert!(
+            matches!(err, DofError::OutOfRange { .. }),
+            "{field}: {err:?}"
+        );
+        // Compared as text: an error carrying NaN never equals itself.
+        let by_lens = dof.lens(1.0).expect_err(field);
+        assert_eq!(by_lens.to_string(), text, "lens validates too");
     }
     // A focus inside the focal length can't be focused.
     let close_focus = DepthOfField {
@@ -164,9 +241,15 @@ fn bad_dof_settings_are_errors_naming_the_field() {
         ..good
     };
     let err = close_focus.lens(fov_for(50.0, 24.0)).unwrap_err();
-    assert!(err.to_string().contains("depth_of_field.focus_distance"), "{err}");
+    assert!(
+        err.to_string().contains("depth_of_field.focus_distance"),
+        "{err}"
+    );
     for fov in [0.0, -1.0, std::f32::consts::PI, f32::NAN] {
-        assert!(matches!(good.lens(fov), Err(DofError::FieldOfView(_))), "{fov}");
+        assert!(
+            matches!(good.lens(fov), Err(DofError::FieldOfView(_))),
+            "{fov}"
+        );
     }
     // The reflected schema refuses the same values with the field's path.
     let mut registry = concordia_reflect::TypeRegistry::new();
@@ -178,9 +261,15 @@ fn bad_dof_settings_are_errors_naming_the_field() {
         .name;
     for (pointer, value) in [
         ("aperture", serde_json::json!({ "aperture": 0.1 })),
-        ("focus_distance", serde_json::json!({ "focus_distance": 0.0 })),
+        (
+            "focus_distance",
+            serde_json::json!({ "focus_distance": 0.0 }),
+        ),
         ("max_coc", serde_json::json!({ "max_coc": 0.9 })),
-        ("sensor/height", serde_json::json!({ "sensor": { "height": 0.5 } })),
+        (
+            "sensor/height",
+            serde_json::json!({ "sensor": { "height": 0.5 } }),
+        ),
     ] {
         let json = serde_json::json!({ "depth_of_field": value });
         let err = match registry.from_json(name, json) {
@@ -190,7 +279,10 @@ fn bad_dof_settings_are_errors_naming_the_field() {
         assert_eq!(err.path(), format!("/depth_of_field/{pointer}"), "{err}");
     }
     let json = serde_json::json!({ "depth_of_field": { "enabled": true, "aperture": 2.8 } });
-    assert!(registry.from_json(name, json).is_ok(), "a partial setting fills its defaults");
+    assert!(
+        registry.from_json(name, json).is_ok(),
+        "a partial setting fills its defaults"
+    );
 }
 
 /// The physical exposure helper importers use: f/1, 1 s, ISO 100 is EV100 0; f/16 at 1/100 s

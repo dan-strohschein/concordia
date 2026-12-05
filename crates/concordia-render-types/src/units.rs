@@ -13,8 +13,12 @@ pub fn lumens(candela: f32) -> f32 {
 /// EV100 of a physical camera's `aperture` (f-stop), `shutter` (seconds) and `iso`:
 /// log2(N² / t · 100 / S) (Lagarde & de Rousiers 2014); for importers, never the renderer.
 pub fn ev100_from_camera(aperture: f32, shutter: f32, iso: f32) -> Result<f32, String> {
-    let _ = (aperture, shutter, iso);
-    Ok(0.0)
+    for (field, value) in [("aperture", aperture), ("shutter", shutter), ("iso", iso)] {
+        if !(value.is_finite() && value > 0.0) {
+            return Err(format!("{field} {value} must be finite and positive"));
+        }
+    }
+    Ok((aperture * aperture / shutter * 100.0 / iso).log2())
 }
 
 /// Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the
