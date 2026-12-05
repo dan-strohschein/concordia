@@ -277,6 +277,19 @@ mod tests {
     }
 
     #[test]
+    fn a_taller_rectangle_s_floor_does_not_hold_back_a_shorter_one() {
+        // A 5 × 2 block at the bottom left and a 4 × 1 block at (5, 3): a 1 × 5 bar first fits at row 2 (left), while
+        // 1 × 1 and 2 × 1 still fit at (5, 0). Their floors may only be raised by rectangles no larger than them.
+        let mut grid = Occupancy::new(9);
+        let bar = |w: u32, h: u32| Mask::new(w, vec![vec![(0, w)]; h as usize], [0.0, 0.0]);
+        grid.commit(&bar(5, 2), 0, 0);
+        grid.commit(&bar(4, 1), 5, 3);
+        assert_eq!(grid.first_fit(&bar(1, 5), u32::MAX), Some((0, 2)));
+        assert_eq!(grid.first_fit(&square(1), u32::MAX), Some((5, 0)));
+        assert_eq!(grid.first_fit(&bar(2, 1), u32::MAX), Some((5, 0)));
+    }
+
+    #[test]
     fn two_triangles_interlock() {
         // Two right triangles: the second, turned over, drops into the first's empty corner.
         let lower = chart_mask(&[[0.0, 0.0], [8.0, 0.0], [0.0, 8.0]], &[[0, 1, 2]], 4.0, 0);

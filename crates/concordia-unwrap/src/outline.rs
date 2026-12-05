@@ -393,6 +393,91 @@ mod tests {
         assert_eq!(m.rows, vec![vec![(0, 1)], vec![(3, 4)]]);
     }
 
+    /// Whether every texel of the mask's core rectangle is set.
+    fn core_is_set(m: &Mask) -> bool {
+        let c = m.core;
+        (c.y..c.y + c.height).all(|y| {
+            m.rows
+                .get(y as usize)
+                .is_some_and(|runs| runs.iter().any(|&(a, b)| a <= c.x && c.x + c.width <= b))
+        })
+    }
+
+    #[test]
+    fn a_quarter_turn_moves_the_core_with_the_texels() {
+        // An L: a 6 × 2 foot under a 2 × 7 leg at the left; the core is the leg, {0, 0, 2, 7}.
+        let mut rows = vec![vec![(0, 6)]; 2];
+        rows.extend(vec![vec![(0, 2)]; 5]);
+        let m = Mask::new(6, rows, [0.0, 0.0]);
+        // Turned 90° counter-clockwise (height 7): the leg lies along the bottom, at the right end.
+        let t = m.quarter_turn([6.0, 7.0]);
+        assert_eq!(
+            t.core,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 7,
+                height: 2
+            }
+        );
+        assert!(core_is_set(&t), "{t:?}");
+        // Turned again (180° in all): the leg stands at the right, its top row at the top.
+        let u = t.quarter_turn([7.0, 6.0]);
+        assert_eq!(
+            u.core,
+            Rect {
+                x: 4,
+                y: 0,
+                width: 2,
+                height: 7
+            }
+        );
+        assert!(core_is_set(&u), "{u:?}");
+        let v = u.quarter_turn([6.0, 7.0]);
+        assert!(core_is_set(&v), "{v:?}");
+        assert_eq!((v.core.x, v.core.y), (0, 4));
+    }
+
+    #[test]
+    fn of_two_equal_cores_the_lower_wins() {
+        // Two 2 × 2 blocks: one at the bottom left, one higher up at the right; the first found (lowest) is kept.
+        let rows = vec![
+            vec![(0, 2)],
+            vec![(0, 2)],
+            vec![],
+            vec![(4, 6)],
+            vec![(4, 6)],
+        ];
+        let m = Mask::new(6, rows, [0.0, 0.0]);
+        assert_eq!(
+            m.core,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 2
+            }
+        );
+    }
+
+    #[test]
+    fn a_triangle_just_above_a_texel_row_also_covers_that_row() {
+        // Two separate triangles; the upper one's flat bottom lands 0.001 texel above row 4 (texel y 4.001), so the
+        // slack must set row 3 under it too: the f32 rounding of the final UVs may move that edge below 4.
+        let points = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [3.0, 2.751],
+            [4.0, 2.751],
+            [3.5, 5.5],
+        ];
+        let m = chart_mask(&points, &[[0, 1, 2], [3, 4, 5]], 1.0, 0);
+        // Extent 4 × 5.5: origin (1.5, 1.25); the lower triangle starts at row 1, so mask row 2 is texel row 3.
+        assert_eq!(m.origin, [0.5, 0.25]);
+        assert_eq!(m.rows[2], vec![(3, 5)]);
+    }
+
     #[test]
     fn a_point_chart_sets_its_texel() {
         let m = chart_mask(&[[0.0, 0.0]], &[], 1.0, 1);

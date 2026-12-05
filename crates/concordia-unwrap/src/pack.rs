@@ -607,6 +607,56 @@ mod tests {
     }
 
     #[test]
+    fn an_equal_top_turn_further_left_wins() {
+        // Rows 0–1 are free only at columns 5–8. A 2 × 4 bar (3 × 5 texels with the slack) stands at x 5, topping
+        // out at row 5; laid down (5 × 3) it fits only from row 2 at x 0, also topping out at 5: the left one wins.
+        let mut grid = Occupancy::new(9);
+        grid.commit(&Mask::new(5, vec![vec![(0, 5)]; 2], [0.0, 0.0]), 0, 0);
+        let bar = Oriented {
+            points: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 4.0], [0.0, 4.0]],
+            width: 2.0,
+            height: 4.0,
+        };
+        let spot = place(&mut grid, &bar, &[[0, 1, 2], [0, 2, 3]], 1.0, 0).unwrap();
+        assert_eq!((spot.x, spot.y, spot.turn), (0, 2, 1), "{spot:?}");
+    }
+
+    #[test]
+    fn the_grid_scale_search_gets_within_a_256th_of_its_interval() {
+        // A ring and a square: the 8-step search must land within 1/256 of the bracket below a 40-step search.
+        let (ring_points, ring_tris) = ring(10.0, 6.0, 0.3);
+        let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
+        let square_tris = vec![[0u32, 1, 2], [0, 2, 3]];
+        let charts: Vec<Oriented> = [ring_points, square].iter().map(|c| orient(c)).collect();
+        let refs: Vec<&[[u32; 3]]> = vec![&ring_tris, &square_tris];
+        let s = PackSettings {
+            resolution: 64,
+            padding: 1,
+        };
+        let floor = largest_fitting_scale(&charts, s).unwrap().0;
+        let (scale, _) = largest_grid_scale(&charts, &refs, floor, s).unwrap();
+        let areas: Vec<f64> = charts
+            .iter()
+            .zip(&refs)
+            .map(|(c, t)| chart_area(&c.points, t))
+            .collect();
+        let top = 64.0 / areas.iter().sum::<f64>().sqrt();
+        let order = largest_first(&charts, &areas);
+        let (mut lo, mut hi) = (floor, top);
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            match try_grid(&charts, &refs, &order, mid, s) {
+                Some(_) => lo = mid,
+                None => hi = mid,
+            }
+        }
+        assert!(
+            scale <= lo && scale >= lo - (top - floor) / 256.0,
+            "8 steps reached {scale}, 40 steps {lo} (bracket {floor}..{top})"
+        );
+    }
+
+    #[test]
     fn small_chart_fills_a_ring_hole() {
         let (ring_points, ring_tris) = ring(10.0, 6.0, 0.0);
         let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
