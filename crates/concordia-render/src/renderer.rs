@@ -367,6 +367,8 @@ struct FramePlan<'a> {
     bloom: Option<crate::Bloom>,
     /// The grade while it changes the image and the view is tonemapped (M16 16.3b).
     grading: Option<crate::Grading>,
+    /// The lens effects while one changes the image and the view is tonemapped (M16 16.6).
+    lens: Option<crate::Lens>,
     /// The in-game UI's buffers, drawn after tonemapping and before the editor overlays.
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
@@ -862,6 +864,10 @@ impl Renderer {
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         view.camera
             .grading
+            .validate()
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        view.camera
+            .lens
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         let aspect = width.get() as f32 / height.get() as f32;
@@ -2478,6 +2484,7 @@ impl Renderer {
             bloom: (view_mode.tonemapped() && view.camera.bloom.is_on())
                 .then_some(view.camera.bloom),
             grading: grading_of(&view.camera.grading, view_mode),
+            lens: lens_of(&view.camera, view_mode),
             ui,
             cloth: garments.commands,
             particles,
@@ -3430,6 +3437,7 @@ impl Renderer {
             tonemap: tonemap_mode,
             bloom,
             grading,
+            lens,
             ui,
             cloth,
             particles,
@@ -3630,8 +3638,13 @@ impl Renderer {
         if let Some(metering) = metering {
             self.add_metering(&mut graph, (post_input, (w, h)), metering, frame)?;
         }
+        let lens = match &lens {
+            Some(l) => Some(self.lens_constants(l, bloom.is_some())?),
+            None => None,
+        };
         let features = TonemapFeatures::default()
             .with(TonemapFeatures::BLOOM, bloom.is_some())
+            .with(TonemapFeatures::LENS, lens.is_some())
             .with(
                 TonemapFeatures::GRADE,
                 grading.as_ref().is_some_and(|g| g.grades()),
@@ -3661,7 +3674,7 @@ impl Renderer {
         };
         add_tonemap(
             &mut graph,
-            (post_input, bloom, grade),
+            (post_input, bloom, grade, lens),
             out,
             (tonemap, ui, overlay),
             tonemap_mode,
@@ -4067,6 +4080,33 @@ impl Renderer {
         Ok(device.buffer_index(buffer)?.0)
     }
 
+    /// This frame's lens settings for `lens`, with the dirt mask's index while `bloom` runs; a mask
+    /// the GPU doesn't hold is an error naming it.
+    fn lens_constants(
+        &self,
+        lens: &crate::Lens,
+        bloom: bool,
+    ) -> Result<crate::post::lens::LensConstants, RenderError> {
+        let dirt = match lens.dirt.applied_texture().filter(|_| bloom) {
+            Some(r) => Some(
+                self.assets
+                    .textures
+                    .get(r)
+                    .map(|(_, i)| *i)
+                    .ok_or_else(|| RenderError::Asset {
+                        reference: r.to_string(),
+                        message: "the lens dirt texture is not loaded".into(),
+                    })?,
+            ),
+            None => None,
+        };
+        Ok(crate::post::lens::LensConstants::new(
+            lens,
+            self.frames as u32,
+            dirt,
+        ))
+    }
+
     /// Adds the `post.bloom` chain over `input` (output size) with a levels buffer for this frame,
     /// or nothing when the output is too small for a level.
     fn add_bloom(
@@ -4388,6 +4428,13 @@ impl Drop for Renderer {
     }
 }
 
+/// `camera`'s lens effects when one changes the image of `view_mode` (tonemapped views only; dirt
+/// counts only while bloom is on).
+fn lens_of(camera: &crate::Camera, view_mode: crate::ViewMode) -> Option<crate::Lens> {
+    let on = camera.lens.is_on(camera.bloom.is_on());
+    (view_mode.tonemapped() && on).then(|| camera.lens.clone())
+}
+
 /// `grading` when it changes the image of `view_mode` (tonemapped views only).
 fn grading_of(grading: &crate::Grading, view_mode: crate::ViewMode) -> Option<crate::Grading> {
     let changes = grading.grades() || grading.applied_lut().is_some();
@@ -4485,11 +4532,16 @@ struct OverlayDraw {
 }
 
 /// With `bloom` it composites the chain first (its pass runs before, being added before this
-/// one) and with `grade` (the grade buffer's index) grades; without either, the push constants
-/// and output are today's (`tonemap_post`'s family, M16 16.3b).
+/// one), with `grade` (the grade buffer's index) grades and with `lens` adds the lens effects;
+/// without any, the push constants and output are today's (`tonemap_post`'s family, M16 16.3b).
 fn add_tonemap(
     graph: &mut RenderGraph,
-    (hdr, bloom, grade): (GraphTexture, Option<crate::bloom::BloomFrame>, Option<u32>),
+    (hdr, bloom, grade, lens): (
+        GraphTexture,
+        Option<crate::bloom::BloomFrame>,
+        Option<u32>,
+        Option<crate::post::lens::LensConstants>,
+    ),
     out: GraphTexture,
     (pipeline, ui, overlay): (Pipeline, Option<UiDraw>, Option<OverlayDraw>),
     tonemap: Tonemap,
@@ -4522,11 +4574,15 @@ fn add_tonemap(
                 }),
                 None => None,
             };
-            let push = match (composite, grade) {
-                (None, None) => [index.to_le_bytes(), mode.to_le_bytes()].concat(),
-                (composite, grade) => {
-                    TonemapPostPush::new(index, mode, composite, grade.unwrap_or(0)).bytes()
-                }
+            let push = match (composite, grade, lens) {
+                (None, None, None) => [index.to_le_bytes(), mode.to_le_bytes()].concat(),
+                (composite, grade, lens) => TonemapPostPush::new(
+                    (index, mode),
+                    composite,
+                    grade.unwrap_or(0),
+                    lens.unwrap_or_default(),
+                )
+                .bytes(),
             };
             ctx.commands.push(Command::PushConstants(push));
             ctx.commands.push(Command::Draw {

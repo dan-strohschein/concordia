@@ -87,6 +87,9 @@ pub struct Camera {
     /// Colour grading: white balance and corrections before the tonemapper, a LUT after it
     /// (the identity by default; M16 16.3b).
     pub grading: crate::Grading,
+    /// Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16
+    /// 16.6).
+    pub lens: crate::Lens,
     /// The highest priority camera is the default view.
     pub priority: i32,
 }
@@ -103,6 +106,7 @@ impl Default for Camera {
             bloom: crate::Bloom::default(),
             depth_of_field: crate::DepthOfField::default(),
             grading: crate::Grading::default(),
+            lens: crate::Lens::default(),
             priority: 0,
         }
     }

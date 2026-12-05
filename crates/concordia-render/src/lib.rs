@@ -78,7 +78,8 @@ pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
     AutoExposure, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Exposure,
-    ExposureMode, Fog, Grading, Metering, Msaa, PointLight, Projection, Sensor, SpotLight, Tonemap,
+    ExposureMode, Fog, Grading, Lens, Metering, Msaa, PointLight, Projection, Sensor, SpotLight,
+    Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
