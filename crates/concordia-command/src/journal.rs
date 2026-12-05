@@ -1,7 +1,7 @@
 //! The append-only command journal: one JSON object per line, versioned with `v`.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Seek, SeekFrom, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use concordia_core::id::{SessionId, TxnId};
@@ -187,29 +187,41 @@ impl Journal {
     }
 
     /// Opens (creating directories and the file) for appending, cutting any truncated tail.
+    ///
+    /// Several journals may hold one file (e.g. two engines with the same scene open): every
+    /// write appends at the end under an exclusive file lock, so lines never overwrite or split.
     pub fn open(path: &Path, config: JournalConfig) -> Result<(Self, Loaded), JournalError> {
-        let loaded = Self::load(path)?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| io(path, &e))?;
         }
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
-            .write(true)
+            .append(true)
             .create(true)
-            .truncate(false)
             .open(path)
             .map_err(|e| io(path, &e))?;
-        file.set_len(loaded.valid_len).map_err(|e| io(path, &e))?;
-        file.seek(SeekFrom::End(0)).map_err(|e| io(path, &e))?;
         let mut journal = Self {
             file,
             path: path.to_owned(),
             sync: config.sync,
         };
-        if loaded.needs_newline {
-            journal.write(b"\n")?;
-        }
+        let loaded = journal.locked(Self::recover)?;
         Ok((journal, loaded))
+    }
+
+    /// Reads the file and cuts a truncated tail (or ends an unterminated last line).
+    fn recover(&mut self) -> Result<Loaded, JournalError> {
+        let loaded = Self::load(&self.path)?;
+        let len = self.file.metadata().map_err(|e| io(&self.path, &e))?.len();
+        if len > loaded.valid_len {
+            self.file
+                .set_len(loaded.valid_len)
+                .map_err(|e| io(&self.path, &e))?;
+        }
+        if loaded.needs_newline {
+            self.write_unlocked(b"\n")?;
+        }
+        Ok(loaded)
     }
 
     /// The file path.
@@ -228,6 +240,23 @@ impl Journal {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<(), JournalError> {
+        self.locked(|j| j.write_unlocked(bytes))
+    }
+
+    /// Runs `f` holding the file's exclusive lock (other journals on the file wait).
+    fn locked<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, JournalError>,
+    ) -> Result<T, JournalError> {
+        self.file.lock().map_err(|e| io(&self.path, &e))?;
+        let result = f(self);
+        let unlocked = self.file.unlock().map_err(|e| io(&self.path, &e));
+        let value = result?;
+        unlocked?;
+        Ok(value)
+    }
+
+    fn write_unlocked(&mut self, bytes: &[u8]) -> Result<(), JournalError> {
         self.file.write_all(bytes).map_err(|e| io(&self.path, &e))?;
         if self.sync {
             self.file.sync_data().map_err(|e| io(&self.path, &e))?;
