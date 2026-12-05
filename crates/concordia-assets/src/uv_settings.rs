@@ -209,4 +209,40 @@ mod tests {
         let err = edit.apply(&mut json!([1])).unwrap_err();
         assert!(err.contains("must be an object"), "{err}");
     }
+
+    #[test]
+    fn resolution_bounds_are_inclusive() {
+        for ok in [16, 16384] {
+            assert_eq!(UvResolution::new(ok).unwrap().get(), ok);
+        }
+        for bad in [15, 16385] {
+            let err = UvResolution::new(bad).unwrap_err();
+            assert!(
+                err.contains("uv_resolution") && err.contains(&bad.to_string()),
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sidecar_resolution_must_be_a_whole_number_in_range() {
+        assert_eq!(
+            serde_json::from_value::<UvResolution>(json!(16)).unwrap(),
+            UvResolution::new(16).unwrap()
+        );
+        for (value, needle) in [
+            (json!(512.5), "whole number"),
+            (json!(-1), "whole number"),
+            (json!("1024"), "whole number"),
+            (json!(5_000_000_000_u64), "whole number"),
+            (json!(8), "outside 16..=16384"),
+            (json!(16385), "outside 16..=16384"),
+        ] {
+            let err = serde_json::from_value::<UvResolution>(value.clone())
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("uv_resolution"), "{value}: {err}");
+            assert!(err.contains(needle), "{value}: {err}");
+        }
+    }
 }

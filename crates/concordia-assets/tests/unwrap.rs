@@ -424,3 +424,81 @@ fn unwrap_without_a_scene_is_refused() {
         sidecar
     );
 }
+
+#[test]
+fn uvs_alone_leaves_uv1_alone() {
+    let mut fx = Fixture::new();
+    fx.unwrap(json!({"uvs": "regenerate"})).unwrap();
+    let text = fx.sidecar();
+    assert!(text.contains("\"uvs\": \"regenerate\""), "{text}");
+    assert!(
+        !text.contains("uv1"),
+        "no uv1 default when uvs is given: {text}"
+    );
+    assert!(!text.contains("uv_resolution"), "{text}");
+}
+
+#[test]
+fn import_with_settings_changes_no_record_key_or_generation() {
+    let mut fx = Fixture::new();
+    let part = AssetRef::Asset {
+        id: fx.id,
+        sub: Some(PART.to_owned()),
+    };
+    let sidecar = fx.sidecar();
+    let db = fx.engine.state_mut::<AssetDb>().unwrap();
+    let before = (
+        db.list(),
+        db.generation(fx.id),
+        db.load_artifact(&part).unwrap(),
+    );
+    let key = db
+        .import(std::path::Path::new("rock.scripted"))
+        .unwrap()
+        .key;
+    db.import_with_settings(fx.id, &json!({"uv1": "generate"}))
+        .unwrap();
+    assert_eq!(
+        (
+            db.list(),
+            db.generation(fx.id),
+            db.load_artifact(&part).unwrap(),
+        ),
+        (before.0, before.1, before.2),
+        "records, generation and loaded artifacts are untouched"
+    );
+    let again = db.import(std::path::Path::new("rock.scripted")).unwrap();
+    assert_eq!(
+        (again.key, again.cached),
+        (key, true),
+        "the old key still stands"
+    );
+    assert_eq!(db.generation(fx.id), before.1);
+    let unknown: AssetId = "018bcfe5-6800-7fff-bfff-ffffffffffff".parse().unwrap();
+    let err = db.import_with_settings(unknown, &json!({})).unwrap_err();
+    assert!(matches!(err, AssetError::NotFound(_)), "{err:?}");
+    assert_eq!(fx.sidecar(), sidecar, "no file written");
+}
+
+#[test]
+fn a_sidecar_whose_settings_are_not_an_object_is_refused_cleanly() {
+    let mut fx = Fixture::new();
+    let path = fx.dir.path().join(SIDECAR);
+    let text = fx.sidecar().replace("settings: {}", "settings: [1]");
+    assert_ne!(text, fx.sidecar());
+    std::fs::write(&path, &text).unwrap();
+    fx.import("rock.scripted");
+    let before = (fx.sidecar(), fx.mesh_bytes());
+    let history = fx.history();
+    let err = fx.unwrap(json!({"uv1": "generate"})).unwrap_err();
+    assert_eq!(
+        err.code(),
+        -32603,
+        "stored data, not the caller's params: {err:?}"
+    );
+    for needle in [SIDECAR, "must be an object"] {
+        assert!(err.message.contains(needle), "{needle} in {}", err.message);
+    }
+    assert_eq!((fx.sidecar(), fx.mesh_bytes()), before, "nothing changed");
+    assert_eq!(fx.history(), history, "nothing journaled");
+}
