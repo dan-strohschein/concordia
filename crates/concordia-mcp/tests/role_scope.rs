@@ -836,13 +836,14 @@ async fn tech_artist_can_tune_post_over_mcp() {
     let begin = json!({"label": "post: bloom and auto-exposure"});
     let begun = call(&client, "txn_begin", artist(begin)).await;
     assert_ne!(begun.is_error, Some(true), "{}", text(&begun));
+    let txn = begun.structured_content.unwrap()["txn"].clone();
     let bloom = json!({"bloom": {"intensity": 0.25, "threshold": 0.0}});
     let set = artist_patch(&client, bloom).await;
     assert_ne!(set.is_error, Some(true), "{}", text(&set));
     let auto = json!({"exposure": {"mode": {"Auto": {"low_percent": 80.0, "high_percent": 95.0}}, "compensation": 0.5}});
     let set = artist_patch(&client, auto).await;
     assert_ne!(set.is_error, Some(true), "{}", text(&set));
-    let committed = call(&client, "txn_commit", artist(json!({}))).await;
+    let committed = call(&client, "txn_commit", artist(json!({"txn": txn}))).await;
     assert_ne!(committed.is_error, Some(true), "{}", text(&committed));
 
     let tuned = artist_camera(&client).await;

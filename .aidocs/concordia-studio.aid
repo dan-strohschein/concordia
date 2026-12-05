@@ -31,7 +31,7 @@
 
 @const SKILLS
 @purpose Engine skills of the default roster: (name, `SKILL.md`), sorted by name
-@type [(str, str); 27]
+@type [(str, str); 28]
 @source_file crates/concordia-studio/src/defaults.rs
 @source_line 39
 
