@@ -171,7 +171,7 @@ fn dof_off_is_bitwise_unchanged() {
 }
 
 /// Focused on the wall, the wall away from the blurred post renders exactly as without DoF, and
-/// the post (1.6 m in front, a wide circle) blurs.
+/// the post (1.6 m in front, a 10 px circle) blurs past its edges.
 #[test]
 fn in_focus_plane_stays_sharp() {
     let Some(mut r) = renderer() else { return };
@@ -195,15 +195,18 @@ fn in_focus_plane_stays_sharp() {
         }
     }
     assert!(checked > (SIZE.0 * SIZE.1) as usize / 2, "{checked}");
+    assert!(spreads(&sharp, &blurred, left), "the post's edge blurs");
+}
+
+/// Whether the post's red spreads past its left edge `left` (2 pixels out) from `sharp` to
+/// `blurred`: its 10 px circle reaches that far, its 20 px width keeps its centre solid.
+fn spreads(sharp: &Image, blurred: &Image, left: u32) -> bool {
     let y = SIZE.1 / 2;
-    let centre = (left + right) / 2;
-    let red = |image: &Image| common::pixel(image, centre, y)[0];
-    assert!(
-        red(&blurred) < red(&sharp),
-        "the post's centre spreads: {} → {}",
-        red(&sharp),
-        red(&blurred)
-    );
+    let excess = |image: &Image| {
+        let p = common::pixel(image, left - 2, y).map(srgb_decode);
+        p[0] - 0.5 * (p[1] + p[2])
+    };
+    excess(blurred) > excess(sharp) + 0.05
 }
 
 /// The 10 %–90 % width in pixels of the edge in row `y` (dark left, light right), interpolated.
@@ -395,7 +398,7 @@ fn dof_with_msaa_and_without_temporal_works() {
         let (mut scene, id) = post_and_wall(DepthOfField::default());
         set_msaa(&mut scene, id, msaa);
         let sharp = render(&mut r, &mut scene);
-        let (left, right) = post_columns(&sharp);
+        let (left, _) = post_columns(&sharp);
         r.reset_motion_history();
         set_dof(&mut scene, id, focused(WALL, 1.4));
         let blurred = render(&mut r, &mut scene);
@@ -404,13 +407,9 @@ fn dof_with_msaa_and_without_temporal_works() {
             passes.len() >= 3 && passes.iter().any(|p| p == "post.dof_composite"),
             "{msaa:?} {temporal:?}: {passes:?}"
         );
-        let y = SIZE.1 / 2;
-        let spread = (left.saturating_sub(4)..=right + 4)
-            .filter(|&x| common::pixel(&sharp, x, y) != common::pixel(&blurred, x, y))
-            .count();
         assert!(
-            spread as u32 > right - left + 4,
-            "{msaa:?} {temporal:?}: the post blurs ({spread} pixels changed)"
+            spreads(&sharp, &blurred, left),
+            "{msaa:?} {temporal:?}: the post blurs past its edge"
         );
     }
     r.set_temporal(Temporal::default());

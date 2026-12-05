@@ -60,6 +60,9 @@ pub(crate) struct ForwardTargets {
     pub(crate) motion: GraphTexture,
     /// Depth (single-sample and stored when the frame keeps it for a temporal resolve).
     pub(crate) depth: GraphTexture,
+    /// A single-sample depth post-processing can sample (M16 16.4), when asked for: `depth`
+    /// itself, or with MSAA its min resolve.
+    pub(crate) sampled_depth: Option<GraphTexture>,
 }
 
 /// The split's HZB build: the frame's HZB, its pipeline, and the device (for bindless indices);
@@ -351,10 +354,14 @@ struct Targets {
     /// Store the depth after the last pass: a temporal resolve samples it (M4 4.6), or the draw
     /// replay tests against it (M7 7.0b2).
     store_depth: bool,
+    /// Post-processing samples the depth (M16 16.4): with MSAA, every pass that ends the depth
+    /// resolves it into `resolved` (min), not only a split's first.
+    sample_depth: bool,
 }
 
 /// Adds the forward pass (or, with `split`, its two halves, the HZB build and pass 2's culling),
-/// and, with `replay` and particles to draw, the draw replay after it ([`REPLAY_PASS`]).
+/// and, with `replay` and particles to draw, the draw replay after it ([`REPLAY_PASS`]). The depth
+/// is kept for a temporal resolve with `keep_depth`, and made sampleable with `sample_depth`.
 pub(crate) fn add_forward(
     graph: &mut RenderGraph,
     view: &CameraView,
@@ -362,14 +369,19 @@ pub(crate) fn add_forward(
     (samples, size): (SampleCount, (NonZeroU32, NonZeroU32)),
     shadow_maps: &[GraphTexture],
     (sky, grid, over): (FullDraw, FullDraw, FullDraw),
-    (split, keep_depth, replay): (Option<Split>, bool, bool),
+    (split, (keep_depth, sample_depth), replay): (Option<Split>, (bool, bool), bool),
 ) -> ForwardTargets {
     let particles: Vec<Draw> = match replay {
         true => draws.iter().filter(|d| d.is_particle()).cloned().collect(),
         false => Vec::new(),
     };
-    let mut targets = create_targets(graph, samples, size, (split.is_some(), keep_depth));
-    targets.store_depth = keep_depth || !particles.is_empty();
+    let mut targets = create_targets(
+        graph,
+        samples,
+        size,
+        (split.is_some(), keep_depth, sample_depth),
+    );
+    targets.store_depth = keep_depth || sample_depth || !particles.is_empty();
     // HDR alpha is the reactive mask (M4 4.6): 0 under the sky and opaque surfaces, blended
     // coverage over them. Nothing else reads it.
     let [r, g, b, _] = view.camera.clear;
@@ -443,6 +455,7 @@ pub(crate) fn add_forward(
         hdr: targets.hdr,
         motion: targets.motion,
         depth: targets.depth,
+        sampled_depth: sample_depth.then(|| targets.resolved.unwrap_or(targets.depth)),
     }
 }
 
@@ -501,7 +514,7 @@ fn create_targets(
     graph: &mut RenderGraph,
     samples: SampleCount,
     size: (NonZeroU32, NonZeroU32),
-    (split, keep_depth): (bool, bool),
+    (split, keep_depth, sample_depth): (bool, bool, bool),
 ) -> Targets {
     debug_assert!(
         !keep_depth || samples == SampleCount::X1,
@@ -510,7 +523,7 @@ fn create_targets(
     let sampled = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
     let multisampled = samples != SampleCount::X1;
     let hdr = graph.create_texture(desc(size, HDR, SampleCount::X1, sampled, "hdr"));
-    let depth_usage = match (split || keep_depth) && !multisampled {
+    let depth_usage = match (split || keep_depth || sample_depth) && !multisampled {
         true => sampled,
         false => TextureUsage::RENDER_TARGET,
     };
@@ -529,7 +542,7 @@ fn create_targets(
             graph.create_texture(desc(size, MOTION, samples, rt, "motion_msaa")),
         )
     });
-    let resolved = (split && multisampled).then(|| {
+    let resolved = ((split || sample_depth) && multisampled).then(|| {
         graph.create_texture(desc(
             size,
             DEPTH,
@@ -545,6 +558,7 @@ fn create_targets(
         msaa,
         resolved,
         store_depth: keep_depth,
+        sample_depth,
     }
 }
 
@@ -576,7 +590,7 @@ fn add_part(
                     p.uses(targets.motion, Use::ColorWrite);
                 }
             }
-            if let (Part::Early, Some(resolved)) = (part, targets.resolved) {
+            if let Some(resolved) = targets.resolved.filter(|_| resolves(part, &targets)) {
                 p.uses(resolved, Use::DepthWrite);
             }
             for map in &shadow_maps {
@@ -600,6 +614,12 @@ fn add_part(
             Ok(())
         })),
     );
+}
+
+/// Whether a forward pass of `part` resolves the multisampled depth: a split's first (for the
+/// HZB), and every pass that ends the depth when post-processing samples it.
+fn resolves(part: Part, t: &Targets) -> bool {
+    part == Part::Early || t.sample_depth
 }
 
 /// The attachments of a forward pass of `part`.
@@ -642,13 +662,13 @@ fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> 
         ],
         depth: Some(DepthAttachment {
             texture: ctx.texture(t.depth),
-            resolve: match (part, t.resolved) {
-                (Part::Early, Some(r)) => Some(DepthResolveTarget {
+            resolve: t
+                .resolved
+                .filter(|_| resolves(part, &t))
+                .map(|r| DepthResolveTarget {
                     texture: ctx.texture(r),
                     filter: DepthResolve::Min,
                 }),
-                _ => None,
-            },
             load: depth_load,
             store: match (part, t.store_depth) {
                 (Part::Early, _) | (_, true) => StoreOp::Store,
