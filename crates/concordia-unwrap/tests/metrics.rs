@@ -84,30 +84,33 @@ fn isometric_map_has_unit_stretch() {
 
 #[test]
 fn stretch_is_scale_invariant() {
+    // A similarity (rotation and scale) has unit stretch.
     let (p, i, _) = grid(4, |x, y| [x, y]);
-    let rotated = |x: f32, y: f32| {
+    let rotated = |q: &[f32; 3]| {
         [
-            0.1 + 0.3 * (0.6 * x - 0.8 * y + 0.8),
-            0.1 + 0.3 * (0.8 * x + 0.6 * y),
+            0.1 + 0.3 * (0.6 * q[0] - 0.8 * q[1] + 0.8),
+            0.1 + 0.3 * (0.8 * q[0] + 0.6 * q[1]),
         ]
     };
-    let base = metrics(
-        &p,
-        &i,
-        &p.iter().map(|q| rotated(q[0], q[1])).collect::<Vec<_>>(),
-    );
-    assert!((base.l2_stretch - 1.0).abs() < 1e-6, "{base:?}");
-    let big: Vec<[f32; 3]> = p.iter().map(|q| [q[0] * 37.0, q[1] * 37.0, q[2]]).collect();
-    let scaled = metrics(
-        &big,
-        &i,
-        &p.iter().map(|q| rotated(q[0], q[1])).collect::<Vec<_>>(),
-    );
-    assert!(
-        (scaled.l2_stretch - base.l2_stretch).abs() < 1e-6,
-        "{scaled:?} vs {base:?}"
-    );
-    assert!((scaled.linf_stretch - base.linf_stretch).abs() < 1e-6);
+    let similar = metrics(&p, &i, &p.iter().map(rotated).collect::<Vec<_>>());
+    assert!((similar.l2_stretch - 1.0).abs() < 1e-6, "{similar:?}");
+    // A sheared, anisotropic map keeps its stretch when the mesh or its UVs are scaled.
+    let sheared = |q: &[f32; 3]| [0.1 + 0.2 * q[0] + 0.05 * q[1], 0.1 + 0.4 * q[1]];
+    let uv: Vec<[f32; 2]> = p.iter().map(sheared).collect();
+    let base = metrics(&p, &i, &uv);
+    assert!(base.l2_stretch > 1.01, "{base:?}");
+    let big: Vec<[f32; 3]> = p
+        .iter()
+        .map(|q| [q[0] * 37.0, q[1] * 37.0, q[2] * 37.0])
+        .collect();
+    let small_uv: Vec<[f32; 2]> = uv.iter().map(|u| [u[0] * 0.5, u[1] * 0.5]).collect();
+    for scaled in [metrics(&big, &i, &uv), metrics(&p, &i, &small_uv)] {
+        assert!(
+            (scaled.l2_stretch - base.l2_stretch).abs() < 1e-6,
+            "{scaled:?} vs {base:?}"
+        );
+        assert!((scaled.linf_stretch - base.linf_stretch).abs() < 1e-6);
+    }
 }
 
 #[test]
@@ -391,7 +394,10 @@ fn uv_hash_is_stable() {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    assert_eq!(hex, "PIN_ME");
+    assert_eq!(
+        hex,
+        "4999d59e652c3ac43e06116b3d4de76776164f9adbb87050fad8e9ba57d129a0"
+    );
     let mut moved = uv.clone();
     moved[0][0] = f32::from_bits(moved[0][0].to_bits() + 1);
     assert_ne!(uv_hash(&moved, &i), uv_hash(&uv, &i));
