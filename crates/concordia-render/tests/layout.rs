@@ -2,7 +2,7 @@
 
 use concordia_render::{
     BloomCompositePush, BloomPush, CompactPush, CullPush, DrawPush, HzbPush, MeshletPush,
-    ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
+    MotionBlurPush, ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
@@ -233,4 +233,16 @@ fn bloom_pushes_match_bloom_slang() {
     check_push_in::<BloomPush>("bloom.slang", "bloom_up", Stage::Compute);
     check_push_in::<BloomCompositePush>("bloom.slang", "bloom_composite_check", Stage::Compute);
     check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom", Stage::Fragment);
+}
+
+/// Motion blur's push, shared by its three kernels (M16 16.5).
+#[test]
+fn motion_blur_push_matches_motion_blur_slang() {
+    for entry in [
+        "motion_blur_tiles",
+        "motion_blur_neighbours",
+        "motion_blur_gather",
+    ] {
+        check_push_in::<MotionBlurPush>("motion_blur.slang", entry, Stage::Compute);
+    }
 }

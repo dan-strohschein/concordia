@@ -3458,7 +3458,7 @@ impl Renderer {
             (samples, scene),
             &sampled,
             (sky, grid, over),
-            (split, temporal.is_some(), self.replays_draws()),
+            (split, (temporal.is_some(), false), self.replays_draws()),
         );
         let hdr = match &temporal {
             Some(job) => self.add_temporal(&mut graph, &targets, job)?,

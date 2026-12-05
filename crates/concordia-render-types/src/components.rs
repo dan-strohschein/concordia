@@ -80,6 +80,8 @@ pub struct Camera {
     pub tonemap: Tonemap,
     /// Bloom (off by default; M16 16.1).
     pub bloom: crate::Bloom,
+    /// Motion blur (off by default; M16 16.5).
+    pub motion_blur: crate::MotionBlur,
     /// The highest priority camera is the default view.
     pub priority: i32,
 }
@@ -93,6 +95,7 @@ impl Default for Camera {
             exposure_ev100: 15.0,
             tonemap: Tonemap::default(),
             bloom: crate::Bloom::default(),
+            motion_blur: crate::MotionBlur::default(),
             priority: 0,
         }
     }
