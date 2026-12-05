@@ -381,10 +381,10 @@
 @purpose A chart rasterised to texels and dilated by the padding: each row's runs of set texels
 @fields
   width: u32 — Columns the mask spans
-  rows: [[(u32, u32)]] — Per row (bottom first), the set texels as ascending, disjoint half-open runs `[start, end)`
+  rows: [[(u32, u32)]] — Per row (bottom first), the set texels as ascending half-open runs `[start, end)`, apart (touching runs are joined)
   origin: V2 — The chart's origin in the mask, in texels
   core: Rect — A largest all-set rectangle inside the mask (a fit lower bound: the grid needs that much free space)
-@methods new, quarter_turn, height, area
+@methods new, quarter_turn, height
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-unwrap/src/outline.rs
 @source_line 10
@@ -414,14 +414,6 @@
 @sig (self) -> u32
 @source_file crates/concordia-unwrap/src/outline.rs
 @source_line 80
-
----
-
-@fn Mask.area
-@purpose Set texels
-@sig (self) -> u64
-@source_file crates/concordia-unwrap/src/outline.rs
-@source_line 85
 
 ---
 
@@ -1052,7 +1044,7 @@
 @sig (points: [V2], triangles: [[u32; 3]], scale: f64, pad: u32) -> Mask
 @calls [centring, cover_triangle, trim, dilate]
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 98
+@source_line 99
 
 ---
 
@@ -1061,7 +1053,7 @@
 @sig (length: f64) -> f64
 @calls [texels_for]
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 120
+@source_line 121
 
 ---
 
@@ -1069,7 +1061,7 @@
 @purpose The whole texels a span of `length` texels needs with [`SLACK`] at both ends
 @sig (length: f64) -> f64
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 125
+@source_line 126
 
 ---
 
@@ -1078,7 +1070,7 @@
 @sig (tri: [V2; 3], rows: [[(u32, u32)]]) -> None
 @calls [strip_range]
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 130
+@source_line 131
 
 ---
 
@@ -1086,7 +1078,7 @@
 @purpose The x-range of the triangle clipped to the strip `y0 ≤ y ≤ y1`
 @sig (tri: [V2; 3], (y0,y1): (f64, f64)) -> (f64, f64)?
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 144
+@source_line 145
 
 ---
 
@@ -1094,7 +1086,7 @@
 @purpose Sorts runs and joins those that overlap or touch
 @sig (runs: [(u32, u32)]) -> [(u32, u32)]
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 166
+@source_line 167
 
 ---
 
@@ -1103,7 +1095,7 @@
 @sig (rows: [[(u32, u32)]], pad: u32) -> [[(u32, u32)]]
 @calls [merge_runs]
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 179
+@source_line 180
 
 ---
 
@@ -1112,7 +1104,7 @@
 @sig (rows: [[(u32, u32)]], offset: V2) -> Mask
 @calls [Mask.new]
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 194
+@source_line 195
 
 ---
 
@@ -1120,7 +1112,7 @@
 @purpose The largest-area all-set rectangle of a mask (lowest, then leftmost, on ties), by the histogram-and-stack method
 @sig (width: u32, rows: [[(u32, u32)]]) -> Rect
 @source_file crates/concordia-unwrap/src/outline.rs
-@source_line 211
+@source_line 212
 
 ---
 
