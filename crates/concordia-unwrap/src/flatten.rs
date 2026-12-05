@@ -539,6 +539,13 @@ mod tests {
         );
         assert_eq!(pieces.len(), faces.len());
         assert!(pieces.iter().all(|p| p.faces.len() == 1 && is_valid(p)));
+        // Emitted in face order.
+        assert!(
+            pieces
+                .iter()
+                .enumerate()
+                .all(|(k, p)| p.faces == [k as u32])
+        );
     }
 
     #[test]
@@ -550,5 +557,44 @@ mod tests {
         assert!(signed_area2(uvs[0], uvs[1], uvs[2]) > 0.0);
         let d02 = (uvs[2][0].powi(2) + uvs[2][1].powi(2)).sqrt();
         assert!((d02 - 2.0).abs() < 1e-12, "{d02}");
+    }
+
+    #[test]
+    fn collinear_uvs_are_a_flip() {
+        let piece = FlatPiece {
+            faces: vec![0],
+            vertices: vec![0, 1, 2],
+            triangles: vec![[0, 1, 2]],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]],
+            area: 1.0,
+        };
+        assert!(has_flips(&piece));
+        assert!(!is_valid(&piece));
+    }
+
+    #[test]
+    fn an_axis_tie_splits_along_x() {
+        let square = [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.5, 0.5, 0.0]];
+        assert_eq!(longest_axis(&square), 0);
+        let yz = [[0.0, 0.0, 0.0], [0.0, 1.0, 1.0]];
+        assert_eq!(longest_axis(&yz), 1);
+    }
+
+    #[test]
+    fn a_median_tie_goes_by_face_index() {
+        // Faces 0..3 share one centroid x (stacked strips); face 4 lies left of them all.
+        let mut p = Vec::new();
+        let mut i = Vec::new();
+        for k in 0..4u32 {
+            let y = k as f32 * 2.0;
+            p.extend([[0.0, y, 0.0], [3.0, y, 0.0], [0.0, y + 1.0, 0.0]]);
+            i.extend([3 * k, 3 * k + 1, 3 * k + 2]);
+        }
+        p.extend([[-9.0, 0.0, 0.0], [-8.0, 0.0, 0.0], [-9.0, 1.0, 0.0]]);
+        i.extend([12, 13, 14]);
+        let topo = build(&p, &i);
+        // x spread 12 > y spread 7: split along x; the low half (two faces) is face 4 and the lowest tied face.
+        let parts = split(&topo, &[0, 1, 2, 3, 4]);
+        assert_eq!(parts, vec![vec![0], vec![4], vec![1], vec![2], vec![3]]);
     }
 }

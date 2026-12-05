@@ -148,4 +148,10 @@ mod tests {
         let t = build(&p, &[0, 1, 2, 0, 1, 3]);
         assert!(t.neighbours.iter().all(|n| *n == [NONE; 3]));
     }
+
+    #[test]
+    fn negative_zero_welds_with_zero() {
+        let p = [[0.0, 0.0, 0.0], [-0.0, 0.0, -0.0], [1.0, 0.0, 0.0]];
+        assert_eq!(build(&p, &[]).weld, vec![0, 0, 1]);
+    }
 }

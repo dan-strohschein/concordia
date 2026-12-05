@@ -167,3 +167,26 @@ fn assemble(
         charts: pieces.len() as u32,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remap_refuses_an_xref_past_the_stream() {
+        let stream = [10u8, 20, 30];
+        assert_eq!(remap(&[2, 0, 2], &stream), Ok(vec![30, 10, 30]));
+        assert_eq!(
+            remap(&[0, 3], &stream),
+            Err(UnwrapError::XrefOutOfRange {
+                at: 1,
+                source_vertex: 3,
+                len: 3
+            })
+        );
+        assert!(matches!(
+            remap::<u8>(&[0], &[]),
+            Err(UnwrapError::XrefOutOfRange { len: 0, .. })
+        ));
+    }
+}
