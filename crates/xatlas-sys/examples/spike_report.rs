@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         xatlas_sys::XATLAS_COMMIT
     );
     println!(
-        "| mesh | tris | L2 | L∞ | flips | overlaps | charts (xatlas) | util | seams (norm) | split | atlases | out□ | hash ST | ST=MT2=MT8, run-to-run | t ST ms | t MT ms |"
+        "| mesh | tris | L2 | L∞ | flips | overlaps | charts (xatlas) | util | seams (norm) | split | atlases (size) | out□ | hash ST | ST=MT2=MT8, run-to-run | t ST ms | t MT ms |"
     );
     println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     let corpus = Corpus::workspace();
@@ -100,7 +100,7 @@ fn row(name: &str, p: &[[f32; 3]], ix: &[u32], time: bool, all: u32, png: Option
         (f64::NAN, f64::NAN)
     };
     println!(
-        "| {name} | {} | {:.3} | {:.2} | {} | {} | {} ({}) | {:.3} | {:.1} ({:.2}) | {:.3} | {} | {} | {} | {} | {:.1} | {:.1} |",
+        "| {name} | {} | {:.3} | {:.2} | {} | {} | {} ({}) | {:.3} | {:.1} ({:.2}) | {:.3} | {} ({}×{}) | {} | {} | {} | {:.1} | {:.1} |",
         ix.len() / 3,
         m.l2_stretch,
         m.linf_stretch,
