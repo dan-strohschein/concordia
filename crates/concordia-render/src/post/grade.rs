@@ -303,6 +303,17 @@ mod tests {
                 },
             ),
             (
+                "contrast past the half-float range, then gamma",
+                Grading {
+                    global: ColorCorrection {
+                        contrast: [2.0, 2.0, 2.0, 1.0],
+                        gamma: [2.0, 2.0, 2.0, 1.0],
+                        ..ColorCorrection::default()
+                    },
+                    ..Grading::default()
+                },
+            ),
+            (
                 "extremes",
                 Grading {
                     global: ColorCorrection {
@@ -318,9 +329,11 @@ mod tests {
         ]
     }
 
-    /// Black, then colours from 1e-4 to 64 (four decades plus HDR), hashed into hues.
+    /// Black, a few values far past 64 (where a power can leave the half-float range), then
+    /// colours from 1e-4 to 64 (four decades plus HDR), hashed into hues.
     fn points() -> Vec<[f32; 3]> {
-        std::iter::once([0.0; 3])
+        [[0.0; 3], [1e3; 3], [1e4; 3], [3e4; 3], [6e4, 1e4, 500.0]]
+            .into_iter()
             .chain((0..1023u32).map(|i| {
                 let h = i.wrapping_mul(2_654_435_761);
                 let t = [h & 0x3ff, (h >> 10) & 0x3ff, (h >> 20) & 0x3ff];
@@ -335,9 +348,19 @@ mod tests {
         constants: &GradeConstants,
         points: &[[f32; 3]],
     ) -> Vec<[f32; 3]> {
+        gpu_run(device, "grade_check", &grade_data(constants, None), points)
+    }
+
+    /// `entry` of `grade.slang` over `points` with grade buffer `data`, on the GPU.
+    fn gpu_run(
+        device: &dyn Device,
+        entry: &str,
+        data: &[u8],
+        points: &[[f32; 3]],
+    ) -> Vec<[f32; 3]> {
         let upload =
             |bytes: &[u8], label| concordia_rhi::transfer::upload(device, bytes, label).unwrap();
-        let grade = upload(&grade_data(constants, None), "grade data");
+        let grade = upload(data, "grade data");
         let bytes: Vec<u8> = points
             .iter()
             .flat_map(|p| [p[0], p[1], p[2], 0.0])
@@ -358,7 +381,7 @@ mod tests {
             .iter()
             .flat_map(|w| w.to_le_bytes())
             .collect();
-        let pipeline = test_gpu::compute(device, "grade.slang", "grade_check");
+        let pipeline = test_gpu::compute(device, "grade.slang", entry);
         test_gpu::run_commands(
             device,
             [
@@ -412,6 +435,54 @@ mod tests {
         }
     }
 
+    /// `grade_lut` against `apply_lut` (the LUT on sRGB-encoded values, decoded back), compared
+    /// in encoded space with 16.3a's filtering tolerance; dark values exercise the sRGB curves'
+    /// linear segments (mutant follow-up).
+    #[test]
+    fn grade_lut_matches_cpu_reference() {
+        let Some(device) = test_gpu::device() else {
+            return;
+        };
+        let device = device.as_ref();
+        let warm = concordia_assets::parse_cube(include_str!(
+            "../../../../tests/fixtures/lut/warm_17.cube"
+        ))
+        .unwrap();
+        let identity = LutData::identity(33).unwrap();
+        let points: Vec<[f32; 3]> = (0..256u32)
+            .map(|i| {
+                let t = i as f32 / 255.0;
+                // Half the points in the darks (encoded below 0.05), half over the range.
+                match i % 2 {
+                    0 => [t * 0.004, t * 0.002, t * 0.003],
+                    _ => [t, t * t, 1.0 - t],
+                }
+            })
+            .collect();
+        for (name, lut, step) in [("warm", &warm, 0.07), ("identity", &identity, 1.0 / 32.0)] {
+            let mut up = crate::gpu::Uploads::new();
+            let gpu_lut = GpuLut::upload(device, &mut up, lut, name).unwrap();
+            up.flush(device).unwrap();
+            for intensity in [1.0, 0.5] {
+                let data = grade_data(&Grading::default().constants(), Some((&gpu_lut, intensity)));
+                let gpu = gpu_run(device, "grade_lut_check", &data, &points);
+                let tolerance = 3.0 * step / 256.0 + 1e-4;
+                let enc = concordia_render_types::tonemap::srgb_encode;
+                for (p, g) in points.iter().zip(&gpu) {
+                    let c = concordia_render_types::grading::apply_lut(lut, intensity, *p);
+                    let off = (0..3)
+                        .map(|k| (enc(g[k]) - enc(c[k])).abs())
+                        .fold(0.0, f32::max);
+                    assert!(
+                        off <= tolerance,
+                        "{name} at {intensity}: {p:?} gpu {g:?} cpu {c:?}"
+                    );
+                }
+            }
+            device.destroy_texture(gpu_lut.texture);
+        }
+    }
+
     #[test]
     fn grade_data_places_every_row() {
         let grading = &gradings()[1].1;
@@ -433,6 +504,11 @@ mod tests {
             .collect();
         let row = |i: usize| [f[i * 4], f[i * 4 + 1], f[i * 4 + 2], f[i * 4 + 3]];
         assert_eq!(row(1)[..3], constants.white_balance[1]);
+        assert_eq!(
+            [row(0)[3], row(1)[3], row(2)[3]],
+            [0.0; 3],
+            "the matrix rows' w is 0"
+        );
         let highlights = constants.sets[2];
         assert_eq!(row(3 + 10 + 2)[..3], highlights.gamma);
         assert_eq!(row(3 + 10 + 4)[..3], highlights.offset);
@@ -463,6 +539,13 @@ mod tests {
         assert_eq!(lut.defines().len(), 1);
         assert!(lut.contains(F::LUT) && !lut.contains(F::GRADE));
         assert_eq!(F::every().count(), 8);
+        let bloom = F::default().with(F::BLOOM, true);
+        assert!(!bloom.is_empty());
+        assert_eq!(bloom.entry(), "tonemap_post", "bloom alone uses the family");
+        assert_eq!(
+            bloom.defines().keys().cloned().collect::<Vec<_>>(),
+            ["TONEMAP_BLOOM"]
+        );
     }
 
     /// Every features × format combination compiles from the one family, each once (cached), and

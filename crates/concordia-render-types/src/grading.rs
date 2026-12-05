@@ -421,11 +421,10 @@ fn white_xy(t: f64, tint: f64) -> [f64; 2] {
     let [u2, v2] = uv(planck_xy(t + 1.0));
     let (du, dv) = (u2 - u, v2 - v);
     let len = (du * du + dv * dv).sqrt();
-    // The normal to the locus pointing up in v (towards green).
-    let (nu, nv) = match du >= 0.0 {
-        true => (-dv / len, du / len),
-        false => (dv / len, -du / len),
-    };
+    // u falls as the temperature rises over the whole fit (1667–25000 K), so this normal points
+    // up in v (towards green).
+    debug_assert!(du < 0.0, "the locus runs towards lower u at {t} K");
+    let (nu, nv) = (dv / len, -du / len);
     xy_from_uv([u + nu * tint * TINT_DUV, v + nv * tint * TINT_DUV])
 }
 

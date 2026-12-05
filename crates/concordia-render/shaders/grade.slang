@@ -78,3 +78,12 @@ void grade_check(uint3 id : SV_DispatchThreadID, uniform GradeCheckPush push) {
     float3 c = ((float4*)g_buffers.ptr[push.points])[id.x].xyz;
     ((float4*)g_buffers.ptr[push.out])[id.x] = float4(grade_hdr(push.grade, c), 0.0);
 }
+
+// Test kernel (`post/grade.rs`): `grade_lut` of each point (linear display values).
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void grade_lut_check(uint3 id : SV_DispatchThreadID, uniform GradeCheckPush push) {
+    if (id.x >= push.count) { return; }
+    float3 c = ((float4*)g_buffers.ptr[push.points])[id.x].xyz;
+    ((float4*)g_buffers.ptr[push.out])[id.x] = float4(grade_lut(push.grade, c), 0.0);
+}

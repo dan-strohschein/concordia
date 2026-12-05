@@ -9,6 +9,8 @@ use concordia_render_types::grading::{
 };
 use concordia_render_types::{Camera, Tonemap, tonemap};
 
+use concordia_render_types::grading::GradeConstants;
+
 /// Our own warm grade (`tools/fixtures/make_lut.py`, 16.3a).
 const WARM: &str = include_str!("../../../tests/fixtures/lut/warm_17.cube");
 
@@ -445,4 +447,173 @@ fn grading_settings_round_trip_and_default_when_absent() {
         serde_json::from_str::<Grading>(r#"{"exposure":1}"#).is_err(),
         "unknown fields"
     );
+}
+
+/// Mutant follow-up (16.3b): white balance runs inside `GradeConstants::apply`, and the range
+/// weights come from the balanced colour's luminance.
+#[test]
+fn apply_balances_first_and_weighs_the_balanced_luminance() {
+    let g = Grading {
+        white_balance: WhiteBalance {
+            temperature: 2000.0,
+            tint: 0.0,
+        },
+        shadows: ColorCorrection {
+            gain: [2.0, 2.0, 2.0, 1.0],
+            ..ColorCorrection::default()
+        },
+        ..Grading::default()
+    };
+    assert!(g.grades(), "white balance alone is a grade");
+    let k: GradeConstants = g.constants();
+    // White balance alone (4000 K keeps grey inside the gamut): `apply` is the matrix.
+    let alone = Grading {
+        white_balance: WhiteBalance {
+            temperature: 4000.0,
+            tint: 0.0,
+        },
+        ..Grading::default()
+    }
+    .constants();
+    let grey = [0.5; 3];
+    let balanced = apply(alone.white_balance, grey);
+    assert!(
+        close(alone.apply(grey), balanced, 1e-5),
+        "{:?} against {balanced:?}",
+        alone.apply(grey)
+    );
+    assert!(
+        !close(balanced, grey, 1e-2),
+        "4000 K moves grey: {balanced:?}"
+    );
+    // A dark colour on the shadows' ramp: the balance changes its luminance, so the weights must
+    // follow the balanced value.
+    let c = [0.03, 0.04, 0.08];
+    let b = apply(k.white_balance, c);
+    assert!((luma(b) - luma(c)).abs() > 1e-3, "{c:?} → {b:?}");
+    let w = range_weights(luma(b), g.shadows_max, g.highlights_min);
+    let mut want = [0.0; 3];
+    for (set, wk) in k.sets.iter().zip(w) {
+        let v = correct(b, set);
+        (0..3).for_each(|i| want[i] += v[i] * wk);
+    }
+    assert!(
+        close(k.apply(c), want, 1e-6),
+        "{:?} against {want:?}",
+        k.apply(c)
+    );
+}
+
+/// Mutant follow-up (16.3b): the boundaries of the settings and of the weights.
+#[test]
+fn grading_bounds_are_exact() {
+    let ok = |g: Grading| g.validate().map_err(|e| e.to_string());
+    assert_eq!(
+        ok(Grading {
+            shadows_max: 0.3,
+            highlights_min: 0.3,
+            ..Grading::default()
+        }),
+        Ok(()),
+        "equal bounds are allowed"
+    );
+    assert!(
+        ok(Grading {
+            highlights_min: 1.0,
+            ..Grading::default()
+        })
+        .unwrap_err()
+        .contains("highlights_min")
+    );
+    for tint in [1.5, -1.5] {
+        let g = Grading {
+            white_balance: WhiteBalance {
+                temperature: 6500.0,
+                tint,
+            },
+            ..Grading::default()
+        };
+        assert!(
+            ok(g).unwrap_err().contains("white_balance.tint"),
+            "tint {tint}"
+        );
+    }
+    assert_eq!(
+        ok(Grading {
+            white_balance: WhiteBalance {
+                temperature: 6500.0,
+                tint: 1.0
+            },
+            ..Grading::default()
+        }),
+        Ok(())
+    );
+    // Highlights reach full weight at luminance 1, not before.
+    let w = range_weights(0.95, 0.09, 0.5);
+    assert!(w[2] < 1.0 && w[1] > 0.0, "{w:?}");
+    assert!(
+        (range_weights(0.95, 0.09, 0.5)[2] - {
+            let t: f32 = 0.9;
+            t * t * (3.0 - 2.0 * t)
+        })
+        .abs()
+            < 1e-6
+    );
+    // A LUT at intensity 0 is not applied.
+    let lut: concordia_assets::AssetRef = "builtin:lut/identity".parse().unwrap();
+    let off = Grading {
+        lut: Some(lut.clone()),
+        lut_intensity: 0.0,
+        ..Grading::default()
+    };
+    assert_eq!(off.applied_lut(), None);
+    let on = Grading {
+        lut: Some(lut.clone()),
+        lut_intensity: 0.001,
+        ..Grading::default()
+    };
+    assert_eq!(on.applied_lut(), Some(&lut));
+}
+
+/// Mutant follow-up (16.3b): sRGB decoding's linear segment ends at 0.04045 (encoded).
+#[test]
+fn srgb_decode_is_linear_up_to_its_threshold() {
+    for e in [0.004, 0.02, 0.04] {
+        assert!((tonemap::srgb_decode(e) - e / 12.92).abs() < 1e-9, "{e}");
+        assert!(
+            (tonemap::srgb_encode(tonemap::srgb_decode(e)) - e).abs() < 1e-6,
+            "{e} round-trips"
+        );
+    }
+    assert!((tonemap::srgb_decode(0.5) - 0.214_041).abs() < 1e-5);
+}
+
+/// Mutant follow-up (16.3b): the tint's direction holds over the whole temperature range.
+#[test]
+fn tint_pushes_towards_magenta_at_every_temperature() {
+    for temperature in [1667.0, 2500.0, 4000.0, 6500.0, 12000.0, 25000.0] {
+        // The tinted white is greener (it moved up across the locus), at every temperature.
+        let lamp = white_rgb(WhiteBalance {
+            temperature,
+            tint: 0.5,
+        });
+        let plain = white_rgb(WhiteBalance {
+            temperature,
+            tint: 0.0,
+        });
+        assert!(
+            // Both whites have luminance 1 (some leave the sRGB gamut, so no channel ratios).
+            lamp[1] > plain[1] && (luma(lamp) - 1.0).abs() < 1e-3,
+            "a positive tint's white is greener at {temperature} K: {plain:?} → {lamp:?}"
+        );
+    }
+    // Balancing it away pushes grey towards magenta (temperatures that keep grey in gamut).
+    for temperature in [4000.0, 6500.0, 12000.0] {
+        let neutral = apply(wb(temperature, 0.0), [0.5; 3]);
+        let magenta = apply(wb(temperature, 0.5), [0.5; 3]);
+        assert!(
+            magenta[1] < neutral[1],
+            "{temperature} K: {neutral:?} → {magenta:?}"
+        );
+    }
 }

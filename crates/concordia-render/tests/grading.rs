@@ -182,6 +182,28 @@ fn identity_grade_is_bitwise_unchanged() {
     assert!(graded.rgba != today.rgba, "a grade changes the frame");
 }
 
+/// White balance alone is a grade: the frame changes (mutant follow-up).
+#[test]
+fn white_balance_alone_grades_the_frame() {
+    let Some(mut r) = renderer() else { return };
+    let (mut plain, _) = flat([0.4; 3], Tonemap::AgX, Grading::default());
+    let balanced = Grading {
+        white_balance: WhiteBalance {
+            temperature: 4000.0,
+            tint: 0.0,
+        },
+        ..Grading::default()
+    };
+    let (mut cool, _) = flat([0.4; 3], Tonemap::AgX, balanced.clone());
+    let (a, b) = (centre(&mut r, &mut plain), centre(&mut r, &mut cool));
+    assert!(
+        b[2] > a[2] && b[0] < a[0],
+        "4000 K cools grey: {a:?} → {b:?}"
+    );
+    let want = encoded(grading::display(&balanced, Tonemap::AgX, None, [0.4; 3]));
+    assert!(within(b, want, 1), "{b:?} against {want:?}");
+}
+
 /// The grade acts on pre-exposed HDR before the operator: with the linear clamp, 3.2 and 6.4 both
 /// clip to white ungraded, but graded down by a quarter they come back as 0.8 and 1.0.
 #[test]
