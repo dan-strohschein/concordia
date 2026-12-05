@@ -36,6 +36,15 @@
 
 ---
 
+@const DEFAULT_INTENSITY
+@purpose The default bloom intensity, measured on the m9-photon dark room so its look holds (ADR-0345)
+@type f32
+@value 0.1
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 45
+
+---
+
 @const MAX_RADIUS
 @purpose The largest `radius`
 @type f32
@@ -487,15 +496,15 @@
   clear: [f32; 4] — Linear clear color (RGBA)
   msaa: Msaa — Anti-aliasing
   exposure_ev100: f32 — Exposure as EV100 (physical camera; 15 suits direct sunlight)
-  exposure: Exposure — Manual or auto exposure, and compensation (M16 16.2; Manual by default)
+  exposure: Exposure — Manual or auto exposure, and compensation (M16 16.2; auto by default since the gate, ADR-0345)
   tonemap: Tonemap — Tone mapping
-  bloom: Bloom — Bloom (off by default; M16 16.1).
+  bloom: Bloom — Bloom (M16 16.1; on by default since the gate, ADR-0345).
   depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
   motion_blur: MotionBlur — Motion blur (off by default; M16 16.5).
   grading: Grading — Colour grading: white balance and corrections before the tonemapper, a LUT after it (the identity by default; M16...
   lens: Lens — Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16 16.6).
   priority: i32 — The highest priority camera is the default view
-@methods default, exposure
+@methods default, exposure, reference, post_off
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
 @source_line 68
@@ -516,6 +525,23 @@
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
 @source_line 121
+
+---
+
+@fn Camera.reference
+@purpose The default camera pinned post-off (ADR-0345): what tests and scenes that compare radiometry build on
+@sig () -> Camera
+@calls [Camera.default, Camera.post_off]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 127
+
+---
+
+@fn Camera.post_off
+@purpose This camera pinned post-off: bloom intensity 0 (other bloom settings kept) and Manual exposure with compensation 0, the pre-flip image
+@sig (self) -> Camera
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 134
 
 ---
 
@@ -840,16 +866,25 @@
 
 ---
 
+@const DEFAULT_COMPENSATION
+@purpose The default exposure compensation in stops, calibrated on the dark room and atrium (ADR-0345); applies in Manual too
+@type f32
+@value 1.5
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 98
+
+---
+
 @type Exposure
 @kind struct
 @purpose A camera's exposure: how it is picked and a compensation in stops
 @fields
   mode: ExposureMode — Manual (the camera's `exposure_ev100`) or auto
   compensation: f32 — Stops brighter (+) or darker (−) than the picked exposure
-@methods validate, auto
+@methods default, validate, auto
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/exposure.rs
-@source_line 94
+@source_line 103
 
 ---
 

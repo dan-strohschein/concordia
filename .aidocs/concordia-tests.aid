@@ -4960,3 +4960,21 @@
 @calls [concordia-gen.ProviderRegistry.procedural, concordia-gen.ProviderRegistry.get, orb_texture_request, concordia-gen.GenContext.new]
 @source_file tests/src/unreal_bundle.rs
 @source_line 171
+
+---
+
+@fn post_pin.pin_cameras
+@purpose Every camera of the open scene set to `Camera::post_off` of itself through Engine API calls (M16 16.8, ADR-0345); the reference harness calls it on every scene it opens
+@sig (call: FnMut(str, Value) -> Value ! str) -> None ! str
+@calls [concordia-render.Camera.post_off]
+@source_file tests/src/post_pin.rs
+@source_line 9
+
+---
+
+@fn post_pin.post_off
+@purpose A code-built camera's `entity.spawn` JSON pinned post-off, so goldens of code-built scenes render as before the flip
+@sig (camera: Value) -> Value
+@calls [concordia-render.Camera.post_off]
+@source_file tests/src/post_pin.rs
+@source_line 34
