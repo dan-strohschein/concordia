@@ -9,8 +9,8 @@ use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, i
 /// The eight built-in skills the plan names (3.6), plus team comms (3.6b), animation (M2 2.4.5)
 /// navigation (M2 2.5a), sound design and music (M2 2.7a.2), the sample tour (M3 3.9a), and
 /// destruction and garments (M8 8.10b), tuning GI (M9 9.9b), authoring effects (M11 11.12), and
-/// rigging and keyframing (M12 12.14), and porting GDScript (M5 5.7).
-const PLANNED: [&str; 27] = [
+/// rigging and keyframing (M12 12.14), porting GDScript (M5 5.7), and tuning post (M16 16.7b).
+const PLANNED: [&str; 28] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
@@ -36,6 +36,7 @@ const PLANNED: [&str; 27] = [
     "concordia-terra-templates",
     "concordia-traffic",
     "concordia-tune-gi",
+    "concordia-tune-post",
     "concordia-ui",
     "concordia-write-playtest",
 ];
@@ -1697,6 +1698,119 @@ fn tune_gi_skill_teaches_shadows_with_real_params_and_counters() {
         "if available",
         "vsm.render",
         "shadow layer",
+    ] {
+        assert!(text.contains(needle), "the skill explains {needle}");
+    }
+}
+
+/// `patch` merged into a default `Camera`: it must stay a valid camera whose post settings
+/// pass their own validation. Returns the camera.
+fn patched_camera(patch: &serde_json::Value) -> concordia_render::Camera {
+    let mut value = serde_json::to_value(concordia_render::Camera::default()).unwrap();
+    concordia_api::merge_patch(&mut value, patch);
+    let camera: concordia_render::Camera =
+        serde_json::from_value(value).unwrap_or_else(|e| panic!("Camera patch {patch}: {e}"));
+    let checks = [
+        camera.bloom.validate().map_err(|e| e.to_string()),
+        camera.exposure.validate().map_err(|e| e.to_string()),
+        camera.depth_of_field.validate().map_err(|e| e.to_string()),
+        camera.motion_blur.validate().map_err(|e| e.to_string()),
+        camera.grading.validate().map_err(|e| e.to_string()),
+    ];
+    for check in checks {
+        check.unwrap_or_else(|e| panic!("Camera patch {patch}: {e}"));
+    }
+    camera
+}
+
+/// Checks a core tool's example `args` against the method's reflected params (`tool` is the MCP
+/// name, e.g. `component_patch` for `component.patch`).
+fn core_params(tool: &str, args: &serde_json::Value) {
+    let method = concordia_api::methods()
+        .iter()
+        .find(|m| m.tool_name() == tool)
+        .unwrap_or_else(|| panic!("{tool} is not a core method"));
+    let mut args = args.clone();
+    if args["entity"].as_str().is_some_and(|e| e.starts_with('<')) {
+        // The skill's placeholder for the camera's id.
+        args["entity"] = "01a225f1-8405-71d2-b01e-d6fedcd184df".into();
+    }
+    concordia_reflect::validate_json(&args, method.params)
+        .unwrap_or_else(|e| panic!("{tool} {args}: {e}"));
+}
+
+/// M16 16.7b: the post skill reads and changes the camera's post settings with real params, in a
+/// transaction it can undo; every `Camera` patch it shows is valid; it names post's view modes and
+/// `render_stats`' post block, and gives Unreal-matching values.
+#[test]
+fn tune_post_skill_examples_are_real_params_and_valid_camera_patches() {
+    let text = skill("concordia-tune-post");
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(text, "") {
+        match tool.as_str() {
+            "component_get" => {
+                core_params(&tool, &args);
+                assert_eq!(args["component"], "Camera", "{args}");
+            }
+            "component_patch" => {
+                core_params(&tool, &args);
+                assert_eq!(args["component"], "Camera", "{args}");
+                let camera = patched_camera(&args["patch"]);
+                for key in args["patch"].as_object().expect("an object patch").keys() {
+                    seen.insert(format!("patch {key}"));
+                }
+                if matches!(
+                    camera.exposure.mode,
+                    concordia_render::ExposureMode::Auto(_)
+                ) {
+                    seen.insert("auto exposure".to_owned());
+                }
+            }
+            "schema_get" | "txn_begin" | "txn_commit" | "txn_undo" => core_params(&tool, &args),
+            "capture_screenshot" => {
+                parses::<concordia_render::CaptureScreenshotParams>(&tool, &args)
+            }
+            "render_stats" => parses::<concordia_render::RenderStatsParams>(&tool, &args),
+            _ => continue,
+        }
+        seen.insert(tool);
+    }
+    for needed in [
+        "component_get",
+        "component_patch",
+        "schema_get",
+        "txn_begin",
+        "txn_undo",
+        "capture_screenshot",
+        "render_stats",
+        "patch bloom",
+        "patch exposure",
+        "auto exposure",
+        "patch grading",
+        "patch depth_of_field",
+        "patch motion_blur",
+    ] {
+        assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
+    }
+    for needle in [
+        "mcp__concordia__txn_commit",
+        "\"view_mode\": \"bloom\"",
+        "\"view_mode\": \"coc\"",
+        "\"view_mode\": \"exposure_histogram\"",
+        "frame.post",
+        "line_ms",
+        "gpu_ms",
+        "0.8 ms",
+        "post.bloom",
+        "perf_mode",
+        "low_percent",
+        "high_percent",
+        "stops",
+        "−1",
+        "aperture",
+        "never changes the exposure",
+        "lut_intensity",
+        "Unreal",
     ] {
         assert!(text.contains(needle), "the skill explains {needle}");
     }
