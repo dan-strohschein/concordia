@@ -50,6 +50,26 @@ fn corpus_loads_every_mesh() {
     }
     let get = |name: &str| meshes.iter().find(|m| m.name == name).unwrap();
     assert_eq!(get("one_triangle").indices.len(), 3);
+    // Identity, not just validity: the strip is 320×120 cells, the rock a surface-nets mesh of
+    // a few metres.
+    assert_eq!(get("canyon_tile").indices.len() / 3, 320 * 120 * 2);
+    assert_eq!(get("gen_sdf_rock").indices.len() / 3, 151_092);
+    let extent = |m: &CorpusMesh| {
+        (0..3)
+            .map(|k| {
+                let v = m.positions.iter().map(|p| p[k]);
+                v.clone().fold(f32::MIN, f32::max) - v.fold(f32::MAX, f32::min)
+            })
+            .fold(0.0, f32::max)
+    };
+    assert!(
+        extent(get("gen_sdf_rock")) < 20.0,
+        "a rock, not a ground strip"
+    );
+    assert!(
+        extent(get("canyon_tile")) > 50.0,
+        "a ground strip, not a rock"
+    );
     assert!(
         get("canyon_tile").indices.len() / 3 > 50_000,
         "canyon_tile is a large mesh"

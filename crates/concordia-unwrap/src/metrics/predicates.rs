@@ -143,4 +143,33 @@ mod tests {
             }
         }
     }
+
+    fn pt(x: u32, y: u32) -> [f32; 2] {
+        [f32::from_bits(x), f32::from_bits(y)]
+    }
+
+    #[test]
+    fn the_filter_defers_when_the_naive_determinant_is_wrong() {
+        // Three exactly collinear points on y = 3x at very different magnitudes: the naive f64
+        // determinant is positive, the exact one zero.
+        let (a, b, c) = (
+            pt(0x362522d0, 0x36f7b438),
+            pt(0x4ab21118, 0x4b858cd2),
+            pt(0x56e9ace8, 0x57af41ae),
+        );
+        assert_eq!(orient(a, b, c), Orientation::Collinear);
+        assert_eq!(orient(b, c, a), Orientation::Collinear);
+    }
+
+    #[test]
+    fn the_sign_comes_from_the_largest_component() {
+        // Near-collinear: the exact sum is positive but its smallest expansion component isn't.
+        let (a, b, c) = (
+            pt(0x303c6da0, 0x310d5239),
+            pt(0x4f9a6910, 0x50679d98),
+            pt(0x55fa97c0, 0x56bbf1d0),
+        );
+        assert_eq!(orient(a, b, c), Orientation::Ccw);
+        assert_eq!(orient(a, c, b), Orientation::Cw);
+    }
 }

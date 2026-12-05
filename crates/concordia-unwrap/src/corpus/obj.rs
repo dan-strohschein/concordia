@@ -93,3 +93,50 @@ pub(super) fn load(
     }
     Ok((positions, indices))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn objects_are_merged_with_their_vertex_base() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("two.obj");
+        let text =
+            "o a\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\no b\nv 5 0 0\nv 6 0 0\nv 5 1 0\nf 4 6 5\n";
+        std::fs::write(&path, text).unwrap();
+        let (positions, indices) = load("test", &path).unwrap();
+        // tobj may reorder each object's vertices; the triangles' corners must survive.
+        let corners: Vec<[f32; 3]> = indices.iter().map(|i| positions[*i as usize]).collect();
+        let expected = [
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [0., 1., 0.],
+            [5., 0., 0.],
+            [5., 1., 0.],
+            [6., 0., 0.],
+        ];
+        assert_eq!(corners, expected);
+        assert_eq!(positions.len(), 6);
+        assert!(
+            indices[3..].iter().all(|i| (3..6).contains(i)),
+            "{indices:?}"
+        );
+    }
+
+    #[test]
+    fn weld_merges_equal_positions_in_first_use_order() {
+        let p = [
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let (positions, indices) = weld(&p, &[1, 0, 3, 2, 1, 3]);
+        assert_eq!(
+            positions,
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+        );
+        assert_eq!(indices, [0, 1, 2, 1, 0, 2]);
+    }
+}

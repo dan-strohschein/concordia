@@ -124,3 +124,82 @@ fn mul(a: Mat4, b: Mat4) -> Mat4 {
 fn transform(m: Mat4, p: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|r| m[0][r] * p[0] + m[1][r] * p[1] + m[2][r] * p[2] + m[3][r])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two triangle primitives under a translated parent and a scaled child, external buffer.
+    fn write_fixture(dir: &Path) -> std::path::PathBuf {
+        let tri: [[f32; 3]; 3] = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let mut bin = Vec::new();
+        for _ in 0..2 {
+            for v in tri.iter().flatten() {
+                bin.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        for (k, idx) in [[0u16, 1, 2], [0, 2, 1]].iter().enumerate() {
+            for i in idx {
+                bin.extend_from_slice(&i.to_le_bytes());
+            }
+            if k == 0 {
+                bin.extend_from_slice(&[0, 0]);
+            }
+        }
+        std::fs::write(dir.join("two.bin"), &bin).unwrap();
+        let json = format!(
+            r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],
+            "nodes":[{{"translation":[10,0,0],"children":[1]}},{{"scale":[2,2,2],"mesh":0}}],
+            "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":2}},{{"attributes":{{"POSITION":1}},"indices":3}}]}}],
+            "buffers":[{{"uri":"two.bin","byteLength":{len}}}],
+            "bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":36}},{{"buffer":0,"byteOffset":36,"byteLength":36}},
+              {{"buffer":0,"byteOffset":72,"byteLength":6}},{{"buffer":0,"byteOffset":80,"byteLength":6}}],
+            "accessors":[
+              {{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}},
+              {{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}},
+              {{"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}},
+              {{"bufferView":3,"componentType":5123,"count":3,"type":"SCALAR"}}]}}"#,
+            len = bin.len()
+        );
+        let path = dir.join("two.gltf");
+        std::fs::write(&path, json).unwrap();
+        path
+    }
+
+    #[test]
+    fn node_transforms_and_primitive_bases_are_applied() {
+        let dir = tempfile::tempdir().unwrap();
+        let (positions, indices) = load("test", &write_fixture(dir.path()), "test").unwrap();
+        let placed = [[10.0, 0.0, 0.0], [12.0, 0.0, 0.0], [10.0, 2.0, 0.0]];
+        assert_eq!(positions, [placed, placed].concat());
+        assert_eq!(indices, [0, 1, 2, 3, 5, 4]);
+    }
+
+    #[test]
+    fn a_missing_file_is_reported_as_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = load("test", &dir.path().join("absent.glb"), "fetch it").unwrap_err();
+        assert!(
+            matches!(
+                err,
+                CorpusError::Missing {
+                    hint: "fetch it",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn column_major_product_composes_translation_then_scale() {
+        let mut t = IDENTITY;
+        t[3] = [1.0, 2.0, 3.0, 1.0];
+        let mut s = IDENTITY;
+        s[0][0] = 2.0;
+        s[1][1] = 3.0;
+        s[2][2] = 4.0;
+        assert_eq!(transform(mul(t, s), [1.0, 1.0, 1.0]), [3.0, 5.0, 7.0]);
+        assert_eq!(transform(mul(s, t), [1.0, 1.0, 1.0]), [4.0, 9.0, 16.0]);
+    }
+}

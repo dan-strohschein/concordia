@@ -1,6 +1,6 @@
 //! UV quality metrics (M15 15.0a): stretch, flips, overlaps, charts, utilisation, seams.
 
-use concordia_unwrap::metrics::STRETCH_CAP;
+use concordia_unwrap::metrics::{MAX_RESOLUTION, STRETCH_CAP};
 use concordia_unwrap::{MetricSettings, MetricsError, UvMesh, UvMetrics, measure, uv_hash};
 use proptest::prelude::*;
 
@@ -423,4 +423,261 @@ proptest! {
         prop_assert_eq!(m.flips, 0);
         prop_assert_eq!(m.overlaps, 0);
     }
+}
+
+#[test]
+fn resolution_and_padding_bounds_are_exact() {
+    let (p, i, uv) = unit_quad();
+    let run = |resolution, padding_texels| {
+        let mesh = UvMesh {
+            positions: &p,
+            indices: &i,
+            uvs: &uv,
+        };
+        measure(
+            &mesh,
+            &MetricSettings {
+                resolution,
+                padding_texels,
+            },
+        )
+    };
+    assert_eq!(MAX_RESOLUTION, 8192);
+    assert!(run(MAX_RESOLUTION, 0).is_ok());
+    assert!(matches!(
+        run(MAX_RESOLUTION + 1, 0),
+        Err(MetricsError::BadSettings {
+            field: "resolution",
+            ..
+        })
+    ));
+    assert!(run(1, 0).is_ok());
+    // Padding must stay below half the resolution: 7 of 16 is fine, 8 is refused; 8 of 17 is fine.
+    assert!(run(16, 7).is_ok());
+    assert!(matches!(
+        run(16, 8),
+        Err(MetricsError::BadSettings {
+            field: "padding_texels",
+            ..
+        })
+    ));
+    assert!(run(17, 8).is_ok());
+}
+
+#[test]
+fn index_equal_to_vertex_count_is_refused() {
+    let (p, _, uv) = unit_quad();
+    let mesh = UvMesh {
+        positions: &p,
+        indices: &[0, 1, 4],
+        uvs: &uv,
+    };
+    assert!(matches!(
+        measure(&mesh, &MetricSettings::default()),
+        Err(MetricsError::IndexOutOfRange {
+            at: 2,
+            index: 4,
+            vertices: 4
+        })
+    ));
+    let ok = UvMesh {
+        positions: &p,
+        indices: &[0, 1, 3],
+        uvs: &uv,
+    };
+    assert!(measure(&ok, &MetricSettings::default()).is_ok());
+}
+
+/// Two triangles sharing the 3D edge (0,0,0)–(3,4,0) (length 5) through split vertices.
+fn hinge(uv_far_end: [f32; 2]) -> UvMetrics {
+    let p = [
+        [0., 0., 0.],
+        [3., 4., 0.],
+        [3., 0., 0.],
+        [0., 0., 0.],
+        [3., 4., 0.],
+        [0., 4., 0.],
+    ];
+    let uv = [
+        [0.0, 0.0],
+        [0.3, 0.4],
+        [0.3, 0.0],
+        [0.0, 0.0],
+        uv_far_end,
+        [0.0, 0.4],
+    ];
+    metrics(&p, &[0, 2, 1, 3, 4, 5], &uv)
+}
+
+#[test]
+fn seam_length_is_the_edges_3d_length() {
+    let joined = hinge([0.3, 0.4]);
+    assert_eq!((joined.charts, joined.seam_length), (1, 0.0), "{joined:?}");
+    // Disagreeing at only one end of the edge makes it a seam.
+    let cut = hinge([0.3, 0.41]);
+    assert_eq!(cut.charts, 2, "{cut:?}");
+    assert!((cut.seam_length - 5.0).abs() < EPS, "{cut:?}");
+    let area = 12.0; // two right triangles of legs 3 and 4
+    assert!(
+        (cut.seam_length_normalised - 5.0 / f64::sqrt(area)).abs() < EPS,
+        "{cut:?}"
+    );
+}
+
+#[test]
+fn negative_zero_is_the_same_vertex_and_uv() {
+    // Decision: -0.0 and +0.0 are one position and one UV (they are equal numbers).
+    let p = [
+        [0., 0., 0.],
+        [1., 0., 0.],
+        [0., 1., 0.],
+        [-0.0, 0., 0.],
+        [0., 1., -0.0],
+        [1., 1., 0.],
+    ];
+    let uv = [
+        [0.0, 0.0],
+        [1.0, 0.0],
+        [0.0, 1.0],
+        [-0.0, 0.0],
+        [-0.0, 1.0],
+        [1.0, 1.0],
+    ];
+    // Triangle 2 shares the edge (0,0,0)–(0,1,0) through split vertices carrying -0.0.
+    let m = metrics(&p, &[0, 1, 2, 3, 4, 5], &uv);
+    assert_eq!((m.charts, m.seam_length), (1, 0.0), "{m:?}");
+}
+
+#[test]
+fn mirrored_layouts_measure_the_same() {
+    let mirror = |uv: &[[f32; 2]]| uv.iter().map(|u| [1.0 - u[0], u[1]]).collect::<Vec<_>>();
+    // A fold (flips and overlaps), a cube atlas, and coincident charts.
+    // Dyadic UVs, so mirroring is exact in f32.
+    let (gp, gi, mut guv) = grid(4, |x, y| [x * 0.5, y * 0.5]);
+    guv[6] = [0.4375, 0.4375];
+    let (cp, ci, cuv) = cut_cube();
+    let (qp, qi, quv) = unit_quad();
+    let twin: Vec<[f32; 3]> = qp
+        .iter()
+        .chain(
+            qp.iter()
+                .map(|q| [q[0], q[1], 1.0])
+                .collect::<Vec<_>>()
+                .iter(),
+        )
+        .copied()
+        .collect();
+    let twin_i: Vec<u32> = qi.iter().copied().chain(qi.iter().map(|k| k + 4)).collect();
+    let twin_uv: Vec<[f32; 2]> = quv
+        .iter()
+        .chain(quv.iter())
+        .map(|u| [u[0] * 0.25, u[1] * 0.75])
+        .collect();
+    for (p, i, uv) in [
+        (&gp, &gi, &guv),
+        (&cp, &ci, &cuv),
+        (&twin, &twin_i, &twin_uv),
+    ] {
+        let a = metrics(p, i, uv);
+        let b = metrics(p, i, &mirror(uv));
+        assert!(a.overlaps > 0 || a.charts > 1, "{a:?}");
+        assert_eq!(
+            (a.overlaps, a.flips, a.charts),
+            (b.overlaps, b.flips, b.charts),
+            "{a:?} vs {b:?}"
+        );
+        assert!(
+            (a.utilisation - b.utilisation).abs() < EPS,
+            "{a:?} vs {b:?}"
+        );
+        // Stretch only up to the f32 rounding of 1 − u (relative).
+        let close = |x: f64, y: f64| (x - y).abs() <= 1e-6 * x.abs().max(1.0);
+        assert!(
+            close(a.l2_stretch, b.l2_stretch) && close(a.linf_stretch, b.linf_stretch),
+            "{a:?} vs {b:?}"
+        );
+    }
+}
+
+/// `n` tiny separate triangles along the bottom edge, so the overlap grid has many cells.
+fn fillers(n: u32) -> (Vec<[f32; 3]>, Vec<u32>, Vec<[f32; 2]>) {
+    let (mut p, mut i, mut uv) = (Vec::new(), Vec::new(), Vec::new());
+    for k in 0..n {
+        let x = k as f32 / n as f32;
+        let base = p.len() as u32;
+        p.extend([[x, 0.0, 9.0], [x + 0.001, 0.0, 9.0], [x, 0.001, 9.0]]);
+        uv.extend([[x, 0.0], [x + 0.001, 0.0], [x, 0.001]]);
+        i.extend([base, base + 1, base + 2]);
+    }
+    (p, i, uv)
+}
+
+#[test]
+fn large_triangles_spanning_cells_count_once() {
+    for (b_uv, expected) in [
+        // Overlapping across most of the grid.
+        ([[0.5, 0.2], [0.9, 0.9], [0.2, 0.5]], 1),
+        // Touching along the whole diagonal, across many cells.
+        ([[0.1, 0.9], [0.9, 0.1], [0.9, 0.9]], 0),
+    ] {
+        let (mut p, mut i, mut uv) = fillers(100);
+        let base = p.len() as u32;
+        p.extend([
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [1., 0., 1.],
+            [1., 1., 1.],
+        ]);
+        uv.extend([[0.1, 0.1], [0.9, 0.1], [0.1, 0.9]]);
+        uv.extend(b_uv);
+        i.extend((base..base + 6).collect::<Vec<_>>());
+        assert_eq!(metrics(&p, &i, &uv).overlaps, expected, "{b_uv:?}");
+    }
+}
+
+#[test]
+fn sheared_map_has_known_stretch() {
+    // 3D = (u + v, v): J = [[1, 1], [0, 1]], det 1, so Γ is the golden ratio and L2 = √1.5.
+    let (flat, i, uv) = grid(2, |x, y| [x, y]);
+    let p: Vec<[f32; 3]> = flat.iter().map(|q| [q[0] + q[1], q[1], 0.0]).collect();
+    let m = metrics(&p, &i, &uv);
+    let golden = (1.0 + 5f64.sqrt()) / 2.0;
+    assert!((m.linf_stretch - golden).abs() < 1e-6, "{m:?}");
+    assert!((m.l2_stretch - 1.5f64.sqrt()).abs() < 1e-6, "{m:?}");
+}
+
+fn utilisation_at(uv: &[[f32; 2]], indices: &[u32], resolution: u32) -> f64 {
+    let positions: Vec<[f32; 3]> = uv.iter().map(|u| [u[0], u[1], 0.0]).collect();
+    let mesh = UvMesh {
+        positions: &positions,
+        indices,
+        uvs: uv,
+    };
+    measure(
+        &mesh,
+        &MetricSettings {
+            resolution,
+            padding_texels: 0,
+        },
+    )
+    .unwrap()
+    .utilisation
+}
+
+#[test]
+fn texels_touching_only_a_chart_edge_are_unused() {
+    // The half square below the diagonal at 4²: texel (i, j) is touched iff i + j < 4 (10 of 16);
+    // texels meeting the diagonal at one corner don't count.
+    let u = utilisation_at(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], &[0, 1, 2], 4);
+    assert!((u - 10.0 / 16.0).abs() < EPS, "{u}");
+}
+
+#[test]
+fn a_chart_ending_on_a_texel_boundary_does_not_spill() {
+    // In texels at 8²: (0,0), (4,3.5), (0,7). The apex sits on the boundary x = 4, and the texel
+    // right of it meets no edge's outside, so only the span keeps it out. 22 texels by sampling.
+    let u = utilisation_at(&[[0.0, 0.0], [0.5, 0.4375], [0.0, 0.875]], &[0, 1, 2], 8);
+    assert!((u - 22.0 / 64.0).abs() < EPS, "{u}");
 }
