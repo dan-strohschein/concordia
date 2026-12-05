@@ -459,3 +459,23 @@ fn fab_cache_flags_reach_the_import() {
         "the cache match is shown: {out}"
     );
 }
+
+#[test]
+fn import_help_names_the_project_formats_and_file_kinds() {
+    let dir = tempfile::tempdir().unwrap();
+    for args in [&["--help"][..], &["import", "--help"][..]] {
+        let output = run(args, dir.path());
+        assert!(output.status.success(), "{}", stderr(&output));
+        let help = stdout(&output);
+        let line = help
+            .lines()
+            .find(|l| l.contains("Import "))
+            .unwrap_or_else(|| panic!("no import line in {args:?}:\n{help}"));
+        for word in ["godot", "unreal", "interchange", "models", "audio"] {
+            assert!(
+                line.contains(word),
+                "{args:?}: {word} missing from {line:?}"
+            );
+        }
+    }
+}
