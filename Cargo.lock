@@ -1059,6 +1059,7 @@ dependencies = [
  "concordia-import-model",
  "concordia-reflect",
  "concordia-sdf",
+ "concordia-uv-metrics",
  "glam",
  "hound",
  "libm",

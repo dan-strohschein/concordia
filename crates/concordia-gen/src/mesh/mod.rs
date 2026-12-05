@@ -310,3 +310,61 @@ fn import_settings(request: &MeshRequest) -> Option<serde_json::Value> {
     )
     .then(|| serde_json::json!({ "meshlets": true }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Surface-nets meshes and canyon strips ask for a unique `uv1` (M15 15.3); rocks and strips
+    /// keep `meshlets: true`; the sweeps and primitives ask for nothing.
+    #[test]
+    fn import_settings_ask_for_uv1_on_unique_textured_shapes() {
+        let rock = MeshRequest::Rock {
+            size: [1.0; 3],
+            detail: 8,
+            roughness: 0.0,
+            strata: 0.0,
+            lumps: 1,
+        };
+        let tile = MeshRequest::CanyonTile {
+            tile: 0,
+            of: 1,
+            cells: [1, 1],
+        };
+        let sdf = MeshRequest::Sdf {
+            shapes: vec![SdfShape::Sphere {
+                center: [0.0; 3],
+                radius: 1.0,
+            }],
+            smooth: 0.0,
+            cell: 0.1,
+        };
+        let dense = serde_json::json!({ "meshlets": true, "uv1": "generate" });
+        assert_eq!(import_settings(&rock), Some(dense.clone()));
+        assert_eq!(import_settings(&tile), Some(dense));
+        assert_eq!(
+            import_settings(&sdf),
+            Some(serde_json::json!({ "uv1": "generate" }))
+        );
+        let untouched = [
+            MeshRequest::Box { size: [1.0; 3] },
+            MeshRequest::Heightfield {
+                size: [1.0, 1.0],
+                cells: [1, 1],
+                amplitude: 0.0,
+                frequency: 1.0,
+            },
+            MeshRequest::Extrude {
+                profile: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+                depth: 1.0,
+            },
+            MeshRequest::Lathe {
+                profile: vec![[0.0, 0.0], [1.0, 0.5], [0.0, 1.0]],
+                segments: 3,
+            },
+        ];
+        for request in untouched {
+            assert_eq!(import_settings(&request), None, "{request:?}");
+        }
+    }
+}
