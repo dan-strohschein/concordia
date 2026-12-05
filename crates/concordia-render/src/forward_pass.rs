@@ -773,3 +773,92 @@ fn add_hzb(graph: &mut RenderGraph, source: GraphTexture, split: Split) {
         })),
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use concordia_core::id::{DeterministicIdGen, IdSource};
+    use concordia_core::math::Mat4;
+    use concordia_rhi::{CommandList, DepthAttachment, Texture};
+
+    use super::*;
+
+    /// The forward pass's depth attachment, and which texture post-processing would sample, for a
+    /// one-pass frame of `samples` that keeps its depth for temporal (`keep`) and/or for sampling
+    /// (`sample`), recorded on the CPU with stand-in textures.
+    fn forward_depth(samples: SampleCount, keep: bool, sample: bool) -> (DepthAttachment, bool) {
+        let mut graph = RenderGraph::new();
+        let view = CameraView {
+            entity: DeterministicIdGen::new(1).next_id().unwrap(),
+            world: Mat4::IDENTITY,
+            camera: crate::Camera::default(),
+        };
+        let n = |v| NonZeroU32::new(v).unwrap();
+        let targets = add_forward(
+            &mut graph,
+            &view,
+            (Vec::new(), None),
+            (samples, (n(8), n(8))),
+            &[],
+            (None, None, None),
+            (None, (keep, sample), false),
+        );
+        let read = targets.sampled_depth.unwrap_or(targets.depth);
+        graph.add_pass_recorded(
+            "reader",
+            |p| {
+                p.uses(targets.hdr, Use::SampledRead);
+                p.uses(read, Use::SampledRead);
+                p.side_effect();
+            },
+            None,
+        );
+        let compiled = graph.compile(&|_| (0, 1)).unwrap();
+        let transients: BTreeMap<_, _> = compiled
+            .placements()
+            .keys()
+            .enumerate()
+            .map(|(i, &t)| (t, Texture::from_raw(i as u32 + 1, 1)))
+            .collect();
+        let mut list = CommandList::new("frame");
+        compiled.execute(&graph, &transients, &mut list).unwrap();
+        let depth = list
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                Command::BeginRenderPass(d) => d.depth.clone(),
+                _ => None,
+            })
+            .expect("the forward pass has a depth attachment");
+        (depth, targets.sampled_depth.is_some())
+    }
+
+    /// Post-processing samples the depth after the pass: one sample without temporal stores it;
+    /// with neither temporal nor sampling it is discarded as before (off is unchanged).
+    #[test]
+    fn sampled_depth_is_stored_without_temporal() {
+        let (depth, sampled) = forward_depth(SampleCount::X1, false, true);
+        assert!(sampled);
+        assert_eq!(depth.store, StoreOp::Store);
+        assert!(depth.resolve.is_none());
+        let (depth, sampled) = forward_depth(SampleCount::X1, false, false);
+        assert!(!sampled);
+        assert_eq!(depth.store, StoreOp::DontCare, "off is today's pass");
+        let (depth, _) = forward_depth(SampleCount::X1, true, false);
+        assert_eq!(depth.store, StoreOp::Store, "temporal keeps it");
+    }
+
+    /// With MSAA, the one pass min-resolves the depth into the single-sample target that is
+    /// sampled; without sampling there is no resolve.
+    #[test]
+    fn msaa_sampled_depth_is_min_resolved() {
+        let (depth, sampled) = forward_depth(SampleCount::X4, false, true);
+        assert!(sampled);
+        let resolve = depth.resolve.expect("a depth resolve");
+        assert_eq!(resolve.filter, DepthResolve::Min);
+        assert_ne!(resolve.texture, depth.texture);
+        let (depth, _) = forward_depth(SampleCount::X4, false, false);
+        assert!(depth.resolve.is_none(), "off is today's pass");
+    }
+}

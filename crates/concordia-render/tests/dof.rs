@@ -49,6 +49,22 @@ fn focused(focus: f32, aperture: f32) -> DepthOfField {
 /// front of it at `POST` a red post 0.08 m wide, left of the centre. Returns the scene and its
 /// camera.
 fn post_and_wall(dof: DepthOfField) -> (Scene, EntityId) {
+    stripes_and_post(FOV, Some((-0.1, POST, 0.08)), dof)
+}
+
+/// The striped wall at `WALL` and, when given, a red post at `(x, distance, width)` metres, seen
+/// with a `fov`° vertical field of view.
+fn stripes_and_post(
+    fov: f32,
+    post: Option<(f32, f32, f32)>,
+    dof: DepthOfField,
+) -> (Scene, EntityId) {
+    stripes_and_posts(fov, post.as_slice(), dof)
+}
+
+/// The striped wall at `WALL` and red posts at `(x, distance, width)` metres, seen with a `fov`°
+/// vertical field of view.
+fn stripes_and_posts(fov: f32, posts: &[(f32, f32, f32)], dof: DepthOfField) -> (Scene, EntityId) {
     let mut scene = Scene::new();
     let dark = scene.material("dark", unlit([0.05, 0.05, 0.05, 1.0]));
     let light = scene.material("light", unlit([0.6, 0.6, 0.6, 1.0]));
@@ -63,10 +79,38 @@ fn post_and_wall(dof: DepthOfField) -> (Scene, EntityId) {
         let at = Vec3::new(i as f32 * 0.5 + 0.25, 0.0, -WALL);
         scene.mesh("cube", paint, at, one, Vec3::new(0.5, 8.0, 0.05));
     }
-    let at = Vec3::new(-0.1, 0.0, -POST);
-    scene.mesh("cube", red, at, one, Vec3::new(0.08, 4.0, 0.08));
-    let id = scene.camera(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), camera(dof));
+    for &(x, z, width) in posts {
+        let at = Vec3::new(x, 0.0, -z);
+        scene.mesh("cube", red.clone(), at, one, Vec3::new(width, 4.0, width));
+    }
+    let id = scene.camera(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), camera_fov(fov, dof));
     (scene, id)
+}
+
+/// [`camera`] with a `fov`° vertical field of view.
+fn camera_fov(fov: f32, dof: DepthOfField) -> Camera {
+    Camera {
+        projection: Projection::Perspective {
+            fov_y: fov.to_radians(),
+            near: 0.1,
+            far: 1000.0,
+        },
+        ..camera(dof)
+    }
+}
+
+/// The CPU reference's circle of confusion for `dof` at a `fov`° field of view and [`SIZE`].
+fn terms(fov: f32, dof: &DepthOfField) -> concordia_render_types::dof::CocTerms {
+    dof.lens(fov.to_radians())
+        .unwrap()
+        .terms(SIZE.0, SIZE.1)
+        .unwrap()
+}
+
+/// Red minus the mean of green and blue at (x, y), in linear light.
+fn red_excess(image: &Image, x: u32, y: u32) -> f32 {
+    let p = common::pixel(image, x, y).map(srgb_decode);
+    p[0] - 0.5 * (p[1] + p[2])
 }
 
 /// The wall alone: dark left of x = 0 and light right of it, at `WALL`.
@@ -463,4 +507,195 @@ fn renderer_refuses_bad_dof_settings() {
         dof_passes(&r).is_empty(),
         "no thin lens for an orthographic camera"
     );
+}
+
+// ---- Mutant follow-up (16.4): the gather's thresholds and limits, each in a small scene.
+
+/// A surface within half a pixel of focus (a CoC radius of 0.3–0.45 px), behind or in front of
+/// it, renders exactly as without DoF: nothing below half a pixel is defocused.
+#[test]
+fn surfaces_within_half_a_pixel_of_focus_stay_sharp() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, id) = stripes_and_post(FOV, None, DepthOfField::default());
+    let sharp = render(&mut r, &mut scene);
+    for side in [-1.0f32, 1.0] {
+        let dof = (1..600)
+            .map(|i| focused(WALL + side * i as f32 * 0.01, 1.4))
+            .find(|dof| (0.3..0.45).contains(&(terms(FOV, dof).diameter(WALL).abs() / 2.0)))
+            .expect("a focus half a pixel off the wall");
+        set_dof(&mut scene, id, dof);
+        let image = render(&mut r, &mut scene);
+        assert!(!dof_passes(&r).is_empty(), "DoF ran");
+        assert_eq!(
+            common::differing(&sharp, &image, 0),
+            0,
+            "focus {} m: the wall is under half a pixel out",
+            dof.focus_distance
+        );
+    }
+}
+
+/// A near circle wider than a 16 px tile (the post 1 m away, focused at 10 m, `max_coc` 0.1: a
+/// radius of about 32 px) reaches a pixel 20 px past the post, in a tile with no near surface.
+#[test]
+fn near_circles_cross_tiles() {
+    let Some(mut r) = renderer() else { return };
+    let fov = 10.0;
+    let dof = DepthOfField {
+        max_coc: 0.1,
+        ..focused(WALL, 1.4)
+    };
+    let radius = -terms(fov, &dof).diameter(1.0) / 2.0;
+    assert!(radius > 30.0, "a circle wider than a tile: {radius}");
+    let (mut scene, id) = stripes_and_post(fov, Some((-0.1, 1.0, 0.02)), DepthOfField::default());
+    let sharp = render(&mut r, &mut scene);
+    let (left, _) = post_columns(&sharp);
+    assert!(left >= 24, "room left of the post: {left}");
+    set_dof(&mut scene, id, dof);
+    let blurred = render(&mut r, &mut scene);
+    let y = SIZE.1 / 2;
+    let (before, after) = (
+        red_excess(&sharp, left - 20, y),
+        red_excess(&blurred, left - 20, y),
+    );
+    assert!(
+        after > before + 0.03,
+        "20 px past the post: red excess {before} → {after}"
+    );
+}
+
+/// A red panel at 3 m in front of a blue background at 100 m, at the camera `fov` with `dof`.
+fn panel_scene(fov: f32, dof: DepthOfField) -> (Scene, EntityId) {
+    let mut scene = Scene::new();
+    let red = scene.material("red", unlit([0.8, 0.05, 0.03, 1.0]));
+    let blue = scene.material("blue", unlit([0.03, 0.05, 0.8, 1.0]));
+    let one = Quat::IDENTITY;
+    let back = Vec3::new(0.0, 0.0, -100.0);
+    scene.mesh("cube", blue, back, one, Vec3::new(80.0, 80.0, 0.1));
+    let panel = Vec3::new(-1.0, 0.0, -3.0);
+    scene.mesh("cube", red, panel, one, Vec3::new(2.0, 4.0, 0.05));
+    let id = scene.camera(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), camera_fov(fov, dof));
+    (scene, id)
+}
+
+/// Both behind the focus (2 m): the panel at 3 m has a 9 px circle, the background at 100 m a
+/// 26 px one. Inside the panel's edge the background shows as much as the panel's own circle
+/// uncovers: 3.5 px in, a 9 px disc's edge fraction is 0.26 (its wider circle's weight alone would
+/// give about 0.04); 12 px in, past the panel's circle, it doesn't show.
+#[test]
+fn far_background_spreads_only_within_the_nearer_circle() {
+    let Some(mut r) = renderer() else { return };
+    let fov = 10.0;
+    let dof = DepthOfField {
+        max_coc: 0.1,
+        ..focused(POST, 1.4)
+    };
+    let t = terms(fov, &dof);
+    let (panel, back) = (t.diameter(3.0) / 2.0, t.diameter(100.0) / 2.0);
+    assert!(
+        (8.0..10.0).contains(&panel) && back > 24.0,
+        "{panel} {back}"
+    );
+    let (mut scene, id) = panel_scene(fov, DepthOfField::default());
+    let sharp = render(&mut r, &mut scene);
+    set_dof(&mut scene, id, dof);
+    let blurred = render(&mut r, &mut scene);
+    let y = SIZE.1 / 2;
+    let blue = |image: &Image, x: u32| srgb_decode(common::pixel(image, x, y)[2]);
+    let edge = (0..SIZE.0)
+        .rev()
+        .find(|&x| {
+            let p = common::pixel(&sharp, x, y);
+            p[0] > p[2]
+        })
+        .expect("the panel is on the left");
+    assert!((40..SIZE.0 - 40).contains(&edge), "{edge}");
+    let (a, b) = (blue(&sharp, edge - 20), blue(&sharp, edge + 20));
+    let share = |x: u32| (blue(&blurred, x) - a) / (b - a);
+    let inside = share(edge - 3);
+    assert!(
+        (0.12..=0.45).contains(&inside),
+        "3.5 px inside the panel the background's share is {inside}, a 9 px disc gives 0.26"
+    );
+    let deep = share(edge - 12);
+    assert!(
+        deep <= 0.03,
+        "12 px inside, past the panel's circle: {deep}"
+    );
+}
+
+/// A near circle of 1.5–3.5 px radius (the post 3.3 m away, focused at 10 m) is gathered: the
+/// post spreads a pixel past its edge.
+#[test]
+fn small_near_circles_are_gathered() {
+    let Some(mut r) = renderer() else { return };
+    let dof = focused(WALL, 1.4);
+    let radius = -terms(FOV, &dof).diameter(3.3) / 2.0;
+    assert!((1.5..3.5).contains(&radius), "{radius}");
+    let (mut scene, id) = stripes_and_post(FOV, Some((-0.1, 3.3, 0.08)), DepthOfField::default());
+    let sharp = render(&mut r, &mut scene);
+    let (left, _) = post_columns(&sharp);
+    set_dof(&mut scene, id, dof);
+    let blurred = render(&mut r, &mut scene);
+    let y = SIZE.1 / 2;
+    let (before, after) = (
+        red_excess(&sharp, left - 1, y),
+        red_excess(&blurred, left - 1, y),
+    );
+    assert!(
+        after > before + 0.02,
+        "a pixel past the post: red excess {before} → {after}"
+    );
+}
+
+/// A near circle that can't reach a tile leaves that tile's gather alone: a 10 px circle (a
+/// 5 cm post 1.11 m away, `max_coc` 0.1 so the dilation looks 2 tiles out) two tiles left of a
+/// small post's tile (a 1.75 px circle at 4.17 m) changes none of the pixels from that tile on.
+#[test]
+fn near_circles_dont_widen_gathers_they_cannot_reach() {
+    let Some(mut r) = renderer() else { return };
+    let dof = DepthOfField {
+        max_coc: 0.1,
+        ..focused(WALL, 1.4)
+    };
+    let t = terms(FOV, &dof);
+    let (big, small) = (-t.diameter(1.11) / 2.0, -t.diameter(4.17) / 2.0);
+    assert!(
+        (8.0..14.0).contains(&big) && (1.0..2.5).contains(&small),
+        "{big} {small}"
+    );
+    let small_post = (-0.1, 4.17, 0.08);
+    let alone = {
+        let (mut scene, _) = stripes_and_posts(FOV, &[small_post], dof);
+        render(&mut r, &mut scene)
+    };
+    let (mut scene, id) = stripes_and_posts(FOV, &[small_post, (-0.1467, 1.11, 0.05)], dof);
+    let both = render(&mut r, &mut scene);
+    set_dof(&mut scene, id, DepthOfField::default());
+    let sharp = render(&mut r, &mut scene);
+    // From the sharp frame: the big post's right edge in tile 6 (pixels 96–111, short of its
+    // last half texel), the small post's left edge in tile 8 or later.
+    let y = SIZE.1 / 2;
+    let red = |x: u32| {
+        let p = common::pixel(&sharp, x, y);
+        p[0] > 120 && p[1] < 80
+    };
+    let big_right = (1..SIZE.0)
+        .find(|&x| red(x - 1) && !red(x))
+        .expect("the big post")
+        - 1;
+    let small_left = (big_right + 1..SIZE.0)
+        .find(|&x| red(x))
+        .expect("the small post");
+    assert!((96..=109).contains(&big_right), "{big_right}");
+    assert!(small_left >= 130, "{small_left}");
+    for yy in 0..SIZE.1 {
+        for x in 128..SIZE.0 {
+            assert_eq!(
+                common::pixel(&alone, x, yy),
+                common::pixel(&both, x, yy),
+                "({x}, {yy}): a circle two tiles away changed the gather"
+            );
+        }
+    }
 }

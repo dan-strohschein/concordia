@@ -303,3 +303,41 @@ fn ev100_from_camera_matches_lagarde() {
         assert!(err.contains(field), "{field}: {err}");
     }
 }
+
+/// A focus exactly at the focal length is refused (the circle there is infinite: `s − f = 0`),
+/// found at a field of view whose focal length survives the metre round trip exactly.
+#[test]
+fn focus_at_the_focal_length_is_an_error() {
+    let good = DepthOfField::default();
+    let exact = (0..4000)
+        .map(|i| fov_for(20.0 + i as f32 * 0.01, 24.0))
+        .find_map(|fov| {
+            let focal = good.lens(fov).ok()?.focal_length_mm();
+            let focus = focal / 1000.0;
+            (focus * 1000.0 == focal).then_some((fov, focus))
+        })
+        .expect("a focal length that round-trips through metres");
+    let at = DepthOfField {
+        focus_distance: exact.1,
+        ..good
+    };
+    let err = at.lens(exact.0).unwrap_err();
+    assert!(matches!(err, DofError::FocusInsideLens { .. }), "{err:?}");
+}
+
+/// A depth that isn't positive (none, behind the eye, NaN) has no circle, before and after the
+/// clamp.
+#[test]
+fn coc_of_no_depth_is_zero() {
+    let dof = DepthOfField {
+        aperture: 2.0,
+        focus_distance: 2.0,
+        ..DepthOfField::default()
+    };
+    let lens = dof.lens(fov_for(50.0, 24.0)).unwrap();
+    let terms = lens.terms(1920, 1080).unwrap();
+    for z in [0.0f32, -0.0, -1.0, f32::NAN] {
+        assert_eq!(terms.diameter(z), 0.0, "diameter at {z}");
+        assert_eq!(lens.coc_mm(z), 0.0, "coc_mm at {z}");
+    }
+}
