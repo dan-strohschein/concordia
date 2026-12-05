@@ -742,6 +742,26 @@ Tests (red first: the Godot ones failed on "the environment carries post setting
 - **The synthetic bundle grows deliberately and modestly** (bundle 1.3): two volumes and the camera's setting (a first version with grain, DoF, white balance and vignette washed out the M5 courtyard golden, so those moved into the tests' edited copies), written by `make_bundle.py` from `sample.py` like the rest, so the exporter's tables, `build_sample` and the importer can't drift. The real-editor run of the new export joins the pre-release list's `just export-fixtures unreal` item.
 - **Imported looks change the M5 goldens on purpose:** the Godot sample's environment has glow on, so its camera now blooms (`m5_godot_playable` goldens), and the Unreal courtyard gets its volume's bloom and auto exposure (`m5_unreal_import` golden); the M5 import report snapshots change with the new entries. The lead reviewed and re-blessed them. **The fog check measures fog alone:** the volume's threshold-0 bloom spreads the lit courtyard into the black sky (clear fraction 0.0000, so the known gap looked passed though no fog reached the sky), so `m5_unreal_import_sky_is_covered_by_fog` turns the imported camera's bloom off and its exposure to Manual at its own EV100 before capturing; the gap is still judged at its recorded value (0.1003).
 - **Godot differences recorded by design:** Screen vs add glow; adjustments after the tonemap; one auto-exposure speed; distance-ramp DoF without TAA; no motion blur, vignette, aberration, grain or dirt in Godot's `Environment` (nothing to map).
+- **Mutant follow-up:** 42 of the 65 mutants were killed on the first run. The other 23 were mapping branches nothing pinned, so each one now has a killing test; there are no equivalence arguments. Godot mutants (`--test godot_world -E 'test(/^post::/)'`):
+  - `default_environment_writes_its_look_explicitly`: glow off gives bloom 0; tonemap defaults to Linear.
+  - `glow_defaults_and_read_properties_are_not_reported_unread`: the default threshold is 1.0, and the mapping's reads are merged so read properties aren't reported as unread.
+  - `practical_exposure_sums_multiplier_sensitivity_and_auto_scale`: the ISO and auto-scale directions.
+  - `practical_near_and_far_blur_focus_between_them`: focus sits midway between the near and far ramps.
+  - `physical_sensitivity_is_the_camera_not_compensation`: physical ISO goes into the camera, not compensation.
+  - `physical_zero_shutter_sets_no_camera`: a shutter of 0 sets no physical camera.
+  - `physical_auto_exposure_range_maps_min_and_max`: the auto exposure min and max.
+  Unreal mutants (`--test unreal_import -E 'test(/^post::/)'`):
+  - `volume_blend_weight_defaults_to_one_and_a_lower_one_is_reported`
+  - `manual_exposure_without_the_physical_camera_is_a_unit_scale`
+  - `manual_exposure_uses_the_physical_camera_by_default`
+  - `volume_settings_map_focus_grain_and_white_temperature`: a focal distance of 0 turns DoF off; the grain response; the white-temperature mirror.
+  - `cine_lens_focus_wins_and_nonpositive_lens_values_are_ignored`
+  Interchange mutants, in a new binary (`-p concordia-interchange --test post`; the mutants' `args` were updated to match):
+  - `highest_priority_environment_wins_and_others_are_shadowed`
+  - `equal_priorities_keep_the_first_environment`
+  - `weight_is_reported_where_it_comes_from`
+  - `physical_camera_lowers_through_ev100_from_camera`: EV100 gives the same value with shutter and ISO swapped (100·N²/(t·S)), so the argument order is pinned by which field a shutter of 0 is refused under.
+  - `depth_of_field_enable_is_lowered_both_ways`
 
 #### 16.8
 _Not started._

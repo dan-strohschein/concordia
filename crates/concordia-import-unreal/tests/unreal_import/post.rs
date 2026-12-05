@@ -201,3 +201,135 @@ fn unreal_physical_camera_exposure_maps_ev100() {
         "the camera's own bias, over the volume's 0.5"
     );
 }
+
+/// The unbound volume's raw `post_process` record in a level file.
+fn volume_record(level: &mut Value) -> &mut Value {
+    &mut level_node(level, "PostProcessVolume_1")["components"][0]["Unknown"]["raw"]["post_process"]
+}
+
+#[test]
+fn volume_blend_weight_defaults_to_one_and_a_lower_one_is_reported() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            volume_record(level)
+                .as_object_mut()
+                .unwrap()
+                .remove("blend_weight");
+        });
+    });
+    let doc = read(dir.path());
+    let (post, _) = volume_post(&doc, "PostProcessVolume_1").unwrap();
+    assert_eq!(post.weight, 1.0, "Unreal's default blend weight");
+
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            volume_record(level)["blend_weight"] = json!(0.5);
+        });
+    });
+    let doc = read(dir.path());
+    let (post, _) = volume_post(&doc, "PostProcessVolume_1").unwrap();
+    assert_eq!(post.weight, 0.5);
+    let plan = lowered(&doc, dir.path());
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "post_weight" && e.severity == Severity::Approximated),
+        "a weight below 1 applies in full, reported"
+    );
+}
+
+#[test]
+fn manual_exposure_without_the_physical_camera_is_a_unit_scale() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            let settings = camera_settings(level);
+            settings["auto_exposure_method"] = json!("AEM_MANUAL");
+            settings["auto_exposure_apply_physical_camera_exposure"] = json!(false);
+        });
+    });
+    let doc = read(dir.path());
+    let cam = lowered_camera(&doc, dir.path());
+    let want = -(1.2f32).log2();
+    assert!(
+        (cam.exposure_ev100 - want).abs() < 1e-5,
+        "EV100 of a scale of 1: {} vs {want}",
+        cam.exposure_ev100
+    );
+}
+
+#[test]
+fn manual_exposure_uses_the_physical_camera_by_default() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            camera_settings(level)["auto_exposure_method"] = json!("AEM_MANUAL");
+        });
+    });
+    let doc = read(dir.path());
+    let cam = lowered_camera(&doc, dir.path());
+    // The cine lens's f/2.8, Unreal's default 1/60 s and ISO 100.
+    let want = ev100_from_camera(2.8, 1.0 / 60.0, 100.0).unwrap();
+    assert!(
+        (cam.exposure_ev100 - want).abs() < 1e-4,
+        "{} vs {want}",
+        cam.exposure_ev100
+    );
+}
+
+#[test]
+fn volume_settings_map_focus_grain_and_white_temperature() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            let settings = &mut volume_record(level)["settings"];
+            settings["depth_of_field_focal_distance"] = json!(0.0);
+            settings["film_grain_intensity_shadows"] = json!(1.0);
+            settings["film_grain_intensity_highlights"] = json!(0.25);
+            settings["temperature_type"] = json!("TEMP_COLOR_TEMPERATURE");
+            settings["white_temp"] = json!(5000.0);
+        });
+    });
+    let doc = read(dir.path());
+    let (post, _) = volume_post(&doc, "PostProcessVolume_1").unwrap();
+    assert_eq!(
+        post.depth_of_field.enabled,
+        Some(false),
+        "a focal distance of 0 is depth of field off"
+    );
+    assert_eq!(post.depth_of_field.focus_distance, None);
+    let response = post.lens.grain_response.unwrap();
+    assert!(
+        close(response, 0.75, 1e-9),
+        "highlights get a quarter of the shadows' grain: {response}"
+    );
+    // A 5000 K light is balanced by a 6500 K mirror in mireds: 1 / (2/6500 − 1/5000).
+    let k = post.grading.temperature.unwrap();
+    assert!(close(k, 1.0 / (2.0 / 6500.0 - 1.0 / 5000.0), 1e-6), "{k}");
+}
+
+#[test]
+fn cine_lens_focus_wins_and_nonpositive_lens_values_are_ignored() {
+    let dir = edited(|root| {
+        edit_json(root, LEVEL_FILE, |level| {
+            camera_settings(level)["depth_of_field_focal_distance"] = json!(300.0);
+            camera_settings(level)["depth_of_field_fstop"] = json!(5.6);
+            let cam = level_node(level, "CineCameraActor_1")["components"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|c| c["Unknown"]["source_type"] == "CineCameraComponent")
+                .unwrap();
+            cam["Unknown"]["raw"]["properties"]["current_aperture"] = json!(0.0);
+        });
+    });
+    let doc = read(dir.path());
+    let cam = lowered_camera(&doc, dir.path());
+    let dof = cam.depth_of_field;
+    assert!(
+        (dof.focus_distance - 8.0).abs() < 1e-4,
+        "the lens's 800 cm over the settings' 300: {dof:?}"
+    );
+    assert!(
+        (dof.aperture - 5.6).abs() < 1e-5,
+        "an aperture of 0 is unset, so the settings' f/5.6 stays: {dof:?}"
+    );
+}

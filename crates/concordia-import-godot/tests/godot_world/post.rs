@@ -341,3 +341,137 @@ fn ssao_ssil_ssr_sdfgi_point_to_m9() {
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
 }
+
+#[test]
+fn default_environment_writes_its_look_explicitly() {
+    // No glow, no tonemap_mode: bloom off and Linear, set rather than left to the engine's
+    // defaults (so 16.8's defaults don't change an import).
+    let p = project(&level("background_mode = 1", None));
+    let doc = p.read();
+    let settings = post(&doc);
+    assert_eq!(settings.bloom.intensity, Some(0.0), "glow off is bloom 0");
+    assert_eq!(settings.tonemap, Some(IxTonemap::Linear), "Godot's default");
+    assert!(
+        !reported(
+            &doc.report.entries,
+            "World",
+            "environment/tonemap_mode",
+            Severity::Approximated
+        ),
+        "Linear is exact"
+    );
+    let cam = camera(&p, &doc);
+    assert_eq!(cam.tonemap, Tonemap::Linear);
+    assert_eq!(cam.bloom.intensity, 0.0);
+}
+
+#[test]
+fn glow_defaults_and_read_properties_are_not_reported_unread() {
+    // Additive glow with no threshold: Godot's 1.0.
+    let p = project(&level(
+        "glow_enabled = true\nglow_blend_mode = 0\nglow_intensity = 1.0\nglow_hdr_scale = 1.0",
+        None,
+    ));
+    let doc = p.read();
+    let bloom = post(&doc).bloom;
+    assert_eq!(bloom.threshold, Some(1.0), "Godot's default threshold");
+    assert!(near(bloom.knee.unwrap(), 0.5), "{bloom:?}");
+    // The glow properties the mapping read are not also reported as unread.
+    for key in ["glow_intensity", "glow_hdr_scale", "glow_blend_mode"] {
+        let feature = format!("environment/{key}");
+        assert!(
+            !doc.report
+                .entries
+                .iter()
+                .any(|e| e.feature == feature && e.severity == Severity::Dropped),
+            "{feature} was read: {:#?}",
+            doc.report.entries
+        );
+    }
+}
+
+#[test]
+fn practical_exposure_sums_multiplier_sensitivity_and_auto_scale() {
+    // ×2 (1 stop) + ISO 200 (1 stop) + auto scale 0.36 = 2 × middle grey (1 stop).
+    let p = project(&level(
+        "background_mode = 1",
+        Some((
+            "CameraAttributesPractical",
+            "exposure_multiplier = 2.0\nexposure_sensitivity = 200.0\n\
+             auto_exposure_enabled = true\nauto_exposure_scale = 0.36",
+        )),
+    ));
+    let doc = p.read();
+    let e = post(&doc).exposure;
+    assert!(near(e.compensation.unwrap(), 3.0), "{e:?}");
+    let cam = camera(&p, &doc);
+    assert!((cam.exposure.compensation - 3.0).abs() < 1e-5);
+}
+
+#[test]
+fn practical_near_and_far_blur_focus_between_them() {
+    let p = project(&level(
+        "background_mode = 1",
+        Some((
+            "CameraAttributesPractical",
+            "dof_blur_far_enabled = true\ndof_blur_far_distance = 20.0\n\
+             dof_blur_near_enabled = true\ndof_blur_near_distance = 4.0",
+        )),
+    ));
+    let doc = p.read();
+    let d = post(&doc).depth_of_field;
+    assert_eq!(d.enabled, Some(true));
+    assert!(
+        near(d.focus_distance.unwrap(), 12.0),
+        "the ramps' middle: {d:?}"
+    );
+}
+
+#[test]
+fn physical_sensitivity_is_the_camera_not_compensation() {
+    let p = project(&level(
+        "background_mode = 1",
+        Some((
+            "CameraAttributesPhysical",
+            "exposure_sensitivity = 400.0\nexposure_shutter_speed = 100.0",
+        )),
+    ));
+    let doc = p.read();
+    let e = post(&doc).exposure;
+    assert_eq!(
+        e.compensation, None,
+        "ISO goes into EV100, not compensation: {e:?}"
+    );
+    assert_eq!(e.camera.map(|c| c.iso), Some(400.0));
+}
+
+#[test]
+fn physical_zero_shutter_sets_no_camera() {
+    let p = project(&level(
+        "background_mode = 1",
+        Some(("CameraAttributesPhysical", "exposure_shutter_speed = 0.0")),
+    ));
+    let doc = p.read();
+    assert!(post(&doc).exposure.camera.is_none(), "1/0 s is no shutter");
+    camera(&p, &doc).exposure.validate().unwrap();
+}
+
+#[test]
+fn physical_auto_exposure_range_maps_min_and_max() {
+    let p = project(&level(
+        "background_mode = 1",
+        Some((
+            "CameraAttributesPhysical",
+            "auto_exposure_enabled = true\nauto_exposure_min_exposure_value = -2.0\n\
+             auto_exposure_max_exposure_value = 12.0",
+        )),
+    ));
+    let doc = p.read();
+    let e = post(&doc).exposure;
+    assert_eq!((e.min_ev100, e.max_ev100), (Some(-2.0), Some(12.0)));
+    let cam = camera(&p, &doc);
+    let ExposureMode::Auto(auto) = cam.exposure.mode else {
+        panic!("auto: {:?}", cam.exposure)
+    };
+    assert_eq!((auto.min_ev100, auto.max_ev100), (-2.0, 12.0));
+}
