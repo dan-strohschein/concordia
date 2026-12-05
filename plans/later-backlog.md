@@ -48,6 +48,7 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 - **String tables and localization pipeline** (after M2). Text-based string tables, ICU MessageFormat via `icu4x` (Unicode-3.0 license), pseudo-localization for testing, agent-assisted translation through the user's harness.
 - **Text shaping, bidi and font fallback** (after M2). `concordia-ui` text via `cosmic-text`/`rustybuzz` (MIT/Apache) for RTL and complex scripts.
 - **In-game accessibility** (after M2). Subtitles and captions, full input remapping, colorblind modes, scalable UI, reduced motion; expose as engine settings with tests.
+- **Floating editor tabs** (after M18). Drag a viewport tab (a graph, the task board) out into its own window, for example on a second monitor; ADR-0381 left it out of M18 to keep the first pass small. Needs a second Tauri webview window per floating tab, each an Engine API client.
 - **Editor accessibility** (after M1). Keyboard navigation and screen-reader support in the React UI; native viewport described via AccessKit where applicable.
 
 ## 7. Agent Studio: harnesses and runners
