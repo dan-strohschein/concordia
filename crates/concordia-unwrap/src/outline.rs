@@ -10,7 +10,7 @@ pub(crate) const SLACK: f64 = 1.0 / 256.0;
 pub(crate) struct Mask {
     /// Columns the mask spans.
     pub width: u32,
-    /// Per row (bottom first), the set texels as ascending, disjoint half-open runs `[start, end)`.
+    /// Per row (bottom first), the set texels as ascending half-open runs `[start, end)`, apart (touching runs are joined).
     pub rows: Vec<Vec<(u32, u32)>>,
     /// The chart's origin in the mask, in texels.
     pub origin: V2,
@@ -476,6 +476,43 @@ mod tests {
         // Extent 4 × 5.5: origin (1.5, 1.25); the lower triangle starts at row 1, so mask row 2 is texel row 3.
         assert_eq!(m.origin, [0.5, 0.25]);
         assert_eq!(m.rows[2], vec![(3, 5)]);
+    }
+
+    #[test]
+    fn a_triangle_just_below_a_texel_row_also_covers_that_row() {
+        // Two separate triangles; the lower one's apex lands 0.001 texel below row 4 (texel y 3.999), so the slack
+        // must set row 4 at its tip too: the f32 rounding of the final UVs may move that apex past 4.
+        let points = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.5, 2.749],
+            [3.0, 4.0],
+            [4.0, 4.0],
+            [3.5, 5.5],
+        ];
+        let m = chart_mask(&points, &[[0, 1, 2], [3, 4, 5]], 1.0, 0);
+        // Origin (1.5, 1.25): the apex is at texel (2.0, 3.999); mask row 3 is texel row 4 (the upper triangle starts
+        // at 5.25), mask column 0 texel 1.
+        assert_eq!(m.origin, [0.5, 0.25]);
+        assert_eq!(m.rows[3], vec![(0, 2)]);
+    }
+
+    #[test]
+    fn a_triangle_just_right_of_a_texel_column_also_covers_that_column() {
+        // Two triangles side by side; the right one's left edge lands 0.001 texel right of column 4 (texel x 4.001),
+        // so the slack must set column 3 beside it, joining the left triangle's run into one.
+        let points = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [2.751, 0.0],
+            [5.5, 0.5],
+            [2.751, 1.0],
+        ];
+        let m = chart_mask(&points, &[[0, 1, 2], [3, 4, 5]], 1.0, 0);
+        // Origin (1.25, 1.5): the left triangle covers texels 1–2, the right one 3–6 with the slack: one run.
+        assert_eq!(m.origin, [0.25, 0.5]);
+        assert_eq!(m.rows[0], vec![(0, 6)]);
     }
 
     #[test]
