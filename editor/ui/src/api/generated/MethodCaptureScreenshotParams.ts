@@ -81,7 +81,8 @@ export type ViewMode =
   | "texel_density"
   | "bloom"
   | "exposure_histogram"
-  | "coc";
+  | "coc"
+  | "uv1";
 /**
  * Which world: the scene being edited or the running simulation.
  */

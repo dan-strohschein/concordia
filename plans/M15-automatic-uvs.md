@@ -170,6 +170,16 @@ Checked against main b0cc86f0 and approved by the author on 2026-12-05. Where th
 ## As built
 (Each step fills its `#### 15.<n>` entry.)
 
+#### 15.4a The `uv1` view
+`ViewMode::uv1` (mode 38) shows a checker of the second UV set with 64 cells per unit, shaded by `facing_shade` like `uv`, and flat magenta on a mesh without a second set. Tests in `concordia-render`'s `tests/uv_sets.rs`: `uv1_view_renders` (sampled cells on the M1 path and every meshlet path, plus the golden `render/view_mode_uv1`), `uv1_view_shows_missing_set` (both paths) and `uv_view_unchanged`; `view_mode_order_is_stable` gains `uv1` at the end. Goldens: `render/view_mode_uv1` (new, awaiting the lead's bless); `view_mode_uv` and `view_mode_texel_density` unchanged.
+
+Decisions:
+- **Appended as mode 38, after the M16 post views.** `view_mode_order_is_stable` is append-only, so `uv` (33), `texel_density` (34) and `bloom`/`exposure_histogram`/`coc` (35–37) keep their numbers and saved requests stay valid.
+- **One checker, with a cell count.** `uv_checker(uv, cells)` serves both views (`UV_CELLS` 8, `UV1_CELLS` 64), so `uv`'s pixels are unchanged and there is no second checker. 64 cells, because a unique set packs many charts into the square and 8 cells would hide their distortion.
+- **The missing set is detected from the stream indices, not a new push field.** `GpuMesh::uv1s` already repeats `uvs` for a mesh without a second set, so `surface_vertex` sets the new `VsOut.has_uv1` from `uvs != uv1s`; both draw paths (the M1 `DrawPush` and the meshlet table's row) pass it through. Push layouts stay unchanged, and materials keep the silent uv1→uv0 fallback.
+- **Flat magenta, unshaded,** so a missing set reads as a mistake at a glance and can't be confused with a checker.
+- **Unreal match:** Unreal's Static Mesh Editor shows one chosen UV channel at a time, and that is the behaviour matched (one view per set). **By-design difference with Godot:** Godot has no per-channel UV debug view; its second set (`UV2`) is visible only through lightmap debugging. Blender's UV editor shows the active map, which is the same choice as Unreal's.
+
 ## References (clean room)
 - Lévy et al., *Least Squares Conformal Maps for Automatic Texture Atlas Generation* (SIGGRAPH 2002); Sheffer et al., *ABF++* (2005); Sander et al., *Multi-Chart Geometry Images* (2003).
 - Sander et al., *Texture Mapping Progressive Meshes* (SIGGRAPH 2001; the stretch metric); Julius et al., *D-Charts* (2005); Jylänki, *A Thousand Ways to Pack the Bin* (2010).

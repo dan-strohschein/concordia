@@ -7932,6 +7932,7 @@
   | bloom — Bloom's chain alone, before it is composited (M16 16.7a): what bloom would add to the lit image under the camera's threshold, knee and radius, whatever its intensity; tonemapped. A post view: the scene draws as `lit` (`scene_mode`)
   | exposure_histogram — The lit frame with auto-exposure's metering histogram over it (M16 16.7a): bins as EV100, the low and high percentiles, the metered target and the adapted EV; tonemapped. Under Manual only the camera's EV is marked
   | coc — Depth of field's signed circle of confusion (M16 16.7a): near orange, far blue, black in focus; not tonemapped, not resolved
+  | uv1 — A checker in the second UV set (64 cells per unit, tinted by u and v; M15 15.4a; `forward.slang` mode 38); flat magenta on a mesh without a second set (`VsOut.has_uv1`: the `uv1s` stream is the `uvs` one)
 @methods shader_index, tonemapped, post_view, scene_mode, resolves, gi_view, shows_clear, draws_particles, counts_particles, draws_sky
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/view_mode.rs

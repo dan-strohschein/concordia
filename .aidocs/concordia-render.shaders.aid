@@ -407,6 +407,33 @@
 
 ---
 
+@const MODE_UV1
+@purpose The second UV set's checker (M15 15.4a; 35–37 are post views, drawn as lit).
+@type uint
+@value 38
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 158
+
+---
+
+@const UV_CELLS
+@purpose The `uv` view's checker cells per UV unit (`UV1_CELLS`, 64, the `uv1` view's: unique sets pack many charts into the square).
+@type float
+@value 8.0
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 161
+
+---
+
+@const MISSING_UV1
+@purpose The `uv1` view's flat colour on a mesh without a second set.
+@type float3
+@value float3(1.0, 0.0, 1.0)
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 164
+
+---
+
 @const TEXEL_DENSITY_TARGET
 @purpose The texel density the `texel_density` view centres on, in texels per metre.
 @type float
@@ -2082,6 +2109,7 @@
   normal: float3
   tangent: float4
   uv: float4 — Both UV sets: uv0 in xy, uv1 in zw (M5 5.0).
+  has_uv1: uint — 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view; M15 15.4a).
   object: float3 — The object-space position (triplanar projection in object space).
   bary: float3
   instance: uint — The instance's index in the push's `instances` buffer (its normal matrix, for object space).
@@ -4582,8 +4610,8 @@
 ---
 
 @fn surface_vertex
-@purpose An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by `frame`, as triangle corner `corner`; `uv` holds both UV sets.
-@sig (frame: *Frame, inst: *Instance, instance: uint, p: float3, prev_p: float3, n: float3, t: float4, uv: float4, corner: uint, ids: uint2) -> VsOut
+@purpose An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by `frame`, as triangle corner `corner`; `uv` holds both UV sets, read from streams `uv_streams` (`uvs`, `uv1s`: the same buffer when the mesh has no second set, which sets `has_uv1` to 0).
+@sig (frame: *Frame, inst: *Instance, instance: uint, p: float3, prev_p: float3, n: float3, t: float4, uv: float4, uv_streams: uint2, corner: uint, ids: uint2) -> VsOut
 @calls [xform, jittered]
 @source_file crates/concordia-render/shaders/forward.slang
 @source_line 190
@@ -5391,8 +5419,8 @@
 ---
 
 @fn uv_checker
-@purpose The `uv` view: 8 checker cells per UV unit, tinted red along u and green along v.
-@sig (uv: float2) -> float3
+@purpose The UV views: `cells` checker cells per UV unit, tinted red along u and green along v (`uv` 8, `uv1` 64).
+@sig (uv: float2, cells: float) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
 @source_line 1566
 
