@@ -1,9 +1,10 @@
 //! The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path
 //! tracer (`concordia-pathtrace`): reflected render components, photometric units and the CPU
-//! tone-mapping references. No GPU types or dependencies (ADR-0101).
+//! tone-mapping and depth-of-field references. No GPU types or dependencies (ADR-0101).
 
 mod camera;
 mod components;
+pub mod dof;
 pub mod equirect;
 mod fog;
 mod shadow_settings;
@@ -14,9 +15,10 @@ pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{
     Camera, DirectionalLight, Environment, Msaa, PointLight, Projection, SpotLight, Tonemap,
 };
+pub use dof::{DepthOfField, DofError, Sensor};
 pub use fog::Fog;
 pub use shadow_settings::{CascadeSettings, LocalShadowSettings, PcfKernel};
-pub use units::{SpotCone, candela, distance_window, lumens};
+pub use units::{SpotCone, candela, distance_window, ev100_from_camera, lumens};
 
 /// Registers the render components (`RenderModule` does this in a project; hosts without the
 /// renderer, like the path tracer's tests, call it directly).
