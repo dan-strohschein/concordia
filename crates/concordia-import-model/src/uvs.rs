@@ -10,8 +10,9 @@ use concordia_core::jobs::JobSystem;
 use concordia_unwrap::{
     ALGORITHM_VERSION, UnwrapError, UnwrapInput, UnwrapSettings, remap, unwrap,
 };
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
+
+pub use concordia_assets::{Uv1Mode, UvResolution, UvsMode};
 
 use crate::finish_mesh;
 
@@ -20,115 +21,6 @@ pub const UV_PADDING_TEXELS: u32 = 2;
 
 /// Version of the cached unwrap's encoding; bump when [`CachedUnwrap`] changes.
 const CACHE_FORMAT_VERSION: u32 = 1;
-
-/// The sidecar's `uvs`: what an import does with `uv0`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum UvsMode {
-    /// The source's UVs (zero-filled when it has none).
-    #[default]
-    Keep,
-    /// Generated when the source has none.
-    GenerateIfMissing,
-    /// Always generated, replacing the source's (its tangents are recomputed).
-    Regenerate,
-}
-
-/// The sidecar's `uv1`: what an import does with the second UV set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Uv1Mode {
-    /// The source's second set, if any.
-    #[default]
-    Keep,
-    /// A unique, non-overlapping set generated for every part.
-    Generate,
-}
-
-/// The sidecar's `uv_resolution`: the atlas size padding is measured in (16..=16384).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UvResolution(u32);
-
-impl UvResolution {
-    /// The smallest and largest resolutions the unwrapper packs for.
-    pub const RANGE: std::ops::RangeInclusive<u32> = 16..=16384;
-
-    /// A resolution, refused outside [`Self::RANGE`] with an error naming the field.
-    pub fn new(texels: u32) -> Result<Self, String> {
-        match Self::RANGE.contains(&texels) {
-            true => Ok(Self(texels)),
-            false => Err(format!("uv_resolution {texels} is outside 16..=16384")),
-        }
-    }
-
-    /// Texels per side.
-    pub fn get(self) -> u32 {
-        self.0
-    }
-}
-
-impl Default for UvResolution {
-    fn default() -> Self {
-        Self(1024)
-    }
-}
-
-impl<'de> Deserialize<'de> for UvsMode {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        choice(
-            d,
-            "uvs",
-            &[
-                ("keep", Self::Keep),
-                ("generate_if_missing", Self::GenerateIfMissing),
-                ("regenerate", Self::Regenerate),
-            ],
-        )
-    }
-}
-
-impl<'de> Deserialize<'de> for Uv1Mode {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        choice(
-            d,
-            "uv1",
-            &[("keep", Self::Keep), ("generate", Self::Generate)],
-        )
-    }
-}
-
-impl<'de> Deserialize<'de> for UvResolution {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let value = serde_json::Value::deserialize(d)?;
-        let texels = value
-            .as_u64()
-            .and_then(|t| u32::try_from(t).ok())
-            .ok_or_else(|| {
-                D::Error::custom(format!(
-                    "uv_resolution must be a whole number of texels, not {value}"
-                ))
-            })?;
-        Self::new(texels).map_err(D::Error::custom)
-    }
-}
-
-/// One of `options` by its string name; anything else is an error naming `field`.
-fn choice<'de, D: Deserializer<'de>, T: Copy>(
-    d: D,
-    field: &str,
-    options: &[(&str, T)],
-) -> Result<T, D::Error> {
-    let value = serde_json::Value::deserialize(d)?;
-    options
-        .iter()
-        .find(|(name, _)| value.as_str() == Some(name))
-        .map(|(_, mode)| *mode)
-        .ok_or_else(|| {
-            let names: Vec<String> = options.iter().map(|(n, _)| format!("{n:?}")).collect();
-            D::Error::custom(format!(
-                "{field} must be {}, not {value}",
-                names.join(" or ")
-            ))
-        })
-}
 
 /// The UV generation settings of one import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

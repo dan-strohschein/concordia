@@ -1,0 +1,168 @@
+//! The sidecar's UV generation settings (`uvs`, `uv1`, `uv_resolution`; M15 15.2b, ADR-0321),
+//! shared by the model importers and `asset.unwrap`.
+
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
+
+/// The sidecar's `uvs`: what an import does with `uv0`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UvsMode {
+    /// The source's UVs (zero-filled when it has none).
+    #[default]
+    Keep,
+    /// Generated when the source has none.
+    GenerateIfMissing,
+    /// Always generated, replacing the source's (its tangents are recomputed).
+    Regenerate,
+}
+
+/// The sidecar's `uv1`: what an import does with the second UV set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Uv1Mode {
+    /// The source's second set, if any.
+    #[default]
+    Keep,
+    /// A unique, non-overlapping set generated for every part.
+    Generate,
+}
+
+/// The sidecar's `uv_resolution`: the atlas size padding is measured in (16..=16384).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UvResolution(u32);
+
+impl UvResolution {
+    /// The smallest and largest resolutions the unwrapper packs for.
+    pub const RANGE: std::ops::RangeInclusive<u32> = 16..=16384;
+
+    /// A resolution, refused outside [`Self::RANGE`] with an error naming the field.
+    pub fn new(texels: u32) -> Result<Self, String> {
+        match Self::RANGE.contains(&texels) {
+            true => Ok(Self(texels)),
+            false => Err(format!("uv_resolution {texels} is outside 16..=16384")),
+        }
+    }
+
+    /// Texels per side.
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl Default for UvResolution {
+    fn default() -> Self {
+        Self(1024)
+    }
+}
+
+impl UvsMode {
+    /// Each mode by its sidecar spelling.
+    pub const NAMES: [(&'static str, Self); 3] = [
+        ("keep", Self::Keep),
+        ("generate_if_missing", Self::GenerateIfMissing),
+        ("regenerate", Self::Regenerate),
+    ];
+
+    /// The sidecar spelling.
+    pub fn name(self) -> &'static str {
+        name_of(&Self::NAMES, self)
+    }
+}
+
+impl Uv1Mode {
+    /// Each mode by its sidecar spelling.
+    pub const NAMES: [(&'static str, Self); 2] =
+        [("keep", Self::Keep), ("generate", Self::Generate)];
+
+    /// The sidecar spelling.
+    pub fn name(self) -> &'static str {
+        name_of(&Self::NAMES, self)
+    }
+}
+
+impl<'de> Deserialize<'de> for UvsMode {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        choice(d, "uvs", &Self::NAMES)
+    }
+}
+
+impl<'de> Deserialize<'de> for Uv1Mode {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        choice(d, "uv1", &Self::NAMES)
+    }
+}
+
+impl<'de> Deserialize<'de> for UvResolution {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(d)?;
+        let texels = value
+            .as_u64()
+            .and_then(|t| u32::try_from(t).ok())
+            .ok_or_else(|| {
+                D::Error::custom(format!(
+                    "uv_resolution must be a whole number of texels, not {value}"
+                ))
+            })?;
+        Self::new(texels).map_err(D::Error::custom)
+    }
+}
+
+/// One of `options` by its string name; anything else is an error naming `field`.
+fn choice<'de, D: Deserializer<'de>, T: Copy>(
+    d: D,
+    field: &str,
+    options: &[(&str, T)],
+) -> Result<T, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    options
+        .iter()
+        .find(|(name, _)| value.as_str() == Some(name))
+        .map(|(_, mode)| *mode)
+        .ok_or_else(|| {
+            let names: Vec<String> = options.iter().map(|(n, _)| format!("{n:?}")).collect();
+            D::Error::custom(format!(
+                "{field} must be {}, not {value}",
+                names.join(" or ")
+            ))
+        })
+}
+
+/// The spelling of `mode` in `names` (every mode has one).
+fn name_of<T: Copy + PartialEq>(names: &[(&'static str, T)], mode: T) -> &'static str {
+    let found = names.iter().find(|(_, m)| *m == mode).map(|(n, _)| *n);
+    debug_assert!(found.is_some(), "every mode is named");
+    found.unwrap_or_default()
+}
+
+/// A change to an asset's UV settings (`asset.unwrap`); `None` leaves that key as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UvEdit {
+    /// The new `uvs`.
+    pub uvs: Option<UvsMode>,
+    /// The new `uv1`.
+    pub uv1: Option<Uv1Mode>,
+    /// The new `uv_resolution`.
+    pub uv_resolution: Option<UvResolution>,
+}
+
+impl UvEdit {
+    /// Sets the edit's keys in sidecar `settings` (an object, or null for none), keeping every
+    /// other key.
+    pub fn apply(&self, settings: &mut serde_json::Value) -> Result<(), String> {
+        if settings.is_null() {
+            *settings = serde_json::Value::Object(serde_json::Map::new());
+        }
+        let serde_json::Value::Object(map) = settings else {
+            return Err(format!("import settings must be an object, not {settings}"));
+        };
+        if let Some(mode) = self.uvs {
+            map.insert("uvs".to_owned(), mode.name().into());
+        }
+        if let Some(mode) = self.uv1 {
+            map.insert("uv1".to_owned(), mode.name().into());
+        }
+        if let Some(resolution) = self.uv_resolution {
+            map.insert("uv_resolution".to_owned(), resolution.get().into());
+        }
+        Ok(())
+    }
+}
