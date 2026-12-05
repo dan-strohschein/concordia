@@ -1,5 +1,5 @@
 //! `WorldEnvironment` (D6): fog becomes `Fog`, sky and ambient light become `Environment`;
-//! glow, exposure, tonemapping and adjustments are `NeedsAgent` entries naming M16.
+//! post-processing (glow, tonemapping, adjustments, camera attributes) is `post.rs`'s (M16 16.7c).
 
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
@@ -55,7 +55,7 @@ environment = SubResource("Environment_dusk")
 "#;
 
 #[test]
-fn world_environment_fog_maps_and_glow_reported() {
+fn world_environment_fog_and_sky_map() {
     let p = Project::new();
     p.bytes("sky/dusk.hdr", b"#?RADIANCE fixture");
     p.write("scenes/grove.tscn", WORLD);
@@ -76,24 +76,6 @@ fn world_environment_fog_maps_and_glow_reported() {
     assert_eq!(sky.panorama, None);
     assert_eq!(sky.energy, 0.5);
     assert!(!sky.background, "a colour background is not the sky");
-    for feature in [
-        "glow_enabled",
-        "tonemap_mode",
-        "adjustment_enabled",
-        "ssao_enabled",
-    ] {
-        assert_reported(
-            entries,
-            "WorldEnvironment",
-            &format!("environment/{feature}"),
-            Severity::NeedsAgent,
-        );
-        let e = entries
-            .iter()
-            .find(|e| e.feature == format!("environment/{feature}"))
-            .unwrap();
-        assert!(e.message.contains("M16"), "{}", e.message);
-    }
     assert_reported(
         entries,
         "WorldEnvironment",

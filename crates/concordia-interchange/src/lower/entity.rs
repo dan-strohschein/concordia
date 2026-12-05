@@ -391,7 +391,13 @@ fn component(
             EngineLight::Point(p) => named(p),
             EngineLight::Spot(s) => named(s),
         }]),
-        IxComponent::Camera(cam) => Lowered::Mapped(vec![named(camera(cam, at, ctx))]),
+        IxComponent::Camera(cam) => {
+            let mut lowered = camera(cam, at, ctx);
+            if let Some(post) = &cam.post {
+                super::world::post::apply(post, &mut lowered, refs.assets, at, ctx);
+            }
+            Lowered::Mapped(vec![named(lowered)])
+        }
         IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
         IxComponent::SkinnedMesh { .. } => later(
             "SkinnedMesh",

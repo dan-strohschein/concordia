@@ -8,7 +8,7 @@
       }
     }
   ],
-  "bundle_version": "1.2",
+  "bundle_version": "1.3",
   "coordinate_system": {
     "forward": "PosX",
     "handedness": "Left",
@@ -59,8 +59,8 @@
     {
       "kind": "level",
       "path": "levels/Courtyard.level.json",
-      "sha256": "b493b20b3b7470ea24ae144dfdc1baad45524929a934447c02b80d8d140c043f",
-      "size": 62501,
+      "sha256": "b15c042d75837211e0a8bd88dd12850a8096a2aec77cc10e8275ae6711a27639",
+      "size": 68686,
       "source": "/Game/Courtyard.Courtyard"
     },
     {

@@ -26,6 +26,7 @@ holds; all mapping is Rust's.
 - `asset_tags` (bundle 1.1, M5 5.13): each exported asset's metadata tags from `EditorAssetLibrary.get_metadata_tag_values`, recorded as text for the licence report and never interpreted.
 - Bundle 1.2 (M5 5.12): ISM/HISM `instances`, timeline keys' `arrive_tangent`/`leave_tangent` and
   `oracle/<Name>.trace.json`.
+- Bundle 1.3 (M16 16.7c): cameras add `post_process_blend_weight` and `post_process_settings`, and a `PostProcessVolume`'s actor record adds `post_process` (`enabled`, `unbound`, `priority`, `blend_radius`, `blend_weight`, `settings`); `settings` hold only the `tables.POST_SETTINGS` fields whose `override_*` flag is set (`editor.read_post_settings`).
 - What is read per class lives only in `tables.py`, shared with `make_bundle.py`, which fails if
   its synthetic properties differ from the tables.
 
@@ -46,6 +47,7 @@ holds; all mapping is Rust's.
   `get_instance_transform`), `UnrealEditorSubsystem.get_game_world`,
   `register_slate_post_tick_callback`, multicast delegates (`add_callable`), `GameplayStatics`,
   `EditorAssetLibrary.get_metadata_tag_values` (5.13).
+- Unreal Engine Python API reference (M16 16.7c): `PostProcessSettings` (fields and their `override_*` flags), `PostProcessVolume` (`settings`, `priority`, `blend_radius`, `blend_weight`, `enabled`, `unbound`), `CameraComponent.post_process_settings`/`post_process_blend_weight`, `Vector4`.
 - Unreal Engine documentation: "Scripting the Unreal Editor Using Python", "glTF Exporter",
   "Commandlets", "Plugins" (`.uplugin` descriptors), "Coordinate System and Spaces", "Physical
   Lighting Units", "Landscape Technical Guide" (heightmap format), "Simple versus Complex

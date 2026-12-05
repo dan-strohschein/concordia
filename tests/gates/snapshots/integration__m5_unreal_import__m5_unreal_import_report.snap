@@ -1,6 +1,5 @@
 ---
 source: tests/integration/../gates/m5_unreal_import.rs
-assertion_line: 46
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -115,6 +114,76 @@ ImportReport(
                 file: "levels/Courtyard.level.json",
                 object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.Marker_1",
                 property_path: "components[StaticMeshComponent0].static_mesh",
+            ),
+        ),
+        (
+            agent_hint: None,
+            category: Component,
+            fallback_applied: None,
+            feature: "brush",
+            key: "6e8b99d7643b3855",
+            message: "a volume's brush is its bounds; the engine has no volume shapes, so it is not carried",
+            severity: Info,
+            source_ref: (
+                file: "levels/Courtyard.level.json",
+                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.PostProcessVolume_1",
+                property_path: "components[BrushComponent0]",
+            ),
+        ),
+        (
+            agent_hint: None,
+            category: Camera,
+            fallback_applied: None,
+            feature: "exposure_range",
+            key: "ea3166dc784a997f",
+            message: "min and max brightness are read as EV100 (Unreal's \"Extend default luminance range\", on by default since 5.0)",
+            severity: Info,
+            source_ref: (
+                file: "levels/Courtyard.level.json",
+                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.PostProcessVolume_1",
+                property_path: "post_process.settings.auto_exposure_min_brightness",
+            ),
+        ),
+        (
+            agent_hint: None,
+            category: Camera,
+            fallback_applied: None,
+            feature: "bloom_intensity",
+            key: "06cdb468af727871",
+            message: "Unreal adds bloom (scene + bloom × 0.675); the engine mixes it, so intensity is i / (1 + i) = 0.403 (ADR-0340). Unreal's image is 0.74 stops brighter; the exposure is left as set, and per-level sizes and tints are not mapped",
+            severity: Approximated,
+            source_ref: (
+                file: "levels/Courtyard.level.json",
+                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.PostProcessVolume_1",
+                property_path: "post_process.settings.bloom_intensity",
+            ),
+        ),
+        (
+            agent_hint: None,
+            category: Component,
+            fallback_applied: None,
+            feature: "brush",
+            key: "e4888d7fe86f5c44",
+            message: "a volume's brush is its bounds; the engine has no volume shapes, so it is not carried",
+            severity: Info,
+            source_ref: (
+                file: "levels/Courtyard.level.json",
+                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.PostProcessVolume_2",
+                property_path: "components[BrushComponent0]",
+            ),
+        ),
+        (
+            agent_hint: None,
+            category: Camera,
+            fallback_applied: None,
+            feature: "post_volume",
+            key: "a9025a9600a9a496",
+            message: "a bounded post-process volume (priority 2, blend radius 100 cm) applies only inside its brush; the engine keeps post settings on cameras until the backlog's post-process volumes, so its settings are kept in provenance",
+            severity: NeedsAgent,
+            source_ref: (
+                file: "levels/Courtyard.level.json",
+                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.PostProcessVolume_2",
+                property_path: "post_process",
             ),
         ),
         (
@@ -348,6 +417,20 @@ ImportReport(
         ),
         (
             agent_hint: None,
+            category: Component,
+            fallback_applied: None,
+            feature: "Unknown:PostProcessVolume:post_process",
+            key: "7b28a539cefffae6",
+            message: "PostProcessVolume:post_process has no engine equivalent in interchange v1; kept in provenance",
+            severity: Dropped,
+            source_ref: (
+                file: "unreal:/Game/Courtyard.Courtyard",
+                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.PostProcessVolume_2",
+                property_path: "components[0]",
+            ),
+        ),
+        (
+            agent_hint: None,
             category: Light,
             fallback_applied: Some("1.57"),
             feature: "clamped",
@@ -432,13 +515,13 @@ ImportReport(
         ),
     ],
     importer: "unreal",
-    schema_version: "1.5",
+    schema_version: "1.6",
     source: "Unreal 5.4",
     summary: (
-        approximated: 15,
+        approximated: 16,
         blocked: 0,
-        dropped: 10,
-        info: 2,
-        needs_agent: 3,
+        dropped: 11,
+        info: 5,
+        needs_agent: 4,
     ),
 )

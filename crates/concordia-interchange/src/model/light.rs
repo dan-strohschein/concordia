@@ -76,6 +76,9 @@ pub struct IxCamera {
     /// The highest priority camera is the default view.
     #[serde(default)]
     pub priority: i32,
+    /// The camera's own post-processing, over its scene's environment (since 1.6).
+    #[serde(default)]
+    pub post: Option<crate::model::post::IxPost>,
 }
 
 /// How a camera projects (lengths in document units).

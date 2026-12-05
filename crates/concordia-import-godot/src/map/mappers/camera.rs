@@ -58,6 +58,7 @@ impl NodeMapper for Camera {
         out.components.push(IxComponent::Camera(IxCamera {
             projection,
             priority: i32::from(current),
+            post: None,
         }));
     }
 }

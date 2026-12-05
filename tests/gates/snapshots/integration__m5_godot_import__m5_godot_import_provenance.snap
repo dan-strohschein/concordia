@@ -1,6 +1,5 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
-assertion_line: 30
 expression: "gate.read_written(\"import-provenance.ron\")"
 ---
 ImportProvenance(
@@ -616,23 +615,7 @@ ImportProvenance(
             instance_of: [],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/WorldEnvironment",
-            unmapped: [
-                (
-                    feature: "Unknown:Environment:properties",
-                    report_key: "1dda513fc2773320",
-                    value: {
-                        "Unknown": {
-                            "raw": {
-                                "glow_bloom": 0.1,
-                                "glow_enabled": true,
-                                "glow_intensity": 0.6,
-                                "tonemap_mode": 2,
-                            },
-                            "source_type": "Environment:properties",
-                        },
-                    },
-                ),
-            ],
+            unmapped: [],
         ),
         (
             entity: Some("3ffb31c0-a659-51cf-826b-cbd988b9c49b"),
@@ -698,6 +681,6 @@ ImportProvenance(
             unmapped: [],
         ),
     ],
-    schema_version: "1.5",
+    schema_version: "1.6",
     source: "Godot 4.7",
 )

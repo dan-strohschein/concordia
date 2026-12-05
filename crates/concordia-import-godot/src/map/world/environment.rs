@@ -1,5 +1,5 @@
 //! `WorldEnvironment` (D6): fog → interchange fog, sky and ambient light → the sky's light;
-//! glow, tonemapping, exposure, adjustments and screen-space effects wait for M16.
+//! glow, tonemapping, adjustments and camera attributes → post-processing (M16 16.7c, `post`).
 
 use std::collections::BTreeSet;
 
@@ -7,6 +7,7 @@ use concordia_interchange::{
     IxAssetKind, IxComponent, IxEnvironment, IxFog, IxId, IxSky, ReportCategory, Severity,
 };
 
+use super::post;
 use super::res::Res;
 use super::style::linear;
 use crate::map::registry::NodeMapper;
@@ -35,18 +36,6 @@ const READ: [&str; 16] = [
     "background_color",
 ];
 
-/// Post-processing the engine adds in M16 (by property prefix).
-const POST: [&str; 8] = [
-    "glow_",
-    "tonemap_",
-    "adjustment_",
-    "ssao_",
-    "ssil_",
-    "ssr_",
-    "sdfgi_",
-    "exposure",
-];
-
 /// Maps `WorldEnvironment`.
 pub(crate) struct WorldEnvironment;
 
@@ -56,43 +45,35 @@ impl NodeMapper for WorldEnvironment {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        if node.get("camera_attributes").is_some() {
-            out.rejected.push("camera_attributes".to_owned());
-            out.note(
-                Severity::NeedsAgent,
-                C,
-                "camera_attributes",
-                "camera_attributes",
-                M16,
-            );
-        }
         let Some(env) = Res::of_node(node, "environment") else {
             out.reject(C, "environment", "the node has no Environment resource");
             return;
         };
-        let read: BTreeSet<&str> = READ.into_iter().collect();
+        let mut settings = post::environment(&env, out);
+        let mut read: BTreeSet<&str> = READ.into_iter().collect();
+        read.extend(settings.read.iter().copied());
         env.keep_unread(&read, "environment", C, &judge, out);
+        if let Some(attr) = Res::of_node(node, "camera_attributes") {
+            post::attributes(&attr, &mut settings.post, out);
+        }
         let mapped = IxEnvironment {
             fog: fog(&env, out),
             sky: sky(&env, out),
+            post: Some(settings.post),
+            post_priority: 0.0,
         };
         out.components.push(IxComponent::Environment(mapped));
     }
 }
 
-const M16: &str = "post-processing (glow, tonemapping, exposure, colour adjustments and \
-                   screen-space effects) arrives with M16's post stack; the values are kept in \
-                   provenance for it";
-
 /// The severity of an `Environment` property no field takes.
 fn judge(key: &str) -> (Severity, String) {
-    match POST.iter().any(|p| key.starts_with(p)) {
-        true => (Severity::NeedsAgent, M16.to_owned()),
-        false => (
+    post::judge(key).unwrap_or_else(|| {
+        (
             Severity::Dropped,
             "the engine's environment has no equivalent setting".to_owned(),
-        ),
-    }
+        )
+    })
 }
 
 /// Volumetric fog when enabled, else Godot's depth fog as the nearest volumetric look.

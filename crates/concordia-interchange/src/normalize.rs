@@ -360,9 +360,21 @@ fn environment(b: &Basis, e: &mut IxEnvironment) {
         fog.height_falloff /= b.scale;
         fog.base_height = b.length(fog.base_height);
     }
+    if let Some(post) = &mut e.post {
+        post_lengths(b, post);
+    }
+}
+
+fn post_lengths(b: &Basis, post: &mut crate::model::IxPost) {
+    if let Some(d) = &mut post.depth_of_field.focus_distance {
+        *d = b.length(*d);
+    }
 }
 
 fn camera_lengths(b: &Basis, camera: &mut IxCamera) {
+    if let Some(post) = &mut camera.post {
+        post_lengths(b, post);
+    }
     match &mut camera.projection {
         IxProjection::Perspective { near, far, .. } => {
             *near = b.length(*near);

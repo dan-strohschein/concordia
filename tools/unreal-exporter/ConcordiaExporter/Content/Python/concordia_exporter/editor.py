@@ -9,7 +9,8 @@ import unreal
 from . import paths
 from . import level
 from .level import ActorRecord, ComponentRecord, Trs
-from .tables import BASES, INSTANCED, INSTANCES, PROPERTIES
+from .tables import (BASES, CAMERAS, INSTANCED, INSTANCES, POST_PROCESS, POST_SETTINGS, POST_VOLUME,
+                     PROPERTIES, VOLUME_KEY, VOLUMES)
 
 LANDSCAPES = ("Landscape", "LandscapeProxy", "LandscapeStreamingProxy")
 
@@ -85,7 +86,7 @@ def _struct(value):
 
 
 _STRUCTS = {
-    ("x", "y", "z", "w"): (unreal.Quat,),
+    ("x", "y", "z", "w"): (unreal.Quat, unreal.Vector4),
     ("x", "y", "z"): (unreal.Vector,),
     ("x", "y"): (unreal.Vector2D,),
     ("r", "g", "b", "a"): (unreal.LinearColor, unreal.Color),
@@ -150,9 +151,47 @@ def component_record(component, owned, refs):
     properties = read_properties(component, table_for(component), refs)
     if is_instanced(component):
         _read_instances(component, properties)
+    if is_camera(component):
+        _read_post(component, properties, refs)
     return ComponentRecord(
         name=component.get_name(), class_path=component.get_class().get_path_name(),
         attach_parent=parent_name, relative=relative_trs(component), properties=properties)
+
+
+def is_camera(component):
+    """Whether `component` is a camera (or derives from one)."""
+    if component.get_class().get_name() in CAMERAS:
+        return True
+    cls = getattr(unreal, CAMERAS[0], None)
+    return isinstance(cls, type) and isinstance(component, cls)
+
+
+def read_post_settings(settings, refs):
+    """The overridden `POST_SETTINGS` fields of an `FPostProcessSettings` as `{field: value}`."""
+    return {f: to_json(settings.get_editor_property(f), refs) for f in POST_SETTINGS
+            if settings.get_editor_property("override_" + f)}
+
+
+def _read_post(component, properties, refs):
+    try:
+        properties[POST_PROCESS] = read_post_settings(component.get_editor_property(POST_PROCESS), refs)
+    except Exception:  # noqa: BLE001 - reported in `_unread`, like any property
+        properties["_unread"] = sorted(set(properties.get("_unread", [])) | {POST_PROCESS})
+
+
+def is_post_volume(actor):
+    """Whether `actor` is a post-process volume."""
+    return actor.get_class().get_name() in VOLUMES
+
+
+def read_post_volume(actor, refs):
+    """A post-process volume's `POST_VOLUME` properties and its overridden `settings`."""
+    out = read_properties(actor, POST_VOLUME, refs)
+    try:
+        out["settings"] = read_post_settings(actor.get_editor_property("settings"), refs)
+    except Exception:  # noqa: BLE001 - reported in `_unread`, like any property
+        out["_unread"] = sorted(set(out.get("_unread", [])) | {"settings"})
+    return out
 
 
 def is_instanced(component):
@@ -192,13 +231,14 @@ def actor_record(actor, refs):
         blueprint = refs.reference(asset) if asset is not None else blueprint
     components = sorted(actor.get_components_by_class(unreal.ActorComponent), key=lambda c: c.get_name())
     owned = {c.get_name() for c in components}
+    extra = {VOLUME_KEY: read_post_volume(actor, refs)} if is_post_volume(actor) else {}
     return ActorRecord(
         path=actor.get_path_name(), label=actor.get_actor_label(), class_path=class_path,
         parent=parent.get_path_name() if parent is not None else None,
         transform=_actor_trs(actor, parent),
         tags=[str(t) for t in actor.get_editor_property("tags")],
         components=[component_record(c, owned, refs) for c in components],
-        blueprint=blueprint, folder=str(actor.get_folder_path()))
+        blueprint=blueprint, folder=str(actor.get_folder_path()), extra=extra)
 
 
 def _actor_trs(actor, parent):

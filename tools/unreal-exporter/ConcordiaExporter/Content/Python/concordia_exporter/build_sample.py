@@ -32,7 +32,8 @@ ENUMS = {
     "restitution_combine_mode": "FrictionCombineMode", "blend_mode": "BlendMode",
     "shading_model": "MaterialShadingModel", "sampler_type": "MaterialSamplerType",
     "noise_function": "NoiseFunction", "world_position_shader_offset": "WorldPositionIncludedOffsets",
-    "blend_type": "LandscapeLayerBlendType",
+    "blend_type": "LandscapeLayerBlendType", "auto_exposure_method": "AutoExposureMethod",
+    "temperature_type": "TemperatureMethod",
 }
 # JSON key -> the struct a list value is.
 STRUCTS = {
@@ -42,6 +43,9 @@ STRUCTS = {
     "constant": lambda v: unreal.LinearColor(r=v[0], g=v[1], b=v[2], a=v[3]),
     "box_extent": lambda v: unreal.Vector(v[0], v[1], v[2]),
 }
+STRUCTS.update({k: (lambda v: unreal.Vector4(v[0], v[1], v[2], v[3]))
+                for k in tables.POST_SETTINGS if k.startswith("color_") and k[6:].split("_")[0] in
+                ("saturation", "contrast", "gamma", "gain", "offset")})
 LIST_STRUCTS = {"layers": "LayerBlendInput"}
 NAMES = ("collision_profile_name", "parameter_name", "layer_name")
 # Properties read through a method (`key=method` in `tables`), and how to set them.
@@ -204,6 +208,8 @@ def _layout_level():
         if not record.blueprint:
             for comp in record.components:
                 _apply_component(placed[record.path], comp, refs)
+        if tables.VOLUME_KEY in record.extra:
+            _apply_volume(placed[record.path], record.extra[tables.VOLUME_KEY])
     for record in records:
         _place(placed[record.path], record, placed)
         if not record.blueprint:
@@ -283,12 +289,29 @@ def _apply_component(actor, record, refs):
             for t in value:
                 comp.add_instance(_transform(_trs(t)), world_space=False)
             continue
+        if key == tables.POST_PROCESS:
+            comp.set_editor_property(key, _post_settings(comp.get_editor_property(key), value))
+            continue
         if key not in entries:
             raise RuntimeError("%s.%s: %s is not in the exporter's table" % (actor.get_actor_label(), record.name, key))
         current = editor.read_properties(comp, [entries[key]], refs)
         if key in current and _same(current[key], value):
             continue
         _set(comp, entries[key], value)
+
+
+def _post_settings(settings, values):
+    """`settings` with each of `values` set and its override flag on."""
+    for field, value in values.items():
+        settings.set_editor_property("override_" + field, True)
+        settings.set_editor_property(field, _convert(field, value))
+    return settings
+
+
+def _apply_volume(actor, post):
+    for key in tables.POST_VOLUME:
+        actor.set_editor_property(key, post[key])
+    actor.set_editor_property("settings", _post_settings(actor.get_editor_property("settings"), post["settings"]))
 
 
 def _trs(t):
@@ -319,6 +342,10 @@ def _set(obj, entry, value):
 def _check(actor, record, refs):
     """What the exporter would read differently from the layout, as lines."""
     out = []
+    want_post = record.extra.get(tables.VOLUME_KEY)
+    if want_post is not None and not _same(editor.read_post_volume(actor, refs), want_post):
+        out.append("%s.%s: %r, not %r" % (record.label, tables.VOLUME_KEY,
+                                          editor.read_post_volume(actor, refs), want_post))
     for comp_record in record.components:
         comp = _component(actor, comp_record)
         read = editor.component_record(comp, set(), refs).properties
