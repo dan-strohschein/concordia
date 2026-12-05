@@ -374,6 +374,26 @@ fn bad_lens_settings_are_errors_naming_the_field() {
         ),
         (
             Lens {
+                grain: Grain {
+                    size: lens::MAX_GRAIN_SIZE + 1,
+                    ..Grain::default()
+                },
+                ..Lens::default()
+            },
+            "grain.size",
+        ),
+        (
+            Lens {
+                chromatic_aberration: ChromaticAberration {
+                    intensity: 5.01,
+                    start_offset: 0.0,
+                },
+                ..Lens::default()
+            },
+            "chromatic_aberration.intensity",
+        ),
+        (
+            Lens {
                 dirt: LensDirt {
                     texture: None,
                     intensity: f32::INFINITY,
@@ -410,4 +430,103 @@ fn bad_lens_settings_are_errors_naming_the_field() {
     }
     .validate()
     .unwrap();
+}
+
+/// The vignette between the centre and the corners follows cos⁴ exactly: at r = 0.5,
+/// 1 / (1 + 0.25)² = 0.64 (mutant follow-up: r, not r², would give 0.444).
+#[test]
+fn vignette_follows_cos4_between_centre_and_corner() {
+    assert!((lens::vignette(1.0, 0.5) - 0.64).abs() < 1e-6);
+    assert!((lens::vignette(0.5, 0.5) - 0.82).abs() < 1e-6);
+}
+
+/// A start offset of 1 leaves chromatic aberration nothing to shift, so it is off; a dirt mask at
+/// intensity 0 is not applied (mutant follow-up).
+#[test]
+fn full_start_offset_and_zero_dirt_are_off() {
+    let ca = ChromaticAberration {
+        intensity: 2.0,
+        start_offset: 1.0,
+    };
+    assert!(!ca.is_on());
+    let dirt = LensDirt {
+        texture: Some("builtin:texture/white".parse().unwrap()),
+        intensity: 0.0,
+    };
+    assert_eq!(dirt.applied_texture(), None);
+    let lens = Lens {
+        chromatic_aberration: ca,
+        dirt,
+        ..Lens::default()
+    };
+    assert!(!lens.is_on(true));
+}
+
+/// The dirt mask is sampled at pixel centres: a mask the frame's size reads back texel for texel
+/// (mutant follow-up: without the half pixel it would average neighbours).
+#[test]
+fn dirt_mask_reads_texel_centres() {
+    let mask = image(4, 2, |x, y| [x as f32, y as f32, (x * 10 + y) as f32]);
+    for y in 0..2 {
+        for x in 0..4 {
+            assert_eq!(
+                lens::dirt_mask(&mask, [x, y], [4, 2]),
+                mask.at(x.into(), y.into())
+            );
+        }
+    }
+    // A 2 × 1 mask over an 8 × 4 frame: pixel 5's centre (5.5 of 8) lands at 1.375 mask texels,
+    // 0.875 of the way from texel 0's centre to texel 1's.
+    let half = image(2, 1, |x, _| [x as f32; 3]);
+    assert_eq!(lens::dirt_mask(&half, [0, 0], [8, 4]), [0.0; 3]);
+    assert_eq!(lens::dirt_mask(&half, [5, 0], [8, 4]), [0.875; 3]);
+}
+
+/// Dirt adds exactly the glow bloom adds (glow · bloom intensity) through the mask times the
+/// dirt intensity (mutant follow-up: bloom intensity ≠ 1, so an unscaled glow shows).
+#[test]
+fn lens_dirt_adds_the_glow_bloom_adds() {
+    let hdr = image(64, 48, |x, y| match (x / 4 == 8, y / 4 == 6) {
+        (true, true) => [50.0; 3],
+        _ => [0.0; 3],
+    });
+    let mask = image(64, 48, |x, _| [0.25 + x as f32 / 128.0; 3]);
+    let bloom = Bloom {
+        intensity: 0.05,
+        ..Bloom::default()
+    };
+    let lens = Lens {
+        dirt: LensDirt {
+            texture: None,
+            intensity: 2.0,
+        },
+        ..Lens::default()
+    };
+    let pass = |dirt: Option<&HdrImage>| {
+        lens::tonemap_pass(
+            &lens,
+            &PassInputs {
+                hdr: &hdr,
+                bloom: &bloom,
+                dirt,
+                grading: &Grading::default(),
+                lut: None,
+                tonemap: Tonemap::Linear,
+                frame: 0,
+            },
+        )
+    };
+    let (clean, dirty) = (pass(None), pass(Some(&mask)));
+    let glow = concordia_render_types::bloom::glow(&hdr, &bloom).unwrap();
+    for i in [6 * 4 * 64 + 26, 10 * 64 + 10, 30 * 64 + 50] {
+        let (x, y) = ((i % 64) as u32, (i / 64) as u32);
+        let m = lens::dirt_mask(&mask, [x, y], [64, 48]);
+        let want = glow.pixels()[i][0] * 0.05 * m[0] * 2.0;
+        assert!(clean[i][0] + want < 1.0, "unclamped");
+        assert!(
+            (dirty[i][0] - clean[i][0] - want).abs() < 1e-6,
+            "pixel {i}: {} against {want}",
+            dirty[i][0] - clean[i][0]
+        );
+    }
 }

@@ -639,6 +639,24 @@ Tests (red first against stub functions and a stub `lens.slang`, `target/m16-16.
 - **Godot (by design, for 16.7c):** Godot has no built-in vignette, chromatic aberration, grain or lens dirt (only through custom shaders), so there is nothing to map from `Environment`; a project's post shaders report `NeedsAgent`.
 - **Reused, not duplicated:** the `tonemap_post` family and its pipeline cache, bloom's composite (split, not copied, on both sides), `grade.slang`'s sRGB transfer functions, `HdrImage`, `grading::display` and `luma`, bloom's test texture upload, the texture asset path (`AssetSource::texture`, `GpuAssets::textures`).
 
+**Mutant follow-up:** 42 of 52 killed in the first sweep. Of the 10 survivors, 9 now have killing tests (each confirmed by applying the mutant and running its filter) and 1 is argued equivalent.
+- `concordia-render-types --test lens`:
+  - `vignette_follows_cos4_between_centre_and_corner` kills `types/vignette-radius-not-squared` (the old check was at r = 1, where r = r²).
+  - `bad_lens_settings_are_errors_naming_the_field` gained grain size `MAX_GRAIN_SIZE + 1` and CA intensity 5.01: kills `types/grain-size-range-off-by-one` and `types/ca-intensity-range-widened`.
+  - `lens_dirt_adds_the_glow_bloom_adds` (bloom 0.05, exact per pixel) kills `types/dirt-glow-unscaled-by-bloom-intensity`.
+  - `dirt_mask_reads_texel_centres` kills `types/dirt-mask-uv-no-half-pixel`.
+  - `full_start_offset_and_zero_dirt_are_off` guards `is_on` at start offset 1 and `applied_texture` at dirt intensity 0 on the CPU.
+- `concordia-render`:
+  - `post::lens::tests::lens_all_off_uses_plain_entry` (CA intensity 2 at start offset 1 and a mask at dirt intensity 0 set no bit) kills `types/ca-is-on-at-full-start` and `types/dirt-zero-intensity-applies`.
+  - `post::lens::tests::lens_constants_carry_the_settings` (no CA intensity pushed at start offset 1) kills `render/lens-ca-intensity-ignores-is-on`.
+  - `--test lens` `lens_dirt_frame_matches_cpu_reference` (bloom 0.3, flat frame, one 8-bit step) kills `shader/tonemap-dirt-glow-unscaled`; `chromatic_aberration_at_full_start_offset_is_bitwise_unchanged` checks the frame.
+- **Argued equivalent, `render/renderer-dirt-ignores-bloom-gate`** (`.filter(|_| bloom)` → `.filter(|_| true)` in `Renderer::lens_constants`). Without bloom, the mutant pushes the mask's index and the dirt intensity, but nothing reads them:
+  - `tonemap.slang` reads dirt only inside `#if TONEMAP_BLOOM`, and that define is set exactly when `bloom.is_some()`, the same value passed as `bloom`.
+  - With bloom off and dirt alone, `lens_of` returns `None` (`Lens::is_on(false)` ignores dirt), so `lens_constants` never runs.
+  - The lookup cannot fail either way: `assets::resolve` loads every camera's applied dirt texture whatever bloom is, so `GpuAssets::textures` holds it.
+  - So only unused push words differ. The gate stays, so the push never claims dirt that isn't drawn.
+
+
 #### 16.7a
 _Not started._
 

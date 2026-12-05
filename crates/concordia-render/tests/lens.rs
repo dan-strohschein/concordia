@@ -186,6 +186,27 @@ fn chromatic_aberration_off_is_bitwise_unchanged() {
     );
 }
 
+/// Intensity without room to grow (start offset 1) is off too (mutant follow-up).
+#[test]
+fn chromatic_aberration_at_full_start_offset_is_bitwise_unchanged() {
+    assert_off_is_bitwise(
+        Lens {
+            chromatic_aberration: ChromaticAberration {
+                intensity: 3.0,
+                start_offset: 1.0,
+            },
+            ..Lens::default()
+        },
+        Lens {
+            chromatic_aberration: ChromaticAberration {
+                intensity: 3.0,
+                start_offset: 0.0,
+            },
+            ..Lens::default()
+        },
+    );
+}
+
 #[test]
 fn grain_off_is_bitwise_unchanged() {
     assert_off_is_bitwise(
@@ -574,4 +595,44 @@ fn lens_review_captures() {
         review(name, &image);
         assert!(image.rgba != plain.rgba, "{name} changes the frame");
     }
+}
+
+/// On a flat frame with bloom 0.3 and a white mask, dirt adds exactly the glow bloom adds times the
+/// dirt intensity, as the CPU reference's pass (mutant follow-up: bloom intensity ≠ 1, so a
+/// glow not scaled by it shows).
+#[test]
+fn lens_dirt_frame_matches_cpu_reference() {
+    let Some(mut r) = renderer() else { return };
+    let clear = [0.1, 0.05, 0.02];
+    let lens = Lens {
+        dirt: LensDirt {
+            texture: Some(white()),
+            intensity: 2.0,
+        },
+        ..Lens::default()
+    };
+    let (mut scene, camera) = flat_with_camera(clear, Tonemap::Linear, lens.clone());
+    edit(&mut scene, camera, |c| c.bloom = bloom());
+    let image = scene.render(&mut r, 32, 32);
+    let side = NonZeroU32::new(32).unwrap();
+    let hdr = HdrImage::new(side, side, vec![clear; 1024]).unwrap();
+    let mask = HdrImage::new(NonZeroU32::MIN, NonZeroU32::MIN, vec![[1.0; 3]]).unwrap();
+    let want = lens::tonemap_pass(
+        &lens,
+        &PassInputs {
+            hdr: &hdr,
+            bloom: &bloom(),
+            dirt: Some(&mask),
+            grading: &Grading::default(),
+            lut: None,
+            tonemap: Tonemap::Linear,
+            frame: 0,
+        },
+    );
+    let p = common::pixel(&image, 16, 16);
+    let w = want[16 * 32 + 16].map(|v| (srgb_encode(v) * 255.0).round() as u8);
+    assert!(
+        (0..3).all(|k| p[k].abs_diff(w[k]) <= 1),
+        "{p:?} against {w:?}"
+    );
 }

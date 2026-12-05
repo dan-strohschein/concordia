@@ -134,6 +134,23 @@ mod tests {
             key(&zeroed, true).is_empty(),
             "settings at intensity 0 are off"
         );
+        // Mutant follow-up: chromatic aberration with a start offset of 1, and a mask at dirt
+        // intensity 0, change nothing, so they set no bit.
+        let full_start = Lens {
+            chromatic_aberration: ChromaticAberration {
+                intensity: 2.0,
+                start_offset: 1.0,
+            },
+            dirt: LensDirt {
+                texture: Some("builtin:texture/white".parse().unwrap()),
+                intensity: 0.0,
+            },
+            ..Lens::default()
+        };
+        assert!(
+            key(&full_start, true).is_empty(),
+            "nothing to shift or light"
+        );
         let on = key(&all_on(), false);
         assert_eq!(on.entry(), "tonemap_post");
         assert_eq!(
@@ -166,6 +183,18 @@ mod tests {
             "no dirt without a mask"
         );
         assert_eq!(LensConstants::new(&Lens::default(), 3, None).vignette, 0.0);
+        let full_start = Lens {
+            chromatic_aberration: ChromaticAberration {
+                intensity: 2.0,
+                start_offset: 1.0,
+            },
+            ..all_on()
+        };
+        assert_eq!(
+            LensConstants::new(&full_start, 3, None).ca_intensity,
+            0.0,
+            "chromatic aberration off at a start offset of 1 pushes no intensity"
+        );
     }
 
     /// `lens_check`'s three float4s per pixel of `hdr` under `lens`, with mask `dirt`.
