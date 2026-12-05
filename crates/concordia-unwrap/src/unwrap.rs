@@ -1,6 +1,7 @@
 //! The unwrapper: charts, parallel LSCM flattening per chart, chart merging, packing, and the re-indexed output mesh.
 
 use std::num::NonZeroUsize;
+use std::time::{Duration, Instant};
 
 use concordia_core::jobs::JobSystem;
 
@@ -8,7 +9,7 @@ use crate::chart::{GrowLimits, face_geometry, segment};
 use crate::flatten::{FlatPiece, PieceLimits, flatten_chart};
 use crate::geom::V2;
 use crate::input::{
-    TUNING, UnwrapError, UnwrapInput, UnwrapSettings, validate_input, validate_settings,
+    TUNING, Tuning, UnwrapError, UnwrapInput, UnwrapSettings, validate_input, validate_settings,
 };
 use crate::lscm::SolverLimits;
 use crate::merge::{MergeHistory, MergeLimits, merge_pieces};
@@ -30,7 +31,16 @@ pub struct Unwrapped {
 }
 
 /// Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys).
-pub const ALGORITHM_VERSION: u32 = 2;
+pub const ALGORITHM_VERSION: u32 = 3;
+
+/// Wall time of an unwrap's stages, for reports (never part of the output).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StageTimes {
+    /// Weld, charts, flattening and merging.
+    pub charts: Duration,
+    /// Packing into the atlas (with any repacks of the utilisation floor).
+    pub pack: Duration,
+}
 
 /// Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`.
 pub fn unwrap(
@@ -38,10 +48,29 @@ pub fn unwrap(
     settings: &UnwrapSettings,
     jobs: &JobSystem,
 ) -> Result<Unwrapped, UnwrapError> {
+    unwrap_timed(input, settings, jobs).map(|(out, _)| out)
+}
+
+/// [`unwrap`], also returning how long its stages took.
+pub fn unwrap_timed(
+    input: &UnwrapInput<'_>,
+    settings: &UnwrapSettings,
+    jobs: &JobSystem,
+) -> Result<(Unwrapped, StageTimes), UnwrapError> {
+    unwrap_tuned(input, settings, jobs, &TUNING)
+}
+
+/// [`unwrap_timed`] with the internal `tuning` (tests use it to turn merging off).
+pub(crate) fn unwrap_tuned(
+    input: &UnwrapInput<'_>,
+    settings: &UnwrapSettings,
+    jobs: &JobSystem,
+    tuning: &Tuning,
+) -> Result<(Unwrapped, StageTimes), UnwrapError> {
+    let start = Instant::now();
     validate_input(input)?;
     validate_settings(settings)?;
     let topo = build(input.positions, input.indices);
-    let tuning = TUNING;
     let grow = GrowLimits {
         max_angle_degrees: tuning.max_chart_angle_degrees,
         compactness: tuning.chart_compactness,
@@ -60,14 +89,20 @@ pub fn unwrap(
         max_split_depth: tuning.max_split_depth,
     };
     let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
-    let merge = MergeLimits::from_tuning(&tuning, keep);
+    let merge = MergeLimits::from_tuning(tuning, keep);
     let history = merge_pieces(&topo, pieces, limits, merge, jobs);
-    choose_layout(input, &topo, &history, settings, tuning.min_utilisation)
+    let packing = Instant::now();
+    let out = choose_layout(input, &topo, &history, settings, tuning.min_utilisation)?;
+    let times = StageTimes {
+        charts: packing - start,
+        pack: packing.elapsed(),
+    };
+    Ok((out, times))
 }
 
 /// The most-merged layout whose utilisation stays at or above `floor` (or the unmerged layout's, when that is lower).
 ///
-/// Merging lets the packer down on some meshes; the rounds are then bisected for the last one that still packs well.
+/// Merging lets the packer down on some meshes; earlier rounds are then tried, most merged first, for one that still packs well.
 fn choose_layout(
     input: &UnwrapInput<'_>,
     topo: &Topology,
@@ -101,17 +136,14 @@ fn choose_layout(
     if used_last >= floor {
         return Ok(last);
     }
-    let (mut good, mut bad, mut best) = (0, history.rounds(), first);
-    while bad - good > 1 {
-        let mid = good + (bad - good) / 2;
-        let (out, used) = at(mid)?;
+    // Packed utilisation is not monotone in the rounds, so the rounds are tried from the most merged down.
+    for rounds in (1..history.rounds()).rev() {
+        let (out, used) = at(rounds)?;
         if used.is_some_and(|u| u >= floor) {
-            (good, best) = (mid, out);
-        } else {
-            bad = mid;
+            return Ok(out);
         }
     }
-    Ok(best)
+    Ok(first)
 }
 
 /// Packs `pieces` into the unit square and builds the output mesh.

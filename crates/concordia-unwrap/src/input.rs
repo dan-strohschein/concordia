@@ -44,7 +44,7 @@ pub(crate) struct Tuning {
     pub max_split_depth: u32,
     /// Largest area-weighted L2 stretch a merged chart may have.
     pub merge_max_l2_stretch: f64,
-    /// Most faces a merged chart may have; bounds the cost of each merge's solve.
+    /// Most faces a merged chart may have; bounds the cost of each merge's solve (0 turns merging off).
     pub merge_max_faces: usize,
     /// Utilisation (plan R4's bar) below which merge rounds are undone, unless the unmerged layout is lower still.
     pub min_utilisation: f64,

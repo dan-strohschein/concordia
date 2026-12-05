@@ -135,27 +135,28 @@ fn split_vertices_carry_every_stream() {
     assert!(e.to_string().starts_with("xref["), "{e}");
 }
 
-/// BLAKE3 of the unwraps (UVs and indices) with the default settings, pinned on Linux x86-64 (re-pinned in 15.1c: merging and crease splits).
+/// BLAKE3 of the unwraps (UVs and indices) with the default settings, pinned on Linux x86-64 (re-pinned by 15.1c's
+/// chart merging and crease splits on 15.1b's packer, `ALGORITHM_VERSION` 3).
 const PINNED: &[(&str, &str)] = &[
     (
         "obj_rock",
-        "73d24e24820560e4d128cb1cab5b2cff200632af6908a48e93839969138720ea",
+        "016b1738b1077fe9d2177661c0eb9284e08edf8f33ce60213b44f879c03e7cc4",
     ),
     (
         "obj_torus",
-        "f3fdf36f60893b678f07901ca547515fb34484373abba1be23f46e6dcbfcd26e",
+        "205f11925abbd20ec65981ce176fb3430ec311d2a73dd76f9d3efb896230dc7a",
     ),
     (
         "open_cylinder",
-        "ef50bf6cd452c6469f725d727a5572543ab11c7d6aabdbe3046938653189a7a4",
+        "79118893170458cea9365d167c3674a74580d2a4a8305ab244d39e476fdbd0e1",
     ),
     (
         "non_manifold_edge",
-        "a14fbc3d8ea9fc11bb6e21c1d544cff41e56bbe7735e208107aeb30d34afcd4d",
+        "2a3f7810c958d414f6ab799c5baacabef3d5c730b4eba918fa55df35d79b09f6",
     ),
     (
         "zero_area_triangles",
-        "84b10bf3b9691a708ea9dbe3e99e2260f21d8b693813897c4511735be45c2a3c",
+        "cf0c64f28f15ca6f601e9d13372fd3b5ab3e60718ddc58c4811575ada01cbec5",
     ),
 ];
 

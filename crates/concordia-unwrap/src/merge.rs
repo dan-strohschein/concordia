@@ -124,7 +124,7 @@ pub(crate) struct MergeHistory {
 }
 
 impl MergeHistory {
-    /// Number of merge rounds that ran.
+    /// Number of merge rounds that merged at least one pair.
     pub(crate) fn rounds(&self) -> u32 {
         self.rounds
     }
@@ -176,7 +176,8 @@ pub(crate) fn merge_pieces(
             break;
         }
         let merged = attempt_all(topo, &h.pieces, &round, limits, merge, jobs);
-        h.rounds += 1;
+        // A round in which every attempt fails changes no layout, so it isn't counted.
+        let this = h.rounds + 1;
         for (c, result) in round.iter().zip(merged) {
             let Some(piece) = result else {
                 failed_with[c.a as usize].push(c.b);
@@ -189,11 +190,12 @@ pub(crate) fn merge_pieces(
                 piece_of[f as usize] = id;
             }
             h.rank.push(h.rank[c.a as usize].min(h.rank[c.b as usize]));
-            h.born.push(h.rounds);
+            h.born.push(this);
             h.died.push(u32::MAX);
-            h.died[c.a as usize] = h.rounds;
-            h.died[c.b as usize] = h.rounds;
+            h.died[c.a as usize] = this;
+            h.died[c.b as usize] = this;
             h.pieces.push(piece);
+            h.rounds = this;
         }
     }
     h
@@ -451,6 +453,20 @@ mod tests {
         )
         .last();
         assert_eq!(merged.len(), 1);
+    }
+
+    #[test]
+    fn a_face_cap_of_zero_turns_merging_off_and_counts_no_rounds() {
+        let (p, i) = grid(4);
+        let topo = build(&p, &i);
+        let groups: Vec<Vec<u32>> = (0..4).map(|r| (8 * r..8 * r + 8).collect()).collect();
+        let off = MergeLimits {
+            max_faces: 0,
+            ..MERGE
+        };
+        let h = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, off, &jobs(1));
+        assert_eq!(h.rounds(), 0);
+        assert_eq!(h.last().len(), 4);
     }
 
     #[test]

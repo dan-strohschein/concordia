@@ -1,8 +1,10 @@
-//! Atlas packing: each chart turned to its minimum-area bounding box, then a skyline pack at the largest scale that fits.
+//! Atlas packing: each chart turned to its minimum-area box, packed as padded rectangles on a skyline, then as
+//! rasterised outlines on an occupancy grid (charts may land in each other's holes) at the largest scale that fits.
 
-use crate::geom::{V2, convex_hull};
+use crate::geom::{V2, convex_hull, signed_area2};
 use crate::input::UnwrapError;
-use crate::outline::{HeightMap, Mask, chart_mask};
+use crate::occupancy::Occupancy;
+use crate::outline::{Mask, centring, chart_mask, texels_for};
 use crate::skyline::{Placement, Skyline};
 
 /// The atlas the charts are laid out for.
@@ -24,7 +26,8 @@ struct Oriented {
 
 /// Moves every chart's UVs (in common 3D units) into `[0, 1]²`, padded and non-overlapping.
 ///
-/// Packs padded bounding rectangles first, then tries the rasterised outlines and keeps whichever reaches the larger scale.
+/// Packs padded bounding rectangles first, then tries the rasterised outlines on the grid above that scale and
+/// keeps the grid's layout when it fits at a larger one.
 pub(crate) fn pack(
     charts: &mut [Vec<V2>],
     triangles: &[&[[u32; 3]]],
@@ -42,39 +45,44 @@ pub(crate) fn pack(
             padding: settings.padding,
         })?;
     let texel = 1.0 / f64::from(settings.resolution);
-    let pad = f64::from(settings.padding);
-    if let Some((outline_scale, drops)) =
-        largest_outline_scale(&oriented, triangles, scale, settings)
-    {
-        for ((chart, o), d) in charts.iter_mut().zip(&oriented).zip(&drops) {
+    if let Some((grid_scale, spots)) = largest_grid_scale(&oriented, triangles, scale, settings) {
+        for ((chart, o), d) in charts.iter_mut().zip(&oriented).zip(&spots) {
             for (uv, &p) in chart.iter_mut().zip(&o.points) {
                 let [lx, ly] = turn(p, [o.width, o.height], d.turn);
                 *uv = [
-                    (f64::from(d.x) + pad + lx * outline_scale) * texel,
-                    (f64::from(d.y) + pad + ly * outline_scale) * texel,
+                    (f64::from(d.x) + d.origin[0] + lx * grid_scale) * texel,
+                    (f64::from(d.y) + d.origin[1] + ly * grid_scale) * texel,
                 ];
             }
         }
         return Ok(());
     }
+    let pad = f64::from(settings.padding);
     for ((chart, o), p) in charts.iter_mut().zip(&oriented).zip(&placements) {
+        let size = if p.rotated {
+            [o.height, o.width]
+        } else {
+            [o.width, o.height]
+        };
+        let start = size.map(|v| pad + centring(v * scale));
         for (uv, &[x, y]) in chart.iter_mut().zip(&o.points) {
             let (lx, ly) = if p.rotated { (o.height - y, x) } else { (x, y) };
             *uv = [
-                (f64::from(p.x) + pad + lx * scale) * texel,
-                (f64::from(p.y) + pad + ly * scale) * texel,
+                (f64::from(p.x) + start[0] + lx * scale) * texel,
+                (f64::from(p.y) + start[1] + ly * scale) * texel,
             ];
         }
     }
     Ok(())
 }
 
-/// Where an outline went: its mask's lower-left texel and its quarter turns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Drop {
+/// Where a chart's mask went: its lower-left texel, its quarter turns and the chart's origin inside the mask.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Spot {
     x: u32,
     y: u32,
     turn: u8,
+    origin: V2,
 }
 
 /// `p` in a `size` box turned `quarters` × 90° counter-clockwise, lower-left kept at the origin.
@@ -87,41 +95,35 @@ fn turn(p: V2, size: V2, quarters: u8) -> V2 {
     }
 }
 
-/// The largest scale above `floor` at which the outlines pack, by bisection; `None` if they never beat the rectangles.
-fn largest_outline_scale(
+/// Bisection steps of the grid's scale search.
+const GRID_STEPS: u32 = 8;
+
+/// The largest scale above `floor` at which the outlines pack on the grid, by a fixed number of bisection steps;
+/// `None` if they never beat the rectangles.
+fn largest_grid_scale(
     charts: &[Oriented],
     triangles: &[&[[u32; 3]]],
     floor: f64,
     s: PackSettings,
-) -> Option<(f64, Vec<Drop>)> {
-    let area: f64 = charts
+) -> Option<(f64, Vec<Spot>)> {
+    let areas: Vec<f64> = charts
         .iter()
         .zip(triangles)
-        .map(|(c, ts)| {
-            ts.iter()
-                .map(|t| {
-                    0.5 * crate::geom::signed_area2(
-                        c.points[t[0] as usize],
-                        c.points[t[1] as usize],
-                        c.points[t[2] as usize],
-                    )
-                    .abs()
-                })
-                .sum::<f64>()
-        })
-        .sum();
-    let mut hi = f64::from(s.resolution) / area.sqrt();
+        .map(|(c, ts)| chart_area(&c.points, ts))
+        .collect();
+    let mut hi = f64::from(s.resolution) / areas.iter().sum::<f64>().sqrt();
     if !(hi.is_finite() && hi > floor) {
         return None;
     }
+    let order = largest_first(charts, &areas);
     let mut lo = floor;
-    let mut fit: Option<(f64, Vec<Drop>)> = None;
-    for _ in 0..OUTLINE_STEPS {
+    let mut fit: Option<(f64, Vec<Spot>)> = None;
+    for _ in 0..GRID_STEPS {
         let mid = 0.5 * (lo + hi);
-        match try_outlines(charts, triangles, mid, s) {
-            Some(d) => {
+        match try_grid(charts, triangles, &order, mid, s) {
+            Some(spots) => {
                 lo = mid;
-                fit = Some((mid, d));
+                fit = Some((mid, spots));
             }
             None => hi = mid,
         }
@@ -129,80 +131,103 @@ fn largest_outline_scale(
     fit
 }
 
-/// Bisection steps of the outline scale search.
-const OUTLINE_STEPS: u32 = 8;
+/// A chart's UV area.
+fn chart_area(points: &[V2], triangles: &[[u32; 3]]) -> f64 {
+    triangles
+        .iter()
+        .map(|t| {
+            0.5 * signed_area2(
+                points[t[0] as usize],
+                points[t[1] as usize],
+                points[t[2] as usize],
+            )
+            .abs()
+        })
+        .sum()
+}
 
-/// Drops every chart's outline (largest first, best of four turns) at `scale`; `None` if one does not fit.
-fn try_outlines(
-    charts: &[Oriented],
-    triangles: &[&[[u32; 3]]],
-    scale: f64,
-    s: PackSettings,
-) -> Option<Vec<Drop>> {
-    let mut order: Vec<usize> = (0..charts.len()).collect();
+/// Chart indices by area, then longest side, largest first; ties by index.
+fn largest_first(charts: &[Oriented], areas: &[f64]) -> Vec<usize> {
     let side = |c: &Oriented| c.width.max(c.height);
+    let mut order: Vec<usize> = (0..charts.len()).collect();
     order.sort_by(|&a, &b| {
-        side(&charts[b])
-            .total_cmp(&side(&charts[a]))
+        areas[b]
+            .total_cmp(&areas[a])
+            .then(side(&charts[b]).total_cmp(&side(&charts[a])))
             .then(a.cmp(&b))
     });
-    let longest = charts.iter().map(side).fold(0.0, f64::max);
+    order
+}
+
+/// Places every chart's mask on an empty grid (in `order`, the lowest-topped of four turns); `None` if one does not fit.
+fn try_grid(
+    charts: &[Oriented],
+    triangles: &[&[[u32; 3]]],
+    order: &[usize],
+    scale: f64,
+    s: PackSettings,
+) -> Option<Vec<Spot>> {
+    let longest = charts
+        .iter()
+        .map(|c| c.width.max(c.height))
+        .fold(0.0, f64::max);
     if longest * scale > f64::from(s.resolution) {
         return None; // A chart wider than the atlas: refused before its mask is rasterised.
     }
-    let mut map = HeightMap::new(s.resolution);
-    let mut drops = vec![
-        Drop {
+    let mut grid = Occupancy::new(s.resolution);
+    let mut spots = vec![
+        Spot {
             x: 0,
             y: 0,
-            turn: 0
+            turn: 0,
+            origin: [0.0; 2],
         };
         charts.len()
     ];
-    for i in order {
-        let (drop, mask) = best_turn(&map, &charts[i], triangles[i], scale, s.padding)?;
-        map.commit(&mask, drop.x, drop.y);
-        drops[i] = drop;
+    for &i in order {
+        spots[i] = place(&mut grid, &charts[i], triangles[i], scale, s.padding)?;
     }
-    Some(drops)
+    Some(spots)
 }
 
-/// The least wasteful (then lowest-topped, then first) of a chart's four quarter turns dropped on `map`.
-fn best_turn(
-    map: &HeightMap,
+/// Rasterises a chart once, turns its mask through four quarter turns and commits the one whose first fit tops out
+/// lowest (then leftmost).
+fn place(
+    grid: &mut Occupancy,
     c: &Oriented,
     triangles: &[[u32; 3]],
     scale: f64,
-    padding: u32,
-) -> Option<(Drop, Mask)> {
-    let mut best: Option<((u64, u32), Drop, Mask)> = None;
+    pad: u32,
+) -> Option<Spot> {
+    let mut best: Option<((u32, u32), Spot, Mask)> = None;
+    let mut mask = chart_mask(&c.points, triangles, scale, pad);
+    let mut size = [c.width * scale, c.height * scale];
     for quarters in 0..4u8 {
-        let size = if quarters % 2 == 0 {
-            [c.width, c.height]
-        } else {
-            [c.height, c.width]
+        if quarters > 0 {
+            mask = mask.quarter_turn(size);
+            size = [size[1], size[0]];
+        }
+        let h = mask.height();
+        let max_y = match &best {
+            Some(((top, _), _, _)) if *top < h => continue,
+            Some(((top, _), _, _)) => top - h,
+            None => u32::MAX,
         };
-        let points: Vec<V2> = c
-            .points
-            .iter()
-            .map(|&p| turn(p, [c.width, c.height], quarters))
-            .collect();
-        let mask = chart_mask(&points, triangles, scale, padding, size);
-        if let Some((x, y, top, waste)) = map.best_drop(&mask)
-            && best.as_ref().is_none_or(|b| (waste, top) < b.0)
+        if let Some((x, y)) = grid.first_fit(&mask, max_y)
+            && best.as_ref().is_none_or(|b| (y + h, x) < b.0)
         {
-            best = Some((
-                (waste, top),
-                Drop {
-                    x,
-                    y,
-                    turn: quarters,
-                },
-                mask,
-            ));
+            let spot = Spot {
+                x,
+                y,
+                turn: quarters,
+                origin: mask.origin,
+            };
+            best = Some(((y + h, x), spot, mask.clone()));
         }
     }
-    best.map(|(_, drop, mask)| (drop, mask))
+    let (_, spot, mask) = best?;
+    grid.commit(&mask, spot.x, spot.y);
+    Some(spot)
 }
 
 /// Rotates a chart to its minimum-area bounding rectangle (rotating calipers over the convex hull).
@@ -297,7 +322,7 @@ fn largest_fitting_scale(charts: &[Oriented], s: PackSettings) -> Option<(f64, V
 /// Packs every chart's padded texel rectangle at `scale`, largest first; `None` if one does not fit.
 fn try_pack(charts: &[Oriented], scale: f64, s: PackSettings) -> Option<Vec<Placement>> {
     let size = |c: &Oriented| {
-        let texels = |v: f64| ((v * scale).ceil() as u32).max(1) + 2 * s.padding;
+        let texels = |v: f64| texels_for(v * scale) as u32 + 2 * s.padding;
         (texels(c.width), texels(c.height))
     };
     let sizes: Vec<(u32, u32)> = charts.iter().map(size).collect();
@@ -435,27 +460,35 @@ mod tests {
         );
     }
 
-    /// One chart whose outline can't beat its box, so the skyline placement is used.
+    /// One chart packed alone.
     fn pack_one(points: Vec<V2>, triangles: &[[u32; 3]], s: PackSettings) -> Vec<V2> {
         let mut charts = vec![points];
         pack(&mut charts, &[triangles], s).unwrap();
         charts.pop().unwrap()
     }
 
+    /// Asserts the chart keeps `pad` texels (at `res`) from every side and comes within `slack` texels of filling the rest.
+    fn assert_fills_inside_padding(uvs: &[V2], res: f64, pad: f64, slack: f64) {
+        let (lo, hi) = extent(uvs, [1.0, 0.0]);
+        let (inner, outer) = (pad / res, (pad + slack) / res);
+        for c in 0..2 {
+            assert!(
+                lo[c] >= inner && lo[c] <= outer && hi[c] <= 1.0 - inner && hi[c] >= 1.0 - outer,
+                "{lo:?} {hi:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_skyline_fallback_keeps_the_padding() {
+        // A lone square: the grid can't beat its box, so the skyline places it, centred with the rounding slack.
         let quad = [[0u32, 1, 2], [0, 2, 3]];
         let uvs = pack_one(
             vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
             &quad,
             SETTINGS,
         );
-        let (lo, hi) = extent(&uvs, [1.0, 0.0]);
-        let pad = 2.0 / 256.0;
-        for c in 0..2 {
-            assert!((lo[c] - pad).abs() < 1e-12, "{lo:?}");
-            assert!((hi[c] - (1.0 - pad)).abs() < 1e-12, "{hi:?}");
-        }
+        assert_fills_inside_padding(&uvs, 256.0, 2.0, 0.6);
     }
 
     #[test]
@@ -481,7 +514,7 @@ mod tests {
             );
         }
         let pad = 2.0 / 256.0;
-        assert!(lo[0] >= pad - 1e-12 && lo[1] >= pad - 1e-12 && hi[0] <= 1.0 - pad + 1e-12);
+        assert!(lo[0] >= pad && lo[1] >= pad && hi[0] <= 1.0 - pad);
     }
 
     #[test]
@@ -507,31 +540,6 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_that_wastes_less_beats_one_that_tops_lower() {
-        // A 16-wide floor: a 2-wide pit at height 0, then columns alternating 4 and 3.
-        let mut map = HeightMap::new(16);
-        let floor = Mask {
-            columns: (0..16)
-                .map(|c| match c {
-                    0 | 1 => None,
-                    c if c % 2 == 0 => Some((0, 4)),
-                    _ => Some((0, 3)),
-                })
-                .collect(),
-            height: 4,
-        };
-        map.commit(&floor, 0, 0);
-        // A 2 × 8 bar: upright in the pit wastes nothing (top 8); lying on the floor tops at 6 but wastes 4.
-        let bar = Oriented {
-            points: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 8.0], [0.0, 8.0]],
-            width: 2.0,
-            height: 8.0,
-        };
-        let (drop, _) = best_turn(&map, &bar, &[[0, 1, 2], [0, 2, 3]], 1.0, 0).unwrap();
-        assert_eq!((drop.x, drop.y, drop.turn % 2), (0, 0, 0), "{drop:?}");
-    }
-
-    #[test]
     fn many_small_charts_fit_after_several_halvings() {
         // 100 unit squares at 64² with padding 2: the area bound (6.4 texels a unit) and its half don't fit; a quarter does.
         let mut charts: Vec<Vec<V2>> = (0..100)
@@ -551,7 +559,8 @@ mod tests {
 
     #[test]
     fn the_fallback_scale_leaves_room_for_the_padding() {
-        // At 100 texels the largest fitting scale (96) isn't a bisection point of the padless bound (100).
+        // At 100 texels the largest fitting scale (just under 96 with the slack) isn't a bisection point of the
+        // padless bound (100).
         let quad = [[0u32, 1, 2], [0, 2, 3]];
         let uvs = pack_one(
             vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
@@ -561,12 +570,200 @@ mod tests {
                 padding: 2,
             },
         );
-        let (lo, hi) = extent(&uvs, [1.0, 0.0]);
-        for c in 0..2 {
-            assert!(
-                (lo[c] - 0.02).abs() < 1e-12 && (hi[c] - 0.98).abs() < 1e-12,
-                "{lo:?} {hi:?}"
-            );
+        assert_fills_inside_padding(&uvs, 100.0, 2.0, 0.6);
+    }
+
+    /// A square ring: outer side `outer`, a centred square hole of side `inner`, turned by `angle`.
+    fn ring(outer: f64, inner: f64, angle: f64) -> (Vec<V2>, Vec<[u32; 3]>) {
+        let (a, b) = (0.5 * outer, 0.5 * inner);
+        let (c, s) = (libm::cos(angle), libm::sin(angle));
+        let points = [
+            [-a, -a],
+            [a, -a],
+            [a, a],
+            [-a, a],
+            [-b, -b],
+            [b, -b],
+            [b, b],
+            [-b, b],
+        ]
+        .map(|[x, y]| [a + x * c - y * s, a + x * s + y * c])
+        .to_vec();
+        let mut tris = Vec::new();
+        for k in 0..4u32 {
+            let n = (k + 1) % 4;
+            tris.push([k, n, 4 + n]);
+            tris.push([k, 4 + n, 4 + k]);
+        }
+        (points, tris)
+    }
+
+    /// Whether `p` lies strictly inside the convex polygon `poly` (either winding).
+    fn inside_convex(poly: &[V2], p: V2) -> bool {
+        let signs: Vec<f64> = (0..poly.len())
+            .map(|k| crate::geom::signed_area2(poly[k], poly[(k + 1) % poly.len()], p))
+            .collect();
+        signs.iter().all(|&v| v > 0.0) || signs.iter().all(|&v| v < 0.0)
+    }
+
+    #[test]
+    fn an_equal_top_turn_further_left_wins() {
+        // Rows 0–1 are free only at columns 5–8. A 2 × 4 bar (3 × 5 texels with the slack) stands at x 5, topping
+        // out at row 5; laid down (5 × 3) it fits only from row 2 at x 0, also topping out at 5: the left one wins.
+        let mut grid = Occupancy::new(9);
+        grid.commit(&Mask::new(5, vec![vec![(0, 5)]; 2], [0.0, 0.0]), 0, 0);
+        let bar = Oriented {
+            points: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 4.0], [0.0, 4.0]],
+            width: 2.0,
+            height: 4.0,
+        };
+        let spot = place(&mut grid, &bar, &[[0, 1, 2], [0, 2, 3]], 1.0, 0).unwrap();
+        assert_eq!((spot.x, spot.y, spot.turn), (0, 2, 1), "{spot:?}");
+    }
+
+    #[test]
+    fn the_grid_scale_search_gets_within_a_256th_of_its_interval() {
+        // A ring and a square: the 8-step search must land within 1/256 of the bracket below a 40-step search.
+        let (ring_points, ring_tris) = ring(10.0, 6.0, 0.3);
+        let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
+        let square_tris = vec![[0u32, 1, 2], [0, 2, 3]];
+        let charts: Vec<Oriented> = [ring_points, square].iter().map(|c| orient(c)).collect();
+        let refs: Vec<&[[u32; 3]]> = vec![&ring_tris, &square_tris];
+        let s = PackSettings {
+            resolution: 64,
+            padding: 1,
+        };
+        let floor = largest_fitting_scale(&charts, s).unwrap().0;
+        let (scale, _) = largest_grid_scale(&charts, &refs, floor, s).unwrap();
+        let areas: Vec<f64> = charts
+            .iter()
+            .zip(&refs)
+            .map(|(c, t)| chart_area(&c.points, t))
+            .collect();
+        let top = 64.0 / areas.iter().sum::<f64>().sqrt();
+        let order = largest_first(&charts, &areas);
+        let (mut lo, mut hi) = (floor, top);
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            match try_grid(&charts, &refs, &order, mid, s) {
+                Some(_) => lo = mid,
+                None => hi = mid,
+            }
+        }
+        assert!(
+            scale <= lo && scale >= lo - (top - floor) / 256.0,
+            "8 steps reached {scale}, 40 steps {lo} (bracket {floor}..{top})"
+        );
+    }
+
+    #[test]
+    fn small_chart_fills_a_ring_hole() {
+        let (ring_points, ring_tris) = ring(10.0, 6.0, 0.0);
+        let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
+        let square_tris = vec![[0u32, 1, 2], [0, 2, 3]];
+        let mut charts = vec![ring_points, square];
+        let refs: Vec<&[[u32; 3]]> = vec![&ring_tris, &square_tris];
+        pack(
+            &mut charts,
+            &refs,
+            PackSettings {
+                resolution: 64,
+                padding: 1,
+            },
+        )
+        .unwrap();
+        let hole = &charts[0][4..8];
+        assert!(
+            charts[1].iter().all(|&p| inside_convex(hole, p)),
+            "the square {:?} is not inside the ring's hole {hole:?}",
+            charts[1]
+        );
+    }
+
+    /// Each chart's texels touched by its `f32` UVs (the utilisation metric's rule), and the same dilated by `pad`.
+    fn footprints(
+        charts: &[Vec<V2>],
+        tris: &[Vec<[u32; 3]>],
+        res: usize,
+        pad: usize,
+    ) -> Vec<(Vec<bool>, Vec<bool>)> {
+        charts
+            .iter()
+            .zip(tris)
+            .map(|(c, ts)| {
+                let uv: Vec<[[f32; 2]; 3]> = ts
+                    .iter()
+                    .map(|t| t.map(|v| c[v as usize].map(|x| x as f32)))
+                    .collect();
+                let touched = crate::metrics::touched_texels(&uv, res as u32).unwrap();
+                let mut dilated = vec![false; res * res];
+                for (i, _) in touched.iter().enumerate().filter(|(_, t)| **t) {
+                    let (x, y) = (i % res, i / res);
+                    for yy in y.saturating_sub(pad)..=(y + pad).min(res - 1) {
+                        for xx in x.saturating_sub(pad)..=(x + pad).min(res - 1) {
+                            dilated[yy * res + xx] = true;
+                        }
+                    }
+                }
+                (touched, dilated)
+            })
+            .collect()
+    }
+
+    /// A random chart: 0 a rectangle, 1 a triangle, 2 a ring; sizes in chart units, turned by `angle`.
+    fn random_chart(kind: u8, a: f64, b: f64, angle: f64) -> (Vec<V2>, Vec<[u32; 3]>) {
+        let (c, s) = (libm::cos(angle), libm::sin(angle));
+        let turn = |p: Vec<V2>| -> Vec<V2> {
+            p.into_iter()
+                .map(|[x, y]| [x * c - y * s, x * s + y * c])
+                .collect()
+        };
+        match kind {
+            0 => (
+                turn(vec![[0.0, 0.0], [a, 0.0], [a, b], [0.0, b]]),
+                vec![[0, 1, 2], [0, 2, 3]],
+            ),
+            1 => (
+                turn(vec![[0.0, 0.0], [a, 0.0], [0.3 * a, b]]),
+                vec![[0, 1, 2]],
+            ),
+            _ => ring(a + b, a, angle),
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+        #[test]
+        fn packing_never_overlaps_with_padding(
+            shapes in proptest::collection::vec((0u8..3, 0.2f64..5.0, 0.2f64..5.0, 0.0f64..6.3), 1..12),
+            resolution in 32u32..160,
+            padding in 0u32..4,
+        ) {
+            let (mut charts, tris): (Vec<Vec<V2>>, Vec<Vec<[u32; 3]>>) =
+                shapes.iter().map(|&(k, a, b, t)| random_chart(k, a, b, t)).unzip();
+            let refs: Vec<&[[u32; 3]]> = tris.iter().map(Vec::as_slice).collect();
+            if pack(&mut charts, &refs, PackSettings { resolution, padding }).is_err() {
+                return Ok(());
+            }
+            let (res, pad) = (resolution as usize, padding as usize);
+            let prints = footprints(&charts, &tris, res, pad);
+            let mut owner = vec![usize::MAX; res * res];
+            for (k, (touched, dilated)) in prints.iter().enumerate() {
+                for (i, _) in touched.iter().enumerate().filter(|(_, t)| **t) {
+                    let (x, y) = (i % res, i / res);
+                    proptest::prop_assert!(
+                        x >= pad && y >= pad && x + pad < res && y + pad < res,
+                        "chart {k} touches texel ({x}, {y}) inside the border padding"
+                    );
+                }
+                for (i, _) in dilated.iter().enumerate().filter(|(_, d)| **d) {
+                    proptest::prop_assert!(
+                        owner[i] == usize::MAX,
+                        "charts {} and {k} share padded texel ({}, {})", owner[i], i % res, i / res
+                    );
+                    owner[i] = k;
+                }
+            }
         }
     }
 }

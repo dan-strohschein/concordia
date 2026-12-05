@@ -274,7 +274,10 @@ fn boundary_edges(triangles: &[[u32; 3]]) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// Whether two boundary edges without a shared vertex cross, found through a uniform grid.
+/// Boundary gaps narrower than this share of the piece's extent count as touching (packing's `f32` rounding can close them).
+const TOUCH_TOLERANCE: f64 = 1e-4;
+
+/// Whether two boundary edges without a shared vertex cross or touch, found through a uniform grid.
 fn boundary_self_intersects(uvs: &[V2], edges: &[(u32, u32)]) -> bool {
     if edges.len() < 2 {
         return false;
@@ -285,14 +288,15 @@ fn boundary_self_intersects(uvs: &[V2], edges: &[(u32, u32)]) -> bool {
         (hi[0] - lo[0]).max(f64::MIN_POSITIVE),
         (hi[1] - lo[1]).max(f64::MIN_POSITIVE),
     ];
+    let tol = TOUCH_TOLERANCE * extent[0].max(extent[1]);
     let cell = |p: f64, axis: usize| {
-        (((p - lo[axis]) / extent[axis] * side as f64) as usize).min(side - 1)
+        (((p - lo[axis]).max(0.0) / extent[axis] * side as f64) as usize).min(side - 1)
     };
     let mut grid: Vec<Vec<u32>> = vec![Vec::new(); side * side];
     for (e, &(a, b)) in edges.iter().enumerate() {
         let (pa, pb) = (uvs[a as usize], uvs[b as usize]);
-        for y in cell(pa[1].min(pb[1]), 1)..=cell(pa[1].max(pb[1]), 1) {
-            for x in cell(pa[0].min(pb[0]), 0)..=cell(pa[0].max(pb[0]), 0) {
+        for y in cell(pa[1].min(pb[1]) - tol, 1)..=cell(pa[1].max(pb[1]) + tol, 1) {
+            for x in cell(pa[0].min(pb[0]) - tol, 0)..=cell(pa[0].max(pb[0]) + tol, 0) {
                 grid[y * side + x].push(e as u32);
             }
         }
@@ -301,9 +305,41 @@ fn boundary_self_intersects(uvs: &[V2], edges: &[(u32, u32)]) -> bool {
         bucket.iter().enumerate().any(|(i, &e)| {
             bucket[i + 1..]
                 .iter()
-                .any(|&f| edges_cross(uvs, edges[e as usize], edges[f as usize]))
+                .any(|&f| edges_meet(uvs, edges[e as usize], edges[f as usize], tol))
         })
     })
+}
+
+/// Whether two boundary edges that share no vertex cross, or one's endpoint lies within `tol` of the other.
+fn edges_meet(uvs: &[V2], e: (u32, u32), f: (u32, u32), tol: f64) -> bool {
+    if e.0 == f.0 || e.0 == f.1 || e.1 == f.0 || e.1 == f.1 {
+        return false;
+    }
+    let [a, b, c, d] = [e.0, e.1, f.0, f.1].map(|v| uvs[v as usize]);
+    edges_cross(a, b, c, d)
+        || [(a, c, d), (b, c, d), (c, a, b), (d, a, b)]
+            .iter()
+            .any(|&(p, s, t)| point_segment_distance(p, s, t) <= tol)
+}
+
+/// Proper crossing of segments `ab` and `cd`.
+fn edges_cross(a: V2, b: V2, c: V2, d: V2) -> bool {
+    let (d1, d2) = (signed_area2(a, b, c), signed_area2(a, b, d));
+    let (d3, d4) = (signed_area2(c, d, a), signed_area2(c, d, b));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
+}
+
+/// Distance from `p` to segment `st`.
+fn point_segment_distance(p: V2, s: V2, t: V2) -> f64 {
+    let (dx, dy) = (t[0] - s[0], t[1] - s[1]);
+    let len2 = dx * dx + dy * dy;
+    let along = if len2 > 0.0 {
+        (((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (ex, ey) = (s[0] + along * dx - p[0], s[1] + along * dy - p[1]);
+    (ex * ex + ey * ey).sqrt()
 }
 
 /// The bounding box of the edges' endpoints.
@@ -317,17 +353,6 @@ fn bounds(uvs: &[V2], edges: &[(u32, u32)]) -> (V2, V2) {
         }
     }
     (lo, hi)
-}
-
-/// Proper crossing of two segments that share no vertex.
-fn edges_cross(uvs: &[V2], e: (u32, u32), f: (u32, u32)) -> bool {
-    if e.0 == f.0 || e.0 == f.1 || e.1 == f.0 || e.1 == f.1 {
-        return false;
-    }
-    let [a, b, c, d] = [e.0, e.1, f.0, f.1].map(|v| uvs[v as usize]);
-    let (d1, d2) = (signed_area2(a, b, c), signed_area2(a, b, d));
-    let (d3, d4) = (signed_area2(c, d, a), signed_area2(c, d, b));
-    d1 * d2 < 0.0 && d3 * d4 < 0.0
 }
 
 #[cfg(test)]
@@ -582,6 +607,32 @@ pub(crate) mod tests {
         let uv_of = |w: u32| piece.uvs[piece.vertices.iter().position(|&v| v == w).unwrap()];
         assert_eq!(uv_of(3), uv_of(1));
         assert_eq!(uv_of(4), uv_of(1));
+    }
+
+    /// Triangle (0, 1, 2) over [0, 2] and, below it, triangle (3, 4, 5) whose top corner is `gap` under edge 0-1's middle.
+    fn touching_pair(gap: f64) -> FlatPiece {
+        FlatPiece {
+            faces: vec![0, 1],
+            vertices: (0..6).collect(),
+            triangles: vec![[0, 1, 2], [3, 4, 5]],
+            uvs: vec![
+                [0.0, 0.0],
+                [2.0, 0.0],
+                [1.0, 1.0],
+                [1.0, -gap],
+                [0.5, -1.0],
+                [1.5, -1.0],
+            ],
+            area: 1.0,
+        }
+    }
+
+    #[test]
+    fn a_boundary_that_touches_itself_is_not_valid() {
+        // f32 rounding after packing can push a touching corner through the edge it rests on.
+        assert!(!is_valid(&touching_pair(0.0)));
+        assert!(!is_valid(&touching_pair(1e-6)));
+        assert!(is_valid(&touching_pair(0.01)));
     }
 
     #[test]

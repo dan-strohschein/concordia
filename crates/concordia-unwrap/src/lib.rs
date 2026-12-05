@@ -10,8 +10,11 @@ mod lscm;
 mod merge;
 /// The UV quality metrics (the `concordia-uv-metrics` crate).
 pub use concordia_uv_metrics as metrics;
+mod occupancy;
 mod outline;
 mod pack;
+#[cfg(all(test, feature = "corpus"))]
+mod packer_alone;
 mod skyline;
 mod solve;
 mod split;
@@ -21,4 +24,4 @@ mod unwrap;
 
 pub use input::{UnwrapError, UnwrapInput, UnwrapSettings};
 pub use metrics::{MetricSettings, MetricsError, UvMesh, UvMetrics, measure, uv_hash};
-pub use unwrap::{ALGORITHM_VERSION, Unwrapped, remap, unwrap};
+pub use unwrap::{ALGORITHM_VERSION, StageTimes, Unwrapped, remap, unwrap, unwrap_timed};
