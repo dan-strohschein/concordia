@@ -1,7 +1,9 @@
 # M16: Post-processing
-Status: Planned (ADR-0018) · Depends on: M4 (the temporal resolve, `FrameExposure` and pre-exposure, the tonemap pass, per-pass timing, goldens), M9 (emission in nits, Photon, the translucent pass, the flicker metric), M11 (Sparx particles, drawn in the translucent pass) · Detail level: **Phase 16.1 (bloom) ready to execute; the other phases are an outline, refined as each starts** · Estimated effort: ~7 weeks (range 5–10), author plus agents
+Status: **In progress (wave 1: 16.1 bloom, 16.2 auto-exposure, 16.3a LUT assets, 16.4 depth of field)**; 16.0 refinement done and approved 2026-12-04 (ADR-0018) · Depends on: M4 (the temporal resolve, `FrameExposure` and pre-exposure, the tonemap pass, per-pass timing, goldens), M9 (emission in nits, Photon, the translucent pass, the flicker metric), M11 (Sparx particles, drawn in the translucent pass) · Detail level: **Refined (16.0 done 2026-12-04, approved by the author); every step ready to execute** · Estimated effort: ~7 weeks (range 5–10), author plus agents
 
 > Added on 2026-12-01 by the author's decision: Concordia had no bloom and almost no post-processing, and an Unreal-class image needs the whole post stack. Bloom comes first, and it is physically based: energy-conserving, with no threshold by default, plus an optional soft threshold for an artist's look and for Godot glow parity at the port.
+
+> Refined on 2026-12-04: the **Refinement** section below wins over the older phase text wherever they differ.
 
 ## Goal & context
 **What the frame does today:** it ends in one tonemap pass (`add_tonemap`, `crates/concordia-render/src/renderer.rs`; `shaders/tonemap.slang`, with CPU references in `concordia-render-types::tonemap`). That pass reads the pre-exposed HDR image:
@@ -19,17 +21,75 @@ The pass then draws the in-game UI and the editor overlays over the tonemapped r
 - Since then, emission in nits (ADR-0102), Photon's emissive-lit rooms (M9) and Sparx sparks (M11) all read flat without it.
 - The reference port (M5) also needs somewhere for Godot's `WorldEnvironment` glow, auto-exposure and adjustments to land.
 
-M16 builds the post stack in the order a camera sees it (ADR-0018):
+M16 builds the post stack in the order a camera sees it (ADR-0018, amended by 16.0; the full order is in the Refinement):
 
-> pre-exposed HDR (forward, translucency and particles, the temporal resolve) → **bloom**, depth of field, motion blur → tonemap → colour grading → lens effects → UI and overlays
+> pre-exposed HDR (forward, translucency and particles) → depth of field → the temporal resolve → motion blur → **bloom** → tonemap pass (bloom composite, white balance and grading, the operator, the LUT, lens effects) → UI and overlays
 
 **Auto-exposure** changes the exposure that pre-exposure uses, not the image after the fact.
+
+## Refinement (approved by the author 2026-12-04)
+This section wins over the older phase text below wherever they differ. It comes from reading the code as built (M4's `FrameExposure` and tonemap, M9's pre-exposure, translucency and flicker metric, M11's particles, M5's `WorldEnvironment` mapping), Epic's and Godot's public docs, and the sibling plans.
+
+### What the code tells us
+- **Pass order** (`renderer.rs` `execute`): prepass → VSM → GI → Sparx sim → fog → `forward` (opaque, then blended draws, **particles included**, in the same pass) → temporal resolve (output size) → `tonemap` (output size; the UI and overlays draw inside it). The tonemap's input is chosen in `execute`.
+- **Exposure** is fixed on the CPU once per frame (`render_frame`): the sun, punctual lights and IBL are pre-multiplied; the GPU multiplies emission, GI reads, particles and fog at read time. **GI caches store unexposed values** (`gi/gpu.rs`, `photon/gather.rs`, `surface_cache.rs`), so Photon needs no rescale. `FrameExposure` (`temporal/exposure.rs`) rescales only TAA history and MetalFX's `pre_exposure`. Auto-exposure is therefore just "pick the next frame's EV": no GI changes.
+- **No luminance measurement exists.** The readback-with-latency pattern exists in Sparx telemetry (`sparx/telemetry.rs`, ring 3, latency 2) and in the culling and VSM `retire()` readbacks.
+- **Motion vectors:** `Rg16Float`, internal size, camera plus objects plus skinning; **particles and the grid write 0**. Depth is internal size, sampleable only when temporal, split or replay keeps it.
+- **Tonemap** writes linear [0,1] into an sRGB format; nothing sits after it but the UI. The RHI has `TextureDimension::D3`, so 3D LUTs are possible.
+- **Timing:** every graph pass is timed under its name automatically (`graph/compile.rs`). The 0.8 ms `post` line exists only in docs, never in a budget file.
+- **Studio:** the tech artist already has `component_set`, `component_patch` and `render_stats`, so settings on `Camera` need no new tool (about 6k tokens of its 50k budget remain). `concordia-tune-gi` exists; there is no post skill.
+- **M5 importer** (`concordia-import-godot/src/map/world/environment.rs`): the prefixes `glow_`, `tonemap_`, `adjustment_`, `ssao_`, `ssil_`, `ssr_`, `sdfgi_`, `exposure` and `camera_attributes` report `NeedsAgent` naming M16. SSAO, SSIL, SSR and SDFGI aren't post effects.
+- **Unreal (public docs):** bloom on by default; threshold −1 means all pixels; auto-exposure on by default (the 64-bin histogram is the default method; speeds in f-stops per second; Low/High percent guidance 70–80 and 80–95; Min = Max disables adaptation). **Grading runs in scene-referred linear space before the tonemapper; the Color Grading LUT runs after it, in LDR.** Aperture doesn't drive exposure (ISO and shutter count only in Manual with "Apply Physical Camera Exposure"). Post-process volumes (Unbound, Priority, Blend Radius and Weight) plus camera overrides.
+- **Godot (public docs):** glow off by default, blend mode **Screen** by default (Additive, Screen, Softlight, Replace, Mix); adjustments after the tonemap; auto-exposure off; order DoF → auto-exposure → glow → tonemap → adjustments.
+
+### Open questions, answered
+1. **Grading space: scene-referred, before the tonemap (match Unreal).** White balance (temperature and tint) and Unreal's grading set (saturation, contrast, gamma, gain, offset; global plus shadows, midtones and highlights, with the shadows-max and highlights-min bounds) act on pre-exposed linear HDR in the tonemap pass, before the operator. The **3D LUT runs after the tonemap**, on display values, with an intensity (Unreal's Color Grading LUT). This amends ADR-0018's stack order; ADR-0342 records it. Godot's adjustments run after the tonemap: a by-design difference the importer reports as Approximated. Per-channel curves move to the backlog (Unreal's basic grading has none).
+2. **Physical camera: separate from exposure (match Unreal).** DoF gets `aperture` (f-stop), `focus_distance` and a sensor size (default 36 × 24 mm). The focal length is **derived from the existing `fov_y`**, so there is never a second FoV. Exposure stays EV100. A pure helper `ev100_from_camera(aperture, shutter, iso)` (Lagarde and de Rousiers) serves importers for Godot's `CameraAttributesPhysical` and Unreal's "Apply Physical Camera Exposure". There is no third exposure mode. ADR-0343.
+3. **Post-process volumes: not in M16.** Settings stay on `Camera`. A backlog item records Unreal's semantics (unbound, priority, blend radius, blend weight, camera override weight) and which settings blend (scalars lerp; LUTs blend by weight; enums take the higher priority). Importers: Unreal's highest-priority **unbound** volume maps onto the level camera; bounded volumes report `NeedsAgent` naming the backlog item. Godot's `WorldEnvironment` is global, so it maps cleanly (a `Camera3D`'s own environment or attributes override it).
+4. **Godot glow blend modes: Additive and Screen map; the rest need an agent.** Additive maps onto bloom, reported Approximated: Godot's levels, `glow_intensity`·`glow_strength`, and `glow_hdr_threshold`/`glow_hdr_scale` map to threshold and knee; `glow_bloom` > 0 maps to threshold 0. Screen (Godot's default) maps the same way, reported Approximated, with screen against add recorded as by design. Softlight, Replace and Mix report `NeedsAgent`. Which modes the port uses is checked in 16.7c: the implementer runs the importer report on the port through `CONCORDIA_PORT_SRC` and keeps the result in `private/`.
+
+### Overlaps with sibling milestones
+| Sibling | Owns | M16 does |
+|---|---|---|
+| M7 7.0b | the perf harness, run spread, the budget rule (worst of 3 × 1.25) | reports `post.*` pass times only; no budget files, no second harness. The `post` 0.8 ms line becomes a budget row only through 7.0b. |
+| M7 7.0d | the atrium budgets, `m9_quality_gaps.ron` | leaves them alone: the atrium and every path-traced-reference scene are **pinned post-off** at the flip, so their budgets and quality bars don't move. |
+| M7 7.0g/7.0h | TAA reconvergence and trails | doesn't touch `temporal.slang` rejection. 16.2 and 16.4 keep `still_scenes_keep_their_taa_convergence`, `taa_panning_camera_converges`, `exposure_change_does_not_flash` and the `m4_temporal` goldens green (in their scoped tests). |
+| M4 | `FrameExposure`, history rescale, tonemap operators | 16.2 writes the next frame's EV into the existing `FrameExposure`; no new rescale path. |
+| M9 | the flicker metric, view modes, emission in nits, unexposed GI caches | reuses `temporal_flicker` and the view-mode list (respecting `tonemapped()`); no Photon change. |
+| M10 | the `tonemapped()` rule for views | new post views follow it. |
+| M11 | particles in `forward`, zero motion for particles | particles bloom for free. Motion blur doesn't blur particles (they write zero motion): a by-design limit recorded in 16.5; particle motion vectors go to the backlog. |
+| M5 D6 | `NeedsAgent` for glow, exposure and adjustments | 16.7c maps them (Godot and Unreal). SSAO, SSIL, SSR and SDFGI are re-pointed to Photon (Approximated or Dropped, naming M9), not M16. |
+| Backlog | — | gains post-process volumes, per-channel grading curves, a metering mask texture and particle motion vectors. Lens flares and god rays stay non-goals. |
+
+### Design decisions
+- **Stack order (amends ADR-0018):** pre-exposed HDR → **depth of field** (before the resolve, at internal size, so TAA smooths its jittered gather; Unreal also places DoF before temporal AA) → temporal resolve → **motion blur** (output size, after the resolve; reads internal-size motion and depth) → **bloom** (reads the motion-blurred image, so blur and bloom agree) → tonemap pass: bloom composite → white balance and grading (scene-referred) → operator → LUT (display) → lens effects → UI and overlays. Chromatic aberration samples the HDR input with per-channel offsets before the operator; vignette and grain follow the LUT; lens dirt is weighted by the bloom.
+- **Auto-exposure loop:**
+  - a `post.exposure_histogram` compute pass (64 bins of log2 luminance, Unreal's default method) over the pre-exposed HDR, converted back to absolute luminance through the frame's exposure;
+  - read back through a **shared readback ring generalised from Sparx telemetry** (no second ring);
+  - CPU adaptation, pure, in `concordia-render-types::exposure`: percentile clip, metering-mode weights, compensation, min and max EV, Unreal-style speeds up and down in f-stops per second, linear in EV so it can't overshoot;
+  - the result is the next frame's EV, written into `FrameExposure`.
+  - **Priming:** a fresh view or a camera cut meters synchronously once, so single-frame captures and first frames are converged and deterministic. Adaptation uses the frame's delta time; headless captures use a fixed 1/60 s step.
+- **Settings:** each effect is its own reflected struct on `Camera` (`bloom`, `exposure`, `grading`, `depth_of_field`, `motion_blur`, `lens`), validated and `#[serde(default)]`, so a future volume can hold the same structs. `exposure: Exposure { mode: Manual | Auto { min_ev100, max_ev100, speed_up, speed_down, low_percent, high_percent, metering }, compensation }`; Manual keeps using `exposure_ev100`.
+- **Pin, then flip (16.8):** a tool pass writes explicit `bloom.intensity: 0` and `exposure: Manual` into every committed scene and code-built fixture whose tests compare radiometry (path-traced references, `m4_reference`, the M9 quality and fallback gates, the atrium perf scenes, tonemap and energy tests). Then `Camera::default()` (and so `concordia new` and any scene that doesn't pin) flips to bloom on and auto-exposure on, matching Unreal. Showcase scenes (Lamplight, the m9-photon dark room and fog hall, the Sparx goldens) take the new defaults, and their goldens are re-blessed once with the author. Pinned scenes stay bit for bit. ADR-0345.
+- **Defaults when on** (guided by Unreal, recorded in the ADRs):
+  - bloom: threshold 0; the intensity is chosen so the dark room's look holds at the flip (measured in 16.8, not guessed);
+  - auto-exposure: min and max EV100 −4 and 16, speed up 3 and down 1 f-stops per second, low and high percent 80 and 95 (inside Unreal's documented ranges), compensation 0, average metering;
+  - vignette, grain and chromatic aberration stay off. Unreal turns a vignette on by default: a recorded difference, since the gate flips only bloom and auto-exposure.
+
+### Waves
+At most four implementers per wave; one PR per step, from `main`, squash-merged.
+- **Wave 1:** 16.1 bloom, 16.2 auto-exposure, 16.3a LUT assets, 16.4 depth of field.
+- **Wave 2** (after 16.1 merges): 16.3b grading, 16.5 motion blur, 16.7a view modes and stats.
+- **Wave 3:** 16.6 lens effects, 16.7b Studio, 16.7c importer mappings (after 16.6 merges, so vignette and grain map too).
+- **Wave 4:** 16.8 gate.
+
+After each wave, on `main`: the `concordia-studio` skills and sync snapshots, testkit tolerances, `graph_library`, and the m3/m3s studio sync tests. Goldens go to the private artifact "M16 Post-processing goldens" as before and after pairs; each goldens change adds a Metal row to the pre-release list.
 
 ## Scope / Non-goals
 **In scope:**
 - **Bloom:** energy-conserving, with an optional soft threshold.
 - **Auto-exposure:** a luminance histogram, eye adaptation, metering modes and exposure compensation, keeping pre-exposure.
-- **Colour grading:** white balance, lift, gamma and gain, saturation and contrast, and 3D LUTs as derived data.
+- **Colour grading:** white balance, Unreal's grading set (saturation, contrast, gamma, gain, offset; global and per tonal range), and 3D LUTs as derived data.
 - **Depth of field:** circle of confusion from a physical camera, and a gather-based bokeh.
 - **Motion blur:** from the existing motion vectors.
 - **Lens effects:** vignette, chromatic aberration, film grain, and lens dirt on the bloom.
@@ -37,7 +97,8 @@ M16 builds the post stack in the order a camera sees it (ADR-0018):
 - **The default flips** at the gate.
 
 **Not in scope:**
-- **Post-process volumes** with blending between them. Settings live on the camera, as exposure and tonemapping do, until a scene needs per-region looks; see open question 3.
+- **Post-process volumes** with blending between them. Settings live on the camera, as exposure and tonemapping do; see open question 3 (backlog).
+- **Per-channel grading curves** (backlog; Unreal's basic grading has none).
 - **Lens flares with ghosts and halos, and screen-space god rays.** M9's froxel fog already gives volumetric shafts.
 - **Film-emulation and stylised (non-photoreal) effects.**
 - **A node-graph post editor,** for the same reason M11 dropped Niagara's editor: agents edit text.
@@ -49,23 +110,29 @@ M16 builds the post stack in the order a camera sees it (ADR-0018):
 - **M7 7.0b:** perf measurement (CPU, GPU and wall clock, with runs' spread), for the budgets.
 
 ## Crates, modules & directories (created / touched)
-- **`concordia-render-types`:** `bloom` (the CPU reference beside `tonemap`), and later CPU references for exposure metering and grading curves.
+- **`concordia-render-types`:** `bloom` (the CPU reference beside `tonemap`), `exposure` (metering and adaptation), and CPU references for grading, LUT sampling, DoF, motion blur and lens effects.
 - **`concordia-render`:**
   - `src/bloom.rs` and `shaders/bloom.slang` (16.1);
-  - later `src/post/` modules for exposure, grading, depth of field, motion blur and lens effects, each with its Slang shader;
-  - the tonemap pass gains each composite's inputs.
-- **`concordia-render-types::components::Camera`:** the settings, reflected.
-- **`concordia-studio` roster:** a `concordia-tune-post` skill and the tech artist's scope (16.7).
+  - `src/post/` modules for exposure, grading, depth of field, motion blur and lens effects, each with its Slang shader;
+  - the tonemap pass gains each composite's inputs;
+  - a shared readback ring, generalised from Sparx telemetry (16.2).
+- **`concordia-assets`:** the `.cube` importer (`AssetKind::Lut`) and the LUT's derived data (16.3a).
+- **`concordia-render-types::components::Camera`:** the settings, one reflected struct per effect.
+- **`concordia-studio` roster:** a `concordia-tune-post` skill and the tech artist's scope (16.7b).
+- **`concordia-import-godot` and the Unreal import path:** the post mappings (16.7c).
 - **Tests:** in-crate tests, plus `tests/gates/m16_*.rs` for the gate.
 
 ## Phases
+Each step: one implementer in its own worktree, test-first; a scoped `check-runner` pass; `mutant-author` into `target/pending-mutants/M16.json`, with the mutants run from the worktree before merge. Every effect ships off and is bit for bit transparent when off until 16.8.
+
 ### Phase 16.0: Refinement against the code
-Refine 16.2–16.8 against the code as it then stands. 16.1 is refined below and may start first. Questions to settle:
-- auto-exposure's interaction with M9's pre-exposure: the order of metering, adaptation and the next frame's exposure;
-- whether grading runs before the tonemap (in scene-referred space) or after it (on display values);
-- where depth of field and motion blur sit relative to the temporal resolve.
+Done 2026-12-04: see Refinement.
 
 ### Phase 16.1: Bloom (ready to execute)
+> **Amendment (16.0):** the composite is `hdr + intensity·(bloom − prefilter(hdr))`. At threshold 0 it equals `lerp(hdr, bloom, intensity)`; with a threshold it still conserves energy and doesn't darken dim pixels. ADR-0340 records it, and records Unreal's intensity mapping as a Decision only (the importer applies it in 16.7c; Epic's current docs give a default Intensity of 1, old 4.26 docs give 0.675).
+
+**Branch:** `m16/16.1-bloom`.
+
 **Where it sits:**
 - a `post.bloom` compute chain in `concordia-render` (new `src/bloom.rs`, `shaders/bloom.slang`), added to the render graph like other compute passes;
 - it reads the same pre-exposed HDR image the tonemap pass reads (after the temporal resolve, so translucency and particles are included and the UI is not);
@@ -107,72 +174,239 @@ Refine 16.2–16.8 against the code as it then stands. 16.1 is refined below and
 - `mutant-author` on the phase's code, with the mutants run straight away so the tests are shown to catch injected bugs.
 - Mac-only checks (re-blessing the Metal golden) go on the pre-release testing list (`plans/README.md`).
 
-### Phase 16.2: Auto-exposure (outline)
-- **Metering:** a GPU luminance histogram of the pre-exposed image with average, centre-weighted and spot modes, and percentile clipping so a few bright pixels don't drive exposure.
-- **Adaptation:** separate speeds up and down; exposure compensation in EV; minimum and maximum EV limits.
-- **Pre-exposure:** the adapted exposure becomes the next frame's pre-exposure (`FrameExposure`), so TAA history and Photon's caches rescale as they do today.
-- **Camera settings:** `exposure: Manual(EV100) | Auto { .. }`, with Manual the default until the gate.
-- **Tests:** a step from a dark room into sunlight converges within a stated number of frames with no overshoot; manual exposure is bit for bit unchanged; Photon and TAA stay stable through an exposure change (the flicker metric).
+**ADR:** 0340 (bloom's method and composite).
 
-### Phase 16.3: Colour grading (outline)
-- White balance (temperature and tint), lift, gamma and gain, saturation, contrast, and per-channel curves.
-- 3D LUTs (`.cube` import) as derived data in the DDC, sampled in the tonemap pass after tonemapping; the identity LUT is bit for bit transparent.
-- **Tests:** CPU references for each operator; the identity grade unchanged; a known LUT reproduces its reference image.
+### Phase 16.2: Auto-exposure
+**Branch:** `m16/16.2-auto-exposure`. Wave 1.
 
-### Phase 16.4: Depth of field (outline)
-- A physical camera (focal length, aperture, focus distance) on `Camera`, giving a circle of confusion per pixel from depth.
-- Gather-based bokeh at reduced resolution for the near and far fields, composited by coverage; the temporal resolve then smooths it.
-- **Tests:** an in-focus plane stays sharp; blur grows with the analytic circle of confusion; no halos at depth edges (golden).
+**Objective:** metering, eye adaptation and compensation that pick the next frame's EV, with manual exposure unchanged bit for bit.
 
-### Phase 16.5: Motion blur (outline)
-- Per-pixel blur along the existing motion vectors, with tile max-velocity dilation and a shutter angle; the camera's and objects' motion both count.
-- **Tests:** a still frame is unchanged; blur length matches velocity × shutter; no blur leaks across a static foreground edge.
+**Where it sits:**
+- a `post.exposure_histogram` compute pass (64 bins of log2 luminance) over the pre-exposed HDR, converted to absolute luminance through the frame's exposure;
+- a shared readback ring, generalised from Sparx telemetry (Sparx moves onto it; no second ring);
+- CPU adaptation and a metering reference in `concordia-render-types::exposure` (percentile clip, average, centre-weighted and spot metering, compensation, min and max EV, speeds up and down in f-stops per second, linear in EV);
+- the result is written into the existing `FrameExposure` as the next frame's EV; priming meters synchronously on a fresh view or a camera cut;
+- settings: `exposure: Exposure { mode: Manual | Auto { .. }, compensation }` on `Camera`, Manual by default until 16.8.
 
-### Phase 16.6: Lens effects (outline)
-- Vignette, chromatic aberration, film grain (deterministic noise from the frame index, so goldens hold), and a lens-dirt texture weighted by the bloom.
-- **Tests:** each off is bit for bit unchanged; each on matches its CPU reference within tolerance.
+**Tests first:**
+- `manual_exposure_is_bitwise_unchanged`;
+- `histogram_gpu_matches_cpu_reference`;
+- `dark_to_bright_step_converges_within_n_frames_without_overshoot` (N analytic from the speed and the step);
+- `percentile_clip_ignores_a_few_bright_pixels`;
+- `metering_modes_weight_as_documented`;
+- `compensation_shifts_by_whole_stops`;
+- `min_equal_max_disables_adaptation`;
+- `primed_first_frame_is_converged`;
+- `exposure_step_stays_under_flicker_bound` (TAA and Photon on);
+- kept green in the scoped run: `still_scenes_keep_their_taa_convergence`, `taa_panning_camera_converges`, `exposure_change_does_not_flash` and the `m4_temporal` goldens.
 
-### Phase 16.7: Tooling and Studio (outline)
-- **View modes:** bloom only, the luminance histogram and metering, the circle of confusion, and velocity.
-- **`render.stats`:** each post pass's GPU time and settings.
-- **The tech artist:** given the post settings in its scope (the tool-budget rule, ADR-0073), and a `concordia-tune-post` skill.
-- **M5 mapping:** a note in M5's plan mapping Godot's `WorldEnvironment` glow, auto-exposure and adjustments onto these settings. *(M5 refinement, 2026-12-03, D6: until M16 lands, M5's importer reports them as `NeedsAgent` naming M16; 16.7 adds the mapping to `concordia-import-godot`.)*
-- **Tests:** `view_modes_render_goldens` for the new modes; `tech_artist_can_tune_post_over_mcp` (scripted); the skill tests.
+**Done when:** the tests pass; Manual is bit for bit; no existing golden changes; `post.exposure_histogram` is timed.
+
+**ADR:** 0341 (auto-exposure and pre-exposure).
+
+### Phase 16.3a: LUT assets
+**Branch:** `m16/16.3a-lut-assets`. Wave 1.
+
+**Objective:** `.cube` LUTs as assets, ready for 16.3b to sample. No renderer composite yet.
+
+**Where it sits:** a `.cube` importer (`AssetKind::Lut`); the 3D texture as derived data in the DDC; upload as a `TextureDimension::D3` texture; a CPU trilinear reference in `concordia-render-types`.
+
+**Tests first:**
+- `cube_parses_sizes_domain_and_comments`;
+- `malformed_cube_errors_name_the_line`;
+- `identity_lut_samples_to_identity`;
+- `lut_gpu_sample_matches_cpu_reference`;
+- `lut_reimport_is_deterministic`.
+
+**Done when:** the tests pass; the LUT imports, caches and uploads; no image changes.
+
+**ADR:** none (an asset kind under existing rules); the LUT's place in the stack is ADR-0342.
+
+### Phase 16.3b: Colour grading
+**Branch:** `m16/16.3b-grading`. Wave 2 (after 16.1 merges).
+
+**Objective:** white balance and Unreal's grading set in scene-referred space, and the LUT on display values.
+
+**Where it sits:** the tonemap pass, after the bloom composite: white balance and grading (saturation, contrast, gamma, gain, offset; global plus shadows, midtones and highlights, with the shadows-max and highlights-min bounds) before the operator; the LUT with an intensity after it. A separate pipeline variant, so the identity grade is bit for bit. Settings: `grading` on `Camera`.
+
+**Tests first:**
+- a CPU reference test per operator;
+- `identity_grade_is_bitwise_unchanged`;
+- `white_balance_6500k_is_identity`;
+- `known_lut_reproduces_reference_image`;
+- `grading_runs_before_tonemap` (an HDR value above 1 graded down survives).
+
+**Done when:** the tests pass; identity is bit for bit; no existing golden changes.
+
+**ADR:** 0342 (grading space).
+
+### Phase 16.4: Depth of field
+**Branch:** `m16/16.4-depth-of-field`. Wave 1.
+
+**Objective:** a physical-camera depth of field with gather bokeh, smoothed by TAA.
+
+**Where it sits:**
+- `DepthOfField { aperture, focus_distance, sensor, max_coc }` on `Camera`; the sensor defaults to 36 × 24 mm and the focal length comes from `fov_y`;
+- the circle of confusion from depth (thin lens);
+- near and far gather bokeh at half internal size, composited by coverage **before the temporal resolve**;
+- depth stays sampleable when DoF is on;
+- the pure helper `ev100_from_camera(aperture, shutter, iso)` for importers.
+
+**Tests first:**
+- `dof_off_is_bitwise_unchanged`;
+- `coc_matches_thin_lens_reference`;
+- `in_focus_plane_stays_sharp`;
+- `blur_grows_with_analytic_coc`;
+- `no_halo_at_depth_edges` (golden);
+- `dof_is_stable_under_taa` (flicker);
+- kept green in the scoped run: the M4 and M7 TAA tests listed under 16.2.
+
+**Done when:** the tests pass; off is bit for bit; no existing golden changes.
+
+**ADR:** 0343 (depth of field and the physical camera).
+
+### Phase 16.5: Motion blur
+**Branch:** `m16/16.5-motion-blur`. Wave 2.
+
+**Objective:** per-pixel motion blur from the existing motion vectors (McGuire et al. 2012: tile max velocity, neighbour max, reconstruction).
+
+**Where it sits:** after the temporal resolve, at output size, before bloom; reads internal-size motion and depth. Settings: `motion_blur` on `Camera`, with a shutter angle (Unreal's Amount 0.5 = 180°) and the maximum blur as a percentage of the screen width. Particles write zero motion, so they aren't blurred: by design, with particle motion vectors on the backlog.
+
+**Tests first:**
+- `still_frame_is_bitwise_unchanged`;
+- `blur_length_matches_velocity_times_shutter`;
+- `no_leak_across_static_foreground_edge`;
+- `motion_blur_stays_under_flicker_bound_while_strafing`;
+- `particles_are_not_blurred` (by design).
+
+**Done when:** the tests pass; off and still frames are bit for bit; no existing golden changes.
+
+**ADR:** 0344 (motion blur).
+
+### Phase 16.6: Lens effects
+**Branch:** `m16/16.6-lens`. Wave 3.
+
+**Objective:** vignette, chromatic aberration, film grain and lens dirt.
+
+**Where it sits:** the tonemap pass. Chromatic aberration samples the HDR input with per-channel offsets before the operator; vignette and grain follow the LUT; lens dirt is a texture weighted by the bloom. Grain is deterministic noise from the frame index. Settings: `lens` on `Camera`, all off by default (also after the flip).
+
+**Tests first:**
+- `vignette_off_is_bitwise_unchanged`, `chromatic_aberration_off_is_bitwise_unchanged`, `grain_off_is_bitwise_unchanged`, `lens_dirt_off_is_bitwise_unchanged`;
+- each effect matches its CPU reference;
+- `grain_is_deterministic_per_frame_index`.
+
+**Done when:** the tests pass; off is bit for bit; no existing golden changes.
+
+**ADR:** none (covered by ADR-0018 and ADR-0342's stack order).
+
+### Phase 16.7a: View modes and stats
+**Branch:** `m16/16.7a-post-views`. Wave 2.
+
+**Objective:** agents can see what post does.
+
+**Where it sits:** `bloom`, `exposure_histogram` (a metering overlay) and `coc` view modes, following the `tonemapped()` rule (velocity already exists as `motion`); a `post` block in `render.stats` with each post pass's time and the live settings (for example the adapted EV).
+
+**Tests first:**
+- `view_modes_render_goldens` for the new modes;
+- `render_stats_reports_post_passes`.
+
+**Done when:** the tests pass; existing view-mode goldens don't change.
+
+**ADR:** none.
+
+### Phase 16.7b: Studio
+**Branch:** `m16/16.7b-tune-post-skill`. Wave 3.
+
+**Objective:** the tech artist can tune post over MCP.
+
+**Where it sits:** a `concordia-tune-post` skill; the tech artist's prompt and scope mention the post settings (no new MCP tool, ADR-0073); `just studio sync` snapshots updated.
+
+**Tests first:**
+- the skill tests;
+- `tech_artist_can_tune_post_over_mcp` (scripted);
+- `role_tool_budget` stays green.
+
+**Done when:** the tests pass and the snapshots are current.
+
+**ADR:** none.
+
+### Phase 16.7c: Importer mappings
+**Branch:** `m16/16.7c-import-post`. Wave 3, after 16.6 merges.
+
+**Objective:** imported environments land on the camera's post settings instead of `NeedsAgent`.
+
+**Where it sits:**
+- Godot `WorldEnvironment` glow, tonemap, adjustments and `camera_attributes` (practical and physical, through `ev100_from_camera`) map onto the camera settings; Additive and Screen glow map, Softlight, Replace and Mix report `NeedsAgent`;
+- Unreal post settings (the highest-priority unbound volume, the camera, physical camera exposure) map onto the camera settings, with bloom's intensity mapping from ADR-0340; bounded volumes report `NeedsAgent` naming the backlog item;
+- by-design differences are reported as Approximated;
+- SSAO, SSIL, SSR and SDFGI are re-pointed to M9 (Approximated or Dropped);
+- the implementer runs the importer report on the port through `CONCORDIA_PORT_SRC` and keeps the result in `private/`.
+
+**Tests first:**
+- `world_environment_glow_maps_to_bloom` (replaces the `NeedsAgent` assertion deliberately, not by weakening it);
+- `softlight_glow_needs_an_agent`;
+- `camera_attributes_physical_maps_exposure_and_dof`;
+- `unreal_unbound_volume_maps_to_camera`;
+- `bounded_volume_needs_an_agent`.
+
+**Done when:** the tests pass; the mapping tables and their decisions are in the As built.
+
+**ADR:** none (mapping tables; decisions in the As built).
 
 ### Phase 16.8: Gate
-Run `just gate M16`, then flip the defaults: bloom on, auto-exposure on with sensible limits. The goldens are re-blessed once, with the author's review.
+**Branch:** `m16/16.8-gate`. Wave 4.
+
+**Objective:** pin, then flip the defaults, and pass the gate.
+
+**Where it sits:**
+- a tool pass pins `bloom.intensity: 0` and `exposure: Manual` into every committed scene and code-built fixture whose tests compare radiometry (see the Refinement);
+- `Camera::default()` flips to bloom on and auto-exposure on, with the defaults in the Refinement (bloom intensity measured on the dark room);
+- `tests/gates/m16_*.rs`.
+
+**Tests first:** the gate tests below, red before the flip.
+
+**Done when:** the lead runs the perf report; the showcase goldens are re-blessed once with the author; `just check full` runs once without sccache; `just gate-tests M16` is green.
+
+**ADR:** 0345 (post defaults: pin, then flip).
 
 ## Milestone gate
-`just gate M16` on its own scenes and on the m9-photon gate scenes:
-1. **Each effect matches its CPU reference** within tolerance on Vulkan (both tracing paths, where GI is involved); Metal re-blessing goes on the pre-release list.
-2. **Every effect turned off is bit for bit today's image.**
-3. **Energy:** bloom conserves total luminance; grading's identity is transparent.
-4. **Stability:** bloom, auto-exposure and motion blur stay under the flicker bound while the camera strafes.
-5. **Auto-exposure:** a dark-to-bright step converges within the stated frames, without overshoot.
-6. **Defaults:** a new project renders with bloom and auto-exposure on.
-7. **Performance (reported, not asserted):** the post stack against the 0.8 ms `post` line plus each new pass's budget, on the RTX 3090 and the M3 Pro. Misses become M7 known gaps.
+`just gate-tests M16` on Linux/Vulkan with strict validation:
+1. **Each effect matches its CPU reference** within tolerance (both tracing paths, where GI is involved). Metal re-blessing goes on the pre-release list.
+2. **Every effect turned off is bit for bit today's image; every pinned scene renders bit for bit as before the flip.**
+3. **Energy:** bloom conserves total luminance; the identity grade and the identity LUT are transparent.
+4. **Stability:** bloom, auto-exposure, depth of field and motion blur stay under the flicker bound while the camera strafes.
+5. **Auto-exposure:** a dark-to-bright step converges within the analytic N frames without overshoot; a primed first frame is converged.
+6. **Defaults:** `concordia new` renders with bloom and auto-exposure on.
+7. **M5 mapping:** importing a Godot `WorldEnvironment` with Additive or Screen glow, adjustments and `camera_attributes` reports no `NeedsAgent` for them; the Unreal fixture's unbound volume maps.
+8. **Reference scenes unaffected:** the M9 quality and fallback gates still pass with their scenes pinned.
+9. **Performance (reported, not asserted):** each `post.*` pass and the whole stack against the 0.8 ms `post` line on the RTX 3090; the M3 Pro goes on the pre-release list. Misses become M7 known gaps.
 
-An optional live gate has the Studio tech artist tune bloom and exposure on the dark room over MCP to meet a stated look target.
+An optional live gate (unchanged) has the Studio tech artist tune bloom and exposure on the dark room over MCP to meet a stated look target.
 
 ## Risks & mitigations
 | Risk | Mitigation |
 |---|---|
 | Bloom at low resolution shimmers under TAA jitter | Karis average on the first level; the flicker metric is a test |
-| Auto-exposure fights pre-exposure (history and Photon caches pumping) | Exposure changes only between frames, through `FrameExposure`; 16.2 tests stability through a step |
+| Auto-exposure fights pre-exposure (history and Photon caches pumping) | Exposure changes only between frames, through `FrameExposure`; GI caches are unexposed; 16.2 tests stability through a step |
 | Post passes add up past the 0.8 ms `post` line | Measured per pass from 16.1 on; the half- and quarter-resolution chains are tunable; misses go to M7 |
-| Golden churn when defaults flip | Every effect ships off until the gate, which re-blesses once with the author |
-| Grading before vs after tonemapping changes every look | Settled in 16.0; the grade's position is recorded in ADR-0018's consequences |
+| Golden churn when defaults flip | Every effect ships off until the gate; radiometric scenes are pinned post-off; the showcase goldens re-bless once with the author |
+| Grading before vs after tonemapping changes every look | Settled in 16.0: before the tonemap, LUT after (ADR-0342; ADR-0018 amended) |
 
 ## Open questions
-1. **Grading space:** grade in scene-referred HDR (before the tonemap, ACES-style) or on display values (after it)? 16.0 recommends.
-2. **Physical camera:** should depth of field's physical camera also derive the exposure (aperture, shutter, ISO), or stay separate from EV100?
-3. **Post-process volumes:** are per-region looks (a cave darker than the valley) needed before the port? If so, which settings blend?
-4. **Godot parity:** do the reference port's environments use glow's additive or screen blend modes? M5's mapping decides whether the soft threshold is enough.
+All four are answered in the Refinement (2026-12-04).
+1. **Grading space:** grade in scene-referred HDR (before the tonemap, ACES-style) or on display values (after it)? *Answered: before the tonemap, the LUT after it; see Refinement, question 1.*
+2. **Physical camera:** should depth of field's physical camera also derive the exposure (aperture, shutter, ISO), or stay separate from EV100? *Answered: separate; see Refinement, question 2.*
+3. **Post-process volumes:** are per-region looks (a cave darker than the valley) needed before the port? If so, which settings blend? *Answered: not in M16, backlog; see Refinement, question 3.*
+4. **Godot parity:** do the reference port's environments use glow's additive or screen blend modes? M5's mapping decides whether the soft threshold is enough. *Answered: Additive and Screen map, the rest need an agent; the port is checked in 16.7c; see Refinement, question 4.*
 
 ## ADRs to write
-- **ADR-0018:** the post-processing milestone: the stack's order, settings on the camera, defaults off until the gate (written with this plan).
-- **ADR-0340:** bloom's method and its composite (16.1).
-- Further ADRs from the M16 block (0340–0359): auto-exposure and pre-exposure (16.2), the grading space (16.3).
+- **ADR-0018:** the post-processing milestone: the stack's order, settings on the camera, defaults off until the gate (written with this plan; amended by 16.0).
+- **ADR-0340:** bloom's method and its composite (16.1 writes it).
+- **ADR-0341:** auto-exposure and pre-exposure (Proposed stub; completed by 16.2).
+- **ADR-0342:** the grading space (Proposed stub; completed by 16.3b).
+- **ADR-0343:** depth of field and the physical camera (Proposed stub; completed by 16.4).
+- **ADR-0344:** motion blur (Proposed stub; completed by 16.5).
+- **ADR-0345:** post defaults: pin, then flip (Proposed stub; completed by 16.8).
 
 ## Effort estimate
 | Phase | Weeks |
@@ -180,16 +414,51 @@ An optional live gate has the Studio tech artist tune bloom and exposure on the 
 | 16.0 Refinement | 0.5 |
 | 16.1 Bloom | 0.5–1 |
 | 16.2 Auto-exposure | 1–1.5 |
-| 16.3 Colour grading | 1 |
+| 16.3a LUT assets and 16.3b Colour grading | 1 |
 | 16.4 Depth of field | 1.5–2 |
 | 16.5 Motion blur | 1 |
 | 16.6 Lens effects | 0.5 |
-| 16.7 Tooling and Studio | 0.5–1 |
+| 16.7a–c Views, Studio and importer mappings | 0.5–1 |
 | 16.8 Gate | 0.5 |
+
+## As built
+#### 16.1
+_Not started._
+
+#### 16.2
+_Not started._
+
+#### 16.3a
+_Not started._
+
+#### 16.3b
+_Not started._
+
+#### 16.4
+_Not started._
+
+#### 16.5
+_Not started._
+
+#### 16.6
+_Not started._
+
+#### 16.7a
+_Not started._
+
+#### 16.7b
+_Not started._
+
+#### 16.7c
+_Not started._
+
+#### 16.8
+_Not started._
 
 ## References (clean room)
 - Jorge Jimenez, *Next Generation Post Processing in Call of Duty: Advanced Warfare* (SIGGRAPH 2014): bloom's downsample and upsample filters and the Karis average.
-- Sébastien Lagarde and Charles de Rousiers, *Moving Frostbite to Physically Based Rendering* (SIGGRAPH 2014): physical camera exposure (already used for EV100).
+- Sébastien Lagarde and Charles de Rousiers, *Moving Frostbite to Physically Based Rendering* (SIGGRAPH 2014): physical camera exposure (already used for EV100), and `ev100_from_camera` (EV100 from aperture, shutter and ISO).
 - Brian Karis, *High-Quality Temporal Supersampling* (SIGGRAPH 2014): luminance weighting against fireflies.
 - Morgan McGuire et al., *A Reconstruction Filter for Plausible Motion Blur* (I3D 2012).
-- Epic's public Unreal documentation, for which settings users expect (bloom, auto-exposure, grading, depth of field). No Unreal source is read (`docs/clean-room.md`).
+- Epic's public Unreal documentation, for which settings users expect and how they behave: the pages on Bloom, Auto Exposure, Color Grading and the Filmic Tonemapper, Cinematic Depth of Field, and Post Process Effects. No Unreal source is read (`docs/clean-room.md`).
+- Godot's public class reference: `Environment` and `CameraAttributes` (with `CameraAttributesPractical` and `CameraAttributesPhysical`), for the importer's mappings.
