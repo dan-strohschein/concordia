@@ -8,7 +8,6 @@
 
 mod anim;
 mod ffi;
-mod material;
 mod mesh;
 mod names;
 mod outline;
@@ -56,15 +55,20 @@ impl Importer for FbxImporter {
         let stacks = scene.stacks().map_err(fail)?;
         let names = names::Names::of(&nodes, &meshes, &materials, &files, &stacks);
         let mut output = ImportOutput::default();
-        let images =
-            material::textures(&files, &materials, &names, input.read_relative, &mut output)
-                .map_err(fail)?;
+        let images = concordia_import_model::import_textures(
+            &files,
+            &materials,
+            &names.textures,
+            input.read_relative,
+            &mut output,
+        )
+        .map_err(fail)?;
         let settings = ModelSettings::from_json(input.settings).map_err(&fail)?;
         let scale = settings.emission_scale();
-        material::materials(
+        concordia_import_model::import_materials(
             &materials,
             &images,
-            &names,
+            &names.materials,
             scale,
             input.sub_ids,
             &mut output,
