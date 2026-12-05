@@ -423,6 +423,22 @@ fn godot_static_lightmaps_maps_to_uv1_generate() {
 }
 
 #[test]
+fn static_lightmaps_with_the_default_texel_size_reports_no_texel_size() {
+    for params in [
+        "meshes/light_baking=2\n",
+        "meshes/light_baking=2\nmeshes/lightmap_texel_size=0.2\n",
+    ] {
+        let p = with_import_params(params);
+        let (uv1, _, about) = crate_uv1(&p);
+        assert_eq!(uv1, Some(true));
+        assert!(
+            entry_at(&about, "meshes/lightmap_texel_size").is_none(),
+            "{params}: {about:#?}"
+        );
+    }
+}
+
+#[test]
 fn godot_light_baking_off_keeps_uvs() {
     // Static (1) is Godot's default: nothing to report, UVs kept.
     let p = with_import_params("meshes/light_baking=1\n");

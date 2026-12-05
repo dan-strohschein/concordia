@@ -209,4 +209,31 @@ mod tests {
         };
         assert_eq!(content(&file).unwrap(), b"glTF\0\x01");
     }
+
+    #[test]
+    fn planned_settings_overlay_object_defaults_key_by_key() {
+        let mut defaults = serde_json::json!({"meshlets": "auto", "uv1": "keep"});
+        overlay(&mut defaults, &serde_json::json!({"uv1": "generate"}));
+        assert_eq!(
+            defaults,
+            serde_json::json!({"meshlets": "auto", "uv1": "generate"})
+        );
+    }
+
+    /// Not refused: lowering's settings are its whole intent, replacing was the behaviour before
+    /// the overlay, and the importer validates what it reads (errors name the field).
+    #[test]
+    fn settings_that_are_not_both_objects_are_replaced_whole() {
+        let planned = serde_json::json!({"uv1": "generate"});
+        let mut defaults = serde_json::Value::Null;
+        overlay(&mut defaults, &planned);
+        assert_eq!(defaults, planned, "defaults without keys keep nothing");
+        let mut defaults = serde_json::json!({"meshlets": "auto"});
+        overlay(&mut defaults, &serde_json::json!("custom"));
+        assert_eq!(
+            defaults,
+            serde_json::json!("custom"),
+            "a non-object plan wins"
+        );
+    }
 }
