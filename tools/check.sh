@@ -9,13 +9,11 @@
 #                     root Cargo.toml or Cargo.lock falls back to the full checks.
 #   just check full   a milestone: everything. Builds are memory-bound (an 18 GB Mac; one build at
 #                     CARGO_BUILD_JOBS=6 stays under the 10 GB cap per command), so two builds
-#                     never overlap: the fixtures (`just lamplight-build`: the WASM and native
-#                     fixtures, and Lamplight's modules in examples/m2-lamplight/build, which
-#                     tests that load the example in place need) and the workspace's test build
-#                     come first; the
-#                     side lane (lint on target/lint, the Tauri clippy, deny on every lock) runs
-#                     with half the jobs while the workspace tests (the gates' results are
-#                     summarised from this run) and doc tests execute; the editor's tests last.
+#                     never overlap: the fixtures (and Lamplight's modules) and the workspace's
+#                     test build come first; the side lane (lint on target/lint, the UI's build
+#                     then the Tauri clippy, deny on every lock) runs with half the jobs while the
+#                     workspace tests (the gates' results are summarised from this run) and doc
+#                     tests execute; the editor's tests last.
 #
 # Logs and exit statuses go to target/check/; exits non-zero if any step failed. CHECK_EDITOR=0
 # skips the editor's tests in either mode.
@@ -36,11 +34,19 @@ step() {
     return "$status"
 }
 
+# The Tauri shell's clippy, with "$@" as extra environment. Tauri's build fails when its frontend
+# folder (editor/ui/dist, git-ignored) is missing, as in a fresh checkout or worktree, so the UI is
+# built first, as CI does.
+tauri_clippy() {
+    step ui sh -c 'cd editor/ui && pnpm install --frozen-lockfile --ignore-scripts && pnpm build' &&
+        step tauri env "$@" cargo clippy --manifest-path editor/src-tauri/Cargo.toml --all-targets -- -D warnings
+}
+
 # Beside the tests, with half the build jobs: its builds and the running tests share the memory.
 side() {
     local jobs=$(((CARGO_BUILD_JOBS + 1) / 2))
     step lint env CARGO_TARGET_DIR=target/lint CARGO_BUILD_JOBS="$jobs" just lint
-    step tauri env CARGO_BUILD_JOBS="$jobs" cargo clippy --manifest-path editor/src-tauri/Cargo.toml --all-targets -- -D warnings
+    tauri_clippy CARGO_BUILD_JOBS="$jobs"
     step deny sh -c 'just deny && cargo deny --manifest-path editor/src-tauri/Cargo.toml --config editor/src-tauri/deny.toml check'
 }
 
@@ -62,7 +68,10 @@ affected() {
     packages=$(field packages)
     echo "changed packages: ${packages:-none}"
     echo "tests: $filter"
-    step fixtures just lamplight-build || return 0
+    step fixtures sh -c 'just wasm && just native-fixtures' || return 0
+    # Lamplight's modules into examples/m2-lamplight/build (lamplight_showcase loads them); after the
+    # fixtures this only copies, so it runs whatever the selection.
+    step lamplight just lamplight-build || return 0
     local clippy=() guest=0 p
     for p in $packages; do
         case "$GUESTS" in *" $p "*) guest=1 ;; *) clippy+=(-p "$p") ;; esac
@@ -79,7 +88,7 @@ affected() {
         step doc cargo test --doc "${clippy[@]}"
     fi
     if [ "$(field tauri)" = true ]; then
-        step tauri cargo clippy --manifest-path editor/src-tauri/Cargo.toml --all-targets -- -D warnings
+        tauri_clippy
     fi
     if [ "$(field editor_e2e)" = true ] && [ "${CHECK_EDITOR:-1}" = 1 ]; then
         step editor just editor-test
@@ -93,7 +102,8 @@ affected() {
 }
 
 full() {
-if step fixtures just lamplight-build &&
+if step fixtures sh -c 'just wasm && just native-fixtures' &&
+    step lamplight just lamplight-build &&
     step build cargo nextest run --workspace --no-run; then
     side &
     side_pid=$!
