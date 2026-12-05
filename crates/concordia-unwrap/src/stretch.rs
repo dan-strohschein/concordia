@@ -4,20 +4,12 @@ use crate::geom::{V2, V3, cross, dot, length, signed_area2, sub};
 
 /// Largest Γ over the piece's non-degenerate triangles, after scaling its UV area to its 3D area.
 pub(crate) fn max_stretch(positions: &[V3], triangles: &[[u32; 3]], uvs: &[V2]) -> f64 {
-    let (mut area3, mut area2) = (0.0, 0.0);
-    for t in triangles {
-        let [p0, p1, p2] = t.map(|v| positions[v as usize]);
-        area3 += 0.5 * length(cross(sub(p1, p0), sub(p2, p0)));
-        let [a, b, c] = t.map(|v| uvs[v as usize]);
-        area2 += 0.5 * signed_area2(a, b, c).abs();
-    }
-    if !(area3 > 0.0 && area2 > 0.0) {
+    let Some(normalise) = area_normalisation(positions, triangles, uvs) else {
         return 1.0;
-    }
-    let normalise = (area2 / area3).sqrt();
+    };
     let mut worst: f64 = 1.0;
     for t in triangles {
-        if let Some(sigma_min) = smallest_singular_value(positions, uvs, *t) {
+        if let Some((_, sigma_min, _)) = singular_values(positions, uvs, *t) {
             worst = worst.max(if sigma_min > 0.0 {
                 normalise / sigma_min
             } else {
@@ -28,8 +20,39 @@ pub(crate) fn max_stretch(positions: &[V3], triangles: &[[u32; 3]], uvs: &[V2]) 
     worst
 }
 
-/// The smaller singular value of the 3D-to-UV Jacobian of a triangle; `None` if degenerate in 3D.
-fn smallest_singular_value(positions: &[V3], uvs: &[V2], t: [u32; 3]) -> Option<f64> {
+/// Area-weighted L2 stretch of the piece (Sander et al. 2001), after scaling its UV area to its 3D area.
+pub(crate) fn l2_stretch(positions: &[V3], triangles: &[[u32; 3]], uvs: &[V2]) -> f64 {
+    let Some(normalise) = area_normalisation(positions, triangles, uvs) else {
+        return 1.0;
+    };
+    let (mut sum, mut weight) = (0.0, 0.0);
+    for t in triangles {
+        if let Some((sigma_max, sigma_min, area)) = singular_values(positions, uvs, *t) {
+            if sigma_min <= 0.0 {
+                return f64::INFINITY;
+            }
+            let (big, small) = (normalise / sigma_min, normalise / sigma_max);
+            sum += (big * big + small * small) * 0.5 * area;
+            weight += area;
+        }
+    }
+    if weight > 0.0 { (sum / weight).sqrt() } else { 1.0 }
+}
+
+/// √(UV area / 3D area) of the piece, `None` when either is zero.
+fn area_normalisation(positions: &[V3], triangles: &[[u32; 3]], uvs: &[V2]) -> Option<f64> {
+    let (mut area3, mut area2) = (0.0, 0.0);
+    for t in triangles {
+        let [p0, p1, p2] = t.map(|v| positions[v as usize]);
+        area3 += 0.5 * length(cross(sub(p1, p0), sub(p2, p0)));
+        let [a, b, c] = t.map(|v| uvs[v as usize]);
+        area2 += 0.5 * signed_area2(a, b, c).abs();
+    }
+    (area3 > 0.0 && area2 > 0.0).then(|| (area2 / area3).sqrt())
+}
+
+/// The larger and smaller singular values of the 3D-to-UV Jacobian of a triangle and its 3D area; `None` if degenerate in 3D.
+fn singular_values(positions: &[V3], uvs: &[V2], t: [u32; 3]) -> Option<(f64, f64, f64)> {
     let [p0, p1, p2] = t.map(|v| positions[v as usize]);
     let e1 = sub(p1, p0);
     let x2 = length(e1);
@@ -55,7 +78,7 @@ fn smallest_singular_value(positions: &[V3], uvs: &[V2], t: [u32; 3]) -> Option<
     let (e, f, g, h) = ((a + d) * 0.5, (a - d) * 0.5, (c + b) * 0.5, (c - b) * 0.5);
     let q = (e * e + h * h).sqrt();
     let r = (f * f + g * g).sqrt();
-    Some((q - r).abs())
+    Some((q + r, (q - r).abs(), 0.5 * x2 * y3))
 }
 
 #[cfg(test)]
@@ -69,6 +92,21 @@ mod tests {
         let p = [[0.0, 0.0, 1.0], [2.0, 0.0, 1.0], [0.5, 1.5, 1.0]];
         let uv = [[0.0, 0.0], [2.0, 0.0], [0.5, 1.5]];
         assert!((max_stretch(&p, &TRI, &uv) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn l2_stretch_of_a_two_to_one_squash_is_known() {
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let uv = [[0.0, 0.0], [0.5, 0.0], [0.5, 1.0], [0.0, 1.0]];
+        // Γ = √2, γ = 1/√2: √((2 + 1/2) / 2).
+        let s = l2_stretch(&p, &[[0, 1, 2], [0, 2, 3]], &uv);
+        assert!((s - 1.25f64.sqrt()).abs() < 1e-12, "{s}");
+        assert!((l2_stretch(&p, &[[0, 1, 2]], &p.map(|q| [q[0], q[1]])) - 1.0).abs() < 1e-12);
     }
 
     #[test]

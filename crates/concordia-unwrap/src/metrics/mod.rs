@@ -134,6 +134,12 @@ pub fn measure(mesh: &UvMesh<'_>, settings: &MetricSettings) -> Result<UvMetrics
     })
 }
 
+/// Utilisation alone, as [`measure`] reports it, for a mesh the caller built well formed.
+pub(crate) fn utilisation_of(mesh: &UvMesh<'_>, settings: &MetricSettings) -> f64 {
+    debug_assert!(validate(mesh, settings).is_ok());
+    coverage::utilisation(&triangles(mesh), settings)
+}
+
 /// BLAKE3 of the UVs' and indices' little-endian bytes, for determinism checks.
 ///
 /// Hashes `uvs.len()` (u64), every UV's `f32` bits, `indices.len()` (u64), then every index.

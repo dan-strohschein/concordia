@@ -42,6 +42,12 @@ pub(crate) struct Tuning {
     pub hull_fill_min_share: f64,
     /// Splits of one chart deeper than this keep any valid piece (stretch and hull fill no longer split it).
     pub max_split_depth: u32,
+    /// Largest area-weighted L2 stretch a merged chart may have.
+    pub merge_max_l2_stretch: f64,
+    /// Most faces a merged chart may have; bounds the cost of each merge's solve.
+    pub merge_max_faces: usize,
+    /// Utilisation (plan R4's bar) below which merge rounds are undone, unless the unmerged layout is lower still.
+    pub min_utilisation: f64,
     /// Relative residual at which the LSCM conjugate-gradient solve stops.
     pub solver_tolerance: f64,
     /// Iteration cap of the LSCM conjugate-gradient solve.
@@ -56,6 +62,9 @@ pub(crate) const TUNING: Tuning = Tuning {
     min_hull_fill: 0.7,
     hull_fill_min_share: 0.002,
     max_split_depth: 16,
+    merge_max_l2_stretch: 1.05,
+    merge_max_faces: 4096,
+    min_utilisation: 0.60,
     solver_tolerance: 1e-9,
     solver_max_iterations: 2000,
 };

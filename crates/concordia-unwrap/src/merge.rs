@@ -1,15 +1,25 @@
 //! Chart merging after flattening: neighbouring pieces join, longest shared border first, while the
 //! union still flattens within the limits (the bottom-up merging of Sander et al. 2003 and Julius et al. 2005).
 
-use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
 use concordia_core::jobs::JobSystem;
 
-use crate::flatten::{FlatPiece, PieceLimits, flatten_piece, is_good};
+use crate::flatten::{FlatPiece, PieceLimits, flatten_piece, hull_fill, is_good, piece_l2_stretch};
 use crate::geom::{length, sub};
 use crate::lscm::SolverLimits;
 use crate::topology::{NONE, Topology};
+
+/// When a merged piece is kept: the split limits, an L2 stretch limit, and a hull fill no worse than its parts' together.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MergeLimits {
+    /// The limits every piece meets.
+    pub keep: PieceLimits,
+    /// Largest area-weighted L2 stretch.
+    pub max_l2_stretch: f64,
+    /// Most faces a merged piece may have (bounds each solve).
+    pub max_faces: usize,
+}
 
 /// Two neighbouring pieces (`a < b`) and the 3D length of the border they share.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -24,8 +34,34 @@ pub(crate) struct Candidate {
 
 /// Every pair of pieces that share an edge: longest shared border first, ties by `(a, b)`.
 pub(crate) fn candidates(topo: &Topology, piece_of: &[u32]) -> Vec<Candidate> {
-    let _ = (topo, piece_of);
-    Vec::new()
+    debug_assert_eq!(piece_of.len(), topo.faces.len());
+    let mut edges: Vec<(u32, u32, f64)> = Vec::new();
+    for (f, links) in topo.neighbours.iter().enumerate() {
+        for (k, &g) in links.iter().enumerate() {
+            let (p, q) = (piece_of[f], piece_of.get(g as usize).copied().unwrap_or(NONE));
+            if g == NONE || (f as u32) > g || p == q || p == NONE || q == NONE {
+                continue;
+            }
+            edges.push((p.min(q), p.max(q), edge_length(topo, f, k)));
+        }
+    }
+    // Stable: lengths are summed in face order, so the totals are the same on every run.
+    edges.sort_by_key(|e| (e.0, e.1));
+    let mut pairs: Vec<Candidate> = edges
+        .chunk_by(|x, y| (x.0, x.1) == (y.0, y.1))
+        .map(|group| Candidate {
+            a: group[0].0,
+            b: group[0].1,
+            shared: group.iter().fold(0.0, |sum, e| sum + e.2),
+        })
+        .collect();
+    pairs.sort_by(|x, y| {
+        y.shared
+            .total_cmp(&x.shared)
+            .then(x.a.cmp(&y.a))
+            .then(x.b.cmp(&y.b))
+    });
+    pairs
 }
 
 /// 3D length of face `f`'s edge `k` (corner `k` to `k + 1`).
@@ -38,45 +74,144 @@ fn edge_length(topo: &Topology, f: usize, k: usize) -> f64 {
 }
 
 /// One round's attempts: candidates in order, each piece at most once, skipping pairs that already failed.
-pub(crate) fn pick_round(
-    candidates: &[Candidate],
-    failed: &BTreeSet<(u32, u32)>,
-    pieces: usize,
-) -> Vec<Candidate> {
-    let _ = (candidates, failed, pieces);
-    Vec::new()
+///
+/// `failed_with[p]` lists the pieces `p` (or a piece merged into it) failed to merge with.
+pub(crate) fn pick_round(candidates: &[Candidate], failed_with: &[Vec<u32>]) -> Vec<Candidate> {
+    let pieces = failed_with.len();
+    let mut busy = vec![false; pieces];
+    let mut round = Vec::new();
+    for c in candidates {
+        let (a, b) = (c.a as usize, c.b as usize);
+        debug_assert!(a < b && b < pieces);
+        if busy[a] || busy[b] || failed_with[a].contains(&c.b) {
+            continue;
+        }
+        busy[a] = true;
+        busy[b] = true;
+        round.push(*c);
+    }
+    round
 }
 
-/// Merges neighbouring pieces while the union stays within `keep`; the result is in the order of each piece's first part.
+/// Every piece a merge made, with the round it appeared in and the round it was merged away in.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MergeHistory {
+    /// The input pieces, then each merged piece in the order it was made.
+    pieces: Vec<FlatPiece>,
+    /// Output order: the input index of each piece's first part.
+    rank: Vec<u32>,
+    /// The round that made each piece (0 for the input).
+    born: Vec<u32>,
+    /// The round that merged each piece away (`u32::MAX` while it lives).
+    died: Vec<u32>,
+    /// Rounds that ran.
+    rounds: u32,
+}
+
+impl MergeHistory {
+    /// Number of merge rounds that ran.
+    pub(crate) fn rounds(&self) -> u32 {
+        self.rounds
+    }
+
+    /// The pieces after the first `rounds` rounds, in the order of each piece's first input part.
+    pub(crate) fn pieces_after(&self, rounds: u32) -> Vec<FlatPiece> {
+        let mut alive: Vec<usize> = (0..self.pieces.len())
+            .filter(|&i| self.born[i] <= rounds && self.died[i] > rounds)
+            .collect();
+        alive.sort_by_key(|&i| self.rank[i]);
+        alive.into_iter().map(|i| self.pieces[i].clone()).collect()
+    }
+
+    /// The pieces after every round.
+    pub(crate) fn last(&self) -> Vec<FlatPiece> {
+        self.pieces_after(self.rounds)
+    }
+}
+
+/// Merges neighbouring pieces while the union stays within `merge`, round by round.
 ///
 /// Rounds of disjoint attempts are flattened in parallel and applied in candidate order, so the output is the same at any thread count.
 pub(crate) fn merge_pieces(
     topo: &Topology,
     pieces: Vec<FlatPiece>,
     limits: SolverLimits,
-    keep: PieceLimits,
+    merge: MergeLimits,
     jobs: &JobSystem,
-) -> Vec<FlatPiece> {
-    let _ = (topo, limits, keep, jobs);
-    pieces
+) -> MergeHistory {
+    let mut piece_of = vec![NONE; topo.faces.len()];
+    for (id, piece) in pieces.iter().enumerate() {
+        for &f in &piece.faces {
+            piece_of[f as usize] = id as u32;
+        }
+    }
+    let n = pieces.len();
+    let mut h = MergeHistory {
+        pieces,
+        rank: (0..n as u32).collect(),
+        born: vec![0; n],
+        died: vec![u32::MAX; n],
+        rounds: 0,
+    };
+    let mut failed_with: Vec<Vec<u32>> = vec![Vec::new(); n];
+    loop {
+        let round = pick_round(&candidates(topo, &piece_of), &failed_with);
+        if round.is_empty() {
+            break;
+        }
+        let merged = attempt_all(topo, &h.pieces, &round, limits, merge, jobs);
+        h.rounds += 1;
+        for (c, result) in round.iter().zip(merged) {
+            let Some(piece) = result else {
+                failed_with[c.a as usize].push(c.b);
+                failed_with[c.b as usize].push(c.a);
+                continue;
+            };
+            let id = h.pieces.len() as u32;
+            inherit_failures(&mut failed_with, c, id);
+            for &f in &piece.faces {
+                piece_of[f as usize] = id;
+            }
+            h.rank.push(h.rank[c.a as usize].min(h.rank[c.b as usize]));
+            h.born.push(h.rounds);
+            h.died.push(u32::MAX);
+            h.died[c.a as usize] = h.rounds;
+            h.died[c.b as usize] = h.rounds;
+            h.pieces.push(piece);
+        }
+    }
+    h
+}
+
+/// Gives merged piece `id` the failures of both its parts: a union that failed stays failed when either side grows.
+fn inherit_failures(failed_with: &mut Vec<Vec<u32>>, c: &Candidate, id: u32) {
+    debug_assert_eq!(failed_with.len(), id as usize);
+    let mut inherited: Vec<u32> = failed_with[c.a as usize]
+        .iter()
+        .chain(&failed_with[c.b as usize])
+        .copied()
+        .collect();
+    inherited.sort_unstable();
+    inherited.dedup();
+    for &other in &inherited {
+        failed_with[other as usize].push(id);
+    }
+    failed_with.push(inherited);
 }
 
 /// Flattens each candidate's union on the job system; `Some` where it is good enough to keep.
 fn attempt_all(
     topo: &Topology,
-    slots: &[Option<FlatPiece>],
+    pieces: &[FlatPiece],
     round: &[Candidate],
     limits: SolverLimits,
-    keep: PieceLimits,
+    merge: MergeLimits,
     jobs: &JobSystem,
 ) -> Vec<Option<FlatPiece>> {
     let mut work: Vec<(Candidate, Option<FlatPiece>)> = round.iter().map(|&c| (c, None)).collect();
     jobs.par_chunks_mut(&mut work, NonZeroUsize::MIN, |_, chunk| {
         for (c, out) in chunk {
-            let (Some(a), Some(b)) = (&slots[c.a as usize], &slots[c.b as usize]) else {
-                continue;
-            };
-            *out = attempt(topo, a, b, limits, keep);
+            *out = attempt(topo, &pieces[c.a as usize], &pieces[c.b as usize], limits, merge);
         }
     });
     work.into_iter().map(|(_, out)| out).collect()
@@ -88,12 +223,26 @@ fn attempt(
     a: &FlatPiece,
     b: &FlatPiece,
     limits: SolverLimits,
-    keep: PieceLimits,
+    merge: MergeLimits,
 ) -> Option<FlatPiece> {
+    if a.faces.len() + b.faces.len() > merge.max_faces {
+        return None;
+    }
     let mut faces: Vec<u32> = a.faces.iter().chain(&b.faces).copied().collect();
     faces.sort_unstable();
     let piece = flatten_piece(topo, faces, limits);
-    is_good(topo, &piece, keep).then_some(piece)
+    let good = is_good(topo, &piece, merge.keep)
+        && piece_l2_stretch(topo, &piece) <= merge.max_l2_stretch
+        && hull_fill(&piece) >= joint_hull_fill(a, b);
+    good.then_some(piece)
+}
+
+/// The hull fill two pieces have together: their area over the sum of their hull areas, at uniform density.
+fn joint_hull_fill(a: &FlatPiece, b: &FlatPiece) -> f64 {
+    let hull = |p: &FlatPiece| p.area / hull_fill(p).max(f64::MIN_POSITIVE);
+    let total = a.area + b.area;
+    let hulls = hull(a) + hull(b);
+    if hulls > 0.0 { total / hulls } else { 1.0 }
 }
 
 #[cfg(test)]
@@ -112,6 +261,12 @@ mod tests {
         min_hull_fill: 0.7,
         hull_fill_min_area: 0.0,
         max_split_depth: 16,
+    };
+
+    const MERGE: MergeLimits = MergeLimits {
+        keep: KEEP,
+        max_l2_stretch: 1.1,
+        max_faces: usize::MAX,
     };
 
     /// An `n`×`n` flat grid of unit squares, two triangles each.
@@ -164,22 +319,43 @@ mod tests {
         let (p, i) = grid(6);
         let topo = build(&p, &i);
         let groups: Vec<Vec<u32>> = (0..12).map(|k| (k * 6..k * 6 + 6).collect()).collect();
-        let runs: Vec<Vec<FlatPiece>> = [1, 2, 8]
+        let runs: Vec<MergeHistory> = [1, 2, 8]
             .iter()
-            .map(|&t| merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, KEEP, &jobs(t)))
+            .map(|&t| merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, MERGE, &jobs(t)))
             .collect();
         assert!(runs.windows(2).all(|w| w[0] == w[1]));
+        assert!(runs[0].rounds() > 0);
+        assert_eq!(runs[0].pieces_after(0), pieces_of(&topo, &groups));
     }
 
     #[test]
     fn a_round_takes_each_piece_once_and_skips_failed_pairs() {
         let c = |a, b, shared| Candidate { a, b, shared };
         let all = [c(0, 1, 3.0), c(1, 2, 2.0), c(2, 3, 1.5), c(0, 3, 1.0)];
-        let round = pick_round(&all, &BTreeSet::new(), 4);
+        let round = pick_round(&all, &vec![Vec::new(); 4]);
         assert_eq!(round, vec![all[0], all[2]]);
-        let failed = BTreeSet::from([(0, 1)]);
-        let round = pick_round(&all, &failed, 4);
+        let failed = vec![vec![1], vec![0], Vec::new(), Vec::new()];
+        let round = pick_round(&all, &failed);
         assert_eq!(round, vec![all[1], all[3]]);
+    }
+
+    #[test]
+    fn a_failed_pair_is_not_retried_after_either_side_grows() {
+        let mut failed = vec![vec![2], Vec::new(), vec![0]];
+        let c = Candidate {
+            a: 0,
+            b: 1,
+            shared: 1.0,
+        };
+        inherit_failures(&mut failed, &c, 3);
+        assert_eq!(failed[3], vec![2]);
+        assert!(failed[2].contains(&3));
+        let retry = Candidate {
+            a: 2,
+            b: 3,
+            shared: 2.0,
+        };
+        assert!(pick_round(&[retry], &failed).is_empty());
     }
 
     #[test]
@@ -187,9 +363,23 @@ mod tests {
         let (p, i) = grid(6);
         let topo = build(&p, &i);
         let groups: Vec<Vec<u32>> = (0..6).map(|k| (k * 12..k * 12 + 12).collect()).collect();
-        let merged = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, KEEP, &jobs(2));
+        let merged = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, MERGE, &jobs(2)).last();
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].faces, (0..72).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_union_over_the_face_cap_is_not_merged() {
+        let (p, i) = grid(6);
+        let topo = build(&p, &i);
+        let groups: Vec<Vec<u32>> = (0..6).map(|k| (k * 12..k * 12 + 12).collect()).collect();
+        let capped = MergeLimits {
+            max_faces: 24,
+            ..MERGE
+        };
+        let merged = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, capped, &jobs(2)).last();
+        assert_eq!(merged.len(), 3);
+        assert!(merged.iter().all(|p| p.faces.len() == 24));
     }
 
     #[test]
@@ -212,7 +402,7 @@ mod tests {
             .collect();
         let topo = build(&p, &i);
         let groups: Vec<Vec<u32>> = (0..6).map(|k| vec![2 * k, 2 * k + 1]).collect();
-        let merged = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, KEEP, &jobs(2));
+        let merged = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, MERGE, &jobs(2)).last();
         assert!(merged.len() > 1 && merged.len() < 6, "{}", merged.len());
         assert!(merged.iter().all(|p| is_good(&topo, p, KEEP)));
         let mut faces: Vec<u32> = merged.iter().flat_map(|p| p.faces.clone()).collect();

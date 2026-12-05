@@ -15,8 +15,18 @@ const SMOOTHING_PASSES: usize = 8;
 
 /// Splits `faces` (ascending, at least two) in two along creases, then each side into connected parts.
 pub(crate) fn split(topo: &Topology, faces: &[u32]) -> Vec<Vec<u32>> {
-    let _ = topo;
-    vec![faces.to_vec()]
+    debug_assert!(faces.len() >= 2 && faces.is_sorted());
+    let local = LocalFaces::new(topo, faces);
+    let seeds = far_ends(&local);
+    let mut side = grow_two(&local, seeds);
+    smooth_border(&local, seeds, &mut side);
+    let (mut low, mut high) = (Vec::new(), Vec::new());
+    for (i, &f) in faces.iter().enumerate() {
+        if side[i] == 0 { &mut low } else { &mut high }.push(f);
+    }
+    let mut parts = connected_parts(topo, &low);
+    parts.extend(connected_parts(topo, &high));
+    parts
 }
 
 /// A piece's faces with their centroids, unit normals and in-piece neighbours (local indices).
@@ -81,10 +91,7 @@ fn distances(local: &LocalFaces, from: u32) -> Vec<f64> {
         dist[i as usize] = d;
         for &j in &local.neighbours[i as usize] {
             if j != NONE && !dist[j as usize].is_finite() {
-                let step = length(sub(
-                    local.centroids[j as usize],
-                    local.centroids[i as usize],
-                ));
+                let step = length(sub(local.centroids[j as usize], local.centroids[i as usize]));
                 heap.push(Reverse(((d + step).to_bits(), j)));
             }
         }
@@ -280,11 +287,7 @@ mod tests {
         let sizes = [parts[0].len(), parts[1].len()];
         assert!(sizes.iter().all(|&s| s >= faces.len() / 4), "{sizes:?}");
         // A straight cut across the grid's short side crosses at most 2n - 1 edges; jagged ones cross more.
-        assert!(
-            border_edges(&topo, &parts) < 2 * n as usize,
-            "{}",
-            border_edges(&topo, &parts)
-        );
+        assert!(border_edges(&topo, &parts) < 2 * n as usize, "{}", border_edges(&topo, &parts));
     }
 
     #[test]

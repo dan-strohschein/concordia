@@ -11,7 +11,8 @@ use crate::input::{
     TUNING, UnwrapError, UnwrapInput, UnwrapSettings, validate_input, validate_settings,
 };
 use crate::lscm::SolverLimits;
-use crate::merge::merge_pieces;
+use crate::merge::{MergeHistory, MergeLimits, merge_pieces};
+use crate::metrics::{MAX_RESOLUTION, MetricSettings, UvMesh, utilisation_of};
 use crate::pack::{PackSettings, pack};
 use crate::topology::{Topology, build};
 
@@ -29,7 +30,7 @@ pub struct Unwrapped {
 }
 
 /// Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys).
-pub const ALGORITHM_VERSION: u32 = 1;
+pub const ALGORITHM_VERSION: u32 = 2;
 
 /// Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`.
 pub fn unwrap(
@@ -59,7 +60,59 @@ pub fn unwrap(
         max_split_depth: tuning.max_split_depth,
     };
     let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
-    let pieces = merge_pieces(&topo, pieces, limits, keep, jobs);
+    let merge = MergeLimits {
+        keep,
+        max_l2_stretch: tuning.merge_max_l2_stretch,
+        max_faces: tuning.merge_max_faces,
+    };
+    let history = merge_pieces(&topo, pieces, limits, merge, jobs);
+    choose_layout(input, &topo, &history, settings, tuning.min_utilisation)
+}
+
+/// The most-merged layout whose utilisation stays at or above `floor` (or the unmerged layout's, when that is lower).
+///
+/// Merging lets the packer down on some meshes; the rounds are then bisected for the last one that still packs well.
+fn choose_layout(
+    input: &UnwrapInput<'_>,
+    topo: &Topology,
+    history: &MergeHistory,
+    settings: &UnwrapSettings,
+    floor: f64,
+) -> Result<Unwrapped, UnwrapError> {
+    let at = |rounds: u32| -> Result<(Unwrapped, f64), UnwrapError> {
+        let out = lay_out(input, topo, &history.pieces_after(rounds), settings)?;
+        let used = utilisation(input, &out, settings);
+        Ok((out, used))
+    };
+    let (last, used_last) = at(history.rounds())?;
+    if used_last >= floor || history.rounds() == 0 {
+        return Ok(last);
+    }
+    let (first, used_first) = at(0)?;
+    let floor = floor.min(used_first);
+    if used_last >= floor {
+        return Ok(last);
+    }
+    let (mut good, mut bad, mut best) = (0, history.rounds(), first);
+    while bad - good > 1 {
+        let mid = good + (bad - good) / 2;
+        let (out, used) = at(mid)?;
+        if used >= floor {
+            (good, best) = (mid, out);
+        } else {
+            bad = mid;
+        }
+    }
+    Ok(best)
+}
+
+/// Packs `pieces` into the unit square and builds the output mesh.
+fn lay_out(
+    input: &UnwrapInput<'_>,
+    topo: &Topology,
+    pieces: &[FlatPiece],
+    settings: &UnwrapSettings,
+) -> Result<Unwrapped, UnwrapError> {
     let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();
     let triangles: Vec<&[[u32; 3]]> = pieces.iter().map(|p| p.triangles.as_slice()).collect();
     pack(
@@ -70,7 +123,25 @@ pub fn unwrap(
             padding: settings.padding_texels,
         },
     )?;
-    Ok(assemble(input, &topo, &pieces, &uvs))
+    Ok(assemble(input, topo, pieces, &uvs))
+}
+
+/// The layout's utilisation as `measure` reports it, at the unwrap's resolution (capped at the metrics' maximum) and padding.
+fn utilisation(input: &UnwrapInput<'_>, out: &Unwrapped, settings: &UnwrapSettings) -> f64 {
+    let positions: Vec<[f32; 3]> = out.xref.iter().map(|&s| input.positions[s as usize]).collect();
+    let resolution = settings.resolution.min(MAX_RESOLUTION);
+    let metric = MetricSettings {
+        resolution,
+        padding_texels: settings.padding_texels * resolution / settings.resolution,
+    };
+    utilisation_of(
+        &UvMesh {
+            positions: &positions,
+            indices: &out.indices,
+            uvs: &out.uvs,
+        },
+        &metric,
+    )
 }
 
 /// Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split.

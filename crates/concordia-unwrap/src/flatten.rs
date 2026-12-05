@@ -1,11 +1,12 @@
 //! Flattens one chart, splitting it in two and retrying while the result flips or overlaps itself.
 
 use crate::geom::{
-    V2, V3, add, convex_hull, cross, dot, length, polygon_area2, scale, signed_area2, sub,
+    V2, V3, convex_hull, cross, dot, length, polygon_area2, signed_area2, sub,
 };
 use crate::lscm::{ChartMesh, SolverLimits, flatten};
-use crate::stretch::max_stretch;
-use crate::topology::{NONE, Topology};
+use crate::split::split;
+use crate::stretch::{l2_stretch, max_stretch};
+use crate::topology::Topology;
 
 /// A flattened, valid piece of a chart.
 #[derive(Debug, Clone, PartialEq)]
@@ -159,7 +160,7 @@ pub(crate) fn is_good(topo: &Topology, piece: &FlatPiece, keep: PieceLimits) -> 
 }
 
 /// The piece's UV area over its convex hull's area (1 for convex pieces).
-fn hull_fill(piece: &FlatPiece) -> f64 {
+pub(crate) fn hull_fill(piece: &FlatPiece) -> f64 {
     let area2: f64 = piece
         .triangles
         .iter()
@@ -178,12 +179,21 @@ fn hull_fill(piece: &FlatPiece) -> f64 {
 
 /// The piece's worst-triangle stretch.
 fn piece_stretch(topo: &Topology, piece: &FlatPiece) -> f64 {
-    let positions: Vec<V3> = piece
+    max_stretch(&piece_positions(topo, piece), &piece.triangles, &piece.uvs)
+}
+
+/// The piece's area-weighted L2 stretch.
+pub(crate) fn piece_l2_stretch(topo: &Topology, piece: &FlatPiece) -> f64 {
+    l2_stretch(&piece_positions(topo, piece), &piece.triangles, &piece.uvs)
+}
+
+/// 3D position of each local vertex.
+fn piece_positions(topo: &Topology, piece: &FlatPiece) -> Vec<V3> {
+    piece
         .vertices
         .iter()
         .map(|&w| topo.positions[w as usize])
-        .collect();
-    max_stretch(&positions, &piece.triangles, &piece.uvs)
+        .collect()
 }
 
 /// True when every non-degenerate triangle keeps its orientation and the boundary does not cross itself.
@@ -274,82 +284,6 @@ fn edges_cross(uvs: &[V2], e: (u32, u32), f: (u32, u32)) -> bool {
     let (d1, d2) = (signed_area2(a, b, c), signed_area2(a, b, d));
     let (d3, d4) = (signed_area2(c, d, a), signed_area2(c, d, b));
     d1 * d2 < 0.0 && d3 * d4 < 0.0
-}
-
-/// Halves `faces` at the median face centroid along the longest axis, then splits each half into connected parts.
-fn split(topo: &Topology, faces: &[u32]) -> Vec<Vec<u32>> {
-    let centroids: Vec<V3> = faces.iter().map(|&f| centroid(topo, f)).collect();
-    let axis = longest_axis(&centroids);
-    let mut order: Vec<usize> = (0..faces.len()).collect();
-    order.sort_by(|&i, &j| {
-        centroids[i][axis]
-            .total_cmp(&centroids[j][axis])
-            .then(faces[i].cmp(&faces[j]))
-    });
-    let half = faces.len() / 2;
-    let mut low: Vec<u32> = order[..half].iter().map(|&i| faces[i]).collect();
-    let mut high: Vec<u32> = order[half..].iter().map(|&i| faces[i]).collect();
-    low.sort_unstable();
-    high.sort_unstable();
-    let mut parts = connected_parts(topo, &low);
-    parts.extend(connected_parts(topo, &high));
-    parts
-}
-
-/// Face centroid.
-fn centroid(topo: &Topology, f: u32) -> V3 {
-    let [a, b, c] = topo.faces[f as usize].map(|v| topo.positions[v as usize]);
-    scale(add(add(a, b), c), 1.0 / 3.0)
-}
-
-/// The axis (0, 1 or 2) along which the points spread most.
-fn longest_axis(points: &[V3]) -> usize {
-    let spread = |k: usize| {
-        let (lo, hi) = points
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p[k]), hi.max(p[k]))
-            });
-        hi - lo
-    };
-    let s = [spread(0), spread(1), spread(2)];
-    if s[0] >= s[1] && s[0] >= s[2] {
-        0
-    } else if s[1] >= s[2] {
-        1
-    } else {
-        2
-    }
-}
-
-/// Connected components of `faces` (ascending) over manifold links, each ascending, ordered by first face.
-fn connected_parts(topo: &Topology, faces: &[u32]) -> Vec<Vec<u32>> {
-    let member = |f: u32| faces.binary_search(&f).is_ok();
-    let mut seen = vec![false; faces.len()];
-    let mut parts = Vec::new();
-    for start in 0..faces.len() {
-        if seen[start] {
-            continue;
-        }
-        seen[start] = true;
-        let mut part = vec![faces[start]];
-        let mut stack = vec![faces[start]];
-        while let Some(f) = stack.pop() {
-            for &g in &topo.neighbours[f as usize] {
-                if g != NONE && member(g) {
-                    let i = faces.binary_search(&g).expect("member");
-                    if !seen[i] {
-                        seen[i] = true;
-                        part.push(g);
-                        stack.push(g);
-                    }
-                }
-            }
-        }
-        part.sort_unstable();
-        parts.push(part);
-    }
-    parts
 }
 
 #[cfg(test)]
