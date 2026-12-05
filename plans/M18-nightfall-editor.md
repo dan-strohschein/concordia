@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 in review · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 (#411) in review · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -161,6 +161,13 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - `no_colour_literals_outside_the_theme` is on for `theme`, `icons`, `bench` and `engine`; the other 13 areas are `todo` until their restyle step. `every_area_is_listed` fails if a new folder or top-level file appears without an entry.
 - Visible change: the editor's text is Inter (`var(--font-ui)`); nothing else moved.
 - Tests: 22 new (`theme`, `no-raw-colours`, `licenses`, `icons`); 170 pass, 13 todo. Mutating `mute` darker and `cobalt` to cyan each failed the matching test.
+
+### 18.2 Building blocks
+- `src/ui/`: `Button`, `IconButton` (the label is a required prop: name and tooltip), `Tabs` (arrow keys, per-tab close button, presence dot), `DockHeader`, `DraftField`, `Badge`, `Dialog` (a form when given `onSubmit`), `Menu` (`MenuList`, `useDismiss`, the menu types), and `styles.ts`, which loads `blocks.css` (resting looks) and `effects.css` (hover, focus, presence).
+- **Deviation from the plan:** effects are driven by data attributes (`data-effect="edge lock sweep glow"`, `data-agent="true"`, `data-presence`) in one global stylesheet, not CSS Modules. Tests can assert the attribute contract (Vitest doesn't process CSS-module class names by default), agents reading the DOM see what an element means, and one element can combine effects.
+- **Moved, not copied:** `MenuList`, `useDismiss` and the `Menu` types left `shell/MenuBar.tsx` (which re-exports the types); `EntityMenu` uses them from `ui/Menu`. The Inspector's `DraftInput` became `ui/Field`'s `DraftField`. `RoleBadge` is a `Badge`. `UnsavedDialog` and `PathDialog` are `Dialog`s with `Button`s (Save and the path prompt's confirm are primary; Don't Save is danger).
+- **Test changed deliberately:** `studio.test.tsx::command_log_shows_actor_badge_for_agent_entries` asserted the badge's inline `borderColor`. The badge still carries the roster colour, now as `--badge` (it tints border, ground and text), so the assertion reads that variable instead; the behaviour checked is the same.
+- The `ui` area's colour-literal check is on. Tests: 14 new in `ui.test.tsx`; 185 pass, 13 todo. Mutations of the primary button's effect and of the reduced-motion block each failed their test.
 
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.

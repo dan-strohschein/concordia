@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
-import { type Menu, MenuList, popup, useDismiss } from "../shell/MenuBar";
+import { type Menu, MenuList, useDismiss } from "../ui/Menu";
 import { addEntity, deleteEntity, duplicateEntity, type Template, templates } from "./actions";
 
 export interface MenuTarget {
@@ -48,7 +48,7 @@ export function EntityMenu({
       <MenuList
         label="Entity"
         items={items}
-        style={{ ...popup, position: "fixed", left: target.x, top: target.y }}
+        style={{ position: "fixed", left: target.x, top: target.y }}
         onDone={onClose}
       />
     </div>
