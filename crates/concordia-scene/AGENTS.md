@@ -4,7 +4,7 @@
 The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stable ids, byte-stable round trips, agent-actionable read errors, built-in components, and conversion between documents and worlds.
 
 ## Public entry points
-- `read_scene`, `read_prefab`, `write_scene`, `write_prefab`, `format`
+- `read_scene`, `read_prefab`, `write_scene`, `write_prefab`, `format`, `format_with` (canonical formatting with an edit applied to every scene or prefab entity first; templates are written unedited; M16 16.8's `concordia fmt --pin-post-off`)
 - `read_document::<T>` / `write_document` for other typed RON files (input maps, later materials and sidecars): schema-validated, canonical (sorted fields, root named after the type); `write_document_with(value, edit)` lets the caller edit the JSON before it is written (materials prune default UV settings, M5 5.0)
 - `SceneDoc`, `PrefabDoc`, `EntityDoc`, `SceneMeta`, `FORMAT_VERSION`
 - `load_into_world`, `snapshot_world`, `instantiate_prefab` (returns `EditOp`s for `concordia-command`)

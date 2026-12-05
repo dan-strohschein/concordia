@@ -35,7 +35,7 @@ fn camera(msaa: Msaa) -> Camera {
     Camera {
         exposure_ev100: 0.0,
         msaa,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 

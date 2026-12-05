@@ -6,9 +6,11 @@ use common::{run, stderr};
 use concordia_reflect::TypeRegistry;
 use serde_json::Value;
 
+/// The built-in and render components (the template's camera, M16 16.8).
 fn registry() -> TypeRegistry {
     let mut registry = TypeRegistry::new();
     concordia_scene::builtin::register(&mut registry).unwrap();
+    concordia_render::register_types(&mut registry).unwrap();
     registry
 }
 
@@ -264,4 +266,78 @@ fn new_project_template_names_the_defaults() {
     ] {
         assert!(manifest.contains(line), "{line} missing:\n{manifest}");
     }
+}
+
+/// M16's gate item 6 (16.8, ADR-0345): a new project's main scene has a camera that blooms and
+/// auto-exposes, and it renders with both (`render.stats` `post`). Skips without a GPU unless
+/// `CONCORDIA_REQUIRE_GPU=1`.
+#[test]
+fn new_project_renders_with_bloom_and_auto_exposure() {
+    use concordia_tests::scene_build::SceneBuilder;
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    assert!(
+        run(&["new", "g", "--no-studio"], dir.path())
+            .status
+            .success()
+    );
+    let root = dir.path().join("g");
+    let text = std::fs::read_to_string(root.join("scenes/main.scene.ron")).unwrap();
+    let cameras =
+        concordia_scene::read_components::<concordia_render::Camera>(&text, "Camera").unwrap();
+    let [(_, camera)] = cameras.as_slice() else {
+        panic!("the main scene has one camera:\n{text}");
+    };
+    assert!(camera.bloom.is_on(), "{camera:?}");
+    assert!(camera.exposure.auto().is_some(), "{camera:?}");
+    assert_eq!(
+        (camera.bloom, camera.exposure),
+        (
+            concordia_render::Bloom::default(),
+            concordia_render::Exposure::default()
+        ),
+        "the defaults"
+    );
+    let device = concordia_rhi_select::choose_from_env(Default::default())
+        .is_ok_and(|b| concordia_rhi_select::probe(b).is_ok());
+    if !device {
+        assert!(
+            !concordia_testkit::gpu_required(),
+            "CONCORDIA_REQUIRE_GPU=1 but no device"
+        );
+        return;
+    }
+    let mut b = SceneBuilder::open(&root, "tool:m16-gate", "m16-gate").unwrap();
+    b.call("scene.open", json!({"path": "scenes/main.scene.ron"}))
+        .unwrap();
+    b.screenshot(json!({"width": 96, "height": 54})).unwrap();
+    let post = b.call("render.stats", json!({})).unwrap()["frame"]["post"].clone();
+    assert_eq!(post["bloom"]["on"], true, "{post}");
+    assert_eq!(post["exposure"]["mode"], "auto", "{post}");
+    assert!(post["exposure"]["adapted_ev100"].is_f64(), "{post}");
+}
+
+/// The template camera stands above and behind the origin and looks at it (M16 16.8).
+#[test]
+fn new_project_camera_looks_at_the_scene() {
+    use concordia_core::math::Vec3;
+    use concordia_scene::builtin::Transform;
+    let dir = tempfile::tempdir().unwrap();
+    assert!(
+        run(&["new", "g", "--no-studio"], dir.path())
+            .status
+            .success()
+    );
+    let text = std::fs::read_to_string(dir.path().join("g/scenes/main.scene.ron")).unwrap();
+    let transforms = concordia_scene::read_components::<Transform>(&text, "Transform").unwrap();
+    let [(_, transform)] = transforms.as_slice() else {
+        panic!("one transform, the camera's:\n{text}");
+    };
+    assert_eq!(transform.translation, Vec3::new(0.0, 2.0, 6.0), "the eye");
+    let forward = transform.rotation * Vec3::NEG_Z;
+    let to_origin = (-transform.translation).normalize();
+    assert!(
+        forward.dot(to_origin) > 0.999,
+        "looks at the origin: {forward} vs {to_origin}"
+    );
 }

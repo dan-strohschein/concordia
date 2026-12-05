@@ -231,6 +231,14 @@ fn auto(e: &IxExposure, cam: &Camera, at: &SourceRef, ctx: &mut Ctx<'_>) -> Auto
     set(
         ctx,
         at,
+        "exposure.calibration_ev",
+        e.calibration_ev,
+        (-15.0, 15.0),
+        &mut a.calibration_ev,
+    );
+    set(
+        ctx,
+        at,
         "exposure.speed_up",
         e.speed_up,
         (0.01, 100.0),

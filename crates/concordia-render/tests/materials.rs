@@ -286,7 +286,7 @@ fn ortho_camera() -> Camera {
         msaa: Msaa::Off,
         tonemap: Tonemap::Linear,
         exposure_ev100: 0.0,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 
@@ -686,7 +686,7 @@ fn sphere_row(materials: Vec<Material>, light: Light) -> Image {
         Vec3::ZERO,
         Camera {
             exposure_ev100: 0.0,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     s.render(&mut r, 384, 160)
@@ -849,7 +849,7 @@ fn view_scene() -> (Scene, Vec<Vec3>) {
         centers.push(at);
     }
     s.sun(LIGHT.sun, 2.0);
-    s.camera(VEYE, Vec3::ZERO, Camera::default());
+    s.camera(VEYE, Vec3::ZERO, Camera::reference());
     (s, centers)
 }
 
@@ -858,7 +858,7 @@ fn centers_on_screen(centers: &[Vec3]) -> Vec<[u32; 2]> {
     let view = View {
         eye: VEYE,
         target: Vec3::ZERO,
-        projection: Camera::default().projection,
+        projection: Camera::reference().projection,
     };
     centers
         .iter()

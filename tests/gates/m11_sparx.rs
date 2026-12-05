@@ -395,6 +395,11 @@ fn render(project: &Path, name: &str, ticks: u32, strip: bool) -> RgbaImage {
     })
 }
 
+/// Pins the open scene's cameras post-off (ADR-0345), for checks that compare frames.
+fn pin_post_off(b: &mut SceneBuilder) {
+    concordia_tests::post_pin::pin_cameras(|m, p| b.call(m, p).map_err(|e| e.to_string())).unwrap();
+}
+
 /// Removes the `VfxEffect` of every effect entity whose name `drop` accepts.
 fn strip_effects(b: &mut SceneBuilder, drop: impl Fn(&str) -> bool) {
     for (id, name, _) in effect_rows(b) {
@@ -519,6 +524,8 @@ fn m11_item4_scene_images_match_their_goldens() {
     }
     let dir = sample_copy();
     let backend = concordia_rhi_select::choose_from_env(Default::default()).unwrap();
+    // Every scene is checked before failing, so one run writes every changed image for review.
+    let mut failed = Vec::new();
     for scene in SCENES {
         assert_particles_drawn(dir.path(), scene.name);
         let image = render(dir.path(), scene.name, IMAGE_TICKS, false);
@@ -528,10 +535,11 @@ fn m11_item4_scene_images_match_their_goldens() {
             "{}: two runs give identical images",
             scene.name
         );
-        store
-            .check_on(Some(backend), SUITE, scene.name, &image)
-            .unwrap_or_else(|e| panic!("{}: {e}", scene.name));
+        if let Err(e) = store.check_on(Some(backend), SUITE, scene.name, &image) {
+            failed.push(format!("{}: {e}", scene.name));
+        }
     }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// Item 4 in part: the campfire draws its particles (waits for 11.8; fails fast and cheaply).
@@ -636,9 +644,15 @@ fn m11_comet_trail_ribbon_follows_the_moving_comet() {
             _ => (hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, count),
         }
     };
-    let bare = render(dir.path(), "comet_trail", IMAGE_TICKS, true);
-    let moving = render(dir.path(), "comet_trail", IMAGE_TICKS, false);
+    // Pinned post-off (ADR-0345): the extents compare against the bare frame, which bloom and
+    // auto-exposure would brighten unevenly.
+    let bare = render_edited(dir.path(), "comet_trail", IMAGE_TICKS, &|b| {
+        pin_post_off(b);
+        strip_effects(b, |_| true);
+    });
+    let moving = render_edited(dir.path(), "comet_trail", IMAGE_TICKS, &pin_post_off);
     let still = render_edited(dir.path(), "comet_trail", IMAGE_TICKS, &|b| {
+        pin_post_off(b);
         let id = named(b, "Comet");
         b.call(
             "component.remove",

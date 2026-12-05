@@ -76,10 +76,15 @@ impl Harness {
         }}));
         let camera = self.ok("entity.spawn", json!({"actor": "agent:test", "components": {
             "Transform": {"translation": [0.0, 0.0, 4.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
-            "Camera": {},
+            "Camera": reference_camera(),
         }}));
         camera["id"].clone()
     }
+}
+
+/// A camera pinned post-off (`Camera::reference`, ADR-0345), as `entity.spawn` takes it.
+fn reference_camera() -> Value {
+    serde_json::to_value(concordia_render::Camera::reference()).unwrap()
 }
 
 /// Whether a GPU is present (failing when one is required but missing).
@@ -142,6 +147,36 @@ fn capture_screenshot_reports_sim_tick_and_frame() {
         edit["frame"].as_u64().map(|f| f + 1),
         "frames count captures"
     );
+}
+
+/// M16 16.8: a capture that primes auto-exposure (the default since the gate) reports the frame
+/// `render.stats` records it under, so perf runs find its readback time (the priming frame is
+/// counted but isn't the capture's label).
+#[test]
+fn a_priming_capture_reports_the_frame_render_stats_records() {
+    if !has_gpu() {
+        return;
+    }
+    let render = RenderModule::new(Arc::new(common::open_device)).with_perf_mode(true);
+    let mut h = Harness::configured(render, None);
+    let camera = h.cube_scene();
+    h.ok(
+        "component.patch",
+        json!({"actor": "agent:test", "entity": camera, "component": "Camera",
+        "patch": {"exposure": {"mode": {"Auto": {}}}}}),
+    );
+    for _ in 0..2 {
+        let shot = h.ok("capture.screenshot", json!({"width": 32, "height": 32}));
+        let mut stats = Value::Null;
+        for _ in 0..200 {
+            stats = h.ok("render.stats", json!({}))["frame"].clone();
+            if stats["frame"] == shot["frame"] {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(stats["frame"], shot["frame"], "{stats}");
+    }
 }
 
 #[test]
@@ -466,7 +501,7 @@ impl Harness {
         }}));
         self.ok("entity.spawn", json!({"actor": "agent:test", "components": {
             "Transform": {"translation": [0.0, 0.0, 3.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
-            "Camera": {},
+            "Camera": reference_camera(),
         }}));
         sphere
     }

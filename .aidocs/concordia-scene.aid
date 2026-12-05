@@ -433,6 +433,13 @@
 @errors Any read/write SceneError. When both the scene and the prefab readers fail, the *scene* error is returned and the prefab error is dropped [src: crates/concordia-scene/src/write.rs:53-58]
 @antipatterns A prefab with a bad component value is reported as the scene reader's "expected Scene(...) with named fields" Parse error, not the real one; call `read_prefab` directly to diagnose prefab files [src: crates/concordia-scene/src/write.rs:55-57] [src: crates/concordia-scene/src/read.rs:113-123]
 ---
+@fn format_with
+@purpose `format` with `edit` applied to every scene or prefab entity first; templates are written unedited (backs `concordia fmt --pin-post-off`, M16 16.8)
+@sig (text: str, registry: TypeRegistry, edit: FnMut(&mut EntityDoc)) -> str ! SceneError
+@calls [read_template, write_template, read_scene, write_scene, read_prefab, write_prefab]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 52
+---
 @fn header
 @sig (kind: str) -> str
 @source_file crates/concordia-scene/src/write.rs

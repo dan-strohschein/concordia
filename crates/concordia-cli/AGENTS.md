@@ -18,7 +18,8 @@ The `concordia` command: `new` (project skeleton), `headless` (Engine API over s
 - `concordia gpu-probe [--require-m1 | --record] [--backend auto|metal|vulkan]`: the caps as JSON (with `backend`), or (`--record`) the backend's raw `ProbeRecord`, the fixture format of `concordia-rhi-{metal,vulkan}/tests/fixtures/probes/` (M4 4.1a; `--backend` M4 4.1v(b), default `CONCORDIA_BACKEND`, else auto).
 - `concordia perf run <scene.perf.ron> [--out target/perf] [--warmup N] [--frames N] [--require-reference]` (M4 4.1a, ADR-0089, over `concordia-perf`): prints the status and each pass's median and p95, writes the report, and exits 0 on a pass or a report-only run (`not_reference`, `no_budget`), 1 over budget on the reference machine, 2 off the reference with `--require-reference`.
 - `headless --ws` binds to 127.0.0.1 only and writes `.concordia/headless.json` (mode 0600).
-- `fmt` skips hidden directories (such as `.concordia`) and `target`, and knows only the built-in components in M0.
+- `fmt` skips hidden directories (such as `.concordia`) and `target`, and knows only the built-in components in M0. `fmt --pin-post-off` (M16 16.8, ADR-0345) writes every camera pinned post-off (`Camera::post_off`: bloom intensity 0, Manual exposure, compensation 0) through the canonical writer; it is idempotent, and with `--check` it reports scenes not yet pinned.
+- `new` writes a `Camera` entity into the main scene when modules are on, with `Camera::default()` (bloom and auto-exposure since M16's gate).
 
 ## How to test
 `cargo nextest run -p concordia-cli` (runs the real binary; `.mcp.json` snapshot with the binary path redacted). Imports: `tests/cli_import.rs` (the Godot sample, the Unreal sample bundle, licence acknowledgement with stdin piped); `tests/cli_translate.rs`.

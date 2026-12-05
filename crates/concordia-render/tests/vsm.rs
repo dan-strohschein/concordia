@@ -95,7 +95,7 @@ fn yard_with_ids(msaa: Msaa, casts: bool) -> (Scene, Yard) {
         Camera {
             exposure_ev100: 14.0,
             msaa,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     (
@@ -495,7 +495,7 @@ fn vsm_review_frames() {
             exposure_ev100: 14.0,
             msaa: Msaa::Off,
             priority: 1,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     for mode in [ViewMode::lit, ViewMode::vsm_pages] {
@@ -1875,7 +1875,7 @@ fn pole_scene(angular_radius: f32) -> Scene {
                 near: 0.1,
                 far: 100.0,
             },
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     scene

@@ -73,7 +73,7 @@ fn pbr_spheres_with_ibl_golden() {
         Vec3::new(0.0, 0.3, 0.0),
         Camera {
             exposure_ev100: 0.0,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     let image = s.render(&mut r, 384, 256);
@@ -119,7 +119,7 @@ fn ibl_lights_the_side_the_sun_does_not_reach() {
         Camera {
             exposure_ev100: 0.0,
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     let image = s.render(&mut r, 128, 128);
@@ -153,7 +153,7 @@ fn environment_with_a_missing_map_names_it() {
             },
         )
         .unwrap();
-    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::default());
+    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::reference());
     let rw = RenderWorld::extract(&s.world);
     let err = r
         .render(
@@ -187,7 +187,7 @@ fn the_viewport_does_not_wait_for_an_environment_to_prefilter() {
     let grey = s.material("grey", M1::default());
     s.mesh("cube", grey, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
     environment(&mut s, true);
-    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::default());
+    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::reference());
     // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
     let surface = unsafe { r.create_surface(layer.target) }.unwrap();
     let rw = RenderWorld::extract(&s.world);
@@ -256,7 +256,7 @@ fn relit_scene(intensity: f32, density: f32) -> Scene {
         Camera {
             exposure_ev100: 0.0,
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     s

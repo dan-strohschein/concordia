@@ -308,7 +308,7 @@ fn presentation_pose_never_changes_world_hash() {
     s.camera(
         Vec3::new(0.0, 1.0, 6.0),
         Vec3::new(0.0, 1.0, 0.0),
-        Camera::default(),
+        Camera::reference(),
     );
     let before = s.world.state_hash().unwrap();
     s.world.insert_resource(library());
@@ -405,7 +405,7 @@ fn presented_pose_never_changes_world_hash() {
     s.camera(
         Vec3::new(0.0, 1.0, 6.0),
         Vec3::new(0.0, 1.0, 0.0),
-        Camera::default(),
+        Camera::reference(),
     );
     let before = s.world.state_hash().unwrap();
     s.world
@@ -642,7 +642,7 @@ fn arms_scene(skinned: bool, poses: [Pose; 2]) -> Scene {
     s.camera(
         Vec3::new(0.0, 1.2, 3.2),
         Vec3::new(0.0, 1.2, 0.0),
-        Camera::default(),
+        Camera::reference(),
     );
     s.sun(Vec3::new(-0.4, -1.0, -0.6), 20_000.0);
     s
@@ -720,7 +720,7 @@ fn shadow_scene_with_arm(skinned: bool, pose: &Pose) -> (Scene, EntityId) {
             near: 0.1,
             far: 20.0,
         },
-        ..Camera::default()
+        ..Camera::reference()
     };
     let eye = Vec3::new(-1.8, 6.0, 0.001);
     s.camera(eye, Vec3::new(-1.8, 0.0, 0.0), camera);
@@ -777,7 +777,7 @@ fn skinned_bounds_keep_posed_parts_in_view() {
             near: 0.1,
             far: 20.0,
         },
-        ..Camera::default()
+        ..Camera::reference()
     };
     s.camera(Vec3::new(-0.7, 1.0, 5.0), Vec3::new(-0.7, 1.0, 0.0), camera);
     let image = s.render(&mut r, 64, 64);
@@ -806,7 +806,7 @@ fn skinned_mesh_with_joints_past_the_palette_draws_its_bind_mesh() {
         s.camera(
             Vec3::new(0.0, 1.0, 5.0),
             Vec3::new(0.0, 1.0, 0.0),
-            Camera::default(),
+            Camera::reference(),
         );
         s.render(&mut r, 64, 64)
     };
@@ -1113,7 +1113,7 @@ fn turned_scene(posed: bool) -> (Scene, EntityId) {
             near: 0.1,
             far: 20.0,
         },
-        ..Camera::default()
+        ..Camera::reference()
     };
     s.camera(Vec3::new(0.0, 0.5, 5.0), Vec3::new(0.0, 0.5, 0.0), camera);
     (s, id)
@@ -1253,7 +1253,7 @@ fn skinned_motion_follows_the_pose() {
     s.camera(
         Vec3::new(0.0, 1.2, 3.2),
         Vec3::new(0.0, 1.2, 0.0),
-        Camera::default(),
+        Camera::reference(),
     );
     let view = concordia_render::View {
         eye: Vec3::new(0.0, 1.2, 3.2),

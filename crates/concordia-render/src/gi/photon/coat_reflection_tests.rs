@@ -111,7 +111,7 @@ impl Scene {
         let lens = Camera {
             exposure_ev100: EV100,
             tonemap: Tonemap::Linear,
-            ..Camera::default()
+            ..Camera::reference()
         };
         boxes.world.insert(camera, lens).unwrap();
         Some(Self {
@@ -220,7 +220,7 @@ fn floor_pixels() -> Vec<(u32, u32, Seen)> {
 fn assert_composed(image: &Image, what: &str, expected: impl Fn(usize, f32) -> f32) {
     let exposure = Camera {
         exposure_ev100: EV100,
-        ..Camera::default()
+        ..Camera::reference()
     }
     .exposure();
     let mut checked = 0;

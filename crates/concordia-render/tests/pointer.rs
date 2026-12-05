@@ -31,7 +31,7 @@ fn view(projection: Projection, at: Vec3, rotation: Quat) -> CameraView {
         world: Mat4::from_rotation_translation(rotation, at),
         camera: Camera {
             projection,
-            ..Camera::default()
+            ..Camera::reference()
         },
     }
 }

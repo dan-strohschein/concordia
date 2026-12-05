@@ -46,7 +46,7 @@ fn camera(msaa: Msaa) -> Camera {
         exposure_ev100: (1.0f32 / 1.2).log2(),
         tonemap: Tonemap::Linear,
         clear: [0.0, 0.0, 0.0, 1.0],
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 

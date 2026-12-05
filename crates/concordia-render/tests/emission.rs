@@ -36,7 +36,7 @@ fn glow(ev100: f32, nits: f32, unlit: bool) -> f32 {
             },
             exposure_ev100: ev100,
             tonemap: Tonemap::Linear,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     let image = s.render(&mut r, 8, 8);

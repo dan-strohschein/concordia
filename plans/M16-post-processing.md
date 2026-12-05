@@ -810,7 +810,117 @@ Tests (red first: the Godot ones failed on "the environment carries post setting
   - `depth_of_field_enable_is_lowered_both_ways`
 
 #### 16.8
-_Not started._
+The gate: reference scenes pinned post-off, `Camera`'s defaults flipped to bloom and auto-exposure (PR #392, `m16/16.8-gate`; ADR-0345 Accepted). Revised after the lead's review: the calibration moved from compensation into the meter, dark-by-intent test scenes are pinned, Sparx exposes by hand, and Godot imports keep Manual.
+
+**Built:**
+- **Defaults** (`concordia-render-types`):
+  - `Bloom::default().intensity` is `bloom::DEFAULT_INTENSITY` (0.1).
+  - `ExposureMode::default()` is `Auto(AutoExposure::default())`, with a hand-written `Default`.
+  - `AutoExposure::calibration_ev` is new: the meter's calibration in stops (Unreal's old Exposure Calibration Constant). It defaults to `exposure::DEFAULT_CALIBRATION_EV` (+1.5), is validated (finite, within ±15) and reflected. The auto target is `(metered − calibration_ev)` clamped to min..max; it acts only in Auto.
+  - `Exposure::compensation` still defaults to 0, so Manual is untouched: `exposure: (mode: Manual)` renders exactly as before the flip.
+  - Every other effect stays off.
+- **The pin:**
+  - `Camera::post_off` (bloom intensity 0 with the other bloom settings kept; Manual with compensation 0).
+  - `Camera::reference()` (the default, pinned).
+  - `concordia_scene::format_with` (canonical formatting with an edit applied to every scene or prefab entity).
+  - `concordia fmt --pin-post-off [--check]`, which is idempotent and, with `--check`, reports scenes not yet pinned.
+  - `concordia_tests::post_pin` (`pin_cameras` over the Engine API and `post_off` for spawn JSON). `reference::Session::open_masked` pins every camera it opens, so the path-traced references compare pinned whichever scene they render.
+- **Importers:**
+  - Interchange 1.7 adds `IxExposure.calibration_ev`.
+  - Godot environments always write exposure `Manual` (Godot has no auto-exposure unless `camera_attributes` enables it) and always write the compensation, even 0.
+  - Godot auto-exposure writes `calibration_ev: 0`, because `auto_exposure_scale` is its whole target.
+  - Unreal 5 has no calibration constant, so Unreal imports keep the default.
+- **`concordia new`:** the main scene gains a "Camera" entity with `Camera::default()` when modules are on. `cli_assert`'s new-project assertions now count that one named entity: they expected an empty scene, and the camera is there by design.
+- **Capture frame numbers:** a capture now reports the frame number `render.stats` records it under. A priming frame used to make the two disagree by one, so perf runs never found their readback time. Test: `a_priming_capture_reports_the_frame_render_stats_records`.
+- **The Sparx golden loop** checks every scene before failing, so one run writes every changed image.
+- **`just gate-tests M16`:** an `m16)` extra arm selects:
+  - the effects' CPU-reference, off, energy and stability tests;
+  - `post_defaults`;
+  - 16.7c's `post::` importer tests;
+  - `new_project_*`;
+  - `tech_artist_can_tune_post_over_mcp`;
+  - M9's quality, fallbacks and fog-hall gates.
+
+**Tests (red first, `target/m16-16.8-red.log`: 9 failures on the defaults, the unknown `--pin-post-off` flag, the template without a camera, the showcase defaults and "the defaults would change the atrium"; then green):**
+- The gate, `tests/gates/m16_post.rs`:
+  - `m16_pinned_scenes_hold_post_off`;
+  - `m16_showcase_scenes_take_the_defaults`;
+  - `m16_sparx_scenes_bloom_and_expose_by_hand`;
+  - `m16_a_pinned_scene_renders_bit_for_bit_as_before_the_flip`, which renders the atrium pinned and with the literal pre-flip bloom and exposure, bit for bit, and differently with the defaults.
+- `concordia-render-types`:
+  - `--test post_defaults` (8), including `manual_without_compensation_renders_as_before_the_flip` and `the_defaults_are_the_measured_values`;
+  - `--test exposure` `calibration_brightens_the_auto_target`.
+- `concordia-import-godot` `post::`:
+  - `default_environment_writes_its_look_explicitly`, which now also checks Manual and compensation 0;
+  - `attributes_without_auto_exposure_import_as_manual`;
+  - `godot_auto_exposure_writes_no_meter_calibration`.
+- `concordia-import-unreal` `post::unreal_unbound_volume_maps_to_camera` checks the default calibration.
+- `concordia-cli`: `new_project_renders_with_bloom_and_auto_exposure` (`render.stats` `frame.post`: bloom on, mode `auto`, an adapted EV100), `fmt_pin_post_off_pins_every_camera_and_is_idempotent` and `fmt_pin_post_off_check_reports_unpinned_cameras`.
+- `concordia-render --test capture`: `a_priming_capture_reports_the_frame_render_stats_records`.
+- `tech_artist_can_tune_post_over_mcp` now requires the `frame.post` block, draws when a GPU is required, and captures the real views (`bloom`, `coc`, `exposure_histogram`).
+- **Changed on purpose, because the behaviour they asserted is gone by design:**
+  - `bloom_is_off_by_default_and_bypassed_while_off` became `bloom_is_on_by_default_and_bypassed_while_off`.
+  - `cameras_without_exposure_load_as_manual` became `cameras_without_exposure_load_as_auto`.
+  - `physical_sensitivity_is_the_camera_not_compensation` expects compensation `Some(0.0)`, since compensation is always written now.
+  - 16.2's render `auto_exposure` tests meter with `calibration_ev` 0, because they check the meter against analytic EVs.
+  - The M5 report and provenance snapshots name interchange 1.7.
+  - The M1 state hash snapshot predates M16 16.1 and hashes `Camera`, whose new fields changed it. It now holds the pinned stack's hash. The pinned stack's `gates/m1_physics_stack` image golden passes unchanged.
+
+**Pinned or showcase.** A scene or test that compares radiometry, or that shows a feature on a black background, is pinned; a scene that shows the engine's look is showcase.
+- **Pinned scene files** (`concordia fmt --pin-post-off`, guarded by `m16_post::PINNED`):
+  - `m1-physics-stack/stack`: the M1 scene golden and world state hash.
+  - `m4-lighting/*` (all 8): M4's path-traced references and lighting, shadow and GI gates. `m4_gi/{cornell_spell,iso_arena}` are judged at exactly their recorded Vulkan gaps (0.0187/0.1761 and 0.0210/0.2588), so they are unchanged.
+  - `m4-canyon/canyon`: the canyon TAAU goldens and culling scenes.
+  - `m8-quarry/quarry`: M8's destruction gates. `quarry_aftermath` is judged at its recorded gap.
+  - `m9-photon/atrium`, `door` and `gallery`: M9's quality, fallback and dynamics gates, plus the atrium perf scenes.
+  - `m10-shadows/*` (all 4): M10's quality, SMRT and temporal-trail bars, and the M10 views.
+  - `m12-rig/*` (all 5): M12's rig goldens.
+- **Pinned in code:**
+  - every `concordia-render` test camera (`Camera::reference()`, about 45 files), and the photon unit fixtures (`Boxes::reference_camera`, the capture fixture);
+  - `capture.rs`'s JSON cameras;
+  - `view_modes`: the goldens show debug views, and the histogram view's meter is uncalibrated as when it was blessed;
+  - the path-traced reference harness (`post_pin::pin_cameras`), which keeps `m4_showcase/lamplight_{town,street}` unchanged;
+  - the cloth golden;
+  - M8's `spawn_camera`, which is shared by the destruction aftermath and the caped-mannequin garment golden;
+  - the M11 comet-ribbon extent test (it measures against a bare frame);
+  - `concordia-app`'s image-comparing fixtures: the `anim`, `nav` and `vfx_frames` cameras, and a reference camera in `anim`'s pose-source stage and in `rig_overlay`'s scene (the M12 rig control and debug goldens were white fields under auto-exposure).
+- **Showcase, full defaults** (`m16_post::SHOWCASE`): the m9-photon `dark_room` and `fog_hall`.
+- **Showcase, auto-exposure with an authored floor** (`m16_post::NIGHT`): Lamplight (`town`, `harbour_watch` and `tools/build_town.py`; the M2 title and mid-night goldens) keeps the default bloom and `Exposure::Auto`, with `min_ev100` set to the camera's manual `exposure_ev100` (0) and the rest default. The eye can darken for bright lamps but never lifts the night above its authored exposure. This is the pattern for dark-by-intent games: author the floor per scene, as an Unreal artist sets Min EV100.
+- **Showcase, bloom with authored Manual exposure** (`m16_post::SPARX`): all seven M11 Sparx scenes write `exposure: (mode: Manual, compensation: 0.0)` at their own EV, as an Unreal artist sets Min = Max for a scene lit in the dark.
+- **M5 imports:**
+  - The Godot sample now imports Manual and matches main's `m5_godot_playable` goldens again.
+  - The Unreal courtyard maps auto-exposure and bloom faithfully, which is by design: Unreal turns auto-exposure on. It now also takes the default meter calibration, so its golden changes.
+
+**Measurements (ADR-0345):**
+- **Bloom on the dark room** (Manual, 480×270): intensity 0.1 brightens the mean by +0.04 stops at FLIP mean 0.051. At 0.2 the room hazes (FLIP 0.080), and Unreal's 0.675 (0.40 here) gives FLIP 0.124.
+- **Meter calibration:** with none, auto-exposure renders the dark room −0.85 stops and the atrium −1.59 stops from their tuned manual EV. Their errors are equal and opposite at +1.58, so +1.5 was chosen: dark room +0.30, atrium −0.41, fog hall +0.08. Unreal documents compensation's 0 as "no adjustment", and compensation keeps that default.
+- **The Unreal courtyard:** its camera names every post field: histogram auto-exposure with EV100 −2 to 14 and percents 75 and 92, compensation 0 from the cine camera's override, and bloom 0.40 at threshold 0 (Unreal's 0.675 additive). That is +0.73 stops over its Manual EV 15 with a glow over the whole frame. The lead accepted this as faithful.
+
+**Decisions:**
+1. *Defaults at the type level.* A partial `bloom: (threshold: 1.0)` keeps bloom on, and a partial `exposure: (compensation: 1.0)` keeps auto-exposure on, as Unreal's overrides do.
+2. *The calibration lives in the meter (`calibration_ev`), not in compensation.* Compensation applies in Manual too (16.2), so a default there would have moved every hand-exposed camera. The restore recipe is plain `bloom: (intensity: 0.0)`, `exposure: (mode: Manual)`.
+3. *Free views copy the scene camera's post settings, or `Camera::default()` without one.* Camera-less radiometric fixtures spawn a reference camera rather than special-casing the editor camera.
+4. *The capture frame label fix.* It belongs here because priming is the default now; the off-by-one made `m10_perf` and `m11_sparx_perf` time out on readback.
+5. *Interchange 1.7, not 1.6.* The versioning policy makes every additive field a new minor.
+
+**Goldens:** the showcase goldens were re-blessed from Vulkan by the lead (Metal on the pre-release list):
+- `gates/m2_lamplight_title` and `gates/m2_lamplight_mid_night`;
+- `m11_sparx/{campfire,spark_fountain,shard_burst,million_motes,brazier_hall,glass_and_fog}` (`comet_trail` is unchanged);
+- `m5_unreal_import/courtyard`.
+
+**Mutant follow-up:** 37 of 51 hand-written mutants were killed in the first sweep. All 14 survivors now have killing tests (none is argued equivalent):
+- `concordia-render-types`:
+  - `calibration_bounds_are_inclusive_and_non_finite_is_refused` (`--test exposure`) kills the exclusive ±15 limit and the dropped finite check (NaN and ±∞ must be `NotFinite`, not a range error).
+  - `post_off_drops_a_tuned_compensation`, `reference_is_the_default_camera_pinned` and `compensation_brightens_the_camera_exposure` (`--test post_defaults`) kill the three camera mutants.
+- `concordia-cli`: `fmt_pin_post_off_pins_a_prefabs_camera` (`--test cli_fmt`) and `new_project_camera_looks_at_the_scene` (`--test cli_new`).
+- `concordia-import-godot`: `post::nonpositive_tonemap_exposure_imports_as_no_compensation`.
+- `concordia-interchange` (`--test post`): `calibration_lowers_within_fifteen_stops_and_clamps_past_them` and `exposure_overlay_merges_calibration`.
+- `concordia-tests` (`--lib`), which no `m16_` gate test covered: `post_pin::tests::pin_cameras_sets_each_camera_post_off`, `post_pin::tests::post_off_pins_a_spawned_camera` and `reference::tests::a_reference_session_opens_its_scene_pinned_post_off`.
+
+**Known gaps:**
+- A Godot scene with no `WorldEnvironment` still takes the engine's auto default: the camera mapper can't see the scene's environment, and a camera-level Manual would override an environment's auto-exposure.
+- The editor e2e fixture `editor/ui/tests/fixtures/scenes/stack.scene.ron` is not pinned (it has no radiometric test).
+- Discovery skipped tests named `*_perf*` and `*_live*`.
 
 ## References (clean room)
 - Jorge Jimenez, *Next Generation Post Processing in Call of Duty: Advanced Warfare* (SIGGRAPH 2014): bloom's downsample and upsample filters and the Karis average.

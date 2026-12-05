@@ -32,7 +32,7 @@ impl Default for Sensor {
     }
 }
 
-/// Depth of field on a camera (off by default until M16's gate).
+/// Depth of field on a camera (off by default).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
 pub struct DepthOfField {

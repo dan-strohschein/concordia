@@ -62,14 +62,20 @@ fn yard(lux: f32, camera: Camera) -> (Scene, EntityId, EntityId) {
     (s, sun, cam)
 }
 
+/// A camera auto-exposed with `settings`, the meter uncalibrated (`calibration_ev` 0, M16 16.8):
+/// these tests check the metering and adaptation against analytic EVs; the calibration's shift
+/// is `concordia-render-types`' `calibration_brightens_the_auto_target`.
 fn auto(settings: AutoExposure) -> Camera {
     Camera {
         msaa: Msaa::Off,
         exposure: Exposure {
-            mode: ExposureMode::Auto(settings),
+            mode: ExposureMode::Auto(AutoExposure {
+                calibration_ev: 0.0,
+                ..settings
+            }),
             compensation: 0.0,
         },
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 
@@ -100,9 +106,9 @@ fn manual_exposure_is_bitwise_unchanged() {
     let manual_camera = Camera {
         msaa: Msaa::Off,
         exposure_ev100: 12.0,
-        ..Camera::default()
+        ..Camera::reference()
     };
-    assert_eq!(manual_camera.exposure, Exposure::default());
+    assert_eq!(manual_camera.exposure, Camera::reference().exposure);
     let (mut manual, _, _) = yard(5_000.0, manual_camera);
     let image = manual.render(&mut r, SIZE.0, SIZE.1);
     assert!(
@@ -442,7 +448,7 @@ fn manual_after_auto_reports_no_adapted_ev() {
     let _ = scene.render(&mut r, SIZE.0, SIZE.1);
     assert!(r.adapted_ev100().is_some());
     let mut c: Camera = scene.world.get::<Camera>(camera).unwrap().clone();
-    c.exposure = Exposure::default();
+    c.exposure = Camera::reference().exposure;
     scene.world.insert(camera, c).unwrap();
     let _ = scene.render(&mut r, SIZE.0, SIZE.1);
     assert_eq!(r.adapted_ev100(), None);
@@ -508,7 +514,7 @@ fn idle_views_free_their_exposure_rings() {
     r.select_history(7);
     let _ = scene.render(&mut r, 16, 16);
     let mut c: Camera = scene.world.get::<Camera>(camera).unwrap().clone();
-    c.exposure = Exposure::default();
+    c.exposure = Camera::reference().exposure;
     scene.world.insert(camera, c).unwrap();
     r.select_history(0);
     for _ in 0..125 {

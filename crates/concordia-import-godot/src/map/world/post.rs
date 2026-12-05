@@ -66,6 +66,9 @@ pub(crate) fn environment(env: &Res<'_>, out: &mut MappedNode) -> EnvPost {
         post: IxPost::default(),
         read: BTreeSet::new(),
     };
+    // Godot has no auto-exposure unless `camera_attributes` turns it on: the source look is
+    // Manual, written out so the engine's auto default never applies (M16 16.8).
+    r.post.exposure.mode = Some(IxExposureMode::Manual);
     glow(env, &mut r, out);
     tonemap(env, &mut r, out);
     adjustments(env, &mut r, out);
@@ -155,9 +158,8 @@ fn tonemap(env: &Res<'_>, r: &mut EnvPost, out: &mut MappedNode) {
         );
     }
     let exposure = env.float("tonemap_exposure", 1.0);
-    if exposure > 0.0 && exposure != 1.0 {
-        r.post.exposure.compensation = Some(exposure.log2());
-    }
+    let stops = if exposure > 0.0 { exposure.log2() } else { 0.0 };
+    r.post.exposure.compensation = Some(stops);
     if env.get("tonemap_white").is_some() {
         out.note(
             Severity::Approximated,
@@ -294,6 +296,9 @@ fn exposure_common(attr: &Res<'_>, physical: bool, post: &mut IxPost, out: &mut 
     }
     if attr.boolean("auto_exposure_enabled", false) {
         e.mode = Some(IxExposureMode::Auto);
+        // Godot's target is `auto_exposure_scale` around middle grey, carried by the
+        // compensation below: the engine's own meter calibration would add to it.
+        e.calibration_ev = Some(0.0);
         let speed = attr.float("auto_exposure_speed", 0.5);
         e.speed_up = Some(speed);
         e.speed_down = Some(speed);
@@ -313,7 +318,7 @@ fn exposure_common(attr: &Res<'_>, physical: bool, post: &mut IxPost, out: &mut 
     } else {
         e.mode = Some(IxExposureMode::Manual);
     }
-    e.compensation = (stops != 0.0).then_some(stops);
+    e.compensation = Some(stops);
 }
 
 /// EV100 of ISO `iso` on the unit camera (f/1, 1 s): Practical has no aperture or shutter.

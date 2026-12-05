@@ -24,7 +24,7 @@ fn camera(projection: Projection) -> Camera {
         msaa: Msaa::Off,
         exposure_ev100: (1.0f32 / 1.2).log2(),
         tonemap: Tonemap::Linear,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 

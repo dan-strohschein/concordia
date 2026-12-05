@@ -15,6 +15,7 @@ pub mod m3_fixture;
 pub mod mcp_client;
 pub mod object_mask;
 pub mod port_gate;
+pub mod post_pin;
 pub mod quarry;
 pub mod reference;
 pub mod replays;

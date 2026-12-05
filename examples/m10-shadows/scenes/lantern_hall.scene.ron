@@ -37389,8 +37389,89 @@ Scene(
             id: "01a233bc-cee2-73c8-b4d4-aabccd7cdda9",
             components: {
                 "Camera": (
+                    bloom: (
+                        intensity: 0.0,
+                        knee: 0.5,
+                        radius: 1.0,
+                        threshold: 0.0,
+                    ),
                     clear: (0.0, 0.0, 0.0, 1.0),
+                    depth_of_field: (
+                        aperture: 4.0,
+                        enabled: false,
+                        focus_distance: 10.0,
+                        max_coc: 0.025,
+                        sensor: (
+                            height: 24.0,
+                            width: 36.0,
+                        ),
+                    ),
+                    exposure: (
+                        compensation: 0.0,
+                        mode: Manual,
+                    ),
                     exposure_ev100: 5.0,
+                    grading: (
+                        global: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights_min: 0.5,
+                        lut: None,
+                        lut_intensity: 1.0,
+                        midtones: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows_max: 0.09,
+                        white_balance: (
+                            temperature: 6500.0,
+                            tint: 0.0,
+                        ),
+                    ),
+                    lens: (
+                        chromatic_aberration: (
+                            intensity: 0.0,
+                            start_offset: 0.0,
+                        ),
+                        dirt: (
+                            intensity: 0.0,
+                            texture: None,
+                        ),
+                        grain: (
+                            intensity: 0.0,
+                            response: 0.0,
+                            size: 1,
+                        ),
+                        vignette: (
+                            intensity: 0.0,
+                        ),
+                    ),
+                    motion_blur: (
+                        amount: 0.0,
+                        max: 0.05,
+                        target_fps: None,
+                    ),
                     msaa: X4,
                     priority: 0,
                     projection: Perspective(

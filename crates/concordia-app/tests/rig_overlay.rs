@@ -76,6 +76,14 @@ impl Scene {
                 "DirectionalLight": {"color": [1.0, 1.0, 1.0], "illuminance_lux": 8000.0}}}),
         )["id"]
             .clone();
+        // A camera pinned post-off (ADR-0345): free views copy its post settings, so the goldens
+        // keep their pre-flip look.
+        stage.ok(
+            "entity.spawn",
+            json!({"actor": ACTOR, "components": {
+                "Transform": {"translation": [0.0, 0.0, 10.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+                "Camera": serde_json::to_value(concordia_render::Camera::reference()).unwrap()}}),
+        );
         Self {
             stage,
             strider,

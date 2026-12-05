@@ -16,6 +16,11 @@ pub(crate) struct Args {
     /// Report files that are not canonical (exit 1) instead of rewriting them.
     #[arg(long)]
     check: bool,
+    /// Also pin every camera post-off: bloom intensity 0 and Manual exposure with no
+    /// compensation, the image before M16's defaults (ADR-0345; for scenes whose tests compare
+    /// radiometry).
+    #[arg(long)]
+    pin_post_off: bool,
     /// Project whose modules define the components (default: each file's nearest `concordia.toml`).
     #[arg(long)]
     project: Option<PathBuf>,
@@ -73,7 +78,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
             None => nearest_project(file),
         };
         let registry = engines.registry(&project)?;
-        match format_file(file, registry, args.check) {
+        match format_file(file, registry, args) {
             Ok(true) => changed.push(file),
             Ok(false) => {}
             Err(error) => {
@@ -139,17 +144,32 @@ impl From<SceneError> for FormatError {
     }
 }
 
-/// Formats one file; returns whether it was (or, with `check`, would be) changed.
-fn format_file(file: &Path, registry: &TypeRegistry, check: bool) -> Result<bool, FormatError> {
+/// Formats one file (pinning its cameras with `--pin-post-off`); returns whether it was (or,
+/// with `--check`, would be) changed.
+fn format_file(file: &Path, registry: &TypeRegistry, args: &Args) -> Result<bool, FormatError> {
     let text = std::fs::read_to_string(file)?;
-    let canonical = concordia_scene::format(&text, registry)?;
+    let canonical = match args.pin_post_off {
+        true => concordia_scene::format_with(&text, registry, pin_post_off)?,
+        false => concordia_scene::format(&text, registry)?,
+    };
     if canonical == text {
         return Ok(false);
     }
-    if !check {
+    if !args.check {
         std::fs::write(file, canonical)?;
     }
     Ok(true)
+}
+
+/// Pins `entity`'s camera, if it has one, post-off (`Camera::post_off`).
+fn pin_post_off(entity: &mut concordia_scene::EntityDoc) {
+    let camera = entity
+        .components
+        .get_mut("Camera")
+        .and_then(|c| c.as_any_mut().downcast_mut::<concordia_render::Camera>());
+    if let Some(camera) = camera {
+        *camera = camera.clone().post_off();
+    }
 }
 
 /// Scene and prefab files under `path`, skipping hidden directories (such as `.concordia`) and `target`.

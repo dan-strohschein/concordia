@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Bloom on a camera (off while `intensity` is 0, the default until M16's gate).",
+  "description": "Bloom on a camera (on by default since M16's gate, ADR-0345; off while `intensity` is 0).",
   "properties": {
     "intensity": {
       "description": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.",

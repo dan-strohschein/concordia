@@ -117,7 +117,7 @@ fn stage(s: &mut Scene) {
         },
         msaa: Msaa::Off,
         clear: [0.02, 0.02, 0.03, 1.0],
-        ..Camera::default()
+        ..Camera::reference()
     };
     let middle = Vec3::new(0.0, -0.5, 0.0);
     s.camera(middle + Vec3::new(0.0, 0.0, 6.0), middle, camera);

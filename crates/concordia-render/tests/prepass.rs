@@ -63,7 +63,7 @@ fn scene() -> Scene {
         Vec3::new(0.0, 0.3, 0.0),
         Camera {
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     s

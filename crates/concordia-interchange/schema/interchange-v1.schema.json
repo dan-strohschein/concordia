@@ -2755,6 +2755,17 @@
       "additionalProperties": false,
       "description": "Exposure: a mode, a manual EV100 (or a physical camera giving it), auto limits and a\ncompensation.",
       "properties": {
+        "calibration_ev": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Auto: the meter's calibration in stops, brighter than metered middle grey (since 1.7)."
+        },
         "camera": {
           "anyOf": [
             {
@@ -8680,6 +8691,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.6",
+  "x-concordia-schema-version": "1.7",
   "x-concordia-type": "IxDocument"
 }

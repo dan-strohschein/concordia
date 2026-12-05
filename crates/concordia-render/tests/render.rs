@@ -18,7 +18,7 @@ fn clamp_camera(projection: Projection, msaa: Msaa) -> Camera {
         msaa,
         tonemap: Tonemap::Linear,
         clear: [0.02, 0.02, 0.03, 1.0],
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 
@@ -70,7 +70,7 @@ fn sphere_grid(
             near: 0.1,
             far: 50.0,
         },
-        ..Camera::default()
+        ..Camera::reference()
     };
     s.camera(Vec3::new(0.0, 0.0, 10.0), Vec3::ZERO, camera);
     s.render(r, 512, 512)
@@ -168,7 +168,7 @@ fn orthographic_isometric_camera_golden() {
             near: 0.1,
             far: 100.0,
         },
-        ..Camera::default()
+        ..Camera::reference()
     };
     let id = s.entity(eye, iso, Vec3::ONE);
     s.world.insert(id, camera).unwrap();
@@ -215,7 +215,7 @@ fn ortho_and_perspective_agree_at_center_for_matching_framing() {
             Camera {
                 projection,
                 msaa: Msaa::Off,
-                ..Camera::default()
+                ..Camera::reference()
             },
         );
         centers.push(pixel(&s.render(&mut r, 64, 64), 32, 32));
@@ -390,7 +390,7 @@ fn capture_twice_without_change_is_byte_identical() {
     );
     s.mesh("sphere", m, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
     s.sun(Vec3::new(-1.0, -1.0, -1.0), 100_000.0);
-    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::default());
+    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::reference());
     let first = s.render(&mut r, 160, 120);
     let second = s.render(&mut r, 160, 120);
     assert_eq!((first.width, first.height), (160, 120));
@@ -453,7 +453,7 @@ fn missing_assets_name_the_reference() {
         .parse()
         .unwrap();
     s.mesh("cube", ghost, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
-    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::default());
+    s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::reference());
     let rw = RenderWorld::extract(&s.world);
     let err = r
         .render(
@@ -501,7 +501,7 @@ fn gpu_tonemappers_match_the_cpu_reference() {
                 Camera {
                     tonemap,
                     msaa: Msaa::Off,
-                    ..Camera::default()
+                    ..Camera::reference()
                 },
             );
             let got = pixel(&s.render(&mut r, 8, 8), 4, 4);
@@ -1059,7 +1059,7 @@ fn reload_scene(mesh: &str, color: [u8; 4], sky: [u8; 4]) -> Scene {
     let camera = Camera {
         exposure_ev100: 0.0,
         tonemap: Tonemap::Linear,
-        ..Camera::default()
+        ..Camera::reference()
     };
     s.camera(Vec3::new(0.0, 0.5, 4.0), Vec3::ZERO, camera);
     s

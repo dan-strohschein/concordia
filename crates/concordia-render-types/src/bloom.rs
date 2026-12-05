@@ -40,7 +40,11 @@ const TAPS: [([i64; 2], f32); 13] = [
     ([2, 2], 0.03125),
 ];
 
-/// Bloom on a camera (off while `intensity` is 0, the default until M16's gate).
+/// The default intensity, measured on the m9-photon dark room so its look holds (ADR-0345:
+/// +0.04 stops, FLIP mean 0.05 against bloom off).
+pub const DEFAULT_INTENSITY: f32 = 0.1;
+
+/// Bloom on a camera (on by default since M16's gate, ADR-0345; off while `intensity` is 0).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
 pub struct Bloom {
@@ -61,7 +65,7 @@ pub struct Bloom {
 impl Default for Bloom {
     fn default() -> Self {
         Self {
-            intensity: 0.0,
+            intensity: DEFAULT_INTENSITY,
             threshold: 0.0,
             knee: 0.5,
             radius: 1.0,

@@ -11,6 +11,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf0-7082-a373-36dea4f7afad",
                     mesh: "builtin:mesh/plane",
+                    mobility: Auto,
                 ),
                 "Name": "Floor",
                 "Transform": (
@@ -27,6 +28,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Wall N west",
                 "Transform": (
@@ -43,6 +45,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Wall N east",
                 "Transform": (
@@ -59,6 +62,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Arch lintel",
                 "Transform": (
@@ -75,6 +79,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Wall W base",
                 "Transform": (
@@ -91,6 +96,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Wall W top",
                 "Transform": (
@@ -107,6 +113,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Pier 0",
                 "Transform": (
@@ -123,6 +130,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Pier 1",
                 "Transform": (
@@ -139,6 +147,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Pier 2",
                 "Transform": (
@@ -155,6 +164,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Pier 3",
                 "Transform": (
@@ -171,6 +181,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "asset:01a21a26-2e9e-7277-9721-95cd3530ee6f#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Column 0",
                 "Transform": (
@@ -187,6 +198,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "asset:01a21a26-2e9e-7277-9721-95cd3530ee6f#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Column 1",
                 "Transform": (
@@ -203,6 +215,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "asset:01a21a26-2e9e-7277-9721-95cd3530ee6f#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Column 2",
                 "Transform": (
@@ -219,6 +232,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf1-7103-a331-967a0fbcc4da",
                     mesh: "asset:01a21a26-2e9e-7277-9721-95cd3530ee6f#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Column 3",
                 "Transform": (
@@ -235,6 +249,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Beam 0",
                 "Transform": (
@@ -251,6 +266,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Beam 1",
                 "Transform": (
@@ -267,6 +283,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 0",
                 "Transform": (
@@ -283,6 +300,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 1",
                 "Transform": (
@@ -299,6 +317,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 2",
                 "Transform": (
@@ -315,6 +334,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 3",
                 "Transform": (
@@ -331,6 +351,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 4",
                 "Transform": (
@@ -347,6 +368,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 5",
                 "Transform": (
@@ -363,6 +385,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 6",
                 "Transform": (
@@ -379,6 +402,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 7",
                 "Transform": (
@@ -395,6 +419,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 8",
                 "Transform": (
@@ -411,6 +436,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 9",
                 "Transform": (
@@ -427,6 +453,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 10",
                 "Transform": (
@@ -443,6 +470,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 11",
                 "Transform": (
@@ -459,6 +487,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 12",
                 "Transform": (
@@ -475,6 +504,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 13",
                 "Transform": (
@@ -491,6 +521,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 14",
                 "Transform": (
@@ -507,6 +538,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Slat 15",
                 "Transform": (
@@ -523,6 +555,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Bench seat",
                 "Transform": (
@@ -539,6 +572,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Bench leg 0",
                 "Transform": (
@@ -555,6 +589,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Bench leg 1",
                 "Transform": (
@@ -571,6 +606,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Bench leg 2",
                 "Transform": (
@@ -587,6 +623,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Bench leg 3",
                 "Transform": (
@@ -603,6 +640,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen post 0",
                 "Transform": (
@@ -619,6 +657,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen post 1",
                 "Transform": (
@@ -635,6 +674,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen post 2",
                 "Transform": (
@@ -651,6 +691,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen post 3",
                 "Transform": (
@@ -667,6 +708,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen post 4",
                 "Transform": (
@@ -683,6 +725,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen post 5",
                 "Transform": (
@@ -699,6 +742,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen rail 0",
                 "Transform": (
@@ -715,6 +759,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen rail 1",
                 "Transform": (
@@ -731,6 +776,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen rail 2",
                 "Transform": (
@@ -747,6 +793,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen rail 3",
                 "Transform": (
@@ -763,6 +810,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen rail 4",
                 "Transform": (
@@ -779,6 +827,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Screen rail 5",
                 "Transform": (
@@ -795,6 +844,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a8361ef56be",
                     mesh: "builtin:mesh/cube",
+                    mobility: Auto,
                 ),
                 "Name": "Pole",
                 "Transform": (
@@ -811,6 +861,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf2-715f-941f-8a842214963d",
                     mesh: "asset:01a21a26-2bf6-71e4-b3c2-56ba29489dee#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Urn",
                 "Transform": (
@@ -827,6 +878,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a21a26-2bf0-7082-a373-36dea4f7afad",
                     mesh: "asset:01a21a26-2c4a-70eb-ac9f-e53bdafabf1c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Rock",
                 "Transform": (
@@ -840,6 +892,7 @@ Scene(
             id: "01a21a28-7c75-7390-a02c-24cdc3e2cb71",
             components: {
                 "DirectionalLight": (
+                    angular_radius: 0.0,
                     color: (1.0, 0.96, 0.9),
                     illuminance_lux: 100000.0,
                     shadows: Some((
@@ -865,8 +918,89 @@ Scene(
             id: "01a21a28-7c78-717c-adba-3534ed4421e0",
             components: {
                 "Camera": (
+                    bloom: (
+                        intensity: 0.0,
+                        knee: 0.5,
+                        radius: 1.0,
+                        threshold: 0.0,
+                    ),
                     clear: (0.0, 0.0, 0.0, 1.0),
+                    depth_of_field: (
+                        aperture: 4.0,
+                        enabled: false,
+                        focus_distance: 10.0,
+                        max_coc: 0.025,
+                        sensor: (
+                            height: 24.0,
+                            width: 36.0,
+                        ),
+                    ),
+                    exposure: (
+                        compensation: 0.0,
+                        mode: Manual,
+                    ),
                     exposure_ev100: 15.0,
+                    grading: (
+                        global: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights_min: 0.5,
+                        lut: None,
+                        lut_intensity: 1.0,
+                        midtones: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows_max: 0.09,
+                        white_balance: (
+                            temperature: 6500.0,
+                            tint: 0.0,
+                        ),
+                    ),
+                    lens: (
+                        chromatic_aberration: (
+                            intensity: 0.0,
+                            start_offset: 0.0,
+                        ),
+                        dirt: (
+                            intensity: 0.0,
+                            texture: None,
+                        ),
+                        grain: (
+                            intensity: 0.0,
+                            response: 0.0,
+                            size: 1,
+                        ),
+                        vignette: (
+                            intensity: 0.0,
+                        ),
+                    ),
+                    motion_blur: (
+                        amount: 0.0,
+                        max: 0.05,
+                        target_fps: None,
+                    ),
                     msaa: X4,
                     priority: 0,
                     projection: Perspective(

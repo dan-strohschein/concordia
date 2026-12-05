@@ -87,7 +87,7 @@ export interface Camera {
   tonemap?: Tonemap;
 }
 /**
- * Bloom (off by default; M16 16.1).
+ * Bloom (M16 16.1; on by default since the gate, ADR-0345).
  */
 export interface Bloom {
   /**
@@ -143,7 +143,7 @@ export interface Sensor {
   width?: number;
 }
 /**
- * Manual or auto exposure, and compensation (M16 16.2; Manual by default).
+ * Manual or auto exposure, and compensation (M16 16.2; auto by default since the gate, ADR-0345).
  */
 export interface Exposure {
   /**
@@ -157,6 +157,11 @@ export interface Exposure {
  * min = max fixes the exposure).
  */
 export interface AutoExposure {
+  /**
+   * The meter's calibration in stops: how much brighter than the metered middle grey the
+   * target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0345).
+   */
+  calibration_ev?: number;
   /**
    * The percentage below which pixels count (the brightest beyond it are ignored).
    */

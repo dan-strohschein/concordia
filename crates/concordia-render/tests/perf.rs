@@ -253,7 +253,7 @@ fn busy_scene(lights: usize, cubes: i32) -> Scene {
         Vec3::ZERO,
         Camera {
             exposure_ev100: 10.0,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     s
@@ -540,7 +540,7 @@ fn gi_scene(far: usize) -> Scene {
         Vec3::new(-1.0, 0.5, -2.0),
         Camera {
             msaa: concordia_render::Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     s

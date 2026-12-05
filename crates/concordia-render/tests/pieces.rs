@@ -120,7 +120,7 @@ fn camera(s: &mut Scene) {
         msaa: Msaa::Off,
         tonemap: Tonemap::Linear,
         clear: [0.02, 0.02, 0.03, 1.0],
-        ..Camera::default()
+        ..Camera::reference()
     };
     s.camera(Vec3::new(0.0, 0.0, 6.0), Vec3::ZERO, camera);
 }

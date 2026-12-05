@@ -25,6 +25,8 @@ Group a look in one transaction so one undo takes it back:
 ## Recipes
 `<camera id>` is the camera's entity id. Each line is one patch inside your transaction.
 
+A new camera blooms (intensity 0.1, threshold 0) and auto-exposes (the settings below, meter calibration +1.5); everything else is off. For the look before M16 (no bloom, the camera's `exposure_ev100` as is): `{"bloom": {"intensity": 0.0}, "exposure": {"mode": "Manual"}}`. A scene lit in the dark (fire, sparks on black) should expose by hand: auto-exposure lifts a mostly black frame to `min_ev100`. A night that should stay dark but react to bright lights keeps auto and sets `min_ev100` to its manual `exposure_ev100`.
+
 **Bloom** (`intensity` 0 is off, 1 is all glow; an energy-conserving mix, so it never adds light):
 `mcp__concordia__component_patch {"entity": "<camera id>", "component": "Camera", "patch": {"bloom": {"intensity": 0.1, "threshold": 0.0}}}`
 - `threshold` 0 means every pixel blooms (physically right; Unreal's −1). Raise it (in pre-exposed brightness, 1 is a white surface) to keep glow to lights and emission; `knee` softens the cut.
@@ -33,7 +35,8 @@ Group a look in one transaction so one undo takes it back:
 **Auto-exposure** (Unreal's histogram method; speeds in f-stops per second):
 `mcp__concordia__component_patch {"entity": "<camera id>", "component": "Camera", "patch": {"exposure": {"mode": {"Auto": {"min_ev100": 2.0, "max_ev100": 14.0, "low_percent": 80.0, "high_percent": 95.0}}, "compensation": 0.0}}}`
 - `low_percent` 80 and `high_percent` 95 ignore the darkest 80 % and the brightest 5 % of pixels (Unreal's guidance: 70–80 and 80–95).
-- `compensation` is in stops: +1 doubles the brightness, −1 halves it; it applies in Manual too.
+- `compensation` is in stops: +1 doubles the brightness, −1 halves it; it applies in Manual too (default 0).
+- `calibration_ev` (Auto only, default +1.5) is how much brighter than metered middle grey the meter aims, so a scene lands near a hand-tuned exposure; Godot imports write 0.
 - `min_ev100` = `max_ev100` fixes the exposure; narrow the range to stop a dark room going grey. `speed_up` 3 and `speed_down` 1 are the defaults; `metering` is `Average`, `CenterWeighted` or `Spot`.
 - Back to manual: `{"exposure": {"mode": "Manual"}}`, then set `exposure_ev100` (sunlight about 15, indoors 5–8).
 

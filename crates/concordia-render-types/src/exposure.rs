@@ -25,14 +25,19 @@ pub const SPOT_RADIUS: f32 = 0.2;
 /// log2(S / K) for ISO 100 and the reflected-light constant K = 12.5.
 pub const EV100_OFFSET: f32 = 3.0;
 
-/// How a camera picks its exposure.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+/// How a camera picks its exposure (auto by default since M16's gate, ADR-0345).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum ExposureMode {
     /// The camera's `exposure_ev100`.
-    #[default]
     Manual,
     /// Metered from the image and adapted over time.
     Auto(AutoExposure),
+}
+
+impl Default for ExposureMode {
+    fn default() -> Self {
+        Self::Auto(AutoExposure::default())
+    }
 }
 
 /// Which pixels the meter weighs.
@@ -72,7 +77,17 @@ pub struct AutoExposure {
     pub high_percent: f32,
     /// Which pixels the meter weighs.
     pub metering: Metering,
+    /// The meter's calibration in stops: how much brighter than the metered middle grey the
+    /// target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0345).
+    #[reflect(range(min = -15.0, max = 15.0))]
+    pub calibration_ev: f32,
 }
+
+/// The default `calibration_ev`, measured so auto-exposure lands near the m9-photon dark room's
+/// and atrium's tuned manual EV (ADR-0345).
+pub const DEFAULT_CALIBRATION_EV: f32 = 1.5;
+/// The largest `calibration_ev` either way (stops).
+pub const MAX_CALIBRATION_EV: f32 = 15.0;
 
 impl Default for AutoExposure {
     fn default() -> Self {
@@ -84,6 +99,7 @@ impl Default for AutoExposure {
             low_percent: 80.0,
             high_percent: 95.0,
             metering: Metering::Average,
+            calibration_ev: DEFAULT_CALIBRATION_EV,
         }
     }
 }
@@ -155,6 +171,13 @@ impl AutoExposure {
     pub fn validate(&self) -> Result<(), ExposureError> {
         finite("auto.min_ev100", self.min_ev100)?;
         finite("auto.max_ev100", self.max_ev100)?;
+        finite("auto.calibration_ev", self.calibration_ev)?;
+        check(
+            "auto.calibration_ev",
+            self.calibration_ev,
+            self.calibration_ev.abs() <= MAX_CALIBRATION_EV,
+            "within ±15 stops",
+        )?;
         check(
             "auto.min_ev100",
             self.min_ev100,
@@ -178,9 +201,10 @@ impl AutoExposure {
         0.5 * (self.min_ev100 + self.max_ev100)
     }
 
-    /// The EV100 adaptation heads for: `metered` clamped to min..max.
+    /// The EV100 adaptation heads for: `metered` less the calibration (brighter by
+    /// `calibration_ev` stops), clamped to min..max.
     pub fn target_ev100(&self, metered: f32) -> f32 {
-        metered.clamp(self.min_ev100, self.max_ev100)
+        (metered - self.calibration_ev).clamp(self.min_ev100, self.max_ev100)
     }
 
     /// One adaptation step of `dt` seconds from `current` toward `target`, linear in EV at the

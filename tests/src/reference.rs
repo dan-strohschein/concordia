@@ -339,6 +339,8 @@ impl Session {
             opened.call("gen.restore", json!({"actor": "tool:bless-reference"}))?;
         }
         opened.call("scene.open", json!({"path": scene}))?;
+        // References compare radiometry: showcase scenes render pinned post-off (ADR-0345).
+        crate::post_pin::pin_cameras(|method, params| opened.call(method, params))?;
         Ok(opened)
     }
 
@@ -407,5 +409,38 @@ pub fn keep(suite: &str, name: &str, reference: &RgbaImage, image: &RgbaImage) {
     );
     if let Err(e) = store.write_comparison(suite, name, reference, image) {
         eprintln!("keeping {suite}/{name}: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Session, reference_of};
+    use concordia_render::{Camera, ExposureMode};
+    use serde_json::json;
+
+    /// A reference session pins the showcase scene's cameras (which take the bloom and
+    /// auto-exposure defaults in the file) post-off, so references compare as before the flip.
+    #[test]
+    fn a_reference_session_opens_its_scene_pinned_post_off() {
+        let root = crate::repo_root();
+        let (mut file, _) = reference_of("lamplight_town", &root.join("tests/golden")).unwrap();
+        file.project = root.join(&file.project).display().to_string();
+        let mut session = Session::open(&file).unwrap();
+        let rows = session
+            .call("query.run", json!({"with": ["Camera"], "limit": 1000}))
+            .unwrap();
+        let rows = rows["rows"].as_array().expect("rows");
+        assert!(!rows.is_empty(), "the scene has a camera");
+        for row in rows {
+            let got = session
+                .call(
+                    "component.get",
+                    json!({"entity": row["id"], "component": "Camera"}),
+                )
+                .unwrap();
+            let camera: Camera = serde_json::from_value(got["value"].clone()).unwrap();
+            assert_eq!(camera.bloom.intensity, 0.0, "{camera:?}");
+            assert_eq!(camera.exposure.mode, ExposureMode::Manual, "{camera:?}");
+        }
     }
 }

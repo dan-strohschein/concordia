@@ -198,3 +198,59 @@ fn depth_of_field_enable_is_lowered_both_ways() {
         assert!((cam.depth_of_field.focus_distance - 5.0).abs() < 1e-6);
     }
 }
+
+/// The meter's calibration (1.7) lowers as given within ±15 stops, a negative one included, and
+/// is clamped and reported past that.
+#[test]
+fn calibration_lowers_within_fifteen_stops_and_clamps_past_them() {
+    let lower_calibration = |ev: f64| {
+        let mut p = IxPost::default();
+        p.exposure.mode = Some(IxExposureMode::Auto);
+        p.exposure.calibration_ev = Some(ev);
+        let d = level(vec![("world", environment(p, 0.0)), ("eye", camera(None))]);
+        let (plan, cam) = lowered(&d);
+        let auto = *cam.exposure.auto().expect("auto-exposure");
+        (plan, auto.calibration_ev)
+    };
+    for ev in [-3.0, 0.0, 2.5] {
+        let (plan, got) = lower_calibration(ev);
+        assert_eq!(f64::from(got), ev);
+        assert!(reported(&plan, "clamped").is_empty(), "{ev} is in range");
+    }
+    let (plan, got) = lower_calibration(40.0);
+    assert_eq!(got, 15.0, "clamped to the engine's bound");
+    let clamped: Vec<_> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "clamped")
+        .collect();
+    assert_eq!(clamped.len(), 1, "{clamped:?}");
+    assert!(
+        clamped[0]
+            .source_ref
+            .property_path
+            .ends_with("exposure.calibration_ev"),
+        "{:?}",
+        clamped[0].source_ref
+    );
+}
+
+/// An overlay's calibration replaces the base's; an overlay without one keeps it.
+#[test]
+fn exposure_overlay_merges_calibration() {
+    let with = |ev: Option<f64>| {
+        let mut p = IxPost::default();
+        p.exposure.calibration_ev = ev;
+        p
+    };
+    let mut base = with(Some(1.0));
+    base.overlay(&with(Some(-2.0)));
+    assert_eq!(
+        base.exposure.calibration_ev,
+        Some(-2.0),
+        "the overlay's wins"
+    );
+    base.overlay(&with(None));
+    assert_eq!(base.exposure.calibration_ev, Some(-2.0), "none keeps it");
+}

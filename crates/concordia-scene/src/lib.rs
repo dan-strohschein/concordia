@@ -35,4 +35,4 @@ pub use prefab::{instantiate_prefab, remap};
 pub use read::{read_components, read_prefab, read_scene};
 pub use template::{read_template, write_template};
 pub use world::{load_into_world, snapshot_world};
-pub use write::{format, write_prefab, write_scene};
+pub use write::{format, format_with, write_prefab, write_scene};

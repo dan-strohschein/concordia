@@ -3,7 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use concordia_core::id::{IdSource, SystemIdGen};
-use concordia_scene::{FORMAT_VERSION, SceneDoc, write_scene};
+use std::collections::BTreeMap;
+
+use concordia_reflect::DynReflect;
+use concordia_scene::{EntityDoc, FORMAT_VERSION, SceneDoc, write_scene};
 use serde_json::json;
 
 use crate::Failure;
@@ -42,7 +45,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
     };
     let write = |relative: &str, text: String| write_file(&args.dir.join(relative), &text);
     write("concordia.toml", manifest(&name, &features))?;
-    write("scenes/main.scene.ron", main_scene()?)?;
+    write("scenes/main.scene.ron", main_scene(&features)?)?;
     if features.modules {
         write(STARTER_MAP, starter_map()?)?;
         for folder in VFX_FOLDERS.iter().chain(&RIG_FOLDERS) {
@@ -195,17 +198,54 @@ pub(crate) fn starter_map() -> Result<String, Failure> {
         .map_err(|e| Failure::usage(e.to_string()))
 }
 
-fn main_scene() -> Result<String, Failure> {
-    let id = SystemIdGen
-        .next_id()
-        .map_err(|e| Failure::usage(e.to_string()))?;
+/// The main scene: empty, plus a camera with the engine's defaults (bloom and auto-exposure on,
+/// M16 16.8) when the render module is on.
+fn main_scene(features: &Features) -> Result<String, Failure> {
+    let usage = |e: &dyn std::fmt::Display| Failure::usage(e.to_string());
+    let id = SystemIdGen.next_id().map_err(|e| usage(&e))?;
+    let entities = match features.modules {
+        true => vec![camera_entity().map_err(|e| usage(&e))?],
+        false => Vec::new(),
+    };
     let doc = SceneDoc {
         format: FORMAT_VERSION,
         id,
         name: "Main".into(),
-        entities: Vec::new(),
+        entities,
     };
-    write_scene(&doc).map_err(|e| Failure::usage(e.to_string()))
+    write_scene(&doc).map_err(|e| usage(&e))
+}
+
+/// Where the template's camera stands, looking down at the origin.
+const CAMERA_EYE: [f32; 3] = [0.0, 2.0, 6.0];
+
+/// A camera named "Camera" at [`CAMERA_EYE`] looking at the origin, with `Camera::default()`.
+fn camera_entity() -> Result<EntityDoc, Box<dyn std::error::Error>> {
+    use concordia_core::math::{Quat, Vec3};
+    use concordia_scene::builtin::{Name, Transform};
+    let eye = Vec3::from_array(CAMERA_EYE);
+    let rotation = Quat::from_rotation_arc(Vec3::NEG_Z, (-eye).normalize());
+    let transform = Transform {
+        translation: eye,
+        rotation,
+        scale: Vec3::ONE,
+    };
+    let components: BTreeMap<String, Box<dyn DynReflect>> = [
+        (
+            "Name".to_owned(),
+            Box::new(Name("Camera".into())) as Box<dyn DynReflect>,
+        ),
+        ("Transform".to_owned(), Box::new(transform)),
+        (
+            "Camera".to_owned(),
+            Box::new(concordia_render::Camera::default()),
+        ),
+    ]
+    .into();
+    Ok(EntityDoc {
+        id: SystemIdGen.next_id()?,
+        components,
+    })
 }
 
 /// Registers the MCP server as "concordia" for Claude Code: `concordia` on PATH, no user paths.

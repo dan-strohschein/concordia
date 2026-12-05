@@ -33,7 +33,7 @@ fn lit(base: [f32; 3], double_sided: bool) -> M1 {
 fn camera() -> Camera {
     Camera {
         exposure_ev100: 0.0,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 

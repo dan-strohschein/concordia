@@ -68,7 +68,7 @@ fn quads(material: M1) -> Quads {
     };
     let m1 = put(plain, -0.8);
     let meshlets = put(dense, 0.8);
-    scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::default());
+    scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::reference());
     Quads {
         scene,
         m1,

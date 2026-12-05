@@ -458,7 +458,9 @@ impl Worker {
                         &self.renderer,
                     );
                 }
-                let _ = reply.send(image.map(|image| (image, self.renderer.frames())));
+                // The label `render.stats` recorded the capture under (a priming frame is counted in
+                // `frames()` but isn't the capture).
+                let _ = reply.send(image.map(|image| (image, number)));
                 latest
             }
             Job::PerfFrame {

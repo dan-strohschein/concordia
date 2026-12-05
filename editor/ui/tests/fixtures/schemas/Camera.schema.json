@@ -4,6 +4,12 @@
       "additionalProperties": false,
       "description": "Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles,\nmin = max fixes the exposure).",
       "properties": {
+        "calibration_ev": {
+          "description": "The meter's calibration in stops: how much brighter than the metered middle grey the\ntarget exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0345).",
+          "maximum": 15.0,
+          "minimum": -15.0,
+          "type": "number"
+        },
         "high_percent": {
           "description": "The percentage below which pixels count (the brightest beyond it are ignored).",
           "maximum": 100.0,
@@ -51,7 +57,7 @@
     },
     "Bloom": {
       "additionalProperties": false,
-      "description": "Bloom on a camera (off while `intensity` is 0, the default until M16's gate).",
+      "description": "Bloom on a camera (on by default since M16's gate, ADR-0345; off while `intensity` is 0).",
       "properties": {
         "intensity": {
           "description": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.",
@@ -159,7 +165,7 @@
     },
     "DepthOfField": {
       "additionalProperties": false,
-      "description": "Depth of field on a camera (off by default until M16's gate).",
+      "description": "Depth of field on a camera (off by default).",
       "properties": {
         "aperture": {
           "description": "The aperture as an f-stop (focal length / diameter); it never changes the exposure.",
@@ -212,7 +218,7 @@
       "x-concordia-type": "Exposure"
     },
     "ExposureMode": {
-      "description": "How a camera picks its exposure.",
+      "description": "How a camera picks its exposure (auto by default since M16's gate, ADR-0345).",
       "oneOf": [
         {
           "const": "Manual",
@@ -396,7 +402,7 @@
     },
     "MotionBlur": {
       "additionalProperties": false,
-      "description": "Motion blur on a camera (off while `amount` is 0, the default until M16's gate).",
+      "description": "Motion blur on a camera (off while `amount` is 0, the default).",
       "properties": {
         "amount": {
           "description": "The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter.",
@@ -599,7 +605,7 @@
   "additionalProperties": false,
   "default": {
     "bloom": {
-      "intensity": 0.0,
+      "intensity": 0.10000000149011612,
       "knee": 0.5,
       "radius": 1.0,
       "threshold": 0.0
@@ -622,7 +628,18 @@
     },
     "exposure": {
       "compensation": 0.0,
-      "mode": "Manual"
+      "mode": {
+        "Auto": {
+          "calibration_ev": 1.5,
+          "high_percent": 95.0,
+          "low_percent": 80.0,
+          "max_ev100": 16.0,
+          "metering": "Average",
+          "min_ev100": -4.0,
+          "speed_down": 1.0,
+          "speed_up": 3.0
+        }
+      }
     },
     "exposure_ev100": 15.0,
     "grading": {
@@ -801,7 +818,7 @@
   "properties": {
     "bloom": {
       "$ref": "#/$defs/Bloom",
-      "description": "Bloom (off by default; M16 16.1)."
+      "description": "Bloom (M16 16.1; on by default since the gate, ADR-0345)."
     },
     "clear": {
       "description": "Linear clear color (RGBA).",
@@ -819,7 +836,7 @@
     },
     "exposure": {
       "$ref": "#/$defs/Exposure",
-      "description": "Manual or auto exposure, and compensation (M16 16.2; Manual by default)."
+      "description": "Manual or auto exposure, and compensation (M16 16.2; auto by default since the gate, ADR-0345)."
     },
     "exposure_ev100": {
       "description": "Exposure as EV100 (physical camera; 15 suits direct sunlight).",

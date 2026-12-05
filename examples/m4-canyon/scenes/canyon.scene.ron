@@ -11,6 +11,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-6d85-734d-a91a-43f84eacbc67#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 0",
                 "Transform": (
@@ -27,6 +28,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-7533-72b3-8a22-a9306778b8ae#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 1",
                 "Transform": (
@@ -43,6 +45,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-7cdf-70f1-a6eb-f39c4f8a444c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 2",
                 "Transform": (
@@ -59,6 +62,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-847d-7223-8847-2df77e575f14#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 3",
                 "Transform": (
@@ -75,6 +79,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-8c1c-742c-81d1-7c429e0dad32#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 4",
                 "Transform": (
@@ -91,6 +96,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-93b5-763f-9ad8-6c9e6474603d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 5",
                 "Transform": (
@@ -107,6 +113,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-9b4c-73d1-b9e2-33978e95b4ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 6",
                 "Transform": (
@@ -123,6 +130,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d72-75fe-a976-ae0a4f811f83",
                     mesh: "asset:01a215f8-a2ed-70d6-8451-cd7d6ce83041#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Ground 7",
                 "Transform": (
@@ -139,6 +147,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 0",
                 "Transform": (
@@ -155,6 +164,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 1",
                 "Transform": (
@@ -171,6 +181,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 2",
                 "Transform": (
@@ -187,6 +198,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 3",
                 "Transform": (
@@ -203,6 +215,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 4",
                 "Transform": (
@@ -219,6 +232,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 5",
                 "Transform": (
@@ -235,6 +249,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 6",
                 "Transform": (
@@ -251,6 +266,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 7",
                 "Transform": (
@@ -267,6 +283,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 8",
                 "Transform": (
@@ -283,6 +300,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 9",
                 "Transform": (
@@ -299,6 +317,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 10",
                 "Transform": (
@@ -315,6 +334,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 11",
                 "Transform": (
@@ -331,6 +351,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 12",
                 "Transform": (
@@ -347,6 +368,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 13",
                 "Transform": (
@@ -363,6 +385,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 14",
                 "Transform": (
@@ -379,6 +402,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 15",
                 "Transform": (
@@ -395,6 +419,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 16",
                 "Transform": (
@@ -411,6 +436,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 17",
                 "Transform": (
@@ -427,6 +453,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 18",
                 "Transform": (
@@ -443,6 +470,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 19",
                 "Transform": (
@@ -459,6 +487,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 20",
                 "Transform": (
@@ -475,6 +504,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 21",
                 "Transform": (
@@ -491,6 +521,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 22",
                 "Transform": (
@@ -507,6 +538,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 23",
                 "Transform": (
@@ -523,6 +555,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 24",
                 "Transform": (
@@ -539,6 +572,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 25",
                 "Transform": (
@@ -555,6 +589,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 26",
                 "Transform": (
@@ -571,6 +606,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 27",
                 "Transform": (
@@ -587,6 +623,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 28",
                 "Transform": (
@@ -603,6 +640,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 29",
                 "Transform": (
@@ -619,6 +657,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 30",
                 "Transform": (
@@ -635,6 +674,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 31",
                 "Transform": (
@@ -651,6 +691,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 32",
                 "Transform": (
@@ -667,6 +708,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 33",
                 "Transform": (
@@ -683,6 +725,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 34",
                 "Transform": (
@@ -699,6 +742,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 35",
                 "Transform": (
@@ -715,6 +759,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 36",
                 "Transform": (
@@ -731,6 +776,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 37",
                 "Transform": (
@@ -747,6 +793,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 38",
                 "Transform": (
@@ -763,6 +810,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 39",
                 "Transform": (
@@ -779,6 +827,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 40",
                 "Transform": (
@@ -795,6 +844,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 41",
                 "Transform": (
@@ -811,6 +861,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 42",
                 "Transform": (
@@ -827,6 +878,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ee7e-750f-92ae-0379d46a4e00#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 43",
                 "Transform": (
@@ -843,6 +895,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 44",
                 "Transform": (
@@ -859,6 +912,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 45",
                 "Transform": (
@@ -875,6 +929,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 46",
                 "Transform": (
@@ -891,6 +946,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 47",
                 "Transform": (
@@ -907,6 +963,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 48",
                 "Transform": (
@@ -923,6 +980,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-dc61-715a-ae4c-e9939be0888c#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 49",
                 "Transform": (
@@ -939,6 +997,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-ad0b-75b7-b9b0-94bd218cc6ab#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 50",
                 "Transform": (
@@ -955,6 +1014,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f8-c3da-7593-a2e2-623da3c7b2d2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Cliff 51",
                 "Transform": (
@@ -971,6 +1031,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 0",
                 "Transform": (
@@ -987,6 +1048,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 1",
                 "Transform": (
@@ -1003,6 +1065,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 2",
                 "Transform": (
@@ -1019,6 +1082,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 3",
                 "Transform": (
@@ -1035,6 +1099,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 4",
                 "Transform": (
@@ -1051,6 +1116,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 5",
                 "Transform": (
@@ -1067,6 +1133,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 6",
                 "Transform": (
@@ -1083,6 +1150,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 7",
                 "Transform": (
@@ -1099,6 +1167,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 8",
                 "Transform": (
@@ -1115,6 +1184,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 9",
                 "Transform": (
@@ -1131,6 +1201,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 10",
                 "Transform": (
@@ -1147,6 +1218,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 11",
                 "Transform": (
@@ -1163,6 +1235,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 12",
                 "Transform": (
@@ -1179,6 +1252,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 13",
                 "Transform": (
@@ -1195,6 +1269,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 14",
                 "Transform": (
@@ -1211,6 +1286,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 15",
                 "Transform": (
@@ -1227,6 +1303,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 16",
                 "Transform": (
@@ -1243,6 +1320,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 17",
                 "Transform": (
@@ -1259,6 +1337,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 18",
                 "Transform": (
@@ -1275,6 +1354,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 19",
                 "Transform": (
@@ -1291,6 +1371,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 20",
                 "Transform": (
@@ -1307,6 +1388,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 21",
                 "Transform": (
@@ -1323,6 +1405,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 22",
                 "Transform": (
@@ -1339,6 +1422,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 23",
                 "Transform": (
@@ -1355,6 +1439,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 24",
                 "Transform": (
@@ -1371,6 +1456,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 25",
                 "Transform": (
@@ -1387,6 +1473,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 26",
                 "Transform": (
@@ -1403,6 +1490,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 27",
                 "Transform": (
@@ -1419,6 +1507,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 28",
                 "Transform": (
@@ -1435,6 +1524,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 29",
                 "Transform": (
@@ -1451,6 +1541,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 30",
                 "Transform": (
@@ -1467,6 +1558,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 31",
                 "Transform": (
@@ -1483,6 +1575,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 32",
                 "Transform": (
@@ -1499,6 +1592,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 33",
                 "Transform": (
@@ -1515,6 +1609,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 34",
                 "Transform": (
@@ -1531,6 +1626,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 35",
                 "Transform": (
@@ -1547,6 +1643,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 36",
                 "Transform": (
@@ -1563,6 +1660,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 37",
                 "Transform": (
@@ -1579,6 +1677,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 38",
                 "Transform": (
@@ -1595,6 +1694,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 39",
                 "Transform": (
@@ -1611,6 +1711,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 40",
                 "Transform": (
@@ -1627,6 +1728,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 41",
                 "Transform": (
@@ -1643,6 +1745,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 42",
                 "Transform": (
@@ -1659,6 +1762,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 43",
                 "Transform": (
@@ -1675,6 +1779,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 44",
                 "Transform": (
@@ -1691,6 +1796,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 45",
                 "Transform": (
@@ -1707,6 +1813,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 46",
                 "Transform": (
@@ -1723,6 +1830,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 47",
                 "Transform": (
@@ -1739,6 +1847,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 48",
                 "Transform": (
@@ -1755,6 +1864,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 49",
                 "Transform": (
@@ -1771,6 +1881,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 50",
                 "Transform": (
@@ -1787,6 +1898,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 51",
                 "Transform": (
@@ -1803,6 +1915,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 52",
                 "Transform": (
@@ -1819,6 +1932,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 53",
                 "Transform": (
@@ -1835,6 +1949,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 54",
                 "Transform": (
@@ -1851,6 +1966,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 55",
                 "Transform": (
@@ -1867,6 +1983,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 56",
                 "Transform": (
@@ -1883,6 +2000,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 57",
                 "Transform": (
@@ -1899,6 +2017,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 58",
                 "Transform": (
@@ -1915,6 +2034,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 59",
                 "Transform": (
@@ -1931,6 +2051,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 60",
                 "Transform": (
@@ -1947,6 +2068,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 61",
                 "Transform": (
@@ -1963,6 +2085,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 62",
                 "Transform": (
@@ -1979,6 +2102,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 63",
                 "Transform": (
@@ -1995,6 +2119,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 64",
                 "Transform": (
@@ -2011,6 +2136,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 65",
                 "Transform": (
@@ -2027,6 +2153,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 66",
                 "Transform": (
@@ -2043,6 +2170,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 67",
                 "Transform": (
@@ -2059,6 +2187,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 68",
                 "Transform": (
@@ -2075,6 +2204,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 69",
                 "Transform": (
@@ -2091,6 +2221,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 70",
                 "Transform": (
@@ -2107,6 +2238,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 71",
                 "Transform": (
@@ -2123,6 +2255,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 72",
                 "Transform": (
@@ -2139,6 +2272,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-12cb-744c-933c-cb36c03a6772#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 73",
                 "Transform": (
@@ -2155,6 +2289,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 74",
                 "Transform": (
@@ -2171,6 +2306,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 75",
                 "Transform": (
@@ -2187,6 +2323,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 76",
                 "Transform": (
@@ -2203,6 +2340,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-1c25-7427-8713-f48bd697d938#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 77",
                 "Transform": (
@@ -2219,6 +2357,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-28d9-77cf-b903-790717b8aed0#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 78",
                 "Transform": (
@@ -2235,6 +2374,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-05c9-74f4-9ae2-796baa9aa14a#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Boulder 79",
                 "Transform": (
@@ -2251,6 +2391,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 0",
                 "Transform": (
@@ -2267,6 +2408,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 1",
                 "Transform": (
@@ -2283,6 +2425,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 2",
                 "Transform": (
@@ -2299,6 +2442,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 3",
                 "Transform": (
@@ -2315,6 +2459,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 4",
                 "Transform": (
@@ -2331,6 +2476,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 5",
                 "Transform": (
@@ -2347,6 +2493,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 6",
                 "Transform": (
@@ -2363,6 +2510,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 7",
                 "Transform": (
@@ -2379,6 +2527,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 8",
                 "Transform": (
@@ -2395,6 +2544,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 9",
                 "Transform": (
@@ -2411,6 +2561,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 10",
                 "Transform": (
@@ -2427,6 +2578,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 11",
                 "Transform": (
@@ -2443,6 +2595,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 12",
                 "Transform": (
@@ -2459,6 +2612,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 13",
                 "Transform": (
@@ -2475,6 +2629,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 14",
                 "Transform": (
@@ -2491,6 +2646,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 15",
                 "Transform": (
@@ -2507,6 +2663,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 16",
                 "Transform": (
@@ -2523,6 +2680,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 17",
                 "Transform": (
@@ -2539,6 +2697,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 18",
                 "Transform": (
@@ -2555,6 +2714,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 19",
                 "Transform": (
@@ -2571,6 +2731,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 20",
                 "Transform": (
@@ -2587,6 +2748,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 21",
                 "Transform": (
@@ -2603,6 +2765,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 22",
                 "Transform": (
@@ -2619,6 +2782,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 23",
                 "Transform": (
@@ -2635,6 +2799,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 24",
                 "Transform": (
@@ -2651,6 +2816,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 25",
                 "Transform": (
@@ -2667,6 +2833,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 26",
                 "Transform": (
@@ -2683,6 +2850,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 27",
                 "Transform": (
@@ -2699,6 +2867,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 28",
                 "Transform": (
@@ -2715,6 +2884,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 29",
                 "Transform": (
@@ -2731,6 +2901,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 30",
                 "Transform": (
@@ -2747,6 +2918,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 31",
                 "Transform": (
@@ -2763,6 +2935,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 32",
                 "Transform": (
@@ -2779,6 +2952,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 33",
                 "Transform": (
@@ -2795,6 +2969,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 34",
                 "Transform": (
@@ -2811,6 +2986,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 35",
                 "Transform": (
@@ -2827,6 +3003,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 36",
                 "Transform": (
@@ -2843,6 +3020,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 37",
                 "Transform": (
@@ -2859,6 +3037,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 38",
                 "Transform": (
@@ -2875,6 +3054,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 39",
                 "Transform": (
@@ -2891,6 +3071,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 40",
                 "Transform": (
@@ -2907,6 +3088,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 41",
                 "Transform": (
@@ -2923,6 +3105,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 42",
                 "Transform": (
@@ -2939,6 +3122,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 43",
                 "Transform": (
@@ -2955,6 +3139,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 44",
                 "Transform": (
@@ -2971,6 +3156,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 45",
                 "Transform": (
@@ -2987,6 +3173,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 46",
                 "Transform": (
@@ -3003,6 +3190,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 47",
                 "Transform": (
@@ -3019,6 +3207,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 48",
                 "Transform": (
@@ -3035,6 +3224,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 49",
                 "Transform": (
@@ -3051,6 +3241,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 50",
                 "Transform": (
@@ -3067,6 +3258,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 51",
                 "Transform": (
@@ -3083,6 +3275,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 52",
                 "Transform": (
@@ -3099,6 +3292,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 53",
                 "Transform": (
@@ -3115,6 +3309,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 54",
                 "Transform": (
@@ -3131,6 +3326,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 55",
                 "Transform": (
@@ -3147,6 +3343,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 56",
                 "Transform": (
@@ -3163,6 +3360,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 57",
                 "Transform": (
@@ -3179,6 +3377,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 58",
                 "Transform": (
@@ -3195,6 +3394,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 59",
                 "Transform": (
@@ -3211,6 +3411,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 60",
                 "Transform": (
@@ -3227,6 +3428,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 61",
                 "Transform": (
@@ -3243,6 +3445,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 62",
                 "Transform": (
@@ -3259,6 +3462,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 63",
                 "Transform": (
@@ -3275,6 +3479,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 64",
                 "Transform": (
@@ -3291,6 +3496,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 65",
                 "Transform": (
@@ -3307,6 +3513,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 66",
                 "Transform": (
@@ -3323,6 +3530,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 67",
                 "Transform": (
@@ -3339,6 +3547,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 68",
                 "Transform": (
@@ -3355,6 +3564,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 69",
                 "Transform": (
@@ -3371,6 +3581,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 70",
                 "Transform": (
@@ -3387,6 +3598,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 71",
                 "Transform": (
@@ -3403,6 +3615,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 72",
                 "Transform": (
@@ -3419,6 +3632,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 73",
                 "Transform": (
@@ -3435,6 +3649,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 74",
                 "Transform": (
@@ -3451,6 +3666,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 75",
                 "Transform": (
@@ -3467,6 +3683,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 76",
                 "Transform": (
@@ -3483,6 +3700,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 77",
                 "Transform": (
@@ -3499,6 +3717,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 78",
                 "Transform": (
@@ -3515,6 +3734,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 79",
                 "Transform": (
@@ -3531,6 +3751,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 80",
                 "Transform": (
@@ -3547,6 +3768,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 81",
                 "Transform": (
@@ -3563,6 +3785,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 82",
                 "Transform": (
@@ -3579,6 +3802,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 83",
                 "Transform": (
@@ -3595,6 +3819,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 84",
                 "Transform": (
@@ -3611,6 +3836,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 85",
                 "Transform": (
@@ -3627,6 +3853,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 86",
                 "Transform": (
@@ -3643,6 +3870,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 87",
                 "Transform": (
@@ -3659,6 +3887,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 88",
                 "Transform": (
@@ -3675,6 +3904,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 89",
                 "Transform": (
@@ -3691,6 +3921,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 90",
                 "Transform": (
@@ -3707,6 +3938,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 91",
                 "Transform": (
@@ -3723,6 +3955,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 92",
                 "Transform": (
@@ -3739,6 +3972,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 93",
                 "Transform": (
@@ -3755,6 +3989,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 94",
                 "Transform": (
@@ -3771,6 +4006,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 95",
                 "Transform": (
@@ -3787,6 +4023,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 96",
                 "Transform": (
@@ -3803,6 +4040,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 97",
                 "Transform": (
@@ -3819,6 +4057,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 98",
                 "Transform": (
@@ -3835,6 +4074,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 99",
                 "Transform": (
@@ -3851,6 +4091,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 100",
                 "Transform": (
@@ -3867,6 +4108,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 101",
                 "Transform": (
@@ -3883,6 +4125,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 102",
                 "Transform": (
@@ -3899,6 +4142,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 103",
                 "Transform": (
@@ -3915,6 +4159,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 104",
                 "Transform": (
@@ -3931,6 +4176,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 105",
                 "Transform": (
@@ -3947,6 +4193,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 106",
                 "Transform": (
@@ -3963,6 +4210,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 107",
                 "Transform": (
@@ -3979,6 +4227,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 108",
                 "Transform": (
@@ -3995,6 +4244,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 109",
                 "Transform": (
@@ -4011,6 +4261,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 110",
                 "Transform": (
@@ -4027,6 +4278,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 111",
                 "Transform": (
@@ -4043,6 +4295,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 112",
                 "Transform": (
@@ -4059,6 +4312,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 113",
                 "Transform": (
@@ -4075,6 +4329,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 114",
                 "Transform": (
@@ -4091,6 +4346,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 115",
                 "Transform": (
@@ -4107,6 +4363,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 116",
                 "Transform": (
@@ -4123,6 +4380,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 117",
                 "Transform": (
@@ -4139,6 +4397,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 118",
                 "Transform": (
@@ -4155,6 +4414,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 119",
                 "Transform": (
@@ -4171,6 +4431,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 120",
                 "Transform": (
@@ -4187,6 +4448,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 121",
                 "Transform": (
@@ -4203,6 +4465,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 122",
                 "Transform": (
@@ -4219,6 +4482,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 123",
                 "Transform": (
@@ -4235,6 +4499,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 124",
                 "Transform": (
@@ -4251,6 +4516,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 125",
                 "Transform": (
@@ -4267,6 +4533,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 126",
                 "Transform": (
@@ -4283,6 +4550,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 127",
                 "Transform": (
@@ -4299,6 +4567,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 128",
                 "Transform": (
@@ -4315,6 +4584,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 129",
                 "Transform": (
@@ -4331,6 +4601,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 130",
                 "Transform": (
@@ -4347,6 +4618,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 131",
                 "Transform": (
@@ -4363,6 +4635,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 132",
                 "Transform": (
@@ -4379,6 +4652,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 133",
                 "Transform": (
@@ -4395,6 +4669,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 134",
                 "Transform": (
@@ -4411,6 +4686,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 135",
                 "Transform": (
@@ -4427,6 +4703,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 136",
                 "Transform": (
@@ -4443,6 +4720,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 137",
                 "Transform": (
@@ -4459,6 +4737,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 138",
                 "Transform": (
@@ -4475,6 +4754,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 139",
                 "Transform": (
@@ -4491,6 +4771,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 140",
                 "Transform": (
@@ -4507,6 +4788,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 141",
                 "Transform": (
@@ -4523,6 +4805,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 142",
                 "Transform": (
@@ -4539,6 +4822,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 143",
                 "Transform": (
@@ -4555,6 +4839,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 144",
                 "Transform": (
@@ -4571,6 +4856,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 145",
                 "Transform": (
@@ -4587,6 +4873,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 146",
                 "Transform": (
@@ -4603,6 +4890,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 147",
                 "Transform": (
@@ -4619,6 +4907,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 148",
                 "Transform": (
@@ -4635,6 +4924,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 149",
                 "Transform": (
@@ -4651,6 +4941,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 150",
                 "Transform": (
@@ -4667,6 +4958,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 151",
                 "Transform": (
@@ -4683,6 +4975,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 152",
                 "Transform": (
@@ -4699,6 +4992,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 153",
                 "Transform": (
@@ -4715,6 +5009,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 154",
                 "Transform": (
@@ -4731,6 +5026,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 155",
                 "Transform": (
@@ -4747,6 +5043,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 156",
                 "Transform": (
@@ -4763,6 +5060,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 157",
                 "Transform": (
@@ -4779,6 +5077,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 158",
                 "Transform": (
@@ -4795,6 +5094,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 159",
                 "Transform": (
@@ -4811,6 +5111,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 160",
                 "Transform": (
@@ -4827,6 +5128,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 161",
                 "Transform": (
@@ -4843,6 +5145,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 162",
                 "Transform": (
@@ -4859,6 +5162,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 163",
                 "Transform": (
@@ -4875,6 +5179,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 164",
                 "Transform": (
@@ -4891,6 +5196,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 165",
                 "Transform": (
@@ -4907,6 +5213,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 166",
                 "Transform": (
@@ -4923,6 +5230,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 167",
                 "Transform": (
@@ -4939,6 +5247,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 168",
                 "Transform": (
@@ -4955,6 +5264,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 169",
                 "Transform": (
@@ -4971,6 +5281,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 170",
                 "Transform": (
@@ -4987,6 +5298,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 171",
                 "Transform": (
@@ -5003,6 +5315,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-312a-73f2-ba85-25f2638bcf98#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 172",
                 "Transform": (
@@ -5019,6 +5332,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 173",
                 "Transform": (
@@ -5035,6 +5349,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 174",
                 "Transform": (
@@ -5051,6 +5366,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 175",
                 "Transform": (
@@ -5067,6 +5383,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-386d-70f7-8528-0dfb0cb6206d#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 176",
                 "Transform": (
@@ -5083,6 +5400,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-3609-73c7-922c-bb7415ad9b49#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 177",
                 "Transform": (
@@ -5099,6 +5417,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d73-7424-96ab-fd99b96cad76",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 178",
                 "Transform": (
@@ -5115,6 +5434,7 @@ Scene(
                     cast_shadows: true,
                     material: "asset:01a215f8-6d74-7356-b2f3-e01bf2769e7f",
                     mesh: "asset:01a215f9-33a8-71b4-9422-2e64afff8ee2#mesh/mesh/0",
+                    mobility: Auto,
                 ),
                 "Name": "Stone 179",
                 "Transform": (
@@ -5128,6 +5448,7 @@ Scene(
             id: "01a21608-df81-7337-803d-ce0172618eb3",
             components: {
                 "DirectionalLight": (
+                    angular_radius: 0.0,
                     color: (1.0, 0.95, 0.86),
                     illuminance_lux: 100000.0,
                     shadows: Some((
@@ -5164,8 +5485,89 @@ Scene(
             id: "01a21608-df91-70aa-82ad-382bce9565cf",
             components: {
                 "Camera": (
+                    bloom: (
+                        intensity: 0.0,
+                        knee: 0.5,
+                        radius: 1.0,
+                        threshold: 0.0,
+                    ),
                     clear: (0.45, 0.62, 0.85, 1.0),
+                    depth_of_field: (
+                        aperture: 4.0,
+                        enabled: false,
+                        focus_distance: 10.0,
+                        max_coc: 0.025,
+                        sensor: (
+                            height: 24.0,
+                            width: 36.0,
+                        ),
+                    ),
+                    exposure: (
+                        compensation: 0.0,
+                        mode: Manual,
+                    ),
                     exposure_ev100: 15.0,
+                    grading: (
+                        global: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        highlights_min: 0.5,
+                        lut: None,
+                        lut_intensity: 1.0,
+                        midtones: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows: (
+                            contrast: (1.0, 1.0, 1.0, 1.0),
+                            gain: (1.0, 1.0, 1.0, 1.0),
+                            gamma: (1.0, 1.0, 1.0, 1.0),
+                            offset: (0.0, 0.0, 0.0, 0.0),
+                            saturation: (1.0, 1.0, 1.0, 1.0),
+                        ),
+                        shadows_max: 0.09,
+                        white_balance: (
+                            temperature: 6500.0,
+                            tint: 0.0,
+                        ),
+                    ),
+                    lens: (
+                        chromatic_aberration: (
+                            intensity: 0.0,
+                            start_offset: 0.0,
+                        ),
+                        dirt: (
+                            intensity: 0.0,
+                            texture: None,
+                        ),
+                        grain: (
+                            intensity: 0.0,
+                            response: 0.0,
+                            size: 1,
+                        ),
+                        vignette: (
+                            intensity: 0.0,
+                        ),
+                    ),
+                    motion_blur: (
+                        amount: 0.0,
+                        max: 0.05,
+                        target_fps: None,
+                    ),
                     msaa: X4,
                     priority: 0,
                     projection: Perspective(

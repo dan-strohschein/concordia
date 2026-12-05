@@ -151,6 +151,10 @@ impl Fixture {
                 )
                 .unwrap();
         }
+        // Free views take the scene camera's post settings: pinned post-off (ADR-0345).
+        let camera = world.spawn(&mut ids).unwrap();
+        world.insert(camera, Transform::default()).unwrap();
+        world.insert(camera, crate::Camera::reference()).unwrap();
         Some(Self {
             renderer,
             world,

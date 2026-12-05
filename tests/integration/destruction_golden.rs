@@ -142,11 +142,11 @@ impl Rig {
         let rotation = Quat::from_mat3(&Mat3::from_cols(right, back.cross(right), back));
         self.spawn(json!({
             "Transform": {"translation": eye.to_array(), "rotation": rotation.to_array(), "scale": [1.0, 1.0, 1.0]},
-            "Camera": {
+            "Camera": concordia_tests::post_pin::post_off(json!({
                 "clear": [0.25, 0.35, 0.5, 1.0], "exposure_ev100": 15.0, "msaa": "X4", "priority": 0,
                 "projection": {"Perspective": {"far": 100.0, "fov_y": 0.9, "near": 0.1}},
                 "tonemap": "AgX"
-            }
+            }))
         }))
     }
 

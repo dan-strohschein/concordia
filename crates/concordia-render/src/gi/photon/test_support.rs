@@ -173,6 +173,15 @@ impl Boxes {
         )
     }
 
+    /// A camera pinned post-off (`Camera::reference`, ADR-0345): free views take its post
+    /// settings, so they render as before M16's defaults turned bloom and auto-exposure on.
+    pub(super) fn reference_camera(&mut self) -> EntityId {
+        let id = self.world.spawn(&mut self.ids).unwrap();
+        self.world.insert(id, Transform::default()).unwrap();
+        self.world.insert(id, crate::Camera::reference()).unwrap();
+        id
+    }
+
     /// A box of `size` centred at `at`.
     pub(super) fn block(&mut self, material: &AssetRef, at: Vec3, size: Vec3) -> EntityId {
         self.shape("builtin:mesh/cube", material, at, size)

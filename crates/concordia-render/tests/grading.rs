@@ -27,7 +27,7 @@ fn flat(clear: [f32; 3], tonemap: Tonemap, grading: Grading) -> (Scene, EntityId
             msaa: Msaa::Off,
             tonemap,
             grading,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     (s, camera)
@@ -134,7 +134,7 @@ fn room() -> (Scene, EntityId) {
         Camera {
             exposure_ev100: 4.0,
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     (s, camera)

@@ -455,10 +455,17 @@ fn ev100_from_camera_matches_lagarde() {
 
 /// A camera saved before 16.2 (no `exposure`) loads as Manual with no compensation.
 #[test]
-fn cameras_without_exposure_load_as_manual() {
+fn cameras_without_exposure_load_as_auto() {
+    // Changed deliberately at M16's gate (16.8, ADR-0345): auto-exposure is the default; a
+    // camera that should keep its `exposure_ev100` says `mode: Manual`.
     let camera: Camera = serde_json::from_str(r#"{"exposure_ev100": 9.0}"#).unwrap();
     assert_eq!(camera.exposure, Exposure::default());
-    assert_eq!(camera.exposure.mode, ExposureMode::Manual);
+    assert_eq!(
+        camera.exposure.mode,
+        ExposureMode::Auto(AutoExposure::default())
+    );
+    let manual: Exposure = serde_json::from_str(r#"{"mode": "Manual"}"#).unwrap();
+    assert_eq!(manual.mode, ExposureMode::Manual);
     let auto: Exposure = serde_json::from_str(r#"{"mode": {"Auto": {}}}"#).unwrap();
     assert_eq!(auto.auto(), Some(&AutoExposure::default()));
 }
@@ -495,4 +502,60 @@ fn percentile_ev100_clamps_the_percent_to_0_100() {
     assert_eq!(h.percentile_ev100(150.0), h.percentile_ev100(100.0));
     assert_eq!(h.percentile_ev100(-5.0), h.percentile_ev100(0.0));
     assert!(h.percentile_ev100(150.0).is_some());
+}
+
+/// The meter's calibration (ADR-0345) brightens the auto target by its stops before the clamp,
+/// and is refused when not finite or past ±15 stops.
+#[test]
+fn calibration_brightens_the_auto_target() {
+    let plain = AutoExposure {
+        calibration_ev: 0.0,
+        ..AutoExposure::default()
+    };
+    let calibrated = AutoExposure {
+        calibration_ev: 1.5,
+        ..plain
+    };
+    assert_eq!(plain.target_ev100(8.0), 8.0);
+    assert_eq!(calibrated.target_ev100(8.0), 6.5, "1.5 stops brighter");
+    assert_eq!(calibrated.target_ev100(-30.0), -4.0, "still clamped to min");
+    for bad in [f32::NAN, 16.0, -16.0] {
+        let err = AutoExposure {
+            calibration_ev: bad,
+            ..plain
+        }
+        .validate()
+        .unwrap_err();
+        assert!(err.to_string().contains("calibration_ev"), "{err}");
+    }
+}
+
+/// The ±15-stop bound is inclusive, and a non-finite calibration is named as such.
+#[test]
+fn calibration_bounds_are_inclusive_and_non_finite_is_refused() {
+    for edge in [15.0, -15.0] {
+        let auto = AutoExposure {
+            calibration_ev: edge,
+            ..AutoExposure::default()
+        };
+        assert_eq!(auto.validate(), Ok(()), "{edge} is within ±15");
+    }
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let err = AutoExposure {
+            calibration_ev: bad,
+            ..AutoExposure::default()
+        }
+        .validate()
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ExposureError::NotFinite {
+                    field: "auto.calibration_ev",
+                    ..
+                }
+            ),
+            "{bad}: {err}"
+        );
+    }
 }

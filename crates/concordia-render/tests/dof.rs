@@ -31,7 +31,7 @@ fn camera(dof: DepthOfField) -> Camera {
         msaa: Msaa::Off,
         tonemap: Tonemap::Linear,
         depth_of_field: dof,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 
