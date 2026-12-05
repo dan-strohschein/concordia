@@ -8,6 +8,7 @@ mod geom;
 mod input;
 mod lscm;
 pub mod metrics;
+mod occupancy;
 mod outline;
 mod pack;
 mod skyline;
@@ -18,4 +19,4 @@ mod unwrap;
 
 pub use input::{UnwrapError, UnwrapInput, UnwrapSettings};
 pub use metrics::{MetricSettings, MetricsError, UvMesh, UvMetrics, measure, uv_hash};
-pub use unwrap::{ALGORITHM_VERSION, Unwrapped, remap, unwrap};
+pub use unwrap::{ALGORITHM_VERSION, StageTimes, Unwrapped, remap, unwrap, unwrap_timed};

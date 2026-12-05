@@ -330,7 +330,7 @@
 @sig (uv: [[f32; 2]; 3], res: usize, touched: [bool]) -> None
 @calls [texel_span, square_meets_triangle]
 @source_file crates/concordia-unwrap/src/metrics/coverage.rs
-@source_line 21
+@source_line 36
 
 ---
 
@@ -338,7 +338,7 @@
 @purpose The texels `[i, i+1)` whose open span meets `(min, max)` of the values, clipped to the grid
 @sig (v: [f64; 3], res: usize) -> (usize, usize)?
 @source_file crates/concordia-unwrap/src/metrics/coverage.rs
-@source_line 39
+@source_line 54
 
 ---
 
@@ -346,7 +346,7 @@
 @purpose Whether the unit square at `(x, y)` meets the triangle's interior: no edge has all four corners on or right of it...
 @sig (p: [[f64; 2]; 3], x: f64, y: f64) -> bool
 @source_file crates/concordia-unwrap/src/metrics/coverage.rs
-@source_line 52
+@source_line 67
 
 ---
 
@@ -355,7 +355,7 @@
 @sig (touched: [bool], res: usize, pad: usize) -> [bool]
 @calls [dilate_line]
 @source_file crates/concordia-unwrap/src/metrics/coverage.rs
-@source_line 63
+@source_line 78
 
 ---
 
@@ -364,7 +364,7 @@
 @sig (rows: [bool], res: usize, pad: usize) -> usize
 @calls [dilate_line]
 @source_file crates/concordia-unwrap/src/metrics/coverage.rs
-@source_line 72
+@source_line 87
 
 ---
 
@@ -372,7 +372,7 @@
 @purpose Calls `mark(i)` for every `i` with a set texel in `[i - pad, i + pad]`
 @sig (get: fn(usize) -> bool, len: usize, pad: usize, mark: fn(usize) -> None) -> None
 @source_file crates/concordia-unwrap/src/metrics/coverage.rs
-@source_line 81
+@source_line 96
 
 ---
 

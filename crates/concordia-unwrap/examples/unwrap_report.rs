@@ -11,7 +11,8 @@ use concordia_core::jobs::JobSystem;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 use concordia_unwrap::corpus::{Corpus, CorpusError, CorpusMesh, NAMES};
 use concordia_unwrap::{
-    MetricSettings, UnwrapInput, UnwrapSettings, Unwrapped, UvMesh, measure, unwrap, uv_hash,
+    MetricSettings, UnwrapInput, UnwrapSettings, Unwrapped, UvMesh, measure, unwrap, unwrap_timed,
+    uv_hash,
 };
 
 /// Meshes whose UV layout is drawn with `--png`.
@@ -34,9 +35,9 @@ fn main() -> Result<()> {
         .map(|l| l.split(',').map(str::to_owned).collect());
     let all = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
     println!(
-        "| mesh | tris | L2 | L∞ | flips | overlaps | charts | util | seams (norm) | vert growth | 1/2/8 identical | uv_hash | t 1 thr (ms) | t {all} thr (ms) |"
+        "| mesh | tris | L2 | L∞ | flips | overlaps | charts | util | seams (norm) | vert growth | 1/2/8 identical | uv_hash | t 1 thr (ms) | t {all} thr (ms) | pack {all} thr (ms) |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     let corpus = Corpus::workspace();
     for name in NAMES {
         if only.as_ref().is_some_and(|o| !o.iter().any(|n| n == name)) {
@@ -78,13 +79,15 @@ fn report(mesh: &CorpusMesh, time: bool, all: usize, png: bool) -> Result<()> {
         &MetricSettings::default(),
     )
     .map_err(|e| format!("{}: measure: {e}", mesh.name))?;
-    let (t1, tn) = if time {
-        (median_ms(mesh, 1)?, median_ms(mesh, all)?)
+    let (t1, tn, pack) = if time {
+        let (t1, _) = median_ms(mesh, 1)?;
+        let (tn, pack) = median_ms(mesh, all)?;
+        (t1, tn, pack)
     } else {
-        (f64::NAN, f64::NAN)
+        (f64::NAN, f64::NAN, f64::NAN)
     };
     println!(
-        "| {} | {} | {:.3} | {:.2} | {} | {} | {} | {:.3} | {:.1} ({:.2}) | {:.2} | {} | {} | {:.1} | {:.1} |",
+        "| {} | {} | {:.3} | {:.2} | {} | {} | {} | {:.3} | {:.1} ({:.2}) | {:.2} | {} | {} | {:.1} | {:.1} | {:.1} |",
         mesh.name,
         mesh.indices.len() / 3,
         m.l2_stretch,
@@ -100,6 +103,7 @@ fn report(mesh: &CorpusMesh, time: bool, all: usize, png: bool) -> Result<()> {
         hex8(&hashes[0]),
         t1,
         tn,
+        pack,
     );
     if png && DRAWN.contains(&mesh.name) {
         draw(
@@ -121,21 +125,24 @@ fn run(mesh: &CorpusMesh, threads: usize) -> Result<Unwrapped> {
         .map_err(|e| format!("{}: {e}", mesh.name))?)
 }
 
-/// Median wall time of five unwraps, in milliseconds.
-fn median_ms(mesh: &CorpusMesh, threads: usize) -> Result<f64> {
+/// Median wall time of five unwraps and of their packing stage, in milliseconds.
+fn median_ms(mesh: &CorpusMesh, threads: usize) -> Result<(f64, f64)> {
     let jobs = JobSystem::new(NonZeroUsize::new(threads).ok_or("threads must be > 0")?)?;
     let input = UnwrapInput {
         positions: &mesh.positions,
         indices: &mesh.indices,
     };
     let mut times = Vec::new();
+    let mut packs = Vec::new();
     for _ in 0..5 {
         let start = Instant::now();
-        unwrap(&input, &UnwrapSettings::default(), &jobs)?;
+        let (_, stages) = unwrap_timed(&input, &UnwrapSettings::default(), &jobs)?;
         times.push(start.elapsed().as_secs_f64() * 1e3);
+        packs.push(stages.pack.as_secs_f64() * 1e3);
     }
     times.sort_by(f64::total_cmp);
-    Ok(times[2])
+    packs.sort_by(f64::total_cmp);
+    Ok((times[2], packs[2]))
 }
 
 /// The first four hash bytes as hex.
