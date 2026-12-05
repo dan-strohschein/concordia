@@ -76,10 +76,14 @@ pub struct Camera {
     /// Exposure as EV100 (physical camera; 15 suits direct sunlight).
     #[reflect(range(min = -10.0, max = 30.0))]
     pub exposure_ev100: f32,
+    /// Manual or auto exposure, and compensation (M16 16.2; Manual by default).
+    pub exposure: crate::Exposure,
     /// Tone mapping.
     pub tonemap: Tonemap,
     /// Bloom (off by default; M16 16.1).
     pub bloom: crate::Bloom,
+    /// Depth of field (off by default; M16 16.4).
+    pub depth_of_field: crate::DepthOfField,
     /// The highest priority camera is the default view.
     pub priority: i32,
 }
@@ -91,17 +95,20 @@ impl Default for Camera {
             clear: [0.0, 0.0, 0.0, 1.0],
             msaa: Msaa::default(),
             exposure_ev100: 15.0,
+            exposure: crate::Exposure::default(),
             tonemap: Tonemap::default(),
             bloom: crate::Bloom::default(),
+            depth_of_field: crate::DepthOfField::default(),
             priority: 0,
         }
     }
 }
 
 impl Camera {
-    /// Multiplier from scene luminance to display: 1 / (1.2 · 2^EV100) (Lagarde & de Rousiers 2014).
+    /// Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde
+    /// & de Rousiers 2014; compensation 0 is exactly 1 / (1.2 · 2^EV100)).
     pub fn exposure(&self) -> f32 {
-        1.0 / (1.2 * 2f32.powf(self.exposure_ev100))
+        1.0 / (1.2 * 2f32.powf(self.exposure_ev100 - self.exposure.compensation))
     }
 }
 

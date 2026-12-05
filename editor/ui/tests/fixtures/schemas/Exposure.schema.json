@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "AutoExposure": {
+      "additionalProperties": false,
+      "description": "Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles,\nmin = max fixes the exposure).",
+      "properties": {
+        "high_percent": {
+          "description": "The percentage below which pixels count (the brightest beyond it are ignored).",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "low_percent": {
+          "description": "The percentage of the darkest pixels the meter ignores.",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "max_ev100": {
+          "description": "The brightest scene exposure allowed (EV100).",
+          "maximum": 30.0,
+          "minimum": -10.0,
+          "type": "number"
+        },
+        "metering": {
+          "$ref": "#/$defs/Metering",
+          "description": "Which pixels the meter weighs."
+        },
+        "min_ev100": {
+          "description": "The darkest scene exposure allowed (EV100).",
+          "maximum": 30.0,
+          "minimum": -10.0,
+          "type": "number"
+        },
+        "speed_down": {
+          "description": "Adaptation from bright to dark (f-stops per second).",
+          "maximum": 100.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "speed_up": {
+          "description": "Adaptation from dark to bright (f-stops per second).",
+          "maximum": 100.0,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "title": "AutoExposure",
+      "type": "object",
+      "x-concordia-type": "AutoExposure"
+    },
+    "ExposureMode": {
+      "description": "How a camera picks its exposure.",
+      "oneOf": [
+        {
+          "const": "Manual",
+          "description": "The camera's `exposure_ev100`."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Metered from the image and adapted over time.",
+          "properties": {
+            "Auto": {
+              "$ref": "#/$defs/AutoExposure"
+            }
+          },
+          "required": [
+            "Auto"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "ExposureMode",
+      "x-concordia-type": "ExposureMode"
+    },
+    "Metering": {
+      "description": "Which pixels the meter weighs.",
+      "oneOf": [
+        {
+          "const": "Average",
+          "description": "Every pixel equally."
+        },
+        {
+          "const": "CenterWeighted",
+          "description": "The centre most, falling as 1 − d² to a weight of 1 at one half-height from it."
+        },
+        {
+          "const": "Spot",
+          "description": "Only a circle of `SPOT_RADIUS` half-heights at the centre."
+        }
+      ],
+      "title": "Metering",
+      "x-concordia-type": "Metering"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A camera's exposure: how it is picked and a compensation in stops.",
+  "properties": {
+    "compensation": {
+      "description": "Stops brighter (+) or darker (−) than the picked exposure.",
+      "maximum": 15.0,
+      "minimum": -15.0,
+      "type": "number"
+    },
+    "mode": {
+      "$ref": "#/$defs/ExposureMode",
+      "description": "Manual (the camera's `exposure_ev100`) or auto."
+    }
+  },
+  "title": "Exposure",
+  "type": "object",
+  "x-concordia-type": "Exposure"
+}

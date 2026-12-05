@@ -1,8 +1,8 @@
 //! Rust mirrors of shader structs match Slang's reflected layout.
 
 use concordia_render::{
-    BloomCompositePush, BloomPush, CompactPush, CullPush, DrawPush, HzbPush, MeshletPush,
-    ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
+    BloomCompositePush, BloomPush, CompactPush, CullPush, DofPush, DrawPush, ExposurePush, HzbPush,
+    MeshletPush, ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
@@ -226,6 +226,21 @@ fn sparx_shadow_push_matches_its_shaders() {
     assert!(SparxShadowPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
 }
 
+/// Depth of field's push (M16 16.4): one struct for every `dof.slang` kernel.
+#[test]
+fn dof_push_matches_dof_slang() {
+    for entry in [
+        "dof_prepare",
+        "dof_tiles",
+        "dof_dilate",
+        "dof_gather",
+        "dof_composite",
+    ] {
+        check_push_in::<DofPush>("dof.slang", entry, Stage::Compute);
+    }
+    assert!(DofPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}
+
 /// Bloom's chain and composite pushes (M16 16.1).
 #[test]
 fn bloom_pushes_match_bloom_slang() {
@@ -235,4 +250,11 @@ fn bloom_pushes_match_bloom_slang() {
     check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom", Stage::Fragment);
     // M16 16.7a: the `bloom` view's variant shares the composite's push block.
     check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom_view", Stage::Fragment);
+}
+
+/// Auto-exposure's metering push (M16 16.2).
+#[test]
+fn exposure_push_matches_exposure_slang() {
+    check_push_in::<ExposurePush>("exposure.slang", "exposure_histogram", Stage::Compute);
+    check_push_in::<ExposurePush>("exposure.slang", "exposure_clear", Stage::Compute);
 }

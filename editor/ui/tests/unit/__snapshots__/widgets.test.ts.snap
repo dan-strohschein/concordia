@@ -60,6 +60,218 @@ exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
       "alpha": true,
       "kind": "color",
     },
+    "depth_of_field": {
+      "fields": [
+        {
+          "doc": "The aperture as an f-stop (focal length / diameter); it never changes the exposure.",
+          "label": "Aperture",
+          "name": "aperture",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 64,
+            "min": 0.7,
+          },
+        },
+        {
+          "doc": "Whether the frame is blurred by depth.",
+          "label": "Enabled",
+          "name": "enabled",
+          "optional": true,
+          "widget": {
+            "kind": "bool",
+          },
+        },
+        {
+          "doc": "The distance in focus, in metres along the view direction.",
+          "label": "Focus Distance",
+          "name": "focus_distance",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 100000,
+            "min": 0.01,
+          },
+        },
+        {
+          "doc": "The largest blur radius as a fraction of the image's width.",
+          "label": "Max Coc",
+          "name": "max_coc",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 0.1,
+            "min": 0.001,
+          },
+        },
+        {
+          "doc": "The sensor (film back), in millimetres.",
+          "label": "Sensor",
+          "name": "sensor",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "Height in millimetres: with the camera's \`fov_y\` it gives the focal length.",
+                "label": "Height",
+                "name": "height",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 100,
+                  "min": 1,
+                },
+              },
+              {
+                "doc": "Width in millimetres (importers carry Unreal's filmback width here).",
+                "label": "Width",
+                "name": "width",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 100,
+                  "min": 1,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+      ],
+      "kind": "struct",
+    },
+    "exposure": {
+      "fields": [
+        {
+          "doc": "Stops brighter (+) or darker (−) than the picked exposure.",
+          "label": "Compensation",
+          "name": "compensation",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 15,
+            "min": -15,
+          },
+        },
+        {
+          "doc": "Manual (the camera's \`exposure_ev100\`) or auto.",
+          "label": "Mode",
+          "name": "mode",
+          "optional": true,
+          "widget": {
+            "kind": "variant",
+            "variants": [
+              {
+                "doc": "The camera's \`exposure_ev100\`.",
+                "name": "Manual",
+              },
+              {
+                "doc": "Metered from the image and adapted over time.",
+                "inner": {
+                  "fields": [
+                    {
+                      "doc": "The percentage below which pixels count (the brightest beyond it are ignored).",
+                      "label": "High Percent",
+                      "name": "high_percent",
+                      "optional": true,
+                      "widget": {
+                        "integer": false,
+                        "kind": "number",
+                        "max": 100,
+                        "min": 0,
+                      },
+                    },
+                    {
+                      "doc": "The percentage of the darkest pixels the meter ignores.",
+                      "label": "Low Percent",
+                      "name": "low_percent",
+                      "optional": true,
+                      "widget": {
+                        "integer": false,
+                        "kind": "number",
+                        "max": 100,
+                        "min": 0,
+                      },
+                    },
+                    {
+                      "doc": "The brightest scene exposure allowed (EV100).",
+                      "label": "Max Ev100",
+                      "name": "max_ev100",
+                      "optional": true,
+                      "widget": {
+                        "integer": false,
+                        "kind": "number",
+                        "max": 30,
+                        "min": -10,
+                      },
+                    },
+                    {
+                      "doc": "Which pixels the meter weighs.",
+                      "label": "Metering",
+                      "name": "metering",
+                      "optional": true,
+                      "widget": {
+                        "kind": "enum",
+                        "options": [
+                          "Average",
+                          "CenterWeighted",
+                          "Spot",
+                        ],
+                      },
+                    },
+                    {
+                      "doc": "The darkest scene exposure allowed (EV100).",
+                      "label": "Min Ev100",
+                      "name": "min_ev100",
+                      "optional": true,
+                      "widget": {
+                        "integer": false,
+                        "kind": "number",
+                        "max": 30,
+                        "min": -10,
+                      },
+                    },
+                    {
+                      "doc": "Adaptation from bright to dark (f-stops per second).",
+                      "label": "Speed Down",
+                      "name": "speed_down",
+                      "optional": true,
+                      "widget": {
+                        "integer": false,
+                        "kind": "number",
+                        "max": 100,
+                        "min": 0.01,
+                      },
+                    },
+                    {
+                      "doc": "Adaptation from dark to bright (f-stops per second).",
+                      "label": "Speed Up",
+                      "name": "speed_up",
+                      "optional": true,
+                      "widget": {
+                        "integer": false,
+                        "kind": "number",
+                        "max": 100,
+                        "min": 0.01,
+                      },
+                    },
+                  ],
+                  "kind": "struct",
+                },
+                "name": "Auto",
+              },
+            ],
+          },
+        },
+      ],
+      "kind": "struct",
+    },
     "exposure_ev100": {
       "integer": false,
       "kind": "number",

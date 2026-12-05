@@ -12,6 +12,7 @@ mod cull;
 mod cull_stats;
 mod environment;
 mod error;
+pub mod exposure;
 mod extract;
 pub mod fog;
 mod forward_pass;
@@ -38,9 +39,11 @@ mod perf_frames;
 mod pieces;
 mod pipelines;
 mod pointer;
+mod post;
 pub mod post_stats;
 mod prepass;
 mod programs;
+mod readback;
 mod renderer;
 mod representation;
 mod rig_overlay;
@@ -75,13 +78,14 @@ pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
-    Bloom, Camera, DirectionalLight, Environment, Fog, Msaa, PointLight, Projection, SpotLight,
-    Tonemap,
+    AutoExposure, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Exposure,
+    ExposureMode, Fog, Metering, Msaa, PointLight, Projection, Sensor, SpotLight, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
 pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;
+pub use exposure::ExposurePush;
 pub use extract::{
     CameraView, DrawItem, EntityItems, LightView, PoseView, PunctualKind, PunctualLight,
     RenderWorld, SkinView,
@@ -111,6 +115,7 @@ pub use pointer::{
     ViewportPointerRay, ViewportPointerRayParams, ViewportPointerRayResult, camera_ray,
     clip_from_world, scene_camera, world_ui_lens,
 };
+pub use post::dof::DofPush;
 pub use prepass::PrepassImage;
 pub use renderer::{
     FrameCallbacks, Image, MAX_SIZE, MotionImage, RenderRequest, RenderStats, Renderer,
