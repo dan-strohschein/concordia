@@ -3,7 +3,7 @@
 @module concordia-render-types
 @lang rust
 @version 0.0.0
-@code_version git:71aa60b8
+@code_version git:644a0cb4
 @purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
 @depends [concordia-terra]
 @aid_version 0.2
@@ -51,6 +51,60 @@
 @type [([i64; 2], f32); 13]
 @source_file crates/concordia-render-types/src/bloom.rs
 @source_line 27
+
+---
+
+@const BINS
+@purpose Bins in the metering histogram (Unreal's default histogram size)
+@type usize
+@value 64
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 16
+
+---
+
+@const LOG2_MIN
+@purpose The histogram's lowest log2 luminance (cd/m²); darker pixels fall into the first bin
+@type f32
+@value -8.0
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 18
+
+---
+
+@const LOG2_MAX
+@purpose The histogram's highest log2 luminance (cd/m²); brighter pixels fall into the last bin
+@type f32
+@value 16.0
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 20
+
+---
+
+@const FULL_WEIGHT
+@purpose A pixel's largest metering weight
+@type u32
+@value 16
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 22
+
+---
+
+@const SPOT_RADIUS
+@purpose The spot meter's radius, in half image heights from the centre
+@type f32
+@value 0.2
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 24
+
+---
+
+@const EV100_OFFSET
+@purpose log2(S / K) for ISO 100 and the reflected-light constant K = 12.5.
+@type f32
+@value 3.0
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 26
 
 ---
 
@@ -284,6 +338,7 @@
   clear: [f32; 4] — Linear clear color (RGBA)
   msaa: Msaa — Anti-aliasing
   exposure_ev100: f32 — Exposure as EV100 (physical camera; 15 suits direct sunlight)
+  exposure: Exposure — Manual or auto exposure, and compensation (M16 16.2; Manual by default)
   tonemap: Tonemap — Tone mapping
   bloom: Bloom — Bloom (off by default; M16 16.1).
   depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
@@ -300,15 +355,15 @@
 @calls [Projection.default, Bloom.default, DepthOfField.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 90
+@source_line 92
 
 ---
 
 @fn Camera.exposure
-@purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^EV100) (Lagarde & de Rousiers 2014)
+@purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde & de Rousiers 2014;...
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 106
+@source_line 110
 
 ---
 
@@ -323,7 +378,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 115
+@source_line 119
 
 ---
 
@@ -331,7 +386,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 131
+@source_line 135
 
 ---
 
@@ -347,7 +402,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 145
+@source_line 149
 
 ---
 
@@ -355,7 +410,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 163
+@source_line 167
 
 ---
 
@@ -373,7 +428,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 178
+@source_line 182
 
 ---
 
@@ -381,7 +436,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 202
+@source_line 206
 
 ---
 
@@ -394,7 +449,7 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 219
+@source_line 223
 
 ---
 
@@ -545,6 +600,180 @@
 @sig (self, z: f32) -> f32
 @source_file crates/concordia-render-types/src/dof.rs
 @source_line 208
+
+---
+
+@type ExposureMode
+@kind enum
+@purpose How a camera picks its exposure
+@variants
+  | Manual — The camera's `exposure_ev100`
+  | Auto(AutoExposure) — Metered from the image and adapted over time
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 30
+
+---
+
+@type Metering
+@kind enum
+@purpose Which pixels the meter weighs
+@variants
+  | Average — Every pixel equally
+  | CenterWeighted — The centre most, falling as 1 − d² to a weight of 1 at one half-height from it
+  | Spot — Only a circle of `SPOT_RADIUS` half-heights at the centre
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 40
+
+---
+
+@type AutoExposure
+@kind struct
+@purpose Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles, min = max fixes the exposure)
+@fields
+  min_ev100: f32 — The darkest scene exposure allowed (EV100)
+  max_ev100: f32 — The brightest scene exposure allowed (EV100)
+  speed_up: f32 — Adaptation from dark to bright (f-stops per second)
+  speed_down: f32 — Adaptation from bright to dark (f-stops per second)
+  low_percent: f32 — The percentage of the darkest pixels the meter ignores
+  high_percent: f32 — The percentage below which pixels count (the brightest beyond it are ignored)
+  metering: Metering — Which pixels the meter weighs
+@methods default, validate, start_ev100, target_ev100, adapt
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 54
+
+---
+
+@fn AutoExposure.default
+@sig () -> AutoExposure
+@trait_impl Default
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 78
+
+---
+
+@fn AutoExposure.validate
+@purpose Refuses non-finite or inconsistent settings, naming the field
+@sig (self) -> None ! ExposureError
+@calls [finite, check, positive, percent]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 155
+
+---
+
+@fn AutoExposure.start_ev100
+@purpose The EV100 a view starts from before anything was metered (midway between min and max)
+@sig (self) -> f32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 177
+
+---
+
+@fn AutoExposure.target_ev100
+@purpose The EV100 adaptation heads for: `metered` clamped to min..max.
+@sig (self, metered: f32) -> f32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 182
+
+---
+
+@fn AutoExposure.adapt
+@purpose One adaptation step of `dt` seconds from `current` toward `target`, linear in EV at the speed limit (never past the...
+@sig (self, current: f32, target: f32, dt: f32) -> f32 ! ExposureError
+@calls [finite, check]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 188
+
+---
+
+@type Exposure
+@kind struct
+@purpose A camera's exposure: how it is picked and a compensation in stops
+@fields
+  mode: ExposureMode — Manual (the camera's `exposure_ev100`) or auto
+  compensation: f32 — Stops brighter (+) or darker (−) than the picked exposure
+@methods validate, auto
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 94
+
+---
+
+@fn Exposure.validate
+@purpose Refuses non-finite or inconsistent settings, naming the field
+@sig (self) -> None ! ExposureError
+@calls [finite, Exposure.auto]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 139
+
+---
+
+@fn Exposure.auto
+@purpose The auto settings, when the mode is auto
+@sig (self) -> AutoExposure?
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 145
+
+---
+
+@type ExposureError
+@kind enum
+@purpose Why exposure settings or inputs were refused
+@variants
+  | NotFinite(field: str, value: f32) — A value was not finite
+  | Invalid(field: str, value: f32, rule: str) — A value broke its rule
+  | ImageSize(width: u32, height: u32, expected: usize, got: usize) — An image's pixels didn't fill its size
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 104
+
+---
+
+@type Histogram
+@kind struct
+@purpose A metering histogram: per bin, the summed weights of the pixels in it
+@fields
+  bins: [u32; BINS] — Weighted pixel counts, darkest bin first
+@methods default, from_pixels, total, metered_ev100
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 206
+
+---
+
+@fn Histogram.default
+@sig () -> Histogram
+@trait_impl Default
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 212
+
+---
+
+@fn Histogram.from_pixels
+@purpose The histogram of a pre-exposed `width` × `height` HDR image (rows top to bottom), each pixel's luminance divided by...
+@sig (pixels: [[f32; 3]], (width,height): (NonZeroU32, NonZeroU32), exposure: f32, metering: Metering) -> Histogram ! ExposureError
+@calls [finite, check, Histogram.default, metering_weight, luminance_bin]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 220
+
+---
+
+@fn Histogram.total
+@purpose The summed weight of every bin
+@sig (self) -> u64
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 251
+
+---
+
+@fn Histogram.metered_ev100
+@purpose The metered EV100: the weighted mean log2 luminance between the `low` and `high` percentiles of the weight, plus...
+@sig (self, low: f32, high: f32) -> f32?
+@calls [Histogram.total, bin_center_log2]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 257
 
 ---
 
@@ -727,7 +956,7 @@
 @methods new, attenuation
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 35
+@source_line 24
 
 ---
 
@@ -735,7 +964,7 @@
 @purpose The cone between half-angles `inner` and `outer` (radians)
 @sig (inner: f32, outer: f32) -> SpotCone
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 44
+@source_line 33
 
 ---
 
@@ -743,7 +972,7 @@
 @purpose The attenuation at `cos_theta` from the spot's axis
 @sig (self, cos_theta: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 54
+@source_line 43
 
 ---
 
@@ -869,14 +1098,14 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 231
+@source_line 235
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 235
+@source_line 239
 
 ---
 
@@ -904,12 +1133,79 @@
 
 ---
 
+@fn luminance_bin
+@purpose The bin holding absolute luminance `luminance` (cd/m²); `None` for a non-finite value
+@sig (luminance: f32) -> usize?
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 279
+
+---
+
+@fn bin_center_log2
+@purpose The log2 luminance at bin `bin`'s centre
+@sig (bin: usize) -> f32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 291
+
+---
+
+@fn metering_weight
+@purpose Pixel (`x`, `y`)'s metering weight in a `width` × `height` image (0..=[`FULL_WEIGHT`]).
+@sig (metering: Metering, (x,y): (u32, u32), (width,height): (u32, u32)) -> u32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 297
+
+---
+
+@fn ev100_from_camera
+@purpose The EV100 of a physical camera: log2(N² / t · 100 / S) for f-number `aperture`, shutter time `shutter_s` (seconds)...
+@sig (aperture: f32, shutter_s: f32, iso: f32) -> f32 ! ExposureError
+@calls [positive]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 314
+
+---
+
+@fn finite
+@purpose `value`, refused unless finite
+@sig (field: str, value: f32) -> None ! ExposureError
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 322
+
+---
+
+@fn check
+@purpose `value`, refused unless `ok`
+@sig (field: str, value: f32, ok: bool, rule: str) -> None ! ExposureError
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 330
+
+---
+
+@fn positive
+@purpose `value`, refused unless finite and above 0
+@sig (field: str, value: f32) -> None ! ExposureError
+@calls [finite, check]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 343
+
+---
+
+@fn percent
+@purpose `value`, refused unless a finite percentage
+@sig (field: str, value: f32) -> None ! ExposureError
+@calls [finite, check]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 349
+
+---
+
 @fn register_components
 @purpose Registers the render components (`RenderModule` does this in a project; hosts without the renderer, like the path...
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 27
+@source_line 32
 
 ---
 
@@ -982,16 +1278,8 @@
 
 ---
 
-@fn ev100_from_camera
-@purpose EV100 of a physical camera's `aperture` (f-stop), `shutter` (seconds) and `iso`: log2(N² / t · 100 / S) (Lagarde &...
-@sig (aperture: f32, shutter: f32, iso: f32) -> f32 ! str
-@source_file crates/concordia-render-types/src/units.rs
-@source_line 15
-
----
-
 @fn distance_window
 @purpose Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the renderer's...
 @sig (d2: f32, range: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 26
+@source_line 15

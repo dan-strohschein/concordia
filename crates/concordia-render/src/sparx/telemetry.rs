@@ -1,5 +1,5 @@
 //! Sparx telemetry (M11 11.11b, ADR-0241 item 6): each frame with effects copies every live
-//! instance's counters into one slot of a ring of three readback buffers; a frame reads the slot
+//! instance's counters into one slot of the shared readback ring (`crate::readback`); a frame reads the slot
 //! written two frames earlier, once that frame is known to be finished, so nothing in the frame
 //! path waits on the GPU. [`SparxTelemetry`] is the `vfx` module's [`VfxTelemetry`].
 
@@ -7,17 +7,18 @@ use std::sync::{Arc, Mutex};
 
 use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
-use concordia_rhi::{Buffer, BufferDesc, BufferUsage, Command, Device, MemoryLocation};
+use concordia_rhi::{Buffer, Command, Device};
 use concordia_sparx::engine::{DrawTiming, EmitterCounts, TelemetryFrame, VfxTelemetry};
 
 use super::pool::{COUNTER_WORDS, counter};
 use crate::RenderError;
+use crate::readback::ReadbackRing;
 
 /// One slice's counters read back: its effect, emitter, slice and `COUNTER_WORDS` words.
 pub type SliceCounters = (AssetRef, String, u32, [u32; 8]);
 
 /// Slots in the ring (the renderer keeps at most three frames in flight).
-pub const RING: usize = 3;
+pub const RING: usize = crate::readback::RING;
 /// How many frames late counts are read.
 pub const LATENCY: u64 = 2;
 
@@ -82,21 +83,20 @@ pub(crate) struct CountedSlice {
     pub(crate) slice: u32,
 }
 
-/// What one slot holds: its buffer and the frame and slices last copied into it.
+/// The ring of readback slots, each noted with the slices copied into it.
 #[derive(Debug)]
-struct Slot {
-    buffer: Buffer,
-    bytes: u64,
-    frame: u64,
-    rows: Vec<CountedSlice>,
-    read: bool,
+pub(crate) struct TelemetryRing {
+    ring: ReadbackRing<Vec<CountedSlice>>,
+    sink: Option<Arc<SparxTelemetry>>,
 }
 
-/// The ring of readback slots.
-#[derive(Debug, Default)]
-pub(crate) struct TelemetryRing {
-    slots: [Option<Slot>; RING],
-    sink: Option<Arc<SparxTelemetry>>,
+impl Default for TelemetryRing {
+    fn default() -> Self {
+        Self {
+            ring: ReadbackRing::new("sparx telemetry"),
+            sink: None,
+        }
+    }
 }
 
 /// Bytes of one slice's counters.
@@ -109,8 +109,7 @@ impl TelemetryRing {
     }
 
     /// The copies frame `frame` adds after `sparx.simulate` (the barrier before them is the
-    /// caller's): `rows`' counters into the frame's slot, which frame `frame - RING` no longer
-    /// uses (it has retired: at most `RING` frames are in flight).
+    /// caller's): `rows`' counters into the frame's slot of the shared ring.
     pub(crate) fn record(
         &mut self,
         device: &dyn Device,
@@ -120,44 +119,22 @@ impl TelemetryRing {
         if self.sink.is_none() {
             return Ok(Vec::new());
         }
-        let at = (frame % RING as u64) as usize;
-        let need = (rows.len() as u64 * SLICE_BYTES).max(SLICE_BYTES);
-        if self.slots[at].as_ref().is_none_or(|s| s.bytes < need) {
-            if let Some(old) = self.slots[at].take() {
-                device.destroy_buffer(old.buffer);
-            }
-            let buffer = device.create_buffer(&BufferDesc {
-                size: std::num::NonZeroU64::new(need).unwrap_or(std::num::NonZeroU64::MIN),
-                usage: BufferUsage::COPY_DST,
-                memory: MemoryLocation::Readback,
-                label: "sparx telemetry".into(),
-            })?;
-            self.slots[at] = Some(Slot {
-                buffer,
-                bytes: need,
-                frame,
-                rows: Vec::new(),
-                read: true,
-            });
-        }
-        let Some(slot) = self.slots[at].as_mut() else {
-            return Ok(Vec::new());
-        };
-        let commands = rows
-            .iter()
+        let bytes = rows.len() as u64 * SLICE_BYTES;
+        let copies: Vec<(Buffer, u32)> = rows.iter().map(|r| (r.counters, r.slice)).collect();
+        let dst = self
+            .ring
+            .write(device, frame, bytes.max(SLICE_BYTES), rows)?;
+        Ok(copies
+            .into_iter()
             .enumerate()
-            .map(|(i, r)| Command::CopyBuffer {
-                src: r.counters,
-                src_offset: u64::from(r.slice) * SLICE_BYTES,
-                dst: slot.buffer,
+            .map(|(i, (src, slice))| Command::CopyBuffer {
+                src,
+                src_offset: u64::from(slice) * SLICE_BYTES,
+                dst,
                 dst_offset: i as u64 * SLICE_BYTES,
                 size: SLICE_BYTES,
             })
-            .collect();
-        slot.frame = frame;
-        slot.rows = rows;
-        slot.read = false;
-        Ok(commands)
+            .collect())
     }
 
     /// At the start of frame `frame`: reads the slot written `LATENCY` frames earlier when
@@ -171,22 +148,18 @@ impl TelemetryRing {
         let (Some(sink), Some(target)) = (&self.sink, frame.checked_sub(LATENCY)) else {
             return Ok(());
         };
-        let at = (target % RING as u64) as usize;
-        let Some(slot) = self.slots[at].as_mut() else {
+        let Some(read) = self.ring.read(device, target, finished)? else {
             return Ok(());
         };
-        if slot.read || slot.frame != target || !finished(target) {
-            return Ok(());
-        }
-        let bytes = device.read_buffer(slot.buffer, 0, slot.rows.len() as u64 * SLICE_BYTES)?;
-        let words: Vec<u32> = bytes
+        let words: Vec<u32> = read
+            .bytes
             .as_chunks::<4>()
             .0
             .iter()
             .map(|w| u32::from_le_bytes(*w))
             .collect();
-        let emitters = slot
-            .rows
+        let emitters = read
+            .meta
             .iter()
             .enumerate()
             .map(|(i, r)| {
@@ -203,7 +176,6 @@ impl TelemetryRing {
                 }
             })
             .collect();
-        slot.read = true;
         // Numbered as `render.stats` numbers frames (from 1).
         sink.set_counts(target + 1, emitters);
         Ok(())
@@ -216,8 +188,6 @@ impl TelemetryRing {
 
     /// Frees the slots' buffers (once the GPU is idle).
     pub(crate) fn destroy(&mut self, device: &dyn Device) {
-        for slot in self.slots.iter_mut().filter_map(Option::take) {
-            device.destroy_buffer(slot.buffer);
-        }
+        self.ring.destroy(device);
     }
 }
