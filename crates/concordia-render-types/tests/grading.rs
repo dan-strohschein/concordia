@@ -464,17 +464,18 @@ fn apply_balances_first_and_weighs_the_balanced_luminance() {
         },
         ..Grading::default()
     };
-    assert!(g.grades(), "white balance alone is a grade");
     let k: GradeConstants = g.constants();
-    // White balance alone (4000 K keeps grey inside the gamut): `apply` is the matrix.
+    // White balance alone (4000 K keeps grey inside the gamut) is a grade, and `apply` is the
+    // matrix.
     let alone = Grading {
         white_balance: WhiteBalance {
             temperature: 4000.0,
             tint: 0.0,
         },
         ..Grading::default()
-    }
-    .constants();
+    };
+    assert!(alone.grades(), "white balance alone is a grade");
+    let alone = alone.constants();
     let grey = [0.5; 3];
     let balanced = apply(alone.white_balance, grey);
     assert!(
