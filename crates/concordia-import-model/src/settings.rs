@@ -1,10 +1,12 @@
-//! Model import settings (the sidecar's `settings`), shared by the glTF and FBX importers:
-//! clip events by clip name (M2 phase 2.4.4).
+//! Model import settings (the sidecar's `settings`), shared by the glTF, FBX and OBJ importers:
+//! clip events by clip name (M2 phase 2.4.4), meshlets (M4 4.2) and UV generation (M15 15.2b).
 
 use std::collections::BTreeMap;
 
 use concordia_assets::{ClipData, ClipEvent, validate_events};
 use serde::Deserialize;
+
+use crate::uvs::{Uv1Mode, UvResolution, UvSettings, UvsMode};
 
 /// A model file's import settings.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -20,6 +22,15 @@ pub struct ModelSettings {
     /// Which static meshes get meshlets (`"auto"`, `true` or `false`; M4 4.2).
     #[serde(default)]
     pub meshlets: crate::MeshletMode,
+    /// What to do with `uv0`: `"keep"`, `"generate_if_missing"` or `"regenerate"` (M15 15.2b).
+    #[serde(default)]
+    pub uvs: UvsMode,
+    /// What to do with `uv1`: `"keep"` or `"generate"` (M15 15.2b).
+    #[serde(default)]
+    pub uv1: Uv1Mode,
+    /// The atlas resolution generated UVs are padded for (16..=16384, default 1024).
+    #[serde(default)]
+    pub uv_resolution: UvResolution,
 }
 
 impl ModelSettings {
@@ -35,8 +46,18 @@ impl ModelSettings {
     }
 
     /// The settings every model importer declares (null: filled from the project's defaults).
+    /// The UV keys are left out, so sidecars and import keys stay as they were (ADR-0321).
     pub fn defaults() -> serde_json::Value {
         serde_json::json!({ "emissive_reference_ev100": null, "meshlets": "auto" })
+    }
+
+    /// The UV generation settings.
+    pub fn uv_settings(&self) -> UvSettings {
+        UvSettings {
+            uvs: self.uvs,
+            uv1: self.uv1,
+            resolution: self.uv_resolution.get(),
+        }
     }
 
     /// Nits per unit of imported emission: 1.2 · 2^EV at the reference exposure (EV 0 when unset).

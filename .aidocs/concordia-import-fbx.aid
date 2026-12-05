@@ -326,7 +326,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -335,7 +335,7 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 41
+@source_line 42
 
 ---
 
@@ -344,7 +344,7 @@
 @calls [Scene.load, Names.of, concordia-import-model.import_textures, concordia-import-model.ModelSettings.from_json, concordia-import-model.import_materials, prefab, skins, meshes, clips, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 45
+@source_line 46
 
 ---
 
@@ -475,9 +475,9 @@
 ---
 
 @fn meshes
-@purpose Imports every non-empty part, with meshlets per mesh as `meshlets` says; `clusters` holds each used skin's cluster count
-@sig (scene: Scene, meshes: [Mesh], clusters: dict[usize, usize], names: Names, meshlets: MeshletContext, out: ImportOutput) -> None ! str
-@calls [part_sub, part, concordia-import-model.attach_meshlets, concordia-import-model.insert_artifact]
+@purpose Imports every non-empty part, with UVs per part as `uvs` says and meshlets per mesh as `meshlets` says; `clusters`...
+@sig (scene: Scene, meshes: [Mesh], clusters: dict[usize, usize], names: Names, (uvs,meshlets): (UvContext, MeshletContext), out: ImportOutput) -> None ! str
+@calls [part_sub, part, concordia-import-model.finish_part, concordia-import-model.attach_meshlets, concordia-import-model.insert_artifact]
 @source_file crates/concordia-import-fbx/src/mesh.rs
 @source_line 20
 
@@ -485,7 +485,7 @@
 
 @fn part
 @sig (scene: Scene, mesh: Mesh, (m,p,triangles): (usize, usize, usize), clusters: dict[usize, usize]) -> MeshData ! str
-@calls [Scene.corners, weld, weights, concordia-import-model.finish_mesh]
+@calls [Scene.corners, weld, weights]
 @source_file crates/concordia-import-fbx/src/mesh.rs
 @source_line 48
 
@@ -496,14 +496,14 @@
 @sig (corners: [Corner]) -> (MeshData, [u32]) ! str
 @calls [key]
 @source_file crates/concordia-import-fbx/src/mesh.rs
-@source_line 84
+@source_line 83
 
 ---
 
 @fn key
 @sig (c: Corner) -> [u32; 11]
 @source_file crates/concordia-import-fbx/src/mesh.rs
-@source_line 112
+@source_line 111
 
 ---
 
@@ -512,7 +512,7 @@
 @sig (scene: Scene, skin: usize, clusters: usize, logical: [u32], data: MeshData) -> None
 @calls [Scene.weights, concordia-import-model.reduce_influences]
 @source_file crates/concordia-import-fbx/src/mesh.rs
-@source_line 121
+@source_line 120
 
 ---
 

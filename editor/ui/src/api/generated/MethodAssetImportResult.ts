@@ -15,6 +15,10 @@ export interface MethodAssetImportResult {
    */
   id: string;
   /**
+   * What the import generated (e.g. UV sets), one line each.
+   */
+  notes?: string[];
+  /**
    * Sub-asset paths ("asset:<id>#<path>").
    */
   sub_assets: string[];

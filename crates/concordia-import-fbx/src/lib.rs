@@ -31,7 +31,8 @@ impl Importer for FbxImporter {
         // 3 (2.4.4): clip events from the import settings.
         // 4 (M4 4.2): meshlets (`meshlets: auto | true | false`).
         // 5 (M5 5.0): the second UV set; materials carry UV settings.
-        5
+        // 6 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
+        6
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -86,7 +87,20 @@ impl Importer for FbxImporter {
             jobs: input.jobs,
             cache: input.derived,
         };
-        mesh::meshes(&scene, &meshes, &clusters, &names, &meshlets, &mut output).map_err(fail)?;
+        let uvs = concordia_import_model::UvContext {
+            settings: settings.uv_settings(),
+            jobs: input.jobs,
+            cache: input.derived,
+        };
+        mesh::meshes(
+            &scene,
+            &meshes,
+            &clusters,
+            &names,
+            (&uvs, &meshlets),
+            &mut output,
+        )
+        .map_err(fail)?;
         anim::clips(&scene, &stacks, &names, &entities, &settings, &mut output).map_err(fail)?;
         for sub in output.artifacts.keys().filter(|k| !k.is_empty()) {
             input.sub_ids.id(sub);

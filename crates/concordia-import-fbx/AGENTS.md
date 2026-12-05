@@ -17,6 +17,7 @@ The FBX importer (`.fbx`, through `ufbx-sys`): meshes, materials (one `Slab` eac
 - Bad input (garbage, empty, truncated, corrupted) is an `AssetError::Import` starting `FBX: ` and never a panic. Only `src/ffi.rs` uses `unsafe`; it checks every pointer and copies data out while the scene lives.
 - Imports are deterministic.
 - Version 4 (M4 4.2): meshes carry `MeshletBlob` v1 in `MeshData::meshlets` as the `meshlets` setting says (per FBX mesh, across its material parts).
+- Version 6 (M15 15.2b): each part goes through `finish_part` (UVs as `uvs`/`uv1`/`uv_resolution` say, then `finish_mesh`). With default settings every artifact is byte-identical to version 5 (`tests/uvs.rs` pins every fixture).
 
 ## How to test
 `cargo nextest run -p concordia-import-fbx` (fixtures in `tests/fixtures/fbx`, made by `tools/fixtures/make_fbx.py`; see its README).
@@ -34,7 +35,7 @@ The FBX importer (`.fbx`, through `ufbx-sys`): meshes, materials (one `Slab` eac
 - ufbx's `ufbx_mesh::uv_sets` documentation for the second UV set (M5 5.0); the two-UV fixture is hand-written ASCII FBX 7.4 from ufbx's documented node layout.
 
 ## Status
-M2 phase 2.3d; version 2 in 2.4.1 (`Skinned`, bone names, `frame_rate`); version 3 in 2.4.4 (clip events from the sidecar's `clip_events`, through `concordia_import_model::ModelSettings`); version 4 in M4 4.2 (meshlets); version 5 in M5 5.0 (the second UV set, `ufbx-sys`'s `has_uv1`/`uv1`; per-texture UV sets and transforms aren't mapped yet). M5 5.4a: the outline reader. Lights, cameras and blend shapes are not imported yet; Godot `.import` params are mapped by `concordia-import-godot` (5.4b).
+M2 phase 2.3d; version 2 in 2.4.1 (`Skinned`, bone names, `frame_rate`); version 3 in 2.4.4 (clip events from the sidecar's `clip_events`, through `concordia_import_model::ModelSettings`); version 4 in M4 4.2 (meshlets); version 5 in M5 5.0 (the second UV set, `ufbx-sys`'s `has_uv1`/`uv1`; per-texture UV sets and transforms aren't mapped yet). M5 5.4a: the outline reader. Version 6 in M15 15.2b: UV generation at import (ADR-0321). Lights, cameras and blend shapes are not imported yet; Godot `.import` params are mapped by `concordia-import-godot` (5.4b).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

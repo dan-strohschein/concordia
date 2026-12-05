@@ -23,6 +23,7 @@ use crate::material::Material;
 use crate::material_importer::MaterialImporter;
 use crate::reference::AssetRef;
 use crate::sidecar::Sidecar;
+use crate::uv_provenance::UvProvenance;
 
 /// What an import produced.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +36,8 @@ pub struct ImportReport {
     pub cached: bool,
     /// Sub-asset ids by path.
     pub sub_assets: BTreeMap<String, AssetId>,
+    /// What the importer generated or decided, one line each (e.g. a generated UV set).
+    pub notes: Vec<String>,
 }
 
 /// One known asset (for `asset.list` and pickers).
@@ -56,6 +59,26 @@ struct ImportIndex {
     artifacts: Vec<(String, AssetKind)>,
     /// Every sub-path the importer gave an id, so a cache hit can name the same sub-assets.
     sub_paths: Vec<String>,
+    /// The importer's notes (M15 15.2b).
+    notes: Vec<String>,
+    /// Generated UV sets by mesh sub-path (M15 15.2b).
+    uv_provenance: BTreeMap<String, UvProvenance>,
+}
+
+/// Leads every encoded [`ImportIndex`]; bumped when its fields change, so an index written by
+/// an older build is a cache miss (postcard isn't self-describing).
+const INDEX_MAGIC: &[u8] = b"concordia-index-2";
+
+impl ImportIndex {
+    /// Postcard after [`INDEX_MAGIC`].
+    fn encode(&self) -> Result<Vec<u8>, AssetError> {
+        Ok([INDEX_MAGIC, &encode(self)?].concat())
+    }
+
+    /// The index in `bytes`, or `None` for another format (a miss: the import runs again).
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        decode(bytes.strip_prefix(INDEX_MAGIC)?).ok()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -302,12 +325,14 @@ impl AssetDb {
             .ddc
             .get(&key)
             .map_err(|e| AssetError::Io(e.to_string()))?
-            .and_then(|bytes| decode::<ImportIndex>(&bytes).ok());
+            .and_then(|bytes| ImportIndex::decode(&bytes));
         let cached = index.is_some();
+        let notes;
         if let Some(index) = index {
             sidecar.sub_assets = cached_sub_ids(&sidecar, &index);
+            notes = index.notes;
         } else {
-            sidecar.sub_assets = self.run(
+            (sidecar.sub_assets, notes) = self.run(
                 importer.as_ref(),
                 &rel,
                 &bytes,
@@ -326,6 +351,7 @@ impl AssetDb {
             key,
             cached,
             sub_assets: sidecar.sub_assets.clone(),
+            notes,
         };
         if let Some(previous) = self.keys.insert(sidecar.id, report.key)
             && previous != report.key
@@ -353,7 +379,8 @@ impl AssetDb {
         Ok(fresh_sidecar(self.importer_for(rel)?.as_ref(), id))
     }
 
-    /// Runs the importer and stores its artifacts plus their index; returns the sub-asset ids.
+    /// Runs the importer and stores its artifacts plus their index; returns the sub-asset ids
+    /// and the importer's notes.
     fn run(
         &self,
         importer: &dyn Importer,
@@ -362,7 +389,7 @@ impl AssetDb {
         sidecar: &Sidecar,
         key: &DdcKey,
         dependencies: &BTreeMap<AssetRef, Artifact>,
-    ) -> Result<BTreeMap<String, AssetId>, AssetError> {
+    ) -> Result<(BTreeMap<String, AssetId>, Vec<String>), AssetError> {
         let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
         let read_relative = move |name: &str| -> Result<Vec<u8>, AssetError> {
             let file = dir.join(relative(Path::new(name))?);
@@ -393,10 +420,12 @@ impl AssetDb {
                 .map(|(s, a)| (s.clone(), a.kind))
                 .collect(),
             sub_paths: sub_ids.keys().cloned().collect(),
+            notes: output.notes,
+            uv_provenance: output.uv_provenance,
         };
-        self.ddc.put(key, &encode(&index)?).map_err(ddc_err)?;
+        self.ddc.put(key, &index.encode()?).map_err(ddc_err)?;
         tracing::debug!(target: "concordia::assets", path = %rel.display(), artifacts = index.artifacts.len(), "imported");
-        Ok(sub_ids)
+        Ok((sub_ids, index.notes))
     }
 
     /// The importer that would import `rel` (by extension), if any.
@@ -483,7 +512,7 @@ impl AssetDb {
                 .get(&report)
                 .ok()
                 .flatten()
-                .and_then(|b| postcard::from_bytes(&b).ok());
+                .and_then(|b| ImportIndex::decode(&b));
             let kind = index
                 .as_ref()
                 .and_then(|i| i.artifacts.iter().find(|(s, _)| *s == sub).map(|(_, k)| *k));
@@ -497,6 +526,28 @@ impl AssetDb {
             }
         }
         Err(AssetError::NotFound(reference.to_string()))
+    }
+
+    /// The UV sets an import generated for the mesh sub-asset `reference` names (`None`: its
+    /// UVs came from the source), re-importing if the DDC lacks it.
+    pub fn uv_provenance(
+        &mut self,
+        reference: &AssetRef,
+    ) -> Result<Option<UvProvenance>, AssetError> {
+        self.load_artifact(reference)?;
+        let AssetRef::Asset { id, sub } = reference else {
+            return Ok(None);
+        };
+        let index = self
+            .keys
+            .get(id)
+            .and_then(|key| self.ddc.get(key).ok().flatten())
+            .and_then(|bytes| ImportIndex::decode(&bytes))
+            .ok_or_else(|| AssetError::NotFound(reference.to_string()))?;
+        Ok(index
+            .uv_provenance
+            .get(sub.as_deref().unwrap_or_default())
+            .cloned())
     }
 
     fn key_of(&self, record: &Record, depth: usize) -> Result<DdcKey, AssetError> {

@@ -1,8 +1,10 @@
-//! Material parts → `MeshData` (`mesh/<mesh>/<part>`): V flipped, missing streams left for
-//! `finish_mesh`, meshlets per mesh.
+//! Material parts → `MeshData` (`mesh/<mesh>/<part>`): V flipped, UVs generated as the settings
+//! ask, missing streams left for `finish_mesh`, meshlets per mesh.
 
 use concordia_assets::{AssetKind, ImportOutput, MeshData};
-use concordia_import_model::{MeshletContext, attach_meshlets, finish_mesh, insert_artifact};
+use concordia_import_model::{
+    MeshletContext, UvContext, attach_meshlets, finish_part, insert_artifact,
+};
 
 use crate::group::ObjMesh;
 
@@ -11,13 +13,13 @@ pub(crate) fn part_sub(mesh_name: &str, part: usize) -> String {
     format!("mesh/{mesh_name}/{part}")
 }
 
-/// Imports every part of every mesh, with meshlets per mesh as `meshlets` says; `names` are
-/// the meshes' unique names.
+/// Imports every part of every mesh, with UVs per part as `uvs` says and meshlets per mesh as
+/// `meshlets` says; `names` are the meshes' unique names.
 pub(crate) fn meshes(
     models: &[tobj::Model],
     meshes: &[ObjMesh],
     names: &[String],
-    meshlets: &MeshletContext<'_>,
+    (uvs, meshlets): (&UvContext<'_>, &MeshletContext<'_>),
     out: &mut ImportOutput,
 ) -> Result<(), String> {
     for (mesh, name) in meshes.iter().zip(names) {
@@ -26,7 +28,9 @@ pub(crate) fn meshes(
         for (p, part) in mesh.parts.iter().enumerate() {
             let sub = part_sub(name, p);
             let sources: Vec<&tobj::Mesh> = part.models.iter().map(|m| &models[*m].mesh).collect();
-            parts.push(build_part(&sources).map_err(|e| format!("{sub}: {e}"))?);
+            let mut data = concat(&sources).map_err(|e| format!("{sub}: {e}"))?;
+            finish_part(&mut data, &sub, uvs, out).map_err(|e| format!("{sub}: {e}"))?;
+            parts.push(data);
             subs.push(sub);
         }
         attach_meshlets(&mut parts, meshlets).map_err(|e| format!("mesh/{name}: {e}"))?;
@@ -35,14 +39,6 @@ pub(crate) fn meshes(
         }
     }
     Ok(())
-}
-
-/// One part from its tobj meshes, finished (normals, UVs, tangents) and validated.
-fn build_part(sources: &[&tobj::Mesh]) -> Result<MeshData, String> {
-    let mut data = concat(sources)?;
-    // 15.2b hooks the UV unwrap (`UvContext`) in here, before `finish_mesh` zero-fills a missing uv0.
-    finish_mesh(&mut data)?;
-    Ok(data)
 }
 
 /// Which optional streams every source has in full (a partial one is dropped with a warning).
