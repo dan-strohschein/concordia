@@ -470,6 +470,36 @@ mod tests {
     }
 
     #[test]
+    fn a_round_whose_solved_attempts_all_fail_is_not_counted() {
+        // No union can reach an L2 stretch under 1, so every attempt is solved and refused.
+        let (p, i) = grid(4);
+        let topo = build(&p, &i);
+        let groups: Vec<Vec<u32>> = (0..4).map(|r| (8 * r..8 * r + 8).collect()).collect();
+        let strict = MergeLimits {
+            max_l2_stretch: 0.5,
+            ..MERGE
+        };
+        let h = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, strict, &jobs(1));
+        assert_eq!(h.rounds(), 0);
+        assert_eq!(h.last().len(), 4);
+    }
+
+    #[test]
+    fn failed_rounds_after_a_merge_leave_the_count_at_the_merges() {
+        // Round 1 pairs four 8-face strips into two 16-face pieces; their 32-face union is over the cap and fails.
+        let (p, i) = grid(4);
+        let topo = build(&p, &i);
+        let groups: Vec<Vec<u32>> = (0..4).map(|r| (8 * r..8 * r + 8).collect()).collect();
+        let capped = MergeLimits {
+            max_faces: 16,
+            ..MERGE
+        };
+        let h = merge_pieces(&topo, pieces_of(&topo, &groups), LIMITS, capped, &jobs(1));
+        assert_eq!(h.rounds(), 1);
+        assert_eq!(h.pieces_after(1).len(), 2);
+    }
+
+    #[test]
     fn a_flat_grid_cut_into_strips_merges_back_into_one_piece() {
         let (p, i) = grid(6);
         let topo = build(&p, &i);

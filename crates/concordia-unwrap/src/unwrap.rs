@@ -349,6 +349,154 @@ mod tests {
         );
     }
 
+    /// The merge history of a 1×`n` strip cut into unit squares, with `TUNING`'s merge limits.
+    fn strip_history(n: u32) -> (Vec<[f32; 3]>, Vec<u32>, Topology, MergeHistory) {
+        let (p, i) = strip(n);
+        let topo = build(&p, &i);
+        let pieces = (0..n)
+            .map(|k| flatten_piece(&topo, vec![2 * k, 2 * k + 1], LIMITS))
+            .collect();
+        let keep = PieceLimits {
+            max_stretch: TUNING.max_stretch,
+            min_hull_fill: TUNING.min_hull_fill,
+            hull_fill_min_area: 0.0,
+            max_split_depth: TUNING.max_split_depth,
+        };
+        let jobs = JobSystem::new(NonZeroUsize::MIN).unwrap();
+        let merge = MergeLimits::from_tuning(&TUNING, keep);
+        let history = merge_pieces(&topo, pieces, LIMITS, merge, &jobs);
+        (p, i, topo, history)
+    }
+
+    #[test]
+    fn the_scan_takes_the_most_merged_round_that_passes() {
+        // Twelve squares: 12 → 6 → 3 → 2 → 1 charts at utilisation about 0.750, 0.759, 0.762, 0.194, 0.088.
+        let (p, i, topo, history) = strip_history(12);
+        assert_eq!(history.rounds(), 4);
+        let input = UnwrapInput {
+            positions: &p,
+            indices: &i,
+        };
+        let settings = UnwrapSettings::default();
+        let charts = |floor| {
+            choose_layout(&input, &topo, &history, &settings, floor)
+                .unwrap()
+                .charts
+        };
+        // Rounds 1 and 2 pass 0.60; the most merged of them wins.
+        assert_eq!(charts(0.60), 3);
+        // At 0.19 only round 4 fails, so the scan's first candidate (round 3) is kept.
+        assert_eq!(charts(0.19), 2);
+    }
+
+    #[test]
+    fn a_round_exactly_at_the_floor_passes() {
+        let (p, i, topo, history) = strip_history(8);
+        let input = UnwrapInput {
+            positions: &p,
+            indices: &i,
+        };
+        let settings = UnwrapSettings::default();
+        let round_1 = lay_out(&input, &topo, &history.pieces_after(1), &settings).unwrap();
+        let floor = utilisation(&input, &round_1, &settings).unwrap();
+        let out = choose_layout(&input, &topo, &history, &settings, floor).unwrap();
+        assert_eq!(out.charts, 4);
+    }
+
+    /// A staircase of `n` unit squares, alternately flat and upright (each its own chart; unions flatten to a strip).
+    fn staircase(n: u32) -> (Vec<[f32; 3]>, Vec<u32>) {
+        let profile = (0..=n).map(|k| [k.div_ceil(2) as f32, (k / 2) as f32]);
+        let p = profile
+            .flat_map(|[x, z]| [[x, 0.0, z], [x, 1.0, z]])
+            .collect();
+        let i = (0..n)
+            .flat_map(|k| {
+                let v = 2 * k;
+                [v, v + 2, v + 3, v, v + 3, v + 1]
+            })
+            .collect();
+        (p, i)
+    }
+
+    /// Charts of `mesh`'s unwrap with `tuning`.
+    fn charts_with(mesh: &(Vec<[f32; 3]>, Vec<u32>), tuning: &Tuning) -> u32 {
+        let input = UnwrapInput {
+            positions: &mesh.0,
+            indices: &mesh.1,
+        };
+        let jobs = JobSystem::new(NonZeroUsize::MIN).unwrap();
+        unwrap_tuned(&input, &UnwrapSettings::default(), &jobs, tuning)
+            .unwrap()
+            .0
+            .charts
+    }
+
+    #[test]
+    fn unwrap_tuned_follows_the_merge_tuning() {
+        let stairs = staircase(12);
+        assert_eq!(charts_with(&stairs, &TUNING), 8);
+        let off = Tuning {
+            merge_max_faces: 0,
+            ..TUNING
+        };
+        assert_eq!(charts_with(&stairs, &off), 12);
+    }
+
+    #[test]
+    fn unwrap_tuned_follows_the_utilisation_floor() {
+        // Twelve steps merge to 8 charts at the tuned floor; no merge round packs as well as the unmerged 0.75, so a
+        // floor of 1 (lowered to that 0.75) keeps all 12.
+        let stairs = staircase(12);
+        assert_eq!(charts_with(&stairs, &TUNING), 8);
+        let raised = Tuning {
+            min_utilisation: 1.0,
+            ..TUNING
+        };
+        assert_eq!(charts_with(&stairs, &raised), 12);
+    }
+
+    /// A flat L of 11 unit squares (UV hull fill about 0.47) and, apart, one unit square: 12 in all.
+    fn l_and_square() -> (Vec<[f32; 3]>, Vec<u32>) {
+        let mut p: Vec<[f32; 3]> = (0..7)
+            .flat_map(|y| (0..7).map(move |x| [x as f32, y as f32, 0.0]))
+            .collect();
+        let mut i: Vec<u32> = Vec::new();
+        for y in 0..6u32 {
+            for x in 0..6u32 {
+                if x == 0 || y == 0 {
+                    let v = y * 7 + x;
+                    i.extend([v, v + 1, v + 8, v, v + 8, v + 7]);
+                }
+            }
+        }
+        let base = p.len() as u32;
+        p.extend([
+            [20.0, 0.0, 0.0],
+            [21.0, 0.0, 0.0],
+            [21.0, 1.0, 0.0],
+            [20.0, 1.0, 0.0],
+        ]);
+        i.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        (p, i)
+    }
+
+    #[test]
+    fn unwrap_tuned_scales_the_hull_fill_share_by_the_mesh_area() {
+        // The L (11 of 12 in area) is split for its hull fill when the share is 0.5, not when it is 1.
+        let mesh = l_and_square();
+        let half = Tuning {
+            hull_fill_min_share: 0.5,
+            merge_max_faces: 0,
+            ..TUNING
+        };
+        assert!(charts_with(&mesh, &half) > 2);
+        let whole = Tuning {
+            hull_fill_min_share: 1.0,
+            ..half
+        };
+        assert_eq!(charts_with(&mesh, &whole), 2);
+    }
+
     #[test]
     fn utilisation_above_the_metrics_cap_is_measured_at_the_cap_with_scaled_padding() {
         // One small triangle: at 16384 texels with padding 64 it is measured at 8192 with padding 32.

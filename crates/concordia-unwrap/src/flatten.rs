@@ -609,20 +609,25 @@ pub(crate) mod tests {
         assert_eq!(uv_of(4), uv_of(1));
     }
 
-    /// Triangle (0, 1, 2) over [0, 2] and, below it, triangle (3, 4, 5) whose top corner is `gap` under edge 0-1's middle.
-    fn touching_pair(gap: f64) -> FlatPiece {
+    /// Triangle (0, 1, 2) over [0, 2] and, below it, triangle (3, 4, 5) whose top corner is `gap` under edge 0-1's
+    /// middle; x is scaled by `width` (the extents are then `2 width` by 2).
+    fn touching_pair(gap: f64, width: f64) -> FlatPiece {
+        let uvs: Vec<V2> = [
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [1.0, 1.0],
+            [1.0, -gap],
+            [0.5, -1.0],
+            [1.5, -1.0],
+        ]
+        .iter()
+        .map(|&[x, y]| [x * width, y])
+        .collect();
         FlatPiece {
             faces: vec![0, 1],
             vertices: (0..6).collect(),
             triangles: vec![[0, 1, 2], [3, 4, 5]],
-            uvs: vec![
-                [0.0, 0.0],
-                [2.0, 0.0],
-                [1.0, 1.0],
-                [1.0, -gap],
-                [0.5, -1.0],
-                [1.5, -1.0],
-            ],
+            uvs,
             area: 1.0,
         }
     }
@@ -630,9 +635,132 @@ pub(crate) mod tests {
     #[test]
     fn a_boundary_that_touches_itself_is_not_valid() {
         // f32 rounding after packing can push a touching corner through the edge it rests on.
-        assert!(!is_valid(&touching_pair(0.0)));
-        assert!(!is_valid(&touching_pair(1e-6)));
-        assert!(is_valid(&touching_pair(0.01)));
+        assert!(!is_valid(&touching_pair(0.0, 1.0)));
+        assert!(!is_valid(&touching_pair(1e-6, 1.0)));
+        assert!(is_valid(&touching_pair(0.01, 1.0)));
+    }
+
+    #[test]
+    fn the_touch_tolerance_scales_with_the_larger_extent() {
+        // Extents 20 by 2: a 1e-3 gap is under 1e-4 of 20 but over 1e-4 of 2.
+        assert!(!is_valid(&touching_pair(1e-3, 10.0)));
+        assert!(is_valid(&touching_pair(3e-3, 10.0)));
+    }
+
+    /// `edges_meet` for edge (0, 1) = `ab` against (2, 3) = `cd`.
+    fn meet(ab: [V2; 2], cd: [V2; 2], tol: f64) -> bool {
+        edges_meet(&[ab[0], ab[1], cd[0], cd[1]], (0, 1), (2, 3), tol)
+    }
+
+    #[test]
+    fn an_endpoint_on_the_other_edge_meets_it() {
+        let flat = [[0.0, 0.0], [2.0, 0.0]];
+        let up = [[1.0, 0.0], [1.0, 1.0]];
+        let down = [[1.0, 1.0], [1.0, 0.0]];
+        assert!(meet(up, flat, 1e-3), "a on cd");
+        assert!(meet(down, flat, 1e-3), "b on cd");
+        assert!(meet(flat, up, 1e-3), "c on ab");
+        assert!(meet(flat, down, 1e-3), "d on ab");
+        assert!(!meet([[1.0, 0.1], [1.0, 1.0]], flat, 1e-3));
+    }
+
+    #[test]
+    fn crossing_edges_meet_with_every_endpoint_far_away() {
+        assert!(meet(
+            [[0.0, 0.0], [2.0, 2.0]],
+            [[0.0, 2.0], [2.0, 0.0]],
+            1e-3
+        ));
+    }
+
+    #[test]
+    fn a_gap_of_exactly_the_tolerance_meets() {
+        // Corner (1, 0.5) is 0.5 above (1, 0) on cd, exactly.
+        assert!(meet(
+            [[1.0, 0.5], [1.0, 2.0]],
+            [[0.0, 0.0], [2.0, 0.0]],
+            0.5
+        ));
+        assert!(!meet(
+            [[1.0, 0.5], [1.0, 2.0]],
+            [[0.0, 0.0], [2.0, 0.0]],
+            0.25
+        ));
+    }
+
+    #[test]
+    fn edges_sharing_a_vertex_never_meet() {
+        let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1e-9]];
+        assert!(!edges_meet(&uvs, (0, 1), (0, 2), 1e-3));
+        assert!(!edges_meet(&uvs, (0, 1), (2, 1), 1e-3));
+    }
+
+    #[test]
+    fn distance_to_a_segment_clamps_past_its_ends() {
+        assert_eq!(
+            point_segment_distance([3.0, 0.0], [0.0, 0.0], [1.0, 0.0]),
+            2.0
+        );
+        assert_eq!(
+            point_segment_distance([-1.0, 0.0], [0.0, 0.0], [1.0, 0.0]),
+            1.0
+        );
+    }
+
+    #[test]
+    fn distance_to_a_degenerate_segment_is_to_its_point() {
+        assert_eq!(
+            point_segment_distance([4.0, 5.0], [1.0, 1.0], [1.0, 1.0]),
+            5.0
+        );
+    }
+
+    #[test]
+    fn distance_to_a_slanted_segment_is_perpendicular() {
+        // (0, 2) projects onto (1, 1) of the diagonal from (0, 0) to (2, 2).
+        let d = point_segment_distance([0.0, 2.0], [0.0, 0.0], [2.0, 2.0]);
+        assert!((d - 2f64.sqrt()).abs() < 1e-15, "{d}");
+    }
+
+    /// 16 boundary edges over [0, 4]² (a 4 × 4 grid of unit cells; tolerance 4e-4): 14 short far-apart fillers on
+    /// y = 0 and y = 4 plus the two `pair` edges.
+    fn sixteen_edges(pair: [[V2; 2]; 2]) -> (Vec<V2>, Vec<(u32, u32)>) {
+        let mut uvs: Vec<V2> = Vec::new();
+        for k in 0..7 {
+            let x = 0.6 * k as f64;
+            uvs.extend([[x, 0.0], [x + 0.1, 0.0]]);
+            uvs.extend([[x + 0.3, 4.0], [x + 0.4, 4.0]]);
+        }
+        for e in pair {
+            uvs.extend(e);
+        }
+        let edges = (0..16).map(|e| (2 * e, 2 * e + 1)).collect();
+        (uvs, edges)
+    }
+
+    #[test]
+    fn touching_edges_in_neighbouring_grid_cells_are_found() {
+        // Vertical edges 3e-4 apart in column 0 (x = 0.9995 and 0.9998): only the left one's widening keeps a shared
+        // cell; shifted right by the tolerance, they land in columns 0 and 1.
+        let (uvs, edges) = sixteen_edges([
+            [[0.9995, 1.2], [0.9995, 1.8]],
+            [[0.9998, 1.2], [0.9998, 1.8]],
+        ]);
+        assert!(boundary_self_intersects(&uvs, &edges));
+        // Horizontal edges 3e-4 apart across y = 2, in different rows.
+        let (uvs, edges) = sixteen_edges([
+            [[1.2, 1.9999], [1.8, 1.9999]],
+            [[1.2, 2.0002], [1.8, 2.0002]],
+        ]);
+        assert!(boundary_self_intersects(&uvs, &edges));
+        // And across x = 2, in different columns.
+        let (uvs, edges) = sixteen_edges([
+            [[1.9999, 1.2], [1.9999, 1.8]],
+            [[2.0002, 1.2], [2.0002, 1.8]],
+        ]);
+        assert!(boundary_self_intersects(&uvs, &edges));
+        let (uvs, edges) = sixteen_edges([[[1.2, 1.2], [1.8, 1.2]], [[1.2, 1.8], [1.8, 1.8]]]);
+        assert!(!boundary_self_intersects(&uvs, &edges));
     }
 
     #[test]
