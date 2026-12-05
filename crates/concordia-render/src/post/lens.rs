@@ -32,8 +32,19 @@ impl LensConstants {
     /// `lens` at frame `frame`, with the dirt mask's bindless index when it is drawn (it needs
     /// bloom and a loaded mask).
     pub(crate) fn new(lens: &Lens, frame: u32, dirt: Option<u32>) -> Self {
-        let _ = (lens, frame, dirt);
-        Self::default()
+        let ca = &lens.chromatic_aberration;
+        let on = |on: bool, v: f32| if on { v } else { 0.0 };
+        Self {
+            vignette: lens.vignette.intensity,
+            ca_intensity: on(ca.is_on(), ca.intensity),
+            ca_start: ca.start_offset,
+            grain_intensity: lens.grain.intensity,
+            grain_response: lens.grain.response,
+            grain_size: lens.grain.size,
+            frame,
+            dirt: dirt.unwrap_or(0),
+            dirt_intensity: on(dirt.is_some(), lens.dirt.intensity),
+        }
     }
 
     /// The words in `LensSettings`' order.

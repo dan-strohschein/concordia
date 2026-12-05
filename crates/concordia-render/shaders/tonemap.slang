@@ -121,8 +121,10 @@ LensSettings lens_inputs(TonemapPostPush p) {
 [shader("fragment")]
 float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
     uint2 pixel = uint2(i.position.xy);
-    uint2 size = uint2(push.out_width, push.out_height);
 #if TONEMAP_LENS
+    // The HDR input is at output size (bloom's out_* fields are set only with bloom).
+    uint2 size;
+    g_textures.tex[push.hdr].GetDimensions(size.x, size.y);
     LensSettings lens = lens_inputs(push);
     float3 c = lens.ca_intensity > 0.0 ? lens_chromatic_aberration(lens, push.hdr, pixel, size)
                                        : g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
@@ -131,15 +133,10 @@ float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
 #endif
 #if TONEMAP_BLOOM
     BloomCompositePush b = bloom_inputs(push);
+    float3 glow = bloom_glow(b, pixel);
+    c = bloom_mix(b, c, glow);
 #if TONEMAP_LENS
-    if (lens.dirt_intensity > 0.0) {
-        float3 glow = bloom_glow(b, pixel) * b.intensity;
-        c = bloom_composite(b, c, pixel) + lens_dirt(lens, glow, pixel, size);
-    } else {
-        c = bloom_composite(b, c, pixel);
-    }
-#else
-    c = bloom_composite(b, c, pixel);
+    if (lens.dirt_intensity > 0.0) { c += lens_dirt(lens, glow * b.intensity, pixel, size); }
 #endif
 #endif
 #if TONEMAP_GRADE

@@ -3,7 +3,6 @@
 @module concordia-render-types
 @lang rust
 @version 0.0.0
-@code_version git:8083aa8f
 @purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
 @depends [concordia-assets, concordia-terra]
 @aid_version 0.2
@@ -201,6 +200,24 @@
 @type [[f64; 3]; 3]
 @source_file crates/concordia-render-types/src/grading.rs
 @source_line 379
+
+---
+
+@const CA_SCALE
+@purpose How far chromatic aberration shifts red and blue at the corners, per unit of intensity (a fraction of the pixel's...
+@type f32
+@value 0.005
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 36
+
+---
+
+@const MAX_GRAIN_SIZE
+@purpose The largest grain cell, in pixels
+@type u32
+@value 8
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 38
 
 ---
 
@@ -421,6 +438,7 @@
   bloom: Bloom — Bloom (off by default; M16 16.1).
   depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
   grading: Grading — Colour grading: white balance and corrections before the tonemapper, a LUT after it (the identity by default; M16...
+  lens: Lens — Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16 16.6).
   priority: i32 — The highest priority camera is the default view
 @methods default, exposure
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
@@ -434,7 +452,7 @@
 @calls [Projection.default, Bloom.default, DepthOfField.default, Grading.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 95
+@source_line 98
 
 ---
 
@@ -442,7 +460,7 @@
 @purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde & de Rousiers 2014;...
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 114
+@source_line 118
 
 ---
 
@@ -457,7 +475,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 123
+@source_line 127
 
 ---
 
@@ -465,7 +483,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 139
+@source_line 143
 
 ---
 
@@ -481,7 +499,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 153
+@source_line 157
 
 ---
 
@@ -489,7 +507,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 171
+@source_line 175
 
 ---
 
@@ -507,7 +525,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 186
+@source_line 190
 
 ---
 
@@ -515,7 +533,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 210
+@source_line 214
 
 ---
 
@@ -528,7 +546,7 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 227
+@source_line 231
 
 ---
 
@@ -1150,6 +1168,159 @@
 
 ---
 
+@type Vignette
+@kind struct
+@purpose Radial darkening towards the corners
+@fields
+  intensity: f32 — How much the corners darken (0: off; 1: the full cos⁴ falloff)
+@methods is_on
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 43
+
+---
+
+@fn Vignette.is_on
+@purpose Whether it darkens anything
+@sig (self) -> bool
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 165
+
+---
+
+@type ChromaticAberration
+@kind struct
+@purpose Per-channel radial offsets, growing towards the corners
+@fields
+  intensity: f32 — How far red and blue split (0: off)
+  start_offset: f32 — Normalised radius where the split starts (0: the centre; 1: the corners)
+@methods is_on
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 52
+
+---
+
+@fn ChromaticAberration.is_on
+@purpose Whether it shifts anything (a start offset of 1 leaves nothing to shift)
+@sig (self) -> bool
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 172
+
+---
+
+@type Grain
+@kind struct
+@purpose Film grain on display values, deterministic per frame index
+@fields
+  intensity: f32 — The noise's amplitude in encoded display values (0: off)
+  response: f32 — How much brighter pixels get less grain (0: uniform; 1: none at white)
+  size: u32 — The grain's cell size in whole pixels
+@methods default, is_on
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 64
+
+---
+
+@fn Grain.default
+@sig () -> Grain
+@trait_impl Default
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 77
+
+---
+
+@fn Grain.is_on
+@purpose Whether it adds noise
+@sig (self) -> bool
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 179
+
+---
+
+@type LensDirt
+@kind struct
+@purpose A dirt texture lit by bloom's glow
+@fields
+  texture: AssetRef? — The dirt mask, stretched over the frame (none: off)
+  intensity: f32 — The glow's multiplier through the mask (0: off)
+@methods applied_texture
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 89
+
+---
+
+@fn LensDirt.applied_texture
+@purpose The dirt texture, while it has one and a non-zero intensity
+@sig (self) -> AssetRef?
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 186
+
+---
+
+@type Lens
+@kind struct
+@purpose Lens effects on a camera (all off by default)
+@fields
+  vignette: Vignette — Darkening towards the corners
+  chromatic_aberration: ChromaticAberration — Colour fringes towards the corners
+  grain: Grain — Film grain
+  dirt: LensDirt — Dirt lit by bloom
+@methods validate, is_on
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 100
+
+---
+
+@fn Lens.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! LensError
+@calls [lens::check]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 143
+
+---
+
+@fn Lens.is_on
+@purpose Whether any effect changes the frame; dirt counts only while `bloom` is on
+@sig (self, bloom: bool) -> bool
+@calls [Vignette.is_on, ChromaticAberration.is_on, Grain.is_on, LensDirt.applied_texture]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 155
+
+---
+
+@type LensError
+@kind enum
+@purpose Why lens settings were refused
+@variants
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 113
+
+---
+
+@type PassInputs
+@kind struct
+@purpose What the tonemap pass reads for one frame, besides the lens settings
+@fields
+  hdr: HdrImage — The pre-exposed HDR input (the post stack's)
+  bloom: Bloom — Bloom's settings (its chain reads `hdr`, unshifted)
+  dirt: HdrImage? — The dirt mask's texels (linear), when the camera has one
+  grading: Grading — The grade
+  lut: LutData? — The grade's LUT, loaded
+  tonemap: Tonemap — The operator
+  frame: u32 — The frame index grain is seeded with
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 278
+
+---
+
 @type PcfKernel
 @kind enum
 @purpose Percentage-closer filter size
@@ -1293,9 +1464,27 @@
 @fn composite
 @purpose The frame after the composite (`hdr` unchanged while bloom is off or the image too small)
 @sig (hdr: HdrImage, settings: Bloom) -> HdrImage
-@calls [Bloom.is_on, chain, level_sizes, HdrImage.width, HdrImage.height, scaled, tent, prefilter]
+@calls [glow, composite_pixel]
 @source_file crates/concordia-render-types/src/bloom.rs
 @source_line 241
+
+---
+
+@fn glow
+@purpose The chain's glow at each of `hdr`'s pixels (upsampled, divided by the level count), or `None` while bloom is off or...
+@sig (hdr: HdrImage, settings: Bloom) -> HdrImage?
+@calls [Bloom.is_on, chain, level_sizes, HdrImage.width, HdrImage.height, scaled, tent]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 259
+
+---
+
+@fn composite_pixel
+@purpose One pixel's composite: `c + (glow − prefilter(c)) · intensity`
+@sig (c: [f32; 3], glow: [f32; 3], settings: Bloom) -> [f32; 3]
+@calls [prefilter]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 280
 
 ---
 
@@ -1304,7 +1493,7 @@
 @sig (source: HdrImage, size: [u32; 2], karis: bool) -> HdrImage
 @calls [corner, image]
 @source_file crates/concordia-render-types/src/bloom.rs
-@source_line 269
+@source_line 287
 
 ---
 
@@ -1313,7 +1502,7 @@
 @sig (source: HdrImage, [x,y]: [i64; 2], karis: bool) -> [f32; 3]
 @calls [HdrImage.at, bloom::luma]
 @source_file crates/concordia-render-types/src/bloom.rs
-@source_line 286
+@source_line 304
 
 ---
 
@@ -1322,7 +1511,7 @@
 @sig (down: HdrImage, small: HdrImage, radius: f32) -> HdrImage
 @calls [HdrImage.width, HdrImage.height, tent, scaled, image]
 @source_file crates/concordia-render-types/src/bloom.rs
-@source_line 307
+@source_line 325
 
 ---
 
@@ -1330,7 +1519,7 @@
 @purpose An image of `size` (its pixels are built to fill it)
 @sig (size: [u32; 2], pixels: [[f32; 3]]) -> HdrImage
 @source_file crates/concordia-render-types/src/bloom.rs
-@source_line 324
+@source_line 342
 
 ---
 
@@ -1338,25 +1527,25 @@
 @purpose Where texel `pixel` of a `large` image's centre falls in a `small` one (texel units)
 @sig (pixel: [u32; 2], large: [u32; 2], small: [u32; 2]) -> [f32; 2]
 @source_file crates/concordia-render-types/src/bloom.rs
-@source_line 334
+@source_line 352
 
 ---
 
 @fn tent
 @purpose The 3 × 3 tent (1 2 1 / 16) over `image` around `p`, `radius` texels apart
 @sig (image: HdrImage, p: [f32; 2], radius: f32) -> [f32; 3]
-@calls [bilinear]
+@calls [bloom::bilinear]
 @source_file crates/concordia-render-types/src/bloom.rs
-@source_line 339
+@source_line 357
 
 ---
 
-@fn bilinear
+@fn bloom::bilinear
 @purpose `image` at continuous texel coordinate `p` (texel centres at i + 0.5), bilinearly, clamped
 @sig (image: HdrImage, p: [f32; 2]) -> [f32; 3]
 @calls [HdrImage.at]
 @source_file crates/concordia-render-types/src/bloom.rs
-@source_line 353
+@source_line 371
 
 ---
 
@@ -1379,14 +1568,14 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 239
+@source_line 243
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 243
+@source_line 247
 
 ---
 
@@ -1626,12 +1815,115 @@
 
 ---
 
+@fn lens::check
+@purpose Refuses `value` unless finite and in `min..=max`, naming `field`
+@sig (field: str, value: f32, (min,max): (f32, f32)) -> None ! LensError
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 129
+
+---
+
+@fn offset
+@purpose Pixel `pixel`'s centre minus the centre of a `size` image, and that centre
+@sig (pixel: [u32; 2], size: [u32; 2]) -> ([f32; 2], [f32; 2])
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 192
+
+---
+
+@fn radius
+@purpose The normalised radius of pixel `pixel`'s centre in a `size` image (0 centre, 1 corners)
+@sig (pixel: [u32; 2], size: [u32; 2]) -> f32
+@calls [offset]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 199
+
+---
+
+@fn vignette
+@purpose The vignette's factor at normalised radius `r` (exactly 1 at the centre)
+@sig (intensity: f32, r: f32) -> f32
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 205
+
+---
+
+@fn lens::bilinear
+@purpose `image` sampled bilinearly at continuous pixel position `p` (texel centres at `x + 0.5`), clamped to the edges
+@sig (image: HdrImage, p: [f32; 2]) -> [f32; 3]
+@calls [HdrImage.at]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 212
+
+---
+
+@fn chromatic_aberration
+@purpose The HDR input at `pixel` with red and blue sampled at their radial offsets
+@sig (ca: ChromaticAberration, image: HdrImage, pixel: [u32; 2]) -> [f32; 3]
+@calls [HdrImage.width, HdrImage.height, offset, radius, HdrImage.at, lens::bilinear]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 226
+
+---
+
+@fn pcg3d
+@purpose The pcg3d hash (Jarzynski & Olano 2020)
+@sig (v: [u32; 3]) -> [u32; 3]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 238
+
+---
+
+@fn grain_noise
+@purpose The grain noise in [−0.5, 0.5) of `pixel` at frame `frame` with cells of `size` pixels
+@sig (pixel: [u32; 2], frame: u32, size: u32) -> f32
+@calls [pcg3d]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 252
+
+---
+
+@fn grain
+@purpose Linear display value `display` with `grain` added at `pixel` and frame `frame`
+@sig (grain: Grain, pixel: [u32; 2], frame: u32, display: [f32; 3]) -> [f32; 3]
+@calls [Grain.is_on, grading::luma, grain_noise, srgb_decode]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 260
+
+---
+
+@fn dirt
+@purpose The dirt light added for `glow` (the glow bloom adds) through mask value `mask`
+@sig (glow: [f32; 3], mask: [f32; 3], intensity: f32) -> [f32; 3]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 272
+
+---
+
+@fn tonemap_pass
+@purpose The tonemap pass's linear display values, row by row, in its order: chromatic aberration (sampling the HDR input),...
+@sig (lens: Lens, inputs: PassInputs) -> [[f32; 3]]
+@calls [HdrImage.width, HdrImage.height, glow, ChromaticAberration.is_on, chromatic_aberration, HdrImage.pixels, composite_pixel, dirt_mask, dirt, display, Vignette.is_on, vignette, radius, Grain.is_on, grain]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 298
+
+---
+
+@fn dirt_mask
+@purpose The dirt mask stretched over a `size` frame, sampled bilinearly at `pixel`'s centre
+@sig (mask: HdrImage, pixel: [u32; 2], size: [u32; 2]) -> [f32; 3]
+@calls [lens::bilinear, HdrImage.width, HdrImage.height]
+@source_file crates/concordia-render-types/src/lens.rs
+@source_line 339
+
+---
+
 @fn register_components
 @purpose Registers the render components (`RenderModule` does this in a project; hosts without the renderer, like the path...
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 34
+@source_line 36
 
 ---
 

@@ -125,64 +125,109 @@ pub enum LensError {
     },
 }
 
+/// Refuses `value` unless finite and in `min..=max`, naming `field`.
+fn check(field: &'static str, value: f32, (min, max): (f32, f32)) -> Result<(), LensError> {
+    match value.is_finite() && (min..=max).contains(&value) {
+        true => Ok(()),
+        false => Err(LensError::OutOfRange {
+            field,
+            value,
+            min,
+            max,
+        }),
+    }
+}
+
 impl Lens {
     /// Refuses values out of range, naming the field.
     pub fn validate(&self) -> Result<(), LensError> {
-        Ok(())
+        let ca = &self.chromatic_aberration;
+        check("vignette.intensity", self.vignette.intensity, (0.0, 1.0))?;
+        check("chromatic_aberration.intensity", ca.intensity, (0.0, 5.0))?;
+        check(
+            "chromatic_aberration.start_offset",
+            ca.start_offset,
+            (0.0, 1.0),
+        )?;
+        check("grain.intensity", self.grain.intensity, (0.0, 1.0))?;
+        check("grain.response", self.grain.response, (0.0, 1.0))?;
+        check(
+            "grain.size",
+            self.grain.size as f32,
+            (1.0, MAX_GRAIN_SIZE as f32),
+        )?;
+        check("dirt.intensity", self.dirt.intensity, (0.0, 16.0))
     }
 
     /// Whether any effect changes the frame; dirt counts only while `bloom` is on.
     pub fn is_on(&self, bloom: bool) -> bool {
-        let _ = bloom;
-        false
+        self.vignette.is_on()
+            || self.chromatic_aberration.is_on()
+            || self.grain.is_on()
+            || (bloom && self.dirt.applied_texture().is_some())
     }
 }
 
 impl Vignette {
     /// Whether it darkens anything.
     pub fn is_on(&self) -> bool {
-        false
+        self.intensity > 0.0
     }
 }
 
 impl ChromaticAberration {
-    /// Whether it shifts anything.
+    /// Whether it shifts anything (a start offset of 1 leaves nothing to shift).
     pub fn is_on(&self) -> bool {
-        false
+        self.intensity > 0.0 && self.start_offset < 1.0
     }
 }
 
 impl Grain {
     /// Whether it adds noise.
     pub fn is_on(&self) -> bool {
-        false
+        self.intensity > 0.0
     }
 }
 
 impl LensDirt {
     /// The dirt texture, while it has one and a non-zero intensity.
     pub fn applied_texture(&self) -> Option<&AssetRef> {
-        None
+        self.texture.as_ref().filter(|_| self.intensity > 0.0)
     }
+}
+
+/// Pixel `pixel`'s centre minus the centre of a `size` image, and that centre.
+fn offset(pixel: [u32; 2], size: [u32; 2]) -> ([f32; 2], [f32; 2]) {
+    let centre = size.map(|s| s as f32 * 0.5);
+    let p = [0, 1].map(|k| pixel[k] as f32 + 0.5 - centre[k]);
+    (p, centre)
 }
 
 /// The normalised radius of pixel `pixel`'s centre in a `size` image (0 centre, 1 corners).
 pub fn radius(pixel: [u32; 2], size: [u32; 2]) -> f32 {
-    let _ = (pixel, size);
-    0.0
+    let (d, c) = offset(pixel, size);
+    ((d[0] * d[0] + d[1] * d[1]) / (c[0] * c[0] + c[1] * c[1])).sqrt()
 }
 
-/// The vignette's factor at normalised radius `r` (1 at the centre).
+/// The vignette's factor at normalised radius `r` (exactly 1 at the centre).
 pub fn vignette(intensity: f32, r: f32) -> f32 {
-    let _ = (intensity, r);
-    1.0
+    let k = 1.0 + r * r;
+    1.0 - intensity * (1.0 - 1.0 / (k * k))
 }
 
 /// `image` sampled bilinearly at continuous pixel position `p` (texel centres at `x + 0.5`),
 /// clamped to the edges.
 pub fn bilinear(image: &HdrImage, p: [f32; 2]) -> [f32; 3] {
-    let _ = p;
-    image.at(0, 0)
+    let q = p.map(|v| v - 0.5);
+    let base = q.map(f32::floor);
+    let f = [q[0] - base[0], q[1] - base[1]];
+    let (x, y) = (base[0] as i64, base[1] as i64);
+    let row = |y| {
+        let (a, b) = (image.at(x, y), image.at(x + 1, y));
+        [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * f[0])
+    };
+    let (top, bottom) = (row(y), row(y + 1));
+    [0, 1, 2].map(|k| top[k] + (bottom[k] - top[k]) * f[1])
 }
 
 /// The HDR input at `pixel` with red and blue sampled at their radial offsets.
@@ -191,31 +236,57 @@ pub fn chromatic_aberration(
     image: &HdrImage,
     pixel: [u32; 2],
 ) -> [f32; 3] {
-    let _ = ca;
-    image.at(i64::from(pixel[0]), i64::from(pixel[1]))
+    let size = [image.width(), image.height()];
+    let (d, c) = offset(pixel, size);
+    let ramp = ((radius(pixel, size) - ca.start_offset) / (1.0 - ca.start_offset).max(1e-6))
+        .clamp(0.0, 1.0);
+    let s = ca.intensity * CA_SCALE * ramp;
+    let at = |scale: f32| [c[0] + d[0] * scale, c[1] + d[1] * scale];
+    let green = image.at(i64::from(pixel[0]), i64::from(pixel[1]))[1];
+    [
+        bilinear(image, at(1.0 - s))[0],
+        green,
+        bilinear(image, at(1.0 + s))[2],
+    ]
 }
 
 /// The pcg3d hash (Jarzynski & Olano 2020).
 pub fn pcg3d(v: [u32; 3]) -> [u32; 3] {
+    let mut v = v.map(|x| x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223));
+    let mix = |v: &mut [u32; 3]| {
+        v[0] = v[0].wrapping_add(v[1].wrapping_mul(v[2]));
+        v[1] = v[1].wrapping_add(v[2].wrapping_mul(v[0]));
+        v[2] = v[2].wrapping_add(v[0].wrapping_mul(v[1]));
+    };
+    mix(&mut v);
+    v = v.map(|x| x ^ (x >> 16));
+    mix(&mut v);
     v
 }
 
 /// The grain noise in [−0.5, 0.5) of `pixel` at frame `frame` with cells of `size` pixels.
 pub fn grain_noise(pixel: [u32; 2], frame: u32, size: u32) -> f32 {
-    let _ = (pixel, frame, size);
-    0.0
+    debug_assert!(size >= 1, "grain cells are at least a pixel");
+    let size = size.max(1);
+    let h = pcg3d([pixel[0] / size, pixel[1] / size, frame]);
+    (h[0] >> 8) as f32 / 16_777_216.0 - 0.5
 }
 
 /// Linear display value `display` with `grain` added at `pixel` and frame `frame`.
 pub fn grain(grain: &Grain, pixel: [u32; 2], frame: u32, display: [f32; 3]) -> [f32; 3] {
-    let _ = (grain, pixel, frame);
-    display
+    if !grain.is_on() {
+        return display;
+    }
+    let encoded = display.map(crate::tonemap::srgb_encode);
+    let y = crate::grading::luma(encoded).clamp(0.0, 1.0);
+    let amplitude = grain.intensity * (1.0 - grain.response * y);
+    let n = grain_noise(pixel, frame, grain.size) * amplitude;
+    encoded.map(|e| crate::tonemap::srgb_decode(e + n))
 }
 
 /// The dirt light added for `glow` (the glow bloom adds) through mask value `mask`.
 pub fn dirt(glow: [f32; 3], mask: [f32; 3], intensity: f32) -> [f32; 3] {
-    let _ = (glow, mask, intensity);
-    [0.0; 3]
+    [0, 1, 2].map(|k| glow[k] * mask[k] * intensity)
 }
 
 /// What the tonemap pass reads for one frame, besides the lens settings.

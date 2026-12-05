@@ -76,6 +76,7 @@ export interface Camera {
    */
   exposure_ev100?: number;
   grading?: Grading;
+  lens?: Lens;
   msaa?: Msaa;
   /**
    * The highest priority camera is the default view.
@@ -380,4 +381,66 @@ export interface WhiteBalance {
    * Green (−) to magenta (+) correction (0: none).
    */
   tint?: number;
+}
+/**
+ * Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16
+ * 16.6).
+ */
+export interface Lens {
+  chromatic_aberration?: ChromaticAberration;
+  dirt?: LensDirt;
+  grain?: Grain;
+  vignette?: Vignette;
+}
+/**
+ * Colour fringes towards the corners.
+ */
+export interface ChromaticAberration {
+  /**
+   * How far red and blue split (0: off).
+   */
+  intensity?: number;
+  /**
+   * Normalised radius where the split starts (0: the centre; 1: the corners).
+   */
+  start_offset?: number;
+}
+/**
+ * Dirt lit by bloom.
+ */
+export interface LensDirt {
+  /**
+   * The glow's multiplier through the mask (0: off).
+   */
+  intensity?: number;
+  /**
+   * The dirt mask, stretched over the frame (none: off).
+   */
+  texture?: null | string;
+}
+/**
+ * Film grain.
+ */
+export interface Grain {
+  /**
+   * The noise's amplitude in encoded display values (0: off).
+   */
+  intensity?: number;
+  /**
+   * How much brighter pixels get less grain (0: uniform; 1: none at white).
+   */
+  response?: number;
+  /**
+   * The grain's cell size in whole pixels.
+   */
+  size?: number;
+}
+/**
+ * Darkening towards the corners.
+ */
+export interface Vignette {
+  /**
+   * How much the corners darken (0: off; 1: the full cos⁴ falloff).
+   */
+  intensity?: number;
 }

@@ -3,9 +3,8 @@
 @module concordia-render/post
 @lang rust
 @version 0.0.0
-@code_version git:8083aa8f
 @purpose Post-processing on the scene's HDR (M16, ADR-0018): passes named `post.*`.
-@depends [concordia-assets, concordia-render, concordia-render/graph, concordia-render/temporal, concordia-rhi]
+@depends [concordia-assets, concordia-render, concordia-render-types, concordia-render/graph, concordia-render/temporal, concordia-rhi]
 @aid_version 0.2
 
 ---
@@ -32,7 +31,7 @@
 @type usize
 @value 21
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 259
+@source_line 322
 
 ---
 
@@ -169,7 +168,7 @@
 @methods with, contains, is_empty, entry, defines
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 20
+@source_line 22
 
 ---
 
@@ -177,7 +176,7 @@
 @purpose These features plus `feature` when `on`
 @sig (self, feature: TonemapFeatures, on: bool) -> TonemapFeatures
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 37
+@source_line 42
 
 ---
 
@@ -185,7 +184,7 @@
 @purpose Whether every bit of `feature` is set
 @sig (self, feature: TonemapFeatures) -> bool
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 45
+@source_line 50
 
 ---
 
@@ -193,7 +192,7 @@
 @purpose Whether no feature is set
 @sig (self) -> bool
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 50
+@source_line 55
 
 ---
 
@@ -202,7 +201,7 @@
 @sig (self) -> str
 @calls [TonemapFeatures.is_empty]
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 55
+@source_line 60
 
 ---
 
@@ -211,13 +210,13 @@
 @sig (self) -> dict[str, str]
 @calls [TonemapFeatures.is_empty, TonemapFeatures.contains]
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 63
+@source_line 68
 
 ---
 
 @type TonemapPostPush
 @kind struct
-@purpose Push constants of `tonemap_post` (mirrors `tonemap.slang`): bloom's composite inputs (unused without bloom) and the...
+@purpose Push constants of `tonemap_post` (mirrors `tonemap.slang`): bloom's composite inputs (unused without bloom), the...
 @fields
   hdr: u32 — The HDR texture
   mode: u32 — The tonemapper's mode
@@ -234,26 +233,44 @@
   radius: f32 — The tent's radius
   inv_levels: f32 — 1 / bloom's level count
   grade: u32 — The grade buffer (`grade_data`)
-@methods new, bytes
+  vignette: f32 — The vignette's intensity
+  ca_intensity: f32 — Chromatic aberration's intensity
+  ca_start: f32 — Its start offset
+  grain_intensity: f32 — Grain's intensity
+  grain_response: f32 — Its response
+  grain_size: u32 — Its cell size in pixels
+  frame: u32 — The frame index grain is seeded with
+  dirt: u32 — The dirt mask's bindless index
+  dirt_intensity: f32 — The dirt's intensity
+@methods new, lens, bytes
 @implements [Debug, Clone, Copy, Default, PartialEq]
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 82
+@source_line 88
 
 ---
 
 @fn TonemapPostPush.new
-@purpose The push for HDR texture `hdr` under tonemapper `mode`, with `bloom`'s composite (its indices filled in) and grade...
-@sig (hdr: u32, mode: u32, bloom: BloomCompositePush?, grade: u32) -> TonemapPostPush
+@purpose The push for HDR texture `hdr` under tonemapper `mode`, with `bloom`'s composite (its indices filled in), grade...
+@sig ((hdr,mode): (u32, u32), bloom: BloomCompositePush?, grade: u32, lens: LensConstants) -> TonemapPostPush
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 136
+@source_line 169
+
+---
+
+@fn TonemapPostPush.lens
+@purpose The lens settings it carries
+@sig (self) -> LensConstants
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 205
 
 ---
 
 @fn TonemapPostPush.bytes
 @purpose The push constants' bytes
 @sig (self) -> bytes
+@calls [TonemapPostPush.lens, LensConstants.words]
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 158
+@source_line 220
 
 ---
 
@@ -269,7 +286,7 @@
 @methods upload
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 188
+@source_line 251
 
 ---
 
@@ -278,7 +295,44 @@
 @sig (device: dyn Device, up: Uploads, lut: LutData, label: str) -> GpuLut ! RhiError
 @calls [concordia-render.Uploads.lut, concordia-rhi.Device.texture_index, concordia-assets.LutData.size, concordia-assets.LutData.domain_min, concordia-assets.LutData.domain_max]
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 203
+@source_line 266
+
+---
+
+@type LensConstants
+@kind struct
+@purpose One frame's lens settings as `lens.slang`'s `LensSettings` (an effect at 0 is off)
+@fields
+  vignette: f32 — The vignette's intensity
+  ca_intensity: f32 — Chromatic aberration's intensity
+  ca_start: f32 — Its start offset
+  grain_intensity: f32 — Grain's intensity
+  grain_response: f32 — Its response
+  grain_size: u32 — Its cell size in pixels
+  frame: u32 — The frame index grain is seeded with
+  dirt: u32 — The dirt mask's bindless index
+  dirt_intensity: f32 — The dirt's intensity (0 without a mask or bloom)
+@methods new, words
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/post/lens.rs
+@source_line 10
+
+---
+
+@fn LensConstants.new
+@purpose `lens` at frame `frame`, with the dirt mask's bindless index when it is drawn (it needs bloom and a loaded mask)
+@sig (lens: Lens, frame: u32, dirt: u32?) -> LensConstants
+@calls [concordia-render-types.ChromaticAberration.is_on]
+@source_file crates/concordia-render/src/post/lens.rs
+@source_line 34
+
+---
+
+@fn LensConstants.words
+@purpose The words in `LensSettings`' order
+@sig (self) -> [u32; 9]
+@source_file crates/concordia-render/src/post/lens.rs
+@source_line 51
 
 ---
 
@@ -312,4 +366,4 @@
 @purpose The grade buffer's float4s: rows 0–2 the white balance matrix; 3–17 the shadows', midtones' and highlights'...
 @sig (constants: GradeConstants, lut: (GpuLut, f32)?) -> bytes
 @source_file crates/concordia-render/src/post/grade.rs
-@source_line 224
+@source_line 287
