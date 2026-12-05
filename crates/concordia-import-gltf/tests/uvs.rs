@@ -308,3 +308,41 @@ fn import_report_names_the_generated_sets() {
 fn gltf_importer_version_is_7() {
     assert_eq!(GltfImporter.version(), 7);
 }
+
+/// What `asset.unwrap` does to a real model (M15 15.4c): the edited settings import into the DDC
+/// first, so the re-import after the sidecar is written is a cache hit that leaves the written
+/// text exactly as it was (an undo then restores the old text without a conflict).
+#[test]
+fn unwrap_settings_import_before_the_sidecar_is_written() {
+    use concordia_assets::{Sidecar, Uv1Mode, UvEdit};
+    let mut p = common::Project::new();
+    let report = p.sample("Box", "glTF-Binary", "Box.glb");
+    let rel = Path::new("Box/glTF-Binary/Box.glb");
+    let path = p.dir.path().join("Box/glTF-Binary/Box.glb.import.ron");
+    let mut sidecar = Sidecar::read(&path).unwrap();
+    let edit = UvEdit {
+        uv1: Some(Uv1Mode::Generate),
+        ..UvEdit::default()
+    };
+    edit.apply(&mut sidecar.settings).unwrap();
+    p.db.import_with_settings(report.id, &sidecar.settings)
+        .unwrap();
+    let part = common::Project::sub(&report, "mesh/Mesh/0");
+    assert!(
+        p.db.load_mesh(&part).unwrap().uv1.is_empty(),
+        "the loaded mesh is unchanged until the sidecar is written"
+    );
+    let text = concordia_scene::write_document(&sidecar).unwrap();
+    std::fs::write(&path, &text).unwrap();
+    let after = p.db.import(rel).unwrap();
+    assert!(after.cached, "the re-import is a cache hit");
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        text,
+        "the text stays"
+    );
+    assert!(
+        !p.db.load_mesh(&part).unwrap().uv1.is_empty(),
+        "uv1 generated"
+    );
+}

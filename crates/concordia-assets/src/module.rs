@@ -101,6 +101,7 @@ impl EngineModule for AssetsModule {
             MethodInfo::of::<AssetList>(),
             MethodInfo::of::<crate::meshlet_stats::AssetMeshletStats>(),
             MethodInfo::of::<crate::uv_stats::AssetUvStats>(),
+            MethodInfo::of::<crate::unwrap_method::AssetUnwrap>(),
             MethodInfo::of::<crate::uv_layout::AssetUvLayout>(),
             MethodInfo::of::<crate::prefab_method::PrefabInstantiate>(),
             MethodInfo::of::<crate::files::ProjectFiles>(),

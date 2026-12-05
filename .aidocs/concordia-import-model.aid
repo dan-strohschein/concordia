@@ -23,7 +23,7 @@
 @type u32
 @value 2
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -32,7 +32,7 @@
 @type u32
 @value 1
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -304,7 +304,7 @@
 @fn ModelSettings.uv_settings
 @purpose The UV generation settings
 @sig (self) -> UvSettings
-@calls [UvResolution.get]
+@calls [concordia-assets.UvResolution.get]
 @source_file crates/concordia-import-model/src/settings.rs
 @source_line 55
 
@@ -358,113 +358,6 @@
 
 ---
 
-@type UvsMode
-@kind enum
-@purpose The sidecar's `uvs`: what an import does with `uv0`
-@variants
-  | Keep — The source's UVs (zero-filled when it has none)
-  | GenerateIfMissing — Generated when the source has none
-  | Regenerate — Always generated, replacing the source's (its tangents are recomputed)
-@methods deserialize
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 26
-
----
-
-@fn UvsMode.deserialize
-@sig [D: Deserializer](d: D) -> UvsMode ! D.Error
-@calls [choice]
-@trait_impl Deserialize
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 75
-
----
-
-@type Uv1Mode
-@kind enum
-@purpose The sidecar's `uv1`: what an import does with the second UV set
-@variants
-  | Keep — The source's second set, if any
-  | Generate — A unique, non-overlapping set generated for every part
-@methods name, serialize, deserialize
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 38
-
----
-
-@fn Uv1Mode.name
-@purpose The sidecar's name for this mode
-@sig (self) -> str
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 93
-
----
-
-@fn Uv1Mode.serialize
-@sig [S: Serializer](self, s: S) -> S.Ok ! S.Error
-@calls [Uv1Mode.name]
-@trait_impl Serialize
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 102
-
----
-
-@fn Uv1Mode.deserialize
-@sig [D: Deserializer](d: D) -> Uv1Mode ! D.Error
-@calls [choice]
-@trait_impl Deserialize
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 108
-
----
-
-@type UvResolution
-@kind newtype
-@purpose The sidecar's `uv_resolution`: the atlas size padding is measured in (16..=16384).
-@fields
-  0: u32
-@methods new, get, default, deserialize
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 48
-
----
-
-@fn UvResolution.new
-@purpose A resolution, refused outside [`Self::RANGE`] with an error naming the field
-@sig (texels: u32) -> UvResolution ! str
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 55
-
----
-
-@fn UvResolution.get
-@purpose Texels per side
-@sig (self) -> u32
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 63
-
----
-
-@fn UvResolution.default
-@sig () -> UvResolution
-@trait_impl Default
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 69
-
----
-
-@fn UvResolution.deserialize
-@sig [D: Deserializer](d: D) -> UvResolution ! D.Error
-@calls [UvResolution.new]
-@trait_impl Deserialize
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 99
-
----
-
 @type UvSettings
 @kind struct
 @purpose The UV generation settings of one import
@@ -475,16 +368,16 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 135
+@source_line 27
 
 ---
 
 @fn UvSettings.default
 @sig () -> UvSettings
-@calls [UvResolution.default, UvResolution.get]
+@calls [concordia-assets.UvResolution.default, concordia-assets.UvResolution.get]
 @trait_impl Default
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 145
+@source_line 37
 
 ---
 
@@ -496,7 +389,7 @@
   jobs: JobSystem — The import job pool
   cache: dyn DerivedCache — The unwrap cache (the DDC in an import)
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 155
+@source_line 47
 
 ---
 
@@ -510,7 +403,7 @@
   charts: u32
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 166
+@source_line 58
 
 ---
 
@@ -751,20 +644,12 @@
 
 ---
 
-@fn choice
-@purpose One of `options` by its string name; anything else is an error naming `field`
-@sig [D: Deserializer, T: Copy](d: D, field: str, options: [(str, T)]) -> T ! D.Error
-@source_file crates/concordia-import-model/src/uvs.rs
-@source_line 114
-
----
-
 @fn generate_uvs
 @purpose Generates the UV sets `ctx.settings` asks for on one unfinished part, splitting its vertices along the seams; `None`...
 @sig (mesh: MeshData, ctx: UvContext) -> UvProvenance? ! str
 @calls [cached_unwrap, split]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 175
+@source_line 67
 
 ---
 
@@ -773,7 +658,7 @@
 @sig (mesh: MeshData, sub: str, ctx: UvContext, out: ImportOutput) -> None ! str
 @calls [generate_uvs, concordia-assets.UvProvenance.notes, finish_mesh]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 221
+@source_line 113
 
 ---
 
@@ -782,7 +667,7 @@
 @sig (mesh: MeshData, settings: UnwrapSettings, ctx: UvContext) -> CachedUnwrap ! str
 @calls [cache_key, concordia-assets.DerivedCache.get, fits, concordia-assets.encode, concordia-assets.DerivedCache.put]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 235
+@source_line 127
 
 ---
 
@@ -791,7 +676,7 @@
 @sig (bytes: bytes, mesh: MeshData) -> CachedUnwrap?
 @calls [concordia-assets.importer::decode]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 262
+@source_line 154
 
 ---
 
@@ -800,7 +685,7 @@
 @sig (positions: [[f32; 3]], indices: [u32], settings: UnwrapSettings) -> DdcKey
 @calls [concordia-core.DdcKey.of]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 274
+@source_line 166
 
 ---
 
@@ -808,7 +693,7 @@
 @purpose An unwrap error as an import error; a full atlas suggests a larger `uv_resolution`
 @sig (e: UnwrapError) -> str
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 293
+@source_line 185
 
 ---
 
@@ -817,14 +702,14 @@
 @sig (mesh: MeshData, u: CachedUnwrap) -> None ! str
 @calls [drop_partial, carry]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 309
+@source_line 201
 
 ---
 
 @fn drop_partial
 @sig [T](stream: [T], n: usize) -> None
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 337
+@source_line 229
 
 ---
 
@@ -833,4 +718,4 @@
 @sig [T: Copy](xref: [u32], stream: [T]) -> [T] ! str
 @calls [concordia-unwrap.remap]
 @source_file crates/concordia-import-model/src/uvs.rs
-@source_line 344
+@source_line 236
