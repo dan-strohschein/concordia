@@ -568,6 +568,20 @@ mod tests {
     }
 
     #[test]
+    fn each_unknown_orders_by_its_vertex_guess() {
+        let points = guess_points(&[1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(
+            points,
+            vec![
+                [1.0, 2.0, 0.0],
+                [1.0, 2.0, 0.0],
+                [3.0, 4.0, 0.0],
+                [3.0, 4.0, 0.0]
+            ]
+        );
+    }
+
+    #[test]
     fn flatten_output_is_pinned() {
         // Bit-exact UVs of a curved 24² chart: the ordering (its points, axes and ties) moves the rounding.
         let (t, b) = tilted_basis();

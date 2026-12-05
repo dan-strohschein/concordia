@@ -116,21 +116,26 @@ pub(crate) mod tests {
 
     #[test]
     fn ties_on_the_cut_axis_go_by_row_index() {
-        // A 12 × 12 grid whose points are rounded to a coarse lattice: many rows share a coordinate.
-        let (a, exact) = grid_laplacian(12, 0.0);
-        let points: Vec<V3> = exact
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                [
-                    (p[0] / 3.0).floor(),
-                    ((p[1] + (i % 5) as f64) / 4.0).floor(),
-                    0.0,
-                ]
+        // No couplings, so no separators. Rows 0..=64 lie left (x = −i, so the first cut leaves them in descending
+        // index order), all at y = 0 except row 0 at y = 1000; rows 65.. lie far right. The left half is then cut
+        // along y through 64 tied rows: the index tie-break sends rows 1..=32 low, not 33..=64.
+        let n = 130u32;
+        let a = Csr::from_triplets(n as usize, (0..n).map(|i| (i, i, 1.0)).collect());
+        let points: Vec<V3> = (0..n)
+            .map(|i| {
+                let i = f64::from(i);
+                if i <= 64.0 {
+                    [-i, if i == 0.0 { 1000.0 } else { 0.0 }, 0.0]
+                } else {
+                    [1000.0 + i, 0.0, 0.0]
+                }
             })
             .collect();
         let order = nested_dissection(&a, &points);
-        let pin = crate::geom::fnv1a(order.iter().map(|&o| u64::from(o)));
-        assert_eq!(pin, 0xdd69_62db_be59_05e5, "{pin:#018x}");
+        assert_eq!(&order[..32], &(1..=32).collect::<Vec<u32>>()[..]);
+        assert_eq!(
+            &order[32..65],
+            &[0].into_iter().chain(33..=64).collect::<Vec<u32>>()[..]
+        );
     }
 }

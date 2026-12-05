@@ -578,49 +578,67 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_rectangle_search_takes_24_bisection_steps_past_the_first_fit() {
-        let oriented: Vec<Oriented> = (0..30)
+    /// Rectangles of assorted sizes, oriented (`count` of them, sizes cycling with `seed`).
+    fn rectangles(count: u32, seed: u32) -> Vec<Oriented> {
+        (0..count)
             .map(|k| {
-                orient(&rotated_rect(
-                    1.0 + f64::from(k % 7),
-                    0.3 + f64::from(k % 4),
-                    0.0,
-                    [0.0; 2],
-                ))
+                let (w, h) = (
+                    1.0 + f64::from((k + seed) % 7),
+                    0.3 + f64::from((k * 3 + seed) % 4),
+                );
+                orient(&rotated_rect(w, h, 0.0, [0.0; 2]))
             })
-            .collect();
-        // The sequential search, as 15.1a wrote it.
+            .collect()
+    }
+
+    /// 15.1a's sequential rectangle search: halve from the bound to a first fit, then `steps` bisection steps.
+    fn sequential_rectangle_scale(charts: &[Oriented], steps: u32) -> (f64, f64) {
         let r = f64::from(SETTINGS.resolution);
-        let box_area: f64 = oriented.iter().map(|c| c.width * c.height).sum();
-        let longest = oriented
+        let box_area: f64 = charts.iter().map(|c| c.width * c.height).sum();
+        let longest = charts
             .iter()
             .map(|c| c.width.max(c.height))
             .fold(0.0, f64::max);
         let hi = (r / box_area.sqrt()).min((r - 2.0 * f64::from(SETTINGS.padding)) / longest);
         assert!(
-            try_pack(&oriented, hi, SETTINGS).is_none(),
+            try_pack(charts, hi, SETTINGS).is_none(),
             "the fixture must need the search"
         );
         let mut lo = hi;
-        while try_pack(&oriented, lo, SETTINGS).is_none() {
+        while try_pack(charts, lo, SETTINGS).is_none() {
             lo *= 0.5;
         }
         let first_fit = lo;
         let mut upper = hi;
-        for _ in 0..24 {
+        for _ in 0..steps {
             let mid = 0.5 * (lo + upper);
-            if try_pack(&oriented, mid, SETTINGS).is_some() {
+            if try_pack(charts, mid, SETTINGS).is_some() {
                 lo = mid;
             } else {
                 upper = mid;
             }
         }
+        (first_fit, lo)
+    }
+
+    #[test]
+    fn the_rectangle_search_takes_24_bisection_steps_past_the_first_fit() {
+        let charts = rectangles(FIXTURE.0, FIXTURE.1);
+        let (first_fit, want) = sequential_rectangle_scale(&charts, 24);
         assert!(
-            lo > first_fit,
+            want > first_fit,
             "the bisection must improve on the first fit"
         );
-        let (scale, _) = largest_fitting_scale(&oriented, SETTINGS, &jobs()).unwrap();
-        assert_eq!(scale.to_bits(), lo.to_bits(), "{scale} vs {lo}");
+        let (_, fewer) = sequential_rectangle_scale(&charts, 20);
+        assert_ne!(
+            want.to_bits(),
+            fewer.to_bits(),
+            "the fixture must tell 20 steps from 24"
+        );
+        let (scale, _) = largest_fitting_scale(&charts, SETTINGS, &jobs()).unwrap();
+        assert_eq!(scale.to_bits(), want.to_bits(), "{scale} vs {want}");
     }
+
+    /// `(count, seed)` of the rectangle-search fixture.
+    const FIXTURE: (u32, u32) = (30, 0);
 }
