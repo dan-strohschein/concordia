@@ -1851,7 +1851,7 @@
   importing: [PathBuf] — Sources being imported, innermost last (a dependency cycle is refused, not followed)
   revision: u64 — Bumped by every import attempt (see [`AssetDb::revision`])
   changes: dyn FileChanges? — Where reported file changes come from, when the project is watched
-@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_lut, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, uv_stats, part_materials, uv1_readers, mesh_selection, artifact, mesh, material, texture, lut
+@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, build, import_with_settings, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_lut, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, uv_stats, part_materials, uv1_readers, mesh_selection, artifact, mesh, material, texture, lut
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 66
@@ -5166,3 +5166,307 @@
 @sig (set: UvSet) -> str
 @source_file crates/concordia-assets/src/uv_stats.rs
 @source_line 263
+
+@const LABEL
+@purpose The label of the sidecar edit in the transaction history
+@type str
+@value "asset.unwrap"
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 21
+
+---
+
+@type Built
+@kind struct
+@purpose One import's outcome, before its sidecar and records are updated
+@fields
+  key: DdcKey
+  cached: bool
+  sub_assets: dict[str, AssetId]
+  notes: [str]
+  dependencies: [AssetId]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 85
+
+---
+
+@fn AssetDb.build
+@purpose Imports `rel` as `sidecar` describes into the DDC, or finds it there
+@sig (mut self, importer: dyn Importer, rel: Path, bytes: bytes, sidecar: Sidecar) -> Built ! AssetError
+@calls [AssetDb.import_dependencies, import_key, Importer.name, Importer.version, AssetDb.effective_settings, AssetDb.keyed_bytes, concordia-core.Ddc.get, ImportIndex.decode, cached_sub_ids, AssetDb.run]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 347
+
+---
+
+@fn AssetDb.import_with_settings
+@purpose Imports asset `id` as it would be with import `settings`, into the DDC only: its sidecar, records and loaded...
+@sig (mut self, id: AssetId, settings: Value) -> None ! AssetError
+@calls [io, AssetDb.importer_for, AssetDb.build]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 385
+
+---
+
+@type AssetUnwrap
+@kind struct
+@purpose Generate UVs for a model: sets its sidecar's uvs, uv1 and uv_resolution (none given: uv1 "generate", a unique second...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 25
+
+---
+
+@fn AssetUnwrap.call
+@sig (engine: Engine, ctx: CallCtx, p: AssetUnwrapParams) -> AssetUnwrapResult ! ApiError
+@calls [at, api_error, edit, mesh_asset, db, read_sidecar, UvEdit.apply, concordia-api.ApiError.new, AssetDb.import_with_settings, refused_import, concordia-scene.write_document, concordia-api.Engine.write_text, concordia-api.Engine.registry_and_state_mut]
+@trait_impl Method
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 58
+
+---
+
+@type AssetUnwrapParams
+@kind struct
+@purpose `asset.unwrap` params
+@fields
+  asset: str — "asset:<id>" (or one of its meshes; the settings are the whole asset's)
+  uvs: str? — uv0: "keep", "generate_if_missing" or "regenerate"
+  uv1: str? — uv1: "keep" or "generate"
+  uv_resolution: u32? — Atlas texels the padding is measured in (16..=16384).
+  actor: Actor? — Who is unwrapping (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 30
+
+---
+
+@type AssetUnwrapResult
+@kind struct
+@purpose `asset.unwrap` result
+@fields
+  written: bool — False if the sidecar already held these settings
+  meshes: [MeshUvs] — asset.uv_stats after the re-import
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 45
+
+---
+
+@type UvsMode
+@kind enum
+@purpose The sidecar's `uvs`: what an import does with `uv0`
+@variants
+  | Keep — The source's UVs (zero-filled when it has none)
+  | GenerateIfMissing — Generated when the source has none
+  | Regenerate — Always generated, replacing the source's (its tangents are recomputed)
+@methods name, deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 9
+
+---
+
+@fn UvsMode.name
+@purpose The sidecar spelling
+@sig (self) -> str
+@calls [name_of]
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 66
+
+---
+
+@fn UvsMode.deserialize
+@sig [D: Deserializer](d: D) -> UvsMode ! D.Error
+@calls [uv_settings::choice]
+@trait_impl Deserialize
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 83
+
+---
+
+@type Uv1Mode
+@kind enum
+@purpose The sidecar's `uv1`: what an import does with the second UV set
+@variants
+  | Keep — The source's second set, if any
+  | Generate — A unique, non-overlapping set generated for every part
+@methods name, deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 21
+
+---
+
+@fn Uv1Mode.name
+@purpose The sidecar spelling
+@sig (self) -> str
+@calls [name_of]
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 77
+
+---
+
+@fn Uv1Mode.deserialize
+@sig [D: Deserializer](d: D) -> Uv1Mode ! D.Error
+@calls [uv_settings::choice]
+@trait_impl Deserialize
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 89
+
+---
+
+@type UvResolution
+@kind newtype
+@purpose The sidecar's `uv_resolution`: the atlas size padding is measured in (16..=16384).
+@fields
+  0: u32
+@methods new, get, default, deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 31
+
+---
+
+@fn UvResolution.new
+@purpose A resolution, refused outside [`Self::RANGE`] with an error naming the field
+@sig (texels: u32) -> UvResolution ! str
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 38
+
+---
+
+@fn UvResolution.get
+@purpose Texels per side
+@sig (self) -> u32
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 46
+
+---
+
+@fn UvResolution.default
+@sig () -> UvResolution
+@trait_impl Default
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 52
+
+---
+
+@fn UvResolution.deserialize
+@sig [D: Deserializer](d: D) -> UvResolution ! D.Error
+@calls [UvResolution.new]
+@trait_impl Deserialize
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 95
+
+---
+
+@type UvEdit
+@kind struct
+@purpose A change to an asset's UV settings (`asset.unwrap`); `None` leaves that key as it is
+@fields
+  uvs: UvsMode? — The new `uvs`
+  uv1: Uv1Mode? — The new `uv1`
+  uv_resolution: UvResolution? — The new `uv_resolution`
+@methods apply
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 138
+
+---
+
+@fn UvEdit.apply
+@purpose Sets the edit's keys in sidecar `settings` (an object, or null for none), keeping every other key
+@sig (self, settings: Value) -> None ! str
+@calls [UvsMode.name, Uv1Mode.name, UvResolution.get]
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 150
+
+---
+
+@fn edit
+@purpose The settings change `p` asks for (none given: generate `uv1`), each field validated
+@sig (p: AssetUnwrapParams) -> UvEdit ! ApiError
+@calls [unwrap_method::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 86
+
+---
+
+@fn unwrap_method::choice
+@purpose A mode from its sidecar spelling (the error names the field and the choices)
+@sig [T: DeserializeOwned](name: str) -> T ! ApiError
+@calls [unwrap_method::invalid]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 113
+
+---
+
+@fn mesh_asset
+@purpose The asset `asset` names and its sidecar's project-relative path; it must have meshes
+@sig (db: AssetDb, asset: AssetRef) -> (AssetId, str) ! ApiError
+@calls [AssetDb.mesh_selection, at, api_error, unwrap_method::invalid, concordia-api.ApiError.at, AssetDb.path_of, concordia-api.ApiError.new, Sidecar.path_for, slashes]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 118
+
+---
+
+@fn read_sidecar
+@purpose The sidecar at project-relative `path`, as written on disk
+@sig (engine: Engine, path: str) -> Sidecar ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-api.ApiError.new, concordia-scene.read_document]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 136
+
+---
+
+@fn refused_import
+@purpose Settings the asset doesn't import with are the caller's to change
+@sig (asset: AssetRef, e: AssetError) -> ApiError
+@calls [unwrap_method::invalid, api_error]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 144
+
+---
+
+@fn unwrap_method::invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 153
+
+---
+
+@fn at
+@purpose `e` pointing at `pointer` when it is the caller's mistake
+@sig (e: ApiError, pointer: str) -> ApiError
+@calls [concordia-api.ApiError.at]
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 158
+
+---
+
+@fn slashes
+@purpose A relative path with `/` separators, as the Engine API's file methods take it
+@sig (path: Path) -> str
+@source_file crates/concordia-assets/src/unwrap_method.rs
+@source_line 166
+
+---
+
+@fn uv_settings::choice
+@purpose One of `options` by its string name; anything else is an error naming `field`
+@sig [D: Deserializer, T: Copy](d: D, field: str, options: [(str, T)]) -> T ! D.Error
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 110
+
+---
+
+@fn name_of
+@purpose The spelling of `mode` in `names` (every mode has one)
+@sig [T: Copy + PartialEq](names: [(str, T)], mode: T) -> str
+@source_file crates/concordia-assets/src/uv_settings.rs
+@source_line 130
+
+---

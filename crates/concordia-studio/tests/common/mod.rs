@@ -25,6 +25,7 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "asset_import",
     "asset_list",
     "asset_meshlet_stats",
+    "asset_unwrap",
     "asset_uv_stats",
     "audio_buses",
     "audio_inspect",

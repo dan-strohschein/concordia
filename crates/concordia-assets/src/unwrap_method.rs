@@ -60,17 +60,25 @@ impl Method for AssetUnwrap {
         ctx: &CallCtx,
         p: AssetUnwrapParams,
     ) -> Result<AssetUnwrapResult, ApiError> {
-        let _ = (
-            engine,
-            ctx,
-            p,
-            edit as fn(&AssetUnwrapParams) -> _,
-            mesh_asset as fn(&AssetDb, &AssetRef) -> _,
-            read_sidecar,
-            refused_import,
-            LABEL,
-        );
-        Err(ApiError::new(ApiErrorKind::Internal, "not implemented"))
+        let asset: AssetRef = p.asset.parse().map_err(|e| at(api_error(e), "/asset"))?;
+        let edit = edit(&p)?;
+        let (id, path) = mesh_asset(db(engine)?, &asset)?;
+        let mut sidecar = read_sidecar(engine, &path)?;
+        edit.apply(&mut sidecar.settings)
+            .map_err(|e| ApiError::new(ApiErrorKind::Internal, format!("{path}: {e}")))?;
+        db(engine)?
+            .import_with_settings(id, &sidecar.settings)
+            .map_err(|e| refused_import(&asset, e))?;
+        let text = write_document(&sidecar)
+            .map_err(|e| ApiError::new(ApiErrorKind::Internal, format!("{path}: {e}")))?;
+        let written = engine.write_text(ctx, LABEL, &path, Sidecar::SUFFIX, &text)?;
+        tracing::info!(target: "concordia::assets", actor = %ctx.actor()?, asset = %asset, written, "asset unwrapped");
+        let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
+        let meshes = db
+            .ok_or_else(no_db)?
+            .uv_stats(&asset, registry)
+            .map_err(api_error)?;
+        Ok(AssetUnwrapResult { written, meshes })
     }
 }
 

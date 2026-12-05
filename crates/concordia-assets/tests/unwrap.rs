@@ -378,14 +378,14 @@ fn settings_that_do_not_import_change_nothing() {
 fn aborting_the_transaction_restores_the_sidecar_and_mesh() {
     let mut fx = Fixture::new();
     let before = (fx.sidecar(), fx.mesh_bytes());
-    fx.ok("txn.begin", json!({"label": "unwrap", "actor": ACTOR}));
+    let txn = fx.ok("txn.begin", json!({"label": "unwrap", "actor": ACTOR}))["txn"].clone();
     fx.unwrap(json!({"uv1": "generate"})).unwrap();
     assert_ne!(
         fx.mesh_bytes(),
         before.1,
         "re-imported inside the transaction"
     );
-    fx.ok("txn.abort", json!({"actor": ACTOR}));
+    fx.ok("txn.abort", json!({"txn": txn, "actor": ACTOR}));
     assert_eq!((fx.sidecar(), fx.mesh_bytes()), before, "abort undoes both");
 }
 

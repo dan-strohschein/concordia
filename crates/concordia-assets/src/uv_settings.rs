@@ -166,3 +166,47 @@ impl UvEdit {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn every_mode_name_reads_back_as_that_mode() {
+        for (name, mode) in UvsMode::NAMES {
+            assert_eq!(mode.name(), name);
+            assert_eq!(
+                serde_json::from_value::<UvsMode>(json!(name)).unwrap(),
+                mode
+            );
+        }
+        for (name, mode) in Uv1Mode::NAMES {
+            assert_eq!(mode.name(), name);
+            assert_eq!(
+                serde_json::from_value::<Uv1Mode>(json!(name)).unwrap(),
+                mode
+            );
+        }
+    }
+
+    #[test]
+    fn an_edit_sets_only_its_keys() {
+        let mut settings = json!({"meshlets": "auto", "uvs": "regenerate"});
+        let edit = UvEdit {
+            uv1: Some(Uv1Mode::Generate),
+            uv_resolution: Some(UvResolution::new(512).unwrap()),
+            ..UvEdit::default()
+        };
+        edit.apply(&mut settings).unwrap();
+        assert_eq!(
+            settings,
+            json!({"meshlets": "auto", "uvs": "regenerate", "uv1": "generate", "uv_resolution": 512})
+        );
+        let mut none = serde_json::Value::Null;
+        edit.apply(&mut none).unwrap();
+        assert_eq!(none, json!({"uv1": "generate", "uv_resolution": 512}));
+        let err = edit.apply(&mut json!([1])).unwrap_err();
+        assert!(err.contains("must be an object"), "{err}");
+    }
+}

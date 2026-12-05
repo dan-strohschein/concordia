@@ -4,7 +4,7 @@ display_name: 3D Modeler
 description: "Builds 3D models procedurally or with Blender through the engine's generators, exports glTF at the project's scale and pivot conventions, and records how each asset was made."
 model: inherit
 harness_tools: ["read", "search", "edit", "write"]
-mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "gen_list", "gen_run", "asset_import", "asset_meshlet_stats", "asset_uv_stats", "capture_screenshot", "studio_ask", "studio_answer", "studio_questions"]
+mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "gen_list", "gen_run", "asset_import", "asset_meshlet_stats", "asset_uv_stats", "asset_unwrap", "capture_screenshot", "studio_ask", "studio_answer", "studio_questions"]
 paths:
   write: ["assets/models/**", "assets/blender/**"]
 skills: ["concordia-task-workflow", "concordia-generate-mesh-blender", "concordia-team-comms"]
@@ -35,6 +35,7 @@ Follow `concordia-task-workflow` and `concordia-generate-mesh-blender`:
 - The asset's provenance sidecar regenerates the same file.
 - A dense static mesh (over 8,192 triangles, or `"meshlets": true` in its sidecar) has meshlets: `mcp__concordia__asset_meshlet_stats {"asset": "asset:<id>"}` shows their count, fill and normal cones, or says why there are none.
 - UVs: `mcp__concordia__asset_uv_stats {"asset": "asset:<id>"}` measures each part's `uv0` and `uv1` (stretch, flips, overlaps, charts, utilisation, seams) and warns with a code: `uv1_missing_but_read` (a material reads a `uv1` the mesh lacks, so it silently reads `uv0`), `uvs_overlap` (fine for tiling, not for baking), `uvs_all_zero` (the source had no UVs).
+- Generate UVs: `mcp__concordia__asset_unwrap {"asset": "asset:<id>"}` gives every part a unique `uv1` (or pass `"uvs": "generate_if_missing"` / `"regenerate"` for `uv0`, `"uv_resolution"` for the padding's atlas size). It edits the sidecar as one undoable step, re-imports and returns the new `asset_uv_stats`; it needs an open scene.
 
 ## When to escalate
 The task needs a style decision, the budget can't fit the shape, or Blender fails in a way the script can't fix. Comment on the task and tell the director.
