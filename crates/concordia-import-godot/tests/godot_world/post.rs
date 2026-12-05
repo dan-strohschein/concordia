@@ -152,6 +152,20 @@ fn softlight_glow_needs_an_agent() {
     }
 }
 
+/// A non-positive `tonemap_exposure` has no log2; it imports as no compensation.
+#[test]
+fn nonpositive_tonemap_exposure_imports_as_no_compensation() {
+    for exposure in ["0.0", "-1.0"] {
+        let p = project(&level(&format!("tonemap_exposure = {exposure}"), None));
+        let doc = p.read();
+        assert_eq!(
+            post(&doc).exposure.compensation,
+            Some(0.0),
+            "tonemap_exposure {exposure}"
+        );
+    }
+}
+
 #[test]
 fn adjustments_map_to_grading_approximated() {
     let p = project(&level(

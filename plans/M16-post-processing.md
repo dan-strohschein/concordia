@@ -903,10 +903,19 @@ The gate: reference scenes pinned post-off, `Camera`'s defaults flipped to bloom
 4. *The capture frame label fix.* It belongs here because priming is the default now; the off-by-one made `m10_perf` and `m11_sparx_perf` time out on readback.
 5. *Interchange 1.7, not 1.6.* The versioning policy makes every additive field a new minor.
 
-**Goldens:** the showcase goldens need the author's re-bless (Vulkan; Metal on the pre-release list):
+**Goldens:** the showcase goldens were re-blessed from Vulkan by the lead (Metal on the pre-release list):
 - `gates/m2_lamplight_title` and `gates/m2_lamplight_mid_night`;
 - `m11_sparx/{campfire,spark_fountain,shard_burst,million_motes,brazier_hall,glass_and_fog}` (`comet_trail` is unchanged);
 - `m5_unreal_import/courtyard`.
+
+**Mutant follow-up:** 37 of 51 hand-written mutants were killed in the first sweep. All 14 survivors now have killing tests (none is argued equivalent):
+- `concordia-render-types`:
+  - `calibration_bounds_are_inclusive_and_non_finite_is_refused` (`--test exposure`) kills the exclusive ±15 limit and the dropped finite check (NaN and ±∞ must be `NotFinite`, not a range error).
+  - `post_off_drops_a_tuned_compensation`, `reference_is_the_default_camera_pinned` and `compensation_brightens_the_camera_exposure` (`--test post_defaults`) kill the three camera mutants.
+- `concordia-cli`: `fmt_pin_post_off_pins_a_prefabs_camera` (`--test cli_fmt`) and `new_project_camera_looks_at_the_scene` (`--test cli_new`).
+- `concordia-import-godot`: `post::nonpositive_tonemap_exposure_imports_as_no_compensation`.
+- `concordia-interchange` (`--test post`): `calibration_lowers_within_fifteen_stops_and_clamps_past_them` and `exposure_overlay_merges_calibration`.
+- `concordia-tests` (`--lib`), which no `m16_` gate test covered: `post_pin::tests::pin_cameras_sets_each_camera_post_off`, `post_pin::tests::post_off_pins_a_spawned_camera` and `reference::tests::a_reference_session_opens_its_scene_pinned_post_off`.
 
 **Known gaps:**
 - A Godot scene with no `WorldEnvironment` still takes the engine's auto default: the camera mapper can't see the scene's environment, and a camera-level Manual would override an environment's auto-exposure.

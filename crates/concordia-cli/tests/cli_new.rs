@@ -316,3 +316,28 @@ fn new_project_renders_with_bloom_and_auto_exposure() {
     assert_eq!(post["exposure"]["mode"], "auto", "{post}");
     assert!(post["exposure"]["adapted_ev100"].is_f64(), "{post}");
 }
+
+/// The template camera stands above and behind the origin and looks at it (M16 16.8).
+#[test]
+fn new_project_camera_looks_at_the_scene() {
+    use concordia_core::math::Vec3;
+    use concordia_scene::builtin::Transform;
+    let dir = tempfile::tempdir().unwrap();
+    assert!(
+        run(&["new", "g", "--no-studio"], dir.path())
+            .status
+            .success()
+    );
+    let text = std::fs::read_to_string(dir.path().join("g/scenes/main.scene.ron")).unwrap();
+    let transforms = concordia_scene::read_components::<Transform>(&text, "Transform").unwrap();
+    let [(_, transform)] = transforms.as_slice() else {
+        panic!("one transform, the camera's:\n{text}");
+    };
+    assert_eq!(transform.translation, Vec3::new(0.0, 2.0, 6.0), "the eye");
+    let forward = transform.rotation * Vec3::NEG_Z;
+    let to_origin = (-transform.translation).normalize();
+    assert!(
+        forward.dot(to_origin) > 0.999,
+        "looks at the origin: {forward} vs {to_origin}"
+    );
+}

@@ -180,3 +180,38 @@ fn pinned_cameras_round_trip_post_off() {
     assert!(!written.bloom.is_on());
     assert_eq!(written.exposure.mode, ExposureMode::Manual);
 }
+
+#[test]
+fn post_off_drops_a_tuned_compensation() {
+    let tuned = Camera {
+        exposure: Exposure {
+            mode: ExposureMode::Manual,
+            compensation: 1.5,
+        },
+        ..Camera::default()
+    };
+    assert_eq!(tuned.post_off().exposure, pre_flip_exposure());
+}
+
+#[test]
+fn reference_is_the_default_camera_pinned() {
+    let reference = Camera::reference();
+    assert_eq!(reference, Camera::default().post_off());
+    assert!(!reference.bloom.is_on(), "no bloom");
+    assert_eq!(reference.exposure, pre_flip_exposure(), "Manual, no stops");
+}
+
+#[test]
+fn compensation_brightens_the_camera_exposure() {
+    let at = |compensation: f32| Camera {
+        exposure_ev100: 10.0,
+        exposure: Exposure {
+            mode: ExposureMode::Manual,
+            compensation,
+        },
+        ..Camera::default()
+    };
+    let plain = at(0.0).exposure();
+    assert_eq!(at(1.0).exposure(), plain * 2.0, "+1 stop doubles it");
+    assert_eq!(at(-1.0).exposure(), plain / 2.0, "−1 stop halves it");
+}

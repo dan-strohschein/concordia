@@ -198,3 +198,21 @@ fn fmt_pin_post_off_check_reports_unpinned_cameras() {
         CAMERA_SCENE
     );
 }
+
+const CAMERA_PREFAB: &str = r#"Prefab(id: "0193a1c2-7e40-7000-8000-000000000010", format: 1, name: "Rig", root: "0193a1c2-7e40-7000-8000-000000000011", entities: [
+    Entity(id: "0193a1c2-7e40-7000-8000-000000000011", components: {"Name": "Camera", "Camera": (exposure_ev100: 7.5)}),
+])"#;
+
+/// `--pin-post-off` pins a prefab's cameras as it does a scene's.
+#[test]
+fn fmt_pin_post_off_pins_a_prefabs_camera() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("concordia.toml"), "[assets]\n[render]\n").unwrap();
+    std::fs::write(dir.path().join("rig.prefab.ron"), CAMERA_PREFAB).unwrap();
+    let output = run(&["fmt", "--pin-post-off", "rig.prefab.ron"], dir.path());
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = std::fs::read_to_string(dir.path().join("rig.prefab.ron")).unwrap();
+    assert!(text.contains("Prefab("), "still a prefab:\n{text}");
+    assert!(text.contains("mode: Manual"), "exposure pinned:\n{text}");
+    assert!(text.contains("intensity: 0.0"), "bloom pinned:\n{text}");
+}

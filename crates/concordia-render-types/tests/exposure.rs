@@ -529,3 +529,33 @@ fn calibration_brightens_the_auto_target() {
         assert!(err.to_string().contains("calibration_ev"), "{err}");
     }
 }
+
+/// The ±15-stop bound is inclusive, and a non-finite calibration is named as such.
+#[test]
+fn calibration_bounds_are_inclusive_and_non_finite_is_refused() {
+    for edge in [15.0, -15.0] {
+        let auto = AutoExposure {
+            calibration_ev: edge,
+            ..AutoExposure::default()
+        };
+        assert_eq!(auto.validate(), Ok(()), "{edge} is within ±15");
+    }
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let err = AutoExposure {
+            calibration_ev: bad,
+            ..AutoExposure::default()
+        }
+        .validate()
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ExposureError::NotFinite {
+                    field: "auto.calibration_ev",
+                    ..
+                }
+            ),
+            "{bad}: {err}"
+        );
+    }
+}

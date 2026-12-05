@@ -39,3 +39,55 @@ pub fn post_off(camera: Value) -> Value {
         serde_json::from_value(camera).expect("a valid Camera value");
     serde_json::to_value(parsed.post_off()).expect("a Camera serializes")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{pin_cameras, post_off};
+    use concordia_render::{Camera, ExposureMode};
+    use serde_json::{Value, json};
+
+    /// The camera a `component.set` wrote, parsed.
+    fn written(value: &Value) -> Camera {
+        serde_json::from_value(value.clone()).expect("a Camera value")
+    }
+
+    #[test]
+    fn pin_cameras_sets_each_camera_post_off() {
+        let mut set = Vec::new();
+        pin_cameras(|method, params| match method {
+            "query.run" => Ok(json!({"rows": [{"id": "a"}, {"id": "b"}]})),
+            "component.get" => Ok(json!({"value": Camera {
+                exposure_ev100: 4.0,
+                ..Camera::default()
+            }})),
+            "component.set" => {
+                set.push(params);
+                Ok(Value::Null)
+            }
+            other => Err(format!("unexpected {other}")),
+        })
+        .unwrap();
+        assert_eq!(set.len(), 2, "{set:?}");
+        for params in &set {
+            let camera = written(&params["value"]);
+            assert_eq!(camera.bloom.intensity, 0.0, "{params}");
+            assert_eq!(camera.exposure.mode, ExposureMode::Manual, "{params}");
+            assert_eq!(camera.exposure_ev100, 4.0, "the rest kept");
+        }
+    }
+
+    #[test]
+    fn post_off_pins_a_spawned_camera() {
+        let camera = written(&post_off(json!({"exposure_ev100": 6.0})));
+        assert_eq!(
+            camera,
+            Camera {
+                exposure_ev100: 6.0,
+                ..Camera::default()
+            }
+            .post_off()
+        );
+        assert!(!camera.bloom.is_on());
+        assert_eq!(camera.exposure.mode, ExposureMode::Manual);
+    }
+}
