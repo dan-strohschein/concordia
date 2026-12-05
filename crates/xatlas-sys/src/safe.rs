@@ -58,6 +58,8 @@ pub struct Unwrapped {
     pub size: [u32; 2],
     /// xatlas's own utilisation of atlas 0.
     pub utilisation: f32,
+    /// Output vertices xatlas left outside any chart (`chartIndex == -1`: faces it judged invalid).
+    pub unparameterised: u32,
 }
 
 /// Serialises calls: the thread count and xatlas's print hook are process-global.
@@ -255,6 +257,7 @@ impl Atlas {
             atlases: a.atlasCount,
             size: [a.width, a.height],
             utilisation,
+            unparameterised: vertices.iter().filter(|v| v.chartIndex < 0).count() as u32,
         })
     }
 }
