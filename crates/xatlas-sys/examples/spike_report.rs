@@ -113,6 +113,8 @@ fn row(name: &str, p: &[[f32; 3]], ix: &[u32], time: bool, all: u32, png: Option
         m.seam_length_normalised,
         st.uvs.len() as f64 / p.len() as f64,
         st.atlases,
+        st.size[0],
+        st.size[1],
         m.out_of_unit_square,
         hex8(&h),
         if same { "yes" } else { "**NO**" },
