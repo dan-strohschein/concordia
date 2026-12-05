@@ -424,4 +424,148 @@ mod tests {
                 .all(|p| p.iter().all(|c| c.is_finite() && (0.0..=1.0).contains(c)))
         );
     }
+
+    /// A square ring: outer side `outer`, a centred square hole of side `inner`, turned by `angle`.
+    fn ring(outer: f64, inner: f64, angle: f64) -> (Vec<V2>, Vec<[u32; 3]>) {
+        let (a, b) = (0.5 * outer, 0.5 * inner);
+        let (c, s) = (libm::cos(angle), libm::sin(angle));
+        let points = [
+            [-a, -a],
+            [a, -a],
+            [a, a],
+            [-a, a],
+            [-b, -b],
+            [b, -b],
+            [b, b],
+            [-b, b],
+        ]
+        .map(|[x, y]| [a + x * c - y * s, a + x * s + y * c])
+        .to_vec();
+        let mut tris = Vec::new();
+        for k in 0..4u32 {
+            let n = (k + 1) % 4;
+            tris.push([k, n, 4 + n]);
+            tris.push([k, 4 + n, 4 + k]);
+        }
+        (points, tris)
+    }
+
+    /// Whether `p` lies strictly inside the convex polygon `poly` (either winding).
+    fn inside_convex(poly: &[V2], p: V2) -> bool {
+        let signs: Vec<f64> = (0..poly.len())
+            .map(|k| crate::geom::signed_area2(poly[k], poly[(k + 1) % poly.len()], p))
+            .collect();
+        signs.iter().all(|&v| v > 0.0) || signs.iter().all(|&v| v < 0.0)
+    }
+
+    #[test]
+    fn small_chart_fills_a_ring_hole() {
+        let (ring_points, ring_tris) = ring(10.0, 6.0, 0.0);
+        let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
+        let square_tris = vec![[0u32, 1, 2], [0, 2, 3]];
+        let mut charts = vec![ring_points, square];
+        let refs: Vec<&[[u32; 3]]> = vec![&ring_tris, &square_tris];
+        pack(
+            &mut charts,
+            &refs,
+            PackSettings {
+                resolution: 64,
+                padding: 1,
+            },
+        )
+        .unwrap();
+        let hole = &charts[0][4..8];
+        assert!(
+            charts[1].iter().all(|&p| inside_convex(hole, p)),
+            "the square {:?} is not inside the ring's hole {hole:?}",
+            charts[1]
+        );
+    }
+
+    /// Each chart's texels touched by its `f32` UVs (the utilisation metric's rule), and the same dilated by `pad`.
+    fn footprints(
+        charts: &[Vec<V2>],
+        tris: &[Vec<[u32; 3]>],
+        res: usize,
+        pad: usize,
+    ) -> Vec<(Vec<bool>, Vec<bool>)> {
+        charts
+            .iter()
+            .zip(tris)
+            .map(|(c, ts)| {
+                let uv: Vec<[[f32; 2]; 3]> = ts
+                    .iter()
+                    .map(|t| t.map(|v| c[v as usize].map(|x| x as f32)))
+                    .collect();
+                let touched = crate::metrics::coverage::touched(&uv, res);
+                let mut dilated = vec![false; res * res];
+                for (i, _) in touched.iter().enumerate().filter(|(_, t)| **t) {
+                    let (x, y) = (i % res, i / res);
+                    for yy in y.saturating_sub(pad)..=(y + pad).min(res - 1) {
+                        for xx in x.saturating_sub(pad)..=(x + pad).min(res - 1) {
+                            dilated[yy * res + xx] = true;
+                        }
+                    }
+                }
+                (touched, dilated)
+            })
+            .collect()
+    }
+
+    /// A random chart: 0 a rectangle, 1 a triangle, 2 a ring; sizes in chart units, turned by `angle`.
+    fn random_chart(kind: u8, a: f64, b: f64, angle: f64) -> (Vec<V2>, Vec<[u32; 3]>) {
+        let (c, s) = (libm::cos(angle), libm::sin(angle));
+        let turn = |p: Vec<V2>| -> Vec<V2> {
+            p.into_iter()
+                .map(|[x, y]| [x * c - y * s, x * s + y * c])
+                .collect()
+        };
+        match kind {
+            0 => (
+                turn(vec![[0.0, 0.0], [a, 0.0], [a, b], [0.0, b]]),
+                vec![[0, 1, 2], [0, 2, 3]],
+            ),
+            1 => (
+                turn(vec![[0.0, 0.0], [a, 0.0], [0.3 * a, b]]),
+                vec![[0, 1, 2]],
+            ),
+            _ => ring(a + b, a, angle),
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+        #[test]
+        fn packing_never_overlaps_with_padding(
+            shapes in proptest::collection::vec((0u8..3, 0.2f64..5.0, 0.2f64..5.0, 0.0f64..6.3), 1..12),
+            resolution in 32u32..160,
+            padding in 0u32..4,
+        ) {
+            let (mut charts, tris): (Vec<Vec<V2>>, Vec<Vec<[u32; 3]>>) =
+                shapes.iter().map(|&(k, a, b, t)| random_chart(k, a, b, t)).unzip();
+            let refs: Vec<&[[u32; 3]]> = tris.iter().map(Vec::as_slice).collect();
+            if pack(&mut charts, &refs, PackSettings { resolution, padding }).is_err() {
+                return Ok(());
+            }
+            let (res, pad) = (resolution as usize, padding as usize);
+            let prints = footprints(&charts, &tris, res, pad);
+            let mut owner = vec![usize::MAX; res * res];
+            for (k, (touched, dilated)) in prints.iter().enumerate() {
+                for (i, _) in touched.iter().enumerate().filter(|(_, t)| **t) {
+                    let (x, y) = (i % res, i / res);
+                    proptest::prop_assert!(
+                        x >= pad && y >= pad && x + pad < res && y + pad < res,
+                        "chart {k} touches texel ({x}, {y}) inside the border padding"
+                    );
+                }
+                for (i, _) in dilated.iter().enumerate().filter(|(_, d)| **d) {
+                    proptest::prop_assert!(
+                        owner[i] == usize::MAX,
+                        "charts {} and {k} share padded texel ({}, {})", owner[i], i % res, i / res
+                    );
+                    owner[i] = k;
+                }
+            }
+        }
+    }
 }

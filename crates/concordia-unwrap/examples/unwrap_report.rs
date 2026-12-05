@@ -15,7 +15,13 @@ use concordia_unwrap::{
 };
 
 /// Meshes whose UV layout is drawn with `--png`.
-const DRAWN: &[&str] = &["obj_rock", "obj_torus", "fox", "flight_helmet"];
+const DRAWN: &[&str] = &[
+    "obj_rock",
+    "obj_torus",
+    "fox",
+    "flight_helmet",
+    "gen_sdf_rock",
+];
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -98,7 +104,7 @@ fn report(mesh: &CorpusMesh, time: bool, all: usize, png: bool) -> Result<()> {
     if png && DRAWN.contains(&mesh.name) {
         draw(
             out,
-            &target_dir().join(format!("m15-15.1a-layout-{}.png", mesh.name)),
+            &target_dir().join(format!("m15-layout-{}.png", mesh.name)),
         )?;
     }
     Ok(())

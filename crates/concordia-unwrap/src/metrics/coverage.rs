@@ -17,6 +17,21 @@ pub(super) fn utilisation(tris: &[Tri], settings: &MetricSettings) -> f64 {
     used as f64 / (res * res) as f64
 }
 
+/// The texels the triangles touch (either winding; collinear ones touch none), row-major: the packer tests' oracle.
+#[cfg(test)]
+pub(crate) fn touched(tris: &[[[f32; 2]; 3]], res: usize) -> Vec<bool> {
+    use super::predicates::{Orientation, orient};
+    let mut touched = vec![false; res * res];
+    for &[a, b, c] in tris {
+        match orient(a, b, c) {
+            Orientation::Ccw => rasterise([a, b, c], res, &mut touched),
+            Orientation::Cw => rasterise([a, c, b], res, &mut touched),
+            Orientation::Collinear => {}
+        }
+    }
+    touched
+}
+
 /// Marks every texel whose square meets the counter-clockwise triangle's interior.
 fn rasterise(uv: [[f32; 2]; 3], res: usize, touched: &mut [bool]) {
     let p = uv.map(|q| q.map(|v| f64::from(v) * res as f64));

@@ -1,6 +1,6 @@
 //! UV quality metrics: stretch (Sander et al. 2001), flips, overlaps, charts, utilisation, seams.
 
-mod coverage;
+pub(crate) mod coverage;
 mod overlap;
 mod predicates;
 mod stretch;
