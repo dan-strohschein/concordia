@@ -694,3 +694,24 @@ fn flicker(frames: &[Image]) -> f32 {
         .collect();
     concordia_testkit::flicker::temporal_flicker(&tracks).unwrap()
 }
+
+/// Post views (M16 16.7a): `bloom` and `exposure_histogram` show the lit image, so it blurs as
+/// under `lit`; `coc` shows data (the circle of confusion), so no motion blur pass runs.
+#[test]
+fn post_views_blur_the_lit_image_but_not_the_coc() {
+    use concordia_render::ViewMode;
+    let Some(mut r) = renderer() else { return };
+    let (mut s, bar, _) = bar_scene(blur_on());
+    for (mode, blurs) in [
+        (ViewMode::bloom, true),
+        (ViewMode::exposure_histogram, true),
+        (ViewMode::coc, false),
+    ] {
+        move_x(&mut s, bar, world(-20.0));
+        s.render_mode(&mut r, W, H, mode);
+        move_x(&mut s, bar, world(-4.0));
+        s.render_mode(&mut r, W, H, mode);
+        let want: Vec<&str> = if blurs { PASSES.to_vec() } else { vec![] };
+        assert_eq!(ran(&r), want, "{mode:?}: {:?}", r.stats().passes);
+    }
+}

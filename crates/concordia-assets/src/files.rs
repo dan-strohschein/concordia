@@ -40,6 +40,8 @@ pub enum FileKind {
     image,
     /// A `.material.ron` material.
     material,
+    /// A `.cube` 3D colour LUT (M16 16.3a's `AssetKind::Lut`).
+    lut,
     /// Anything else.
     other,
 }
@@ -155,6 +157,7 @@ fn kind_of(path: &str) -> FileKind {
         _ if ends(&[".gltf", ".glb"]) => FileKind::model,
         _ if ends(&[".png", ".jpg", ".jpeg", ".hdr"]) => FileKind::image,
         _ if ends(&[".material.ron"]) => FileKind::material,
+        _ if ends(&[".cube"]) => FileKind::lut,
         _ => FileKind::other,
     }
 }

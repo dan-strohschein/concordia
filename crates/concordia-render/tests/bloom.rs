@@ -344,6 +344,196 @@ fn bloom_emissive_golden() {
     common::golden("bloom_emissive", &after);
 }
 
+/// The `bloom` view (M16 16.7a) shows the chain alone, whatever the intensity: the pass runs even
+/// with bloom off, the image is the same at intensity 0 and 0.3, and it isn't the lit frame.
+#[test]
+fn bloom_view_shows_the_chain_whatever_the_intensity() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let lit = scene.render(&mut r, 160, 120);
+    let off = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert!(
+        has_pass(&r),
+        "the view runs the chain: {:?}",
+        r.stats().passes
+    );
+    set_bloom(&mut scene, camera, bloom_on());
+    let on = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert_eq!(
+        off.rgba, on.rgba,
+        "the view doesn't depend on the intensity"
+    );
+    assert!(
+        common::differing(&lit, &on, 8) > 160 * 120 / 4,
+        "the view is the bloom, not the frame"
+    );
+    review("bloom_view", &on);
+}
+
+/// The bloom view's halo is brightest at the emitter and falls off away from it, and the view
+/// follows the threshold: with one above every pixel it is black.
+#[test]
+fn bloom_view_follows_the_threshold() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let all = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert!(all.rgba.chunks(4).any(|p| p[0] > 32), "something blooms");
+    set_bloom(
+        &mut scene,
+        camera,
+        Bloom {
+            threshold: 64.0,
+            knee: 0.0,
+            ..Bloom::default()
+        },
+    );
+    let none = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let lit = none.rgba.chunks(4).filter(|p| p[..3] != [0, 0, 0]).count();
+    assert_eq!(lit, 0, "nothing passes a threshold of 64");
+}
+
+/// Drawing the bloom view leaves the lit frame byte for byte as it was before.
+#[test]
+fn bloom_view_leaves_the_lit_frame_unchanged() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, _) = glow_room(40.0, 4.0, Bloom::default());
+    let before = scene.render(&mut r, 160, 120);
+    scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let after = scene.render(&mut r, 160, 120);
+    assert_eq!(before.rgba, after.rgba);
+    assert!(!has_pass(&r), "lit with bloom off runs no chain");
+}
+
+/// A flat unlit grey (`grey` linear) filling an orthographic view, seen at unit exposure through
+/// the linear display, with `bloom` and `grading`: every pixel is the same radiance. Returns the
+/// scene and its camera.
+fn flat_field(grey: f32, bloom: Bloom, grading: concordia_render::Grading) -> (Scene, EntityId) {
+    let mut s = Scene::new();
+    let flat = s.material("flat", common::unlit([grey, grey, grey, 1.0]));
+    s.mesh(
+        "cube",
+        flat,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        Vec3::new(40.0, 40.0, 0.1),
+    );
+    let camera = s.camera(
+        Vec3::new(0.0, 0.0, 5.0),
+        Vec3::ZERO,
+        Camera {
+            projection: Projection::Orthographic {
+                height: 4.0,
+                near: 0.1,
+                far: 20.0,
+            },
+            msaa: Msaa::Off,
+            exposure_ev100: (1.0f32 / 1.2).log2(),
+            tonemap: Tonemap::Linear,
+            bloom,
+            grading,
+            ..Camera::default()
+        },
+    );
+    (s, camera)
+}
+
+/// An 8-bit sRGB channel as linear.
+fn decode(v: u8) -> f32 {
+    let v = f32::from(v) / 255.0;
+    if v <= 0.040_45 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The bloom view's level matches bloom's CPU reference: over a flat field with no threshold the
+/// glow (the levels' sum over the level count) is the field itself, so the view at the centre
+/// reads back as the lit frame's radiance times the reference's glow ratio.
+#[test]
+fn bloom_view_level_matches_the_cpu_reference_glow() {
+    use concordia_render_types::bloom::{HdrImage, composite};
+    use std::num::NonZeroU32;
+    let Some(mut r) = renderer() else { return };
+    let (w, h) = (160u32, 120u32);
+    let open = Bloom {
+        threshold: 0.0,
+        ..Bloom::default()
+    };
+    let (mut scene, _) = flat_field(0.2, open, Default::default());
+    let lit = scene.render(&mut r, w, h);
+    let view = scene.render_mode(&mut r, w, h, ViewMode::bloom);
+    let field = HdrImage::new(
+        NonZeroU32::new(w).unwrap(),
+        NonZeroU32::new(h).unwrap(),
+        vec![[1.0; 3]; (w * h) as usize],
+    )
+    .unwrap();
+    // At intensity 1 the composite is the frame minus its prefiltered self plus the glow: the
+    // glow alone here (threshold 0).
+    let whole = Bloom {
+        intensity: 1.0,
+        ..open
+    };
+    let glow = composite(&field, &whole).at(i64::from(w / 2), i64::from(h / 2))[1];
+    let (x, y) = (w / 2, h / 2);
+    let want = decode(common::pixel(&lit, x, y)[1]) * glow;
+    let got = decode(common::pixel(&view, x, y)[1]);
+    assert!(
+        want > 0.1 && (got - want).abs() < 0.02 * want.max(0.05) + 0.004,
+        "view {got}, CPU reference glow {glow} x lit {want}"
+    );
+}
+
+/// The bloom view shows the chain, not the picture: a grade that changes the lit frame leaves
+/// the view byte for byte as it is ungraded.
+#[test]
+fn bloom_view_is_not_graded() {
+    let Some(mut r) = renderer() else { return };
+    let open = Bloom {
+        threshold: 0.0,
+        ..Bloom::default()
+    };
+    let mut grade = concordia_render::Grading::default();
+    grade.global.gain = [0.5, 0.8, 1.0, 1.0];
+    let (mut plain, _) = flat_field(0.2, open, Default::default());
+    let (mut graded, _) = flat_field(0.2, open, grade);
+    let lit = plain.render(&mut r, 160, 120);
+    let lit_graded = graded.render(&mut r, 160, 120);
+    assert_ne!(lit.rgba, lit_graded.rgba, "the grade changes the lit frame");
+    let view = plain.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let view_graded = graded.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert_eq!(view.rgba, view_graded.rgba, "the bloom view is ungraded");
+}
+
+/// Nor do the lens effects (M16 16.6) touch the bloom view: a vignette that darkens the lit
+/// frame's corners leaves the view byte for byte.
+#[test]
+fn bloom_view_has_no_lens_effects() {
+    let Some(mut r) = renderer() else { return };
+    let open = Bloom {
+        threshold: 0.0,
+        ..Bloom::default()
+    };
+    let (mut plain, _) = flat_field(0.2, open, Default::default());
+    let (mut lensed, camera) = flat_field(0.2, open, Default::default());
+    let mut c = lensed.world.get::<Camera>(camera).unwrap().clone();
+    c.lens.vignette.intensity = 0.8;
+    lensed.world.insert(camera, c).unwrap();
+    let lit = plain.render(&mut r, 160, 120);
+    let lit_lensed = lensed.render(&mut r, 160, 120);
+    assert_ne!(
+        lit.rgba, lit_lensed.rgba,
+        "the vignette changes the lit frame"
+    );
+    let view = plain.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let view_lensed = lensed.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert_eq!(
+        view.rgba, view_lensed.rgba,
+        "the bloom view has no lens effects"
+    );
+}
+
 /// With perf mode on, bloom is timed as its own pass, just before the tonemap.
 #[test]
 fn bloom_is_timed_as_post_bloom() {

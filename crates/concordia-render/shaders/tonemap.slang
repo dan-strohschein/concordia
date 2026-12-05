@@ -4,7 +4,8 @@
 // and `tonemap_post`, one family specialised by `#define`s (`post/grade.rs`' `TonemapFeatures`): bloom's
 // composite (M16 16.1), white balance and the grade before the operator, the LUT after it (16.3b),
 // and the lens effects (16.6): chromatic aberration on the HDR input, dirt in bloom's composite,
-// vignette and grain after the LUT.
+// vignette and grain after the LUT; and the `bloom` view's chain (`bloom_glow`) alone in place of
+// the frame (16.7a).
 import bindless;
 import bloom;
 import grade;
@@ -21,6 +22,9 @@ import lens;
 #endif
 #ifndef TONEMAP_LENS
 #define TONEMAP_LENS 0
+#endif
+#ifndef TONEMAP_BLOOM_VIEW
+#define TONEMAP_BLOOM_VIEW 0
 #endif
 
 struct TonemapPush { uint hdr; uint mode; };
@@ -131,7 +135,9 @@ float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
 #else
     float3 c = g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
 #endif
-#if TONEMAP_BLOOM
+#if TONEMAP_BLOOM_VIEW
+    c = bloom_glow(bloom_inputs(push), pixel);
+#elif TONEMAP_BLOOM
     BloomCompositePush b = bloom_inputs(push);
     float3 glow = bloom_glow(b, pixel);
     c = bloom_mix(b, c, glow);
@@ -152,3 +158,4 @@ float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
 #endif
     return d;
 }
+

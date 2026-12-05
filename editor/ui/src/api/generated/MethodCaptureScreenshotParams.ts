@@ -78,7 +78,10 @@ export type ViewMode =
   | "vfx_overdraw"
   | "shadow_transmittance"
   | "uv"
-  | "texel_density";
+  | "texel_density"
+  | "bloom"
+  | "exposure_histogram"
+  | "coc";
 /**
  * Which world: the scene being edited or the running simulation.
  */

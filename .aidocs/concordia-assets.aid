@@ -2499,13 +2499,14 @@
 
 @type FileKind
 @kind enum
-@purpose What a file is, judged by name alone [src: crates/concordia-assets/src/files.rs:149-160]. A `.fbx` model is `other`, even with an FBX importer registered; ProjectFile.importer is the field that tells whether a file can be imported [src: crates/concordia-assets/src/files.rs:58-59] [src: crates/concordia-assets/src/files.rs:143]
+@purpose What a file is, judged by name alone [src: crates/concordia-assets/src/files.rs:151-163]. A `.fbx` model is `other`, even with an FBX importer registered; ProjectFile.importer is the field that tells whether a file can be imported [src: crates/concordia-assets/src/files.rs:58-59] [src: crates/concordia-assets/src/files.rs:143]
 @variants
   | scene — A `.scene.ron` scene
   | prefab — A `.prefab.ron` prefab
   | model — A glTF model (`.gltf`, `.glb`).
   | image — An image (`.png`, `.jpg`, `.jpeg`, `.hdr`).
   | material — A `.material.ron` material
+  | lut — A `.cube` 3D colour LUT (M16 16.3a's `AssetKind::Lut`)
   | other — Anything else
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/files.rs
@@ -2571,7 +2572,7 @@
 @purpose A file's kind from its name
 @sig (path: str) -> FileKind
 @source_file crates/concordia-assets/src/files.rs
-@source_line 149
+@source_line 151
 
 ---
 

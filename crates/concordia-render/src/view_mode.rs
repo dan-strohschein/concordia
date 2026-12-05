@@ -106,6 +106,35 @@ pub enum ViewMode {
     /// projection) against 512: green on target, blue under (a quarter or less), red over (four
     /// times or more); grey without a texture (M5 5.0).
     texel_density,
+    /// Bloom's chain alone, before it is composited (M16 16.7a): what bloom would add to the lit
+    /// image under the camera's threshold, knee and radius, whatever its intensity; tonemapped.
+    bloom,
+    /// The lit frame with auto-exposure's metering histogram over it (M16 16.7a): 64 bins of
+    /// log2 luminance as EV100, the low and high percentiles, the metered target and the adapted
+    /// EV; tonemapped. Under Manual exposure only the camera's EV is marked.
+    exposure_histogram,
+    /// Depth of field's signed circle of confusion (M16 16.7a): near (in front of the focus)
+    /// orange, far blue, brighter as the circle grows to its limit, black in focus; not
+    /// tonemapped, not resolved.
+    coc,
+}
+
+/// A post effect's own output, drawn by the post stack over the lit scene (M16 16.7a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PostView {
+    /// Bloom's chain, before the composite.
+    Bloom,
+    /// The metering histogram over the lit frame.
+    ExposureHistogram,
+    /// The circle of confusion.
+    Coc,
+}
+
+impl PostView {
+    /// Whether the temporal resolve runs under it (the CoC is this frame's raw data).
+    pub(crate) fn resolves(self) -> bool {
+        self != Self::Coc
+    }
 }
 
 impl ViewMode {
@@ -129,7 +158,36 @@ impl ViewMode {
                 | Self::gi_only
                 | Self::radiance_cache
                 | Self::shadow_transmittance
+                | Self::bloom
+                | Self::exposure_histogram
         )
+    }
+
+    /// The post effect this view shows, if it is a post view (its scene is drawn as `lit`).
+    pub(crate) fn post_view(self) -> Option<PostView> {
+        match self {
+            Self::bloom => Some(PostView::Bloom),
+            Self::exposure_histogram => Some(PostView::ExposureHistogram),
+            Self::coc => Some(PostView::Coc),
+            _ => None,
+        }
+    }
+
+    /// The mode the scene's passes draw in: `lit` under a post view, else this mode.
+    pub(crate) fn scene_mode(self) -> Self {
+        match self.post_view() {
+            Some(_) => Self::lit,
+            None => self,
+        }
+    }
+
+    /// Whether the temporal resolve runs (the lit image and the post views over it; debug data
+    /// shows this frame's raw values).
+    pub(crate) fn resolves(self) -> bool {
+        match self.post_view() {
+            Some(post) => post.resolves(),
+            None => self == Self::lit,
+        }
     }
 
     /// Whether GI draws this view into a texture the forward pass shows (Photon's views).
@@ -175,5 +233,63 @@ impl ViewMode {
                 | Self::vsm_levels
                 | Self::vsm_cache
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Post views show HDR light, so they go through the camera's tonemapper like `lit` (M10's
+    /// `tonemapped()` rule); their scene is drawn lit.
+    #[test]
+    fn post_view_modes_are_tonemapped_correctly() {
+        assert!(ViewMode::bloom.tonemapped(), "bloom shows HDR light");
+        assert_eq!(ViewMode::bloom.post_view(), Some(PostView::Bloom));
+        assert_eq!(ViewMode::bloom.scene_mode(), ViewMode::lit);
+        assert!(ViewMode::bloom.scene_mode().tonemapped());
+        assert!(
+            ViewMode::exposure_histogram.tonemapped(),
+            "drawn over the lit frame"
+        );
+        assert_eq!(
+            ViewMode::exposure_histogram.post_view(),
+            Some(PostView::ExposureHistogram)
+        );
+        assert!(!ViewMode::coc.tonemapped(), "the CoC is data, shown as is");
+        assert_eq!(ViewMode::coc.post_view(), Some(PostView::Coc));
+        for mode in [ViewMode::exposure_histogram, ViewMode::coc] {
+            assert_eq!(mode.scene_mode(), ViewMode::lit, "{mode:?}");
+        }
+    }
+
+    /// The lit image and the post views over it resolve; the CoC and debug views show raw data.
+    #[test]
+    fn only_lit_views_resolve() {
+        for mode in [ViewMode::lit, ViewMode::bloom, ViewMode::exposure_histogram] {
+            assert!(mode.resolves(), "{mode:?}");
+        }
+        for mode in [
+            ViewMode::coc,
+            ViewMode::normals,
+            ViewMode::motion,
+            ViewMode::unlit,
+        ] {
+            assert!(!mode.resolves(), "{mode:?}");
+        }
+    }
+
+    /// Every other view is its own scene mode and shows no post effect.
+    #[test]
+    fn other_views_are_not_post_views() {
+        for mode in [
+            ViewMode::lit,
+            ViewMode::motion,
+            ViewMode::normals,
+            ViewMode::texel_density,
+        ] {
+            assert_eq!(mode.post_view(), None, "{mode:?}");
+            assert_eq!(mode.scene_mode(), mode, "{mode:?}");
+        }
     }
 }

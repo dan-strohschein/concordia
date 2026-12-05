@@ -7245,6 +7245,7 @@
   cloth: ClothStats — Garments: how many the GPU deformed, their vertices and what was uploaded (M8 8.10a).
   gi: GiStats — Diffuse GI: the technique that ran, whether it traced with ray queries, and its passes (M9 9.0b2).
   vfx: VfxFrameStats? — Particles (M11 11.11b): totals only, null when the frame had no effects (`vfx.stats` has each instance)
+  post: PostStats — The post stack (M16 16.7a): each `post.*` pass's GPU time against the 0.8 ms `post` line (reported, never asserted; timed in perf mode) and the camera's live post settings
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
 @source_line 19
@@ -7928,7 +7929,10 @@
   | shadow_transmittance — The lit image in grey, tinted by what the transmittance layers let through to each pixel from the sun and the shadowed local lights (M10 10.8; tonemapped; `forward.slang` mode 32, `transmittance_seen`).
   | uv — A checker in the first UV set (8 cells per unit, tinted by u and v; M5 5.0; `forward.slang` mode 33)
   | texel_density — Texels per metre of each surface's first texture through its slot against 512: blue under, green on, red over, grey untextured (M5 5.0; mode 34)
-@methods shader_index, tonemapped, gi_view, shows_clear, draws_particles, counts_particles, draws_sky
+  | bloom — Bloom's chain alone, before it is composited (M16 16.7a): what bloom would add to the lit image under the camera's threshold, knee and radius, whatever its intensity; tonemapped. A post view: the scene draws as `lit` (`scene_mode`)
+  | exposure_histogram — The lit frame with auto-exposure's metering histogram over it (M16 16.7a): bins as EV100, the low and high percentiles, the metered target and the adapted EV; tonemapped. Under Manual only the camera's EV is marked
+  | coc — Depth of field's signed circle of confusion (M16 16.7a): near orange, far blue, black in focus; not tonemapped, not resolved
+@methods shader_index, tonemapped, post_view, scene_mode, resolves, gi_view, shows_clear, draws_particles, counts_particles, draws_sky
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/view_mode.rs
 @source_line 19
@@ -12357,6 +12361,7 @@
   ring: ReadbackRing[None]
   ev100: f32? — The EV100 the view last rendered at (before compensation); `None` until primed
   target: f32? — The EV100 adaptation heads for (the latest metering's)
+  last: Histogram? — The latest metering read back (the `exposure_histogram` view draws it, M16 16.7a)
   camera: EntityId? — The camera metered (another camera is a cut)
   presented: Instant? — When the view was last presented (its adaptation step)
 @methods default, forget, needs_priming, step, advance, settle, metered
@@ -12622,11 +12627,11 @@
 ---
 
 @fn Renderer.motion_blur_job
-@purpose This frame's motion blur at the `output` size, or `None`: off, or a debug view (raw data)
-@sig (mut self, camera: Camera, view_mode: ViewMode, output: (NonZeroU32, NonZeroU32), aspect: f32) -> MotionBlurJob? ! RenderError
-@calls [concordia-render-types.MotionBlur.is_on, concordia-render-types.MotionBlur.terms, Pipelines.motion_blur, concordia-render/temporal.depth_terms, concordia-render-types.Projection.matrix]
+@purpose This frame's motion blur at the `output` size, or `None`: off, or a view of raw data (debug views, and the `coc` view, M16 16.7a)
+@sig (mut self, camera: Camera, shown: ViewMode, output: (NonZeroU32, NonZeroU32), aspect: f32) -> MotionBlurJob? ! RenderError
+@calls [ViewMode.scene_mode, ViewMode.tonemapped, concordia-render-types.MotionBlur.is_on, concordia-render-types.MotionBlur.terms, Pipelines.motion_blur, concordia-render/temporal.depth_terms, concordia-render-types.Projection.matrix]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 4225
+@source_line 4309
 
 ---
 
@@ -12791,6 +12796,27 @@
 
 ---
 
+@type BloomOutput
+@kind enum
+@purpose What the tonemap pass shows of bloom's chain
+@variants
+  | Composite — Composited over the frame (`TonemapFeatures::BLOOM`)
+  | Alone — Alone, in place of the frame: the `bloom` view (`TonemapFeatures::BLOOM_VIEW`, M16 16.7a)
+@methods for_frame
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 364
+
+---
+
+@fn BloomOutput.for_frame
+@purpose What a frame shows: the chain alone under the `bloom` view, whatever the intensity; composited while bloom is on in a tonemapped view; else nothing (no pass runs)
+@sig (tonemapped: bool, on: bool, post_view: PostView?) -> BloomOutput?
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 374
+
+---
+
 @type BloomFrame
 @kind struct
 @purpose One frame's bloom: the chain over `input` into `buffer`, for the tonemap pass to composite
@@ -12829,7 +12855,7 @@
 @sig (mut self, device: dyn Device) -> BloomPipelines ! RenderError
 @calls [compute_pipeline, concordia-render/shaders.bloom_down, concordia-render/shaders.bloom_up]
 @source_file crates/concordia-render/src/pipelines.rs
-@source_line 522
+@source_line 526
 
 ---
 
@@ -12877,6 +12903,124 @@
 
 ---
 
+@type PostView
+@kind enum
+@purpose A post effect's own output, drawn by the post stack over the lit scene (M16 16.7a)
+@variants
+  | Bloom — Bloom's chain, before the composite
+  | ExposureHistogram — The metering histogram over the lit frame
+  | Coc — The circle of confusion
+@methods resolves
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 124
+
+---
+
+@fn ViewMode.post_view
+@purpose The post effect this view shows, if it is a post view (its scene is drawn as `lit`)
+@sig (self) -> PostView?
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 167
+
+---
+
+@fn ViewMode.scene_mode
+@purpose The mode the scene's passes draw in: `lit` under a post view, else this mode
+@sig (self) -> ViewMode
+@calls [ViewMode.post_view]
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 177
+
+---
+
+@const PASS_PREFIX
+@purpose The prefix every post pass's name starts with (`post.bloom`, …)
+@type str
+@value "post."
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 11
+
+---
+
+@const LINE_MS
+@purpose The frame budget's `post` line (ms): what `gpu_ms` is reported against
+@type f64
+@value 0.8
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 14
+
+---
+
+@type PostSettings
+@kind struct
+@purpose The camera's post settings a frame was drawn with
+@fields
+  bloom: Bloom — Bloom's settings
+  exposure: Exposure — Exposure's settings
+  adapted_ev100: f32? — The EV100 auto-exposure gave the frame (before compensation; `None` for Manual)
+  target_ev100: f32? — The EV100 adaptation heads for (the latest metering's; `None` for Manual)
+  depth_of_field: DepthOfField — Depth of field's settings
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 21
+
+---
+
+@type PostBloomStats
+@kind struct
+@purpose Bloom as the frame drew it
+@fields
+  on: bool — Whether bloom is on (`intensity` above 0)
+  settings: Bloom — The camera's bloom settings
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 68
+
+---
+
+@type PostStats
+@kind struct
+@purpose The post stack in `render.stats`
+@fields
+  passes: [PassTime] — Each `post.*` pass's GPU time, in run order (empty unless the frame was timed, or when no post pass ran)
+  tonemap_ms: f64? — The tonemap pass's GPU time (ms; it composites bloom); null until timed
+  gpu_ms: f64? — The `post.*` passes and the tonemap together (ms); null until timed
+  line_ms: f64 — The `post` line `gpu_ms` is reported against (ms; never asserted)
+  bloom: PostBloomStats — Bloom's live settings
+  exposure: PostExposureStats — Exposure's mode, adapted EV and metered target (M16 16.2)
+  depth_of_field: PostDofStats — Depth of field's live settings (M16 16.4)
+@methods new, time
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 77
+
+---
+
+@fn PostStats.new
+@purpose The block for a frame drawn with `settings`, before its passes are timed
+@sig (settings: PostSettings) -> PostStats
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 97
+
+---
+
+@fn PostStats.time
+@purpose Fills the times from the frame's timed `passes` (none: the frame wasn't timed)
+@sig (mut self, passes: [PassTime])
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 124
+
+---
+
+@fn Renderer.post_settings
+@purpose The camera post settings the last frame was drawn with
+@sig (self) -> PostSettings
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1147
+
+---
+
 @fn Pipelines.tonemap_fragment
 @purpose The family's fragment shader for `features`, compiled on first use (`tonemap.slang`'s `tonemap_post` with `TONEMAP_*` defines; the plain entry when empty)
 @sig (mut self, device: dyn Device, features: TonemapFeatures) -> ShaderSource ! RenderError
@@ -12895,11 +13039,21 @@
 
 ---
 
-@fn lens_of
-@purpose `camera`'s lens effects when one changes the image of `view_mode` (tonemapped views only; dirt counts only while bloom is on)
-@sig (camera: Camera, view_mode: ViewMode) -> Lens?
+@fn shows_picture
+@purpose Whether `shown` shows the picture the post stack finishes (tonemapped views other than the `bloom` view, which shows the chain alone: no grade, no lens; M16 16.7a)
+@sig (shown: ViewMode) -> bool
+@calls [ViewMode.tonemapped, ViewMode.post_view]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 4433
+@source_line 4554
+
+---
+
+@fn lens_of
+@purpose `camera`'s lens effects when one changes the picture `shown` (dirt counts only while bloom is on)
+@sig (camera: Camera, shown: ViewMode) -> Lens?
+@calls [shows_picture]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4560
 
 ---
 
@@ -12913,10 +13067,11 @@
 ---
 
 @fn grading_of
-@purpose `grading` when it changes the image of `view_mode` (tonemapped views only)
-@sig (grading: Grading, view_mode: ViewMode) -> Grading?
+@purpose `grading` when it changes the picture `shown`
+@sig (grading: Grading, shown: ViewMode) -> Grading?
+@calls [shows_picture]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 4233
+@source_line 4566
 
 ---
 
@@ -12934,3 +13089,92 @@
 @calls [concordia-render/sparx.Particles.queued_steps]
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 1082
+
+---
+
+@fn ViewMode.resolves
+@purpose Whether the temporal resolve runs (the lit image and the post views over it; debug data shows this frame's raw values)
+@sig (self) -> bool
+@calls [ViewMode.post_view, PostView.resolves]
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 186
+
+---
+
+@fn PostView.resolves
+@purpose Whether the temporal resolve runs under it (the CoC is this frame's raw data)
+@sig (self) -> bool
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 135
+
+---
+
+@type PostExposureMode
+@kind enum
+@purpose Exposure's mode, as `render.stats` names it
+@variants
+  | manual — The camera's `exposure_ev100`
+  | auto — Auto-exposure (M16 16.2)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 37
+
+---
+
+@type PostExposureStats
+@kind struct
+@purpose Exposure as the frame drew it
+@fields
+  mode: PostExposureMode — Manual or auto
+  adapted_ev100: f32? — The EV100 auto-exposure gave the frame (before compensation); null under Manual
+  target_ev100: f32? — The EV100 the latest metering asks for (clamped to the range); null under Manual
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 46
+
+---
+
+@type PostDofStats
+@kind struct
+@purpose Depth of field as the frame drew it
+@fields
+  on: bool — Whether depth of field is on
+  focus_distance: f32 — The focus distance (m)
+  aperture: f32 — The aperture (f-stop)
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 57
+
+---
+
+@fn Pipelines.dof_coc
+@purpose The `coc` view's kernel (`dof_coc_view`, M16 16.7a), compiled once
+@sig (mut self, device: dyn Device) -> Pipeline ! RenderError
+@calls [compute_pipeline, concordia-render/shaders.dof_coc_view]
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 936
+
+---
+
+@fn Renderer.histogram_overlay
+@purpose The `exposure_histogram` view's overlay (M16 16.7a): the view's last metering (none under Manual) with its percentiles and target, and `camera`'s EV
+@sig (self, camera: Camera, size: (f32, f32)) -> [f32]
+@calls [concordia-render-types.Exposure.auto, concordia-render/post.HistogramMarks.new, concordia-render/post.triangles]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1047
+
+---
+
+@fn Renderer.note_post_settings
+@purpose Notes the post settings `camera` drew the frame with (`render.stats` `post`, M16 16.7a)
+@sig (mut self, camera: Camera)
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1054
+
+---
+
+@fn overlay::rect
+@purpose A filled rectangle `[left, top, right, bottom]` in a premultiplied RGBA color
+@sig (out: [f32], [l,t,r,b]: [f32; 4], color: [f32; 4])
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 618

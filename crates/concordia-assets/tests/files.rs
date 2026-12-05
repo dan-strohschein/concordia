@@ -101,3 +101,31 @@ fn project_files_lists_project_relative_paths_and_skips_engine_state() {
         assert_eq!(err.code(), -32602, "{bad}: {err:?}");
     }
 }
+
+/// A `.cube` LUT (M16 16.3a's `AssetKind::Lut`) is listed with its own kind, `lut`, and the importer
+/// that handles it (M16 16.7a).
+#[test]
+fn project_files_list_lut_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "concordia.toml", "[project]\nname = \"p\"\n");
+    write(root, "grades/warm.cube", "LUT_3D_SIZE 2\n");
+    write(root, "grades/WARM2.CUBE", "LUT_3D_SIZE 2\n");
+    write(root, "notes.cube.txt", "not a lut");
+    let (mut engine, s) = engine(root);
+    let listing = engine.call(s, "project.files", json!({})).unwrap();
+    let file = |path: &str| {
+        listing["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == path)
+            .unwrap_or_else(|| panic!("{path} missing: {listing}"))
+            .clone()
+    };
+    for lut in ["grades/warm.cube", "grades/WARM2.CUBE"] {
+        assert_eq!(file(lut)["kind"], "lut", "{lut}: {listing}");
+        assert_eq!(file(lut)["importer"], "lut", "{lut}");
+    }
+    assert_eq!(file("notes.cube.txt")["kind"], "other");
+}

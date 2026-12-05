@@ -218,6 +218,8 @@ pub(crate) struct ViewExposure {
     pub(crate) ev100: Option<f32>,
     /// The EV100 adaptation heads for (the latest metering's).
     pub(crate) target: Option<f32>,
+    /// The latest metering read back (the `exposure_histogram` view draws it, M16 16.7a).
+    pub(crate) last: Option<Histogram>,
     /// The camera metered (another camera is a cut).
     pub(crate) camera: Option<concordia_core::id::EntityId>,
     /// When the view was last presented (its adaptation step).
@@ -230,6 +232,7 @@ impl Default for ViewExposure {
             ring: ReadbackRing::new("exposure histogram"),
             ev100: None,
             target: None,
+            last: None,
             camera: None,
             presented: None,
         }
@@ -242,6 +245,7 @@ impl ViewExposure {
         self.ring.discard();
         self.ev100 = None;
         self.target = None;
+        self.last = None;
         self.camera = None;
         self.presented = None;
     }
@@ -310,9 +314,13 @@ impl ViewExposure {
         let Some(read) = self.ring.read_newest(device, finished)? else {
             return Ok(None);
         };
-        Ok(histogram_from_bytes(&read.bytes)
+        let histogram = histogram_from_bytes(&read.bytes);
+        let metered = histogram
+            .as_ref()
             .and_then(|h| h.metered_ev100(auto.low_percent, auto.high_percent))
-            .map(|ev| auto.target_ev100(ev)))
+            .map(|ev| auto.target_ev100(ev));
+        self.last = histogram;
+        Ok(metered)
     }
 }
 
