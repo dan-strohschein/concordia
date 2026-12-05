@@ -1,6 +1,6 @@
 // [generated] Layer 1 mechanical extraction — not yet reviewed
 
-@module concordia-unwrap/metrics
+@module concordia-uv-metrics
 @lang rust
 @version 0.0.0
 @purpose UV quality metrics: stretch (Sander et al. 2001), flips, overlaps, charts, utilisation, seams
@@ -12,7 +12,7 @@
 @purpose The largest [`MetricSettings::resolution`] accepted
 @type u32
 @value 8192
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 12
 
 ---
@@ -21,7 +21,7 @@
 @purpose The stretch reported for a triangle with zero UV area and non-zero 3D area
 @type f64
 @value 1.0e6
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 15
 
 ---
@@ -30,7 +30,7 @@
 @purpose The grid's largest side, in cells
 @type usize
 @value 1024
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 7
 
 ---
@@ -39,7 +39,7 @@
 @purpose Shewchuk's `ccwerrboundA` for `f64`: (3 + 16ε)ε with ε = 2⁻⁵³
 @type f64
 @value (3.0 + 16.0 * f64::EPSILON / 2.0) * (f64::EPSILON / 2.0)
-@source_file crates/concordia-unwrap/src/metrics/predicates.rs
+@source_file crates/concordia-uv-metrics/src/predicates.rs
 @source_line 16
 
 ---
@@ -52,7 +52,7 @@
   indices: [u32] — Triangle list indices into `positions` and `uvs`
   uvs: [[f32; 2]] — One UV per vertex
 @implements [Debug, Clone, Copy]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 19
 
 ---
@@ -65,7 +65,7 @@
   padding_texels: u32 — Padding around each chart, in texels
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 30
 
 ---
@@ -73,7 +73,7 @@
 @fn MetricSettings.default
 @sig () -> MetricSettings
 @trait_impl Default
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 38
 
 ---
@@ -92,7 +92,7 @@
   seam_length_normalised: f64 — Seam length divided by the square root of the total 3D area
   out_of_unit_square: u32 — Triangles with any UV outside [0, 1]²
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 48
 
 ---
@@ -109,7 +109,7 @@
   | NonFiniteUv(usize) — A UV is not finite
   | BadSettings(field: str, reason: str) — The settings are invalid
 @implements [Debug, Clone, PartialEq, Error]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 71
 
 ---
@@ -124,7 +124,7 @@
   area3d: f64 — Its 3D area (0 for a degenerate triangle)
 @methods is_solid, ccw_uv
 @implements [Debug, Clone, Copy]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 164
 
 ---
@@ -132,7 +132,7 @@
 @fn Tri.is_solid
 @purpose Whether the triangle has 3D area (only those count for stretch and flips)
 @sig (self) -> bool
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 177
 
 ---
@@ -140,7 +140,7 @@
 @fn Tri.ccw_uv
 @purpose Its UVs in counter-clockwise order, or `None` when they are collinear
 @sig (self) -> [[f32; 2]; 3]?
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 182
 
 ---
@@ -150,7 +150,7 @@
 @purpose Counter-clockwise UVs with their bounds (low, high)
 @fields
   (alias): ([[f32; 2]; 3], [f64; 2], [f64; 2])
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 10
 
 ---
@@ -165,7 +165,7 @@
   cells_lo: [usize; 2]
   cells_hi: [usize; 2]
 @implements [Debug, Clone, Copy]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 14
 
 ---
@@ -179,21 +179,21 @@
   side: usize
 @methods cover, cell_of
 @implements [Debug, Clone, Copy]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 24
 
 ---
 
 @fn Grid.cover
 @sig (tris: [Shape]) -> Grid
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 31
 
 ---
 
 @fn Grid.cell_of
 @sig (self, p: [f64; 2]) -> [usize; 2]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 49
 
 ---
@@ -206,7 +206,7 @@
   | Cw — Clockwise (right of the line)
   | Collinear — Collinear
 @implements [Debug, Clone, Copy, PartialEq, Eq]
-@source_file crates/concordia-unwrap/src/metrics/predicates.rs
+@source_file crates/concordia-uv-metrics/src/predicates.rs
 @source_line 6
 
 ---
@@ -218,7 +218,7 @@
   l2: f64
   linf: f64
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file crates/concordia-unwrap/src/metrics/stretch.rs
+@source_file crates/concordia-uv-metrics/src/stretch.rs
 @source_line 8
 
 ---
@@ -231,7 +231,7 @@
   b: f64
   c: f64
 @implements [Debug, Clone, Copy]
-@source_file crates/concordia-unwrap/src/metrics/stretch.rs
+@source_file crates/concordia-uv-metrics/src/stretch.rs
 @source_line 15
 
 ---
@@ -245,7 +245,7 @@
   seam_length: f64 — Total 3D length of edges whose faces disagree on the UVs
 @methods build
 @implements [Debug, Clone, PartialEq]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 7
 
 ---
@@ -254,7 +254,7 @@
 @purpose Charts and seams of `mesh` (vertices are welded by exact position)
 @sig (mesh: UvMesh) -> Topology
 @calls [weld_positions, edge_uses, DisjointSets.new, join_continuous, norm3, sub3, DisjointSets.labels]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 30
 
 ---
@@ -268,7 +268,7 @@
   uv: [[u32; 2]; 2] — The UV bits at the `key.0` end, then at the `key.1` end
   ends: [u32; 2] — A vertex at each end, for the 3D length
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 18
 
 ---
@@ -279,7 +279,7 @@
 @fields
   parent: [u32]
 @methods new, find, union, labels
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 109
 
 ---
@@ -287,14 +287,14 @@
 @fn DisjointSets.new
 @sig (n: usize) -> DisjointSets
 @calls [saturate]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 114
 
 ---
 
 @fn DisjointSets.find
 @sig (mut self, x: u32) -> u32
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 120
 
 ---
@@ -302,7 +302,7 @@
 @fn DisjointSets.union
 @sig (mut self, a: u32, b: u32) -> None
 @calls [DisjointSets.find]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 129
 
 ---
@@ -311,7 +311,7 @@
 @purpose Each element's set, numbered by first appearance, and the set count
 @sig (mut self) -> ([u32], u32)
 @calls [saturate, DisjointSets.find]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 136
 
 ---
@@ -320,7 +320,7 @@
 @purpose Used texels / all texels
 @sig (tris: [Tri], settings: MetricSettings) -> f64
 @calls [rasterise, dilate_rows, dilate_columns]
-@source_file crates/concordia-unwrap/src/metrics/coverage.rs
+@source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 8
 
 ---
@@ -329,7 +329,7 @@
 @purpose Marks every texel whose square meets the counter-clockwise triangle's interior
 @sig (uv: [[f32; 2]; 3], res: usize, touched: [bool]) -> None
 @calls [texel_span, square_meets_triangle]
-@source_file crates/concordia-unwrap/src/metrics/coverage.rs
+@source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 21
 
 ---
@@ -337,7 +337,7 @@
 @fn texel_span
 @purpose The texels `[i, i+1)` whose open span meets `(min, max)` of the values, clipped to the grid
 @sig (v: [f64; 3], res: usize) -> (usize, usize)?
-@source_file crates/concordia-unwrap/src/metrics/coverage.rs
+@source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 39
 
 ---
@@ -345,7 +345,7 @@
 @fn square_meets_triangle
 @purpose Whether the unit square at `(x, y)` meets the triangle's interior: no edge has all four corners on or right of it...
 @sig (p: [[f64; 2]; 3], x: f64, y: f64) -> bool
-@source_file crates/concordia-unwrap/src/metrics/coverage.rs
+@source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 52
 
 ---
@@ -354,7 +354,7 @@
 @purpose Each row's texels within `pad` of a touched texel, by a sliding window count
 @sig (touched: [bool], res: usize, pad: usize) -> [bool]
 @calls [dilate_line]
-@source_file crates/concordia-unwrap/src/metrics/coverage.rs
+@source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 63
 
 ---
@@ -363,7 +363,7 @@
 @purpose Columns likewise; returns the count of used texels
 @sig (rows: [bool], res: usize, pad: usize) -> usize
 @calls [dilate_line]
-@source_file crates/concordia-unwrap/src/metrics/coverage.rs
+@source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 72
 
 ---
@@ -371,7 +371,7 @@
 @fn dilate_line
 @purpose Calls `mark(i)` for every `i` with a set texel in `[i - pad, i + pad]`
 @sig (get: fn(usize) -> bool, len: usize, pad: usize, mark: fn(usize) -> None) -> None
-@source_file crates/concordia-unwrap/src/metrics/coverage.rs
+@source_file crates/concordia-uv-metrics/src/coverage.rs
 @source_line 81
 
 ---
@@ -380,16 +380,16 @@
 @purpose Measures a UV layout's quality
 @sig (mesh: UvMesh, settings: MetricSettings) -> UvMetrics ! MetricsError
 @calls [validate, triangles, Topology.build, stretch, flips, count, utilisation, out_of_unit_square]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 113
 
 ---
 
 @fn utilisation_of
-@purpose Utilisation alone, as [`measure`] reports it, after the same validation
+@purpose Utilisation alone, as [`measure`] reports it, after the same validation (cheaper: no stretch, overlaps or topology)
 @sig (mesh: UvMesh, settings: MetricSettings) -> f64 ! MetricsError
 @calls [validate, utilisation, triangles]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 138
 
 ---
@@ -397,7 +397,7 @@
 @fn uv_hash
 @purpose BLAKE3 of the UVs' and indices' little-endian bytes, for determinism checks
 @sig (uvs: [[f32; 2]], indices: [u32]) -> [u8; 32]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 149
 
 ---
@@ -405,14 +405,14 @@
 @fn validate
 @sig (mesh: UvMesh, settings: MetricSettings) -> None ! MetricsError
 @calls [validate_settings]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 192
 
 ---
 
 @fn validate_settings
 @sig (settings: MetricSettings) -> None ! MetricsError
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 232
 
 ---
@@ -420,7 +420,7 @@
 @fn triangles
 @sig (mesh: UvMesh) -> [Tri]
 @calls [orient, area3d]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 248
 
 ---
@@ -429,28 +429,28 @@
 @purpose A triangle's 3D area, in `f64`
 @sig (p: [[f32; 3]; 3]) -> f64
 @calls [sub3, norm3, cross3]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 266
 
 ---
 
 @fn sub3
 @sig (a: [f64; 3], b: [f64; 3]) -> [f64; 3]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 273
 
 ---
 
 @fn cross3
 @sig (u: [f64; 3], v: [f64; 3]) -> [f64; 3]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 277
 
 ---
 
 @fn dot3
 @sig (u: [f64; 3], v: [f64; 3]) -> f64
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 285
 
 ---
@@ -458,7 +458,7 @@
 @fn norm3
 @sig (u: [f64; 3]) -> f64
 @calls [dot3]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 289
 
 ---
@@ -467,7 +467,7 @@
 @purpose Solid triangles whose UVs are collinear, or wound against their chart's majority
 @sig (tris: [Tri], topo: Topology) -> u32
 @calls [saturate]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 294
 
 ---
@@ -475,7 +475,7 @@
 @fn out_of_unit_square
 @sig (tris: [Tri]) -> u32
 @calls [saturate]
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 317
 
 ---
@@ -483,7 +483,7 @@
 @fn saturate
 @purpose A count as `u32`, saturating
 @sig (n: usize) -> u32
-@source_file crates/concordia-unwrap/src/metrics/mod.rs
+@source_file crates/concordia-uv-metrics/src/lib.rs
 @source_line 323
 
 ---
@@ -492,7 +492,7 @@
 @purpose Pairs of triangles (collinear-UV ones excluded) whose UV interiors intersect
 @sig (tris: [Tri]) -> u32
 @calls [bounds, Grid.cover, Grid.cell_of, bucket, owner_cell, boxes_overlap, interiors_intersect, saturate]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 57
 
 ---
@@ -501,7 +501,7 @@
 @purpose Triangle ids per cell, each list in ascending order
 @sig (placed: [Placed], side: usize) -> [[u32]]
 @calls [saturate]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 100
 
 ---
@@ -509,14 +509,14 @@
 @fn owner_cell
 @purpose The one cell that tests a pair: the low corner of their cell ranges' intersection
 @sig (a: Placed, b: Placed) -> [usize; 2]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 113
 
 ---
 
 @fn bounds
 @sig (uv: [[f32; 2]; 3]) -> ([f64; 2], [f64; 2])
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 117
 
 ---
@@ -524,7 +524,7 @@
 @fn boxes_overlap
 @purpose Whether the bounds overlap with positive area (touching doesn't count)
 @sig (a: Placed, b: Placed) -> bool
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 130
 
 ---
@@ -533,7 +533,7 @@
 @purpose Whether two counter-clockwise triangles' interiors intersect
 @sig (a: [[f32; 2]; 3], b: [[f32; 2]; 3]) -> bool
 @calls [separated_by_an_edge_of]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 136
 
 ---
@@ -542,7 +542,7 @@
 @purpose Whether `other` lies entirely on or right of one of `tri`'s edges
 @sig (tri: [[f32; 2]; 3], other: [[f32; 2]; 3]) -> bool
 @calls [orient]
-@source_file crates/concordia-unwrap/src/metrics/overlap.rs
+@source_file crates/concordia-uv-metrics/src/overlap.rs
 @source_line 141
 
 ---
@@ -551,14 +551,14 @@
 @purpose The exact orientation of `(a, b, c)`
 @sig (a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> Orientation
 @calls [sign, exact_sum_leading]
-@source_file crates/concordia-unwrap/src/metrics/predicates.rs
+@source_file crates/concordia-uv-metrics/src/predicates.rs
 @source_line 19
 
 ---
 
 @fn sign
 @sig (v: f64) -> Orientation
-@source_file crates/concordia-unwrap/src/metrics/predicates.rs
+@source_file crates/concordia-uv-metrics/src/predicates.rs
 @source_line 41
 
 ---
@@ -566,7 +566,7 @@
 @fn two_sum
 @purpose Knuth's two-sum: `a + b = s + e` exactly
 @sig (a: f64, b: f64) -> (f64, f64)
-@source_file crates/concordia-unwrap/src/metrics/predicates.rs
+@source_file crates/concordia-uv-metrics/src/predicates.rs
 @source_line 52
 
 ---
@@ -575,7 +575,7 @@
 @purpose The largest non-zero component of the exact sum's nonoverlapping expansion, which carries the sum's sign (Shewchuk's...
 @sig (terms: [f64; 6]) -> f64
 @calls [two_sum]
-@source_file crates/concordia-unwrap/src/metrics/predicates.rs
+@source_file crates/concordia-uv-metrics/src/predicates.rs
 @source_line 61
 
 ---
@@ -584,14 +584,14 @@
 @purpose L2 = √(Σ ((Γ² + γ²)/2)·A / Σ A) and L∞ = max Γ over solid triangles, with UV area scaled to the 3D area; triangles...
 @sig (mesh: UvMesh, tris: [Tri]) -> Stretch
 @calls [Tri.is_solid, uv_area, terms, capped]
-@source_file crates/concordia-unwrap/src/metrics/stretch.rs
+@source_file crates/concordia-uv-metrics/src/stretch.rs
 @source_line 24
 
 ---
 
 @fn capped
 @sig (v: f64, cap: f64) -> f64
-@source_file crates/concordia-unwrap/src/metrics/stretch.rs
+@source_file crates/concordia-uv-metrics/src/stretch.rs
 @source_line 56
 
 ---
@@ -599,7 +599,7 @@
 @fn uv_area
 @purpose Signed UV area
 @sig (uv: [[f32; 2]; 3]) -> f64
-@source_file crates/concordia-unwrap/src/metrics/stretch.rs
+@source_file crates/concordia-uv-metrics/src/stretch.rs
 @source_line 61
 
 ---
@@ -608,7 +608,7 @@
 @purpose The partial derivatives Sₛ and Sₜ of the UV → 3D map, as dot products; `None` when the UVs are collinear
 @sig (mesh: UvMesh, t: Tri) -> Terms?
 @calls [uv_area, combine, dot3]
-@source_file crates/concordia-unwrap/src/metrics/stretch.rs
+@source_file crates/concordia-uv-metrics/src/stretch.rs
 @source_line 68
 
 ---
@@ -616,7 +616,7 @@
 @fn combine
 @purpose (w₀q₁ + w₁q₂ + w₂q₃)·scale
 @sig (q1: [f64; 3], q2: [f64; 3], q3: [f64; 3], w: [f64; 3], scale: f64) -> [f64; 3]
-@source_file crates/concordia-unwrap/src/metrics/stretch.rs
+@source_file crates/concordia-uv-metrics/src/stretch.rs
 @source_line 86
 
 ---
@@ -625,7 +625,7 @@
 @purpose Joins the faces of one edge whose UVs agree; true if any two of them disagree (a seam)
 @sig (group: [EdgeUse], sets: DisjointSets) -> bool
 @calls [DisjointSets.union]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 54
 
 ---
@@ -634,7 +634,7 @@
 @purpose A canonical id per vertex: equal for bit-identical positions (−0 equals +0)
 @sig (positions: [[f32; 3]]) -> [u32]
 @calls [saturate]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 69
 
 ---
@@ -643,5 +643,5 @@
 @purpose Every face's use of every non-degenerate edge, sorted by edge
 @sig (mesh: UvMesh, weld: [u32]) -> [EdgeUse]
 @calls [saturate]
-@source_file crates/concordia-unwrap/src/metrics/topology.rs
+@source_file crates/concordia-uv-metrics/src/topology.rs
 @source_line 85

@@ -1419,6 +1419,44 @@ fn only_the_modeler_and_tech_artist_read_meshlet_stats() {
     assert_eq!(with, ["modeler", "tech-artist"]);
 }
 
+/// UV statistics (M15 15.4b) go to the same roles as meshlet statistics, and no others.
+#[test]
+fn only_the_modeler_and_tech_artist_read_uv_stats() {
+    let (_dir, roster) = roster();
+    let mut with: Vec<&str> = roster
+        .roles()
+        .iter()
+        .filter(|r| r.mcp_tools.iter().any(|t| t == "asset_uv_stats"))
+        .map(|r| r.role.as_str())
+        .collect();
+    with.sort_unstable();
+    assert_eq!(with, ["modeler", "tech-artist"]);
+}
+
+/// Both roles that read UV statistics are told what the tool reports and its warning codes.
+#[test]
+fn uv_stats_roles_know_the_warning_codes() {
+    let (_dir, roster) = roster();
+    for role in ["modeler", "tech-artist"] {
+        let file = roster
+            .roles()
+            .iter()
+            .find(|r| r.role.as_str() == role)
+            .unwrap();
+        for needle in [
+            "mcp__concordia__asset_uv_stats",
+            "uv1_missing_but_read",
+            "uvs_overlap",
+            "uvs_all_zero",
+        ] {
+            assert!(
+                file.body.contains(needle),
+                "{role}'s prompt explains {needle}"
+            );
+        }
+    }
+}
+
 /// The tech artist knows the shadow cache's hint (M4 4.7b): when to use each `mobility` value,
 /// and the stat that says a `Static` hint is wrong.
 #[test]

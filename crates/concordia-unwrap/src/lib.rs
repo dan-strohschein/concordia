@@ -8,7 +8,8 @@ mod geom;
 mod input;
 mod lscm;
 mod merge;
-pub mod metrics;
+/// The UV quality metrics (the `concordia-uv-metrics` crate).
+pub use concordia_uv_metrics as metrics;
 mod outline;
 mod pack;
 mod skyline;

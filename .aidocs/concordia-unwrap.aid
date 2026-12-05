@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Automatic UV unwrapping and the UV quality metrics it is measured with
-@depends [concordia-core, concordia-unwrap/metrics]
+@depends [concordia-core, concordia-uv-metrics]
 @aid_version 0.2
 
 ---
@@ -1369,7 +1369,7 @@
 @fn utilisation
 @purpose The layout's utilisation as `measure` reports it, at the unwrap's resolution (capped at the metrics' maximum) and...
 @sig (input: UnwrapInput, out: Unwrapped, settings: UnwrapSettings) -> f64?
-@calls [concordia-unwrap/metrics.utilisation_of]
+@calls [concordia-uv-metrics.utilisation_of]
 @source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 142
 

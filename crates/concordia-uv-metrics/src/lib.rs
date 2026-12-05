@@ -134,11 +134,8 @@ pub fn measure(mesh: &UvMesh<'_>, settings: &MetricSettings) -> Result<UvMetrics
     })
 }
 
-/// Utilisation alone, as [`measure`] reports it, after the same validation.
-pub(crate) fn utilisation_of(
-    mesh: &UvMesh<'_>,
-    settings: &MetricSettings,
-) -> Result<f64, MetricsError> {
+/// Utilisation alone, as [`measure`] reports it, after the same validation (cheaper: no stretch, overlaps or topology).
+pub fn utilisation_of(mesh: &UvMesh<'_>, settings: &MetricSettings) -> Result<f64, MetricsError> {
     validate(mesh, settings)?;
     Ok(coverage::utilisation(&triangles(mesh), settings))
 }

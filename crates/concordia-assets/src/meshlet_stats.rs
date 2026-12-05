@@ -27,30 +27,16 @@ pub struct MeshMeshlets {
 impl AssetDb {
     /// Meshlet statistics for every mesh of `asset` (or the one sub-asset it names).
     pub fn meshlet_stats(&mut self, asset: &AssetRef) -> Result<Vec<MeshMeshlets>, AssetError> {
-        let not_found = || AssetError::NotFound(asset.to_string());
-        let AssetRef::Asset { id, sub } = asset else {
-            return Err(not_found());
-        };
-        let (subs, settings) = self.subs_and_settings(*id).ok_or_else(not_found)?;
-        if sub
-            .as_ref()
-            .is_some_and(|s| !s.starts_with("mesh/") || !subs.contains(s))
-        {
-            return Err(not_found());
-        }
+        let selection = self.mesh_selection(asset)?;
         let mut meshes = Vec::new();
-        for path in subs.into_iter().filter(|s| s.starts_with("mesh/")) {
-            let reference = AssetRef::Asset {
-                id: *id,
-                sub: Some(path.clone()),
-            };
-            meshes.push((path, self.load_mesh(&reference)?));
+        for path in &selection.all {
+            meshes.push((path.clone(), self.load_mesh(&selection.part(path))?));
         }
         let totals = mesh_totals(&meshes);
         meshes
             .iter()
-            .filter(|(path, _)| sub.as_ref().is_none_or(|s| s == path))
-            .map(|(path, mesh)| describe(path, mesh, totals[mesh_of(path)], &settings))
+            .filter(|(path, _)| selection.only.as_ref().is_none_or(|s| s == path))
+            .map(|(path, mesh)| describe(path, mesh, totals[mesh_of(path)], &selection.settings))
             .collect()
     }
 }
