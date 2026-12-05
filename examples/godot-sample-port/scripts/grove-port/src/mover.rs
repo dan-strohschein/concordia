@@ -110,3 +110,28 @@ pub(crate) fn run(ctx: &mut RunCtx<'_>) -> Result<(), String> {
     ctx.write(&movers)?;
     ctx.write(&motions)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diagonal_is_limited_to_length_one() {
+        let held = |a: &str| a == "move_forward" || a == "move_right";
+        let [x, y] = get_vector(held);
+        let half = core::f64::consts::FRAC_1_SQRT_2;
+        assert!(
+            (x - half).abs() < 1e-12 && (y + half).abs() < 1e-12,
+            "{x}, {y}"
+        );
+    }
+
+    #[test]
+    fn moving_follows_the_input() {
+        let mut mover = Mover::default();
+        mover.physics_process([1.0, 0.0]);
+        assert!(mover.moving);
+        mover.physics_process([0.0, 0.0]);
+        assert!(!mover.moving);
+    }
+}

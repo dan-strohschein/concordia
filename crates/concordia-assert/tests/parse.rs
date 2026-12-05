@@ -30,6 +30,8 @@ fn every_form_round_trips() {
         r#"always: name("hero").Transform.rotation.w < 1 and 3s >= 2 ticks"#,
         // A script module's component (`<module>.<Type>`) selects and reads like an engine one.
         r#"at 10 ticks: any(with(grove.Door)).grove.Door.yaw >= -0.0524"#,
+        // A component path of any depth (`<module>.<sub>.<Type>`).
+        r#"never: any(with(grove.doors.Door)).Transform.translation.y < 0"#,
     ] {
         let parsed = parse(text).unwrap_or_else(|e| panic!("{text}: {e}"));
         assert_eq!(parsed.to_string(), text, "{parsed:?}");

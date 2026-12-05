@@ -358,3 +358,131 @@ fn layer_pairs_are_reported_with_the_value_to_set() {
         entry.message
     );
 }
+
+/// A door that is a body (so lowering hoists it out of its cart to the root), with a field the
+/// component lacks, beside the cart's lamp.
+fn hoisted_level() -> IxDocument {
+    let mut d = level();
+    let door = script(
+        "scripts/door.gd",
+        None,
+        json!({"speed": 2.0, "colour": 3, "label": {"godot": "tr(\"Door\")"}}),
+    );
+    let body = IxComponent::RigidBody(IxBody {
+        kind: IxBodyKind::Static,
+        mass: None,
+        linear_damping: 0.0,
+        angular_damping: 0.0,
+        gravity_scale: 1.0,
+        ccd: false,
+    });
+    d.scenes[0] = scene(
+        "godot:level",
+        vec![
+            node("root", None),
+            node("cart", Some("root")),
+            with(
+                with(node("door", Some("cart")), body),
+                IxComponent::Script(door),
+            ),
+            node("panel", Some("door")),
+            with(node("lamp", Some("cart")), point_light(800.0)),
+        ],
+    );
+    d
+}
+
+/// `..` follows the source parent, even of a body lowering hoisted to the root; a value for a
+/// field the component lacks, or one with no engine form, is reported, never passed through
+/// (the component still attaches); and an autoload's binding
+/// attaches its `with` components like a node's (M5 5.8).
+#[test]
+fn parent_paths_unknown_fields_and_autoload_companions() {
+    let reg = registry();
+    let mut o = options(&reg, &[("target", "../lamp"), ("panel", "panel")]);
+    let state = o.scripts.get_mut("scripts/game_state.gd").unwrap();
+    state
+        .binding
+        .with
+        .insert("test.Watch".to_owned(), json!({"names": ["score"]}));
+    state.with.insert(
+        "test.Watch".to_owned(),
+        reg.get_by_name("test.Watch").map(|r| r.json_builder()),
+    );
+    let plan = lower(&hoisted_level(), &o).unwrap();
+    let s = scene_doc(&plan, &reg);
+    let door = value(named(&s, "door"), "test.Door");
+    assert_eq!(
+        door["target"],
+        json!(entity_id(&o, "lamp").to_string()),
+        "`..` from the hoisted door is its cart: {door}"
+    );
+    assert_eq!(door["panel"], json!(entity_id(&o, "panel").to_string()));
+    assert_eq!(door["speed"], json!(2.0));
+    assert_eq!(
+        door["label"],
+        json!(""),
+        "a value with no engine form keeps the default"
+    );
+    let label = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == "door" && e.feature == "Script.label")
+        .expect("a value with no engine form is reported");
+    assert!(
+        label.message.contains("no engine value"),
+        "{}",
+        label.message
+    );
+    let colour = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.source_ref.object == "door" && e.feature == "Script.colour")
+        .expect("a value for a field the component lacks is reported");
+    assert!(colour.message.contains("not a field"), "{}", colour.message);
+    assert_eq!(
+        value(named(&s, "GameState"), "test.Watch"),
+        json!({"names": ["score"], "every": 0}),
+        "the autoload's companion component attaches"
+    );
+}
+
+/// Autoloads join scenes, never prefabs: a prefab instanced into a scene would otherwise bring a
+/// second `GameState` with it.
+#[test]
+fn prefabs_get_no_autoload_entities() {
+    let reg = registry();
+    let o = options(&reg, &[]);
+    let mut d = level();
+    d.prefabs.push(IxPrefab {
+        id: id("godot:crate.tscn"),
+        name: "crate".into(),
+        nodes: vec![node("Crate", None)],
+        variant_of: None,
+        overrides: Vec::new(),
+        removed_components: Vec::new(),
+        added_nodes: Vec::new(),
+    });
+    let plan = lower(&d, &o).unwrap();
+    let prefab = text(&plan, "imported/level1/prefabs/crate.prefab.ron");
+    assert!(prefab.contains("Crate"), "{prefab}");
+    assert!(!prefab.contains("GameState"), "{prefab}");
+    let s = scene_doc(&plan, &reg);
+    named(&s, "GameState");
+}
+
+/// A node reference is exactly `{"node": "<non-empty id>"}`; any other object is a raw value.
+#[test]
+fn node_references_are_single_key_objects_with_an_id() {
+    assert_eq!(
+        IxScriptRef::node_ref(&json!({"node": "lamp"})),
+        Some(IxId::new("lamp"))
+    );
+    assert_eq!(IxScriptRef::node_ref(&json!({"node": ""})), None);
+    assert_eq!(
+        IxScriptRef::node_ref(&json!({"node": "lamp", "godot": "x"})),
+        None
+    );
+}
