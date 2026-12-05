@@ -37,6 +37,13 @@ Emission in nits (ADR-0102), Photon's emissive-lit rooms (M9) and Sparx's sparks
 - **Agent tooling:** the tech artist's scope gains the post settings, and a `concordia-tune-post` skill is added (16.7).
 - **Port:** M5's Godot import maps glow, auto-exposure and adjustments onto these settings instead of reporting them as unsupported.
 - **Plans:** M1's old "bloom in M2" note now points here.
+- **Amended 2026-12-04 (16.0, approved by the author):**
+  - colour grading and white balance move **before** the tonemap, in scene-referred space; the 3D LUT stays after it (ADR-0342);
+  - depth of field moves **before** the temporal resolve (ADR-0343);
+  - motion blur sits between the resolve and bloom (ADR-0344);
+  - so the order is: pre-exposed HDR → depth of field → temporal resolve → motion blur → bloom → tonemap pass (bloom composite, grading, operator, LUT, lens effects) → UI and overlays;
+  - settings are one reflected struct per effect on `Camera` (`bloom`, `exposure`, `grading`, `depth_of_field`, `motion_blur`, `lens`);
+  - at the gate, radiometric scenes are pinned post-off, then the defaults flip (ADR-0345).
 
 ## Alternatives considered
 - **Bloom alone, as a phase in M7 or M5.** Quicker, but it leaves the rest of the post stack unplanned. Auto-exposure in particular must be designed with pre-exposure, not bolted on later.
