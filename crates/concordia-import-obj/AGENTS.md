@@ -17,7 +17,7 @@ The Wavefront OBJ importer (`.obj`, through `tobj`): each object or group is a m
 - No UV generation here: 15.2b hooks the unwrap in `mesh::build_part`, before `finish_mesh`.
 
 ## How to test
-`cargo nextest run -p concordia-import-obj` (fixtures in `tests/fixtures`; the app round trip is `cargo nextest run -p concordia-app --test integration -E 'test(/^project::assets_module_imports_obj/)'`).
+`cargo nextest run -p concordia-import-obj` (fixtures in `tests/fixtures`, plus `concordia-unwrap`'s corpus rock; the app round trip is `cargo nextest run -p concordia-app --test integration -E 'test(/^project::assets_module_imports_obj/)'`).
 
 ## Common tasks
 - **Map another MTL statement**: extend `material::material` (into `concordia_import_model::MaterialValues`); add a line to `tests/fixtures/groups.mtl` and an assertion to `obj_mtl_maps_to_material`.

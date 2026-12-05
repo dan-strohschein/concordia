@@ -1,0 +1,7 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-unwrap
+@lang rust
+@version 0.0.0
+@purpose Automatic UV unwrapping and the UV quality metrics it is measured with
+@aid_version 0.2

@@ -31,13 +31,18 @@ fn close(a: f32, b: f32) -> bool {
 
 #[test]
 fn obj_without_uvs_imports() {
+    let rock = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../concordia-unwrap/tests/corpus/rock.obj");
+    let text = std::fs::read_to_string(rock).unwrap();
     let mut p = Project::new();
-    let report = p.fixtures(&["cube.obj"]).unwrap();
-    let mesh = p.mesh(&report, "mesh/Cube/0");
-    assert_eq!(mesh.indices.len(), 36, "six quads → twelve triangles");
+    let report = p.bytes("rock.obj", text.as_bytes()).unwrap();
+    let mesh = p.mesh(&report, "mesh/rock/0");
+    let lines = |tag: &str| text.lines().filter(|l| l.starts_with(tag)).count();
+    assert_eq!(lines("vt "), 0, "the corpus rock has no UVs");
+    assert_eq!(mesh.indices.len(), lines("f ") * 3, "triangles as authored");
     assert_eq!(
         mesh.positions.len(),
-        8,
+        lines("v "),
         "corners without vt/vn weld by position"
     );
     let n = mesh.positions.len();
@@ -52,14 +57,21 @@ fn obj_without_uvs_imports() {
     // No `vt`: `finish_mesh` zero-fills uv0 until 15.2b's unwrap hooks in before it.
     assert_eq!(mesh.uv0.len(), n);
     assert!(mesh.uv1.is_empty());
-    assert_eq!(
-        mesh.aabb,
-        ([-0.5; 3], [0.5; 3]),
-        "meters, Y-up: no transform"
+    let first: Vec<f32> = text
+        .lines()
+        .find(|l| l.starts_with("v "))
+        .unwrap()
+        .split_whitespace()
+        .skip(1)
+        .map(|x| x.parse().unwrap())
+        .collect();
+    assert!(
+        mesh.positions.contains(&[first[0], first[1], first[2]]),
+        "meters, Y-up: positions are not transformed"
     );
     let renderers = p.renderers(&report);
-    let (mesh_ref, material) = &renderers["Cube"];
-    assert_eq!(mesh_ref, &format!("asset:{}#mesh/Cube/0", report.id));
+    let (mesh_ref, material) = &renderers["rock"];
+    assert_eq!(mesh_ref, &format!("asset:{}#mesh/rock/0", report.id));
     assert_eq!(
         material, DEFAULT_MATERIAL,
         "no usemtl: the default material"

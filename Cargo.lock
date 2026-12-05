@@ -2101,6 +2101,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-unwrap"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-gen",
+ "concordia-unwrap",
+ "gltf",
+ "libm",
+ "proptest",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tobj",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
