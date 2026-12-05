@@ -157,11 +157,14 @@ fn soft_threshold_keeps_dim_pixels_clean() {
 }
 
 #[test]
-fn bloom_is_off_by_default_and_bypassed_while_off() {
-    assert!(!Bloom::default().is_on());
+fn bloom_is_on_by_default_and_bypassed_while_off() {
+    // Changed deliberately at M16's gate (16.8, ADR-0345): bloom is on by default; at intensity 0
+    // it is still bypassed.
+    assert!(Bloom::default().is_on());
     assert_eq!(Camera::default().bloom, Bloom::default());
     let hdr = image(16, 16, |x, _| [x as f32; 3]);
-    assert_eq!(composite(&hdr, &Bloom::default()), hdr);
+    assert_eq!(composite(&hdr, &on(0.0)), hdr);
+    assert!(!on(0.0).is_on());
     assert!(on(0.1).is_on());
 }
 

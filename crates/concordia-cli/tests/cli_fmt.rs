@@ -118,3 +118,69 @@ fn fmt_reports_unknown_component_with_project_hint() {
     assert!(err.contains("Collider"), "{err}");
     assert!(err.contains("no concordia.toml"), "{err}");
 }
+
+const CAMERA_SCENE: &str = r#"Scene(id: "0193a1c2-7e40-7000-8000-000000000001", format: 1, name: "C", entities: [
+    Entity(id: "0193a1c2-7e40-7000-8000-000000000002", components: {"Name": "Camera", "Camera": (exposure_ev100: 7.5, bloom: (threshold: 2.0))}),
+    Entity(id: "0193a1c2-7e40-7000-8000-000000000003", components: {"Name": "Other"}),
+])"#;
+
+/// M16 16.8 (ADR-0345): `concordia fmt --pin-post-off` writes bloom off and Manual exposure
+/// into every camera of the files it is given (keeping the rest of each camera), canonically;
+/// a second run changes nothing, and files it isn't given aren't pinned.
+#[test]
+fn fmt_pin_post_off_pins_every_camera_and_is_idempotent() {
+    use concordia_render::{Camera, ExposureMode};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("concordia.toml"), "[assets]\n[render]\n").unwrap();
+    std::fs::write(dir.path().join("pinned.scene.ron"), CAMERA_SCENE).unwrap();
+    std::fs::write(dir.path().join("showcase.scene.ron"), CAMERA_SCENE).unwrap();
+    let pin = || run(&["fmt", "--pin-post-off", "pinned.scene.ron"], dir.path());
+    let output = pin();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = std::fs::read_to_string(dir.path().join("pinned.scene.ron")).unwrap();
+    let cameras = concordia_scene::read_components::<Camera>(&text, "Camera").unwrap();
+    let [(_, camera)] = cameras.as_slice() else {
+        panic!("one camera:\n{text}");
+    };
+    assert_eq!(camera.bloom.intensity, 0.0, "{text}");
+    assert_eq!(camera.bloom.threshold, 2.0, "the rest of bloom is kept");
+    assert_eq!(camera.exposure.mode, ExposureMode::Manual, "{text}");
+    assert_eq!(camera.exposure.compensation, 0.0);
+    assert_eq!(camera.exposure_ev100, 7.5, "the rest of the camera is kept");
+    assert!(text.contains("mode: Manual"), "written out, not left to the default:\n{text}");
+    assert!(stdout(&output).contains("pinned.scene.ron"), "{}", stdout(&output));
+
+    let again = pin();
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("pinned.scene.ron")).unwrap(),
+        text,
+        "idempotent"
+    );
+    assert!(stdout(&again).is_empty(), "nothing changed: {}", stdout(&again));
+    assert!(
+        run(&["fmt", "--check", "pinned.scene.ron"], dir.path())
+            .status
+            .success(),
+        "the pinned file is canonical"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("showcase.scene.ron")).unwrap(),
+        CAMERA_SCENE,
+        "a file not named isn't touched"
+    );
+}
+
+/// `--pin-post-off` with `--check` reports a camera left to the defaults without writing.
+#[test]
+fn fmt_pin_post_off_check_reports_unpinned_cameras() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("concordia.toml"), "[assets]\n[render]\n").unwrap();
+    std::fs::write(dir.path().join("c.scene.ron"), CAMERA_SCENE).unwrap();
+    let check = run(&["fmt", "--check", "--pin-post-off", "c.scene.ron"], dir.path());
+    assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("c.scene.ron")).unwrap(),
+        CAMERA_SCENE
+    );
+}

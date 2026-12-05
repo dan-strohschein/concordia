@@ -121,6 +121,23 @@ impl Camera {
     pub fn exposure(&self) -> f32 {
         1.0 / (1.2 * 2f32.powf(self.exposure_ev100 - self.exposure.compensation))
     }
+
+    /// This camera pinned post-off (ADR-0345): bloom intensity 0 and Manual exposure with no
+    /// compensation, the image every camera rendered before M16's flip.
+    #[must_use]
+    pub fn post_off(self) -> Self {
+        Self {
+            bloom: crate::Bloom {
+                intensity: 0.0,
+                ..self.bloom
+            },
+            exposure: crate::Exposure {
+                mode: crate::ExposureMode::Manual,
+                compensation: 0.0,
+            },
+            ..self
+        }
+    }
 }
 
 /// Sun-like light shining along the entity's -Z.

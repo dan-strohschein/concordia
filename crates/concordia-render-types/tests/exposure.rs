@@ -455,10 +455,14 @@ fn ev100_from_camera_matches_lagarde() {
 
 /// A camera saved before 16.2 (no `exposure`) loads as Manual with no compensation.
 #[test]
-fn cameras_without_exposure_load_as_manual() {
+fn cameras_without_exposure_load_as_auto() {
+    // Changed deliberately at M16's gate (16.8, ADR-0345): auto-exposure is the default; a
+    // camera that should keep its `exposure_ev100` says `mode: Manual`.
     let camera: Camera = serde_json::from_str(r#"{"exposure_ev100": 9.0}"#).unwrap();
     assert_eq!(camera.exposure, Exposure::default());
-    assert_eq!(camera.exposure.mode, ExposureMode::Manual);
+    assert_eq!(camera.exposure.mode, ExposureMode::Auto(AutoExposure::default()));
+    let manual: Exposure = serde_json::from_str(r#"{"mode": "Manual"}"#).unwrap();
+    assert_eq!(manual.mode, ExposureMode::Manual);
     let auto: Exposure = serde_json::from_str(r#"{"mode": {"Auto": {}}}"#).unwrap();
     assert_eq!(auto.auto(), Some(&AutoExposure::default()));
 }
