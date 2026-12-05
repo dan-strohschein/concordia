@@ -42,12 +42,14 @@ fn write_source(dir: &Path) {
             path: "textures/crate.png".into(),
             kind: IxAssetKind::Image,
             generate_lods: None,
+            generate_uv1: None,
         },
         IxAsset {
             id: id("res://models/ball.glb"),
             path: "models/ball.glb".into(),
             kind: IxAssetKind::Model,
             generate_lods: None,
+            generate_uv1: None,
         },
     ];
     d.textures.push(IxTexture {
@@ -359,6 +361,33 @@ fn import_run_writes_planned_texture_settings_and_cleans_its_staging() {
         sidecar.settings
     );
     assert_eq!(sidecar.settings["color_space"], "Linear");
+}
+
+#[test]
+fn import_run_writes_generate_uv1_over_the_model_defaults() {
+    let mut rig = Rig::new();
+    let path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&path).unwrap())
+        .unwrap()
+        .document;
+    let ball = d
+        .assets
+        .iter_mut()
+        .find(|a| a.path == "models/ball.glb")
+        .unwrap();
+    ball.generate_uv1 = Some(true);
+    std::fs::write(&path, to_json(&d).unwrap()).unwrap();
+    rig.run();
+    let tree = rig.tree();
+    let text = &tree["imported/level1/assets/models/ball.glb.import.ron"];
+    let sidecar: concordia_assets::Sidecar =
+        concordia_scene::read_document(std::str::from_utf8(text).unwrap()).unwrap();
+    assert_eq!(sidecar.settings["uv1"], "generate", "{:?}", sidecar.settings);
+    assert_eq!(
+        sidecar.settings["meshlets"], "auto",
+        "the importer's other defaults stay: {:?}",
+        sidecar.settings
+    );
 }
 
 /// Adds a script (a translation unit) to the rig's source document.

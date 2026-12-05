@@ -18,6 +18,7 @@ pub fn file_asset(path: &ResPath, kind: IxAssetKind) -> IxAsset {
         path: path.relative().to_owned(),
         kind,
         generate_lods: None,
+        generate_uv1: None,
     }
 }
 
