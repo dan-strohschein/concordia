@@ -108,7 +108,7 @@
 
 ---
 
-@const TILE
+@const dof::TILE
 @purpose A tile is TILE internal pixels square (TILE / 2 half texels).
 @type uint
 @value 16
@@ -946,6 +946,42 @@
 @value 65535
 @source_file crates/concordia-render/shaders/meshlet.slang
 @source_line 397
+
+---
+
+@const motion_blur::TILE
+@purpose A tile's side in output pixels (mirrors `TILE`).
+@type uint
+@value 20
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 24
+
+---
+
+@const SIDE_TAPS
+@purpose Gather taps on each side of the pixel along the neighbourhood's vector.
+@type int
+@value 7
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 26
+
+---
+
+@const SOFT_Z
+@purpose Depths closer than this fraction of the nearer one are the same surface (soft compare).
+@type float
+@value 0.05
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 28
+
+---
+
+@const FAR_Z
+@purpose Depth for the sky and anything past it.
+@type float
+@value 1e6
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 30
 
 ---
 
@@ -2721,6 +2757,36 @@
   pairs: uint
 @source_file crates/concordia-render/shaders/meshlet.slang
 @source_line 546
+
+---
+
+@type MotionBlurPush
+@kind struct
+@purpose One push for every kernel; texture fields are bindless indices.
+@fields
+  color: uint
+  depth: uint
+  motion: uint
+  tiles: uint
+  neighbours: uint
+  target: uint
+  width: uint
+  height: uint
+  internal_width: uint
+  internal_height: uint
+  tiles_width: uint
+  tiles_height: uint
+  reach: uint
+  pad0: uint
+  pad1: uint
+  pad2: uint
+  depth_terms: float4
+  half_shutter: float
+  max_radius: float
+  pad3: float
+  pad4: float
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 14
 
 ---
 
@@ -6632,6 +6698,136 @@
 @semantics lane: SV_GroupThreadID, group: SV_GroupID
 @source_file crates/concordia-render/shaders/meshlet.slang
 @source_line 569
+
+---
+
+@fn motion_blur::load
+@sig (tex: uint, p: int2, size: int2) -> float4
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 32
+
+---
+
+@fn internal_size
+@sig (push: MotionBlurPush) -> int2
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 36
+
+---
+
+@fn internal_pixel
+@purpose The internal pixel output pixel `p` reads.
+@sig (push: MotionBlurPush, p: int2) -> int2
+@calls [internal_size]
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 39
+
+---
+
+@fn velocity
+@purpose Output pixel `p`'s radius vector, before the clamp.
+@sig (push: MotionBlurPush, p: int2) -> float2
+@calls [motion_blur::load, internal_pixel, internal_size]
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 45
+
+---
+
+@fn clamp_length
+@sig (v: float2, most: float) -> float2
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 50
+
+---
+
+@fn length_squared
+@sig (v: float2) -> float
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 55
+
+---
+
+@fn motion_blur_tiles
+@purpose Each tile's longest radius vector (unclamped; the first in row order on a tie).
+@sig (id: uint3, uniform push: MotionBlurPush) -> None
+@calls [velocity, length_squared]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 60
+
+---
+
+@fn motion_blur_neighbours
+@purpose Each tile's longest tile vector within `reach` tiles (the first in row order on a tie), clamped to the longest radius.
+@sig (id: uint3, uniform push: MotionBlurPush) -> None
+@calls [motion_blur::load, length_squared, clamp_length]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 80
+
+---
+
+@fn motion_blur::linear_depth
+@sig (terms: float4, d: float) -> float
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 98
+
+---
+
+@fn depth_at
+@purpose Output pixel `p`'s linear depth (the sky and anything not finite read as far).
+@sig (push: MotionBlurPush, p: int2) -> float
+@calls [motion_blur::load, internal_pixel, internal_size, motion_blur::linear_depth]
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 101
+
+---
+
+@fn closer
+@purpose How much depth `a` is in front of `b`: 1 at or in front, 0 once behind by SOFT_Z of the nearer.
+@sig (a: float, b: float) -> float
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 108
+
+---
+
+@fn cone
+@purpose A blur of radius `l` covers a tap `d` away this much (linear falloff), measured to the tap pixel's near edge, so a smear spans its whole radius (a still pixel's half-pixel radius still covers no neighbour).
+@sig (d: float, l: float) -> float
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 113
+
+---
+
+@fn cylinder
+@purpose A blur of radius `l` covers distance `d` (a soft step at `l`).
+@sig (d: float, l: float) -> float
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 116
+
+---
+
+@fn noise
+@purpose A fixed per-pixel jitter in [0, 1): an integer hash, so the CPU reference computes the same bits.
+@sig (p: int2) -> float
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 119
+
+---
+
+@fn motion_blur_gather
+@purpose The reconstruction: the pixel, then 2 · SIDE_TAPS taps along the neighbourhood's vector, each weighted by whether it blurs over this pixel (in front), this pixel blurs over it (behind), or both blur alike (McGuire 2012's three cases).
+@sig (id: uint3, uniform push: MotionBlurPush) -> None
+@calls [motion_blur::load, length_squared, clamp_length, velocity, depth_at, noise, closer, cone, cylinder]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/motion_blur.slang
+@source_line 132
 
 ---
 

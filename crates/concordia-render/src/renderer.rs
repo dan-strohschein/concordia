@@ -330,6 +330,8 @@ struct FramePlan<'a> {
     temporal: Option<TemporalJob>,
     /// Depth of field's work (M16 16.4), before the temporal resolve.
     dof: Option<crate::post::dof::DofJob>,
+    /// Motion blur's work (M16 16.5), after the resolve.
+    motion_blur: Option<crate::post::motion_blur::MotionBlurJob>,
     cluster: ClusterJob<'a>,
     shadow: Option<ShadowJob>,
     /// The camera's depth prepass (virtual shadow maps, M4 4.7).
@@ -868,6 +870,10 @@ impl Renderer {
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         view.camera
             .lens
+            .validate()
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        view.camera
+            .motion_blur
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         let aspect = width.get() as f32 / height.get() as f32;
@@ -1484,6 +1490,7 @@ impl Renderer {
             &view.camera.projection.matrix(aspect)?,
         )?;
         let (width, height) = temporal.as_ref().map_or(output_size, |t| t.internal);
+        let motion_blur = self.motion_blur_job(&view.camera, view_mode, output_size, aspect)?;
         let samples = match (&temporal, view.camera.msaa) {
             (Some(_), _) | (None, Msaa::Off) => SampleCount::X1,
             (None, Msaa::X4) => SampleCount::X4,
@@ -2438,6 +2445,7 @@ impl Renderer {
             scene: (width, height),
             temporal,
             dof,
+            motion_blur,
             cluster: job,
             shadow,
             prepass,
@@ -3420,6 +3428,7 @@ impl Renderer {
             scene,
             temporal,
             dof,
+            motion_blur,
             cluster: job,
             shadow,
             prepass,
@@ -3605,7 +3614,7 @@ impl Renderer {
             (sky, grid, over),
             (
                 split,
-                (temporal.is_some(), dof.is_some()),
+                (temporal.is_some(), dof.is_some() || motion_blur.is_some()),
                 self.replays_draws(),
             ),
         );
@@ -3624,8 +3633,18 @@ impl Renderer {
             Some(job) => self.add_temporal(&mut graph, &targets, lit, job)?,
             None => lit,
         };
-        // The post stack's input: motion blur (M16 16.5) goes between the resolve and bloom.
-        let post_input = hdr;
+        // The post stack's input: motion blur (M16 16.5, ADR-0344) after the resolve, before
+        // bloom, so bloom blooms the blurred image.
+        let post_input = match (&motion_blur, targets.sampled_depth) {
+            (Some(job), Some(depth)) => crate::post::motion_blur::add_passes(
+                &mut graph,
+                self.device.clone(),
+                job,
+                (hdr, depth, targets.motion),
+                (size, scene),
+            ),
+            _ => hdr,
+        };
         let bloom = match bloom {
             Some(settings) => self.add_bloom(&mut graph, frame, post_input, size, settings)?,
             None => None,
@@ -3634,9 +3653,9 @@ impl Renderer {
             Some(g) => Some(self.grade_buffer(device, frame, g)?),
             None => None,
         };
-        // Metering reads the post stack's input, before bloom is composited (ADR-0341).
+        // Metering reads the resolved image before motion blur and bloom (ADR-0341, ADR-0344).
         if let Some(metering) = metering {
-            self.add_metering(&mut graph, (post_input, (w, h)), metering, frame)?;
+            self.add_metering(&mut graph, (hdr, (w, h)), metering, frame)?;
         }
         let lens = match &lens {
             Some(l) => Some(self.lens_constants(l, bloom.is_some())?),
@@ -4178,8 +4197,8 @@ impl Renderer {
         upscaler.add_pass(graph, &inputs, &job.textures, job.has_history)
     }
 
-    /// Adds `post.exposure_histogram` over `hdr` (the post stack's input, before bloom, at `size`),
-    /// its bins copied into the current view's readback ring (M16 16.2).
+    /// Adds `post.exposure_histogram` over `hdr` (the resolved image, before motion blur and
+    /// bloom, at `size`), its bins copied into the current view's readback ring (M16 16.2).
     fn add_metering(
         &mut self,
         graph: &mut RenderGraph,
@@ -4237,6 +4256,28 @@ impl Renderer {
         let terms = dof.lens(fov_y)?.terms(width.get(), height.get())?;
         Ok(Some(crate::post::dof::DofJob {
             pipelines: self.pipelines.dof(self.device.as_ref())?,
+            terms,
+            depth_terms: crate::temporal::depth_terms(&camera.projection.matrix(aspect)?),
+        }))
+    }
+
+    /// This frame's motion blur at the `output` size, or `None`: off, or a debug view (raw data).
+    fn motion_blur_job(
+        &mut self,
+        camera: &crate::Camera,
+        view_mode: crate::ViewMode,
+        output: (NonZeroU32, NonZeroU32),
+        aspect: f32,
+    ) -> Result<Option<crate::post::motion_blur::MotionBlurJob>, RenderError> {
+        let blur = &camera.motion_blur;
+        if !blur.is_on() || view_mode != crate::ViewMode::lit {
+            return Ok(None);
+        }
+        let terms = blur
+            .terms(output.0, crate::post::motion_blur::FRAME_SECONDS)
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        Ok(Some(crate::post::motion_blur::MotionBlurJob {
+            pipelines: self.pipelines.motion_blur(self.device.as_ref())?,
             terms,
             depth_terms: crate::temporal::depth_terms(&camera.projection.matrix(aspect)?),
         }))

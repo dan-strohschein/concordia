@@ -1,0 +1,18 @@
+// Motion blur's strafe flicker and its known gaps (M16 16.5; `concordia-render`'s
+// `motion_blur_stays_under_flicker_bound_while_strafing`, through `concordia_tests::known_gap`).
+// Unlit cubes over a grey floor, an orthographic camera strafing 8.6 pixels a frame, 128 × 96,
+// motion blur at amount 0.5; the value is `temporal_flicker` over every pixel's 8-bit luma.
+// The limit, 0.13, is the same strafe without motion blur (0.1372 with TAA off, 0.1321 with the
+// own TAA; RTX 3090, Vulkan, 2026-12-04), rounded down: motion blur must not make a strafe flicker
+// more than the sharp image does. Measured with it on: 0.1269 (TAA off), 0.1239 (own TAA). No
+// gaps.
+GateGaps(
+    // The render is deterministic run to run; this allows for driver updates only.
+    margin: 0.01,
+    bars: {
+        "strafe_flicker": (
+            limit: 0.13,
+            backends: {},
+        ),
+    },
+)

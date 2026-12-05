@@ -735,6 +735,48 @@ exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
       ],
       "kind": "struct",
     },
+    "motion_blur": {
+      "fields": [
+        {
+          "doc": "The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter.",
+          "label": "Amount",
+          "name": "amount",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The longest blur as a fraction of the screen width (Unreal's Max).",
+          "label": "Max",
+          "name": "max",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The frame rate the shutter is relative to (Unreal's Target FPS); none: the real one.",
+          "label": "Target Fps",
+          "name": "target_fps",
+          "optional": true,
+          "widget": {
+            "inner": {
+              "integer": false,
+              "kind": "number",
+            },
+            "kind": "option",
+          },
+        },
+      ],
+      "kind": "struct",
+    },
     "msaa": {
       "kind": "enum",
       "options": [

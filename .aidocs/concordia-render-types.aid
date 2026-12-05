@@ -221,6 +221,60 @@
 
 ---
 
+@const TILE
+@purpose A tile's side in output pixels
+@type u32
+@value 20
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 16
+
+---
+
+@const SIDE_TAPS
+@purpose Gather taps on each side of a pixel
+@type u32
+@value 7
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 18
+
+---
+
+@const SOFT_Z
+@purpose Depths closer than this fraction of the nearer one are the same surface
+@type f32
+@value 0.05
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 20
+
+---
+
+@const FAR_Z
+@purpose Depth for the sky and anything past it
+@type f32
+@value 1e6
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 22
+
+---
+
+@const MIN_TARGET_FPS
+@purpose The lowest `target_fps`
+@type f32
+@value 1.0
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 24
+
+---
+
+@const MAX_TARGET_FPS
+@purpose The highest `target_fps`
+@type f32
+@value 1000.0
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 26
+
+---
+
 @const AGX_INSET
 @purpose AgX inset matrix (rows)
 @type [[f32; 3]; 3]
@@ -437,6 +491,7 @@
   tonemap: Tonemap — Tone mapping
   bloom: Bloom — Bloom (off by default; M16 16.1).
   depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
+  motion_blur: MotionBlur — Motion blur (off by default; M16 16.5).
   grading: Grading — Colour grading: white balance and corrections before the tonemapper, a LUT after it (the identity by default; M16...
   lens: Lens — Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16 16.6).
   priority: i32 — The highest priority camera is the default view
@@ -449,10 +504,10 @@
 
 @fn Camera.default
 @sig () -> Camera
-@calls [Projection.default, Bloom.default, DepthOfField.default, Grading.default]
+@calls [Projection.default, Bloom.default, DepthOfField.default, MotionBlur.default, Grading.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 98
+@source_line 100
 
 ---
 
@@ -460,7 +515,7 @@
 @purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde & de Rousiers 2014;...
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 118
+@source_line 121
 
 ---
 
@@ -475,7 +530,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 127
+@source_line 130
 
 ---
 
@@ -483,7 +538,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 143
+@source_line 146
 
 ---
 
@@ -499,7 +554,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 157
+@source_line 160
 
 ---
 
@@ -507,7 +562,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 175
+@source_line 178
 
 ---
 
@@ -525,7 +580,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 190
+@source_line 193
 
 ---
 
@@ -533,7 +588,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 214
+@source_line 217
 
 ---
 
@@ -546,7 +601,7 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 231
+@source_line 234
 
 ---
 
@@ -1184,7 +1239,7 @@
 @purpose Whether it darkens anything
 @sig (self) -> bool
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 165
+@source_line 173
 
 ---
 
@@ -1205,7 +1260,7 @@
 @purpose Whether it shifts anything (a start offset of 1 leaves nothing to shift)
 @sig (self) -> bool
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 172
+@source_line 180
 
 ---
 
@@ -1235,7 +1290,7 @@
 @purpose Whether it adds noise
 @sig (self) -> bool
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 179
+@source_line 187
 
 ---
 
@@ -1256,7 +1311,7 @@
 @purpose The dirt texture, while it has one and a non-zero intensity
 @sig (self) -> AssetRef?
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 186
+@source_line 194
 
 ---
 
@@ -1289,7 +1344,7 @@
 @sig (self, bloom: bool) -> bool
 @calls [Vignette.is_on, ChromaticAberration.is_on, Grain.is_on, LensDirt.applied_texture]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 155
+@source_line 163
 
 ---
 
@@ -1317,7 +1372,180 @@
   frame: u32 — The frame index grain is seeded with
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 278
+@source_line 294
+
+---
+
+@type MotionBlur
+@kind struct
+@purpose Motion blur on a camera (off while `amount` is 0, the default until M16's gate)
+@fields
+  amount: f32 — The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter
+  max: f32 — The longest blur as a fraction of the screen width (Unreal's Max)
+  target_fps: f32? — The frame rate the shutter is relative to (Unreal's Target FPS); none: the real one
+@methods default, validate, is_on, shutter, terms
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 31
+
+---
+
+@fn MotionBlur.default
+@sig () -> MotionBlur
+@trait_impl Default
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 43
+
+---
+
+@fn MotionBlur.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 96
+
+---
+
+@fn MotionBlur.is_on
+@purpose Whether the passes run (a shutter and a longest blur above 0)
+@sig (self) -> bool
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 118
+
+---
+
+@fn MotionBlur.shutter
+@purpose The shutter as a fraction of a frame of `frame_seconds`: `amount`, or with a target frame rate `amount` of the...
+@sig (self, frame_seconds: f32) -> f32 ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 124
+
+---
+
+@fn MotionBlur.terms
+@purpose The passes' terms for an output `width` pixels wide and a frame of `frame_seconds`
+@sig (self, width: NonZeroU32, frame_seconds: f32) -> BlurTerms ! MotionBlurError
+@calls [MotionBlur.validate, MotionBlur.shutter]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 135
+
+---
+
+@type MotionBlurError
+@kind enum
+@purpose Why motion blur settings or a field were refused
+@variants
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
+  | FrameSeconds(f32) — A frame's duration was not finite and positive
+  | InputSize(input: str, expected: usize, got: usize) — A gather input's length didn't match its size
+  | FieldSize(width: u32, height: u32, expected: usize, got: usize) — A field's values didn't fill its size
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 54
+
+---
+
+@type BlurTerms
+@kind struct
+@purpose What the passes need from the settings: half the shutter (motion to radius) and the longest radius, in output pixels
+@fields
+  half_shutter: f32 — Half the shutter: a pixel's motion over the frame times this is its blur radius
+  max_radius: f32 — The longest blur radius in output pixels
+@methods reach
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 151
+
+---
+
+@fn BlurTerms.reach
+@purpose How many tiles around its own a radius of up to `max_radius` reaches (at least 1)
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 160
+
+---
+
+@type VectorField
+@kind struct
+@purpose A field of 2D vectors (row-major): motion in UV units, or radius vectors in output pixels
+@fields
+  width: NonZeroU32
+  height: NonZeroU32
+  values: [[f32; 2]]
+@methods new, width, height, values, at
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 168
+
+---
+
+@fn VectorField.new
+@purpose A field of `width` × `height` `values`, refused when they don't fill it
+@sig (width: NonZeroU32, height: NonZeroU32, values: [[f32; 2]]) -> VectorField ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 176
+
+---
+
+@fn VectorField.width
+@purpose Its width
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 198
+
+---
+
+@fn VectorField.height
+@purpose Its height
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 203
+
+---
+
+@fn VectorField.values
+@purpose Its values, row by row
+@sig (self) -> [[f32; 2]]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 208
+
+---
+
+@fn VectorField.at
+@purpose The value at (`x`, `y`), clamped to the edges
+@sig (self, x: i64, y: i64) -> [f32; 2]
+@calls [VectorField.width, VectorField.height]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 213
+
+---
+
+@type GatherInputs
+@kind struct
+@purpose What the reconstruction reads: the output-size colour (RGBA) and the internal-size reverse-Z depth and motion (UV...
+@fields
+  color: [[f32; 4]] — Colour at the output size, row by row
+  output: [NonZeroU32; 2] — The output's size
+  depth: [f32] — Reverse-Z depth at the internal size (the motion's), row by row
+  motion: VectorField — Motion at the internal size
+  depth_terms: [f32; 4] — Linearize depth: z = −(x·d + y) / (z·d + w)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 318
+
+---
+
+@type Sample
+@kind struct
+@purpose What the gather reads at a pixel
+@fields
+  color: [f32; 4]
+  radius: f32
+  z: f32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 369
 
 ---
 
@@ -1568,14 +1796,14 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 243
+@source_line 246
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 247
+@source_line 250
 
 ---
 
@@ -1827,7 +2055,7 @@
 @purpose Pixel `pixel`'s centre minus the centre of a `size` image, and that centre
 @sig (pixel: [u32; 2], size: [u32; 2]) -> ([f32; 2], [f32; 2])
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 192
+@source_line 200
 
 ---
 
@@ -1836,7 +2064,7 @@
 @sig (pixel: [u32; 2], size: [u32; 2]) -> f32
 @calls [offset]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 199
+@source_line 207
 
 ---
 
@@ -1844,7 +2072,7 @@
 @purpose The vignette's factor at normalised radius `r` (exactly 1 at the centre)
 @sig (intensity: f32, r: f32) -> f32
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 205
+@source_line 213
 
 ---
 
@@ -1853,7 +2081,7 @@
 @sig (image: HdrImage, p: [f32; 2]) -> [f32; 3]
 @calls [HdrImage.at]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 212
+@source_line 220
 
 ---
 
@@ -1862,7 +2090,7 @@
 @sig (ca: ChromaticAberration, image: HdrImage, pixel: [u32; 2]) -> [f32; 3]
 @calls [HdrImage.width, HdrImage.height, offset, radius, HdrImage.at, lens::bilinear]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 226
+@source_line 234
 
 ---
 
@@ -1870,7 +2098,7 @@
 @purpose The pcg3d hash (Jarzynski & Olano 2020)
 @sig (v: [u32; 3]) -> [u32; 3]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 238
+@source_line 254
 
 ---
 
@@ -1879,7 +2107,7 @@
 @sig (pixel: [u32; 2], frame: u32, size: u32) -> f32
 @calls [pcg3d]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 252
+@source_line 268
 
 ---
 
@@ -1888,7 +2116,7 @@
 @sig (grain: Grain, pixel: [u32; 2], frame: u32, display: [f32; 3]) -> [f32; 3]
 @calls [Grain.is_on, grading::luma, grain_noise, srgb_decode]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 260
+@source_line 276
 
 ---
 
@@ -1896,7 +2124,7 @@
 @purpose The dirt light added for `glow` (the glow bloom adds) through mask value `mask`
 @sig (glow: [f32; 3], mask: [f32; 3], intensity: f32) -> [f32; 3]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 272
+@source_line 288
 
 ---
 
@@ -1905,7 +2133,7 @@
 @sig (lens: Lens, inputs: PassInputs) -> [[f32; 3]]
 @calls [HdrImage.width, HdrImage.height, glow, ChromaticAberration.is_on, chromatic_aberration, HdrImage.pixels, composite_pixel, dirt_mask, dirt, display, Vignette.is_on, vignette, radius, Grain.is_on, grain]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 298
+@source_line 314
 
 ---
 
@@ -1914,7 +2142,7 @@
 @sig (mask: HdrImage, pixel: [u32; 2], size: [u32; 2]) -> [f32; 3]
 @calls [lens::bilinear, HdrImage.width, HdrImage.height]
 @source_file crates/concordia-render-types/src/lens.rs
-@source_line 339
+@source_line 355
 
 ---
 
@@ -1923,7 +2151,165 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 36
+@source_line 38
+
+---
+
+@fn tile_count
+@purpose The tiles over an output of `output` pixels
+@sig (output: [NonZeroU32; 2]) -> [u32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 221
+
+---
+
+@fn internal_pixel
+@purpose The internal pixel output pixel `p` reads (the motion and depth are at the internal size)
+@sig (p: [u32; 2], output: [NonZeroU32; 2], internal: [NonZeroU32; 2]) -> [u32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 226
+
+---
+
+@fn velocity
+@purpose An output pixel's blur radius vector from its `motion` (UV units), before the clamp
+@sig (motion: [f32; 2], output: [NonZeroU32; 2], terms: BlurTerms) -> [f32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 234
+
+---
+
+@fn clamp_length
+@purpose `v` shortened to at most `max` long
+@sig (v: [f32; 2], max: f32) -> [f32; 2]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 239
+
+---
+
+@fn tile_max
+@purpose Each tile's longest radius vector (unclamped; the first in row order on a tie), from the internal-size `motion` for...
+@sig (motion: VectorField, output: [NonZeroU32; 2], terms: BlurTerms) -> VectorField
+@calls [tile_count, longest, internal_pixel, velocity, VectorField.at, field]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 249
+
+---
+
+@fn neighbour_max
+@purpose Each tile's longest tile maximum within [`BlurTerms::reach`] tiles (the first in row order on a tie), clamped to...
+@sig (tiles: VectorField, terms: BlurTerms) -> VectorField
+@calls [VectorField.width, VectorField.height, BlurTerms.reach, VectorField.at, clamp_length, longest, field]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 269
+
+---
+
+@fn longest
+@purpose The longest of `vectors` (the first on a tie; zero when none is longer than zero)
+@sig (vectors: impl Iterator[Item=[f32; 2]]) -> [f32; 2]
+@calls [length_squared]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 289
+
+---
+
+@fn length_squared
+@purpose The squared length of `v`
+@sig (v: [f32; 2]) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 301
+
+---
+
+@fn field
+@purpose A field of `size` (its values are built to fill it)
+@sig (size: [u32; 2], values: [[f32; 2]]) -> VectorField
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 306
+
+---
+
+@fn reconstruct
+@purpose The blurred image (`motion_blur_gather`'s CPU reference): each pixel and [`SIDE_TAPS`] taps a side along its tile...
+@sig (inputs: GatherInputs, terms: BlurTerms) -> [[f32; 4]] ! MotionBlurError
+@calls [check_len, neighbour_max, tile_max, internal_pixel, velocity, length, clamp_length, far_or, linear_depth, VectorField.at, gather_pixel]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 334
+
+---
+
+@fn gather_pixel
+@purpose One output pixel `x` of the gather along `vn`
+@sig (x: [i64; 2], vn: [f32; 2], size: [u32; 2], pixel: fn([i64; 2]) -> Sample) -> [f32; 4]
+@calls [length_squared, noise, closer, cone, cylinder]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 376
+
+---
+
+@fn check_len
+@purpose Refuses an input of `got` values where `expected` are needed
+@sig (input: str, got: usize, expected: usize) -> None ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 413
+
+---
+
+@fn noise
+@purpose A fixed per-pixel jitter in [0, 1): an integer hash, so the GPU computes the same bits
+@sig (p: [i64; 2]) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 425
+
+---
+
+@fn linear_depth
+@purpose Reverse-Z depth `d` linearized by `terms`
+@sig (terms: [f32; 4], d: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 434
+
+---
+
+@fn far_or
+@purpose `z`, or far for the sky and anything not finite and positive
+@sig (z: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 439
+
+---
+
+@fn closer
+@purpose How much depth `a` is in front of `b`: 1 at or in front, 0 once behind by `SOFT_Z` of the nearer
+@sig (a: f32, b: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 445
+
+---
+
+@fn cone
+@purpose A blur of radius `l` covers a tap `d` away this much, measured to the tap pixel's near edge
+@sig (d: f32, l: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 450
+
+---
+
+@fn cylinder
+@purpose A blur of radius `l` covers distance `d` (a soft step at `l`)
+@sig (d: f32, l: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 455
+
+---
+
+@fn length
+@purpose The length of `v`
+@sig (v: [f32; 2]) -> f32
+@calls [length_squared]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 461
 
 ---
 

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Motion blur on a camera (off while `amount` is 0, the default until M16's gate).",
+  "properties": {
+    "amount": {
+      "description": "The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter.",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "max": {
+      "description": "The longest blur as a fraction of the screen width (Unreal's Max).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "target_fps": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "The frame rate the shutter is relative to (Unreal's Target FPS); none: the real one."
+    }
+  },
+  "title": "MotionBlur",
+  "type": "object",
+  "x-concordia-type": "MotionBlur"
+}

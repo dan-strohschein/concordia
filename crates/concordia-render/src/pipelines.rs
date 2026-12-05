@@ -292,6 +292,8 @@ pub(crate) struct Pipelines {
     vsm: Option<VsmSet>,
     /// Depth of field's kernels (M16 16.4), compiled on the first frame that uses them.
     dof: Option<crate::post::dof::DofPipelines>,
+    /// Motion blur's kernels (M16 16.5), compiled on the first frame that uses them.
+    motion_blur: Option<crate::post::motion_blur::MotionBlurPipelines>,
     /// The own temporal resolve (`temporal.slang`; M4 4.6).
     temporal: crate::temporal::own::OwnPipelines,
     /// Auto-exposure's metering kernels, compiled on the first metered frame (M16 16.2).
@@ -454,6 +456,7 @@ impl Pipelines {
             vsm_supported: crate::vsm::supported(device.caps()).is_ok(),
             vsm: None,
             dof: None,
+            motion_blur: None,
             temporal,
             exposure: None,
             mesh_stages,
@@ -925,6 +928,23 @@ impl Pipelines {
             None => {
                 let p = crate::post::dof::DofPipelines::new(device, self.compiler.as_ref())?;
                 Ok(*self.dof.insert(p))
+            }
+        }
+    }
+
+    /// Motion blur's pipelines, compiled on first use.
+    pub(crate) fn motion_blur(
+        &mut self,
+        device: &dyn Device,
+    ) -> Result<crate::post::motion_blur::MotionBlurPipelines, RenderError> {
+        match self.motion_blur {
+            Some(p) => Ok(p),
+            None => {
+                let p = crate::post::motion_blur::MotionBlurPipelines::new(
+                    device,
+                    self.compiler.as_ref(),
+                )?;
+                Ok(*self.motion_blur.insert(p))
             }
         }
     }

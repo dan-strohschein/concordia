@@ -394,6 +394,38 @@
       "title": "Metering",
       "x-concordia-type": "Metering"
     },
+    "MotionBlur": {
+      "additionalProperties": false,
+      "description": "Motion blur on a camera (off while `amount` is 0, the default until M16's gate).",
+      "properties": {
+        "amount": {
+          "description": "The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "max": {
+          "description": "The longest blur as a fraction of the screen width (Unreal's Max).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "target_fps": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The frame rate the shutter is relative to (Unreal's Target FPS); none: the real one."
+        }
+      },
+      "title": "MotionBlur",
+      "type": "object",
+      "x-concordia-type": "MotionBlur"
+    },
     "Msaa": {
       "description": "Multisample anti-aliasing.",
       "oneOf": [
@@ -749,6 +781,11 @@
         "intensity": 0.0
       }
     },
+    "motion_blur": {
+      "amount": 0.0,
+      "max": 0.05000000074505806,
+      "target_fps": null
+    },
     "msaa": "X4",
     "priority": 0,
     "projection": {
@@ -797,6 +834,10 @@
     "lens": {
       "$ref": "#/$defs/Lens",
       "description": "Lens effects: vignette, chromatic aberration, grain and dirt (all off by default; M16\n16.6)."
+    },
+    "motion_blur": {
+      "$ref": "#/$defs/MotionBlur",
+      "description": "Motion blur (off by default; M16 16.5)."
     },
     "msaa": {
       "$ref": "#/$defs/Msaa",
