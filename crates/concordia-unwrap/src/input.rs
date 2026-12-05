@@ -40,6 +40,8 @@ pub(crate) struct Tuning {
     pub min_hull_fill: f64,
     /// Charts below this share of the mesh's area skip the hull-fill split.
     pub hull_fill_min_share: f64,
+    /// Splits of one chart deeper than this keep any valid piece (stretch and hull fill no longer split it).
+    pub max_split_depth: u32,
     /// Relative residual at which the LSCM conjugate-gradient solve stops.
     pub solver_tolerance: f64,
     /// Iteration cap of the LSCM conjugate-gradient solve.
@@ -53,6 +55,7 @@ pub(crate) const TUNING: Tuning = Tuning {
     max_stretch: 2.0,
     min_hull_fill: 0.7,
     hull_fill_min_share: 0.002,
+    max_split_depth: 16,
     solver_tolerance: 1e-9,
     solver_max_iterations: 2000,
 };
@@ -199,5 +202,45 @@ mod tests {
                 .contains("resolution")
         );
         assert!(validate_settings(&UnwrapSettings::default()).is_ok());
+    }
+
+    #[test]
+    fn infinite_positions_are_refused_like_nan() {
+        for bad in [f32::INFINITY, f32::NEG_INFINITY] {
+            let p = [[0.0, 0.0, 0.0], [0.0, 0.0, bad]];
+            let e = validate_input(&UnwrapInput {
+                positions: &p,
+                indices: &[],
+            });
+            assert_eq!(e, Err(UnwrapError::NonFinitePosition(1)));
+        }
+    }
+
+    #[test]
+    fn setting_limits_are_inclusive() {
+        let ok = |resolution, padding_texels| {
+            validate_settings(&UnwrapSettings {
+                resolution,
+                padding_texels,
+            })
+            .is_ok()
+        };
+        assert!(ok(16, 0) && ok(16384, 0));
+        assert!(!ok(15, 0) && !ok(16385, 0));
+        assert!(ok(64, 8), "padding exactly resolution / 8");
+        assert!(!ok(64, 9));
+    }
+
+    #[test]
+    fn any_partial_triangle_is_refused() {
+        let p = [[0.0f32; 3]; 3];
+        for n in [1, 2, 4, 5] {
+            let indices = vec![0u32; n];
+            let e = validate_input(&UnwrapInput {
+                positions: &p,
+                indices: &indices,
+            });
+            assert_eq!(e, Err(UnwrapError::IndicesNotTriangles(n)));
+        }
     }
 }

@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 use concordia_core::jobs::JobSystem;
 use concordia_unwrap::corpus::{Corpus, CorpusMesh};
 use concordia_unwrap::{
-    MetricSettings, UnwrapInput, UnwrapSettings, Unwrapped, UvMesh, measure, unwrap, uv_hash,
+    MetricSettings, UnwrapInput, UnwrapSettings, Unwrapped, UvMesh, measure, remap, unwrap, uv_hash,
 };
 
 /// Corpus entries small enough for a debug-build test.
@@ -98,24 +98,79 @@ fn output_keeps_the_source_triangles() {
 }
 
 #[test]
-fn bad_input_is_refused_not_panicked() {
-    let jobs = JobSystem::new(NonZeroUsize::MIN).unwrap();
-    let input = UnwrapInput {
-        positions: &[[0.0; 3]],
-        indices: &[0, 0, 1],
-    };
-    assert!(unwrap(&input, &UnwrapSettings::default(), &jobs).is_err());
+fn split_vertices_carry_every_stream() {
+    let mesh = load("obj_torus");
+    let out = run(&mesh, 1);
+    assert!(
+        out.xref.len() > mesh.positions.len(),
+        "the torus must split"
+    );
+    let n = mesh.positions.len();
+    let normals: Vec<[f32; 3]> = (0..n).map(|i| [i as f32, 0.5, -1.0]).collect();
+    let colours: Vec<[u8; 4]> = (0..n).map(|i| [(i % 251) as u8, 1, 2, 255]).collect();
+    let joints: Vec<[u16; 4]> = (0..n).map(|i| [i as u16, 0, 1, 2]).collect();
+    let weights: Vec<[f32; 4]> = (0..n)
+        .map(|i| [1.0 / (i + 1) as f32, 0.0, 0.0, 0.0])
+        .collect();
+    let remapped_normals = remap(&out.xref, &normals).unwrap();
+    let remapped_colours = remap(&out.xref, &colours).unwrap();
+    let remapped_joints = remap(&out.xref, &joints).unwrap();
+    let remapped_weights = remap(&out.xref, &weights).unwrap();
+    for (new, &source) in out.xref.iter().enumerate() {
+        let s = source as usize;
+        assert_eq!(remapped_normals[new], normals[s]);
+        assert_eq!(remapped_colours[new], colours[s]);
+        assert_eq!(remapped_joints[new], joints[s]);
+        assert_eq!(remapped_weights[new], weights[s]);
+    }
+    // Every corner sees the same stream values as before the split.
+    for (k, &i) in out.indices.iter().enumerate() {
+        assert_eq!(
+            remapped_normals[i as usize],
+            normals[mesh.indices[k] as usize]
+        );
+    }
+    let short = &normals[..n - 1];
+    let e = remap(&out.xref, short).unwrap_err();
+    assert!(e.to_string().starts_with("xref["), "{e}");
 }
 
-/// BLAKE3 of `obj_rock`'s unwrap (UVs and indices) with the default settings, pinned on Linux x86-64.
-const OBJ_ROCK_HASH: &str = "4353c6963d8f734345ddc7155c34e7d80eef6307231b77486221457ee43c6f3a";
+/// BLAKE3 of the unwraps (UVs and indices) with the default settings, pinned on Linux x86-64.
+const PINNED: &[(&str, &str)] = &[
+    (
+        "obj_rock",
+        "4353c6963d8f734345ddc7155c34e7d80eef6307231b77486221457ee43c6f3a",
+    ),
+    (
+        "obj_torus",
+        "8b3614d55c71c0759affca0b7cde7bd8453d8a3b6354403e0816622fa04e3c9a",
+    ),
+    (
+        "open_cylinder",
+        "5b7cb32dec5c70faa799814a1fc32e43494d7af0ca27d3532e48687da6050a5e",
+    ),
+    (
+        "non_manifold_edge",
+        "a14fbc3d8ea9fc11bb6e21c1d544cff41e56bbe7735e208107aeb30d34afcd4d",
+    ),
+    (
+        "zero_area_triangles",
+        "84b10bf3b9691a708ea9dbe3e99e2260f21d8b693813897c4511735be45c2a3c",
+    ),
+];
 
 #[test]
 fn unwrap_output_hash_is_pinned() {
-    let out = run(&load("obj_rock"), 2);
-    let hash: String = uv_hash(&out.uvs, &out.indices)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    assert_eq!(hash, OBJ_ROCK_HASH);
+    let mut wrong = Vec::new();
+    for (name, want) in PINNED {
+        let out = run(&load(name), 2);
+        let hash: String = uv_hash(&out.uvs, &out.indices)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if hash != *want {
+            wrong.push(format!("{name}: {hash}"));
+        }
+    }
+    assert!(wrong.is_empty(), "hashes moved: {wrong:#?}");
 }

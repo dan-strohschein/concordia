@@ -1,7 +1,7 @@
 //! Flattens one chart, splitting it in two and retrying while the result flips or overlaps itself.
 
 use crate::geom::{
-    V2, V3, add, convex_hull, cross, length, polygon_area2, scale, signed_area2, sub,
+    V2, V3, add, convex_hull, cross, dot, length, polygon_area2, scale, signed_area2, sub,
 };
 use crate::lscm::{ChartMesh, SolverLimits, flatten};
 use crate::stretch::max_stretch;
@@ -31,6 +31,8 @@ pub(crate) struct PieceLimits {
     pub min_hull_fill: f64,
     /// Pieces with less 3D area than this skip the hull-fill test (small pieces pack anywhere).
     pub hull_fill_min_area: f64,
+    /// Splits deeper than this keep any valid piece; an invalid one becomes single triangles.
+    pub max_split_depth: u32,
 }
 
 /// No limits beyond validity.
@@ -39,9 +41,12 @@ const ANY: PieceLimits = PieceLimits {
     max_stretch: f64::INFINITY,
     min_hull_fill: 0.0,
     hull_fill_min_area: 0.0,
+    max_split_depth: 64,
 };
 
 /// Flattens `faces` (ascending) into valid pieces within `keep`, in a deterministic order.
+///
+/// Past `keep.max_split_depth` splits a valid piece is kept as it is and an invalid one becomes single triangles.
 pub(crate) fn flatten_chart(
     topo: &Topology,
     faces: &[u32],
@@ -49,17 +54,46 @@ pub(crate) fn flatten_chart(
     keep: PieceLimits,
 ) -> Vec<FlatPiece> {
     let mut pieces = Vec::new();
-    let mut pending = vec![faces.to_vec()];
-    while let Some(faces) = pending.pop() {
+    let mut pending = vec![(faces.to_vec(), 0u32)];
+    while let Some((faces, depth)) = pending.pop() {
         let piece = flatten_piece(topo, faces, limits);
-        if piece.faces.len() == 1 || is_good(topo, &piece, keep) {
+        if piece.faces.len() == 1 {
+            pieces.push(ensure_valid_single(topo, piece));
+        } else if is_good(topo, &piece, keep) {
             pieces.push(piece);
+        } else if depth >= keep.max_split_depth {
+            if is_valid(&piece) {
+                pieces.push(piece);
+            } else {
+                // Reverse so the lowest face is processed (and emitted) first.
+                pending.extend(piece.faces.iter().rev().map(|&f| (vec![f], depth)));
+            }
         } else {
             // Reverse so the first half is processed (and emitted) first.
-            pending.extend(split(topo, &piece.faces).into_iter().rev());
+            pending.extend(
+                split(topo, &piece.faces)
+                    .into_iter()
+                    .rev()
+                    .map(|part| (part, depth + 1)),
+            );
         }
     }
     pieces
+}
+
+/// A one-triangle piece, laid out exactly when LSCM left a solid triangle invalid.
+fn ensure_valid_single(topo: &Topology, mut piece: FlatPiece) -> FlatPiece {
+    debug_assert_eq!(piece.faces.len(), 1);
+    let finite = piece.uvs.iter().flatten().all(|c| c.is_finite());
+    if !finite || (piece.area > 0.0 && !is_valid(&piece)) {
+        let layout = lay_out_triangle(
+            topo.faces[piece.faces[0] as usize].map(|w| topo.positions[w as usize]),
+        );
+        for (k, &local) in piece.triangles[0].iter().enumerate() {
+            piece.uvs[local as usize] = layout[k];
+        }
+    }
+    piece
 }
 
 /// Builds the local mesh of `faces` and flattens it with LSCM.
@@ -95,6 +129,20 @@ fn flatten_piece(topo: &Topology, faces: Vec<u32>, limits: SolverLimits) -> Flat
         uvs,
         area,
     }
+}
+
+/// An isometric layout of one triangle: corner 0 at the origin, corner 1 on +u, counter-clockwise.
+fn lay_out_triangle([p0, p1, p2]: [V3; 3]) -> [V2; 3] {
+    let (e1, e2) = (sub(p1, p0), sub(p2, p0));
+    let x2 = length(e1);
+    if !(x2 > 0.0 && x2.is_finite()) {
+        return [[0.0, 0.0], [0.0, 0.0], [length(e2), 0.0]];
+    }
+    [
+        [0.0, 0.0],
+        [x2, 0.0],
+        [dot(e2, e1) / x2, length(cross(e1, e2)) / x2],
+    ]
 }
 
 /// 3D area of a local triangle.
@@ -446,5 +494,107 @@ mod tests {
                     .iter()
                     .all(|p| p.faces.len() == 1 || hull_fill(p) >= 0.75)
         );
+    }
+
+    #[test]
+    fn at_the_split_depth_cap_valid_pieces_are_kept_despite_their_stretch() {
+        let (p, i) = cap(6, 16, 1.4);
+        let topo = build(&p, &i);
+        let faces: Vec<u32> = (0..(i.len() / 3) as u32).collect();
+        let strict = PieceLimits {
+            max_stretch: 1.0,
+            ..ANY
+        };
+        let uncapped = flatten_chart(&topo, &faces, LIMITS, strict);
+        assert!(uncapped.len() > 100, "{} pieces", uncapped.len());
+        let capped = flatten_chart(
+            &topo,
+            &faces,
+            LIMITS,
+            PieceLimits {
+                max_split_depth: 2,
+                ..strict
+            },
+        );
+        assert!(capped.len() <= 8, "{} pieces", capped.len());
+        assert!(capped.iter().all(is_valid));
+        let mut all: Vec<u32> = capped.iter().flat_map(|p| p.faces.clone()).collect();
+        all.sort_unstable();
+        assert_eq!(all, faces);
+    }
+
+    #[test]
+    fn an_invalid_piece_at_the_cap_falls_to_single_triangles() {
+        let (p, i) = ramp(60);
+        let topo = build(&p, &i);
+        let faces: Vec<u32> = (0..(i.len() / 3) as u32).collect();
+        let pieces = flatten_chart(
+            &topo,
+            &faces,
+            LIMITS,
+            PieceLimits {
+                max_split_depth: 0,
+                ..ANY
+            },
+        );
+        assert_eq!(pieces.len(), faces.len());
+        assert!(pieces.iter().all(|p| p.faces.len() == 1 && is_valid(p)));
+        // Emitted in face order.
+        assert!(
+            pieces
+                .iter()
+                .enumerate()
+                .all(|(k, p)| p.faces == [k as u32])
+        );
+    }
+
+    #[test]
+    fn a_single_triangle_is_laid_out_exactly() {
+        let positions = [[0.0, 0.0, 0.0], [3.0, 0.0, 4.0], [0.0, 2.0, 0.0]];
+        let uvs = lay_out_triangle(positions);
+        assert_eq!(uvs[0], [0.0, 0.0]);
+        assert_eq!(uvs[1], [5.0, 0.0]);
+        assert!(signed_area2(uvs[0], uvs[1], uvs[2]) > 0.0);
+        let d02 = (uvs[2][0].powi(2) + uvs[2][1].powi(2)).sqrt();
+        assert!((d02 - 2.0).abs() < 1e-12, "{d02}");
+    }
+
+    #[test]
+    fn collinear_uvs_are_a_flip() {
+        let piece = FlatPiece {
+            faces: vec![0],
+            vertices: vec![0, 1, 2],
+            triangles: vec![[0, 1, 2]],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]],
+            area: 1.0,
+        };
+        assert!(has_flips(&piece));
+        assert!(!is_valid(&piece));
+    }
+
+    #[test]
+    fn an_axis_tie_splits_along_x() {
+        let square = [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.5, 0.5, 0.0]];
+        assert_eq!(longest_axis(&square), 0);
+        let yz = [[0.0, 0.0, 0.0], [0.0, 1.0, 1.0]];
+        assert_eq!(longest_axis(&yz), 1);
+    }
+
+    #[test]
+    fn a_median_tie_goes_by_face_index() {
+        // Faces 0..3 share one centroid x (stacked strips); face 4 lies left of them all.
+        let mut p = Vec::new();
+        let mut i = Vec::new();
+        for k in 0..4u32 {
+            let y = k as f32 * 2.0;
+            p.extend([[0.0, y, 0.0], [3.0, y, 0.0], [0.0, y + 1.0, 0.0]]);
+            i.extend([3 * k, 3 * k + 1, 3 * k + 2]);
+        }
+        p.extend([[-9.0, 0.0, 0.0], [-8.0, 0.0, 0.0], [-9.0, 1.0, 0.0]]);
+        i.extend([12, 13, 14]);
+        let topo = build(&p, &i);
+        // x spread 12 > y spread 7: split along x; the low half (two faces) is face 4 and the lowest tied face.
+        let parts = split(&topo, &[0, 1, 2, 3, 4]);
+        assert_eq!(parts, vec![vec![0], vec![4], vec![1], vec![2], vec![3]]);
     }
 }

@@ -55,6 +55,7 @@ pub fn unwrap(
         max_stretch: tuning.max_stretch,
         min_hull_fill: tuning.min_hull_fill,
         hull_fill_min_area: total_area * tuning.hull_fill_min_share,
+        max_split_depth: tuning.max_split_depth,
     };
     let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
     let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();
@@ -164,5 +165,28 @@ fn assemble(
         indices,
         uvs: out_uvs,
         charts: pieces.len() as u32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remap_refuses_an_xref_past_the_stream() {
+        let stream = [10u8, 20, 30];
+        assert_eq!(remap(&[2, 0, 2], &stream), Ok(vec![30, 10, 30]));
+        assert_eq!(
+            remap(&[0, 3], &stream),
+            Err(UnwrapError::XrefOutOfRange {
+                at: 1,
+                source_vertex: 3,
+                len: 3
+            })
+        );
+        assert!(matches!(
+            remap::<u8>(&[0], &[]),
+            Err(UnwrapError::XrefOutOfRange { len: 0, .. })
+        ));
     }
 }

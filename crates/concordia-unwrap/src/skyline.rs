@@ -184,4 +184,75 @@ mod tests {
             })
         );
     }
+
+    fn sky(width: u32, height: u32, segments: &[(u32, u32, u32)]) -> Skyline {
+        Skyline {
+            width,
+            height,
+            segments: segments
+                .iter()
+                .map(|&(x, y, width)| Segment { x, y, width })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn rest_height_stops_once_the_width_is_covered() {
+        let s = sky(10, 20, &[(0, 0, 4), (4, 9, 6)]);
+        assert_eq!(s.rest_height(0, 4), Some(0));
+        assert_eq!(s.rest_height(0, 5), Some(9));
+    }
+
+    #[test]
+    fn rest_height_is_the_highest_segment_under_the_width() {
+        let s = sky(10, 20, &[(0, 5, 2), (2, 0, 8)]);
+        assert_eq!(s.rest_height(0, 4), Some(5));
+        assert_eq!(s.rest_height(1, 8), Some(0));
+    }
+
+    #[test]
+    fn a_rectangle_may_reach_the_right_edge() {
+        let s = sky(10, 20, &[(0, 0, 10)]);
+        assert_eq!(s.rest_height(0, 10), Some(0));
+        assert_eq!(s.rest_height(0, 11), None);
+    }
+
+    #[test]
+    fn the_lowest_top_wins_over_the_first_fit() {
+        let mut s = sky(10, 20, &[(0, 5, 5), (5, 0, 5)]);
+        assert_eq!(
+            s.insert(2, 2),
+            Some(Placement {
+                x: 5,
+                y: 0,
+                rotated: false
+            })
+        );
+    }
+
+    #[test]
+    fn a_tie_between_upright_and_turned_stays_upright() {
+        // Upright 2 × 4 at x 0 tops out at 4; turned 4 × 2 rests on the step at 2 and also tops at 4.
+        let mut s = sky(10, 20, &[(0, 0, 2), (2, 2, 8)]);
+        assert_eq!(
+            s.insert(2, 4),
+            Some(Placement {
+                x: 0,
+                y: 0,
+                rotated: false
+            })
+        );
+    }
+
+    #[test]
+    fn equal_neighbours_merge_into_one_segment() {
+        let mut s = Skyline::new(10, 10);
+        s.insert(5, 2).unwrap();
+        s.insert(5, 2).unwrap();
+        assert_eq!(s.segments.len(), 1);
+        assert_eq!(
+            (s.segments[0].x, s.segments[0].y, s.segments[0].width),
+            (0, 2, 10)
+        );
+    }
 }
