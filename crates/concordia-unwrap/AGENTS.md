@@ -1,7 +1,7 @@
 # concordia-unwrap: agent guide
 
 ## Purpose
-Automatic UV generation (M15): our own unwrapper (ADR-0320), the UV quality metrics every unwrap is judged by and, behind the dev-only `corpus` feature, the reference meshes they are measured on.
+Automatic UV generation (M15): our own unwrapper (ADR-0320), the UV quality metrics every unwrap is judged by (re-exported from `concordia-uv-metrics` as `metrics`) and, behind the dev-only `corpus` feature, the reference meshes they are measured on.
 
 ## Public entry points
 - `unwrap(&UnwrapInput, &UnwrapSettings, &JobSystem) -> Result<Unwrapped, UnwrapError>`: charts, LSCM, packing into `[0, 1]²`; `Unwrapped { xref, indices, uvs, charts }` (`xref[new] = source vertex`, triangle `t` of the output is triangle `t` of the input); `unwrap_timed` also returns `StageTimes { charts, pack }` (wall time, for reports only)
@@ -20,12 +20,7 @@ Automatic UV generation (M15): our own unwrapper (ADR-0320), the UV quality metr
 - **Split cap:** a chart is split at most `TUNING.max_split_depth` (16) times deep. At the cap a valid piece (no flips, no boundary crossing) is kept whatever its stretch or hull fill; an invalid one becomes single triangles. A single triangle that LSCM leaves invalid is laid out exactly (`lay_out_triangle`).
 - **Packer:** charts go largest (UV area) first; occupancy only grows, so each mask's search starts at the cached floor of its core rectangle's size (or any smaller size's); rows whose longest free run is narrower than every mask row are skipped. The scale search is 8 fixed bisection steps above the skyline's scale; single-threaded and identical at any thread count. Charts land inside other charts' holes (`small_chart_fills_a_ring_hole`).
 - **Determinism contract (ADR-0320):** bit-identical at any thread count and platform: `f64`, fixed operation order, no `mul_add`, `libm` for transcendental functions (only the cone's cosine), sorted vectors / `BTreeMap` and `(cost bits, face)` heap keys (no hash-map iteration), parallel only across charts with results in chart order. Pinned by `unwrap_output_hash_is_pinned` (Linux x86-64). Any output change bumps `ALGORITHM_VERSION` and the pins.
-- **Stretch** (Sander et al. 2001): per triangle the singular values Γ ≥ γ of the UV→3D Jacobian, after scaling the total UV area of solid triangles to their total 3D area. `l2 = √(Σ((Γ²+γ²)/2)·A / ΣA)`, `linf = max Γ`. Triangles with zero 3D area are skipped; collinear UVs with non-zero 3D area count `STRETCH_CAP` (1e6) for both and are flips. Never NaN; L2 ≥ 1 up to rounding.
-- **Flips:** solid triangles whose exact UV winding opposes their chart's majority (count of windings, ties counter-clockwise), plus collinear ones. A whole mirrored chart is not flipped.
-- **Overlaps:** pairs of non-collinear UV triangles whose interiors intersect, found over a uniform grid (each pair tested once, in the low corner cell of their shared range) with Shewchuk's exact `orient2d` (a filter, then an exact expansion sum; every product of two `f32` is exact in `f64`). Touching edges or vertices never count.
-- **Charts and seams:** vertices are welded by exact position bits (−0 = +0); faces join across an edge when they have bit-identical UVs at both ends (again −0 = +0: they are equal numbers, tested by `negative_zero_is_the_same_vertex_and_uv`). An edge is a seam when any two of its faces disagree; seam length is its 3D length, once per edge. `seam_length_normalised = seam_length / √(total 3D area)`.
-- **Utilisation:** a `resolution²` texel grid over [0,1]². A texel is touched when its closed square meets a triangle's UV interior; the touched set is dilated by a `(2p+1)²` square (`p = padding_texels`) and the used fraction reported. A perfectly packed atlas with the padding scores 1.0. UVs outside [0,1]² are clipped and counted in `out_of_unit_square`.
-- Deterministic: `f64`, fixed operation order, sorted vectors instead of hash maps. `measure` validates every input and never panics.
+- The metrics live in `concordia-uv-metrics` (see its `AGENTS.md`), re-exported here as `metrics`.
 - The corpus contains no content from the reference port. Generated entries use `concordia-gen` (libm maths) and `libm` trigonometry, so they are the same on every platform; Khronos entries return `CorpusError::Missing` when `just gltf-assets` hasn't run.
 
 ## How to test

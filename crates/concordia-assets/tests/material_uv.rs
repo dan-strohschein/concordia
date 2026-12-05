@@ -250,3 +250,58 @@ fn only_set_zero_with_the_identity_is_default() {
         assert!(!changed.is_default(), "{changed:?}");
     }
 }
+
+/// A material whose slots read `uv1` in every way that does and doesn't count (M15 15.4b).
+const READS_UV1: &str = r#"(
+    nodes: {
+        "painted": Slab((
+            base_color_texture: Some("builtin:texture/white"),
+            base_color_uv: (set: Uv1),
+            metallic_roughness_texture: Some("builtin:texture/white"),
+            normal_uv: (set: Uv1),
+            occlusion_texture: Some("builtin:texture/white"),
+        )),
+        "projected": Slab((
+            base_color_texture: Some("builtin:texture/white"),
+            base_color_uv: (set: Uv1),
+            triplanar: Some(()),
+        )),
+        "mixed": Horizontal(a: "painted", b: "projected", mix: 0.5, mix_texture: Some("builtin:texture/white"), mix_uv: (set: Uv1)),
+    },
+    root: "mixed",
+)"#;
+
+#[test]
+fn slots_reading_a_set_need_a_texture_a_uv_and_a_reachable_node() {
+    let mut material = read_material(READS_UV1).unwrap();
+    let unused = Slab {
+        base_color_texture: Some("builtin:texture/white".parse().unwrap()),
+        base_color_uv: TextureUv {
+            set: UvSet::Uv1,
+            ..TextureUv::default()
+        },
+        ..slab(&material, "painted")
+    };
+    material
+        .nodes
+        .insert("unused".to_owned(), MaterialNode::Slab(unused));
+    assert_eq!(
+        material.slots_reading(UvSet::Uv1),
+        ["mixed.mix_uv", "painted.base_color_uv"],
+        "untextured, triplanar and unreachable slots read no UV set"
+    );
+    assert_eq!(
+        material.slots_reading(UvSet::Uv0),
+        ["painted.metallic_roughness_uv", "painted.occlusion_uv"],
+        "each slot is paired with its own texture"
+    );
+    let untextured_mix = read_material(
+        r#"(nodes: {"a": Slab(()), "b": Slab(()), "mix": Horizontal(a: "a", b: "b", mix: 0.5, mix_texture: None, mix_uv: (set: Uv1))}, root: "mix")"#,
+    )
+    .unwrap();
+    assert!(
+        untextured_mix.slots_reading(UvSet::Uv1).is_empty(),
+        "a mix without a texture reads no set"
+    );
+    assert!(Material::default().slots_reading(UvSet::Uv1).is_empty());
+}

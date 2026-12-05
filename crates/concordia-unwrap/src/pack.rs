@@ -695,7 +695,7 @@ mod tests {
                     .iter()
                     .map(|t| t.map(|v| c[v as usize].map(|x| x as f32)))
                     .collect();
-                let touched = crate::metrics::coverage::touched(&uv, res);
+                let touched = crate::metrics::touched_texels(&uv, res as u32).unwrap();
                 let mut dilated = vec![false; res * res];
                 for (i, _) in touched.iter().enumerate().filter(|(_, t)| **t) {
                     let (x, y) = (i % res, i / res);

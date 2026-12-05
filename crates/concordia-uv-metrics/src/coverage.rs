@@ -7,19 +7,16 @@ use super::{MetricSettings, Tri};
 /// it is used when a touched texel lies within `padding_texels` of it (a square dilation).
 pub(super) fn utilisation(tris: &[Tri], settings: &MetricSettings) -> f64 {
     let res = settings.resolution as usize;
-    let mut touched = vec![false; res * res];
-    for uv in tris.iter().filter_map(Tri::ccw_uv) {
-        rasterise(uv, res, &mut touched);
-    }
+    let ccw: Vec<[[f32; 2]; 3]> = tris.iter().filter_map(Tri::ccw_uv).collect();
+    let touched = touched(&ccw, res);
     let pad = settings.padding_texels as usize;
     let rows = dilate_rows(&touched, res, pad);
     let used = dilate_columns(&rows, res, pad);
     used as f64 / (res * res) as f64
 }
 
-/// The texels the triangles touch (either winding; collinear ones touch none), row-major: the packer tests' oracle.
-#[cfg(test)]
-pub(crate) fn touched(tris: &[[[f32; 2]; 3]], res: usize) -> Vec<bool> {
+/// The texels the UV triangles touch (either winding; collinear ones touch none), row-major over a `res²` grid.
+pub(super) fn touched(tris: &[[[f32; 2]; 3]], res: usize) -> Vec<bool> {
     use super::predicates::{Orientation, orient};
     let mut touched = vec![false; res * res];
     for &[a, b, c] in tris {
@@ -104,5 +101,23 @@ fn dilate_line(get: impl Fn(usize) -> bool, len: usize, pad: usize, mut mark: im
         if prefix[hi] > prefix[lo] {
             mark(i);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn touched_texels_ignore_winding_and_collinear_triangles() {
+        // The lower-left half of a 4² grid, wound both ways, plus a collinear triangle that touches nothing.
+        let ccw = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+        let cw = [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0]];
+        let flat = [[0.9, 0.9], [0.95, 0.95], [1.0, 1.0]];
+        let a = touched(&[ccw], 4);
+        assert_eq!(a, touched(&[cw, flat], 4));
+        // Texel (x, y) is touched when x + y < 4: its square then meets the open half.
+        let want: Vec<bool> = (0..16).map(|i| i % 4 + i / 4 < 4).collect();
+        assert_eq!(a, want);
     }
 }

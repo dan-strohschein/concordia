@@ -1,6 +1,6 @@
 //! UV quality metrics: stretch (Sander et al. 2001), flips, overlaps, charts, utilisation, seams.
 
-pub(crate) mod coverage;
+mod coverage;
 mod overlap;
 mod predicates;
 mod stretch;
@@ -132,6 +132,29 @@ pub fn measure(mesh: &UvMesh<'_>, settings: &MetricSettings) -> Result<UvMetrics
         seam_length_normalised,
         out_of_unit_square: out_of_unit_square(&tris),
     })
+}
+
+/// The texels of a `resolution²` grid over [0,1]² that UV triangles touch (utilisation's rule: the texel's closed
+/// square meets the triangle's interior), row-major; refuses a resolution outside `1..=MAX_RESOLUTION` and non-finite
+/// UVs (`NonFiniteUv` counts corners, three per triangle).
+pub fn touched_texels(
+    triangles: &[[[f32; 2]; 3]],
+    resolution: u32,
+) -> Result<Vec<bool>, MetricsError> {
+    if !(1..=MAX_RESOLUTION).contains(&resolution) {
+        return Err(MetricsError::BadSettings {
+            field: "resolution",
+            reason: "must be 1..=8192 texels",
+        });
+    }
+    if let Some(at) = triangles
+        .as_flattened()
+        .iter()
+        .position(|uv| !uv.iter().all(|c| c.is_finite()))
+    {
+        return Err(MetricsError::NonFiniteUv(at));
+    }
+    Ok(coverage::touched(triangles, resolution as usize))
 }
 
 /// BLAKE3 of the UVs' and indices' little-endian bytes, for determinism checks.
@@ -313,4 +336,31 @@ fn out_of_unit_square(tris: &[Tri]) -> u32 {
 /// A count as `u32`, saturating.
 fn saturate(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod touched_texels_tests {
+    use super::*;
+
+    #[test]
+    fn touched_texels_refuses_bad_input() {
+        let t = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+        assert!(matches!(
+            touched_texels(&[t], 0),
+            Err(MetricsError::BadSettings {
+                field: "resolution",
+                ..
+            })
+        ));
+        assert!(touched_texels(&[t], MAX_RESOLUTION + 1).is_err());
+        let bad = [[0.0, 0.0], [f32::NAN, 0.0], [0.0, 1.0]];
+        assert_eq!(
+            touched_texels(&[t, bad], 4),
+            Err(MetricsError::NonFiniteUv(4))
+        );
+        assert_eq!(
+            touched_texels(&[t], 2).unwrap(),
+            vec![true, true, true, false]
+        );
+    }
 }
