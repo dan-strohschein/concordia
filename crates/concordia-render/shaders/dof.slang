@@ -203,3 +203,17 @@ void dof_composite(uint3 id : SV_DispatchThreadID, uniform DofPush push) {
     if (near.a > 1e-4) { result = lerp(result, near.rgb / near.a, saturate(near.a)); }
     g_storage.tex[push.target][id.xy] = float4(result, sharp.a);
 }
+
+// The `coc` view (M16 16.7a): each internal pixel's signed circle of confusion, near (in front of
+// the focus) orange and far blue, scaled by its share of the limit (±2 · max_radius); black in
+// focus. Writes `target` only; nothing else of depth of field runs.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void dof_coc_view(uint3 id : SV_DispatchThreadID, uniform DofPush push) {
+    if (id.x >= push.width || id.y >= push.height) { return; }
+    int2 size = int2(push.width, push.height);
+    float c = coc(push, load(push.depth, int2(id.xy), size).r);
+    float share = saturate(abs(c) / max(2.0 * push.max_radius, 1e-6));
+    float3 hue = c < 0.0 ? float3(1.0, 0.45, 0.05) : float3(0.1, 0.4, 1.0);
+    g_storage.tex[push.target][id.xy] = float4(hue * share, 1.0);
+}

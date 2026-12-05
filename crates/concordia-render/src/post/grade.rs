@@ -30,12 +30,16 @@ impl TonemapFeatures {
     pub(crate) const LUT: Self = Self(4);
     /// The lens effects (M16 16.6): chromatic aberration, dirt, vignette and grain.
     pub(crate) const LENS: Self = Self(8);
+    /// The `bloom` view: bloom's chain alone in place of the frame (M16 16.7a; never with the
+    /// others).
+    pub(crate) const BLOOM_VIEW: Self = Self(16);
     /// Each feature with its `tonemap.slang` define.
-    const DEFINES: [(Self, &'static str); 4] = [
+    const DEFINES: [(Self, &'static str); 5] = [
         (Self::BLOOM, "TONEMAP_BLOOM"),
         (Self::GRADE, "TONEMAP_GRADE"),
         (Self::LUT, "TONEMAP_LUT"),
         (Self::LENS, "TONEMAP_LENS"),
+        (Self::BLOOM_VIEW, "TONEMAP_BLOOM_VIEW"),
     ];
 
     /// These features plus `feature` when `on`.
@@ -73,10 +77,11 @@ impl TonemapFeatures {
             .collect()
     }
 
-    /// Every combination, the empty one first.
+    /// Every combination the renderer draws, the empty one first: the frame's features in any
+    /// mix, then the `bloom` view alone.
     #[cfg(test)]
     pub(crate) fn every() -> impl Iterator<Item = Self> {
-        (0..16).map(Self)
+        (0..16).map(Self).chain([Self::BLOOM_VIEW])
     }
 }
 
@@ -607,7 +612,17 @@ mod tests {
         let lut = F::default().with(F::LUT, true).with(F::GRADE, false);
         assert_eq!(lut.defines().len(), 1);
         assert!(lut.contains(F::LUT) && !lut.contains(F::GRADE));
-        assert_eq!(F::every().count(), 16);
+        assert_eq!(
+            F::every().count(),
+            17,
+            "16 mixes and the bloom view (M16 16.7a)"
+        );
+        let view = F::default().with(F::BLOOM_VIEW, true);
+        assert_eq!(view.entry(), "tonemap_post");
+        assert_eq!(
+            view.defines().keys().cloned().collect::<Vec<_>>(),
+            ["TONEMAP_BLOOM_VIEW"]
+        );
         let bloom = F::default().with(F::BLOOM, true);
         assert!(!bloom.is_empty());
         assert_eq!(bloom.entry(), "tonemap_post", "bloom alone uses the family");
@@ -644,7 +659,11 @@ mod tests {
                 seen.push(p);
             }
         }
-        assert_eq!(seen.len(), 32);
+        assert_eq!(
+            seen.len(),
+            34,
+            "17 feature sets (16 mixes and the bloom view) × 2 formats"
+        );
         assert_eq!(
             pipelines
                 .tonemap_fragment(device, TonemapFeatures::default())

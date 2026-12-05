@@ -516,3 +516,34 @@ fn idle_views_free_their_exposure_rings() {
     }
     drop(r);
 }
+
+/// The `exposure_histogram` view (M16 16.7a) is the lit frame with the metering panel along the
+/// bottom: above the panel it is the lit frame byte for byte (fresh renderers, so both prime the
+/// same), the panel changes the bottom, and no second histogram pass runs.
+#[test]
+fn exposure_histogram_view_draws_over_the_lit_frame() {
+    let fresh = || renderer();
+    let (Some(mut a), Some(mut b)) = (fresh(), fresh()) else {
+        return;
+    };
+    let camera = auto(AutoExposure::default());
+    let (mut lit_scene, _, _) = yard(20_000.0, camera.clone());
+    let (mut view_scene, _, _) = yard(20_000.0, camera);
+    let lit = lit_scene.render(&mut a, SIZE.0, SIZE.1);
+    let view = view_scene.render_mode(
+        &mut b,
+        SIZE.0,
+        SIZE.1,
+        concordia_render::ViewMode::exposure_histogram,
+    );
+    let row = (SIZE.0 * 4) as usize;
+    let top = (SIZE.1 / 2) as usize * row;
+    assert_eq!(
+        lit.rgba[..top],
+        view.rgba[..top],
+        "the frame above the panel"
+    );
+    assert_ne!(lit.rgba[top..], view.rgba[top..], "the panel is drawn");
+    let histograms = b.stats().passes.iter().filter(|p| *p == PASS).count();
+    assert_eq!(histograms, 1, "{:?}", b.stats().passes);
+}

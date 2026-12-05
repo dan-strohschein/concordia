@@ -40,6 +40,7 @@ mod pieces;
 mod pipelines;
 mod pointer;
 mod post;
+pub mod post_stats;
 mod prepass;
 mod programs;
 mod readback;

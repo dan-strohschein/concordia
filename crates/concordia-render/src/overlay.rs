@@ -614,6 +614,14 @@ pub(crate) fn disc(out: &mut Vec<f32>, at: [f32; 2], radius: f32, color: [f32; 3
     }
 }
 
+/// A filled rectangle `[left, top, right, bottom]` in a premultiplied RGBA color.
+pub(crate) fn rect(out: &mut Vec<f32>, [l, t, r, b]: [f32; 4], color: [f32; 4]) {
+    let c = [[l, t], [r, t], [r, b], [l, b]];
+    for i in [0, 1, 2, 0, 2, 3] {
+        vertex_rgba(out, c[i], color);
+    }
+}
+
 /// A filled square of half-size `half`, axis-aligned on screen.
 pub(crate) fn square(out: &mut Vec<f32>, at: [f32; 2], half: f32, color: [f32; 3]) {
     let c = [

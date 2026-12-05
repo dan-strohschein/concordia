@@ -3,7 +3,7 @@
 /**
  * What it is.
  */
-export type FileKind = "scene" | "prefab" | "model" | "image" | "material" | "other";
+export type FileKind = "scene" | "prefab" | "model" | "image" | "material" | "lut" | "other";
 
 /**
  * `project.files` result.

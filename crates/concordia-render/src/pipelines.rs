@@ -292,6 +292,8 @@ pub(crate) struct Pipelines {
     vsm: Option<VsmSet>,
     /// Depth of field's kernels (M16 16.4), compiled on the first frame that uses them.
     dof: Option<crate::post::dof::DofPipelines>,
+    /// The `coc` view's kernel (`dof_coc_view`, M16 16.7a), compiled on first use.
+    dof_coc: Option<Pipeline>,
     /// Motion blur's kernels (M16 16.5), compiled on the first frame that uses them.
     motion_blur: Option<crate::post::motion_blur::MotionBlurPipelines>,
     /// The own temporal resolve (`temporal.slang`; M4 4.6).
@@ -456,6 +458,7 @@ impl Pipelines {
             vsm_supported: crate::vsm::supported(device.caps()).is_ok(),
             vsm: None,
             dof: None,
+            dof_coc: None,
             motion_blur: None,
             temporal,
             exposure: None,
@@ -919,6 +922,16 @@ impl Pipelines {
     }
 
     /// Depth of field's pipelines, compiled on first use.
+    /// The `coc` view's kernel (M16 16.7a), compiled once.
+    pub(crate) fn dof_coc(&mut self, device: &dyn Device) -> Result<Pipeline, RenderError> {
+        if let Some(p) = self.dof_coc {
+            return Ok(p);
+        }
+        let p = compute_pipeline(device, self.compiler.as_ref(), "dof.slang", "dof_coc_view")?;
+        self.dof_coc = Some(p);
+        Ok(p)
+    }
+
     pub(crate) fn dof(
         &mut self,
         device: &dyn Device,

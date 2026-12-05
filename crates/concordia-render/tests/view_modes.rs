@@ -13,6 +13,11 @@ const H: u32 = 180;
 
 /// A grey ground, a red cube, a smooth metal sphere, a shadowing sun and three point lights.
 fn scene() -> Scene {
+    scene_seen_by(Camera::default())
+}
+
+/// [`scene`] seen by `camera`.
+fn scene_seen_by(camera: Camera) -> Scene {
     let mut s = Scene::new();
     let grey = s.material(
         "grey",
@@ -88,7 +93,7 @@ fn scene() -> Scene {
             )
             .unwrap();
     }
-    s.camera(EYE, TARGET, Camera::default());
+    s.camera(EYE, TARGET, camera);
     s
 }
 
@@ -122,6 +127,35 @@ const MODES: [(ViewMode, &str); 9] = [
     (ViewMode::light_clusters, "light_clusters"),
 ];
 
+/// The post stack's views (M16 16.7a): each shows one effect's own output over the lit scene.
+const POST_MODES: [(ViewMode, &str); 3] = [
+    (ViewMode::bloom, "bloom"),
+    (ViewMode::exposure_histogram, "exposure_histogram"),
+    (ViewMode::coc, "coc"),
+];
+
+/// The scene with the camera a post view's golden wants: auto-exposure for the histogram, a
+/// focus between the cube and the sphere for the circle of confusion.
+fn post_scene(mode: ViewMode) -> Scene {
+    let camera = Camera {
+        exposure: match mode {
+            ViewMode::exposure_histogram => concordia_render::Exposure {
+                mode: concordia_render::ExposureMode::Auto(Default::default()),
+                compensation: 0.0,
+            },
+            _ => Default::default(),
+        },
+        depth_of_field: concordia_render::DepthOfField {
+            enabled: mode == ViewMode::coc,
+            aperture: 2.0,
+            focus_distance: 8.0,
+            ..Default::default()
+        },
+        ..Camera::default()
+    };
+    scene_seen_by(camera)
+}
+
 #[test]
 fn every_view_mode_matches_its_golden() {
     let Some(mut r) = renderer() else { return };
@@ -141,7 +175,7 @@ fn every_view_mode_differs_from_lit() {
     let Some(mut r) = renderer() else { return };
     let mut s = scene();
     let lit = render(&mut r, &mut s, ViewMode::lit);
-    for (mode, name) in &MODES[1..] {
+    for (mode, name) in MODES[1..].iter().chain(&POST_MODES) {
         let image = render(&mut r, &mut s, *mode);
         let changed = lit
             .rgba
@@ -154,6 +188,21 @@ fn every_view_mode_differs_from_lit() {
             "{name} changed only {changed} pixels"
         );
     }
+}
+
+/// The post views' goldens (M16 16.7a; the lead blesses them), in the same scene as the others.
+#[test]
+fn view_modes_render_goldens() {
+    let failed: Vec<String> = POST_MODES
+        .into_iter()
+        .filter_map(|(mode, name)| {
+            // A fresh renderer each, so auto-exposure primes the same way every run.
+            let mut r = renderer()?;
+            let image = render(&mut r, &mut post_scene(mode), mode);
+            check_golden(&format!("view_mode_{name}"), &image).err()
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// The ground, below the objects in the image's bottom middle.
@@ -274,7 +323,7 @@ fn gi_only_view_leaves_out_the_lights_emission_and_background() {
 
 /// View modes are appended, never reordered: a mode's position is its shader index and what
 /// saved requests name (M11 11.8.3 appended `vfx_overdraw`, M10 10.8 `shadow_transmittance`,
-/// M5 5.0 `uv` and `texel_density`).
+/// M5 5.0 `uv` and `texel_density`, M16 16.7a `bloom`, `exposure_histogram` and `coc`).
 #[test]
 fn view_mode_order_is_stable() {
     let names = [
@@ -313,6 +362,9 @@ fn view_mode_order_is_stable() {
         "shadow_transmittance",
         "uv",
         "texel_density",
+        "bloom",
+        "exposure_histogram",
+        "coc",
     ];
     use concordia_reflect::Reflect;
     let schema = concordia_reflect::schema_for(ViewMode::type_info());

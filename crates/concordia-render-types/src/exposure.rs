@@ -252,6 +252,28 @@ impl Histogram {
         self.bins.iter().map(|&b| u64::from(b)).sum()
     }
 
+    /// The EV100 below which `percent` of the weight lies (linear inside its bin), as the metering
+    /// clips at it (16.7a's `exposure_histogram` view marks it); `percent` is clamped to 0–100.
+    /// `None` when nothing was weighed.
+    pub fn percentile_ev100(&self, percent: f32) -> Option<f32> {
+        let total = self.total();
+        if total == 0 || !percent.is_finite() {
+            return None;
+        }
+        let want = total as f64 * f64::from(percent.clamp(0.0, 100.0)) / 100.0;
+        let width = (LOG2_MAX - LOG2_MIN) / BINS as f32;
+        let mut below = 0.0;
+        for (bin, &count) in self.bins.iter().enumerate() {
+            let above = below + f64::from(count);
+            if count > 0 && above >= want {
+                let within = ((want - below) / f64::from(count)).clamp(0.0, 1.0) as f32;
+                return Some(LOG2_MIN + (bin as f32 + within) * width + EV100_OFFSET);
+            }
+            below = above;
+        }
+        None
+    }
+
     /// The metered EV100: the weighted mean log2 luminance between the `low` and `high`
     /// percentiles of the weight, plus [`EV100_OFFSET`]; `None` when nothing was weighed.
     pub fn metered_ev100(&self, low: f32, high: f32) -> Option<f32> {

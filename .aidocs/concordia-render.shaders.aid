@@ -1297,7 +1297,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 14
+@source_line 15
 
 ---
 
@@ -1305,7 +1305,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 17
+@source_line 18
 
 ---
 
@@ -1313,7 +1313,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 20
+@source_line 21
 
 ---
 
@@ -1321,7 +1321,16 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 23
+@source_line 24
+
+---
+
+@const TONEMAP_BLOOM_VIEW
+@purpose The `bloom` view (M16 16.7a): bloom's chain alone in place of the frame
+@type int
+@value 0
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 27
 
 ---
 
@@ -7631,7 +7640,7 @@
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 101
+@source_line 105
 
 ---
 
@@ -7639,7 +7648,7 @@
 @purpose Bloom's composite inputs out of the family's push.
 @sig (p: TonemapPostPush) -> BloomCompositePush
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 107
+@source_line 111
 
 ---
 
@@ -7647,7 +7656,7 @@
 @purpose The lens settings out of the family's push.
 @sig (p: TonemapPostPush) -> LensSettings
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 115
+@source_line 119
 
 ---
 
@@ -7657,7 +7666,7 @@
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 122
+@source_line 126
 
 ---
 
@@ -8530,3 +8539,15 @@
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/wrap_check.slang
 @source_line 11
+
+---
+
+@fn dof_coc_view
+@purpose The `coc` view (M16 16.7a): each internal pixel's signed circle of confusion, near orange and far blue, scaled by its share of the limit (±2 · max_radius); black in focus.
+@sig (id: uint3, uniform push: DofPush) -> None
+@calls [dof::load, coc]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 212

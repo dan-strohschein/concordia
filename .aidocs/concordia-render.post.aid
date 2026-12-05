@@ -96,9 +96,9 @@
 
 @type DofJob
 @kind struct
-@purpose A frame's depth of field: its lens terms at the internal size and the pipelines
+@purpose A frame's depth of field: its lens terms at the internal size and what runs
 @fields
-  pipelines: DofPipelines
+  work: DofWork — The bokeh's passes, or the `coc` view's one pass (M16 16.7a)
   terms: CocTerms
   depth_terms: [f32; 4] — Linearize reverse-Z depth (`temporal::depth_terms` of the projection)
 @implements [Debug, Clone, Copy]
@@ -188,7 +188,7 @@
 
 @type TonemapFeatures
 @kind newtype
-@purpose Which effects a tonemap pipeline composes (a bitset); none: the plain `tonemap` entry
+@purpose Which effects a tonemap pipeline composes (a bitset: BLOOM, GRADE, LUT, and BLOOM_VIEW for the `bloom` view, M16 16.7a); none: the plain `tonemap` entry
 @fields
   0: u8
 @methods with, contains, is_empty, entry, defines
@@ -474,7 +474,7 @@
 @fn dof::add_passes
 @purpose Adds the [`PASSES`] over `color` and its single-sample `depth` at `internal` size; returns the composited HDR (same...
 @sig (graph: RenderGraph, device: Arc[dyn Device], job: DofJob, (color,depth): (GraphTexture, GraphTexture), internal: (NonZeroU32, NonZeroU32)) -> GraphTexture
-@calls [Sizes.of, concordia-render/graph.RenderGraph.create_texture, concordia-render.desc, push_for, DofPipelines.in_order, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, DofPush.bytes, concordia-render/temporal.dispatch]
+@calls [Sizes.of, concordia-render/graph.RenderGraph.create_texture, concordia-render.desc, push_for, DofPipelines.in_order, add_coc_view, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, DofPush.bytes, concordia-render/temporal.dispatch]
 @source_file crates/concordia-render/src/post/dof.rs
 @source_line 216
 
@@ -494,6 +494,85 @@
 @sig (max_radius: f32) -> u32
 @source_file crates/concordia-render/src/post/dof.rs
 @source_line 314
+
+---
+
+@const COC_VIEW_PASS
+@purpose The `coc` view's pass (M16 16.7a): the signed circle of confusion as colours
+@type str
+@value "post.dof_coc"
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 67
+
+---
+
+@type DofWork
+@kind enum
+@purpose What a frame's depth of field runs
+@variants
+  | Bokeh(DofPipelines) — The bokeh: every pass in [`PASSES`]
+  | CocView(Pipeline) — The `coc` view's one pass (`dof_coc_view`), in place of the bokeh
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 71
+
+---
+
+@fn add_coc_view
+@purpose The `coc` view's pass: `depth`'s circle of confusion, coloured, into `target`
+@sig (graph: RenderGraph, device: Arc[dyn Device], pipeline: Pipeline, (depth,target,push): (GraphTexture, GraphTexture, DofPush), internal: (NonZeroU32, NonZeroU32))
+@calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, DofPush.bytes, concordia-render/temporal.dispatch, concordia-render/shaders.dof_coc_view]
+@source_file crates/concordia-render/src/post/dof.rs
+@source_line 314
+
+---
+
+@type HistogramMarks
+@kind struct
+@purpose The EVs the `exposure_histogram` view marks (M16 16.7a)
+@fields
+  low: f32? — The low percentile's EV100 (auto only)
+  high: f32? — The high percentile's EV100 (auto only)
+  target: f32? — The metered target EV100 (auto only)
+  ev100: f32 — The EV100 the frame was drawn at (adapted, or Manual's)
+@methods new
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/post/histogram_view.rs
+@source_line 10
+
+---
+
+@fn HistogramMarks.new
+@purpose The marks of a frame drawn at `ev100`: under `auto`, `histogram`'s low and high percentiles and the metered `target`; under Manual only the EV
+@sig (auto: AutoExposure?, histogram: Histogram?, target: f32?, ev100: f32) -> HistogramMarks
+@calls [concordia-render-types.Histogram.percentile_ev100]
+@source_file crates/concordia-render/src/post/histogram_view.rs
+@source_line 24
+
+---
+
+@fn panel
+@purpose The view's panel `[left, top, right, bottom]` along the bottom of a `width` × `height` image (8 px margin, a quarter of the height)
+@sig ((width,height): (f32, f32)) -> [f32; 4]
+@source_file crates/concordia-render/src/post/histogram_view.rs
+@source_line 61
+
+---
+
+@fn ev_x
+@purpose Where `ev100` falls across `panel` (clamped to the histogram's range)
+@sig (panel: [f32; 4], ev100: f32) -> f32
+@source_file crates/concordia-render/src/post/histogram_view.rs
+@source_line 73
+
+---
+
+@fn triangles
+@purpose The view's overlay triangles for an image of `size`: the panel, a bar per weighed bin of `histogram` (none under Manual) and a line per mark
+@sig (histogram: Histogram?, marks: HistogramMarks, size: (f32, f32)) -> [f32]
+@calls [panel, ev_x, concordia-render.overlay.rect, concordia-render.overlay.line, bars]
+@source_file crates/concordia-render/src/post/histogram_view.rs
+@source_line 81
 
 ---
 
