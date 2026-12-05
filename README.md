@@ -589,6 +589,7 @@ Every milestone ends in an executable gate test.
 | **M13** Advanced Godot features | The AnimationTree features M2 left out (one-shot fades, transition options, advance expressions, curves) | ✅ Done (2026-12-03). Gate 8 of 8 on Linux/Vulkan, no known gaps; Mac checks on the pre-release list |
 | **M16** Post-processing | Bloom first, then auto-exposure, grading, depth of field, motion blur and lens effects | Planned; bloom (16.1) ready to execute |
 | **M15** Automatic UVs | UV generation for meshes that have none (runs before M14) | Planned |
+| **M17** Unity import | Unity projects through M5's interchange and translation, with licence reports | Planned (split from M5, ADR-0127) |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |
 
