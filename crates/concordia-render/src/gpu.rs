@@ -483,7 +483,7 @@ pub(crate) struct GpuAssets {
     pub(crate) joint_bounds: BTreeMap<AssetRef, concordia_anim::JointBounds>,
     pub(crate) textures: BTreeMap<AssetRef, (Texture, u32)>,
     /// 3D colour LUTs cameras grade with (M16 16.3b).
-    pub(crate) luts: BTreeMap<AssetRef, crate::grade::GpuLut>,
+    pub(crate) luts: BTreeMap<AssetRef, crate::post::grade::GpuLut>,
 }
 
 impl GpuAssets {

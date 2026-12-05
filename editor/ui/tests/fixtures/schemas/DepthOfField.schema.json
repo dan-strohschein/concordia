@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "Sensor": {
+      "additionalProperties": false,
+      "description": "The image area of the camera's sensor (film back), in millimetres.",
+      "properties": {
+        "height": {
+          "description": "Height in millimetres: with the camera's `fov_y` it gives the focal length.",
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "type": "number"
+        },
+        "width": {
+          "description": "Width in millimetres (importers carry Unreal's filmback width here).",
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "type": "number"
+        }
+      },
+      "title": "Sensor",
+      "type": "object",
+      "x-concordia-type": "Sensor"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Depth of field on a camera (off by default until M16's gate).",
+  "properties": {
+    "aperture": {
+      "description": "The aperture as an f-stop (focal length / diameter); it never changes the exposure.",
+      "maximum": 64.0,
+      "minimum": 0.7,
+      "type": "number"
+    },
+    "enabled": {
+      "description": "Whether the frame is blurred by depth.",
+      "type": "boolean"
+    },
+    "focus_distance": {
+      "description": "The distance in focus, in metres along the view direction.",
+      "maximum": 100000.0,
+      "minimum": 0.01,
+      "type": "number"
+    },
+    "max_coc": {
+      "description": "The largest blur radius as a fraction of the image's width.",
+      "maximum": 0.1,
+      "minimum": 0.001,
+      "type": "number"
+    },
+    "sensor": {
+      "$ref": "#/$defs/Sensor",
+      "description": "The sensor (film back), in millimetres."
+    }
+  },
+  "title": "DepthOfField",
+  "type": "object",
+  "x-concordia-type": "DepthOfField"
+}

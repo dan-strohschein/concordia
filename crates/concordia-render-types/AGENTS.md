@@ -8,6 +8,7 @@ The render vocabulary shared by the GPU renderer (`concordia-render`) and the re
 - `view_matrix(world)`, `pick_camera(cameras, requested)` (highest priority, ties to the lowest id), `candela(lumens)`, `lumens(candela)` (M5 5.1, for imports), `distance_window(d², range)` (the falloff windowed to zero at `range`), `SpotCone` (`attenuation`), `equirect::{dir_to_uv, uv_to_dir}`.
 - `tonemap::{apply, srgb_encode, srgb_decode}`: the CPU references `tonemap.slang` must match.
 - `bloom` (M16 16.1, ADR-0340): `Bloom { intensity, threshold, knee, radius }` (`validate` → `BloomError` naming the field, `is_on`), `HdrImage`, and the CPU reference `bloom.slang` and the tonemap pass's bloom composite must match: `level_sizes`, `prefilter`, `chain` (the upsampled sum of every level), `composite`.
+- `dof` (M16 16.4, ADR-0343): `DepthOfField { enabled, aperture, focus_distance, sensor: Sensor, max_coc }` (on `Camera`, off by default; `validate` → `DofError` naming the field), `lens(fov_y)` → `ThinLens` (focal length from `fov_y` and the sensor height, never a second FoV; `coc_mm(z)`), `terms(width, height)` → `CocTerms` (`diameter(z)`: the signed pixel CoC `dof.slang` must match). `ev100_from_camera(aperture, shutter, iso)` (units): physical exposure for importers; aperture never drives the renderer's exposure.
 - `grading` (M16 16.3b, ADR-0342): `Grading { white_balance: WhiteBalance { temperature, tint }, global, shadows, midtones, highlights: ColorCorrection { saturation, contrast, gamma, gain, offset } (RGB + a luminance channel each), shadows_max, highlights_min, lut, lut_intensity }` (`validate` → `GradingError` naming the field path, e.g. `midtones.gamma[1]`; `grades`, `applied_lut`, `constants` → `GradeConstants`), and the CPU reference `grade.slang` and the tonemap pass must match: `white_balance` (Bradford adaptation from the locus white of the temperature and tint to 6500 K's; exactly the identity there), `white_rgb`, `correct`, `range_weights`, `GradeConstants::apply`, `apply_lut` (sampled on sRGB-encoded display values) and `display` (the order: grade, operator, LUT).
 
 ## Invariants
@@ -18,7 +19,7 @@ The render vocabulary shared by the GPU renderer (`concordia-render`) and the re
 - Errors here are plain values (`ProjectionError`, validation reasons as `String`); each renderer wraps them in its own error type.
 
 ## How to test
-`cargo nextest run -p concordia-render-types`. Behavior is covered where it is used: `concordia-render`'s camera, shadow and tonemap tests (the tonemap shader is compared with `tonemap::apply`).
+`cargo nextest run -p concordia-render-types` (`--test dof`: the thin lens by hand, validation, `ev100_from_camera`). Behavior is covered where it is used: `concordia-render`'s camera, shadow and tonemap tests (the tonemap shader is compared with `tonemap::apply`).
 
 ## Common tasks
 - **Add a render component:** define it here (reflected, validated), re-export it from `concordia-render`, register it in `RenderModule`, and have each renderer read it.
@@ -32,10 +33,11 @@ The render vocabulary shared by the GPU renderer (`concordia-render`) and the re
 - Grading (M16 16.3b): Epic's public "Color Grading and the Filmic Tonemapper" documentation (behaviour only: scene-referred grading before the tonemapper, the LUT after it in LDR, White Balance temperature semantics, the per-range sets and their bounds); Kim, Kim, Lee, Ko, Kang & Kim, "Design of Advanced Color Temperature Control System for HDTV Applications" (2002; the Planckian locus cubic fit); Lam (1985) / Bradford chromatic adaptation and the sRGB matrices (IEC 61966-2-1); CIE 1960 UCS for the tint's Duv. No engine code read.
 - Khronos PBR Neutral Tone Mapper specification; AgX after Troy Sobotka (minimal analytic fit, Benjamin Wrensch 2023; Godot 4.4, MIT); ACES fitted after Krzysztof Narkowicz (2015).
 - Bloom (M16 16.1): Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare" (SIGGRAPH 2014; the 13-tap downsample, the tent upsample, the mip chain); Karis, "High Quality Temporal Supersampling" (SIGGRAPH 2014; the `1 / (1 + luma)` weighted average). Talks only; no engine code consulted.
+- Depth of field (M16 16.4): Potmesil & Chakravarty, "A Lens and Aperture Camera Model for Synthetic Image Generation" (SIGGRAPH 1981: the thin-lens circle of confusion); Epic's public Cinematic Depth of Field and physical camera documentation (f-stop, focus distance, filmback; aperture outside exposure).
 - Fog (M9 9.8a2): Henyey & Greenstein, "Diffuse radiation in the Galaxy" (ApJ 1941); Pharr, Jakob & Humphreys, *PBRT* 4th ed. ch. 11 (exponential media, transmittance).
 
 ## Status
-M16 16.1: `bloom`, the settings and the CPU reference of bloom. M9 9.8a2: `Fog`, the medium both renderers read. M4 phase 4.1b2: the light falloff, the spot cone, the equirect mapping and the camera rule, shared with the path tracer. M4 phase 4.1b1: moved out of `concordia-render` (components, `CascadeSettings`, camera math, `candela`, the CPU tonemap).
+M16 16.4: `DepthOfField`, the thin lens and `ev100_from_camera`. M16 16.1: `bloom`, the settings and the CPU reference of bloom. M9 9.8a2: `Fog`, the medium both renderers read. M4 phase 4.1b2: the light falloff, the spot cone, the equirect mapping and the camera rule, shared with the path tracer. M4 phase 4.1b1: moved out of `concordia-render` (components, `CascadeSettings`, camera math, `candela`, the CPU tonemap).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

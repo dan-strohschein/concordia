@@ -1,4 +1,4 @@
-// Colour grading (M16 16.3b, ADR-0342; `grade.rs`). Mirrors concordia_render_types::grading (the
+// Colour grading (M16 16.3b, ADR-0342; `post/grade.rs`). Mirrors concordia_render_types::grading (the
 // CPU reference; a test keeps them equal). The grade buffer (`grade_data`) holds float4 rows:
 // 0–2 the white balance matrix; 3–17 the shadows', midtones' and highlights' saturation,
 // contrast, gamma, gain and offset; 18 (shadows_max, highlights_min, lut_intensity, 0); 19 and 20
@@ -68,7 +68,7 @@ public float3 grade_lut(uint buffer, float3 display) {
     return grade_srgb_decode(e + (g - e) * grade_row(buffer, 18).z);
 }
 
-// Test kernel (`grade.rs`): `grade_hdr` of each point into buffer `out` (float4 each).
+// Test kernel (`post/grade.rs`): `grade_hdr` of each point into buffer `out` (float4 each).
 struct GradeCheckPush { uint grade; uint points; uint out; uint count; };
 
 [shader("compute")]

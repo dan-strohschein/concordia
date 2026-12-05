@@ -1,7 +1,7 @@
 // HDR → display. Mirrors concordia_render::tonemap (CPU reference; a test keeps them equal):
 // 0 AgX (Sobotka; minimal analytic fit), 1 Khronos PBR Neutral, 2 ACES fitted (Narkowicz), 3 linear clamp.
 // Two entry points over `display`: `tonemap`, the plain frame (every post effect off, bit for bit),
-// and `tonemap_post`, one family specialised by `#define`s (`grade.rs`' `TonemapFeatures`): bloom's
+// and `tonemap_post`, one family specialised by `#define`s (`post/grade.rs`' `TonemapFeatures`): bloom's
 // composite (M16 16.1), white balance and the grade before the operator, the LUT after it (16.3b).
 import bindless;
 import bloom;

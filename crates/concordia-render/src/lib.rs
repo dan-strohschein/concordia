@@ -20,7 +20,6 @@ mod frame_log;
 pub mod gi;
 mod gizmo;
 mod gpu;
-mod grade;
 pub mod graph;
 mod hzb;
 pub mod ibl;
@@ -39,6 +38,7 @@ mod perf_frames;
 mod pieces;
 mod pipelines;
 mod pointer;
+mod post;
 mod prepass;
 mod programs;
 mod renderer;
@@ -75,8 +75,8 @@ pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
-    Bloom, Camera, DirectionalLight, Environment, Fog, Grading, Msaa, PointLight, Projection,
-    SpotLight, Tonemap,
+    Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Fog, Grading, Msaa,
+    PointLight, Projection, Sensor, SpotLight, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
@@ -87,7 +87,6 @@ pub use extract::{
     RenderWorld, SkinView,
 };
 pub use frame::DrawPush;
-pub use grade::TonemapPostPush;
 pub use hzb::HzbPush;
 pub use lighting::candela;
 pub use meshlet::{CompactPush, CullPush, MeshletPush, TaskPush};
@@ -112,6 +111,8 @@ pub use pointer::{
     ViewportPointerRay, ViewportPointerRayParams, ViewportPointerRayResult, camera_ray,
     clip_from_world, scene_camera, world_ui_lens,
 };
+pub use post::dof::DofPush;
+pub use post::grade::TonemapPostPush;
 pub use prepass::PrepassImage;
 pub use renderer::{
     FrameCallbacks, Image, MAX_SIZE, MotionImage, RenderRequest, RenderStats, Renderer,

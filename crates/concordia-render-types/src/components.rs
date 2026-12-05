@@ -80,6 +80,8 @@ pub struct Camera {
     pub tonemap: Tonemap,
     /// Bloom (off by default; M16 16.1).
     pub bloom: crate::Bloom,
+    /// Depth of field (off by default; M16 16.4).
+    pub depth_of_field: crate::DepthOfField,
     /// Colour grading: white balance and corrections before the tonemapper, a LUT after it
     /// (the identity by default; M16 16.3b).
     pub grading: crate::Grading,
@@ -96,6 +98,7 @@ impl Default for Camera {
             exposure_ev100: 15.0,
             tonemap: Tonemap::default(),
             bloom: crate::Bloom::default(),
+            depth_of_field: crate::DepthOfField::default(),
             grading: crate::Grading::default(),
             priority: 0,
         }
