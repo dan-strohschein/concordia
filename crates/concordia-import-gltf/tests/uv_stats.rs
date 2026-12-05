@@ -422,10 +422,17 @@ fn uv_stats_names_which_set_was_generated() {
     use concordia_assets::{Sidecar, UvGeneration};
     let mut p = Project::new();
     let report = import(&mut p, &[quad("Plain", false, READS_UV0), no_uvs()]);
-    let stats_before = stats(&mut p, &report);
+    let before = stats(&mut p, &report);
     assert!(
-        stats_before.iter().all(|s| s.generated.is_none()),
-        "default settings generate nothing: {stats_before:?}"
+        before
+            .iter()
+            .all(|s| s.uv0.generated.is_none() && s.uv1.is_none()),
+        "default settings generate nothing: {before:?}"
+    );
+    let json = serde_json::to_value(&before).unwrap();
+    assert!(
+        json[0]["uv0"].get("generated").is_none(),
+        "absent, not null, when the set came from the source: {json}"
     );
 
     let path = Sidecar::path_for(&p.dir.path().join("uvs.gltf"));
@@ -437,26 +444,19 @@ fn uv_stats_names_which_set_was_generated() {
     let stats = stats(&mut p, &report);
 
     let plain = part(&stats, "mesh/Plain/0");
-    let generated = plain.generated.as_ref().expect("uv1 was generated");
-    assert_eq!(
-        (generated.uv0, generated.uv1),
-        (None, Some(UvGeneration::Filled)),
-        "the quad had uv0 and no uv1"
-    );
-    assert_eq!(generated.source_vertices, 4);
-    assert_eq!(generated.vertices, plain.vertices);
-    assert!(plain.uv1.is_some());
+    assert_eq!(plain.uv0.generated, None, "the quad had uv0");
+    let uv1 = plain.uv1.as_ref().expect("uv1 was generated");
+    assert_eq!(uv1.generated, Some(UvGeneration::Filled));
 
     let bare = stats
         .iter()
         .find(|s| s.sub_asset != "mesh/Plain/0")
         .expect("the part without UVs");
-    let generated = bare.generated.as_ref().expect("both sets were generated");
+    assert_eq!(bare.uv0.generated, Some(UvGeneration::Filled));
     assert_eq!(
-        (generated.uv0, generated.uv1),
-        (Some(UvGeneration::Filled), Some(UvGeneration::Filled))
+        bare.uv1.as_ref().and_then(|s| s.generated),
+        Some(UvGeneration::Filled)
     );
-    assert_eq!(generated.resolution, 1024);
     assert!(
         bare.warnings
             .iter()
@@ -464,11 +464,19 @@ fn uv_stats_names_which_set_was_generated() {
         "{:?}",
         bare.warnings
     );
+    let json = serde_json::to_value(bare).unwrap();
+    assert_eq!(json["uv0"]["generated"], json!("Filled"));
+    assert!(
+        !json.to_string().contains("source_vertices"),
+        "the full provenance stays out of the result: {json}"
+    );
 
-    // One sub-asset reports its own provenance.
+    // One sub-asset reports its own sets; the Rust API keeps the full provenance.
     let one: AssetRef = format!("asset:{}#mesh/Plain/0", report.id).parse().unwrap();
+    assert_eq!(&p.db.uv_stats(&one, &registry()).unwrap()[0], plain);
+    let full = p.db.uv_provenance(&one).unwrap().unwrap();
     assert_eq!(
-        p.db.uv_stats(&one, &registry()).unwrap()[0].generated,
-        plain.generated
+        (full.uv0, full.uv1, full.source_vertices),
+        (None, Some(UvGeneration::Filled), 4)
     );
 }
