@@ -30,7 +30,9 @@ fn fox_uv1_layout_marks_every_chart_texel() {
     let mesh = p.db.load_mesh(&part).unwrap();
     assert!(!mesh.uv1.is_empty(), "uv1 was generated");
 
-    let layout = p.db.uv_layout(&part, UvSet::Uv1, LayoutSize::DEFAULT).unwrap();
+    let layout =
+        p.db.uv_layout(&part, UvSet::Uv1, LayoutSize::DEFAULT)
+            .unwrap();
     if let Ok(out) = std::env::var("CONCORDIA_UV_LAYOUT_EXAMPLE") {
         std::fs::write(out, &layout.png).unwrap();
     }
@@ -58,7 +60,8 @@ fn fox_uv1_layout_marks_every_chart_texel() {
     let lo = mesh.aabb.0.map(f64::from);
     let hi = mesh.aabb.1.map(f64::from);
     for chart in &layout.legend {
-        let inside = (0..3).all(|k| lo[k] - 1e-3 <= chart.centroid[k] && chart.centroid[k] <= hi[k] + 1e-3);
+        let inside =
+            (0..3).all(|k| lo[k] - 1e-3 <= chart.centroid[k] && chart.centroid[k] <= hi[k] + 1e-3);
         assert!(inside, "{chart:?} inside {lo:?}..{hi:?}");
     }
 }

@@ -1,8 +1,12 @@
 //! A mesh part's UV charts as a PNG mask an agent paints a texture over (`asset.uv_layout`; M15
 //! 15.4d).
 
+use std::path::Path;
+
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method};
+use concordia_core::id::AssetId;
 use concordia_reflect::Reflect;
+use concordia_uv_metrics::{ChartLayout, MetricSettings, UvMesh, chart_layout};
 use serde::{Deserialize, Serialize};
 
 use crate::module::api_error;
@@ -100,11 +104,152 @@ impl AssetDb {
         set: UvSet,
         size: LayoutSize,
     ) -> Result<UvLayout, UvLayoutError> {
-        let _ = (part, set, size);
+        let selection = self.mesh_selection(part)?;
+        let Some(path) = selection.only.clone() else {
+            return Err(AssetError::Reference {
+                input: part.to_string(),
+                reason: "name one mesh part, e.g. asset:<id>#mesh/<name>/0".to_owned(),
+            }
+            .into());
+        };
+        let mesh = self.load_mesh(part)?;
+        let uvs = match set {
+            UvSet::Uv0 => &mesh.uv0,
+            UvSet::Uv1 => &mesh.uv1,
+        };
+        if uvs.is_empty() {
+            return Err(UvLayoutError::MissingSet {
+                part: path,
+                set: set_name(set),
+            });
+        }
+        let settings = MetricSettings {
+            resolution: size.get(),
+            ..MetricSettings::default()
+        };
+        let uv_mesh = UvMesh {
+            positions: &mesh.positions,
+            indices: &mesh.indices,
+            uvs,
+        };
+        let layout = chart_layout(&uv_mesh, &settings)
+            .map_err(|e| AssetError::Decode(format!("{path}: {}: {e}", set_name(set))))?;
         Ok(UvLayout {
-            png: Vec::new(),
-            legend: Vec::new(),
+            png: encode_png(&layout)?,
+            legend: legend(&layout),
         })
+    }
+}
+
+/// The R mask value of a chart: 1 + (chart % 254), so 0 stays "no chart".
+fn mask(chart: u32) -> u8 {
+    // 1 + (0..=253) always fits a u8.
+    (1 + chart % 254) as u8
+}
+
+/// The legend entries, in chart order.
+fn legend(layout: &ChartLayout) -> Vec<UvChart> {
+    (0u32..)
+        .zip(&layout.charts)
+        .map(|(chart, info)| UvChart {
+            chart,
+            mask: mask(chart),
+            area: info.area,
+            centroid: info.centroid,
+            texels: info.texels,
+        })
+        .collect()
+}
+
+/// The layout as an RGB8 PNG: R the chart mask, G coverage then padding, B 0; row 0 is v = 0.
+fn encode_png(layout: &ChartLayout) -> Result<Vec<u8>, AssetError> {
+    use image::ImageEncoder;
+    let pixels: Vec<u8> = layout
+        .texel_chart
+        .iter()
+        .zip(&layout.padded)
+        .flat_map(|(label, padded)| {
+            let (r, g) = match (*label, *padded) {
+                (0, false) => (0, 0),
+                (0, true) => (0, LAYOUT_PADDING),
+                (label, _) => (mask(label - 1), LAYOUT_COVERED),
+            };
+            [r, g, 0]
+        })
+        .collect();
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out)
+        .write_image(
+            &pixels,
+            layout.resolution,
+            layout.resolution,
+            image::ExtendedColorType::Rgb8,
+        )
+        .map_err(|e| AssetError::Io(format!("encoding the UV layout PNG: {e}")))?;
+    Ok(out)
+}
+
+/// "uv0" or "uv1".
+fn set_name(set: UvSet) -> &'static str {
+    match set {
+        UvSet::Uv0 => "uv0",
+        UvSet::Uv1 => "uv1",
+    }
+}
+
+/// The project-relative file a layout is written to.
+fn layout_path(id: AssetId, part: &str, set: UvSet, size: LayoutSize) -> String {
+    let safe: String = part
+        .chars()
+        .map(
+            |c| match c.is_ascii_alphanumeric() || c == '-' || c == '.' {
+                true => c,
+                false => '_',
+            },
+        )
+        .collect();
+    format!(
+        "{UV_LAYOUT_DIR}/{id}/{safe}-{}-{}.png",
+        set_name(set),
+        size.get()
+    )
+}
+
+/// The whole-asset reference `asset` must be, and the part reference it names with `part`.
+fn part_ref(asset: &str, part: &str) -> Result<(AssetId, AssetRef), ApiError> {
+    let parsed: AssetRef = asset
+        .parse()
+        .map_err(|e: AssetError| api_error(e).at("/asset"))?;
+    match parsed {
+        AssetRef::Asset { id, sub: None } => Ok((
+            id,
+            AssetRef::Asset {
+                id,
+                sub: Some(part.to_owned()),
+            },
+        )),
+        other => Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            format!(
+                "asset: {other} must be a whole model, \"asset:<id>\"; name the mesh in `part`"
+            ),
+        )
+        .at("/asset")),
+    }
+}
+
+/// The API error for a layout that could not be made.
+fn layout_error(e: UvLayoutError) -> ApiError {
+    let message = e.to_string();
+    match e {
+        UvLayoutError::Asset(AssetError::NotFound(_)) => {
+            ApiError::new(ApiErrorKind::InvalidParams, message).at("/part")
+        }
+        UvLayoutError::Asset(e) => api_error(e),
+        UvLayoutError::Size(_) => ApiError::new(ApiErrorKind::InvalidParams, message).at("/size"),
+        UvLayoutError::MissingSet { .. } => {
+            ApiError::new(ApiErrorKind::InvalidParams, message).at("/set")
+        }
     }
 }
 
@@ -145,11 +290,33 @@ impl Method for AssetUvLayout {
     type Result = AssetUvLayoutResult;
 
     fn call(
-        _engine: &mut Engine,
+        engine: &mut Engine,
         _: &CallCtx,
-        _p: AssetUvLayoutParams,
+        p: AssetUvLayoutParams,
     ) -> Result<AssetUvLayoutResult, ApiError> {
-        let _ = api_error;
-        Err(ApiError::new(ApiErrorKind::Internal, "not yet"))
+        let size = match p.size {
+            Some(size) => LayoutSize::try_from(size).map_err(layout_error)?,
+            None => LayoutSize::DEFAULT,
+        };
+        let (id, part) = part_ref(&p.asset, &p.part)?;
+        let project = engine.project().to_path_buf();
+        let db = crate::module::db(engine)?;
+        let layout = db.uv_layout(&part, p.set, size).map_err(layout_error)?;
+        let path = layout_path(id, &p.part, p.set, size);
+        write_file(&project.join(&path), &layout.png).map_err(api_error)?;
+        Ok(AssetUvLayoutResult {
+            path,
+            charts: u32::try_from(layout.legend.len()).unwrap_or(u32::MAX),
+            legend: layout.legend,
+        })
     }
+}
+
+/// Writes `bytes` to `file`, creating its folders.
+fn write_file(file: &Path, bytes: &[u8]) -> Result<(), AssetError> {
+    let io = |e: std::io::Error| AssetError::Io(format!("{}: {e}", file.display()));
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    std::fs::write(file, bytes).map_err(io)
 }

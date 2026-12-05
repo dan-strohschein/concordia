@@ -95,7 +95,10 @@ fn two_charts() -> MeshData {
 fn both_sets() -> MeshData {
     let positions = square(0.0).to_vec();
     let uv0: Vec<[f32; 2]> = positions.iter().map(|p| [p[0], p[1]]).collect();
-    let uv1 = uv0.iter().map(|[u, v]| [0.25 + u / 2.0, 0.25 + v / 2.0]).collect();
+    let uv1 = uv0
+        .iter()
+        .map(|[u, v]| [0.25 + u / 2.0, 0.25 + v / 2.0])
+        .collect();
     MeshData {
         uv1,
         ..mesh(positions, uv0, vec![0, 1, 2, 0, 2, 3])
@@ -154,7 +157,12 @@ impl Fixture {
         self.engine.call(self.session, method, params)
     }
 
-    fn layout(&mut self, part: &str, set: &str, size: Option<u32>) -> Result<Value, concordia_api::ApiError> {
+    fn layout(
+        &mut self,
+        part: &str,
+        set: &str,
+        size: Option<u32>,
+    ) -> Result<Value, concordia_api::ApiError> {
         let mut params = json!({"asset": format!("asset:{}", self.id), "part": part, "set": set});
         if let Some(size) = size {
             params["size"] = json!(size);
@@ -196,7 +204,10 @@ fn corners(mesh: &MeshData) -> Vec<[[f32; 2]; 3]> {
 #[test]
 fn layout_marks_every_chart_texel() {
     let mut fx = Fixture::new();
-    for (part, mesh) in [("mesh/Two/0", two_charts()), ("mesh/Many/0", many_charts(300))] {
+    for (part, mesh) in [
+        ("mesh/Two/0", two_charts()),
+        ("mesh/Many/0", many_charts(300)),
+    ] {
         let result = fx.layout(part, "Uv0", Some(256)).unwrap();
         let png = fx.png(&result);
         assert_eq!(png.dimensions(), (256, 256), "{part}");
@@ -219,8 +230,16 @@ fn layout_marks_every_chart_texel() {
     // Row 0 of the PNG is v = 0: Two's first chart sits low in v, its second high.
     let two = fx.layout("mesh/Two/0", "Uv0", Some(256)).unwrap();
     let png = fx.png(&two);
-    assert_eq!(png.get_pixel(64, 64).0[0], 1, "chart 0 near uv (0.25, 0.25)");
-    assert_eq!(png.get_pixel(192, 200).0[0], 2, "chart 1 near uv (0.75, 0.78)");
+    assert_eq!(
+        png.get_pixel(64, 64).0[0],
+        1,
+        "chart 0 near uv (0.25, 0.25)"
+    );
+    assert_eq!(
+        png.get_pixel(192, 200).0[0],
+        2,
+        "chart 1 near uv (0.75, 0.78)"
+    );
 }
 
 #[test]
@@ -234,7 +253,11 @@ fn layout_is_deterministic() {
     let bytes = |fx: &Fixture, r: &Value| {
         std::fs::read(fx.dir.path().join(r["path"].as_str().unwrap())).unwrap()
     };
-    assert_eq!(bytes(&a, &first), bytes(&b, &other), "same mesh, same PNG bytes");
+    assert_eq!(
+        bytes(&a, &first),
+        bytes(&b, &other),
+        "same mesh, same PNG bytes"
+    );
     assert_eq!(first["legend"], other["legend"]);
     assert_eq!(
         first["path"],
@@ -257,7 +280,12 @@ fn layout_refuses_a_missing_set() {
     assert_eq!(both["charts"], json!(1));
     assert_eq!(fx.png(&both).dimensions(), (1024, 1024), "1024 by default");
     assert!(
-        !fx.dir.path().join(UV_LAYOUT_DIR).join(fx.id.to_string()).join("mesh_Two_0-uv1-1024.png").exists(),
+        !fx.dir
+            .path()
+            .join(UV_LAYOUT_DIR)
+            .join(fx.id.to_string())
+            .join("mesh_Two_0-uv1-1024.png")
+            .exists(),
         "nothing is written for a refused call"
     );
 }
@@ -340,6 +368,11 @@ fn uv_layout_is_read_only() {
     )
     .unwrap();
     let history = fx.call("txn.history", json!({})).unwrap();
-    fx.layout("mesh/Two/0", "Uv0", Some(256)).expect("no actor needed");
-    assert_eq!(fx.call("txn.history", json!({})).unwrap(), history, "not journaled");
+    fx.layout("mesh/Two/0", "Uv0", Some(256))
+        .expect("no actor needed");
+    assert_eq!(
+        fx.call("txn.history", json!({})).unwrap(),
+        history,
+        "not journaled"
+    );
 }

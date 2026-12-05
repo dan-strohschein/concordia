@@ -6,6 +6,7 @@ The UV quality metrics (M15 15.0a) every unwrapper and every UV report is judged
 ## Public entry points
 - `measure(&UvMesh, &MetricSettings) -> Result<UvMetrics, MetricsError>`
 - `touched_texels(&[[[f32; 2]; 3]], resolution) -> Result<Vec<bool>, MetricsError>`: the texels utilisation counts as touched, row-major (the packer's proptest oracle)
+- `chart_layout(&UvMesh, &MetricSettings) -> Result<ChartLayout, MetricsError>`: each texel's chart (`1 + chart`, the lowest where charts overlap; 0 none), the padded texels, and per chart its 3D area, area-weighted centroid and owned texels (`ChartInfo`); `asset.uv_layout`'s PNG (M15 15.4d)
 - `uv_hash(uvs, indices) -> [u8; 32]`: BLAKE3 for determinism pins
 - `MetricSettings` (default 1024 texels, 2 texels padding; `MAX_RESOLUTION` 8192), `STRETCH_CAP`
 
@@ -15,6 +16,7 @@ The UV quality metrics (M15 15.0a) every unwrapper and every UV report is judged
 - **Overlaps:** pairs of non-collinear UV triangles whose interiors intersect, found over a uniform grid (each pair tested once, in the low corner cell of their shared range) with Shewchuk's exact `orient2d` (a filter, then an exact expansion sum; every product of two `f32` is exact in `f64`). Touching edges or vertices never count.
 - **Charts and seams:** vertices are welded by exact position bits (−0 = +0); faces join across an edge when they have bit-identical UVs at both ends (again −0 = +0: they are equal numbers, tested by `negative_zero_is_the_same_vertex_and_uv`). An edge is a seam when any two of its faces disagree; seam length is its 3D length, once per edge. `seam_length_normalised = seam_length / √(total 3D area)`.
 - **Utilisation:** a `resolution²` texel grid over [0,1]². A texel is touched when its closed square meets a triangle's UV interior; the touched set is dilated by a `(2p+1)²` square (`p = padding_texels`) and the used fraction reported. A perfectly packed atlas with the padding scores 1.0. UVs outside [0,1]² are clipped and counted in `out_of_unit_square`.
+- **Chart layout:** the same rasteriser as utilisation (`coverage::for_each_touched`) and the same dilation (`coverage::dilate`); charts as `measure` numbers them; area and centroid sums run in face order.
 - Deterministic: `f64`, fixed operation order, sorted vectors instead of hash maps. `measure` validates every input and never panics.
 
 ## How to test

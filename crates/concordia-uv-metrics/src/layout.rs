@@ -1,7 +1,8 @@
 //! Chart masks on a texel grid (`asset.uv_layout`, M15 15.4d): which chart each texel belongs to,
 //! the padding around the charts, and where each chart is on the model.
 
-use super::{MetricSettings, MetricsError, UvMesh};
+use super::topology::Topology;
+use super::{MetricSettings, MetricsError, Tri, UvMesh, coverage};
 
 /// A UV set's charts rasterised with utilisation's texel rule.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,12 +35,81 @@ pub fn chart_layout(
 ) -> Result<ChartLayout, MetricsError> {
     super::validate(mesh, settings)?;
     let res = settings.resolution as usize;
+    let tris = super::triangles(mesh);
+    let topo = Topology::build(mesh);
+    let texel_chart = mark_charts(&tris, &topo.chart_of, res);
+    let touched: Vec<bool> = texel_chart.iter().map(|c| *c != 0).collect();
+    let padded = coverage::dilate(&touched, res, settings.padding_texels as usize);
+    let charts = chart_infos(mesh, &tris, &topo, &texel_chart);
     Ok(ChartLayout {
         resolution: settings.resolution,
-        texel_chart: vec![0; res * res],
-        padded: vec![false; res * res],
-        charts: Vec::new(),
+        texel_chart,
+        padded,
+        charts,
     })
+}
+
+/// Each texel's chart label (1 + chart), the lowest where charts overlap, so the order is irrelevant.
+fn mark_charts(tris: &[Tri], chart_of: &[u32], res: usize) -> Vec<u32> {
+    let mut texel_chart = vec![0u32; res * res];
+    for (t, chart) in tris.iter().zip(chart_of) {
+        let label = chart + 1;
+        coverage::for_each_touched(t.uv, res, |i| {
+            let cell = &mut texel_chart[i];
+            if *cell == 0 || label < *cell {
+                *cell = label;
+            }
+        });
+    }
+    texel_chart
+}
+
+/// Each chart's area, centroid and owned texels, summed in face order.
+fn chart_infos(
+    mesh: &UvMesh<'_>,
+    tris: &[Tri],
+    topo: &Topology,
+    texel_chart: &[u32],
+) -> Vec<ChartInfo> {
+    let n = topo.charts as usize;
+    let mut area = vec![0.0f64; n];
+    let mut weighted = vec![[0.0f64; 3]; n];
+    let mut mean = vec![[0.0f64; 3]; n];
+    let mut faces = vec![0u32; n];
+    for (t, chart) in tris.iter().zip(&topo.chart_of) {
+        let c = *chart as usize;
+        let centre = triangle_centroid(t.corners.map(|i| mesh.positions[i as usize]));
+        area[c] += t.area3d;
+        faces[c] += 1;
+        for k in 0..3 {
+            weighted[c][k] += centre[k] * t.area3d;
+            mean[c][k] += centre[k];
+        }
+    }
+    let mut texels = vec![0u32; n];
+    for label in texel_chart.iter().filter(|l| **l != 0) {
+        texels[*label as usize - 1] += 1;
+    }
+    (0..n)
+        .map(|c| {
+            debug_assert!(faces[c] > 0, "every chart has a face");
+            let centroid = match area[c] > 0.0 {
+                true => weighted[c].map(|v| v / area[c]),
+                false => mean[c].map(|v| v / f64::from(faces[c])),
+            };
+            ChartInfo {
+                area: area[c],
+                centroid,
+                texels: texels[c],
+            }
+        })
+        .collect()
+}
+
+/// The mean of a triangle's three corners, in `f64`.
+fn triangle_centroid(p: [[f32; 3]; 3]) -> [f64; 3] {
+    let [a, b, c] = p.map(|q| q.map(f64::from));
+    [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0)
 }
 
 #[cfg(test)]
@@ -120,7 +190,10 @@ mod tests {
             *q = [q[0] - 0.5, q[1] - 0.5];
         }
         let l = layout(&p, &uv, &idx);
-        assert!(l.texel_chart.iter().all(|c| *c != 2), "A wins every shared texel");
+        assert!(
+            l.texel_chart.iter().all(|c| *c != 2),
+            "A wins every shared texel"
+        );
         assert_eq!(l.charts[1].texels, 0);
         assert!(l.charts[0].texels > 0);
     }
@@ -134,7 +207,10 @@ mod tests {
         assert!(l.padded[at(7, 7)] && l.texel_chart[at(7, 7)] != 0);
         assert!(l.padded[at(8, 0)], "one texel of padding right of A");
         assert_eq!(l.texel_chart[at(8, 0)], 0);
-        assert!(!l.padded[at(9, 0)], "two texels away is outside the padding");
+        assert!(
+            !l.padded[at(9, 0)],
+            "two texels away is outside the padding"
+        );
         for (i, (chart, pad)) in l.texel_chart.iter().zip(&l.padded).enumerate() {
             assert!(*chart == 0 || *pad, "a chart texel is padded too: {i}");
         }
@@ -147,8 +223,16 @@ mod tests {
         let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-12);
         assert_eq!(l.charts[0].area, 1.0);
         assert_eq!(l.charts[1].area, 1.0);
-        assert!(near(l.charts[0].centroid, [0.5, 0.5, 0.0]), "{:?}", l.charts[0]);
-        assert!(near(l.charts[1].centroid, [2.5, 0.5, 0.0]), "{:?}", l.charts[1]);
+        assert!(
+            near(l.charts[0].centroid, [0.5, 0.5, 0.0]),
+            "{:?}",
+            l.charts[0]
+        );
+        assert!(
+            near(l.charts[1].centroid, [2.5, 0.5, 0.0]),
+            "{:?}",
+            l.charts[1]
+        );
     }
 
     #[test]
