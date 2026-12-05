@@ -311,6 +311,8 @@ fn unit_binding_is_set_by_mark_and_read_by_the_import() {
     for bad in [
         json!({"component": ""}),
         json!({"component": "Weapon"}),
+        json!({"component": ".Weapon"}),
+        json!({"component": "arena."}),
         json!({"component": "arena.Weapon", "nodes": {"holder": ""}}),
         json!({"component": "arena.Weapon", "nodes": {"": "Gem"}}),
         json!({"component": "arena.Weapon", "with": {" ": {}}}),
@@ -323,4 +325,20 @@ fn unit_binding_is_set_by_mark_and_read_by_the_import() {
         assert!(err.message.contains("binding"), "{bad}: {err:?}");
     }
     assert!(TranslateUnits.binding("not a unit").is_err());
+}
+
+/// A unit file edited by hand to an unusable binding is refused when the import reads it, as
+/// `translate.mark` would refuse it, never attached.
+#[test]
+fn the_import_refuses_a_hand_edited_unusable_binding() {
+    let rig = rig();
+    let mut unit = TranslationUnit::read(&rig.read(UNIT)).unwrap();
+    unit.binding = Some(concordia_interchange::ScriptBinding {
+        component: "Weapon".into(),
+        ..Default::default()
+    });
+    let err = TranslateUnits
+        .binding(&unit.to_ron().unwrap())
+        .expect_err("a component that isn't `<module>.<Type>` is refused");
+    assert!(err.to_string().contains("binding"), "{err}");
 }
