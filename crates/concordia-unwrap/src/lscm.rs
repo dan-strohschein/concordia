@@ -543,6 +543,27 @@ mod tests {
     }
 
     #[test]
+    fn a_factor_past_the_fill_budget_is_refused() {
+        // An arrow whose hub (unknowns 0 and 1) the guesses put at one end: low, it is a separator and ordered last
+        // (no fill); high, it lands first in the last leaf and fills the lower triangle, past the budget.
+        let n = 400;
+        let a = arrow(n);
+        let b = vec![1.0; n as usize];
+        let guess = |hub: f64| -> Vec<f64> {
+            (0..n / 2)
+                .flat_map(|s| [if s == 0 { hub } else { f64::from(s) }, 0.0])
+                .collect()
+        };
+        assert!(solve_direct(&a, &b, &guess(-1000.0)).is_some());
+        let order = nested_dissection(&a, &guess_points(&guess(1000.0)));
+        assert!(matches!(
+            Cholesky::factor(&a, order, fill_budget(&a)),
+            Err(crate::cholesky::FactorError::TooMuchFill { .. })
+        ));
+        assert_eq!(solve_direct(&a, &b, &guess(1000.0)), None);
+    }
+
+    #[test]
     fn a_non_finite_solution_is_refused() {
         // Factors cleanly (each pivot is its own diagonal), but x₁ = 1e300 / 1e-300 overflows.
         let a = Csr::from_triplets(2, vec![(0, 0, 1.0), (1, 1, 1e-300)]);

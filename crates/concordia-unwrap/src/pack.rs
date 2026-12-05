@@ -281,41 +281,52 @@ fn extent(points: &[V2], dir: V2) -> (V2, V2) {
     }
 }
 
-/// The largest texels-per-unit scale at which every padded chart fits, found by bisection.
+/// The largest scale (to bisection precision) at which every chart's padded rectangle packs, with the placements.
 fn largest_fitting_scale(
     charts: &[Oriented],
     s: PackSettings,
     jobs: &JobSystem,
 ) -> Option<(f64, Vec<Placement>)> {
+    search_scale(rectangle_scale_bound(charts, s), jobs, |scale| {
+        try_pack(charts, scale, s)
+    })
+}
+
+/// The rectangle search's upper bound: the boxes' area filling the atlas, or the longest side spanning it inside the
+/// padding, whichever is smaller (1 when neither is a positive finite number).
+fn rectangle_scale_bound(charts: &[Oriented], s: PackSettings) -> f64 {
     let r = f64::from(s.resolution);
     let box_area: f64 = charts.iter().map(|c| c.width * c.height).sum();
     let longest = charts
         .iter()
         .map(|c| c.width.max(c.height))
         .fold(0.0, f64::max);
-    let mut hi = (r / box_area.sqrt()).min((r - 2.0 * f64::from(s.padding)) / longest);
-    if !hi.is_finite() || hi <= 0.0 {
-        hi = 1.0;
-    }
-    if let Some(p) = try_pack(charts, hi, s) {
+    let hi = (r / box_area.sqrt()).min((r - 2.0 * f64::from(s.padding)) / longest);
+    if hi.is_finite() && hi > 0.0 { hi } else { 1.0 }
+}
+
+/// Halvings of the rectangle search's bound before it gives up on a first fit.
+const MAX_HALVINGS: u32 = 64;
+
+/// `hi` if `test` passes there; else halves to a first passing scale and bisects above it; `None` if nothing passes.
+fn search_scale<F>(hi: f64, jobs: &JobSystem, test: F) -> Option<(f64, Vec<Placement>)>
+where
+    F: Fn(f64) -> Option<Vec<Placement>> + Sync,
+{
+    if let Some(p) = test(hi) {
         return Some((hi, p));
     }
     let mut lo = hi;
     let mut fit = None;
-    for _ in 0..64 {
+    for _ in 0..MAX_HALVINGS {
         lo *= 0.5;
-        if let Some(p) = try_pack(charts, lo, s) {
+        if let Some(p) = test(lo) {
             fit = Some(p);
             break;
         }
     }
     let fit = fit?;
-    Some(
-        bisect(lo, hi, RECTANGLE_STEPS, jobs, |mid| {
-            try_pack(charts, mid, s)
-        })
-        .unwrap_or((lo, fit)),
-    )
+    Some(bisect(lo, hi, RECTANGLE_STEPS, jobs, test).unwrap_or((lo, fit)))
 }
 
 /// Bisection steps of the rectangle scale search, once a fitting scale is found.
@@ -837,6 +848,58 @@ mod tests {
         );
         let (scale, _) = largest_fitting_scale(&charts, SETTINGS, &jobs()).unwrap();
         assert_eq!(scale.to_bits(), want.to_bits(), "{scale} vs {want}");
+    }
+
+    /// A box `w × h` (no outline points: the rectangle search reads only the sizes).
+    fn rect_box(w: f64, h: f64) -> Oriented {
+        Oriented {
+            points: Vec::new(),
+            width: w,
+            height: h,
+        }
+    }
+
+    #[test]
+    fn the_rectangle_bound_is_the_tighter_of_area_and_length() {
+        // r = 256, padding 2: a 10 × 0.5 sliver spans 252 texels at 25.2; four unit squares fill 256² at 128.
+        assert_eq!(
+            rectangle_scale_bound(&[rect_box(10.0, 0.5)], SETTINGS),
+            (256.0 - 4.0) / 10.0
+        );
+        assert_eq!(
+            rectangle_scale_bound(&vec![rect_box(1.0, 1.0); 4], SETTINGS),
+            256.0 / 2.0
+        );
+        assert_eq!(rectangle_scale_bound(&[], SETTINGS), 1.0);
+    }
+
+    /// A scale test that passes at or below `limit`, placing one chart at `(1, 2)`.
+    fn passes_up_to(limit: f64) -> impl Fn(f64) -> Option<Vec<Placement>> + Sync {
+        move |scale| {
+            (scale <= limit).then(|| {
+                vec![Placement {
+                    x: 1,
+                    y: 2,
+                    rotated: false,
+                }]
+            })
+        }
+    }
+
+    #[test]
+    fn a_search_with_no_pass_above_its_first_fit_keeps_that_fit() {
+        // Every bisection midpoint lies above 0.5 and fails, so the first fit's scale and placements are the answer.
+        let (scale, placements) = search_scale(1.0, &jobs(), passes_up_to(0.5)).unwrap();
+        assert_eq!(scale, 0.5);
+        assert_eq!(placements.len(), 1);
+        assert_eq!((placements[0].x, placements[0].y), (1, 2));
+    }
+
+    #[test]
+    fn the_search_halves_up_to_64_times_for_a_first_fit() {
+        let (scale, _) = search_scale(1.0, &jobs(), passes_up_to(0.5f64.powi(64))).unwrap();
+        assert_eq!(scale, 0.5f64.powi(64));
+        assert!(search_scale(1.0, &jobs(), passes_up_to(0.5f64.powi(65))).is_none());
     }
 
     /// `(count, seed)` of the rectangle-search fixture.
