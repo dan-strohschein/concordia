@@ -317,6 +317,40 @@ async fn tech_artist_gets_render_set_gi_under_budget() {
     );
 }
 
+/// M16 16.7b: the tech artist reads, patches and undoes the camera's post settings with existing
+/// tools (no new one, ADR-0073), still under budget.
+#[tokio::test]
+async fn tech_artist_gets_post_tuning_tools_under_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let served = served_tools(&dir).await;
+    let catalog = ToolCatalog::from_names(served.keys().cloned());
+    let roles = synced_role_tools(dir.path(), &catalog);
+    let tools = roles
+        .get("tech-artist")
+        .expect("the tech artist is enabled");
+    for tool in [
+        "component_get",
+        "component_patch",
+        "txn_begin",
+        "txn_commit",
+        "txn_undo",
+        "render_stats",
+        "capture_screenshot",
+    ] {
+        assert!(
+            tools.iter().any(|t| t == tool),
+            "tech-artist: {tool}: {tools:?}"
+        );
+    }
+    let size = tokens(tools, &served);
+    println!("tech-artist: {} tools, about {size} tokens", tools.len());
+    assert!(
+        size < ROLE_TOOL_BUDGET,
+        "tech-artist's {} tools take about {size} tokens",
+        tools.len()
+    );
+}
+
 /// M11 11.12: the VFX artist is enabled; every tool its role file names is served by name (3.3's
 /// rule, against the real server with `[vfx]`), and its definitions stay under budget.
 #[tokio::test]

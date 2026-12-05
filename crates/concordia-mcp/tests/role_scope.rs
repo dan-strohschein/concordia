@@ -752,6 +752,132 @@ async fn tech_artist_can_tune_gi_over_mcp() {
     assert!(why.contains("hit shading"), "{gi}");
 }
 
+/// The m9-photon example the post test tunes, and its camera's id.
+const PHOTON_EXAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/m9-photon");
+const DARK_ROOM_CAMERA: &str = "01a225f1-8405-71d2-b01e-d6fedcd184df";
+
+/// Copies the m9-photon dark room and its materials into the project above `studio`.
+fn copy_dark_room(studio: &Path) {
+    let root = studio.parent().unwrap();
+    let from = Path::new(PHOTON_EXAMPLE);
+    std::fs::create_dir_all(root.join("scenes")).unwrap();
+    std::fs::copy(
+        from.join("scenes/dark_room.scene.ron"),
+        root.join("scenes/dark_room.scene.ron"),
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.join("materials")).unwrap();
+    for entry in std::fs::read_dir(from.join("materials")).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(
+            &path,
+            root.join("materials").join(path.file_name().unwrap()),
+        )
+        .unwrap();
+    }
+}
+
+/// The tech artist's `component_get` of the dark room camera.
+async fn artist_camera(client: &Client) -> Value {
+    let args = json!({"entity": DARK_ROOM_CAMERA, "component": "Camera"});
+    let got = call(client, "component_get", with(args, "tech-artist", "s/1")).await;
+    assert_ne!(got.is_error, Some(true), "{}", text(&got));
+    got.structured_content.unwrap()["value"].clone()
+}
+
+/// The tech artist's `component_patch` of the dark room camera.
+async fn artist_patch(client: &Client, patch: Value) -> rmcp::model::CallToolResult {
+    let args = json!({"entity": DARK_ROOM_CAMERA, "component": "Camera", "patch": patch});
+    call(client, "component_patch", with(args, "tech-artist", "s/1")).await
+}
+
+/// The tech artist's `render_stats` `frame.post`, or `None` on an engine without the block
+/// (16.7a adds it).
+async fn artist_post(client: &Client) -> Option<Value> {
+    let result = call(
+        client,
+        "render_stats",
+        with(json!({}), "tech-artist", "s/1"),
+    )
+    .await;
+    assert_ne!(result.is_error, Some(true), "{}", text(&result));
+    let frame = result.structured_content.unwrap()["frame"].clone();
+    assert!(frame.is_object(), "a frame was drawn: {frame}");
+    frame.get("post").cloned()
+}
+
+/// M16 16.7b, the deterministic agent-gate step: through its own scope and the
+/// `concordia-tune-post` skill's calls, the tech artist opens an m9-photon scene, reads the
+/// camera's post settings, has a bad value refused naming the field, turns bloom on and sets
+/// auto-exposure in one transaction, reads `render_stats`' post block, and undoes it.
+#[tokio::test]
+async fn tech_artist_can_tune_post_over_mcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = studio_with(&dir, |t| t, copy_dark_room).await;
+    let artist = |args: Value| with(args, "tech-artist", "s/1");
+    let open = json!({"path": "scenes/dark_room.scene.ron"});
+    let opened = call(&client, "scene_open", artist(open)).await;
+    assert_ne!(opened.is_error, Some(true), "{}", text(&opened));
+    let before = artist_camera(&client).await;
+    assert_eq!(
+        before["bloom"]["intensity"], 0.0,
+        "bloom starts off: {before}"
+    );
+    assert_eq!(before["exposure"]["mode"], "Manual", "{before}");
+
+    let bad = artist_patch(&client, json!({"bloom": {"intensity": 2.0}})).await;
+    assert_eq!(bad.is_error, Some(true), "intensity is 0..1");
+    assert!(
+        text(&bad).contains("intensity"),
+        "names the field: {}",
+        text(&bad)
+    );
+
+    let begin = json!({"label": "post: bloom and auto-exposure"});
+    let begun = call(&client, "txn_begin", artist(begin)).await;
+    assert_ne!(begun.is_error, Some(true), "{}", text(&begun));
+    let txn = begun.structured_content.unwrap()["txn"].clone();
+    let bloom = json!({"bloom": {"intensity": 0.25, "threshold": 0.0}});
+    let set = artist_patch(&client, bloom).await;
+    assert_ne!(set.is_error, Some(true), "{}", text(&set));
+    let auto = json!({"exposure": {"mode": {"Auto": {"low_percent": 80.0, "high_percent": 95.0}}, "compensation": 0.5}});
+    let set = artist_patch(&client, auto).await;
+    assert_ne!(set.is_error, Some(true), "{}", text(&set));
+    let committed = call(&client, "txn_commit", artist(json!({"txn": txn}))).await;
+    assert_ne!(committed.is_error, Some(true), "{}", text(&committed));
+
+    let tuned = artist_camera(&client).await;
+    assert_eq!(tuned["bloom"]["intensity"], 0.25, "{tuned}");
+    let auto = &tuned["exposure"]["mode"]["Auto"];
+    assert_eq!(auto["low_percent"], 80.0, "{tuned}");
+    assert_eq!(auto["high_percent"], 95.0, "{tuned}");
+    assert_eq!(
+        auto["min_ev100"], -4.0,
+        "the rest keep their defaults: {tuned}"
+    );
+    assert_eq!(tuned["exposure"]["compensation"], 0.5, "{tuned}");
+
+    let drew = artist_shot(&client, "lit").await.is_some();
+    if drew && let Some(post) = artist_post(&client).await {
+        assert_eq!(post["bloom"]["on"], true, "{post}");
+        assert_eq!(post["line_ms"], 0.8, "{post}");
+    }
+
+    let undone = call(&client, "txn_undo", artist(json!({}))).await;
+    assert_ne!(undone.is_error, Some(true), "{}", text(&undone));
+    let label = undone.structured_content.unwrap()["label"].clone();
+    assert_eq!(label, "post: bloom and auto-exposure");
+    let after = artist_camera(&client).await;
+    assert_eq!(after["bloom"], before["bloom"], "{after}");
+    assert_eq!(after["exposure"], before["exposure"], "{after}");
+    if drew {
+        artist_shot(&client, "lit").await.expect("lit rendered");
+        if let Some(post) = artist_post(&client).await {
+            assert_eq!(post["bloom"]["on"], false, "{post}");
+        }
+    }
+}
+
 /// The pickup sparkle the VFX artist writes in [`vfx_artist_can_author_and_measure_over_mcp`]:
 /// built-in modules only, the default material, additive and unlit.
 const SPARKLE: &str = r#"Effect(

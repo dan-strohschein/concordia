@@ -1495,6 +1495,56 @@ fn tech_artist_reads_shadows_with_its_tool_and_skill() {
     }
 }
 
+/// The tech artist tunes post-processing (M16 16.7b): reading, patching and undoing the camera's
+/// post settings in its scope (no new tool), the `concordia-tune-post` skill preloaded, and its
+/// prompt and description naming post.
+#[test]
+fn tech_artist_tunes_post_with_its_tools_and_skill() {
+    let (_dir, roster) = roster();
+    let artist = roster
+        .role("tech-artist")
+        .expect("the tech artist is enabled");
+    for tool in [
+        "component_get",
+        "component_patch",
+        "txn_begin",
+        "txn_commit",
+        "txn_undo",
+        "schema_get",
+        "render_stats",
+        "capture_screenshot",
+    ] {
+        assert!(
+            artist.mcp_tools.iter().any(|t| t == tool),
+            "{tool}: {:?}",
+            artist.mcp_tools
+        );
+    }
+    assert!(
+        artist.skills.iter().any(|s| s == "concordia-tune-post"),
+        "{:?}",
+        artist.skills
+    );
+    let file = role_files()
+        .into_iter()
+        .find(|r| r.spec.role.as_str() == "tech-artist")
+        .expect("the default roster has a tech artist");
+    assert!(
+        file.spec.description.contains("post-processing"),
+        "{}",
+        file.spec.description
+    );
+    for needle in [
+        "concordia-tune-post",
+        "post-processing",
+        "mcp__concordia__component_get",
+        "mcp__concordia__txn_undo",
+        "Camera",
+    ] {
+        assert!(artist.body.contains(needle), "the prompt explains {needle}");
+    }
+}
+
 /// The tech artist's M8 tools (8.10b): fracture recipes, destruction caches, garments, body
 /// proxies, and `component_set` to put a `Breakable` or `WornGarment` on an entity; 8.10c: where
 /// a garment's vertices are and painting its maps around them.
