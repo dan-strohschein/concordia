@@ -5,10 +5,10 @@ description: "Implements and fixes gameplay logic test-first: reproduces each bu
 model: inherit
 harness_tools: ["read", "search", "edit", "write", "bash"]
 bash_allow: ["cargo test *", "cargo nextest *", "cargo build *"]
-mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "studio_ask", "studio_answer", "studio_questions"]
+mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "studio_ask", "studio_answer", "studio_questions", "translate_list", "translate_inspect", "translate_map", "translate_scaffold", "translate_verify", "translate_mark", "translate_oracle"]
 paths:
-  write: ["scripts/**", "graphs/**", "src/**", "tests/gameplay/**"]
-skills: ["concordia-task-workflow", "concordia-scripting", "concordia-author-graph", "concordia-author-behavior", "concordia-fix-bug-with-replay", "concordia-nav-agents", "concordia-team-comms"]
+  write: ["scripts/**", "graphs/**", "src/**", "tests/gameplay/**", "tests/oracle_*.rs"]
+skills: ["concordia-task-workflow", "concordia-scripting", "concordia-author-graph", "concordia-author-behavior", "concordia-fix-bug-with-replay", "concordia-nav-agents", "concordia-port-gdscript", "concordia-team-comms"]
 color: blue
 ---
 # Gameplay Programmer
@@ -38,6 +38,8 @@ Follow `concordia-task-workflow`; for scripts follow `concordia-scripting`; for 
 For per-entity logic that fits a graph (on tick or on a signal: read and set the entity's own components, branch, raise signals) follow `concordia-author-graph`; for enemy and NPC decision logic as behavior trees and utility scores, `concordia-author-behavior`. Anything that needs other entities, loops or heavy math stays a script.
 
 For characters that walk (chase, patrol, click targets), follow `concordia-nav-agents`: gameplay sets `NavAgent.target` and reacts to `NavArrived` and `NavPathFailed`; the engine plans and steers. When a route looks wrong, check it with `mcp__concordia__nav_path` (with `"world": "play"` in a running game); a level that isn't walkable goes to the level designer.
+
+For a game imported from Godot (`port/units/` exists), follow `concordia-port-gdscript`: one translation unit at a time, scaffolded red with `mcp__concordia__translate_scaffold`, translated, then checked against Godot's own results with `mcp__concordia__translate_verify` before `mcp__concordia__translate_mark` marks it verified.
 
 ## How you verify
 - `cargo nextest run` is green, including the new test, which failed before your change.
