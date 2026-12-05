@@ -18,6 +18,28 @@ pub(crate) struct HistogramMarks {
     pub(crate) ev100: f32,
 }
 
+impl HistogramMarks {
+    /// The marks of a frame drawn at `ev100`: under `auto`, `histogram`'s low and high percentiles
+    /// and the metered `target`; under Manual (`auto` is `None`) only the EV.
+    pub(crate) fn new(
+        auto: Option<&crate::AutoExposure>,
+        histogram: Option<&Histogram>,
+        target: Option<f32>,
+        ev100: f32,
+    ) -> Self {
+        let percentile = |p: fn(&crate::AutoExposure) -> f32| {
+            auto.zip(histogram)
+                .and_then(|(a, h)| h.percentile_ev100(p(a)))
+        };
+        Self {
+            low: percentile(|a| a.low_percent),
+            high: percentile(|a| a.high_percent),
+            target: auto.and(target),
+            ev100,
+        }
+    }
+}
+
 /// The panel's rectangle in pixels: `[left, top, right, bottom]`.
 pub(crate) type Panel = [f32; 4];
 
@@ -191,6 +213,68 @@ mod tests {
         assert!(
             tall > 0.0 && (short / tall - 0.5).abs() < 1e-3,
             "{short} {tall}"
+        );
+        let p = panel(SIZE);
+        let room = p[3] - p[1] - 2.0 * INSET;
+        assert!(
+            (tall - room).abs() < 1e-3,
+            "the heaviest bar fills the panel: {tall} of {room}"
+        );
+    }
+
+    /// Each mark's line stands at its EV and has its colour: the percentiles yellow, the target
+    /// cyan, the frame's EV white.
+    #[test]
+    fn histogram_view_lines_sit_at_their_evs_in_their_colours() {
+        let m = marks();
+        let out = triangles(None, &m, SIZE);
+        let p = panel(SIZE);
+        let lines = [
+            (m.low.unwrap(), PERCENTILE),
+            (m.high.unwrap(), PERCENTILE),
+            (m.target.unwrap(), TARGET),
+            (m.ev100, EV),
+        ];
+        assert_eq!(vertices(&out), 6 * (1 + lines.len()));
+        for (i, (ev, colour)) in lines.into_iter().enumerate() {
+            let quad = &out[6 * (1 + i) * VERTEX_FLOATS..6 * (2 + i) * VERTEX_FLOATS];
+            let xs: Vec<f32> = quad.chunks(VERTEX_FLOATS).map(|v| v[0]).collect();
+            let mid = 0.5
+                * (xs.iter().cloned().fold(f32::MAX, f32::min)
+                    + xs.iter().cloned().fold(f32::MIN, f32::max));
+            assert!((mid - ev_x(p, ev)).abs() < 1e-3, "line {i}: {mid}");
+            for v in quad.chunks(VERTEX_FLOATS) {
+                assert_eq!(v[2..], [colour[0], colour[1], colour[2], 1.0], "line {i}");
+            }
+        }
+    }
+
+    /// Under auto the marks are the histogram's low and high percentiles (each its own) and the
+    /// target; under Manual only the EV.
+    #[test]
+    fn histogram_marks_take_each_percentile_and_the_target_under_auto() {
+        let mut h = Histogram::default();
+        h.bins[10] = 30;
+        h.bins[20] = 70;
+        let auto = crate::AutoExposure {
+            low_percent: 10.0,
+            high_percent: 90.0,
+            ..crate::AutoExposure::default()
+        };
+        let m = HistogramMarks::new(Some(&auto), Some(&h), Some(9.0), 8.5);
+        assert_eq!(m.low, h.percentile_ev100(10.0));
+        assert_eq!(m.high, h.percentile_ev100(90.0));
+        assert!(m.low.unwrap() < m.high.unwrap(), "{m:?}");
+        assert_eq!((m.target, m.ev100), (Some(9.0), 8.5));
+        let manual = HistogramMarks::new(None, Some(&h), Some(9.0), 8.5);
+        assert_eq!(
+            manual,
+            HistogramMarks {
+                low: None,
+                high: None,
+                target: None,
+                ev100: 8.5
+            }
         );
     }
 }

@@ -648,6 +648,15 @@ Tests (red first, twice: `efb79538` for bloom and the stats block, `4bbab76f` fo
 - **`.cube` gets its own `FileKind::lut`**, matched case-insensitively.
 - **No ADR** (the plan says none).
 
+**Mutant follow-up** (45 of 52 killed by the first sweep; each of the 7 survivors now has a test that kills it, and none needed an equivalence argument):
+- `shader/bloom-result-drops-inv-levels`: `bloom_view_level_matches_the_cpu_reference_glow` (`--test bloom`). A flat field with no threshold; the view's centre is the lit frame times the CPU reference `composite`'s glow.
+- `render/bloom-view-graded`: `bloom_view_is_not_graded` (`--test bloom`). A gain grade changes the lit frame but leaves the view byte for byte.
+- `render/histogram-low-percentile-is-high`: `post::histogram_view::tests::histogram_marks_take_each_percentile_and_the_target_under_auto`. The marks moved from `Renderer::histogram_overlay` into `HistogramMarks::new` (same line), so the mutant's `file` and `args` now point there.
+- `render/histogram-view-bars-not-full-height`: `bars_scale_to_the_heaviest_bin` now also checks that the heaviest bar fills the panel's inner height.
+- `render/histogram-view-target-colour`: `histogram_view_lines_sit_at_their_evs_in_their_colours` checks each line's x and colour.
+- `shader/coc-view-share-limit`: `coc_view_colour_is_the_share_of_the_largest_circle` (`--test dof`). The near and far channels are the CPU reference's diameter over 2 · `max_radius`.
+- `render-types/percentile-unclamped`: `percentile_ev100_clamps_the_percent_to_0_100` (`--test exposure`). 150 % is the top of the weight, not `None`.
+
 #### 16.7b
 _Not started._
 

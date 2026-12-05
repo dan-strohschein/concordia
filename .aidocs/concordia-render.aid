@@ -13132,9 +13132,9 @@
 @fn Renderer.histogram_overlay
 @purpose The `exposure_histogram` view's overlay (M16 16.7a): the view's last metering (none under Manual) with its percentiles and target, and `camera`'s EV
 @sig (self, camera: Camera, size: (f32, f32)) -> [f32]
-@calls [concordia-render-types.Exposure.auto, concordia-render-types.Histogram.percentile_ev100, concordia-render/post.triangles]
+@calls [concordia-render-types.Exposure.auto, concordia-render/post.HistogramMarks.new, concordia-render/post.triangles]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1034
+@source_line 1047
 
 ---
 

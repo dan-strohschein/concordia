@@ -735,6 +735,41 @@ fn coc_view_shows_near_and_far_in_two_colours() {
     assert!(!dof_passes(&r).is_empty(), "{:?}", r.stats().passes);
 }
 
+/// The `coc` view's colour is the hue times the circle's share of the largest circle (twice
+/// `max_radius`): at the wall (far) and the post (near), each channel reads back as the CPU
+/// reference's diameter over that limit.
+#[test]
+fn coc_view_colour_is_the_share_of_the_largest_circle() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, id) = post_and_wall(DepthOfField::default());
+    let (left, right) = post_columns(&render(&mut r, &mut scene));
+    let dof = DepthOfField {
+        enabled: false,
+        ..focused(4.0, 1.4)
+    };
+    set_dof(&mut scene, id, dof);
+    let image = scene.render_mode(&mut r, SIZE.0, SIZE.1, concordia_render::ViewMode::coc);
+    let t = terms(FOV, &dof);
+    let share = |z: f32| t.diameter(z).abs() / (2.0 * t.max_radius);
+    let check = |(x, y): (u32, u32), hue: [f32; 3], z: f32| {
+        let s = share(z);
+        assert!(
+            s > 0.1 && s < 0.5,
+            "a share that halving the limit would change: {s}"
+        );
+        let p = common::pixel(&image, x, y);
+        for (i, h) in hue.iter().enumerate() {
+            let (got, want) = (srgb_decode(p[i]), h * s);
+            assert!(
+                (got - want).abs() < 0.01 + 0.03 * want,
+                "({x}, {y}) channel {i}: {got} want {want} ({p:?})"
+            );
+        }
+    };
+    check((SIZE.0 - 20, SIZE.1 / 2), [0.1, 0.4, 1.0], WALL);
+    check(((left + right) / 2, SIZE.1 / 2), [1.0, 0.45, 0.05], POST);
+}
+
 /// With temporal on, the `coc` view still shows this frame's raw circle (no resolve runs).
 #[test]
 fn coc_view_is_not_resolved() {

@@ -483,3 +483,16 @@ fn percentile_ev100_finds_where_the_weight_crosses_the_percent() {
     one.bins[0] = 4;
     assert!((one.percentile_ev100(50.0).unwrap() - ev_at(0.5)).abs() < 1e-4);
 }
+
+/// A percent outside 0–100 is clamped to it: above 100 is the top of the weight, below 0 its
+/// bottom (never `None` while something was weighed).
+#[test]
+fn percentile_ev100_clamps_the_percent_to_0_100() {
+    use concordia_render_types::exposure::Histogram;
+    let mut h = Histogram::default();
+    h.bins[10] = 30;
+    h.bins[20] = 70;
+    assert_eq!(h.percentile_ev100(150.0), h.percentile_ev100(100.0));
+    assert_eq!(h.percentile_ev100(-5.0), h.percentile_ev100(0.0));
+    assert!(h.percentile_ev100(150.0).is_some());
+}

@@ -1050,16 +1050,12 @@ impl Renderer {
         let histogram = metering
             .and_then(|m| m.last.as_ref())
             .filter(|_| auto.is_some());
-        let percentile = |p: fn(&crate::AutoExposure) -> f32| {
-            auto.zip(histogram)
-                .and_then(|(a, h)| h.percentile_ev100(p(a)))
-        };
-        let marks = crate::post::histogram_view::HistogramMarks {
-            low: percentile(|a| a.low_percent),
-            high: percentile(|a| a.high_percent),
-            target: auto.and(metering.and_then(|m| m.target)),
-            ev100: camera.exposure_ev100,
-        };
+        let marks = crate::post::histogram_view::HistogramMarks::new(
+            auto,
+            histogram,
+            metering.and_then(|m| m.target),
+            camera.exposure_ev100,
+        );
         crate::post::histogram_view::triangles(histogram, &marks, size)
     }
 

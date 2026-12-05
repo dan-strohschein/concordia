@@ -480,9 +480,19 @@
   high: f32? — The high percentile's EV100 (auto only)
   target: f32? — The metered target EV100 (auto only)
   ev100: f32 — The EV100 the frame was drawn at (adapted, or Manual's)
+@methods new
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render/src/post/histogram_view.rs
 @source_line 10
+
+---
+
+@fn HistogramMarks.new
+@purpose The marks of a frame drawn at `ev100`: under `auto`, `histogram`'s low and high percentiles and the metered `target`; under Manual only the EV
+@sig (auto: AutoExposure?, histogram: Histogram?, target: f32?, ev100: f32) -> HistogramMarks
+@calls [concordia-render-types.Histogram.percentile_ev100]
+@source_file crates/concordia-render/src/post/histogram_view.rs
+@source_line 24
 
 ---
 
@@ -490,7 +500,7 @@
 @purpose The view's panel `[left, top, right, bottom]` along the bottom of a `width` × `height` image (8 px margin, a quarter of the height)
 @sig ((width,height): (f32, f32)) -> [f32; 4]
 @source_file crates/concordia-render/src/post/histogram_view.rs
-@source_line 39
+@source_line 61
 
 ---
 
@@ -498,7 +508,7 @@
 @purpose Where `ev100` falls across `panel` (clamped to the histogram's range)
 @sig (panel: [f32; 4], ev100: f32) -> f32
 @source_file crates/concordia-render/src/post/histogram_view.rs
-@source_line 51
+@source_line 73
 
 ---
 
@@ -507,7 +517,7 @@
 @sig (histogram: Histogram?, marks: HistogramMarks, size: (f32, f32)) -> [f32]
 @calls [panel, ev_x, concordia-render.overlay.rect, concordia-render.overlay.line, bars]
 @source_file crates/concordia-render/src/post/histogram_view.rs
-@source_line 59
+@source_line 81
 
 ---
 

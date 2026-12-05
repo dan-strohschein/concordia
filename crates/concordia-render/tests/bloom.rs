@@ -404,6 +404,107 @@ fn bloom_view_leaves_the_lit_frame_unchanged() {
     assert!(!has_pass(&r), "lit with bloom off runs no chain");
 }
 
+/// A flat unlit grey (`grey` linear) filling an orthographic view, seen at unit exposure through
+/// the linear display, with `bloom` and `grading`: every pixel is the same radiance.
+fn flat_field(grey: f32, bloom: Bloom, grading: concordia_render::Grading) -> Scene {
+    let mut s = Scene::new();
+    let flat = s.material("flat", common::unlit([grey, grey, grey, 1.0]));
+    s.mesh(
+        "cube",
+        flat,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        Vec3::new(40.0, 40.0, 0.1),
+    );
+    s.camera(
+        Vec3::new(0.0, 0.0, 5.0),
+        Vec3::ZERO,
+        Camera {
+            projection: Projection::Orthographic {
+                height: 4.0,
+                near: 0.1,
+                far: 20.0,
+            },
+            msaa: Msaa::Off,
+            exposure_ev100: (1.0f32 / 1.2).log2(),
+            tonemap: Tonemap::Linear,
+            bloom,
+            grading,
+            ..Camera::default()
+        },
+    );
+    s
+}
+
+/// An 8-bit sRGB channel as linear.
+fn decode(v: u8) -> f32 {
+    let v = f32::from(v) / 255.0;
+    if v <= 0.040_45 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The bloom view's level matches bloom's CPU reference: over a flat field with no threshold the
+/// glow (the levels' sum over the level count) is the field itself, so the view at the centre
+/// reads back as the lit frame's radiance times the reference's glow ratio.
+#[test]
+fn bloom_view_level_matches_the_cpu_reference_glow() {
+    use concordia_render_types::bloom::{HdrImage, composite};
+    use std::num::NonZeroU32;
+    let Some(mut r) = renderer() else { return };
+    let (w, h) = (160u32, 120u32);
+    let open = Bloom {
+        threshold: 0.0,
+        ..Bloom::default()
+    };
+    let mut scene = flat_field(0.2, open, Default::default());
+    let lit = scene.render(&mut r, w, h);
+    let view = scene.render_mode(&mut r, w, h, ViewMode::bloom);
+    let field = HdrImage::new(
+        NonZeroU32::new(w).unwrap(),
+        NonZeroU32::new(h).unwrap(),
+        vec![[1.0; 3]; (w * h) as usize],
+    )
+    .unwrap();
+    // At intensity 1 the composite is the frame minus its prefiltered self plus the glow: the
+    // glow alone here (threshold 0).
+    let whole = Bloom {
+        intensity: 1.0,
+        ..open
+    };
+    let glow = composite(&field, &whole).at(i64::from(w / 2), i64::from(h / 2))[1];
+    let (x, y) = (w / 2, h / 2);
+    let want = decode(common::pixel(&lit, x, y)[1]) * glow;
+    let got = decode(common::pixel(&view, x, y)[1]);
+    assert!(
+        want > 0.1 && (got - want).abs() < 0.02 * want.max(0.05) + 0.004,
+        "view {got}, CPU reference glow {glow} x lit {want}"
+    );
+}
+
+/// The bloom view shows the chain, not the picture: a grade that changes the lit frame leaves
+/// the view byte for byte as it is ungraded.
+#[test]
+fn bloom_view_is_not_graded() {
+    let Some(mut r) = renderer() else { return };
+    let open = Bloom {
+        threshold: 0.0,
+        ..Bloom::default()
+    };
+    let mut grade = concordia_render::Grading::default();
+    grade.global.gain = [0.5, 0.8, 1.0, 1.0];
+    let mut plain = flat_field(0.2, open, Default::default());
+    let mut graded = flat_field(0.2, open, grade);
+    let lit = plain.render(&mut r, 160, 120);
+    let lit_graded = graded.render(&mut r, 160, 120);
+    assert_ne!(lit.rgba, lit_graded.rgba, "the grade changes the lit frame");
+    let view = plain.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let view_graded = graded.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert_eq!(view.rgba, view_graded.rgba, "the bloom view is ungraded");
+}
+
 /// With perf mode on, bloom is timed as its own pass, just before the tonemap.
 #[test]
 fn bloom_is_timed_as_post_bloom() {

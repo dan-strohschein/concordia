@@ -253,7 +253,8 @@ impl Histogram {
     }
 
     /// The EV100 below which `percent` of the weight lies (linear inside its bin), as the metering
-    /// clips at it (16.7a's `exposure_histogram` view marks it); `None` when nothing was weighed.
+    /// clips at it (16.7a's `exposure_histogram` view marks it); `percent` is clamped to 0–100.
+    /// `None` when nothing was weighed.
     pub fn percentile_ev100(&self, percent: f32) -> Option<f32> {
         let total = self.total();
         if total == 0 || !percent.is_finite() {
