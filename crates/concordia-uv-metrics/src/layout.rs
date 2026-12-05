@@ -199,6 +199,43 @@ mod tests {
     }
 
     #[test]
+    fn the_lowest_chart_wins_even_when_a_higher_one_is_drawn_first() {
+        let (p, mut uv, _) = two_charts();
+        for q in &mut uv[4..] {
+            *q = [q[0] - 0.5, q[1] - 0.5];
+        }
+        // A's second triangle comes after B's two, so B touches the shared texels first.
+        let idx = [0, 1, 2, 4, 5, 6, 4, 6, 7, 0, 2, 3];
+        let l = layout(&p, &uv, &idx);
+        assert_eq!(l.charts.len(), 2);
+        assert!(
+            l.texel_chart.iter().all(|c| *c != 2),
+            "A wins every shared texel"
+        );
+        assert_eq!(l.charts[1].texels, 0);
+    }
+
+    #[test]
+    fn the_centroid_is_weighted_by_triangle_area() {
+        // Triangle areas 2 and 0.5: the weighted centroid is (1.4, 0.4), the plain mean (1, 0.5).
+        let positions = vec![
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let uvs: Vec<[f32; 2]> = positions.iter().map(|q| [q[0] / 4.0, q[1] / 4.0]).collect();
+        let l = layout(&positions, &uvs, &[0, 1, 2, 0, 2, 3]);
+        assert_eq!(l.charts.len(), 1);
+        assert!((l.charts[0].area - 2.5).abs() < 1e-12, "{:?}", l.charts[0]);
+        let [x, y, z] = l.charts[0].centroid;
+        assert!(
+            (x - 1.4).abs() < 1e-12 && (y - 0.4).abs() < 1e-12 && z == 0.0,
+            "{x} {y} {z}"
+        );
+    }
+
+    #[test]
     fn padding_rings_the_charts() {
         let (p, uv, idx) = two_charts();
         let l = layout(&p, &uv, &idx);

@@ -10,14 +10,14 @@ use std::sync::Arc;
 use concordia_api::{Engine, EngineConfig, MethodInfo};
 use concordia_assets::{
     Artifact, AssetError, AssetKind, AssetUvLayout, AssetsModule, ImportInput, ImportOutput,
-    Importer, LAYOUT_COVERED, LAYOUT_PADDING, MeshData, UV_LAYOUT_DIR, UvChart, encode,
+    Importer, LAYOUT_COVERED, LAYOUT_PADDING, LayoutSize, MeshData, UV_LAYOUT_DIR, UvChart, encode,
 };
 use concordia_core::id::AssetId;
 use concordia_uv_metrics::touched_texels;
 use serde_json::{Value, json};
 
 /// Writes `mesh/Two/0` (two charts in uv0, no uv1), `mesh/Both/0` (one chart in each set) and
-/// `mesh/Many/0` (300 one-triangle charts in uv0).
+/// `mesh/Many/0` (300 one-triangle charts in uv0), plus `mesh/Rock-2.lod/0` (Two's charts).
 struct Scripted;
 
 impl Importer for Scripted {
@@ -39,6 +39,7 @@ impl Importer for Scripted {
             ("mesh/Two/0", two_charts()),
             ("mesh/Both/0", both_sets()),
             ("mesh/Many/0", many_charts(300)),
+            ("mesh/Rock-2.lod/0", two_charts()),
         ] {
             input.sub_ids.id(sub);
             out.artifacts.insert(
@@ -374,5 +375,74 @@ fn uv_layout_is_read_only() {
         fx.call("txn.history", json!({})).unwrap(),
         history,
         "not journaled"
+    );
+}
+
+#[test]
+fn sizes_at_both_ends_are_accepted() {
+    assert_eq!(
+        LayoutSize::try_from(256).map(LayoutSize::get).ok(),
+        Some(256)
+    );
+    assert_eq!(
+        LayoutSize::try_from(4096).map(LayoutSize::get).ok(),
+        Some(4096)
+    );
+    assert!(LayoutSize::try_from(255).is_err());
+    assert!(LayoutSize::try_from(4097).is_err());
+    assert_eq!(LayoutSize::DEFAULT.get(), 1024);
+    let mut fx = Fixture::new();
+    for size in [256, 4096] {
+        let result = fx.layout("mesh/Both/0", "Uv1", Some(size)).unwrap();
+        assert_eq!(fx.png(&result).dimensions(), (size, size), "{size}");
+    }
+}
+
+#[test]
+fn a_missing_part_points_at_part() {
+    let mut fx = Fixture::new();
+    for part in ["mesh/Nope/0", "material/x"] {
+        let err = fx.layout(part, "Uv0", None).unwrap_err();
+        assert_eq!(err.code(), -32602, "{part}: {err:?}");
+        assert_eq!(err.data.pointer.as_deref(), Some("/part"), "{part}");
+    }
+}
+
+#[test]
+fn coverage_and_padding_have_the_documented_values() {
+    assert_eq!((LAYOUT_COVERED, LAYOUT_PADDING), (255, 128));
+    let mut fx = Fixture::new();
+    // Both's uv1 is the square [0.25, 0.75]²: texels 64..=191 on each axis at 256.
+    let result = fx.layout("mesh/Both/0", "Uv1", Some(256)).unwrap();
+    let png = fx.png(&result);
+    let g = |x: u32| png.get_pixel(x, 100).0[1];
+    let r = |x: u32| png.get_pixel(x, 100).0[0];
+    assert_eq!((g(64), g(191)), (255, 255), "chart texels");
+    assert_eq!((r(64), r(191)), (1, 1));
+    assert_eq!(
+        (g(62), g(63), g(192), g(193)),
+        (128, 128, 128, 128),
+        "2 texels of padding"
+    );
+    assert_eq!((r(63), r(192)), (0, 0), "padding has no chart");
+    assert_eq!((g(61), g(194)), (0, 0), "free beyond the padding");
+}
+
+#[test]
+fn part_names_keep_dashes_and_dots_in_the_file_name() {
+    let mut fx = Fixture::new();
+    let result = fx.layout("mesh/Rock-2.lod/0", "Uv0", Some(256)).unwrap();
+    assert_eq!(
+        result["path"],
+        json!(format!(
+            "{UV_LAYOUT_DIR}/{}/mesh_Rock-2.lod_0-uv0-256.png",
+            fx.id
+        ))
+    );
+    assert!(
+        fx.dir
+            .path()
+            .join(result["path"].as_str().unwrap())
+            .is_file()
     );
 }
