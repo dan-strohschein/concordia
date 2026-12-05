@@ -1,15 +1,18 @@
-//! Primitives → `MeshData` (`mesh/<mesh>/<primitive>`); missing streams are filled by `finish_mesh`.
+//! Primitives → `MeshData` (`mesh/<mesh>/<primitive>`); UVs are generated as the settings ask,
+//! then missing streams are filled by `finish_mesh`.
 
 use concordia_assets::{Artifact, AssetKind, ImportOutput, MeshData, encode};
-use concordia_import_model::{MeshletContext, attach_meshlets, finish_mesh};
+use concordia_import_model::{MeshletContext, UvContext, attach_meshlets, finish_part};
 
 use crate::names::Names;
 
-/// Imports every triangle primitive, with meshlets per mesh as `meshlets` says.
+/// Imports every triangle primitive, with UVs per part as `uvs` says and meshlets per mesh as
+/// `meshlets` says.
 pub(crate) fn meshes(
     doc: &gltf::Document,
     buffers: &[Vec<u8>],
     names: &Names,
+    uvs: &UvContext<'_>,
     meshlets: &MeshletContext<'_>,
     out: &mut ImportOutput,
 ) -> Result<(), String> {
@@ -24,7 +27,10 @@ pub(crate) fn meshes(
                     primitive.mode()
                 ));
             }
-            parts.push(primitive_data(&primitive, buffers).map_err(|e| format!("{sub}: {e}"))?);
+            let mut data =
+                primitive_data(&primitive, buffers).map_err(|e| format!("{sub}: {e}"))?;
+            finish_part(&mut data, &sub, uvs, out).map_err(|e| format!("{sub}: {e}"))?;
+            parts.push(data);
             subs.push(sub);
         }
         let name = &names.meshes[mesh.index()];
@@ -55,7 +61,7 @@ fn primitive_data(
     let indices: Vec<u32> = reader
         .read_indices()
         .map_or_else(|| (0..count).collect(), |i| i.into_u32().collect());
-    let mut mesh = MeshData {
+    let mesh = MeshData {
         normals: reader
             .read_normals()
             .map(Iterator::collect)
@@ -89,6 +95,5 @@ fn primitive_data(
         meshlets: Vec::new(),
         aabb: Default::default(),
     };
-    finish_mesh(&mut mesh)?;
     Ok(mesh)
 }

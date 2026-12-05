@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Format-neutral model import shared by the glTF, FBX and OBJ importers
-@depends [concordia-assets, concordia-cluster, concordia-core, concordia-reflect, concordia-scene]
+@depends [concordia-assets, concordia-cluster, concordia-core, concordia-reflect, concordia-scene, concordia-unwrap]
 @aid_version 0.2
 
 ---
@@ -15,6 +15,24 @@
 @value 4
 @source_file crates/concordia-import-model/src/skin.rs
 @source_line 4
+
+---
+
+@const UV_PADDING_TEXELS
+@purpose Empty texels kept around each chart, at `uv_resolution` (fixed; ADR-0321)
+@type u32
+@value 2
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 19
+
+---
+
+@const CACHE_FORMAT_VERSION
+@purpose Version of the cached unwrap's encoding; bump when [`CachedUnwrap`] changes
+@type u32
+@value 1
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 22
 
 ---
 
@@ -257,10 +275,13 @@
   clip_events: dict[str, [ClipEvent]] — Events to add to each clip, by clip name (seconds from the clip's start)
   emissive_reference_ev100: f32? — The exposure (EV100) at which the file's emission looks right: imported emission is screen brightness at this...
   meshlets: MeshletMode — Which static meshes get meshlets (`"auto"`, `true` or `false`; M4 4.2).
-@methods from_json, defaults, emission_scale, apply, check_clips
+  uvs: UvsMode — What to do with `uv0`: `"keep"`, `"generate_if_missing"` or `"regenerate"` (M15 15.2b).
+  uv1: Uv1Mode — What to do with `uv1`: `"keep"` or `"generate"` (M15 15.2b).
+  uv_resolution: UvResolution — The atlas resolution generated UVs are padded for (16..=16384, default 1024)
+@methods from_json, defaults, uv_settings, emission_scale, apply, check_clips
 @implements [Debug, Clone, PartialEq, Default, Deserialize]
 @source_file crates/concordia-import-model/src/settings.rs
-@source_line 12
+@source_line 14
 
 ---
 
@@ -268,7 +289,7 @@
 @purpose Reads settings from the sidecar's JSON; unknown keys are errors
 @sig (json: Value) -> ModelSettings ! str
 @source_file crates/concordia-import-model/src/settings.rs
-@source_line 27
+@source_line 38
 
 ---
 
@@ -276,7 +297,16 @@
 @purpose The settings every model importer declares (null: filled from the project's defaults)
 @sig () -> Value
 @source_file crates/concordia-import-model/src/settings.rs
-@source_line 38
+@source_line 50
+
+---
+
+@fn ModelSettings.uv_settings
+@purpose The UV generation settings
+@sig (self) -> UvSettings
+@calls [UvResolution.get]
+@source_file crates/concordia-import-model/src/settings.rs
+@source_line 55
 
 ---
 
@@ -284,7 +314,7 @@
 @purpose Nits per unit of imported emission: 1.2 · 2^EV at the reference exposure (EV 0 when unset)
 @sig (self) -> f32
 @source_file crates/concordia-import-model/src/settings.rs
-@source_line 43
+@source_line 64
 
 ---
 
@@ -293,7 +323,7 @@
 @sig (self, clip: ClipData) -> None ! str
 @calls [concordia-assets.validate_events]
 @source_file crates/concordia-import-model/src/settings.rs
-@source_line 48
+@source_line 69
 
 ---
 
@@ -301,7 +331,7 @@
 @purpose Fails when an event names a clip the file doesn't have (`clips` are the file's names)
 @sig (self, clips: impl IntoIterator[Item=str]) -> None ! str
 @source_file crates/concordia-import-model/src/settings.rs
-@source_line 58
+@source_line 79
 
 ---
 
@@ -325,6 +355,145 @@
 @calls [concordia-assets.ImageSettings.default]
 @source_file crates/concordia-import-model/src/texture.rs
 @source_line 18
+
+---
+
+@type UvsMode
+@kind enum
+@purpose The sidecar's `uvs`: what an import does with `uv0`
+@variants
+  | Keep — The source's UVs (zero-filled when it has none)
+  | GenerateIfMissing — Generated when the source has none
+  | Regenerate — Always generated, replacing the source's (its tangents are recomputed)
+@methods deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 26
+
+---
+
+@fn UvsMode.deserialize
+@sig [D: Deserializer](d: D) -> UvsMode ! D.Error
+@calls [choice]
+@trait_impl Deserialize
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 75
+
+---
+
+@type Uv1Mode
+@kind enum
+@purpose The sidecar's `uv1`: what an import does with the second UV set
+@variants
+  | Keep — The source's second set, if any
+  | Generate — A unique, non-overlapping set generated for every part
+@methods deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 38
+
+---
+
+@fn Uv1Mode.deserialize
+@sig [D: Deserializer](d: D) -> Uv1Mode ! D.Error
+@calls [choice]
+@trait_impl Deserialize
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 89
+
+---
+
+@type UvResolution
+@kind newtype
+@purpose The sidecar's `uv_resolution`: the atlas size padding is measured in (16..=16384).
+@fields
+  0: u32
+@methods new, get, default, deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 48
+
+---
+
+@fn UvResolution.new
+@purpose A resolution, refused outside [`Self::RANGE`] with an error naming the field
+@sig (texels: u32) -> UvResolution ! str
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 55
+
+---
+
+@fn UvResolution.get
+@purpose Texels per side
+@sig (self) -> u32
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 63
+
+---
+
+@fn UvResolution.default
+@sig () -> UvResolution
+@trait_impl Default
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 69
+
+---
+
+@fn UvResolution.deserialize
+@sig [D: Deserializer](d: D) -> UvResolution ! D.Error
+@calls [UvResolution.new]
+@trait_impl Deserialize
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 99
+
+---
+
+@type UvSettings
+@kind struct
+@purpose The UV generation settings of one import
+@fields
+  uvs: UvsMode — What to do with `uv0`
+  uv1: Uv1Mode — What to do with `uv1`
+  resolution: u32 — The atlas resolution padding is measured in (checked again by the unwrapper)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 135
+
+---
+
+@fn UvSettings.default
+@sig () -> UvSettings
+@calls [UvResolution.default, UvResolution.get]
+@trait_impl Default
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 145
+
+---
+
+@type UvContext
+@kind struct
+@purpose What UV generation needs from the import
+@fields
+  settings: UvSettings — The settings
+  jobs: JobSystem — The import job pool
+  cache: dyn DerivedCache — The unwrap cache (the DDC in an import)
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 155
+
+---
+
+@type CachedUnwrap
+@kind struct
+@purpose An unwrap as cached: the vertex split, the new triangles and their UVs
+@fields
+  xref: [u32]
+  indices: [u32]
+  uvs: [[f32; 2]]
+  charts: u32
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 166
 
 ---
 
@@ -361,7 +530,7 @@
 @sig [T: Serialize](out: ImportOutput, sub: str, kind: AssetKind, data: T) -> None ! AssetError
 @calls [concordia-assets.encode]
 @source_file crates/concordia-import-model/src/lib.rs
-@source_line 33
+@source_line 38
 
 ---
 
@@ -562,3 +731,89 @@
 @sig (influences: [(u16, f32)]) -> ([u16; 4], [f32; 4])
 @source_file crates/concordia-import-model/src/skin.rs
 @source_line 8
+
+---
+
+@fn choice
+@purpose One of `options` by its string name; anything else is an error naming `field`
+@sig [D: Deserializer, T: Copy](d: D, field: str, options: [(str, T)]) -> T ! D.Error
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 114
+
+---
+
+@fn generate_uvs
+@purpose Generates the UV sets `ctx.settings` asks for on one unfinished part, splitting its vertices along the seams; `None`...
+@sig (mesh: MeshData, ctx: UvContext) -> UvProvenance? ! str
+@calls [cached_unwrap, split]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 175
+
+---
+
+@fn finish_part
+@purpose Generates UVs as [`generate_uvs`] does, records its notes and provenance under `sub`, then finishes the part
+@sig (mesh: MeshData, sub: str, ctx: UvContext, out: ImportOutput) -> None ! str
+@calls [generate_uvs, concordia-assets.UvProvenance.notes, finish_mesh]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 221
+
+---
+
+@fn cached_unwrap
+@purpose The unwrap of `mesh`: from the cache when a valid entry exists, else run and cached
+@sig (mesh: MeshData, settings: UnwrapSettings, ctx: UvContext) -> CachedUnwrap ! str
+@calls [cache_key, concordia-assets.DerivedCache.get, fits, concordia-assets.encode, concordia-assets.DerivedCache.put]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 235
+
+---
+
+@fn fits
+@purpose A cached unwrap that decodes and fits `mesh` (every reference in range), else `None`
+@sig (bytes: bytes, mesh: MeshData) -> CachedUnwrap?
+@calls [concordia-assets.importer::decode]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 262
+
+---
+
+@fn cache_key
+@purpose The derived-cache key of an unwrap: only what it reads (positions, indices, resolution, padding) plus the format and...
+@sig (positions: [[f32; 3]], indices: [u32], settings: UnwrapSettings) -> DdcKey
+@calls [concordia-core.DdcKey.of]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 274
+
+---
+
+@fn describe
+@purpose An unwrap error as an import error; a full atlas suggests a larger `uv_resolution`
+@sig (e: UnwrapError) -> str
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 293
+
+---
+
+@fn split
+@purpose Carries every per-vertex stream through the split and takes the new triangles
+@sig (mesh: MeshData, u: CachedUnwrap) -> None ! str
+@calls [drop_partial, carry]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 309
+
+---
+
+@fn drop_partial
+@sig [T](stream: [T], n: usize) -> None
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 337
+
+---
+
+@fn carry
+@purpose `stream` through the split; an absent (empty) stream stays absent
+@sig [T: Copy](xref: [u32], stream: [T]) -> [T] ! str
+@calls [concordia-unwrap.remap]
+@source_file crates/concordia-import-model/src/uvs.rs
+@source_line 344

@@ -227,6 +227,9 @@ pub struct AssetImportResult {
     pub cached: bool,
     /// Sub-asset paths ("asset:<id>#<path>").
     pub sub_assets: Vec<String>,
+    /// What the import generated (e.g. UV sets), one line each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 impl Method for AssetImport {
@@ -251,6 +254,7 @@ impl Method for AssetImport {
             id: report.id,
             cached: report.cached,
             sub_assets: report.sub_assets.into_keys().collect(),
+            notes: report.notes,
         })
     }
 }
