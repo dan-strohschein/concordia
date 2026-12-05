@@ -25,7 +25,7 @@ const MIN_TARGET_FPS: f32 = 1.0;
 /// The highest `target_fps`.
 const MAX_TARGET_FPS: f32 = 1000.0;
 
-/// Motion blur on a camera (off while `amount` is 0, the default until M16's gate).
+/// Motion blur on a camera (off while `amount` is 0, the default).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
 pub struct MotionBlur {

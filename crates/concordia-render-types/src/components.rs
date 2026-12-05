@@ -76,11 +76,11 @@ pub struct Camera {
     /// Exposure as EV100 (physical camera; 15 suits direct sunlight).
     #[reflect(range(min = -10.0, max = 30.0))]
     pub exposure_ev100: f32,
-    /// Manual or auto exposure, and compensation (M16 16.2; Manual by default).
+    /// Manual or auto exposure, and compensation (M16 16.2; auto by default since the gate, ADR-0345).
     pub exposure: crate::Exposure,
     /// Tone mapping.
     pub tonemap: Tonemap,
-    /// Bloom (off by default; M16 16.1).
+    /// Bloom (M16 16.1; on by default since the gate, ADR-0345).
     pub bloom: crate::Bloom,
     /// Depth of field (off by default; M16 16.4).
     pub depth_of_field: crate::DepthOfField,
@@ -120,6 +120,12 @@ impl Camera {
     /// & de Rousiers 2014; compensation 0 is exactly 1 / (1.2 · 2^EV100)).
     pub fn exposure(&self) -> f32 {
         1.0 / (1.2 * 2f32.powf(self.exposure_ev100 - self.exposure.compensation))
+    }
+
+    /// The default camera pinned post-off (ADR-0345): what tests and scenes that compare
+    /// radiometry build on, so the defaults' bloom and auto-exposure don't move their images.
+    pub fn reference() -> Self {
+        Self::default().post_off()
     }
 
     /// This camera pinned post-off (ADR-0345): bloom intensity 0 and Manual exposure with no

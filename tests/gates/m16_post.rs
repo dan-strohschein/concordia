@@ -13,10 +13,13 @@ use concordia_testkit::golden::RgbaImage;
 use concordia_tests::scene_build::SceneBuilder;
 use serde_json::{Value, json};
 
-/// The committed scenes pinned post-off by `concordia fmt --pin-post-off` (16.8's sorted list:
-/// path-traced references, M4's and M10's lighting and shadow gates, M9's atrium, door and
-/// gallery, the atrium perf scenes).
-pub(crate) const PINNED: [&str; 20] = [
+/// The committed scenes pinned post-off by `concordia fmt --pin-post-off` (16.8's sorted list in
+/// the plan's As built: the M1 golden and state hash, M4's lighting, canyon and culling scenes,
+/// M8's quarry, M9's atrium (its perf scenes too), door and gallery, M10's shadow scenes and
+/// M12's rig scenes).
+pub(crate) const PINNED: [&str; 23] = [
+    "examples/m1-physics-stack/scenes/stack.scene.ron",
+    "examples/m4-canyon/scenes/canyon.scene.ron",
     "examples/m4-lighting/scenes/cornell_spell.scene.ron",
     "examples/m4-lighting/scenes/iso_arena.scene.ron",
     "examples/m4-lighting/scenes/point_seams.scene.ron",
@@ -25,7 +28,7 @@ pub(crate) const PINNED: [&str; 20] = [
     "examples/m4-lighting/scenes/spell_arena_soft.scene.ron",
     "examples/m4-lighting/scenes/sun_courtyard.scene.ron",
     "examples/m4-lighting/scenes/sun_courtyard_soft.scene.ron",
-    "examples/m4-canyon/scenes/canyon.scene.ron",
+    "examples/m8-quarry/scenes/quarry.scene.ron",
     "examples/m9-photon/scenes/atrium.scene.ron",
     "examples/m9-photon/scenes/door.scene.ron",
     "examples/m9-photon/scenes/gallery.scene.ron",
@@ -33,18 +36,28 @@ pub(crate) const PINNED: [&str; 20] = [
     "examples/m10-shadows/scenes/lantern_hall.scene.ron",
     "examples/m10-shadows/scenes/rubble.scene.ron",
     "examples/m10-shadows/scenes/spell_arena.scene.ron",
-    "examples/m1-physics-stack/scenes/stack.scene.ron",
-    "examples/m8-quarry/scenes/quarry.scene.ron",
     "examples/m12-rig/scenes/crane.scene.ron",
+    "examples/m12-rig/scenes/crowd.scene.ron",
+    "examples/m12-rig/scenes/mannequin.scene.ron",
     "examples/m12-rig/scenes/reed.scene.ron",
+    "examples/m12-rig/scenes/strider.scene.ron",
 ];
 
-/// Showcase scenes: they take the new defaults, and their goldens are re-blessed once.
-pub(crate) const SHOWCASE: [&str; 4] = [
+/// Showcase scenes (Lamplight, the dark room and fog hall, Sparx's scenes): they take the new
+/// defaults, and their goldens are re-blessed once; tests that compare their radiometry pin
+/// them in the harness (`concordia_tests::post_pin`).
+pub(crate) const SHOWCASE: [&str; 11] = [
+    "examples/m2-lamplight/scenes/harbour_watch.scene.ron",
+    "examples/m2-lamplight/scenes/town.scene.ron",
     "examples/m9-photon/scenes/dark_room.scene.ron",
     "examples/m9-photon/scenes/fog_hall.scene.ron",
-    "examples/m2-lamplight/scenes/town.scene.ron",
-    "examples/m2-lamplight/scenes/harbour_watch.scene.ron",
+    "examples/m11-sparx/scenes/brazier_hall.scene.ron",
+    "examples/m11-sparx/scenes/campfire.scene.ron",
+    "examples/m11-sparx/scenes/comet_trail.scene.ron",
+    "examples/m11-sparx/scenes/glass_and_fog.scene.ron",
+    "examples/m11-sparx/scenes/million_motes.scene.ron",
+    "examples/m11-sparx/scenes/shard_burst.scene.ron",
+    "examples/m11-sparx/scenes/spark_fountain.scene.ron",
 ];
 
 fn root() -> &'static Path {
@@ -81,7 +94,11 @@ fn m16_pinned_scenes_hold_post_off() {
     for path in PINNED {
         for camera in cameras(path) {
             assert!(!camera.bloom.is_on(), "{path}: bloom pinned off");
-            assert_eq!(camera.exposure, pre_flip().1, "{path}: Manual, no compensation");
+            assert_eq!(
+                camera.exposure,
+                pre_flip().1,
+                "{path}: Manual, no compensation"
+            );
         }
     }
 }
@@ -91,11 +108,17 @@ fn m16_pinned_scenes_hold_post_off() {
 fn m16_showcase_scenes_take_the_defaults() {
     let defaults = Camera::default();
     assert!(defaults.bloom.is_on(), "bloom is on by default");
-    assert!(defaults.exposure.auto().is_some(), "auto-exposure by default");
+    assert!(
+        defaults.exposure.auto().is_some(),
+        "auto-exposure by default"
+    );
     for path in SHOWCASE {
         for camera in cameras(path) {
             assert_eq!(camera.bloom, defaults.bloom, "{path}: default bloom");
-            assert_eq!(camera.exposure, defaults.exposure, "{path}: default exposure");
+            assert_eq!(
+                camera.exposure, defaults.exposure,
+                "{path}: default exposure"
+            );
         }
     }
 }
@@ -113,7 +136,10 @@ fn atrium(post: Option<(Bloom, Exposure)>) -> RgbaImage {
     .unwrap();
     if let Some((bloom, exposure)) = post {
         let rows = b.rows(&["Camera"]).unwrap();
-        let camera = rows[0]["id"].as_str().expect("the atrium's camera").to_owned();
+        let camera = rows[0]["id"]
+            .as_str()
+            .expect("the atrium's camera")
+            .to_owned();
         let patch: Value = json!({"bloom": bloom, "exposure": exposure});
         b.call(
             "component.patch",

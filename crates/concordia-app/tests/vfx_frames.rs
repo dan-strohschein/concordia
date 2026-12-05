@@ -117,7 +117,7 @@ impl Fx {
             "entity.spawn",
             json!({"components": {
                 "Transform": {"translation": [0.0, 0.0, 8.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
-                "Camera": {"exposure_ev100": 0.0},
+                "Camera": concordia_tests::post_pin::post_off(json!({"exposure_ev100": 0.0})),
             }}),
         );
         fx

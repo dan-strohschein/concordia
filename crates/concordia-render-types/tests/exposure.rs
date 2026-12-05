@@ -460,7 +460,10 @@ fn cameras_without_exposure_load_as_auto() {
     // camera that should keep its `exposure_ev100` says `mode: Manual`.
     let camera: Camera = serde_json::from_str(r#"{"exposure_ev100": 9.0}"#).unwrap();
     assert_eq!(camera.exposure, Exposure::default());
-    assert_eq!(camera.exposure.mode, ExposureMode::Auto(AutoExposure::default()));
+    assert_eq!(
+        camera.exposure.mode,
+        ExposureMode::Auto(AutoExposure::default())
+    );
     let manual: Exposure = serde_json::from_str(r#"{"mode": "Manual"}"#).unwrap();
     assert_eq!(manual.mode, ExposureMode::Manual);
     let auto: Exposure = serde_json::from_str(r#"{"mode": {"Auto": {}}}"#).unwrap();

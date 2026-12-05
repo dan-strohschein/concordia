@@ -63,7 +63,7 @@ fn room() -> Scene {
         Camera {
             exposure_ev100: 2.0,
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     scene
@@ -198,7 +198,7 @@ fn gi_light_leak_test_thin_wall() {
         Camera {
             exposure_ev100: 2.0,
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     renderer

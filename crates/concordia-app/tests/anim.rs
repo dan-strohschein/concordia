@@ -173,7 +173,7 @@ fn gpu_skinning_golden() {
             "rotation": quat_looking([2.6, 1.2, 0.8], [0.0, 1.15, 0.0]),
             "scale": [1.0, 1.0, 1.0],
         },
-        "Camera": {"exposure_ev100": 12.0},
+        "Camera": concordia_tests::post_pin::post_off(json!({"exposure_ev100": 12.0})),
     });
     ok(
         "entity.spawn",
@@ -883,7 +883,7 @@ fn skeleton_overlay_golden() {
             "rotation": quat_looking([2.6, 1.2, 0.8], [0.0, 1.15, 0.0]),
             "scale": [1.0, 1.0, 1.0],
         },
-        "Camera": {"exposure_ev100": 12.0},
+        "Camera": concordia_tests::post_pin::post_off(json!({"exposure_ev100": 12.0})),
     });
     stage.ok(
         "entity.spawn",
@@ -1400,6 +1400,16 @@ fn source_stage(
         "DirectionalLight": {"color": [1.0, 1.0, 1.0], "illuminance_lux": 8000.0},
     });
     stage.ok("entity.spawn", json!({"components": sun, "actor": ACTOR}));
+    // A camera pinned post-off (ADR-0345): the side shots are free views that copy its post
+    // settings, so the edit and play views compare without auto-exposure adapting apart.
+    let camera = json!({
+        "Transform": {"translation": [0.0, 1.0, 5.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+        "Camera": serde_json::to_value(concordia_render::Camera::reference()).unwrap(),
+    });
+    stage.ok(
+        "entity.spawn",
+        json!({"components": camera, "actor": ACTOR}),
+    );
     stage
 }
 

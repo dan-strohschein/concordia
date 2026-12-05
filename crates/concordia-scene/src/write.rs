@@ -44,6 +44,16 @@ pub fn write_prefab(doc: &PrefabDoc) -> Result<String, SceneError> {
 
 /// Rewrites scene, prefab or template text in canonical form.
 pub fn format(text: &str, registry: &TypeRegistry) -> Result<String, SceneError> {
+    format_with(text, registry, |_| {})
+}
+
+/// As [`format`], after `edit` has changed each entity of a scene or prefab (a template's values
+/// are written unedited): migrations that rewrite components through the canonical writer.
+pub fn format_with(
+    text: &str,
+    registry: &TypeRegistry,
+    mut edit: impl FnMut(&mut EntityDoc),
+) -> Result<String, SceneError> {
     if text
         .lines()
         .any(|l| l.trim_start().starts_with("Template("))
@@ -51,9 +61,15 @@ pub fn format(text: &str, registry: &TypeRegistry) -> Result<String, SceneError>
         return crate::template::write_template(&crate::template::read_template(text, registry)?);
     }
     match read_scene(text, registry) {
-        Ok(doc) => write_scene(&doc),
+        Ok(mut doc) => {
+            doc.entities.iter_mut().for_each(&mut edit);
+            write_scene(&doc)
+        }
         Err(scene_err) => match read_prefab(text, registry) {
-            Ok(doc) => write_prefab(&doc),
+            Ok(mut doc) => {
+                doc.entities.iter_mut().for_each(&mut edit);
+                write_prefab(&doc)
+            }
             Err(_) => Err(scene_err),
         },
     }

@@ -1,5 +1,6 @@
 //! `concordia assert eval` and `concordia test playtests` (M3 phase 3.2b). A new project's main
-//! scene is empty, so `count(with(Name))` is 0 on every tick of a 30-tick recording.
+//! scene holds one named entity, its camera (M16 16.8), so `count(with(Name))` is 1 on every tick
+//! of a 30-tick recording.
 
 mod common;
 
@@ -27,7 +28,7 @@ fn concordia_assert_eval_exit_code_reflects_outcome() {
         &[
             "assert",
             "eval",
-            "always: count(with(Name)) == 0",
+            "always: count(with(Name)) == 1",
             "--replay",
             REPLAY,
             "--json",
@@ -44,7 +45,7 @@ fn concordia_assert_eval_exit_code_reflects_outcome() {
         &[
             "assert",
             "eval",
-            "always: count(with(Name)) > 0",
+            "always: count(with(Name)) == 0",
             "--replay",
             REPLAY,
         ],
@@ -85,10 +86,10 @@ fn concordia_test_playtests_runs_every_suite() {
         )
         .unwrap();
     };
-    suite("empty", "always: count(with(Name)) == 0");
+    suite("camera_only", "always: count(with(Name)) == 1");
     let ok = run(&["test", "playtests"], &root);
     assert_eq!(ok.status.code(), Some(0), "{}{}", stdout(&ok), stderr(&ok));
-    assert!(stdout(&ok).contains("empty"), "{}", stdout(&ok));
+    assert!(stdout(&ok).contains("camera_only"), "{}", stdout(&ok));
     suite("crowded", "within 10 ticks: count(with(Name)) > 3");
     let failed = run(&["test", "playtests"], &root);
     assert_eq!(failed.status.code(), Some(1), "{}", stdout(&failed));

@@ -127,7 +127,7 @@ fn apply(world: &mut World, ids: &mut DeterministicIdGen, live: &mut Vec<EntityI
         }
         Op::Camera(i) => {
             if let Some(id) = pick(i) {
-                world.insert(id, Camera::default()).unwrap();
+                world.insert(id, Camera::reference()).unwrap();
             }
         }
     }

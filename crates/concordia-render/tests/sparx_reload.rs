@@ -75,7 +75,7 @@ impl Fx {
                 msaa: Msaa::Off,
                 tonemap: Tonemap::Linear,
                 clear: [0.0, 0.0, 0.0, 1.0],
-                ..Camera::default()
+                ..Camera::reference()
             },
         );
         let material = scene.material("white", unlit([1.0; 4]));

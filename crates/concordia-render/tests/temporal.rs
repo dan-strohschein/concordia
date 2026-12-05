@@ -13,7 +13,7 @@ use concordia_testkit::golden::{FlipScore, RgbaImage, flip_score};
 fn single_sample() -> Camera {
     Camera {
         msaa: Msaa::Off,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 
@@ -298,7 +298,7 @@ fn fence_yard() -> Scene {
     scene.camera(
         Vec3::new(0.4, 1.2, 4.0),
         Vec3::new(0.0, 0.7, -1.0),
-        Camera::default(),
+        Camera::reference(),
     );
     scene
 }
@@ -523,7 +523,7 @@ fn wire_wall(wires: bool, tilted: bool) -> (Scene, concordia_core::id::EntityId)
             scene.mesh("cube", wire.clone(), at, tilt, Vec3::new(4.0, thick, thick));
         }
     }
-    let camera = scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::default());
+    let camera = scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::reference());
     (scene, camera)
 }
 
@@ -646,7 +646,7 @@ fn history_moving_a_pixel_a_frame_is_fully_clipped() {
             Vec3::new(40.0, 40.0, 0.1),
         );
         let sun = scene.sun(Vec3::new(0.2, -0.3, -1.0), 50_000.0);
-        let camera = scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::default());
+        let camera = scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::reference());
         let step = Vec3::new(pixels / pixels_per_unit(distance), 0.0, 0.0);
         r.set_temporal(own(Upscale::X1));
         r.reset_motion_history();

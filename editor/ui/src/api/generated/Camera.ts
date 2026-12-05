@@ -87,7 +87,7 @@ export interface Camera {
   tonemap?: Tonemap;
 }
 /**
- * Bloom (off by default; M16 16.1).
+ * Bloom (M16 16.1; on by default since the gate, ADR-0345).
  */
 export interface Bloom {
   /**
@@ -143,7 +143,7 @@ export interface Sensor {
   width?: number;
 }
 /**
- * Manual or auto exposure, and compensation (M16 16.2; Manual by default).
+ * Manual or auto exposure, and compensation (M16 16.2; auto by default since the gate, ADR-0345).
  */
 export interface Exposure {
   /**

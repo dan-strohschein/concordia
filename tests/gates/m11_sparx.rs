@@ -395,6 +395,11 @@ fn render(project: &Path, name: &str, ticks: u32, strip: bool) -> RgbaImage {
     })
 }
 
+/// Pins the open scene's cameras post-off (ADR-0345), for checks that compare frames.
+fn pin_post_off(b: &mut SceneBuilder) {
+    concordia_tests::post_pin::pin_cameras(|m, p| b.call(m, p).map_err(|e| e.to_string())).unwrap();
+}
+
 /// Removes the `VfxEffect` of every effect entity whose name `drop` accepts.
 fn strip_effects(b: &mut SceneBuilder, drop: impl Fn(&str) -> bool) {
     for (id, name, _) in effect_rows(b) {
@@ -636,9 +641,15 @@ fn m11_comet_trail_ribbon_follows_the_moving_comet() {
             _ => (hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, count),
         }
     };
-    let bare = render(dir.path(), "comet_trail", IMAGE_TICKS, true);
-    let moving = render(dir.path(), "comet_trail", IMAGE_TICKS, false);
+    // Pinned post-off (ADR-0345): the extents compare against the bare frame, which bloom and
+    // auto-exposure would brighten unevenly.
+    let bare = render_edited(dir.path(), "comet_trail", IMAGE_TICKS, &|b| {
+        pin_post_off(b);
+        strip_effects(b, |_| true);
+    });
+    let moving = render_edited(dir.path(), "comet_trail", IMAGE_TICKS, &pin_post_off);
     let still = render_edited(dir.path(), "comet_trail", IMAGE_TICKS, &|b| {
+        pin_post_off(b);
         let id = named(b, "Comet");
         b.call(
             "component.remove",

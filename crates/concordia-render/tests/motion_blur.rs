@@ -51,7 +51,7 @@ fn camera(motion_blur: MotionBlur, msaa: Msaa) -> Camera {
         tonemap: Tonemap::Linear,
         clear: [0.0, 0.0, 0.0, 1.0],
         motion_blur,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 

@@ -339,6 +339,8 @@ impl Session {
             opened.call("gen.restore", json!({"actor": "tool:bless-reference"}))?;
         }
         opened.call("scene.open", json!({"path": scene}))?;
+        // References compare radiometry: showcase scenes render pinned post-off (ADR-0345).
+        crate::post_pin::pin_cameras(|method, params| opened.call(method, params))?;
         Ok(opened)
     }
 

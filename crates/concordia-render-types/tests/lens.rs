@@ -233,7 +233,10 @@ fn lens_dirt_scales_with_bloom() {
         dirty[near],
         clean[near]
     );
-    let off = Bloom::default();
+    let off = Bloom {
+        intensity: 0.0,
+        ..Bloom::default()
+    };
     assert_eq!(
         pass(&off, Some(&white)),
         pass(&off, None),

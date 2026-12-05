@@ -328,7 +328,7 @@ fn stage() -> Scene {
     s.camera(
         Vec3::new(0.0, 6.0, 12.0),
         Vec3::ZERO,
-        concordia_render::Camera::default(),
+        concordia_render::Camera::reference(),
     );
     s
 }
@@ -451,7 +451,7 @@ fn crowd(s: &mut Scene, rep: &Representation) -> (u64, u64) {
                 near: 1.0,
                 far: 1000.0,
             },
-            ..concordia_render::Camera::default()
+            ..concordia_render::Camera::reference()
         },
     );
     s.sun(Vec3::new(-0.3, -1.0, -0.5), 20_000.0);
@@ -559,7 +559,7 @@ fn lod_view_mode_colors_simulation_lod_and_representation() {
                 near: 0.1,
                 far: 50.0,
             },
-            ..concordia_render::Camera::default()
+            ..concordia_render::Camera::reference()
         },
     );
     let image = s.render_mode(&mut r, 400, 100, concordia_render::ViewMode::lod);

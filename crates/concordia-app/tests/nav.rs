@@ -98,7 +98,7 @@ fn fixture_level(stage: &mut Stage) {
     let (eye, target) = ([0.0f32, 13.0, 10.0], [0.0f32, 0.0, 0.8]);
     stage.spawn(json!({
         "Transform": {"translation": eye, "rotation": quat_looking(eye, target), "scale": [1.0, 1.0, 1.0]},
-        "Camera": {"exposure_ev100": 12.0},
+        "Camera": concordia_tests::post_pin::post_off(json!({"exposure_ev100": 12.0})),
     }));
     stage.spawn(json!({
         "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": quat_looking([0.0, 0.0, 0.0], [-0.4, -1.0, -0.6]), "scale": [1.0, 1.0, 1.0]},

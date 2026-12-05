@@ -28,7 +28,10 @@ fn pre_flip_exposure() -> Exposure {
 fn camera_defaults_turn_bloom_and_auto_exposure_on() {
     let camera = Camera::default();
     assert!(camera.bloom.is_on(), "bloom is on: {:?}", camera.bloom);
-    assert_eq!(camera.bloom.threshold, 0.0, "everything blooms (Unreal's −1)");
+    assert_eq!(
+        camera.bloom.threshold, 0.0,
+        "everything blooms (Unreal's −1)"
+    );
     assert_eq!(camera.bloom, Bloom::default());
     let auto = camera.exposure.auto().copied();
     assert_eq!(
@@ -47,6 +50,23 @@ fn camera_defaults_turn_bloom_and_auto_exposure_on() {
     assert_eq!(camera.exposure, Exposure::default());
     assert_eq!(camera.bloom.validate(), Ok(()));
     assert_eq!(camera.exposure.validate(), Ok(()));
+}
+
+/// 16.8's measurements (ADR-0345): bloom 0.1 holds the dark room's look, and +1.5 stops of
+/// compensation brings auto-exposure to the dark room's and atrium's tuned manual EV.
+#[test]
+fn the_defaults_are_the_measured_values() {
+    let camera = Camera::default();
+    assert_eq!(camera.bloom.intensity, 0.1);
+    assert_eq!(
+        camera.bloom.intensity,
+        concordia_render_types::bloom::DEFAULT_INTENSITY
+    );
+    assert_eq!(camera.exposure.compensation, 1.5);
+    assert_eq!(
+        camera.exposure.compensation,
+        concordia_render_types::exposure::DEFAULT_COMPENSATION
+    );
 }
 
 #[test]
@@ -94,7 +114,11 @@ fn post_off_keeps_the_rest_of_a_camera() {
     let pinned = tuned.clone().post_off();
     assert_eq!(pinned.exposure_ev100, 7.5);
     assert_eq!(
-        (pinned.bloom.threshold, pinned.bloom.knee, pinned.bloom.radius),
+        (
+            pinned.bloom.threshold,
+            pinned.bloom.knee,
+            pinned.bloom.radius
+        ),
         (2.0, 0.25, tuned.bloom.radius),
         "only the intensity is pinned"
     );
@@ -108,7 +132,10 @@ fn partial_post_settings_keep_the_defaults() {
     let camera: Camera = serde_json::from_str(r#"{"bloom": {"threshold": 1.0}}"#).unwrap();
     assert!(camera.bloom.is_on(), "naming a threshold keeps bloom on");
     let camera: Camera = serde_json::from_str(r#"{"exposure": {"compensation": 1.0}}"#).unwrap();
-    assert!(camera.exposure.auto().is_some(), "naming a compensation keeps auto");
+    assert!(
+        camera.exposure.auto().is_some(),
+        "naming a compensation keeps auto"
+    );
     let camera: Camera = serde_json::from_str(r#"{"exposure_ev100": 9.0}"#).unwrap();
     assert_eq!(camera.exposure, Exposure::default());
     assert_eq!(camera.bloom, Bloom::default());

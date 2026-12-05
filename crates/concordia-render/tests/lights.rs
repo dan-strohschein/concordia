@@ -101,7 +101,7 @@ fn cluster_overflow_is_reported_not_silent() {
         Vec3::ZERO,
         Camera {
             exposure_ev100: 8.0,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     s.render(&mut r, 64, 64);
@@ -147,7 +147,7 @@ fn point_light_follows_the_inverse_square_law() {
             exposure_ev100: 3.0,
             tonemap: Tonemap::Linear,
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         };
         s.camera(Vec3::new(0.0, 6.0, 0.001), Vec3::ZERO, camera);
         let p = pixel(&s.render(&mut r, 32, 32), 16, 16);
@@ -223,7 +223,7 @@ fn many_lights_golden() {
             far: 100.0,
         },
         exposure_ev100: 4.0,
-        ..Camera::default()
+        ..Camera::reference()
     };
     let id = s.entity(iso * Vec3::new(0.0, 0.0, 40.0), iso, Vec3::ONE);
     s.world.insert(id, camera).unwrap();
@@ -273,7 +273,7 @@ fn spot_light_cone_falloff_golden() {
         Vec3::ZERO,
         Camera {
             exposure_ev100: 5.0,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     let image = s.render(&mut r, 256, 256);

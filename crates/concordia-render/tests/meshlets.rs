@@ -144,7 +144,7 @@ fn scene() -> Scene {
 fn camera() -> Camera {
     Camera {
         exposure_ev100: 0.0,
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 

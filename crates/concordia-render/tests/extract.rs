@@ -46,7 +46,7 @@ fn extract_collects_draws_lights_and_cameras_with_world_transforms() {
         "shadows are opt-in"
     );
     let cam = at(&mut world, &mut ids, Vec3::new(0.0, 0.0, 10.0));
-    world.insert(cam, Camera::default()).unwrap();
+    world.insert(cam, Camera::reference()).unwrap();
 
     let rw = RenderWorld::extract(&world);
     assert_eq!(rw.draws.len(), 1);
@@ -74,7 +74,7 @@ fn default_camera_is_highest_priority_then_lowest_id() {
             low,
             Camera {
                 priority: 0,
-                ..Camera::default()
+                ..Camera::reference()
             },
         )
         .unwrap();
@@ -84,7 +84,7 @@ fn default_camera_is_highest_priority_then_lowest_id() {
             high,
             Camera {
                 priority: 5,
-                ..Camera::default()
+                ..Camera::reference()
             },
         )
         .unwrap();

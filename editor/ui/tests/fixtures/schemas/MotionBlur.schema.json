@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Motion blur on a camera (off while `amount` is 0, the default until M16's gate).",
+  "description": "Motion blur on a camera (off while `amount` is 0, the default).",
   "properties": {
     "amount": {
       "description": "The shutter as a fraction of the frame (Unreal's Amount): 0 off, 0.5 a 180° shutter.",

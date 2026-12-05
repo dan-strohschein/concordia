@@ -12,11 +12,20 @@ use concordia_render::{Bloom, Camera, Image, Msaa, Projection, Renderer, Tonemap
 /// The bloom pass's name (in `render.stats` and per-pass timing).
 const PASS: &str = "post.bloom";
 
+/// Bloom off (intensity 0) with its other settings at their defaults: the pre-flip `Bloom`
+/// (ADR-0345).
+fn bloom_off() -> Bloom {
+    Bloom {
+        intensity: 0.0,
+        ..Bloom::default()
+    }
+}
+
 /// The bloom used where it is on: a visible mix, no threshold.
 fn bloom_on() -> Bloom {
     Bloom {
         intensity: 0.3,
-        ..Bloom::default()
+        ..bloom_off()
     }
 }
 
@@ -72,7 +81,7 @@ fn glow_room(nits: f32, ev100: f32, bloom: Bloom) -> (Scene, EntityId) {
             exposure_ev100: ev100,
             msaa: Msaa::Off,
             bloom,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     (s, camera)
@@ -107,7 +116,7 @@ fn review(name: &str, image: &Image) {
 #[test]
 fn bloom_off_is_bitwise_unchanged() {
     let Some(mut r) = renderer() else { return };
-    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let (mut scene, camera) = glow_room(40.0, 4.0, bloom_off());
     let today = scene.render(&mut r, 160, 120);
     assert!(!has_pass(&r), "{:?}", r.stats().passes);
     set_bloom(
@@ -159,7 +168,7 @@ fn debug_view_modes_skip_bloom() {
         ViewMode::unlit,
         ViewMode::overdraw,
     ] {
-        let (mut off, _) = glow_room(40.0, 4.0, Bloom::default());
+        let (mut off, _) = glow_room(40.0, 4.0, bloom_off());
         let (mut on, _) = glow_room(40.0, 4.0, bloom_on());
         let a = off.render_mode(&mut r, 96, 72, mode);
         let b = on.render_mode(&mut r, 96, 72, mode);
@@ -294,7 +303,7 @@ fn halo_flicker(r: &mut Renderer) -> f32 {
             exposure_ev100: 4.0,
             msaa: Msaa::Off,
             tonemap: Tonemap::Linear,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     let frames = 24;
@@ -303,7 +312,7 @@ fn halo_flicker(r: &mut Renderer) -> f32 {
     for f in 0..frames + 8 {
         let x = step * f as f32;
         s.aim(camera, Vec3::new(x, 0.0, 5.0), Vec3::new(x, 0.0, 0.0));
-        set_bloom(&mut s, camera, Bloom::default());
+        set_bloom(&mut s, camera, bloom_off());
         let off = s.render(r, w, h);
         set_bloom(&mut s, camera, bloom_on());
         let on = s.render(r, w, h);
@@ -335,7 +344,7 @@ fn halo_flicker(r: &mut Renderer) -> f32 {
 #[test]
 fn bloom_emissive_golden() {
     let Some(mut r) = renderer() else { return };
-    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let (mut scene, camera) = glow_room(40.0, 4.0, bloom_off());
     let before = scene.render(&mut r, 256, 192);
     set_bloom(&mut scene, camera, bloom_on());
     let after = scene.render(&mut r, 256, 192);
@@ -349,7 +358,7 @@ fn bloom_emissive_golden() {
 #[test]
 fn bloom_view_shows_the_chain_whatever_the_intensity() {
     let Some(mut r) = renderer() else { return };
-    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let (mut scene, camera) = glow_room(40.0, 4.0, bloom_off());
     let lit = scene.render(&mut r, 160, 120);
     let off = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
     assert!(
@@ -375,7 +384,7 @@ fn bloom_view_shows_the_chain_whatever_the_intensity() {
 #[test]
 fn bloom_view_follows_the_threshold() {
     let Some(mut r) = renderer() else { return };
-    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let (mut scene, camera) = glow_room(40.0, 4.0, bloom_off());
     let all = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
     assert!(all.rgba.chunks(4).any(|p| p[0] > 32), "something blooms");
     set_bloom(
@@ -384,7 +393,7 @@ fn bloom_view_follows_the_threshold() {
         Bloom {
             threshold: 64.0,
             knee: 0.0,
-            ..Bloom::default()
+            ..bloom_off()
         },
     );
     let none = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
@@ -396,7 +405,7 @@ fn bloom_view_follows_the_threshold() {
 #[test]
 fn bloom_view_leaves_the_lit_frame_unchanged() {
     let Some(mut r) = renderer() else { return };
-    let (mut scene, _) = glow_room(40.0, 4.0, Bloom::default());
+    let (mut scene, _) = glow_room(40.0, 4.0, bloom_off());
     let before = scene.render(&mut r, 160, 120);
     scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
     let after = scene.render(&mut r, 160, 120);
@@ -431,7 +440,7 @@ fn flat_field(grey: f32, bloom: Bloom, grading: concordia_render::Grading) -> (S
             tonemap: Tonemap::Linear,
             bloom,
             grading,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     (s, camera)
@@ -458,7 +467,7 @@ fn bloom_view_level_matches_the_cpu_reference_glow() {
     let (w, h) = (160u32, 120u32);
     let open = Bloom {
         threshold: 0.0,
-        ..Bloom::default()
+        ..bloom_off()
     };
     let (mut scene, _) = flat_field(0.2, open, Default::default());
     let lit = scene.render(&mut r, w, h);
@@ -492,7 +501,7 @@ fn bloom_view_is_not_graded() {
     let Some(mut r) = renderer() else { return };
     let open = Bloom {
         threshold: 0.0,
-        ..Bloom::default()
+        ..bloom_off()
     };
     let mut grade = concordia_render::Grading::default();
     grade.global.gain = [0.5, 0.8, 1.0, 1.0];
@@ -513,7 +522,7 @@ fn bloom_view_has_no_lens_effects() {
     let Some(mut r) = renderer() else { return };
     let open = Bloom {
         threshold: 0.0,
-        ..Bloom::default()
+        ..bloom_off()
     };
     let (mut plain, _) = flat_field(0.2, open, Default::default());
     let (mut lensed, camera) = flat_field(0.2, open, Default::default());

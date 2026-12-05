@@ -66,7 +66,7 @@ fn yard() -> Scene {
             },
         )
         .unwrap();
-    s.camera(Vec3::new(0.0, 3.0, 8.0), Vec3::ZERO, Camera::default());
+    s.camera(Vec3::new(0.0, 3.0, 8.0), Vec3::ZERO, Camera::reference());
     s
 }
 

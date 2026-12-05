@@ -96,7 +96,7 @@ impl Scene {
         let lens = Camera {
             exposure_ev100: EV100,
             tonemap: Tonemap::Linear,
-            ..Camera::default()
+            ..Camera::reference()
         };
         boxes.world.insert(camera, lens).unwrap();
         if environment {
@@ -198,7 +198,7 @@ fn medium_tier_metal_without_environment_reflects_the_gathered_light() {
     // split-sum reflectance of its roughness at its N·V.
     let exposure = Camera {
         exposure_ev100: EV100,
-        ..Camera::default()
+        ..Camera::reference()
     }
     .exposure();
     let mut checked = 0;
@@ -332,7 +332,7 @@ fn medium_tier_metal_with_an_environment_reflects_the_occluded_environment() {
     };
     let exposure = Camera {
         exposure_ev100: EV100,
-        ..Camera::default()
+        ..Camera::reference()
     }
     .exposure();
     for glow in [5.0, 10.0] {

@@ -6,9 +6,11 @@ use common::{run, stderr};
 use concordia_reflect::TypeRegistry;
 use serde_json::Value;
 
+/// The built-in and render components (the template's camera, M16 16.8).
 fn registry() -> TypeRegistry {
     let mut registry = TypeRegistry::new();
     concordia_scene::builtin::register(&mut registry).unwrap();
+    concordia_render::register_types(&mut registry).unwrap();
     registry
 }
 
@@ -274,7 +276,11 @@ fn new_project_renders_with_bloom_and_auto_exposure() {
     use concordia_tests::scene_build::SceneBuilder;
     use serde_json::json;
     let dir = tempfile::tempdir().unwrap();
-    assert!(run(&["new", "g", "--no-studio"], dir.path()).status.success());
+    assert!(
+        run(&["new", "g", "--no-studio"], dir.path())
+            .status
+            .success()
+    );
     let root = dir.path().join("g");
     let text = std::fs::read_to_string(root.join("scenes/main.scene.ron")).unwrap();
     let cameras =
@@ -295,7 +301,10 @@ fn new_project_renders_with_bloom_and_auto_exposure() {
     let device = concordia_rhi_select::choose_from_env(Default::default())
         .is_ok_and(|b| concordia_rhi_select::probe(b).is_ok());
     if !device {
-        assert!(!concordia_testkit::gpu_required(), "CONCORDIA_REQUIRE_GPU=1 but no device");
+        assert!(
+            !concordia_testkit::gpu_required(),
+            "CONCORDIA_REQUIRE_GPU=1 but no device"
+        );
         return;
     }
     let mut b = SceneBuilder::open(&root, "tool:m16-gate", "m16-gate").unwrap();

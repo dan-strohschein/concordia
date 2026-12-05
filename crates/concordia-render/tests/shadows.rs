@@ -74,7 +74,7 @@ fn scene(
         },
         msaa,
         tonemap: Tonemap::Linear,
-        ..Camera::default()
+        ..Camera::reference()
     };
     let id = s.entity(look + iso() * Vec3::new(0.0, 0.0, 40.0), iso(), Vec3::ONE);
     s.world.insert(id, camera).unwrap();

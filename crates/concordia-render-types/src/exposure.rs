@@ -25,14 +25,19 @@ pub const SPOT_RADIUS: f32 = 0.2;
 /// log2(S / K) for ISO 100 and the reflected-light constant K = 12.5.
 pub const EV100_OFFSET: f32 = 3.0;
 
-/// How a camera picks its exposure.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+/// How a camera picks its exposure (auto by default since M16's gate, ADR-0345).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum ExposureMode {
     /// The camera's `exposure_ev100`.
-    #[default]
     Manual,
     /// Metered from the image and adapted over time.
     Auto(AutoExposure),
+}
+
+impl Default for ExposureMode {
+    fn default() -> Self {
+        Self::Auto(AutoExposure::default())
+    }
 }
 
 /// Which pixels the meter weighs.
@@ -88,8 +93,12 @@ impl Default for AutoExposure {
     }
 }
 
+/// The default compensation in stops, calibrated so auto-exposure lands near the m9-photon dark
+/// room's and atrium's tuned manual EV (ADR-0345). It applies in Manual too.
+pub const DEFAULT_COMPENSATION: f32 = 1.5;
+
 /// A camera's exposure: how it is picked and a compensation in stops.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
 pub struct Exposure {
     /// Manual (the camera's `exposure_ev100`) or auto.
@@ -97,6 +106,15 @@ pub struct Exposure {
     /// Stops brighter (+) or darker (−) than the picked exposure.
     #[reflect(range(min = -15.0, max = 15.0))]
     pub compensation: f32,
+}
+
+impl Default for Exposure {
+    fn default() -> Self {
+        Self {
+            mode: ExposureMode::default(),
+            compensation: DEFAULT_COMPENSATION,
+        }
+    }
 }
 
 /// Why exposure settings or inputs were refused.

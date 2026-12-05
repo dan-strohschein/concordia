@@ -149,6 +149,16 @@ mod tests {
         }
     }
 
+    /// Bloom off and Manual exposure (the pinned camera's, ADR-0345).
+    fn off() -> PostSettings {
+        let camera = crate::Camera::reference();
+        PostSettings {
+            bloom: camera.bloom,
+            exposure: camera.exposure,
+            ..PostSettings::default()
+        }
+    }
+
     fn glowing() -> PostSettings {
         PostSettings {
             bloom: Bloom {
@@ -156,14 +166,14 @@ mod tests {
                 threshold: 1.5,
                 ..Bloom::default()
             },
-            ..PostSettings::default()
+            ..off()
         }
     }
 
     /// Auto-exposure and depth of field report their mode, EVs and lens (M16 16.2, 16.4).
     #[test]
     fn exposure_and_depth_of_field_report_their_live_settings() {
-        let manual = PostStats::new(&PostSettings::default());
+        let manual = PostStats::new(&off());
         assert_eq!(manual.exposure.mode, PostExposureMode::manual);
         assert_eq!(manual.exposure.adapted_ev100, None);
         assert_eq!(manual.exposure.target_ev100, None);
@@ -210,7 +220,7 @@ mod tests {
         assert_eq!(LINE_MS, 0.8);
         assert!(stats.bloom.on);
         assert_eq!(stats.bloom.settings, glowing().bloom);
-        let off = PostStats::new(&PostSettings::default());
+        let off = PostStats::new(&off());
         assert!(!off.bloom.on, "bloom is off at intensity 0");
     }
 
@@ -232,7 +242,7 @@ mod tests {
 
     #[test]
     fn post_block_is_empty_of_passes_when_no_post_pass_ran() {
-        let mut stats = PostStats::new(&PostSettings::default());
+        let mut stats = PostStats::new(&off());
         stats.time(&[pass("forward", 2.0), pass("tonemap", 0.0625)]);
         assert!(stats.passes.is_empty());
         assert_eq!(stats.tonemap_ms, Some(0.0625));

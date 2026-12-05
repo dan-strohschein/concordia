@@ -791,9 +791,8 @@ async fn artist_patch(client: &Client, patch: Value) -> rmcp::model::CallToolRes
     call(client, "component_patch", with(args, "tech-artist", "s/1")).await
 }
 
-/// The tech artist's `render_stats` `frame.post`, or `None` on an engine without the block
-/// (16.7a adds it).
-async fn artist_post(client: &Client) -> Option<Value> {
+/// The tech artist's `render_stats` `frame.post` (16.7a's block, required).
+async fn artist_post(client: &Client) -> Value {
     let result = call(
         client,
         "render_stats",
@@ -803,7 +802,9 @@ async fn artist_post(client: &Client) -> Option<Value> {
     assert_ne!(result.is_error, Some(true), "{}", text(&result));
     let frame = result.structured_content.unwrap()["frame"].clone();
     assert!(frame.is_object(), "a frame was drawn: {frame}");
-    frame.get("post").cloned()
+    let post = frame["post"].clone();
+    assert!(post.is_object(), "render_stats has the post block: {frame}");
+    post
 }
 
 /// M16 16.7b, the deterministic agent-gate step: through its own scope and the
@@ -818,12 +819,16 @@ async fn tech_artist_can_tune_post_over_mcp() {
     let open = json!({"path": "scenes/dark_room.scene.ron"});
     let opened = call(&client, "scene_open", artist(open)).await;
     assert_ne!(opened.is_error, Some(true), "{}", text(&opened));
+    // The dark room is a showcase scene: since M16's gate (16.8) it takes the camera defaults,
+    // bloom and auto-exposure on.
     let before = artist_camera(&client).await;
+    let defaults = serde_json::to_value(concordia_render::Camera::default()).unwrap();
     assert_eq!(
-        before["bloom"]["intensity"], 0.0,
-        "bloom starts off: {before}"
+        before["bloom"], defaults["bloom"],
+        "default bloom: {before}"
     );
-    assert_eq!(before["exposure"]["mode"], "Manual", "{before}");
+    assert_eq!(before["exposure"], defaults["exposure"], "{before}");
+    assert!(before["exposure"]["mode"]["Auto"].is_object(), "{before}");
 
     let bad = artist_patch(&client, json!({"bloom": {"intensity": 2.0}})).await;
     assert_eq!(bad.is_error, Some(true), "intensity is 0..1");
@@ -858,9 +863,24 @@ async fn tech_artist_can_tune_post_over_mcp() {
     assert_eq!(tuned["exposure"]["compensation"], 0.5, "{tuned}");
 
     let drew = artist_shot(&client, "lit").await.is_some();
-    if drew && let Some(post) = artist_post(&client).await {
+    let required = ["CONCORDIA_REQUIRE_GPU", "CONCORDIA_REQUIRE_VULKAN"]
+        .iter()
+        .any(|v| std::env::var(v).as_deref() == Ok("1"));
+    assert!(
+        drew || !required,
+        "a GPU is required but the capture didn't draw"
+    );
+    if drew {
+        let post = artist_post(&client).await;
         assert_eq!(post["bloom"]["on"], true, "{post}");
+        assert_eq!(post["bloom"]["settings"]["intensity"], 0.25, "{post}");
+        assert_eq!(post["exposure"]["mode"], "auto", "{post}");
         assert_eq!(post["line_ms"], 0.8, "{post}");
+        for view in ["bloom", "coc", "exposure_histogram"] {
+            artist_shot(&client, view)
+                .await
+                .unwrap_or_else(|| panic!("the {view} view rendered"));
+        }
     }
 
     let undone = call(&client, "txn_undo", artist(json!({}))).await;
@@ -872,9 +892,8 @@ async fn tech_artist_can_tune_post_over_mcp() {
     assert_eq!(after["exposure"], before["exposure"], "{after}");
     if drew {
         artist_shot(&client, "lit").await.expect("lit rendered");
-        if let Some(post) = artist_post(&client).await {
-            assert_eq!(post["bloom"]["on"], false, "{post}");
-        }
+        let post = artist_post(&client).await;
+        assert_eq!(post["bloom"]["settings"], defaults["bloom"], "{post}");
     }
 }
 

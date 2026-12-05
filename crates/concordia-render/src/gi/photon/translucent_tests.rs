@@ -68,7 +68,7 @@ fn panel_brightness(blend: bool) -> Option<f32> {
     let lens = Camera {
         exposure_ev100: (1.0f32 / 1.2).log2(),
         tonemap: Tonemap::Linear,
-        ..Camera::default()
+        ..Camera::reference()
     };
     boxes.world.insert(camera, lens).unwrap();
     let mut image = None;

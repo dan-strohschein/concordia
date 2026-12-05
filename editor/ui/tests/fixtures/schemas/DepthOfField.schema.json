@@ -24,7 +24,7 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Depth of field on a camera (off by default until M16's gate).",
+  "description": "Depth of field on a camera (off by default).",
   "properties": {
     "aperture": {
       "description": "The aperture as an f-stop (focal length / diameter); it never changes the exposure.",

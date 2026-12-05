@@ -61,6 +61,7 @@ fn room() -> Boxes {
         ..Default::default()
     };
     boxes.world.insert(sun, light).unwrap();
+    boxes.reference_camera();
     boxes
 }
 
@@ -228,6 +229,7 @@ fn long_floor() -> (Boxes, View) {
         Vec3::new(0.0, 4.1, 0.0),
         Vec3::new(200.0, 0.2, 200.0),
     );
+    boxes.reference_camera();
     let view = View {
         eye: Vec3::new(0.0, 1.5, 0.0),
         target: Vec3::new(0.0, 1.0, -10.0),

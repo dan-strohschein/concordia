@@ -92,7 +92,7 @@ fn room() -> Scene {
             // Exposure 1: exposed radiance is radiance, displayed linearly.
             exposure_ev100: (1.0f32 / 1.2).log2(),
             tonemap: Tonemap::Linear,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     s

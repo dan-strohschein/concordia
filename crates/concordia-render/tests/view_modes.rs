@@ -13,7 +13,7 @@ const H: u32 = 180;
 
 /// A grey ground, a red cube, a smooth metal sphere, a shadowing sun and three point lights.
 fn scene() -> Scene {
-    scene_seen_by(Camera::default())
+    scene_seen_by(Camera::reference())
 }
 
 /// [`scene`] seen by `camera`.
@@ -105,7 +105,7 @@ fn project(point: Vec3) -> [u32; 2] {
     let view = View {
         eye: EYE,
         target: TARGET,
-        projection: Camera::default().projection,
+        projection: Camera::reference().projection,
     };
     let [x, y] = view.project(point, W as f32, H as f32).expect("in view");
     [x as u32, y as u32]
@@ -143,7 +143,7 @@ fn post_scene(mode: ViewMode) -> Scene {
                 mode: concordia_render::ExposureMode::Auto(Default::default()),
                 compensation: 0.0,
             },
-            _ => Default::default(),
+            _ => Camera::reference().exposure,
         },
         depth_of_field: concordia_render::DepthOfField {
             enabled: mode == ViewMode::coc,
@@ -151,7 +151,7 @@ fn post_scene(mode: ViewMode) -> Scene {
             focus_distance: 8.0,
             ..Default::default()
         },
-        ..Camera::default()
+        ..Camera::reference()
     };
     scene_seen_by(camera)
 }
@@ -293,7 +293,7 @@ fn sky_lit(lights: bool) -> Scene {
     }
     let camera = Camera {
         clear: [0.0, 0.0, 0.0, 1.0],
-        ..Camera::default()
+        ..Camera::reference()
     };
     s.camera(EYE, TARGET, camera);
     s

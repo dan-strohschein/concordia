@@ -93,7 +93,7 @@ fn view_ignores_scale_and_looks_down_negative_z() {
 
 #[test]
 fn camera_defaults_are_sensible_and_round_trip_as_canonical_ron() {
-    let camera = Camera::default();
+    let camera = Camera::reference();
     assert!(matches!(camera.projection, Projection::Perspective { .. }));
     let text = concordia_scene::write_document(&camera).unwrap();
     assert_eq!(

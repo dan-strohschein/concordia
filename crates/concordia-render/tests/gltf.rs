@@ -187,7 +187,7 @@ fn load_model(model: &str, variant: &str, file: &str) -> (tempfile::TempDir, Ass
             Camera {
                 projection,
                 exposure_ev100: 0.0,
-                ..Camera::default()
+                ..Camera::reference()
             },
         )
         .unwrap();

@@ -125,7 +125,7 @@ fn wall_with(w: Wall) -> Scene {
                 near: 0.1,
                 far: 100.0,
             },
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     scene

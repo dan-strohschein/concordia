@@ -147,8 +147,15 @@ fn fmt_pin_post_off_pins_every_camera_and_is_idempotent() {
     assert_eq!(camera.exposure.mode, ExposureMode::Manual, "{text}");
     assert_eq!(camera.exposure.compensation, 0.0);
     assert_eq!(camera.exposure_ev100, 7.5, "the rest of the camera is kept");
-    assert!(text.contains("mode: Manual"), "written out, not left to the default:\n{text}");
-    assert!(stdout(&output).contains("pinned.scene.ron"), "{}", stdout(&output));
+    assert!(
+        text.contains("mode: Manual"),
+        "written out, not left to the default:\n{text}"
+    );
+    assert!(
+        stdout(&output).contains("pinned.scene.ron"),
+        "{}",
+        stdout(&output)
+    );
 
     let again = pin();
     assert!(again.status.success(), "{}", stderr(&again));
@@ -157,7 +164,11 @@ fn fmt_pin_post_off_pins_every_camera_and_is_idempotent() {
         text,
         "idempotent"
     );
-    assert!(stdout(&again).is_empty(), "nothing changed: {}", stdout(&again));
+    assert!(
+        stdout(&again).is_empty(),
+        "nothing changed: {}",
+        stdout(&again)
+    );
     assert!(
         run(&["fmt", "--check", "pinned.scene.ron"], dir.path())
             .status
@@ -177,7 +188,10 @@ fn fmt_pin_post_off_check_reports_unpinned_cameras() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("concordia.toml"), "[assets]\n[render]\n").unwrap();
     std::fs::write(dir.path().join("c.scene.ron"), CAMERA_SCENE).unwrap();
-    let check = run(&["fmt", "--check", "--pin-post-off", "c.scene.ron"], dir.path());
+    let check = run(
+        &["fmt", "--check", "--pin-post-off", "c.scene.ron"],
+        dir.path(),
+    );
     assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
     assert_eq!(
         std::fs::read_to_string(dir.path().join("c.scene.ron")).unwrap(),

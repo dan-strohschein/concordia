@@ -44,7 +44,7 @@ fn camera() -> Camera {
         tonemap: Tonemap::Linear,
         exposure_ev100: (1.0f32 / 1.2).log2(),
         clear: [0.0, 0.0, 0.0, 1.0],
-        ..Camera::default()
+        ..Camera::reference()
     }
 }
 

@@ -34,7 +34,7 @@ fn flat_with_camera(clear: [f32; 3], tonemap: Tonemap, lens: Lens) -> (Scene, En
             msaa: Msaa::Off,
             tonemap,
             lens,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     (s, camera)
@@ -91,7 +91,7 @@ fn room() -> (Scene, EntityId) {
         Camera {
             exposure_ev100: 4.0,
             msaa: Msaa::Off,
-            ..Camera::default()
+            ..Camera::reference()
         },
     );
     (s, camera)

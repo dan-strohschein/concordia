@@ -70,7 +70,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "How a camera picks its exposure.",
+  "description": "How a camera picks its exposure (auto by default since M16's gate, ADR-0345).",
   "oneOf": [
     {
       "const": "Manual",
