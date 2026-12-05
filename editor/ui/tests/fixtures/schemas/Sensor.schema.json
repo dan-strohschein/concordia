@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The image area of the camera's sensor (film back), in millimetres.",
+  "properties": {
+    "height": {
+      "description": "Height in millimetres: with the camera's `fov_y` it gives the focal length.",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "type": "number"
+    },
+    "width": {
+      "description": "Width in millimetres (importers carry Unreal's filmback width here).",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "type": "number"
+    }
+  },
+  "title": "Sensor",
+  "type": "object",
+  "x-concordia-type": "Sensor"
+}

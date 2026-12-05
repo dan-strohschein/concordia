@@ -3,10 +3,10 @@
 @module concordia-render-types
 @lang rust
 @version 0.0.0
+@code_version git:6bb95bd9
 @purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
 @depends [concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -135,6 +135,7 @@
   msaa: Msaa — Anti-aliasing
   exposure_ev100: f32 — Exposure as EV100 (physical camera; 15 suits direct sunlight)
   tonemap: Tonemap — Tone mapping
+  depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
   priority: i32 — The highest priority camera is the default view
 @methods default, exposure
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
@@ -145,10 +146,10 @@
 
 @fn Camera.default
 @sig () -> Camera
-@calls [Projection.default]
+@calls [Projection.default, DepthOfField.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 86
+@source_line 88
 
 ---
 
@@ -156,7 +157,7 @@
 @purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^EV100) (Lagarde & de Rousiers 2014)
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 100
+@source_line 103
 
 ---
 
@@ -171,7 +172,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 109
+@source_line 112
 
 ---
 
@@ -179,7 +180,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 125
+@source_line 128
 
 ---
 
@@ -195,7 +196,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 139
+@source_line 142
 
 ---
 
@@ -203,7 +204,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 157
+@source_line 160
 
 ---
 
@@ -221,7 +222,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 172
+@source_line 175
 
 ---
 
@@ -229,7 +230,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 196
+@source_line 199
 
 ---
 
@@ -242,7 +243,157 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 213
+@source_line 216
+
+---
+
+@type Sensor
+@kind struct
+@purpose The image area of the camera's sensor (film back), in millimetres
+@fields
+  width: f32 — Width in millimetres (importers carry Unreal's filmback width here)
+  height: f32 — Height in millimetres: with the camera's `fov_y` it gives the focal length
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 17
+
+---
+
+@fn Sensor.default
+@sig () -> Sensor
+@trait_impl Default
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 27
+
+---
+
+@type DepthOfField
+@kind struct
+@purpose Depth of field on a camera (off by default until M16's gate)
+@fields
+  enabled: bool — Whether the frame is blurred by depth
+  aperture: f32 — The aperture as an f-stop (focal length / diameter); it never changes the exposure
+  focus_distance: f32 — The distance in focus, in metres along the view direction
+  sensor: Sensor — The sensor (film back), in millimetres
+  max_coc: f32 — The largest blur radius as a fraction of the image's width
+@methods default, validate, lens
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 38
+
+---
+
+@fn DepthOfField.default
+@sig () -> DepthOfField
+@calls [Sensor.default]
+@trait_impl Default
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 55
+
+---
+
+@fn DepthOfField.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! DofError
+@calls [in_range]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 106
+
+---
+
+@fn DepthOfField.lens
+@purpose The thin lens of a perspective camera with vertical field of view `fov_y` (radians)
+@sig (self, fov_y: f32) -> ThinLens ! DofError
+@calls [DepthOfField.validate]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 115
+
+---
+
+@type DofError
+@kind enum
+@purpose Why depth-of-field settings, a lens or an image size were refused
+@variants
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
+  | FieldOfView(f32) — The vertical field of view was not in (0, π)
+  | FocusInsideLens(focus: f32, focal: f32) — The focus was not beyond the focal length, so nothing can be in focus
+  | ImageSize(width: u32, height: u32) — An image side was zero
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 68
+
+---
+
+@type ThinLens
+@kind struct
+@purpose A validated thin lens: what the circle of confusion is computed from
+@fields
+  focal_mm: f32
+  aperture: f32
+  focus_m: f32
+  sensor_height_mm: f32
+  max_coc: f32
+@methods focal_length_mm, scale_mm, coc_mm, terms
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 152
+
+---
+
+@fn ThinLens.focal_length_mm
+@purpose The focal length in millimetres
+@sig (self) -> f32
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 174
+
+---
+
+@fn ThinLens.scale_mm
+@purpose `K` in millimetres: the sensor diameter of a point at infinity, `f² / (N · (s − f))`
+@sig (self) -> f32
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 179
+
+---
+
+@fn ThinLens.coc_mm
+@purpose The signed diameter on the sensor in millimetres of a point at view depth `z` metres (negative in front of the...
+@sig (self, z: f32) -> f32
+@calls [ThinLens.scale_mm]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 186
+
+---
+
+@fn ThinLens.terms
+@purpose The per-pixel terms for an image of `width` × `height` pixels
+@sig (self, width: u32, height: u32) -> CocTerms ! DofError
+@calls [ThinLens.scale_mm]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 194
+
+---
+
+@type CocTerms
+@kind struct
+@purpose The circle of confusion in pixels of one image size: `diameter(z) = clamp(scale · (1 − focus / z), −2 · max_radius,...
+@fields
+  scale: f32 — `K` in pixels: the diameter of a point at infinity
+  focus: f32 — The focus distance in metres
+  max_radius: f32 — The largest radius in pixels (`max_coc` × the image's width)
+@methods diameter
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 163
+
+---
+
+@fn CocTerms.diameter
+@purpose The signed diameter in pixels of a point at view depth `z` metres, clamped to the largest
+@sig (self, z: f32) -> f32
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 208
 
 ---
 
@@ -425,7 +576,7 @@
 @methods new, attenuation
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 24
+@source_line 35
 
 ---
 
@@ -433,7 +584,7 @@
 @purpose The cone between half-angles `inner` and `outer` (radians)
 @sig (inner: f32, outer: f32) -> SpotCone
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 33
+@source_line 44
 
 ---
 
@@ -441,7 +592,7 @@
 @purpose The attenuation at `cos_theta` from the spot's axis
 @sig (self, cos_theta: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 43
+@source_line 54
 
 ---
 
@@ -464,14 +615,22 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 225
+@source_line 228
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 229
+@source_line 232
+
+---
+
+@fn in_range
+@purpose `Ok` when `value` is finite and in `min..=max`, else the error naming `field`
+@sig (field: str, value: f32, min: f32, max: f32) -> None ! DofError
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 138
 
 ---
 
@@ -496,7 +655,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 23
+@source_line 25
 
 ---
 
@@ -569,8 +728,16 @@
 
 ---
 
+@fn ev100_from_camera
+@purpose EV100 of a physical camera's `aperture` (f-stop), `shutter` (seconds) and `iso`: log2(N² / t · 100 / S) (Lagarde &...
+@sig (aperture: f32, shutter: f32, iso: f32) -> f32 ! str
+@source_file crates/concordia-render-types/src/units.rs
+@source_line 15
+
+---
+
 @fn distance_window
 @purpose Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the renderer's...
 @sig (d2: f32, range: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 15
+@source_line 26

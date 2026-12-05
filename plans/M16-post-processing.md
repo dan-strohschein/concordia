@@ -435,7 +435,21 @@ _Not started._
 _Not started._
 
 #### 16.4
-_Not started._
+Depth of field (branch `m16/16.4-depth-of-field`, ADR-0343). `concordia-render-types::dof`: `DepthOfField { enabled, aperture, focus_distance, sensor: Sensor, max_coc }` on `Camera` (off by default; reflected ranges; `validate` → `DofError` naming the field), `lens(fov_y)` → `ThinLens` (`focal_length_mm`, `coc_mm`), `terms(w, h)` → `CocTerms::diameter` (the CPU reference); `ev100_from_camera` in `units`. `concordia-render`: `post/dof.rs` and `shaders/dof.slang`, passes `post.dof_prepare`, `post.dof_tiles`, `post.dof_dilate`, `post.dof_gather`, `post.dof_composite` between the forward pass and the temporal resolve; `add_forward` keeps depth sampleable (`ForwardTargets::sampled_depth`); `Renderer::dof_job` validates and skips debug views and orthographic cameras; pipelines compile on first use.
+
+Tests: `cargo nextest run -p concordia-render-types --test dof` (`focal_length_follows_fov_and_sensor`, `coc_matches_thin_lens_reference`, `aperture_widens_the_circle_but_not_the_exposure`, `bad_dof_settings_are_errors_naming_the_field`, `ev100_from_camera_matches_lagarde`); `cargo nextest run -p concordia-render -E 'binary(dof) | test(dof_push) | test(/post::dof/)'` (`dof_off_is_bitwise_unchanged`, `in_focus_plane_stays_sharp`, `blur_grows_with_analytic_coc`, `no_halo_at_depth_edges` (goldens `m16_dof/sharp_post_far_wall`, `blurred_post_sharp_wall`, to bless), `dof_is_stable_under_taa`, `dof_with_msaa_and_without_temporal_works`, `renderer_refuses_bad_dof_settings`, `dof_push_matches_dof_slang`, two unit tests). Measured (Vulkan, 320 × 180): edge 10–90 % widths 0.97 / 3.54 / 5.28 / 7.83 px at f/8 / 4 / 2 / 1.4 against a uniform disc's 1.47 / 2.60 / 5.01 / 7.10 px; strafing flicker under TAA 0.0411 with DoF against 0.0499 without.
+
+**Decisions:**
+- **Focal length from `fov_y` and the sensor height only**, so there is never a second FoV; the sensor width is kept for importers (Unreal's filmback). Why: the refinement's answer to Q2.
+- **`max_coc` is a radius as a fraction of the image width, default 0.025** (Unreal's documented default for its maximum). The CoC is a signed diameter clamped to twice it. Why: Unreal's unit, so 16.7c maps it directly.
+- **Aperture never changes exposure; `ev100_from_camera` is for importers only.** Why: Unreal keeps aperture out of exposure.
+- **Scatter-as-gather at half the internal size, near and far fields, composited before the resolve** (Jimenez 2014). The far field is blended by each pixel's own full-resolution CoC, so in-focus pixels never take a neighbour's blur (the focus plane is bit for bit sharp); far taps behind the centre spread no further than the centre's own circle (no background bleeding over a nearer far surface); each tap weighs its area over its own circle's area, so coverage is physical. Why: fixed cost per texel, no halo at depth edges, and TAA smooths the half-resolution grid.
+- **A fixed 81-tap disc, not rotated per frame.** Why: the jitter already varies the sampling; a rotating pattern adds flicker. Measured: DoF lowers the strafing flicker (0.0411 against 0.0499).
+- **Depth availability:** sampleable and stored without temporal; with MSAA, min-resolved by every pass that ends the depth into the split's `depth_resolved` target. Why: reuses the existing resolve rather than a new pass; off changes nothing.
+- **Runs only in the lit view of a perspective camera; enabled settings are validated each frame.** Why: debug views show raw data (M10's `tonemapped()` rule); an orthographic camera has no thin lens.
+- **Pipelines compile on the first frame with DoF.** Why: projects without it never pay the compile.
+- **By design:** blended draws (particles) write no depth and take the CoC behind them; a near object's blur spreads outward only (its hidden background isn't available), so its inner edge stays opaque. Circular aperture only (Unreal's blade count and curvature aren't modelled).
+- **Godot (for 16.7c):** `CameraAttributesPractical` (far/near distance, transition, amount) is an artist's ramp, mapped Approximated by fitting a focus and an aperture; `CameraAttributesPhysical` maps focal length → `fov_y` through the sensor height, f-stop → `aperture`, focus → `focus_distance`, exposure through `ev100_from_camera`. Godot blurs after the opaque pass with no TAA step: a by-design difference.
 
 #### 16.5
 _Not started._
@@ -457,6 +471,7 @@ _Not started._
 
 ## References (clean room)
 - Jorge Jimenez, *Next Generation Post Processing in Call of Duty: Advanced Warfare* (SIGGRAPH 2014): bloom's downsample and upsample filters and the Karis average.
+- Michael Potmesil and Indranil Chakravarty, *A Lens and Aperture Camera Model for Synthetic Image Generation* (SIGGRAPH 1981): the thin-lens circle of confusion (16.4); Jimenez 2014 (above) also for depth of field's scatter-as-gather, near/far fields and tile dilation.
 - Sébastien Lagarde and Charles de Rousiers, *Moving Frostbite to Physically Based Rendering* (SIGGRAPH 2014): physical camera exposure (already used for EV100), and `ev100_from_camera` (EV100 from aperture, shutter and ISO).
 - Brian Karis, *High-Quality Temporal Supersampling* (SIGGRAPH 2014): luminance weighting against fireflies.
 - Morgan McGuire et al., *A Reconstruction Filter for Plausible Motion Blur* (I3D 2012).

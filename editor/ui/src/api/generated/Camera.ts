@@ -56,6 +56,7 @@ export interface Camera {
    * @maxItems 4
    */
   clear?: [number, number, number, number];
+  depth_of_field?: DepthOfField;
   /**
    * Exposure as EV100 (physical camera; 15 suits direct sunlight).
    */
@@ -67,4 +68,39 @@ export interface Camera {
   priority?: number;
   projection?: Projection;
   tonemap?: Tonemap;
+}
+/**
+ * Depth of field (off by default; M16 16.4).
+ */
+export interface DepthOfField {
+  /**
+   * The aperture as an f-stop (focal length / diameter); it never changes the exposure.
+   */
+  aperture?: number;
+  /**
+   * Whether the frame is blurred by depth.
+   */
+  enabled?: boolean;
+  /**
+   * The distance in focus, in metres along the view direction.
+   */
+  focus_distance?: number;
+  /**
+   * The largest blur radius as a fraction of the image's width.
+   */
+  max_coc?: number;
+  sensor?: Sensor;
+}
+/**
+ * The sensor (film back), in millimetres.
+ */
+export interface Sensor {
+  /**
+   * Height in millimetres: with the camera's `fov_y` it gives the focal length.
+   */
+  height?: number;
+  /**
+   * Width in millimetres (importers carry Unreal's filmback width here).
+   */
+  width?: number;
 }
