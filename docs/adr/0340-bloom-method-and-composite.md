@@ -1,5 +1,5 @@
 # ADR-0340: Bloom's method and composite
-- Status: Proposed (M16 16.1)
+- Status: Accepted (M16 gate, 2026-12-05; written in step 16.1, approved by the author 2026-12-04)
 - Date: 2026-12-04
 - Builds on: ADR-0018 (M16), M4's pre-exposure and tonemap pass, ADR-0102 (emission in nits)
 
