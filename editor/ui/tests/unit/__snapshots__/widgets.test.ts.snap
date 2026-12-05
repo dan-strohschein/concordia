@@ -176,6 +176,19 @@ exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
                 "inner": {
                   "fields": [
                     {
+                      "doc": "The meter's calibration in stops: how much brighter than the metered middle grey the
+target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0345).",
+                      "label": "Calibration Ev",
+                      "name": "calibration_ev",
+                      "optional": true,
+                      "widget": {
+                        "integer": false,
+                        "kind": "number",
+                        "max": 15,
+                        "min": -15,
+                      },
+                    },
+                    {
                       "doc": "The percentage below which pixels count (the brightest beyond it are ignored).",
                       "label": "High Percent",
                       "name": "high_percent",

@@ -568,11 +568,12 @@ pub(crate) fn spawn_camera(q: &mut Quarry, eye: Vec3, target: Vec3) -> Value {
         "entity.spawn",
         json!({"actor": "agent:gate", "components": {
             "Transform": {"translation": eye.to_array(), "rotation": rotation.to_array(), "scale": [1.0, 1.0, 1.0]},
-            "Camera": {
+            // Pinned post-off (ADR-0345): the destruction and garment goldens are references.
+            "Camera": concordia_tests::post_pin::post_off(json!({
                 "clear": [0.45, 0.6, 0.8, 1.0], "exposure_ev100": 15.0, "msaa": "X4", "priority": 1,
                 "projection": {"Perspective": {"far": 200.0, "fov_y": 0.8, "near": 0.1}},
                 "tonemap": "AgX"
-            }
+            }))
         }}),
     )["id"]
         .clone()

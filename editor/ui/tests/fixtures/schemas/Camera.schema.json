@@ -4,6 +4,12 @@
       "additionalProperties": false,
       "description": "Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles,\nmin = max fixes the exposure).",
       "properties": {
+        "calibration_ev": {
+          "description": "The meter's calibration in stops: how much brighter than the metered middle grey the\ntarget exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0345).",
+          "maximum": 15.0,
+          "minimum": -15.0,
+          "type": "number"
+        },
         "high_percent": {
           "description": "The percentage below which pixels count (the brightest beyond it are ignored).",
           "maximum": 100.0,
@@ -621,9 +627,10 @@
       }
     },
     "exposure": {
-      "compensation": 1.5,
+      "compensation": 0.0,
       "mode": {
         "Auto": {
+          "calibration_ev": 1.5,
           "high_percent": 95.0,
           "low_percent": 80.0,
           "max_ev100": 16.0,

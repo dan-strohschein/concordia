@@ -93,6 +93,10 @@ Scene(
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure: (
+                        compensation: 0.0,
+                        mode: Manual,
+                    ),
                     exposure_ev100: 10.0,
                     msaa: X4,
                     priority: 0,

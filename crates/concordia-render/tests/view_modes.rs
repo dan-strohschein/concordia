@@ -140,7 +140,11 @@ fn post_scene(mode: ViewMode) -> Scene {
     let camera = Camera {
         exposure: match mode {
             ViewMode::exposure_histogram => concordia_render::Exposure {
-                mode: concordia_render::ExposureMode::Auto(Default::default()),
+                // The meter uncalibrated, as when the golden was blessed (M16 16.8).
+                mode: concordia_render::ExposureMode::Auto(concordia_render::AutoExposure {
+                    calibration_ev: 0.0,
+                    ..Default::default()
+                }),
                 compensation: 0.0,
             },
             _ => Camera::reference().exposure,

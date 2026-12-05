@@ -43,14 +43,20 @@ pub(crate) const PINNED: [&str; 23] = [
     "examples/m12-rig/scenes/strider.scene.ron",
 ];
 
-/// Showcase scenes (Lamplight, the dark room and fog hall, Sparx's scenes): they take the new
-/// defaults, and their goldens are re-blessed once; tests that compare their radiometry pin
-/// them in the harness (`concordia_tests::post_pin`).
-pub(crate) const SHOWCASE: [&str; 11] = [
+/// Showcase scenes that take the full defaults (Lamplight, the dark room and fog hall); their
+/// goldens are re-blessed once. Tests that compare their radiometry pin them in the harness
+/// (`concordia_tests::post_pin`).
+pub(crate) const SHOWCASE: [&str; 4] = [
     "examples/m2-lamplight/scenes/harbour_watch.scene.ron",
     "examples/m2-lamplight/scenes/town.scene.ron",
     "examples/m9-photon/scenes/dark_room.scene.ron",
     "examples/m9-photon/scenes/fog_hall.scene.ron",
+];
+
+/// Sparx's scenes: lit in the dark, so they keep the default bloom but author Manual exposure at
+/// their own EV (as Unreal artists set min = max), which auto-exposure would lift to a white
+/// field (ADR-0345).
+pub(crate) const SPARX: [&str; 7] = [
     "examples/m11-sparx/scenes/brazier_hall.scene.ron",
     "examples/m11-sparx/scenes/campfire.scene.ron",
     "examples/m11-sparx/scenes/comet_trail.scene.ron",
@@ -118,6 +124,25 @@ fn m16_showcase_scenes_take_the_defaults() {
             assert_eq!(
                 camera.exposure, defaults.exposure,
                 "{path}: default exposure"
+            );
+        }
+    }
+}
+
+/// The Sparx scenes bloom by default and expose by hand.
+#[test]
+fn m16_sparx_scenes_bloom_and_expose_by_hand() {
+    for path in SPARX {
+        for camera in cameras(path) {
+            assert_eq!(
+                camera.bloom,
+                Camera::default().bloom,
+                "{path}: default bloom"
+            );
+            assert_eq!(
+                camera.exposure,
+                pre_flip().1,
+                "{path}: Manual, no compensation"
             );
         }
     }

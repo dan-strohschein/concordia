@@ -29,6 +29,11 @@ export interface Exposure {
  */
 export interface AutoExposure {
   /**
+   * The meter's calibration in stops: how much brighter than the metered middle grey the
+   * target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0345).
+   */
+  calibration_ev?: number;
+  /**
    * The percentage below which pixels count (the brightest beyond it are ignored).
    */
   high_percent?: number;

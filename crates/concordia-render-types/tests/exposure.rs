@@ -503,3 +503,29 @@ fn percentile_ev100_clamps_the_percent_to_0_100() {
     assert_eq!(h.percentile_ev100(-5.0), h.percentile_ev100(0.0));
     assert!(h.percentile_ev100(150.0).is_some());
 }
+
+/// The meter's calibration (ADR-0345) brightens the auto target by its stops before the clamp,
+/// and is refused when not finite or past ±15 stops.
+#[test]
+fn calibration_brightens_the_auto_target() {
+    let plain = AutoExposure {
+        calibration_ev: 0.0,
+        ..AutoExposure::default()
+    };
+    let calibrated = AutoExposure {
+        calibration_ev: 1.5,
+        ..plain
+    };
+    assert_eq!(plain.target_ev100(8.0), 8.0);
+    assert_eq!(calibrated.target_ev100(8.0), 6.5, "1.5 stops brighter");
+    assert_eq!(calibrated.target_ev100(-30.0), -4.0, "still clamped to min");
+    for bad in [f32::NAN, 16.0, -16.0] {
+        let err = AutoExposure {
+            calibration_ev: bad,
+            ..plain
+        }
+        .validate()
+        .unwrap_err();
+        assert!(err.to_string().contains("calibration_ev"), "{err}");
+    }
+}

@@ -360,9 +360,63 @@ fn default_environment_writes_its_look_explicitly() {
         ),
         "Linear is exact"
     );
+    // Godot has no auto-exposure by default: Manual, with the compensation written (M16 16.8).
+    assert_eq!(settings.exposure.mode, Some(IxExposureMode::Manual));
+    assert_eq!(settings.exposure.compensation, Some(0.0));
     let cam = camera(&p, &doc);
     assert_eq!(cam.tonemap, Tonemap::Linear);
     assert_eq!(cam.bloom.intensity, 0.0);
+    assert_eq!(
+        cam.exposure.mode,
+        ExposureMode::Manual,
+        "{:?}",
+        cam.exposure
+    );
+    assert_eq!(cam.exposure.compensation, 0.0);
+}
+
+/// Camera attributes without auto-exposure keep Godot's Manual look, compensation written even
+/// at 0 (M16 16.8: the engine defaults to auto).
+#[test]
+fn attributes_without_auto_exposure_import_as_manual() {
+    let p = project(&level(
+        "background_mode = 1",
+        Some(("CameraAttributesPractical", "exposure_multiplier = 1.0")),
+    ));
+    let doc = p.read();
+    let e = post(&doc).exposure;
+    assert_eq!(e.mode, Some(IxExposureMode::Manual), "{e:?}");
+    assert_eq!(e.compensation, Some(0.0), "{e:?}");
+    let cam = camera(&p, &doc);
+    assert_eq!(cam.exposure.mode, ExposureMode::Manual);
+    assert_eq!(cam.exposure.compensation, 0.0);
+}
+
+/// Godot's auto-exposure aims at `auto_exposure_scale` (carried as compensation), so the engine
+/// meter's own calibration is written as 0; at scale 0.18 the compensation is written as 0.
+#[test]
+fn godot_auto_exposure_writes_no_meter_calibration() {
+    let p = project(&level(
+        "background_mode = 1",
+        Some((
+            "CameraAttributesPractical",
+            "auto_exposure_enabled = true\nauto_exposure_scale = 0.18",
+        )),
+    ));
+    let doc = p.read();
+    let e = post(&doc).exposure;
+    assert_eq!(e.calibration_ev, Some(0.0), "{e:?}");
+    assert_eq!(
+        e.compensation,
+        Some(0.0),
+        "middle grey is no compensation: {e:?}"
+    );
+    let cam = camera(&p, &doc);
+    let ExposureMode::Auto(auto) = cam.exposure.mode else {
+        panic!("auto exposure: {:?}", cam.exposure)
+    };
+    assert_eq!(auto.calibration_ev, 0.0);
+    assert_eq!(cam.exposure.compensation, 0.0);
 }
 
 #[test]
@@ -438,8 +492,10 @@ fn physical_sensitivity_is_the_camera_not_compensation() {
     ));
     let doc = p.read();
     let e = post(&doc).exposure;
+    // Compensation is always written since M16 16.8; the ISO adds no stops to it.
     assert_eq!(
-        e.compensation, None,
+        e.compensation,
+        Some(0.0),
         "ISO goes into EV100, not compensation: {e:?}"
     );
     assert_eq!(e.camera.map(|c| c.iso), Some(400.0));

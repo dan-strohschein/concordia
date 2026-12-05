@@ -62,11 +62,17 @@ fn yard(lux: f32, camera: Camera) -> (Scene, EntityId, EntityId) {
     (s, sun, cam)
 }
 
+/// A camera auto-exposed with `settings`, the meter uncalibrated (`calibration_ev` 0, M16 16.8):
+/// these tests check the metering and adaptation against analytic EVs; the calibration's shift
+/// is `concordia-render-types`' `calibration_brightens_the_auto_target`.
 fn auto(settings: AutoExposure) -> Camera {
     Camera {
         msaa: Msaa::Off,
         exposure: Exposure {
-            mode: ExposureMode::Auto(settings),
+            mode: ExposureMode::Auto(AutoExposure {
+                calibration_ev: 0.0,
+                ..settings
+            }),
             compensation: 0.0,
         },
         ..Camera::reference()

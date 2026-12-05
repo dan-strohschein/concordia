@@ -126,6 +126,9 @@ pub struct IxExposure {
     /// Auto: the percentage below which pixels count.
     #[serde(default)]
     pub high_percent: Option<f64>,
+    /// Auto: the meter's calibration in stops, brighter than metered middle grey (since 1.7).
+    #[serde(default)]
+    pub calibration_ev: Option<f64>,
 }
 
 /// The engine's tonemappers.
@@ -309,6 +312,7 @@ impl IxExposure {
         pick(&mut self.speed_down, &o.speed_down);
         pick(&mut self.low_percent, &o.low_percent);
         pick(&mut self.high_percent, &o.high_percent);
+        pick(&mut self.calibration_ev, &o.calibration_ev);
     }
 }
 

@@ -1073,6 +1073,7 @@
   speed_down: f64? — Auto: adaptation from bright to dark (f-stops per second)
   low_percent: f64? — Auto: the percentage of the darkest pixels ignored
   high_percent: f64? — Auto: the percentage below which pixels count
+  calibration_ev: f64? — Auto: the meter's calibration in stops, brighter than metered middle grey (since 1.7)
 @methods overlay
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs

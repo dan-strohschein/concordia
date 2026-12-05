@@ -44,6 +44,7 @@ fn camera_defaults_turn_bloom_and_auto_exposure_on() {
             low_percent: 80.0,
             high_percent: 95.0,
             metering: Metering::Average,
+            calibration_ev: 1.5,
         }),
         "auto-exposure with the refinement's defaults"
     );
@@ -52,8 +53,9 @@ fn camera_defaults_turn_bloom_and_auto_exposure_on() {
     assert_eq!(camera.exposure.validate(), Ok(()));
 }
 
-/// 16.8's measurements (ADR-0345): bloom 0.1 holds the dark room's look, and +1.5 stops of
-/// compensation brings auto-exposure to the dark room's and atrium's tuned manual EV.
+/// 16.8's measurements (ADR-0345): bloom 0.1 holds the dark room's look, and the meter's
+/// +1.5-stop calibration brings auto-exposure to the dark room's and atrium's tuned manual EV.
+/// Compensation stays 0, so Manual is untouched.
 #[test]
 fn the_defaults_are_the_measured_values() {
     let camera = Camera::default();
@@ -62,11 +64,36 @@ fn the_defaults_are_the_measured_values() {
         camera.bloom.intensity,
         concordia_render_types::bloom::DEFAULT_INTENSITY
     );
-    assert_eq!(camera.exposure.compensation, 1.5);
     assert_eq!(
-        camera.exposure.compensation,
-        concordia_render_types::exposure::DEFAULT_COMPENSATION
+        camera.exposure.compensation, 0.0,
+        "compensation is the user's"
     );
+    let auto = camera.exposure.auto().expect("auto by default");
+    assert_eq!(auto.calibration_ev, 1.5);
+    assert_eq!(
+        auto.calibration_ev,
+        concordia_render_types::exposure::DEFAULT_CALIBRATION_EV
+    );
+}
+
+/// A camera written `exposure: (mode: Manual)` with no compensation exposes exactly as every
+/// camera did before the flip: its own `exposure_ev100`, nothing added.
+#[test]
+fn manual_without_compensation_renders_as_before_the_flip() {
+    let camera: Camera =
+        serde_json::from_str(r#"{"exposure_ev100": 9.0, "exposure": {"mode": "Manual"}}"#).unwrap();
+    assert_eq!(camera.exposure, pre_flip_exposure());
+    assert_eq!(
+        camera.exposure().to_bits(),
+        (1.0 / (1.2 * 2f32.powf(9.0))).to_bits(),
+        "Manual at EV100 9, bit for bit"
+    );
+    let pinned = Camera {
+        exposure_ev100: 9.0,
+        ..Camera::default()
+    }
+    .post_off();
+    assert_eq!(camera.exposure().to_bits(), pinned.exposure().to_bits());
 }
 
 #[test]

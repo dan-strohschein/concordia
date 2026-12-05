@@ -681,6 +681,6 @@ ImportProvenance(
             unmapped: [],
         ),
     ],
-    schema_version: "1.6",
+    schema_version: "1.7",
     source: "Godot 4.7",
 )

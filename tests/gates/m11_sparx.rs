@@ -524,6 +524,8 @@ fn m11_item4_scene_images_match_their_goldens() {
     }
     let dir = sample_copy();
     let backend = concordia_rhi_select::choose_from_env(Default::default()).unwrap();
+    // Every scene is checked before failing, so one run writes every changed image for review.
+    let mut failed = Vec::new();
     for scene in SCENES {
         assert_particles_drawn(dir.path(), scene.name);
         let image = render(dir.path(), scene.name, IMAGE_TICKS, false);
@@ -533,10 +535,11 @@ fn m11_item4_scene_images_match_their_goldens() {
             "{}: two runs give identical images",
             scene.name
         );
-        store
-            .check_on(Some(backend), SUITE, scene.name, &image)
-            .unwrap_or_else(|e| panic!("{}: {e}", scene.name));
+        if let Err(e) = store.check_on(Some(backend), SUITE, scene.name, &image) {
+            failed.push(format!("{}: {e}", scene.name));
+        }
     }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// Item 4 in part: the campfire draws its particles (waits for 11.8; fails fast and cheaply).

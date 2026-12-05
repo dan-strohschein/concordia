@@ -62,6 +62,11 @@ fn unreal_unbound_volume_maps_to_camera() {
     };
     assert_eq!((auto.min_ev100, auto.max_ev100), (-2.0, 14.0));
     assert_eq!((auto.low_percent, auto.high_percent), (75.0, 92.0));
+    // Unreal 5 has no calibration constant: the meter keeps the engine's (M16 16.8, ADR-0345).
+    assert_eq!(
+        auto.calibration_ev,
+        concordia_render_types::exposure::DEFAULT_CALIBRATION_EV
+    );
     assert_eq!(
         cam.exposure.compensation, 0.0,
         "the camera's own bias wins over the volume's"
