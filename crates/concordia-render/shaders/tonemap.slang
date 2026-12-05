@@ -1,12 +1,35 @@
 // HDR → display. Mirrors concordia_render::tonemap (CPU reference; a test keeps them equal):
 // 0 AgX (Sobotka; minimal analytic fit), 1 Khronos PBR Neutral, 2 ACES fitted (Narkowicz), 3 linear clamp.
-// Each pipeline variant is one entry point over `display`: `tonemap` (the plain frame) and
-// `tonemap_bloom` (M16 16.1, bloom composited first) and `tonemap_bloom_view` (16.7a, the `bloom`
-// view: the chain alone); later post effects add their own.
+// Two entry points over `display`: `tonemap`, the plain frame (every post effect off, bit for bit),
+// and `tonemap_post`, one family specialised by `#define`s (`post/grade.rs`' `TonemapFeatures`): bloom's
+// composite (M16 16.1), white balance and the grade before the operator, the LUT after it (16.3b),
+// and the `bloom` view's chain alone in place of the frame (16.7a).
 import bindless;
 import bloom;
+import grade;
+
+#ifndef TONEMAP_BLOOM
+#define TONEMAP_BLOOM 0
+#endif
+#ifndef TONEMAP_GRADE
+#define TONEMAP_GRADE 0
+#endif
+#ifndef TONEMAP_LUT
+#define TONEMAP_LUT 0
+#endif
+#ifndef TONEMAP_BLOOM_VIEW
+#define TONEMAP_BLOOM_VIEW 0
+#endif
 
 struct TonemapPush { uint hdr; uint mode; };
+
+// `tonemap_post`'s push: bloom's composite inputs (as `BloomCompositePush`) and the grade buffer.
+struct TonemapPostPush {
+    uint hdr; uint mode; uint buffer; uint offset; uint width; uint height;
+    uint out_width; uint out_height; uint out;
+    float intensity; float threshold; float knee; float radius; float inv_levels;
+    uint grade;
+};
 struct VsOut { float4 position : SV_Position; };
 
 [shader("vertex")]
@@ -74,14 +97,30 @@ float4 tonemap(VsOut i, uniform TonemapPush push) : SV_Target {
     return display(c, push.mode);
 }
 
-[shader("fragment")]
-float4 tonemap_bloom(VsOut i, uniform BloomCompositePush push) : SV_Target {
-    uint2 pixel = uint2(i.position.xy);
-    float3 c = g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
-    return display(bloom_composite(push, c, pixel), push.mode);
+// Bloom's composite inputs out of the family's push.
+BloomCompositePush bloom_inputs(TonemapPostPush p) {
+    BloomCompositePush b = { p.hdr, p.mode, p.buffer, p.offset, p.width, p.height,
+                             p.out_width, p.out_height, p.out,
+                             p.intensity, p.threshold, p.knee, p.radius, p.inv_levels };
+    return b;
 }
 
 [shader("fragment")]
-float4 tonemap_bloom_view(VsOut i, uniform BloomCompositePush push) : SV_Target {
-    return display(bloom_result(push, uint2(i.position.xy)), push.mode);
+float4 tonemap_post(VsOut i, uniform TonemapPostPush push) : SV_Target {
+    uint2 pixel = uint2(i.position.xy);
+    float3 c = g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
+#if TONEMAP_BLOOM_VIEW
+    c = bloom_result(bloom_inputs(push), pixel);
+#elif TONEMAP_BLOOM
+    c = bloom_composite(bloom_inputs(push), c, pixel);
+#endif
+#if TONEMAP_GRADE
+    c = grade_hdr(push.grade, c);
+#endif
+    float4 d = display(c, push.mode);
+#if TONEMAP_LUT
+    d.rgb = grade_lut(push.grade, d.rgb);
+#endif
+    return d;
 }
+

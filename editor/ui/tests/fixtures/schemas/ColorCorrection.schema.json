@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One correction set: each value is RGB plus a luminance channel (`w`) applied to all three.",
+  "properties": {
+    "contrast": {
+      "description": "Contrast around middle grey (1: none).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    },
+    "gain": {
+      "description": "Multiplier (1: none).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    },
+    "gamma": {
+      "description": "Midtone power, `x^(1/gamma)` (1: none).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    },
+    "offset": {
+      "description": "Added after the gain (0: none).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    },
+    "saturation": {
+      "description": "Purity around the luminance (1: none; 0: grey).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    }
+  },
+  "title": "ColorCorrection",
+  "type": "object",
+  "x-concordia-type": "ColorCorrection"
+}

@@ -236,8 +236,6 @@ impl Uploads {
     }
 
     /// A 3D colour LUT as a sampled bindless RGBA16F volume (`lut.slang`'s `lut_sample` reads it).
-    // The tonemap pass applies it from 16.3b; until then only `lut_check` calls it.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn lut(
         &mut self,
         device: &dyn Device,
@@ -484,6 +482,8 @@ pub(crate) struct GpuAssets {
     /// Per skinned mesh, the bind-space box of each joint's vertices (`concordia_anim::joint_bounds`).
     pub(crate) joint_bounds: BTreeMap<AssetRef, concordia_anim::JointBounds>,
     pub(crate) textures: BTreeMap<AssetRef, (Texture, u32)>,
+    /// 3D colour LUTs cameras grade with (M16 16.3b).
+    pub(crate) luts: BTreeMap<AssetRef, crate::post::grade::GpuLut>,
 }
 
 impl GpuAssets {
@@ -495,6 +495,10 @@ impl GpuAssets {
         self.meshes.clear();
         self.joint_bounds.clear();
         self.textures.clear();
+        self.luts
+            .values()
+            .for_each(|l| device.destroy_texture(l.texture));
+        self.luts.clear();
     }
 }
 

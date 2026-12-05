@@ -4855,7 +4855,8 @@
   meshlet_vs: ShaderSource — `meshlet_vs`, paired with the forward fragment shaders
   shaped: dict[ProgramShape, ShaderSource] — The forward fragment shader specialized to each layered program shape seen
   tonemap: (ShaderSource, ShaderSource)
-  tonemaps: dict[u8, Pipeline]
+  tonemap_post: dict[TonemapFeatures, ShaderSource]
+  tonemaps: dict[(TonemapFeatures, u8), Pipeline]
   overlay: (ShaderSource, ShaderSource)
   overlays: dict[u8, Pipeline]
   ui: (ShaderSource, ShaderSource)
@@ -4900,13 +4901,11 @@
 ---
 
 @fn Pipelines.tonemap
-@purpose The tonemap pipeline writing `format` (sRGB RGBA for captures, BGRA for window surfaces). Single-sample, no depth, opaque; memoised by `format as u8` [src: crates/concordia-render/src/pipelines.rs:419-435]
-@sig (mut self, device: dyn Device, format: Format) -> Pipeline ! RenderError
-@calls [concordia-rhi.Device.create_graphics_pipeline]
+@purpose The tonemap pipeline composing `features`, writing `format` (sRGB RGBA for captures, BGRA for window surfaces); with no feature, the plain `tonemap` entry (M16 16.3b). Memoised by (features, format)
+@sig (mut self, device: dyn Device, format: Format, features: TonemapFeatures) -> Pipeline ! RenderError
+@calls [Pipelines.tonemap_fragment, concordia-rhi.Device.create_graphics_pipeline]
 @source_file crates/concordia-render/src/pipelines.rs
-@source_line 414
-@errors RenderError::Gpu from create_graphics_pipeline (`?`); nothing is cached on failure [src: crates/concordia-render/src/pipelines.rs:423-434]
-
+@source_line 478
 ---
 
 @fn Pipelines.overlay
@@ -10064,11 +10063,11 @@
 ---
 
 @fn add_tonemap
-@purpose Tonemap pass: HDR (read by bindless index) → sRGB output in one render pass. A full-screen triangle draws first, then the in-game UI in display space, then the editor overlays on top. The output is loaded with DontCare, so the tonemap triangle must cover every pixel [src: crates/concordia-render/src/renderer.rs:3904] [src: crates/concordia-render/src/renderer.rs:3928-3970]
-@sig (graph: RenderGraph, hdr: GraphTexture, out: GraphTexture, (pipeline,ui,overlay): (Pipeline, UiDraw?, OverlayDraw?), tonemap: Tonemap, device: Arc[dyn Device]) -> None
+@purpose Tonemap pass: HDR (read by bindless index) → sRGB output in one render pass. A full-screen triangle draws first, then the in-game UI in display space, then the editor overlays on top. The output is loaded with DontCare, so the tonemap triangle must cover every pixel [src: crates/concordia-render/src/renderer.rs:3904] [src: crates/concordia-render/src/renderer.rs:3928-3970]. With bloom or a grade it pushes `TonemapPostPush` (M16 16.3b), else today's 8 bytes
+@sig (graph: RenderGraph, (hdr,bloom,grade): (GraphTexture, BloomFrame?, u32?), out: GraphTexture, (pipeline,ui,overlay): (Pipeline, UiDraw?, OverlayDraw?), tonemap: Tonemap, device: Arc[dyn Device]) -> None
 @calls [tonemap_shader_mode, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3913
+@source_line 4320
 
 ---
 
@@ -12727,7 +12726,7 @@
 
 @type BloomCompositePush
 @kind struct
-@purpose Push constants of `tonemap_bloom` and `bloom_composite_check` (mirrors `bloom.slang`).
+@purpose Push constants of `bloom_composite_check`, and bloom's part of `tonemap_post`'s (mirrors `bloom.slang`).
 @fields
   hdr: u32 — The HDR texture
   mode: u32 — The tonemapper's mode (the tonemap pass)
@@ -12783,9 +12782,9 @@
 @kind enum
 @purpose What the tonemap pass shows of bloom's chain
 @variants
-  | Composite — Composited over the frame (`tonemap_bloom`)
-  | Alone — Alone, in place of the frame: the `bloom` view (`tonemap_bloom_view`, M16 16.7a)
-@methods for_frame, entry_point
+  | Composite — Composited over the frame (`TonemapFeatures::BLOOM`)
+  | Alone — Alone, in place of the frame: the `bloom` view (`TonemapFeatures::BLOOM_VIEW`, M16 16.7a)
+@methods for_frame
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-render/src/bloom.rs
 @source_line 364
@@ -12797,14 +12796,6 @@
 @sig (tonemapped: bool, on: bool, post_view: PostView?) -> BloomOutput?
 @source_file crates/concordia-render/src/bloom.rs
 @source_line 374
-
----
-
-@fn BloomOutput.entry_point
-@purpose The tonemap entry point (`tonemap.slang`) that shows it
-@sig (self) -> str
-@source_file crates/concordia-render/src/bloom.rs
-@source_line 387
 
 ---
 
@@ -12842,29 +12833,11 @@
 ---
 
 @fn Pipelines.bloom
-@purpose Bloom's chain pipelines (`bloom.slang`, M16 16.1), compiled once
+@purpose Bloom's chain pipelines (M16 16.1), compiled once.
 @sig (mut self, device: dyn Device) -> BloomPipelines ! RenderError
 @calls [compute_pipeline, concordia-render/shaders.bloom_down, concordia-render/shaders.bloom_up]
 @source_file crates/concordia-render/src/pipelines.rs
-@source_line 509
-
----
-
-@fn Pipelines.bloom_fragment
-@purpose The fragment shader of the tonemap variant showing `shown`, compiled once
-@sig (mut self, device: dyn Device, shown: BloomOutput) -> ShaderSource ! RenderError
-@calls [compile, BloomOutput.entry_point, concordia-shaders.ShaderModule.source, concordia-render/shaders.tonemap_bloom, concordia-render/shaders.tonemap_bloom_view]
-@source_file crates/concordia-render/src/pipelines.rs
 @source_line 526
-
----
-
-@fn Pipelines.tonemap_bloom
-@purpose The tonemap pipeline reading bloom's chain (`tonemap_bloom` composites it, `tonemap_bloom_view` shows it alone), writing `format`
-@sig (mut self, device: dyn Device, format: Format, shown: BloomOutput) -> Pipeline ! RenderError
-@calls [Pipelines.bloom_fragment, concordia-rhi.Device.create_graphics_pipeline]
-@source_file crates/concordia-render/src/pipelines.rs
-@source_line 548
 
 ---
 
@@ -13027,6 +13000,33 @@
 @sig (self) -> PostSettings
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 1147
+
+---
+
+@fn Pipelines.tonemap_fragment
+@purpose The family's fragment shader for `features`, compiled on first use (`tonemap.slang`'s `tonemap_post` with `TONEMAP_*` defines; the plain entry when empty)
+@sig (mut self, device: dyn Device, features: TonemapFeatures) -> ShaderSource ! RenderError
+@calls [compile_with, TonemapFeatures.entry, TonemapFeatures.defines]
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 508
+
+---
+
+@fn Renderer.grade_buffer
+@purpose This frame's grade buffer for `grading`, with its LUT, as a bindless index; a LUT the GPU doesn't hold is an error naming it
+@sig (mut self, device: dyn Device, frame: FrameResources, grading: Grading) -> u32 ! RenderError
+@calls [grade_data, Grading.constants, FrameResources.keep, Recycler.buffer]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 3923
+
+---
+
+@fn grading_of
+@purpose `grading` when it changes the image `shown` (tonemapped views, not the `bloom` view)
+@sig (grading: Grading, shown: ViewMode) -> Grading?
+@calls [ViewMode.post_view]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4233
 
 ---
 

@@ -1,5 +1,5 @@
 //! Bloom (M16 16.1, ADR-0340): the `post.bloom` compute chain (`bloom.slang`) over the
-//! pre-exposed HDR image, composited by the tonemap pass's `tonemap_bloom` variant. The CPU
+//! pre-exposed HDR image, composited by the tonemap pass's `tonemap_post` family (`TONEMAP_BLOOM`). The CPU
 //! reference and the settings are `concordia-render-types::bloom`, re-exported here; with bloom
 //! off nothing here runs and the tonemap pass is today's.
 
@@ -154,7 +154,7 @@ impl BloomPush {
     }
 }
 
-/// Push constants of `tonemap_bloom` and `bloom_composite_check` (mirrors `bloom.slang`).
+/// Push constants of `bloom_composite_check`, and bloom's part of `tonemap_post`'s (mirrors `bloom.slang`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct BloomCompositePush {
@@ -224,7 +224,7 @@ impl BloomCompositePush {
     }
 
     /// The push constants' bytes.
-    pub(crate) fn bytes(&self) -> Vec<u8> {
+    pub fn bytes(&self) -> Vec<u8> {
         let words = [
             self.hdr,
             self.mode,
@@ -362,9 +362,9 @@ pub(crate) fn buffer_desc(layout: &BloomLayout) -> BufferDesc {
 /// What the tonemap pass shows of bloom's chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum BloomOutput {
-    /// Composited over the frame (`tonemap_bloom`).
+    /// Composited over the frame (`TonemapFeatures::BLOOM`).
     Composite,
-    /// Alone, in place of the frame: the `bloom` view (`tonemap_bloom_view`, M16 16.7a).
+    /// Alone, in place of the frame: the `bloom` view (`TonemapFeatures::BLOOM_VIEW`, M16 16.7a).
     Alone,
 }
 
@@ -380,14 +380,6 @@ impl BloomOutput {
             (true, Some(crate::view_mode::PostView::Bloom), _) => Some(Self::Alone),
             (true, None, true) => Some(Self::Composite),
             _ => None,
-        }
-    }
-
-    /// The tonemap entry point (`tonemap.slang`) that shows it.
-    pub(crate) fn entry_point(self) -> &'static str {
-        match self {
-            Self::Composite => "tonemap_bloom",
-            Self::Alone => "tonemap_bloom_view",
         }
     }
 }
@@ -471,8 +463,6 @@ mod tests {
             BloomOutput::for_frame(false, true, Some(PostView::Bloom)),
             None
         );
-        assert_eq!(BloomOutput::Composite.entry_point(), "tonemap_bloom");
-        assert_eq!(BloomOutput::Alone.entry_point(), "tonemap_bloom_view");
     }
 
     #[test]
