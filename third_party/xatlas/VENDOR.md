@@ -1,0 +1,11 @@
+# xatlas (vendored; M15 spike 15.0b)
+- Upstream: https://github.com/jpcy/xatlas
+- Version: no tags upstream; commit f700c7790aaa030e794b52ba7791a05c085faf0c (master, 2022-07-25).
+- License: MIT (LICENSE, copyright 2018-2020 Jonathan Young).
+- Copied: `source/xatlas/xatlas.cpp`, `xatlas.h`, `xatlas_c.h` (into `source/`) and `LICENSE`. Examples, tests, extra tools and premake files are not vendored.
+- SHA-256:
+  - `LICENSE` 2c16d5b1c2808277fe975b4f70f0fd9afc9b3bcf04e6c676665a82cb2d5579e3
+  - `source/xatlas.cpp` 0ed0283aad005c94738cb0cc4612dba264379d29dea5b3c9b242f2d4752d5df4
+  - `source/xatlas.h` e7675335ad8ab1c1cc9060ad153cf6b8ba2ee914282044eb5f02c49590218fbd
+  - `source/xatlas_c.h` 3aef0438ca395a7c4c215de9fe40460a4530d19654bd21a3f849c76775fbc972
+- Unmodified. Built by `crates/xatlas-sys/build.rs` with `cc` twice (`XA_MULTITHREADED=1` and `=0`, the latter renamed by a forced include), C++14, `-O2` in every profile, `-ffp-contract=off`, no exceptions or RTTI, `XATLAS_C_API=1`, and a forced include (`shim/xatlas_libm.h`) that routes `sinf`, `cosf`, `acosf`, `atan2f`, `qsort` and `std::thread::hardware_concurrency` to Concordia's Rust side.
