@@ -1,20 +1,29 @@
 # concordia-unwrap: agent guide
 
 ## Purpose
-Automatic UV generation (M15). Today (15.0a) it re-exports the UV quality metrics every unwrapper is judged by (`concordia-uv-metrics`, as `metrics`) and holds, behind the dev-only `corpus` feature, the reference meshes they are measured on. The unwrapper itself arrives in 15.1.
+Automatic UV generation (M15): our own unwrapper (ADR-0320), the UV quality metrics every unwrap is judged by (re-exported from `concordia-uv-metrics` as `metrics`) and, behind the dev-only `corpus` feature, the reference meshes they are measured on.
 
 ## Public entry points
+- `unwrap(&UnwrapInput, &UnwrapSettings, &JobSystem) -> Result<Unwrapped, UnwrapError>`: charts, LSCM, packing into `[0, 1]²`; `Unwrapped { xref, indices, uvs, charts }` (`xref[new] = source vertex`, triangle `t` of the output is triangle `t` of the input)
+- `remap(xref, stream) -> Result<Vec<T>, UnwrapError>`: carries any per-vertex stream through the split
+- `UnwrapSettings { resolution (16..=16384, default 1024), padding_texels (≤ resolution / 8, default 2) }`; `ALGORITHM_VERSION` (bump on any output change; it keys the derived cache)
 - `measure(&UvMesh, &MetricSettings) -> Result<UvMetrics, MetricsError>`: stretch, flips, overlaps, charts, utilisation, seams, UVs outside [0,1]²
 - `uv_hash(uvs, indices) -> [u8; 32]`: BLAKE3 for determinism pins
 - `MetricSettings` (default 1024 texels, 2 texels padding; `MAX_RESOLUTION` 8192), `STRETCH_CAP`
 - `corpus::{Corpus, CorpusMesh, CorpusError, NAMES, generate_obj}` (feature `corpus`)
 
+## Modules (unwrapper)
+`input` (API types, validation, the internal `TUNING`) → `topology` (exact-bit weld, manifold consistently-wound adjacency) → `chart` (growth by a 60° normal cone, largest face first) → `flatten` (per chart: `lscm` + `solve` (LSCM, Jacobi-PCG in `f64`), `stretch` (Γ); split at the median centroid while a piece flips, self-overlaps, has Γ > 2 or hull fill < 0.7; depth cap 16) → `pack` (`orient` to the minimum-area box; `skyline` rectangles vs `outline` height-map drops, larger scale wins) → `unwrap` (orchestration, parallel flatten, `assemble`, `remap`). `geom` holds the shared `f64` vector helpers. Seams for later steps: hole-filling packer (15.1b) replaces/joins `outline`; chart merging (15.1c) sits between `chart`/`flatten` and `pack`; large-chart speed (15.1d) lives in `solve`/`lscm`.
+
 ## Invariants
+- **Unwrap output:** UVs in `[0, 1]²`, 0 flips, 0 overlaps, charts at least `padding_texels` apart at `resolution`; source triangle order kept; isolated vertices dropped (never in `xref`); an empty mesh gives an empty result. Bad input (partial triangles, out-of-range indices, NaN/inf positions, > `u32` vertices, settings out of range) is refused with `UnwrapError` naming the field; charts that can't fit are `DoesNotFit`. Never panics.
+- **Split cap:** a chart is split at most `TUNING.max_split_depth` (16) times deep. At the cap a valid piece (no flips, no boundary crossing) is kept whatever its stretch or hull fill; an invalid one becomes single triangles. A single triangle that LSCM leaves invalid is laid out exactly (`lay_out_triangle`).
+- **Determinism contract (ADR-0320):** bit-identical at any thread count and platform: `f64`, fixed operation order, no `mul_add`, `libm` for transcendental functions (only the cone's cosine), sorted vectors / `BTreeMap` and `(cost bits, face)` heap keys (no hash-map iteration), parallel only across charts with results in chart order. Pinned by `unwrap_output_hash_is_pinned` (Linux x86-64). Any output change bumps `ALGORITHM_VERSION` and the pins.
 - The metrics live in `concordia-uv-metrics` (see its `AGENTS.md`), re-exported here as `metrics`.
 - The corpus contains no content from the reference port. Generated entries use `concordia-gen` (libm maths) and `libm` trigonometry, so they are the same on every platform; Khronos entries return `CorpusError::Missing` when `just gltf-assets` hasn't run.
 
 ## How to test
-`cargo nextest run -p concordia-unwrap --lib --test metrics --test corpus` (`PROPTEST_CASES=5000` for a deeper proptest run). Regenerate the corpus OBJs after changing their generator: `CONCORDIA_UNWRAP_WRITE_CORPUS=1 cargo nextest run -p concordia-unwrap --test corpus -E 'test(corpus_obj_files_match_their_generator)'`.
+`cargo nextest run -p concordia-unwrap --all-features --lib --test unwrap --test robustness --test bars --test metrics --test corpus` (`PROPTEST_CASES=5000` for a deeper proptest run; `bars` unwraps the whole corpus, ~15 s). Perf (report only, release, idle machine): `cargo run --release -p concordia-unwrap --example unwrap_report` (median of 5 at 1 thread and all threads; `--only a,b`, `--png` writes `target/m15-15.1a-layout-<mesh>.png`, `--no-time`). Regenerate the corpus OBJs after changing their generator: `CONCORDIA_UNWRAP_WRITE_CORPUS=1 cargo nextest run -p concordia-unwrap --test corpus -E 'test(corpus_obj_files_match_their_generator)'`.
 
 ## Common tasks
 - **Add a corpus entry:** add its name to `corpus::NAMES` and a loader in `corpus/`; extend `corpus_loads_every_mesh`.
@@ -29,10 +38,11 @@ Automatic UV generation (M15). Today (15.0a) it re-exports the UV quality metric
 - Sander, Snyder, Gortler, Hoppe, *Texture Mapping Progressive Meshes* (SIGGRAPH 2001): the L2 and L∞ stretch metric.
 - Shewchuk, *Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates* (1997): the orientation filter bound and Two-Sum / Grow-Expansion.
 - The separating-axis property of convex polygons (e.g. Ericson, *Real-Time Collision Detection*, 2005, §5.2.1).
+- Unwrapper: Lévy, Petitjean, Ray, Maillot, *Least Squares Conformal Maps for Automatic Texture Atlas Generation* (SIGGRAPH 2002): the conformal energy and pinning; Sander, Wood, Gortler, Snyder, Hoppe, *Multi-Chart Geometry Images* (SGP 2003) and Julius, Kraevoy, Sheffer, *D-Charts* (2005): chart growth by normal deviation; Sander et al. 2001 (above): Γ for the stretch split; Jylänki, *A Thousand Ways to Pack the Bin* (2010): skyline bottom-left and waste-map packing; Shewchuk, *An Introduction to the Conjugate Gradient Method Without the Agonizing Pain* (1994): Jacobi-preconditioned CG; Andrew's monotone chain and rotating calipers (Toussaint 1983) for the minimum-area box. xatlas's code was not read.
 - No Unreal, Blender or other source-available engine code was consulted.
 
 ## Status
-M15 15.0a: metrics and the reference corpus. The unwrapper is 15.1.
+M15 15.0a: metrics and the reference corpus. 15.1a: the unwrapper core (from spike 15.0c). Next: hole-filling packer (15.1b), chart merging (15.1c), large-chart speed (15.1d).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

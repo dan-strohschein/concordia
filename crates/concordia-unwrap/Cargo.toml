@@ -12,18 +12,20 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+concordia-core.workspace = true
 concordia-uv-metrics.workspace = true
+libm.workspace = true
 thiserror.workspace = true
 concordia-gen = { workspace = true, optional = true }
 gltf = { version = "1.4.1", default-features = false, features = ["utils"], optional = true }
 tobj = { version = "4.0.5", default-features = false, optional = true }
-libm = { workspace = true, optional = true }
 
 [features]
 # The M15 reference corpus (dev-only): meshes to measure unwrappers on.
-corpus = ["dep:concordia-gen", "dep:gltf", "dep:libm", "dep:tobj"]
+corpus = ["dep:concordia-gen", "dep:gltf", "dep:tobj"]
 
 [dev-dependencies]
 concordia-unwrap = { path = ".", features = ["corpus"] }
+png = "0.18.1"
 proptest.workspace = true
 tempfile.workspace = true

@@ -1,5 +1,5 @@
 # ADR-0322: Vendoring xatlas: build flags and the libm redirect
-- Status: Proposed (stub, M15 15.0 refinement, 2026-12-05; written only if the spike chooses xatlas, otherwise withdrawn)
+- Status: Withdrawn (2026-12-05: the author chose our own unwrapper over xatlas after the 15.0 spike; see ADR-0320)
 - Date: 2026-12-05
 - Builds on: ADR-0180 (native libraries: vendored unmodified, threading off), the `manifold-sys` and `meshopt-sys` pattern
 
@@ -16,3 +16,6 @@ To be completed from the spike:
 
 ## Consequences
 To be completed.
+
+## Withdrawn
+The 15.0 spike measured both. On 2026-12-05 the author chose our own Rust unwrapper (`concordia-unwrap`, ADR-0320): it met every stretch bar where xatlas missed L∞ on three corpus meshes, and needs no vendored C++ or libm redirect. Nothing here was built; the spike branch `m15/15.0b-spike-xatlas` stays a throwaway.

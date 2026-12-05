@@ -2107,11 +2107,13 @@ dependencies = [
 name = "concordia-unwrap"
 version = "0.0.0"
 dependencies = [
+ "concordia-core",
  "concordia-gen",
  "concordia-unwrap",
  "concordia-uv-metrics",
  "gltf",
  "libm",
+ "png",
  "proptest",
  "tempfile",
  "thiserror 2.0.21",
