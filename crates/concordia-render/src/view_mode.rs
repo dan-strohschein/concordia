@@ -139,17 +139,24 @@ impl ViewMode {
                 | Self::gi_only
                 | Self::radiance_cache
                 | Self::shadow_transmittance
+                | Self::bloom
         )
     }
 
     /// The post effect this view shows, if it is a post view (its scene is drawn as `lit`).
     pub(crate) fn post_view(self) -> Option<PostView> {
-        None
+        match self {
+            Self::bloom => Some(PostView::Bloom),
+            _ => None,
+        }
     }
 
     /// The mode the scene's passes draw in: `lit` under a post view, else this mode.
     pub(crate) fn scene_mode(self) -> Self {
-        self
+        match self.post_view() {
+            Some(_) => Self::lit,
+            None => self,
+        }
     }
 
     /// Whether GI draws this view into a texture the forward pass shows (Photon's views).
@@ -215,7 +222,12 @@ mod tests {
     /// Every other view is its own scene mode and shows no post effect.
     #[test]
     fn other_views_are_not_post_views() {
-        for mode in [ViewMode::lit, ViewMode::motion, ViewMode::normals, ViewMode::texel_density] {
+        for mode in [
+            ViewMode::lit,
+            ViewMode::motion,
+            ViewMode::normals,
+            ViewMode::texel_density,
+        ] {
             assert_eq!(mode.post_view(), None, "{mode:?}");
             assert_eq!(mode.scene_mode(), mode, "{mode:?}");
         }

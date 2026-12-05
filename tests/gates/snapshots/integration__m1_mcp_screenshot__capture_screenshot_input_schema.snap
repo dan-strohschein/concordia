@@ -301,6 +301,10 @@ expression: capture.input_schema.as_ref()
         {
           "const": "texel_density",
           "description": "Texels per metre of each surface's first texture (through its slot's set, transform or\nprojection) against 512: green on target, blue under (a quarter or less), red over (four\ntimes or more); grey without a texture (M5 5.0)."
+        },
+        {
+          "const": "bloom",
+          "description": "Bloom's chain alone, before it is composited (M16 16.7a): what bloom would add to the lit\nimage under the camera's threshold, knee and radius, whatever its intensity; tonemapped."
         }
       ],
       "title": "ViewMode",

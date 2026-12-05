@@ -482,7 +482,23 @@ _Not started._
 _Not started._
 
 #### 16.7a
-_Not started._
+Post view modes and the `render.stats` `post` block (PR: `m16/16.7a-post-views`). Built on what main had: 16.1 bloom and 16.3a LUT assets. **16.2 auto-exposure and 16.4 DoF were not merged when this started**, so the `exposure_histogram` and `coc` views and the stats' exposure and DoF fields are left for a follow-up after they merge (each adds a `PostView` variant and a `PostStats` field). Velocity is the existing `motion` view.
+
+- `concordia-render::view_mode`: `ViewMode::bloom` (appended, so no shader index moves), `PostView`, `ViewMode::post_view` and `scene_mode`. `Renderer::frame` resolves a post view once into `FrameTarget { view_mode: scene_mode(), post_view }`: every scene pass (temporal, GI, particles, sky, forward) sees `lit`, and only the post stack sees the view.
+- `concordia-render::bloom::BloomOutput { Composite, Alone }` (`for_frame`, `entry_point`); `Pipelines::tonemap_bloom` takes it, `bloom_fragment` compiles each variant on first use; `bloom.slang`'s `bloom_result` (the chain's upsampled mean, factored out of `bloom_composite`) and `tonemap.slang`'s `tonemap_bloom_view`.
+- `concordia-render::post_stats`: `PostStats { passes, tonemap_ms, gpu_ms, line_ms, bloom: PostBloomStats { on, settings } }`, `PASS_PREFIX`, `LINE_MS` (0.8); `FrameStats::post`; `Renderer::post_settings`.
+- `concordia-assets`: `FileKind::lut` for `.cube` (any case). The editor's View menu lists Bloom; `FileKind` and `ViewMode` regenerate into the editor's API types.
+
+Tests (red first: the in-crate tests failed by assertion against stubs; the bloom view ran no chain and showed the lit frame; the golden was missing; `render.stats` `post` had `line_ms` 0; `.cube` was `other`): `cargo nextest run -p concordia-render --lib -E 'test(/^view_mode::|^post_stats::|^bloom::tests::bloom_output/)'` (`post_view_modes_are_tonemapped_correctly`, `other_views_are_not_post_views`, `untimed_frames_report_the_settings_and_the_line_but_no_times`, `post_block_takes_the_post_passes_and_totals_them_with_the_tonemap`, `post_block_is_empty_of_passes_when_no_post_pass_ran`, `post_passes_total_without_a_tonemap_time`, `bloom_output_follows_the_view_and_the_setting`); `--test view_modes` (`view_modes_render_goldens`, new golden `render/view_mode_bloom`, not blessed; `every_view_mode_differs_from_lit` and `view_mode_order_is_stable` extended); `--test bloom -E 'test(/^bloom_view_/)'` (`bloom_view_shows_the_chain_whatever_the_intensity`, `bloom_view_follows_the_threshold`, `bloom_view_leaves_the_lit_frame_unchanged`); `--test capture -E 'test(render_stats_reports_post_passes)'`; `--test layout -E 'test(bloom_pushes_match_bloom_slang)'` (now also `tonemap_bloom_view`); `cargo nextest run -p concordia-assets --test files -E 'test(project_files_list_lut_kind)'`; vitest `tests/unit/viewport-tools.test.ts`.
+
+**Decisions:**
+- **A post view draws the scene lit and swaps only what the tonemap pass shows.** Resolving it once in `Renderer::frame` (`scene_mode`, `post_view`) means no caller grows a switch arm and the scene passes, TAA included, run exactly as for `lit`; later post views (`exposure_histogram`, `coc`) add a `PostView` variant.
+- **`bloom` shows the chain's result alone, `bloom_result` = the levels' upsampled mean**, before the composite (the brief's "before the composite"), so it is what bloom spreads, not the change it makes; it is **tonemapped** with the camera's operator (`tonemapped()` true: it is HDR light, M10's rule), so its brightness reads as it would in the frame.
+- **The view ignores the intensity and runs the chain even with bloom off**, using the camera's threshold, knee and radius: the view is for tuning those before turning bloom on. With an output too small for a level (under 8 px a side) no chain runs and the view shows the lit frame.
+- **`post.gpu_ms` is the `post.*` passes plus the tonemap pass**, against the 0.8 ms line (reported, never asserted): the composite, grading, LUT and lens effects run in the tonemap pass, and 16.1's perf report sums the same two. `passes` lists only `post.*`, so with everything off it is empty while `tonemap_ms` still shows. Times arrive only in perf mode, as `passes` does; `line_ms` is a field so agents needn't know the number.
+- **Live settings are echoed from the frame's camera** (`bloom.on` = intensity above 0, plus the `Bloom` struct as set), kept on the `Renderer` beside the frame rather than in `RenderStats`, which is `Eq` and can't hold floats.
+- **`.cube` gets its own `FileKind::lut`** (16.3a left it `other`), matched case-insensitively like the other kinds; the importer column already said `lut`.
+- **No ADR**: no architectural change (the plan says none).
 
 #### 16.7b
 _Not started._

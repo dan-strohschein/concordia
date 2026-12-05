@@ -77,7 +77,8 @@ export type ViewMode =
   | "vfx_overdraw"
   | "shadow_transmittance"
   | "uv"
-  | "texel_density";
+  | "texel_density"
+  | "bloom";
 
 /**
  * `render.stats` result.
@@ -141,6 +142,7 @@ export interface FrameStats {
    * the GPU reports).
    */
   passes: PassTime[];
+  post: PostStats;
   /**
    * Point and spot lights in the world.
    */
@@ -380,6 +382,61 @@ export interface PassTime {
    * When it started, in ms from the frame's first timed pass.
    */
   start_ms: number;
+}
+/**
+ * The post stack (M16 16.7a): each `post.*` pass's GPU time against the 0.8 ms `post` line
+ * (reported, never asserted; timed in perf mode) and the camera's live post settings.
+ */
+export interface PostStats {
+  bloom: PostBloomStats;
+  /**
+   * The `post.*` passes and the tonemap together (ms); null until timed.
+   */
+  gpu_ms?: null | number;
+  /**
+   * The `post` line `gpu_ms` is reported against (ms; never asserted).
+   */
+  line_ms: number;
+  /**
+   * Each `post.*` pass's GPU time, in run order (empty unless the frame was timed, or when no
+   * post pass ran).
+   */
+  passes: PassTime[];
+  /**
+   * The tonemap pass's GPU time (ms; it composites bloom); null until timed.
+   */
+  tonemap_ms?: null | number;
+}
+/**
+ * Bloom's live settings.
+ */
+export interface PostBloomStats {
+  /**
+   * Whether bloom is on (`intensity` above 0).
+   */
+  on: boolean;
+  settings: Bloom;
+}
+/**
+ * The camera's bloom settings.
+ */
+export interface Bloom {
+  /**
+   * How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.
+   */
+  intensity?: number;
+  /**
+   * The soft knee's width as a fraction of `threshold` (0: a hard cut).
+   */
+  knee?: number;
+  /**
+   * The upsample's tent radius, in texels of the smaller level.
+   */
+  radius?: number;
+  /**
+   * Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).
+   */
+  threshold?: number;
 }
 /**
  * The sun's shadows: the technique that ran (and why `vsm` fell back) and the virtual shadow

@@ -268,11 +268,13 @@ pub(crate) struct Pipelines {
     shaped: BTreeMap<ProgramShape, ShaderSource>,
     tonemap: (ShaderSource, ShaderSource),
     tonemaps: BTreeMap<u8, Pipeline>,
-    /// Bloom's chain and its tonemap variant's fragment shader, compiled on the first frame
-    /// that blooms (M16 16.1: frames without bloom never pay).
-    bloom: Option<(crate::bloom::BloomPipelines, ShaderSource)>,
-    /// The `tonemap_bloom` pipelines by output format.
-    tonemap_blooms: BTreeMap<u8, Pipeline>,
+    /// Bloom's chain, compiled on the first frame that blooms (M16 16.1: frames without bloom
+    /// never pay).
+    bloom: Option<crate::bloom::BloomPipelines>,
+    /// The tonemap variants' fragment shaders reading the chain, each compiled on first use.
+    bloom_fragments: BTreeMap<crate::bloom::BloomOutput, ShaderSource>,
+    /// Those variants' pipelines by output format.
+    tonemap_blooms: BTreeMap<(u8, crate::bloom::BloomOutput), Pipeline>,
     overlay: (ShaderSource, ShaderSource),
     overlays: BTreeMap<u8, Pipeline>,
     ui: (ShaderSource, ShaderSource),
@@ -439,6 +441,7 @@ impl Pipelines {
             tonemap,
             tonemaps: BTreeMap::new(),
             bloom: None,
+            bloom_fragments: BTreeMap::new(),
             tonemap_blooms: BTreeMap::new(),
             shadow,
             shadow_layers: (shadow_cutout, shadow_optical),
@@ -493,50 +496,57 @@ impl Pipelines {
         Ok(pipeline)
     }
 
-    /// Bloom's chain (`bloom.slang`) and its tonemap variant's fragment shader, compiled once.
-    fn bloom_set(
+    /// Bloom's chain pipelines (`bloom.slang`, M16 16.1), compiled once.
+    pub(crate) fn bloom(
         &mut self,
         device: &dyn Device,
-    ) -> Result<(crate::bloom::BloomPipelines, ShaderSource), RenderError> {
-        if let Some(set) = &self.bloom {
-            return Ok(set.clone());
+    ) -> Result<crate::bloom::BloomPipelines, RenderError> {
+        if let Some(chain) = self.bloom {
+            return Ok(chain);
         }
         let compiler = self.compiler.as_ref();
         let chain = crate::bloom::BloomPipelines {
             down: compute_pipeline(device, compiler, "bloom.slang", "bloom_down")?,
             up: compute_pipeline(device, compiler, "bloom.slang", "bloom_up")?,
         };
+        self.bloom = Some(chain);
+        Ok(chain)
+    }
+
+    /// The fragment shader of the tonemap variant showing `shown`, compiled once.
+    fn bloom_fragment(
+        &mut self,
+        device: &dyn Device,
+        shown: crate::bloom::BloomOutput,
+    ) -> Result<ShaderSource, RenderError> {
+        if let Some(fragment) = self.bloom_fragments.get(&shown) {
+            return Ok(fragment.clone());
+        }
         let fragment = compile(
             device,
-            compiler,
+            self.compiler.as_ref(),
             "tonemap.slang",
-            "tonemap_bloom",
+            shown.entry_point(),
             Stage::Fragment,
         )?
         .source();
-        self.bloom = Some((chain, fragment.clone()));
-        Ok((chain, fragment))
+        self.bloom_fragments.insert(shown, fragment.clone());
+        Ok(fragment)
     }
 
-    /// Bloom's chain pipelines (M16 16.1).
-    pub(crate) fn bloom(
-        &mut self,
-        device: &dyn Device,
-    ) -> Result<crate::bloom::BloomPipelines, RenderError> {
-        Ok(self.bloom_set(device)?.0)
-    }
-
-    /// The tonemap pipeline compositing bloom first (`tonemap_bloom`), writing `format`.
+    /// The tonemap pipeline reading bloom's chain (`tonemap_bloom` composites it,
+    /// `tonemap_bloom_view` shows it alone), writing `format`.
     pub(crate) fn tonemap_bloom(
         &mut self,
         device: &dyn Device,
         format: Format,
+        shown: crate::bloom::BloomOutput,
     ) -> Result<Pipeline, RenderError> {
-        let key = format as u8;
+        let key = (format as u8, shown);
         if let Some(p) = self.tonemap_blooms.get(&key) {
             return Ok(*p);
         }
-        let fragment = self.bloom_set(device)?.1;
+        let fragment = self.bloom_fragment(device, shown)?;
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex: self.tonemap.0.clone(),
             fragment: Some(fragment),
@@ -546,7 +556,7 @@ impl Pipelines {
             cull: CullMode::None,
             blend: BlendMode::Opaque,
             color_writes: concordia_rhi::ColorWrites::ALL,
-            label: format!("tonemap bloom {format:?}"),
+            label: format!("tonemap bloom {shown:?} {format:?}"),
         })?;
         self.tonemap_blooms.insert(key, pipeline);
         Ok(pipeline)

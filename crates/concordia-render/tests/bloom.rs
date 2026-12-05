@@ -352,10 +352,17 @@ fn bloom_view_shows_the_chain_whatever_the_intensity() {
     let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
     let lit = scene.render(&mut r, 160, 120);
     let off = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
-    assert!(has_pass(&r), "the view runs the chain: {:?}", r.stats().passes);
+    assert!(
+        has_pass(&r),
+        "the view runs the chain: {:?}",
+        r.stats().passes
+    );
     set_bloom(&mut scene, camera, bloom_on());
     let on = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
-    assert_eq!(off.rgba, on.rgba, "the view doesn't depend on the intensity");
+    assert_eq!(
+        off.rgba, on.rgba,
+        "the view doesn't depend on the intensity"
+    );
     assert!(
         common::differing(&lit, &on, 8) > 160 * 120 / 4,
         "the view is the bloom, not the frame"

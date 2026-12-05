@@ -50,7 +50,8 @@ export type ViewMode =
   | "vfx_overdraw"
   | "shadow_transmittance"
   | "uv"
-  | "texel_density";
+  | "texel_density"
+  | "bloom";
 
 /**
  * `viewport.overlays` result.

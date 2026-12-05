@@ -57,6 +57,7 @@ export const VIEW_MODES = [
   { id: "shadow_transmittance", label: "Shadow Transmittance" },
   { id: "uv", label: "UVs" },
   { id: "texel_density", label: "Texel Density" },
+  { id: "bloom", label: "Bloom" },
 ] as const;
 export type ViewModeId = (typeof VIEW_MODES)[number]["id"];
 

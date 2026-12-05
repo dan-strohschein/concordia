@@ -359,6 +359,39 @@ pub(crate) fn buffer_desc(layout: &BloomLayout) -> BufferDesc {
     }
 }
 
+/// What the tonemap pass shows of bloom's chain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum BloomOutput {
+    /// Composited over the frame (`tonemap_bloom`).
+    Composite,
+    /// Alone, in place of the frame: the `bloom` view (`tonemap_bloom_view`, M16 16.7a).
+    Alone,
+}
+
+impl BloomOutput {
+    /// What a frame shows: the chain alone under the `bloom` view, whatever the intensity;
+    /// composited while bloom is on in a tonemapped view; else nothing (no pass runs).
+    pub(crate) fn for_frame(
+        tonemapped: bool,
+        on: bool,
+        post_view: Option<crate::view_mode::PostView>,
+    ) -> Option<Self> {
+        match (tonemapped, post_view, on) {
+            (true, Some(crate::view_mode::PostView::Bloom), _) => Some(Self::Alone),
+            (true, None, true) => Some(Self::Composite),
+            _ => None,
+        }
+    }
+
+    /// The tonemap entry point (`tonemap.slang`) that shows it.
+    pub(crate) fn entry_point(self) -> &'static str {
+        match self {
+            Self::Composite => "tonemap_bloom",
+            Self::Alone => "tonemap_bloom_view",
+        }
+    }
+}
+
 /// One frame's bloom: the chain over `input` into `buffer`, for the tonemap pass to composite.
 #[derive(Debug, Clone)]
 pub(crate) struct BloomFrame {
@@ -412,6 +445,34 @@ mod tests {
 
     fn nz(v: u32) -> NonZeroU32 {
         NonZeroU32::new(v).unwrap()
+    }
+
+    /// The `bloom` view shows the chain alone even with bloom off; otherwise only a tonemapped
+    /// view with bloom on composites it (M16 16.7a).
+    #[test]
+    fn bloom_output_follows_the_view_and_the_setting() {
+        use crate::view_mode::PostView;
+        let alone = Some(BloomOutput::Alone);
+        assert_eq!(
+            BloomOutput::for_frame(true, false, Some(PostView::Bloom)),
+            alone
+        );
+        assert_eq!(
+            BloomOutput::for_frame(true, true, Some(PostView::Bloom)),
+            alone
+        );
+        assert_eq!(
+            BloomOutput::for_frame(true, true, None),
+            Some(BloomOutput::Composite)
+        );
+        assert_eq!(BloomOutput::for_frame(true, false, None), None);
+        assert_eq!(BloomOutput::for_frame(false, true, None), None);
+        assert_eq!(
+            BloomOutput::for_frame(false, true, Some(PostView::Bloom)),
+            None
+        );
+        assert_eq!(BloomOutput::Composite.entry_point(), "tonemap_bloom");
+        assert_eq!(BloomOutput::Alone.entry_point(), "tonemap_bloom_view");
     }
 
     #[test]

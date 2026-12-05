@@ -233,4 +233,6 @@ fn bloom_pushes_match_bloom_slang() {
     check_push_in::<BloomPush>("bloom.slang", "bloom_up", Stage::Compute);
     check_push_in::<BloomCompositePush>("bloom.slang", "bloom_composite_check", Stage::Compute);
     check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom", Stage::Fragment);
+    // M16 16.7a: the `bloom` view's variant shares the composite's push block.
+    check_push_in::<BloomCompositePush>("tonemap.slang", "tonemap_bloom_view", Stage::Fragment);
 }

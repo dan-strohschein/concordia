@@ -3438,12 +3438,21 @@
 
 ---
 
+@fn bloom_result
+@purpose The chain's result at output `pixel` (the levels' upsampled mean), before the composite.
+@sig (push: BloomCompositePush, pixel: uint2) -> float3
+@calls [bloom_scaled, bloom_tent]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 151
+
+---
+
 @fn bloom_composite
 @purpose The composited HDR colour at output `pixel`: hdr + intensity · (bloom − prefilter(hdr)), which is lerp(hdr, bloom, intensity) while the threshold is 0.
 @sig (push: BloomCompositePush, hdr: float3, pixel: uint2) -> float3
-@calls [bloom_scaled, bloom_tent, bloom_prefilter]
+@calls [bloom_result, bloom_prefilter]
 @source_file crates/concordia-render/shaders/bloom.slang
-@source_line 152
+@source_line 159
 
 ---
 
@@ -6795,7 +6804,18 @@
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 77
+@source_line 78
+
+---
+
+@fn tonemap_bloom_view
+@purpose The `bloom` view (M16 16.7a): bloom's chain alone, through the display transform.
+@sig (i: VsOut, uniform push: BloomCompositePush) -> float4
+@calls [display, bloom_result]
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 85
 
 ---
 

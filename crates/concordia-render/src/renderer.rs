@@ -359,8 +359,9 @@ struct FramePlan<'a> {
     grid: Option<(Pipeline, Vec<u8>)>,
     /// The tonemapper (`Linear` for debug views, which show their data as is).
     tonemap: Tonemap,
-    /// Bloom's settings while it is on and the view is tonemapped (M16 16.1).
-    bloom: Option<crate::Bloom>,
+    /// Bloom's settings and what the tonemap shows of it, while it is on and the view is
+    /// tonemapped (M16 16.1), or under the `bloom` view (16.7a).
+    bloom: Option<(crate::Bloom, crate::bloom::BloomOutput)>,
     /// The in-game UI's buffers, drawn after tonemapping and before the editor overlays.
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
@@ -387,7 +388,10 @@ struct FrameTarget {
     size: (NonZeroU32, NonZeroU32),
     output: Output,
     overlays: Option<crate::Overlays>,
+    /// The mode the scene's passes draw in (`lit` under a post view).
     view_mode: crate::ViewMode,
+    /// The post effect shown alone in place of the frame (M16 16.7a).
+    post_view: Option<crate::view_mode::PostView>,
     debug: Vec<concordia_api::DebugGeometry>,
     rigs: Vec<concordia_anim::RigView>,
     ui: concordia_api::UiDrawList,
@@ -692,7 +696,7 @@ impl Renderer {
     /// How many frames [`Renderer::render_settled`] renders for `request` (`frames`, or a jitter
     /// cycle, with temporal on and the lit view; else 1).
     pub fn settle_frames(&self, request: &RenderRequest, frames: Option<u32>) -> u32 {
-        match self.temporal.is_on() && request.view_mode == crate::ViewMode::lit {
+        match self.temporal.is_on() && request.view_mode.scene_mode() == crate::ViewMode::lit {
             true => frames.unwrap_or(self.temporal.upscale.phases()).max(1),
             false => 1,
         }
@@ -848,6 +852,9 @@ impl Renderer {
             .bloom
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        self.post_settings = crate::post_stats::PostSettings {
+            bloom: view.camera.bloom,
+        };
         let aspect = width.get() as f32 / height.get() as f32;
         let grid = ClusterGrid::new(self.clusters, &view.camera.projection, aspect)?;
         let keep = match output {
@@ -871,7 +878,8 @@ impl Renderer {
                 size: (width, height),
                 output,
                 overlays: request.overlays.clone(),
-                view_mode: request.view_mode,
+                view_mode: request.view_mode.scene_mode(),
+                post_view: request.view_mode.post_view(),
                 debug: request.debug.clone(),
                 rigs: request.rigs.clone(),
                 ui: request.ui.clone(),
@@ -1335,6 +1343,7 @@ impl Renderer {
             output,
             overlays,
             view_mode,
+            post_view,
             debug,
             rigs,
             ui,
@@ -2361,8 +2370,12 @@ impl Renderer {
                 true => view.camera.tonemap,
                 false => Tonemap::Linear,
             },
-            bloom: (view_mode.tonemapped() && view.camera.bloom.is_on())
-                .then_some(view.camera.bloom),
+            bloom: crate::bloom::BloomOutput::for_frame(
+                view_mode.tonemapped(),
+                view.camera.bloom.is_on(),
+                post_view,
+            )
+            .map(|shown| (view.camera.bloom, shown)),
             ui,
             cloth: garments.commands,
             particles,
@@ -3475,13 +3488,16 @@ impl Renderer {
         // The post stack's input: motion blur (M16 16.5) goes between the resolve and bloom.
         let post_input = hdr;
         let bloom = match bloom {
-            Some(settings) => self.add_bloom(&mut graph, frame, post_input, size, settings)?,
+            Some((settings, shown)) => self
+                .add_bloom(&mut graph, frame, post_input, size, settings)?
+                .map(|b| (b, shown)),
             None => None,
         };
         let tonemap = match &bloom {
-            Some(_) => self.pipelines.tonemap_bloom(device, format)?,
+            Some((_, shown)) => self.pipelines.tonemap_bloom(device, format, *shown)?,
             None => self.pipelines.tonemap(device, format)?,
         };
+        let bloom = bloom.map(|(b, _)| b);
         let overlay = match overlay.is_empty() {
             true => None,
             false => Some(self.overlay_draw(device, frame, &overlay, format, size)?),
@@ -4205,8 +4221,9 @@ struct OverlayDraw {
     size: [f32; 2],
 }
 
-/// With `bloom` it composites the chain first (`tonemap_bloom`; its pass runs before, being added
-/// before this one); without, the push constants and output are today's.
+/// With `bloom` it reads the chain (`tonemap_bloom` composites it, `tonemap_bloom_view` shows it
+/// alone; its pass runs before, being added before this one); without, the push constants and
+/// output are today's.
 fn add_tonemap(
     graph: &mut RenderGraph,
     (hdr, bloom): (GraphTexture, Option<crate::bloom::BloomFrame>),

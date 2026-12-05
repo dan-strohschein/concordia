@@ -7246,6 +7246,7 @@
   cloth: ClothStats — Garments: how many the GPU deformed, their vertices and what was uploaded (M8 8.10a).
   gi: GiStats — Diffuse GI: the technique that ran, whether it traced with ray queries, and its passes (M9 9.0b2).
   vfx: VfxFrameStats? — Particles (M11 11.11b): totals only, null when the frame had no effects (`vfx.stats` has each instance)
+  post: PostStats — The post stack (M16 16.7a): each `post.*` pass's GPU time against the 0.8 ms `post` line (reported, never asserted; timed in perf mode) and the camera's live post settings
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
 @source_line 19
@@ -7929,7 +7930,8 @@
   | shadow_transmittance — The lit image in grey, tinted by what the transmittance layers let through to each pixel from the sun and the shadowed local lights (M10 10.8; tonemapped; `forward.slang` mode 32, `transmittance_seen`).
   | uv — A checker in the first UV set (8 cells per unit, tinted by u and v; M5 5.0; `forward.slang` mode 33)
   | texel_density — Texels per metre of each surface's first texture through its slot against 512: blue under, green on, red over, grey untextured (M5 5.0; mode 34)
-@methods shader_index, tonemapped, gi_view, shows_clear, draws_particles, counts_particles, draws_sky
+  | bloom — Bloom's chain alone, before it is composited (M16 16.7a): what bloom would add to the lit image under the camera's threshold, knee and radius, whatever its intensity; tonemapped. A post view: the scene draws as `lit` (`scene_mode`)
+@methods shader_index, tonemapped, post_view, scene_mode, gi_view, shows_clear, draws_particles, counts_particles, draws_sky
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/view_mode.rs
 @source_line 19
@@ -12408,6 +12410,35 @@
 
 ---
 
+@type BloomOutput
+@kind enum
+@purpose What the tonemap pass shows of bloom's chain
+@variants
+  | Composite — Composited over the frame (`tonemap_bloom`)
+  | Alone — Alone, in place of the frame: the `bloom` view (`tonemap_bloom_view`, M16 16.7a)
+@methods for_frame, entry_point
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 364
+
+---
+
+@fn BloomOutput.for_frame
+@purpose What a frame shows: the chain alone under the `bloom` view, whatever the intensity; composited while bloom is on in a tonemapped view; else nothing (no pass runs)
+@sig (tonemapped: bool, on: bool, post_view: PostView?) -> BloomOutput?
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 374
+
+---
+
+@fn BloomOutput.entry_point
+@purpose The tonemap entry point (`tonemap.slang`) that shows it
+@sig (self) -> str
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 387
+
+---
+
 @type BloomFrame
 @kind struct
 @purpose One frame's bloom: the chain over `input` into `buffer`, for the tonemap pass to composite
@@ -12441,30 +12472,30 @@
 
 ---
 
-@fn Pipelines.bloom_set
-@purpose Bloom's chain (`bloom.slang`) and its tonemap variant's fragment shader, compiled once
-@sig (mut self, device: dyn Device) -> (BloomPipelines, ShaderSource) ! RenderError
-@calls [compute_pipeline, compile, concordia-shaders.ShaderModule.source, concordia-render/shaders.bloom_down, concordia-render/shaders.bloom_up, concordia-render/shaders.tonemap_bloom]
+@fn Pipelines.bloom
+@purpose Bloom's chain pipelines (`bloom.slang`, M16 16.1), compiled once
+@sig (mut self, device: dyn Device) -> BloomPipelines ! RenderError
+@calls [compute_pipeline, concordia-render/shaders.bloom_down, concordia-render/shaders.bloom_up]
 @source_file crates/concordia-render/src/pipelines.rs
-@source_line 497
+@source_line 500
 
 ---
 
-@fn Pipelines.bloom
-@purpose Bloom's chain pipelines (M16 16.1).
-@sig (mut self, device: dyn Device) -> BloomPipelines ! RenderError
-@calls [Pipelines.bloom_set]
+@fn Pipelines.bloom_fragment
+@purpose The fragment shader of the tonemap variant showing `shown`, compiled once
+@sig (mut self, device: dyn Device, shown: BloomOutput) -> ShaderSource ! RenderError
+@calls [compile, BloomOutput.entry_point, concordia-shaders.ShaderModule.source, concordia-render/shaders.tonemap_bloom, concordia-render/shaders.tonemap_bloom_view]
 @source_file crates/concordia-render/src/pipelines.rs
-@source_line 522
+@source_line 517
 
 ---
 
 @fn Pipelines.tonemap_bloom
-@purpose The tonemap pipeline compositing bloom first (`tonemap_bloom`), writing `format`
-@sig (mut self, device: dyn Device, format: Format) -> Pipeline ! RenderError
-@calls [Pipelines.bloom_set, concordia-rhi.Device.create_graphics_pipeline]
+@purpose The tonemap pipeline reading bloom's chain (`tonemap_bloom` composites it, `tonemap_bloom_view` shows it alone), writing `format`
+@sig (mut self, device: dyn Device, format: Format, shown: BloomOutput) -> Pipeline ! RenderError
+@calls [Pipelines.bloom_fragment, concordia-rhi.Device.create_graphics_pipeline]
 @source_file crates/concordia-render/src/pipelines.rs
-@source_line 530
+@source_line 539
 
 ---
 
@@ -12509,3 +12540,112 @@
 @calls [concordia-assets.LutData.validate, concordia-rhi.RhiError.invalid, concordia-assets.LutData.size, concordia-rhi.Device.create_texture, Uploads.stage, concordia-assets.LutData.rgba16f_bytes, concordia-rhi.CommandList.push]
 @source_file crates/concordia-render/src/gpu.rs
 @source_line 239
+
+---
+
+@type PostView
+@kind enum
+@purpose A post effect's own output, drawn by the post stack over the lit scene (M16 16.7a)
+@variants
+  | Bloom — Bloom's chain, before the composite
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 116
+
+---
+
+@fn ViewMode.post_view
+@purpose The post effect this view shows, if it is a post view (its scene is drawn as `lit`)
+@sig (self) -> PostView?
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 147
+
+---
+
+@fn ViewMode.scene_mode
+@purpose The mode the scene's passes draw in: `lit` under a post view, else this mode
+@sig (self) -> ViewMode
+@calls [ViewMode.post_view]
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 155
+
+---
+
+@const PASS_PREFIX
+@purpose The prefix every post pass's name starts with (`post.bloom`, …)
+@type str
+@value "post."
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 11
+
+---
+
+@const LINE_MS
+@purpose The frame budget's `post` line (ms): what `gpu_ms` is reported against
+@type f64
+@value 0.8
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 14
+
+---
+
+@type PostSettings
+@kind struct
+@purpose The camera's post settings a frame was drawn with
+@fields
+  bloom: Bloom — Bloom's settings
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 21
+
+---
+
+@type PostBloomStats
+@kind struct
+@purpose Bloom as the frame drew it
+@fields
+  on: bool — Whether bloom is on (`intensity` above 0)
+  settings: Bloom — The camera's bloom settings
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 28
+
+---
+
+@type PostStats
+@kind struct
+@purpose The post stack in `render.stats`
+@fields
+  passes: [PassTime] — Each `post.*` pass's GPU time, in run order (empty unless the frame was timed, or when no post pass ran)
+  tonemap_ms: f64? — The tonemap pass's GPU time (ms; it composites bloom); null until timed
+  gpu_ms: f64? — The `post.*` passes and the tonemap together (ms); null until timed
+  line_ms: f64 — The `post` line `gpu_ms` is reported against (ms; never asserted)
+  bloom: PostBloomStats — Bloom's live settings
+@methods new, time
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 37
+
+---
+
+@fn PostStats.new
+@purpose The block for a frame drawn with `settings`, before its passes are timed
+@sig (settings: PostSettings) -> PostStats
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 53
+
+---
+
+@fn PostStats.time
+@purpose Fills the times from the frame's timed `passes` (none: the frame wasn't timed)
+@sig (mut self, passes: [PassTime])
+@source_file crates/concordia-render/src/post_stats.rs
+@source_line 67
+
+---
+
+@fn Renderer.post_settings
+@purpose The camera post settings the last frame was drawn with
+@sig (self) -> PostSettings
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1005

@@ -18,6 +18,7 @@ const ICONS: Record<ProjectFile["kind"], string> = {
   model: "🧊",
   image: "🖼",
   material: "🎨",
+  lut: "🌈",
   other: "📄",
 };
 

@@ -1,7 +1,8 @@
 // HDR → display. Mirrors concordia_render::tonemap (CPU reference; a test keeps them equal):
 // 0 AgX (Sobotka; minimal analytic fit), 1 Khronos PBR Neutral, 2 ACES fitted (Narkowicz), 3 linear clamp.
 // Each pipeline variant is one entry point over `display`: `tonemap` (the plain frame) and
-// `tonemap_bloom` (M16 16.1, bloom composited first); later post effects add their own.
+// `tonemap_bloom` (M16 16.1, bloom composited first) and `tonemap_bloom_view` (16.7a, the `bloom`
+// view: the chain alone); later post effects add their own.
 import bindless;
 import bloom;
 
@@ -78,4 +79,9 @@ float4 tonemap_bloom(VsOut i, uniform BloomCompositePush push) : SV_Target {
     uint2 pixel = uint2(i.position.xy);
     float3 c = g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
     return display(bloom_composite(push, c, pixel), push.mode);
+}
+
+[shader("fragment")]
+float4 tonemap_bloom_view(VsOut i, uniform BloomCompositePush push) : SV_Target {
+    return display(bloom_result(push, uint2(i.position.xy)), push.mode);
 }

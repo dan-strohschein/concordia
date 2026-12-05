@@ -51,22 +51,32 @@ pub struct PostStats {
 impl PostStats {
     /// The block for a frame drawn with `settings`, before its passes are timed.
     pub(crate) fn new(settings: &PostSettings) -> Self {
-        let _ = settings;
         Self {
             passes: Vec::new(),
             tonemap_ms: None,
             gpu_ms: None,
-            line_ms: 0.0,
+            line_ms: LINE_MS,
             bloom: PostBloomStats {
-                on: false,
-                settings: Bloom::default(),
+                on: settings.bloom.is_on(),
+                settings: settings.bloom,
             },
         }
     }
 
-    /// Fills the times from the frame's timed `passes`.
+    /// Fills the times from the frame's timed `passes` (none: the frame wasn't timed).
     pub(crate) fn time(&mut self, passes: &[PassTime]) {
-        let _ = passes;
+        self.passes = passes
+            .iter()
+            .filter(|p| p.name.starts_with(PASS_PREFIX))
+            .cloned()
+            .collect();
+        self.tonemap_ms = passes
+            .iter()
+            .find(|p| p.name == TONEMAP_PASS)
+            .map(|p| p.gpu_ms);
+        let post: f64 = self.passes.iter().map(|p| p.gpu_ms).sum();
+        let timed = !self.passes.is_empty() || self.tonemap_ms.is_some();
+        self.gpu_ms = timed.then(|| post + self.tonemap_ms.unwrap_or(0.0));
     }
 }
 
