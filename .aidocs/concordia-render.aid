@@ -12617,6 +12617,24 @@
 
 ---
 
+@fn Pipelines.motion_blur
+@purpose Motion blur's pipelines, compiled on first use
+@sig (mut self, device: dyn Device) -> MotionBlurPipelines ! RenderError
+@calls [concordia-render/post.MotionBlurPipelines.new]
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 936
+
+---
+
+@fn Renderer.motion_blur_job
+@purpose This frame's motion blur at the `output` size, or `None`: off, or a view of raw data (debug views, and the `coc` view, M16 16.7a)
+@sig (mut self, camera: Camera, shown: ViewMode, output: (NonZeroU32, NonZeroU32), aspect: f32) -> MotionBlurJob? ! RenderError
+@calls [ViewMode.scene_mode, ViewMode.tonemapped, concordia-render-types.MotionBlur.is_on, concordia-render-types.MotionBlur.terms, Pipelines.motion_blur, concordia-render/temporal.depth_terms, concordia-render-types.Projection.matrix]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4309
+
+---
+
 @const PASS
 @purpose The bloom pass's name (in `render.stats` and per-pass timing)
 @type str

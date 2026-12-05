@@ -311,12 +311,14 @@ fn render_stats_reports_post_passes() {
     assert!(off["exposure"]["target_ev100"].is_null(), "{off}");
     assert_eq!(off["depth_of_field"]["on"], false, "{off}");
 
-    // Auto-exposure (16.2) and depth of field (16.4): their passes and live settings.
+    // Auto-exposure (16.2), depth of field (16.4) and motion blur (16.5): their passes and live
+    // settings.
     h.ok(
         "component.patch",
         json!({"actor": "agent:test", "entity": camera, "component": "Camera",
         "patch": {"exposure": {"mode": {"Auto": {}}},
-            "depth_of_field": {"enabled": true, "aperture": 2.8, "focus_distance": 3.5}}}),
+            "depth_of_field": {"enabled": true, "aperture": 2.8, "focus_distance": 3.5},
+            "motion_blur": {"amount": 0.5}}}),
     );
     let both = timed_post(&mut h);
     let names: Vec<&str> = both["passes"]
@@ -327,6 +329,8 @@ fn render_stats_reports_post_passes() {
         .collect();
     assert!(names.contains(&"post.exposure_histogram"), "{both}");
     assert!(names.contains(&"post.dof_gather"), "{both}");
+    // Motion blur (16.5) runs `post.*` passes too.
+    assert!(names.contains(&"post.motion_blur_gather"), "{both}");
     assert_eq!(both["exposure"]["mode"], "auto", "{both}");
     let adapted = both["exposure"]["adapted_ev100"].as_f64().expect("adapted");
     let target = both["exposure"]["target_ev100"].as_f64().expect("target");

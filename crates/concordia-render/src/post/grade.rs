@@ -590,7 +590,11 @@ mod tests {
                 seen.push(p);
             }
         }
-        assert_eq!(seen.len(), 18, "9 feature sets (8 mixes and the bloom view) × 2 formats");
+        assert_eq!(
+            seen.len(),
+            18,
+            "9 feature sets (8 mixes and the bloom view) × 2 formats"
+        );
         assert_eq!(
             pipelines
                 .tonemap_fragment(device, TonemapFeatures::default())

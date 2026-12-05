@@ -2,8 +2,8 @@
 
 use concordia_render::{
     BloomCompositePush, BloomPush, CompactPush, CullPush, DofPush, DrawPush, ExposurePush, HzbPush,
-    MeshletPush, ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, TonemapPostPush,
-    shader_dir,
+    MeshletPush, MotionBlurPush, ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush,
+    TonemapPostPush, shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
@@ -255,6 +255,18 @@ fn bloom_pushes_match_bloom_slang() {
 fn tonemap_post_push_matches_tonemap_slang() {
     check_push_in::<TonemapPostPush>("tonemap.slang", "tonemap_post", Stage::Fragment);
     assert!(TonemapPostPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}
+
+/// Motion blur's push, shared by its three kernels (M16 16.5).
+#[test]
+fn motion_blur_push_matches_motion_blur_slang() {
+    for entry in [
+        "motion_blur_tiles",
+        "motion_blur_neighbours",
+        "motion_blur_gather",
+    ] {
+        check_push_in::<MotionBlurPush>("motion_blur.slang", entry, Stage::Compute);
+    }
 }
 
 /// Auto-exposure's metering push (M16 16.2).

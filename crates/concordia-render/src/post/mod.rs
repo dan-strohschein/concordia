@@ -3,3 +3,4 @@
 pub(crate) mod dof;
 pub(crate) mod grade;
 pub(crate) mod histogram_view;
+pub(crate) mod motion_blur;
