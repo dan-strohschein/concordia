@@ -50,7 +50,10 @@ impl AssetDb {
         }
         Ok(MeshSelection {
             id: *id,
-            all: subs.into_iter().filter(|s| s.starts_with("mesh/")).collect(),
+            all: subs
+                .into_iter()
+                .filter(|s| s.starts_with("mesh/"))
+                .collect(),
             only: sub.clone(),
             settings,
         })

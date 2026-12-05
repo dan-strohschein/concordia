@@ -281,7 +281,7 @@ fn uv_stats_reports_the_metrics_per_part() {
         .parse()
         .unwrap();
     let only = p.db.uv_stats(&one, &registry()).unwrap();
-    assert_eq!(only, [two.clone()]);
+    assert_eq!(only, std::slice::from_ref(two));
 
     // A Khronos model with a known uv0.
     let boom = p.sample("BoomBox", "glTF-Binary", "BoomBox.glb");
@@ -346,7 +346,7 @@ fn uv_stats_refuses_what_is_not_a_mesh_of_an_asset() {
         "builtin:mesh/cube".to_owned(),
         format!("asset:{}#material/reads_uv0", report.id),
         format!("asset:{}#mesh/Nope/0", report.id),
-        "asset:00000000-0000-0000-0000-000000000001".to_owned(),
+        "asset:018bcfe5-6800-7fff-bfff-ffffffffffff".to_owned(),
     ] {
         let asset: AssetRef = bad.parse().unwrap();
         let err = p.db.uv_stats(&asset, &registry).unwrap_err();

@@ -70,7 +70,7 @@
   alpha_mode: AlphaMode — Alpha handling
   double_sided: bool — Render both faces
   unlit: bool — Ignore lighting: the root's base color plus emission
-@methods default, validate, from_slab, reachable, node, check_acyclic, visit
+@methods default, validate, from_slab, slots_reading, reachable, node, check_acyclic, visit
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-assets/src/material.rs
 @source_line 16
@@ -1765,7 +1765,7 @@
   importing: [PathBuf] — Sources being imported, innermost last (a dependency cycle is refused, not followed)
   revision: u64 — Bumped by every import attempt (see [`AssetDb::revision`])
   changes: dyn FileChanges? — Where reported file changes come from, when the project is watched
-@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_lut, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, artifact, mesh, material, texture, lut
+@methods fmt, new, set_setting_default, effective_settings, gate_extensions, register, scan, import, import_at, new_sidecar, sidecar_for, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_lut, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, uv_stats, part_materials, uv1_readers, mesh_selection, artifact, mesh, material, texture, lut
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 66
@@ -2132,7 +2132,7 @@
 @fn AssetDb.meshlet_stats
 @purpose Meshlet statistics for every `mesh/` sub-asset of `asset`, or for the one it names, in sub-asset order [src: crates/concordia-assets/src/meshlet_stats.rs:29-55]. It loads every mesh part even when only one is asked for, because the `auto` reason needs whole-mesh triangle totals [src: crates/concordia-assets/src/meshlet_stats.rs:42-49]
 @sig (mut self, asset: AssetRef) -> [MeshMeshlets] ! AssetError
-@calls [AssetDb.subs_and_settings, AssetDb.load_mesh, mesh_totals, meshlet_stats::describe, mesh_of]
+@calls [AssetDb.mesh_selection, MeshSelection.part, AssetDb.load_mesh, mesh_totals, meshlet_stats::describe, mesh_of]
 @source_file crates/concordia-assets/src/meshlet_stats.rs
 @source_line 29
 @errors AssetError::NotFound for a built-in reference, an unknown id, or a sub that isn't a known `mesh/` path [src: crates/concordia-assets/src/meshlet_stats.rs:30-40]; the errors of load_mesh for any part [src: crates/concordia-assets/src/meshlet_stats.rs:47]; AssetError::Decode [from: meshlet_stats::describe] [src: crates/concordia-assets/src/meshlet_stats.rs:82-83]
@@ -4817,3 +4817,262 @@
 @sig (min: [f32; 3], max: [f32; 3]) -> None ! LutError
 @source_file crates/concordia-assets/src/lut.rs
 @source_line 205
+
+---
+
+@fn AssetDb.mesh_selection
+@purpose The mesh parts `asset` selects: an imported asset, or one of its `mesh/...` sub-assets
+@sig (self, asset: AssetRef) -> MeshSelection ! AssetError
+@calls [AssetDb.subs_and_settings]
+@source_file crates/concordia-assets/src/mesh_parts.rs
+@source_line 39
+
+---
+
+@fn AssetDb.uv_stats
+@purpose UV statistics for every mesh of `asset` (or the one sub-asset it names); `registry` reads the model's prefab to find...
+@sig (mut self, asset: AssetRef, registry: TypeRegistry) -> [MeshUvs] ! AssetError
+@calls [AssetDb.mesh_selection, AssetDb.part_materials, MeshSelection.selected, AssetDb.load_mesh, MeshSelection.part, AssetDb.uv1_readers, uv_stats::describe]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 134
+
+---
+
+@fn AssetDb.part_materials
+@purpose The materials the model's prefab draws each of its mesh sub-assets with (none when the asset is not a model)
+@sig (mut self, id: AssetId, registry: TypeRegistry) -> dict[str, set[AssetRef]] ! AssetError
+@calls [AssetDb.load_artifact, prefab_doc]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 155
+
+---
+
+@fn AssetDb.uv1_readers
+@purpose Each material that reads `uv1`, with the slots that read it
+@sig (mut self, materials: set[AssetRef]?) -> [(AssetRef, [str])] ! AssetError
+@calls [AssetDb.load_material, Material.slots_reading]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 188
+
+---
+
+@fn Material.slots_reading
+@purpose The texture slots that read UV set `set`, as "<node>.<slot>", in node order: slots with a texture, on reachable...
+@sig (self, set: UvSet) -> [str]
+@calls [Material.reachable]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 469
+
+---
+
+@fn Slab.textured_uv_slots
+@purpose The UV settings of the slots that read a UV set: those with a texture, unless triplanar
+@sig (self) -> [(str, TextureUv)]
+@calls [Slab.uv_slots]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 638
+
+---
+
+@type MeshSelection
+@kind struct
+@purpose An asset's mesh sub-assets, and the one a reference names (if it names one)
+@fields
+  id: AssetId — The asset
+  all: [str] — Every `mesh/...` sub-asset of the asset, in sub-asset order
+  only: str? — The one sub-asset the reference names; none for the whole asset
+  settings: Value — The asset's effective import settings
+@methods selected, part
+@implements [Debug, Clone]
+@source_file crates/concordia-assets/src/mesh_parts.rs
+@source_line 9
+
+---
+
+@fn MeshSelection.selected
+@purpose The selected sub-asset paths, in sub-asset order
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-assets/src/mesh_parts.rs
+@source_line 22
+
+---
+
+@fn MeshSelection.part
+@purpose The reference to one of the asset's sub-assets
+@sig (self, path: str) -> AssetRef
+@source_file crates/concordia-assets/src/mesh_parts.rs
+@source_line 29
+
+---
+
+@type MeshUvs
+@kind struct
+@purpose One mesh sub-asset's UV sets, measured
+@fields
+  sub_asset: str — The sub-asset path, e.g. "mesh/Rock/0"
+  vertices: u32 — Vertices in the mesh
+  triangles: u32 — Triangles in the mesh
+  uv0: UvSetStats — The first UV set
+  uv1: UvSetStats? — The second UV set; none when the mesh has none
+  warnings: [UvWarning] — Problems an agent can act on, in a fixed order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 18
+
+---
+
+@type UvSetStats
+@kind struct
+@purpose One UV set's quality (the M15 metric definitions; 1024 texels, 2 texels of padding)
+@fields
+  l2_stretch: f64 — Area-weighted L2 stretch; 1.0 is ideal
+  linf_stretch: f64 — Worst-triangle stretch; 1.0 is ideal
+  flips: u32 — Triangles flipped against their chart, or degenerate in UV
+  overlaps: u32 — Pairs of triangles whose UVs overlap
+  charts: u32 — Connected UV charts
+  utilisation: f64 — Fraction of the unit square used, counting the padding
+  seam_length: f64 — Total 3D length of the seams
+  seam_length_normalised: f64 — Seam length over the square root of the 3D area
+  out_of_unit_square: u32 — Triangles with a UV outside [0, 1]²
+@methods from_metrics
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 37
+
+---
+
+@fn UvSetStats.from_metrics
+@purpose Stats from measured metrics
+@sig (m: UvMetrics) -> UvSetStats
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 60
+
+---
+
+@type UvWarning
+@kind struct
+@purpose A problem with a mesh's UVs: a stable code, the set it concerns, and what to do
+@fields
+  code: str — A stable code (one of the `UvWarning` constants)
+  set: UvSet — The UV set concerned
+  message: str — What is wrong and how to fix it
+@methods uv1_missing, overlap, all_zero
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 77
+
+---
+
+@fn UvWarning.uv1_missing
+@sig (material: AssetRef, slots: [str]) -> UvWarning
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 94
+
+---
+
+@fn UvWarning.overlap
+@sig (set: UvSet, pairs: u32) -> UvWarning
+@calls [set_name]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 106
+
+---
+
+@fn UvWarning.all_zero
+@sig (set: UvSet) -> UvWarning
+@calls [set_name]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 118
+
+---
+
+@type AssetUvStats
+@kind struct
+@purpose UV quality of an imported model's meshes, per part and UV set (stretch, flips, overlaps, charts, utilisation, seams,...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 272
+
+---
+
+@fn AssetUvStats.call
+@sig (engine: Engine, _: CallCtx, p: AssetUvStatsParams) -> AssetUvStatsResult ! ApiError
+@calls [api_error, concordia-api.Engine.registry_and_state_mut]
+@trait_impl Method
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 295
+
+---
+
+@type AssetUvStatsParams
+@kind struct
+@purpose `asset.uv_stats` params
+@fields
+  asset: str — "asset:<id>" for every mesh of a model, or "asset:<id>#mesh/<name>/<part>" for one
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 277
+
+---
+
+@type AssetUvStatsResult
+@kind struct
+@purpose `asset.uv_stats` result
+@fields
+  meshes: [MeshUvs] — Each mesh sub-asset, in sub-asset order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 284
+
+---
+
+@fn no_db
+@purpose The error when the asset database failed to load
+@sig () -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 179
+
+---
+
+@fn uv_stats::describe
+@purpose One part's entry: both sets measured, and its warnings
+@sig (path: str, mesh: MeshData, uv1_readers: [(AssetRef, [str])]) -> MeshUvs ! AssetError
+@calls [measure_set, UvWarning.uv1_missing, set_warnings, count]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 204
+
+---
+
+@fn count
+@purpose A count as reported (meshes are far below `u32::MAX` vertices)
+@sig (n: usize) -> u32
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 233
+
+---
+
+@fn measure_set
+@purpose One set's metrics at the default settings
+@sig (path: str, mesh: MeshData, set: UvSet, uvs: [[f32; 2]]) -> UvSetStats ! AssetError
+@calls [concordia-uv-metrics.measure, concordia-uv-metrics.MetricSettings.default, UvSetStats.from_metrics, set_name]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 238
+
+---
+
+@fn set_warnings
+@purpose The warnings one set's own UVs raise: all zero, or else overlapping
+@sig (set: UvSet, uvs: [[f32; 2]], stats: UvSetStats) -> UvWarning?
+@calls [UvWarning.all_zero, UvWarning.overlap]
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 255
+
+---
+
+@fn set_name
+@purpose "uv0" or "uv1"
+@sig (set: UvSet) -> str
+@source_file crates/concordia-assets/src/uv_stats.rs
+@source_line 263

@@ -1,7 +1,7 @@
 # concordia-unwrap: agent guide
 
 ## Purpose
-Automatic UV generation (M15). Today (15.0a) it holds the UV quality metrics every unwrapper is judged by and, behind the dev-only `corpus` feature, the reference meshes they are measured on. The unwrapper itself arrives in 15.1.
+Automatic UV generation (M15). Today (15.0a) it re-exports the UV quality metrics every unwrapper is judged by (`concordia-uv-metrics`, as `metrics`) and holds, behind the dev-only `corpus` feature, the reference meshes they are measured on. The unwrapper itself arrives in 15.1.
 
 ## Public entry points
 - `measure(&UvMesh, &MetricSettings) -> Result<UvMetrics, MetricsError>`: stretch, flips, overlaps, charts, utilisation, seams, UVs outside [0,1]²
@@ -10,12 +10,7 @@ Automatic UV generation (M15). Today (15.0a) it holds the UV quality metrics eve
 - `corpus::{Corpus, CorpusMesh, CorpusError, NAMES, generate_obj}` (feature `corpus`)
 
 ## Invariants
-- **Stretch** (Sander et al. 2001): per triangle the singular values Γ ≥ γ of the UV→3D Jacobian, after scaling the total UV area of solid triangles to their total 3D area. `l2 = √(Σ((Γ²+γ²)/2)·A / ΣA)`, `linf = max Γ`. Triangles with zero 3D area are skipped; collinear UVs with non-zero 3D area count `STRETCH_CAP` (1e6) for both and are flips. Never NaN; L2 ≥ 1 up to rounding.
-- **Flips:** solid triangles whose exact UV winding opposes their chart's majority (count of windings, ties counter-clockwise), plus collinear ones. A whole mirrored chart is not flipped.
-- **Overlaps:** pairs of non-collinear UV triangles whose interiors intersect, found over a uniform grid (each pair tested once, in the low corner cell of their shared range) with Shewchuk's exact `orient2d` (a filter, then an exact expansion sum; every product of two `f32` is exact in `f64`). Touching edges or vertices never count.
-- **Charts and seams:** vertices are welded by exact position bits (−0 = +0); faces join across an edge when they have bit-identical UVs at both ends (again −0 = +0: they are equal numbers, tested by `negative_zero_is_the_same_vertex_and_uv`). An edge is a seam when any two of its faces disagree; seam length is its 3D length, once per edge. `seam_length_normalised = seam_length / √(total 3D area)`.
-- **Utilisation:** a `resolution²` texel grid over [0,1]². A texel is touched when its closed square meets a triangle's UV interior; the touched set is dilated by a `(2p+1)²` square (`p = padding_texels`) and the used fraction reported. A perfectly packed atlas with the padding scores 1.0. UVs outside [0,1]² are clipped and counted in `out_of_unit_square`.
-- Deterministic: `f64`, fixed operation order, sorted vectors instead of hash maps. `measure` validates every input and never panics.
+- The metrics live in `concordia-uv-metrics` (see its `AGENTS.md`), re-exported here as `metrics`.
 - The corpus contains no content from the reference port. Generated entries use `concordia-gen` (libm maths) and `libm` trigonometry, so they are the same on every platform; Khronos entries return `CorpusError::Missing` when `just gltf-assets` hasn't run.
 
 ## How to test

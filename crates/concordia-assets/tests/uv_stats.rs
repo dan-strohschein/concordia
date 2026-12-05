@@ -30,7 +30,7 @@ fn uv_stats_unknown_asset_is_an_error() {
         .unwrap()
         .to_owned();
     for asset in [
-        "asset:00000000-0000-0000-0000-000000000001".to_owned(),
+        "asset:018bcfe5-6800-7fff-bfff-ffffffffffff".to_owned(),
         "not a reference".to_owned(),
         "builtin:mesh/cube".to_owned(),
         format!("asset:{texture}#mesh/Nope/0"),
