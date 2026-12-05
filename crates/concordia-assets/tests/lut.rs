@@ -6,7 +6,11 @@ mod common;
 use std::path::Path;
 
 use common::Project;
-use concordia_assets::{AssetRef, Builtin, BuiltinAsset, CubeError, LutData, parse_cube};
+use concordia_assets::{
+    AssetDb, AssetError, AssetRef, Builtin, BuiltinAsset, CubeError, LutData, LutError, encode,
+    parse_cube,
+};
+use concordia_core::id::DeterministicIdGen;
 use proptest::prelude::*;
 
 /// Our own warm grade (`tools/fixtures/make_lut.py`).
@@ -72,7 +76,7 @@ fn cube_parses_sizes_domain_and_comments() {
 #[test]
 fn malformed_cube_errors_name_the_line() {
     let table = "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
-    let cases: [(String, usize, &str); 12] = [
+    let cases: [(String, usize, &str); 13] = [
         (
             format!("LUT_3D_SIZE 2\n0 0 0\n1 x 0\n{}", &table[12..]),
             3,
@@ -104,6 +108,11 @@ fn malformed_cube_errors_name_the_line() {
             format!("DOMAIN_MIN 0 1 0\nDOMAIN_MAX 1 1 1\nLUT_3D_SIZE 2\n{table}"),
             2,
             "DOMAIN",
+        ),
+        (
+            format!("LUT_3D_SIZE 2\n# again\nLUT_3D_SIZE 2\n{table}"),
+            3,
+            "twice",
         ),
         (
             format!("LUT_3D_SIZE 2\nLUT_FLAVOUR 3\n{table}"),
@@ -198,6 +207,86 @@ fn identity_lut_samples_to_identity() {
         ));
     }
     assert_eq!(wide.sample([5.0, -1.0, 4.0]), [4.0, 0.0, 4.0]);
+}
+
+#[test]
+fn cube_without_domain_lines_spans_zero_to_one() {
+    let lut = parse_cube(&identity_cube(3, 0.0, 1.0, "")).unwrap();
+    assert_eq!((lut.domain_min(), lut.domain_max()), ([0.0; 3], [1.0; 3]));
+    assert_eq!(lut.sample([1.0; 3]), [1.0; 3], "1.0 is the last entry");
+    assert_eq!(lut.sample([0.75, 0.25, 0.5]), [0.75, 0.25, 0.5]);
+}
+
+#[test]
+fn lut_data_rejects_bad_sizes_counts_values_and_domains() {
+    let rows = |n: usize| vec![[0.5f32; 3]; n];
+    let (lo, hi) = ([0.0; 3], [1.0; 3]);
+    assert_eq!(LutData::new(1, lo, hi, &rows(1)), Err(LutError::Size(1)));
+    assert_eq!(LutData::new(65, lo, hi, &rows(8)), Err(LutError::Size(65)));
+    assert_eq!(
+        LutData::new(2, lo, hi, &rows(7)),
+        Err(LutError::Count {
+            size: 2,
+            expected: 8,
+            found: 7
+        })
+    );
+    for bad in [f32::NAN, f32::INFINITY, 70_000.0, -70_000.0] {
+        let mut table = rows(8);
+        table[5][1] = bad;
+        let err = LutData::new(2, lo, hi, &table).unwrap_err();
+        assert!(
+            matches!(err, LutError::Value { index: 5, value } if value.to_bits() == bad.to_bits()),
+            "{bad}: {err:?}"
+        );
+    }
+    assert!(matches!(
+        LutData::new(2, [0.0, 1.0, 0.0], hi, &rows(8)),
+        Err(LutError::Domain { channel: 1, .. })
+    ));
+    assert!(matches!(
+        LutData::new(2, lo, [1.0, 1.0, f32::NAN], &rows(8)),
+        Err(LutError::Domain { channel: 2, .. })
+    ));
+}
+
+#[test]
+fn corrupt_lut_derived_data_is_an_error_not_a_panic() {
+    let mut p = Project::new();
+    std::fs::write(p.path("grade.cube"), WARM).unwrap();
+    let report = p.db.import(Path::new("grade.cube")).unwrap();
+    let reference: AssetRef = format!("asset:{}", report.id).parse().unwrap();
+    let (_, good) = p.db.load_artifact(&reference).unwrap();
+
+    // Decodes as a LutData, but holds one texel where a 17³ LUT needs 4913.
+    let corrupt = encode(&(
+        17u32,
+        [0.0f32; 3],
+        [1.0f32; 3],
+        None::<String>,
+        vec![0u8; 8],
+    ))
+    .unwrap();
+    let mut replaced = 0;
+    for shard in std::fs::read_dir(p.path(".concordia/ddc")).unwrap() {
+        for entry in std::fs::read_dir(shard.unwrap().path()).unwrap() {
+            let path = entry.unwrap().path();
+            if std::fs::read(&path).unwrap() == good {
+                std::fs::write(&path, &corrupt).unwrap();
+                replaced += 1;
+            }
+        }
+    }
+    assert_eq!(replaced, 1, "the LUT's artifact is in the DDC");
+
+    let mut db = AssetDb::new(p.dir.path(), Box::new(DeterministicIdGen::new(5))).unwrap();
+    let err = db.load_lut(&reference).unwrap_err();
+    assert!(matches!(err, AssetError::Decode(_)), "{err:?}");
+    let message = err.to_string();
+    assert!(
+        message.contains(&reference.to_string()) && message.contains("4913"),
+        "{message}"
+    );
 }
 
 #[test]

@@ -25,7 +25,7 @@ fn wide_domain() -> LutData {
     LutData::new(5, min, max, &rows).unwrap()
 }
 
-/// Points spread over the domain, plus a quarter of it beyond each side (clamped).
+/// Points spread over the domain, plus a quarter of it beyond each side (clamped), and NaNs.
 fn points(lut: &LutData) -> Vec<[f32; 3]> {
     let (lo, hi) = (lut.domain_min(), lut.domain_max());
     (0..1024u32)
@@ -34,7 +34,17 @@ fn points(lut: &LutData) -> Vec<[f32; 3]> {
             let t = [h & 0x3ff, (h >> 10) & 0x3ff, (h >> 20) & 0x3ff].map(|v| v as f32 / 1023.0);
             [0, 1, 2].map(|c| lo[c] + (hi[c] - lo[c]) * (t[c] * 1.5 - 0.25))
         })
+        .chain(nan_points(lo, hi))
         .collect()
+}
+
+/// A NaN on each channel in turn (it reads as the domain's minimum), the rest mid-domain.
+fn nan_points(lo: [f32; 3], hi: [f32; 3]) -> impl Iterator<Item = [f32; 3]> {
+    (0..3).map(move |c| {
+        let mut p = [0, 1, 2].map(|k| (lo[k] + hi[k]) * 0.5);
+        p[c] = f32::NAN;
+        p
+    })
 }
 
 /// The largest change between neighbouring texels on any channel.
@@ -130,7 +140,12 @@ fn lut_gpu_sample_matches_cpu_reference() {
             .iter()
             .zip(&gpu)
             .map(|(p, g)| (*p, *g, lut.sample(*p)))
-            .filter(|(_, g, c)| (0..3).any(|k| (g[k] - c[k]).abs() > tolerance))
+            .filter(|(_, g, c)| {
+                (0..3).any(|k| {
+                    let off = (g[k] - c[k]).abs();
+                    off.is_nan() || off > tolerance
+                })
+            })
             .collect();
         assert!(
             wrong.is_empty(),
