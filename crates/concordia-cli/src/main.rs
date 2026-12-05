@@ -26,7 +26,7 @@ enum Command {
     Headless(cmd::headless::Args),
     /// Run the MCP server on stdio (what .mcp.json launches).
     Mcp(concordia_mcp::Args),
-    /// Import source files (images, glTF) into the project's derived-data cache, writing sidecars.
+    /// Import source files (images, models, audio, materials, animations) writing sidecars, or a whole project: `import godot|unreal|interchange <dir>`.
     Import(cmd::import::Args),
     /// Meshlets: `cluster stats` prints how a model's meshes were split for GPU culling.
     Cluster(cmd::cluster::ClusterArgs),
