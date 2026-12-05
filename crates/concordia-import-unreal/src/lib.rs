@@ -16,6 +16,7 @@ mod landscape;
 mod level;
 mod license;
 mod material;
+mod post;
 mod report;
 
 pub use blueprint::Blueprint;

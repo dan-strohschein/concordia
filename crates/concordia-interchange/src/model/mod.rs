@@ -11,6 +11,7 @@ pub mod light;
 pub mod material;
 pub mod nav;
 pub mod physics;
+pub mod post;
 pub mod project;
 pub mod scene;
 pub mod script;
@@ -38,6 +39,10 @@ pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
     IxBody, IxBodyKind, IxCollider, IxCombine, IxPhysicsMaterial, IxPhysicsSettings, IxShape,
     IxShapeAxis,
+};
+pub use post::{
+    IxBloom, IxColorCorrection, IxDepthOfField, IxExposure, IxExposureMode, IxGrading, IxLens,
+    IxMotionBlur, IxPhysicalCamera, IxPost, IxTonemap,
 };
 pub use project::{
     IxAspect, IxInputAction, IxInputBinding, IxInventoryCategory, IxInventoryItem, IxMapStatus,

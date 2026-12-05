@@ -83,7 +83,8 @@ LIGHT_DEFAULTS = dict(SCENE_DEFAULTS, mobility="MOVABLE", cast_shadows=True, use
 POINT_DEFAULTS = dict(LIGHT_DEFAULTS, source_radius=0.0, soft_source_radius=0.0, source_length=0.0,
                       use_inverse_squared_falloff=True, light_falloff_exponent=8.0)
 CAMERA_DEFAULTS = dict(SCENE_DEFAULTS, mobility="MOVABLE", field_of_view=90.0, aspect_ratio=1.777778,
-                       constrain_aspect_ratio=False, projection_mode="PERSPECTIVE", ortho_width=512.0)
+                       constrain_aspect_ratio=False, projection_mode="PERSPECTIVE", ortho_width=512.0,
+                       post_process_blend_weight=1.0, post_process_settings={})
 
 
 def props(cls, base, **values):
@@ -158,6 +159,7 @@ def actors(landscape):
     out += [mesh_actor("Stack_%d" % i, MESHES["SM_Crate"], MATS["MI_Crate"], trs(-300, 300, 50 + 100 * (i - 1)),
                        **wood) for i in (1, 2, 3)]
     out += [door_actor(), camera_actor(), sound_actor(), fog_actor(), crate_row_actor()]
+    out += post_volumes()
     out += [landscape] if landscape is not None else []
     out += lights()
     return out
@@ -189,9 +191,42 @@ def camera_actor():
                     props("CineCameraComponent", CAMERA_DEFAULTS, field_of_view=37.84,
                           filmback_sensor_width=23.76, filmback_sensor_height=13.365,
                           current_focal_length=35.0, current_aperture=2.8,
-                          focus_settings_manual_focus_distance=800.0),
+                          focus_settings_manual_focus_distance=800.0,
+                          post_process_settings=CAMERA_POST),
                     parent="SceneComponent", module="CinematicCamera")
     return actor("CineCameraActor_1", "CineCameraActor", at, [root, cam], module="CinematicCamera")
+
+
+# Post-processing (bundle 1.3, M16 16.7c): overridden `FPostProcessSettings` fields only.
+CAMERA_POST = {"depth_of_field_fstop": 2.8, "depth_of_field_focal_distance": 800.0,
+               "vignette_intensity": 0.2}
+# The level's look: an unbound volume (applies everywhere).
+LEVEL_POST = {
+    "bloom_intensity": 0.675, "bloom_threshold": -1.0, "auto_exposure_method": "AEM_HISTOGRAM",
+    "auto_exposure_bias": 0.5, "auto_exposure_min_brightness": -2.0, "auto_exposure_max_brightness": 14.0,
+    "auto_exposure_speed_up": 3.0, "auto_exposure_speed_down": 1.0, "auto_exposure_low_percent": 75.0,
+    "auto_exposure_high_percent": 92.0, "motion_blur_amount": 0.5, "motion_blur_max": 5.0,
+    "motion_blur_target_fps": 30, "white_temp": 5000.0, "color_saturation": [1.0, 1.0, 1.0, 0.9],
+    "color_gain_highlights": [1.1, 1.0, 0.9, 1.0], "vignette_intensity": 0.4,
+    "scene_fringe_intensity": 0.5, "film_grain_intensity": 0.1,
+}
+# A bounded volume (applies only inside its brush): a bright glow near the door.
+DOOR_POST = {"bloom_intensity": 2.0}
+
+
+def post_volume(name, at, unbound, priority, settings):
+    """A `PostProcessVolume` with its brush and its volume properties and overridden settings."""
+    brush = component("BrushComponent0", "BrushComponent", at, props("PrimitiveComponent", PRIMITIVE_DEFAULTS,
+                                                                    collision_profile_name="NoCollision",
+                                                                    collision_enabled="NO_COLLISION"))
+    post = {"enabled": True, "unbound": unbound, "priority": priority, "blend_radius": 100.0,
+            "blend_weight": 1.0, "settings": settings}
+    return actor(name, "PostProcessVolume", at, [brush], extra={tables.VOLUME_KEY: post})
+
+
+def post_volumes():
+    return [post_volume("PostProcessVolume_1", trs(), True, 1.0, LEVEL_POST),
+            post_volume("PostProcessVolume_2", trs(0, 700, 150, s=(3.0, 3.0, 3.0)), False, 2.0, DOOR_POST)]
 
 
 def sound_actor():

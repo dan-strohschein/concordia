@@ -75,6 +75,8 @@ impl NodeMapper for WorldEnvironment {
         let mapped = IxEnvironment {
             fog: fog(&env, out),
             sky: sky(&env, out),
+            post: None,
+            post_priority: 0.0,
         };
         out.components.push(IxComponent::Environment(mapped));
     }

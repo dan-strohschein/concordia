@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use concordia_interchange::{
     IxBody, IxBodyKind, IxCamera, IxCollider, IxCombine, IxComponent, IxEnvironment, IxFog, IxId,
     IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxMeshRef, IxNode, IxPhysicsMaterial,
-    IxProjection, IxShape, IxShapeAxis, IxSky, IxTrs, ReportCategory, Severity,
+    IxPost, IxProjection, IxShape, IxShapeAxis, IxSky, IxTrs, ReportCategory, Severity,
 };
 use glam::{DAffine3, DQuat, DVec3};
 use serde_json::Value;
@@ -52,6 +52,17 @@ pub(crate) fn map(c: &Component<'_>, actor: Option<&Value>, cx: &mut Cx<'_>) -> 
         "AudioComponent" => audio(c, cx, &mut out),
         "SkyLightComponent" => sky_light(c, cx, &mut out),
         "ExponentialHeightFogComponent" => height_fog(c, cx, &mut out),
+        "BrushComponent" => {
+            consume_all(c);
+            cx.report.add(
+                Severity::Info,
+                ReportCategory::Component,
+                &c.at,
+                "brush",
+                "a volume's brush is its bounds; the engine has no volume shapes, so it is not \
+                 carried",
+            );
+        }
         "LandscapeComponent" | "LandscapeHeightfieldCollisionComponent" => {
             consume_all(c);
             cx.report.add(
@@ -110,6 +121,8 @@ fn sky_light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
             energy: c.props.f64("intensity").unwrap_or(1.0),
             background: false,
         }),
+        post: None,
+        post_priority: 0.0,
     }));
 }
 
@@ -143,6 +156,8 @@ fn height_fog(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
             base_height: c.height,
         }),
         sky: None,
+        post: None,
+        post_priority: 0.0,
     }));
 }
 
@@ -1043,11 +1058,8 @@ fn camera(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         .f64("aspect_ratio")
         .filter(|a| *a > 0.0)
         .unwrap_or(16.0 / 9.0);
-    c.props.consume(&[
-        "constrain_aspect_ratio",
-        "current_aperture",
-        "focus_settings_manual_focus_distance",
-    ]);
+    c.props.consume(&["constrain_aspect_ratio"]);
+    let post = cine_lens(c, crate::post::camera_post(&c.props, &c.at, cx));
     let projection = match c.props.str("projection_mode") {
         Some("ORTHOGRAPHIC") => IxProjection::Orthographic {
             height: c.props.f64("ortho_width").unwrap_or(512.0) / aspect,
@@ -1061,7 +1073,7 @@ fn camera(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
                 c.props.f64("current_focal_length"),
             ) {
                 ("CineCameraComponent", Some(h), Some(f)) if h > 0.0 && f > 0.0 => {
-                    c.props.consume(&["field_of_view", "filmback_sensor_width"]);
+                    c.props.consume(&["field_of_view"]);
                     2.0 * (h / (2.0 * f)).atan()
                 }
                 _ => {
@@ -1089,7 +1101,33 @@ fn camera(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
     out.components.push(IxComponent::Camera(IxCamera {
         projection,
         priority: 0,
+        post: post.filter(|_| false),
     }));
+}
+
+/// A cine camera's lens (aperture, manual focus, filmback) over its post settings, as Unreal's
+/// cine camera writes them into its own.
+fn cine_lens(c: &Component<'_>, post: Option<IxPost>) -> Option<IxPost> {
+    if c.class != "CineCameraComponent" {
+        return post;
+    }
+    let lens = [
+        c.props.f64("current_aperture"),
+        c.props.f64("focus_settings_manual_focus_distance"),
+        c.props.f64("filmback_sensor_width"),
+        c.props.f64("filmback_sensor_height"),
+    ];
+    if lens.iter().all(Option::is_none) {
+        return post;
+    }
+    let mut post = post.unwrap_or_default();
+    let d = &mut post.depth_of_field;
+    let [aperture, focus, width, height] = lens.map(|v| v.filter(|v| *v > 0.0));
+    d.aperture = aperture.or(d.aperture);
+    d.focus_distance = focus.or(d.focus_distance);
+    d.sensor_width = width.or(d.sensor_width);
+    d.sensor_height = height.or(d.sensor_height);
+    Some(post)
 }
 
 fn audio(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {

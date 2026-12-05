@@ -8,6 +8,7 @@ mod engine;
 mod environment;
 mod nav;
 mod particles;
+mod post;
 #[path = "../godot_map/support.rs"]
 mod support;
 mod ui;

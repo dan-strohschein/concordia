@@ -25,5 +25,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 concordia-import-gltf.workspace = true
+concordia-render-types.workspace = true
+concordia-scene.workspace = true
 insta.workspace = true
 tempfile.workspace = true

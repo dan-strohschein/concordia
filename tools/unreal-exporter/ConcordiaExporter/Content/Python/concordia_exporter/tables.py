@@ -16,7 +16,7 @@ LOCAL_LIGHT = LIGHT + ("intensity_units", "attenuation_radius")
 POINT = LOCAL_LIGHT + ("source_radius", "soft_source_radius", "source_length",
                        "use_inverse_squared_falloff", "light_falloff_exponent")
 CAMERA = SCENE + ("field_of_view", "aspect_ratio", "constrain_aspect_ratio", "projection_mode",
-                  "ortho_width")
+                  "ortho_width", "post_process_blend_weight")
 
 # Component class -> what to read ("key", "key=method" or "struct.field").
 PROPERTIES = {
@@ -68,9 +68,38 @@ INSTANCED = ("InstancedStaticMeshComponent", "HierarchicalInstancedStaticMeshCom
 INSTANCES = "instances"
 
 
+# Post-processing (bundle 1.3, M16 16.7c): the `FPostProcessSettings` fields the importer maps.
+# Only fields whose `override_<field>` flag is set are written, as `{field: value}`: a camera's
+# under `post_process_settings` (beside `post_process_blend_weight`), a post-process volume's in
+# its actor record under `post_process` with the volume's own `POST_VOLUME` properties.
+POST_SETTINGS = (
+    "bloom_intensity", "bloom_threshold", "bloom_dirt_mask", "bloom_dirt_mask_intensity",
+    "auto_exposure_method", "auto_exposure_bias", "auto_exposure_min_brightness",
+    "auto_exposure_max_brightness", "auto_exposure_speed_up", "auto_exposure_speed_down",
+    "auto_exposure_low_percent", "auto_exposure_high_percent",
+    "auto_exposure_apply_physical_camera_exposure", "camera_iso", "camera_shutter_speed",
+    "depth_of_field_fstop", "depth_of_field_focal_distance", "depth_of_field_sensor_width",
+    "motion_blur_amount", "motion_blur_max", "motion_blur_target_fps",
+    "temperature_type", "white_temp", "white_tint",
+) + tuple("color_%s%s" % (op, rng) for rng in ("", "_shadows", "_midtones", "_highlights")
+          for op in ("saturation", "contrast", "gamma", "gain", "offset")) + (
+    "color_correction_shadows_max", "color_correction_highlights_min", "color_grading_lut",
+    "color_grading_intensity", "vignette_intensity", "scene_fringe_intensity",
+    "chromatic_aberration_start_offset", "film_grain_intensity", "film_grain_intensity_shadows",
+    "film_grain_intensity_midtones", "film_grain_intensity_highlights", "film_grain_texel_size",
+)
+POST_PROCESS = "post_process_settings"
+CAMERAS = ("CameraComponent", "CineCameraComponent")
+POST_VOLUME = ("enabled", "unbound", "priority", "blend_radius", "blend_weight")
+VOLUMES = ("PostProcessVolume",)
+VOLUME_KEY = "post_process"
+
+
 def extra_keys(cls):
     """JSON keys written for class `cls` beyond its table (read by code, not by name)."""
-    return (INSTANCES,) if cls in INSTANCED else ()
+    if cls in INSTANCED:
+        return (INSTANCES,)
+    return (POST_PROCESS,) if cls in CAMERAS else ()
 
 
 def json_keys(entries):
