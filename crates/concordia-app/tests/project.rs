@@ -160,6 +160,42 @@ fn assets_module_imports_fbx_through_the_api() {
 }
 
 #[test]
+fn assets_module_imports_obj_through_the_api() {
+    use concordia_api::{Engine, EngineConfig};
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../concordia-import-obj/tests/fixtures");
+    for name in ["groups.obj", "groups.mtl", "checker.png"] {
+        std::fs::copy(fixtures.join(name), dir.path().join(name)).unwrap();
+    }
+    let project = Project::load(dir.path()).unwrap();
+    let mut config = EngineConfig::new(dir.path());
+    config.modules = project.modules().unwrap();
+    let mut engine = Engine::new(config).unwrap();
+    let s = engine.open_session();
+    let result = engine
+        .call(
+            s,
+            "asset.import",
+            json!({"path": "groups.obj", "actor": "agent:test"}),
+        )
+        .unwrap();
+    let subs = result["sub_assets"].to_string();
+    for sub in [
+        "mesh/Base/0",
+        "mesh/Base/1",
+        "mesh/Lid/0",
+        "material/Red",
+        "texture/checker",
+    ] {
+        assert!(subs.contains(sub), "{sub}: {result}");
+    }
+}
+
+#[test]
 fn assets_module_imports_gltf_through_the_api() {
     use concordia_api::{Engine, EngineConfig};
     use serde_json::json;

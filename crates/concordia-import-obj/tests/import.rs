@@ -1,0 +1,226 @@
+//! OBJ imports (M15 15.2a): meshes, parts, V flip, MTL materials, missing companions, determinism.
+
+mod common;
+
+use std::num::NonZeroUsize;
+use std::sync::Arc;
+
+use common::{Project, fixture, import_direct, jobs};
+use concordia_assets::{
+    AlphaMode, AssetKind, Material, MaterialNode, SURFACE, Slab, TextureData, TextureFormat,
+    import_jobs,
+};
+use concordia_core::jobs::JobSystem;
+use concordia_core::log::{LogLevel, LogRing};
+use concordia_import_model::ModelSettings;
+use tracing_subscriber::layer::SubscriberExt;
+
+const DEFAULT_MATERIAL: &str = "builtin:material/default";
+
+fn surface(m: &Material) -> &Slab {
+    assert_eq!(m.nodes.len(), 1, "one slab");
+    match m.node(SURFACE) {
+        Some(MaterialNode::Slab(slab)) => slab,
+        other => panic!("expected the surface slab, got {other:?}"),
+    }
+}
+
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-5
+}
+
+#[test]
+fn obj_without_uvs_imports() {
+    let mut p = Project::new();
+    let report = p.fixtures(&["cube.obj"]).unwrap();
+    let mesh = p.mesh(&report, "mesh/Cube/0");
+    assert_eq!(mesh.indices.len(), 36, "six quads → twelve triangles");
+    assert_eq!(
+        mesh.positions.len(),
+        8,
+        "corners without vt/vn weld by position"
+    );
+    let n = mesh.positions.len();
+    assert_eq!(mesh.normals.len(), n, "normals are computed when absent");
+    assert!(
+        mesh.normals
+            .iter()
+            .all(|v| close(v[0] * v[0] + v[1] * v[1] + v[2] * v[2], 1.0)),
+        "{:?}",
+        mesh.normals
+    );
+    // No `vt`: `finish_mesh` zero-fills uv0 until 15.2b's unwrap hooks in before it.
+    assert_eq!(mesh.uv0.len(), n);
+    assert!(mesh.uv1.is_empty());
+    assert_eq!(
+        mesh.aabb,
+        ([-0.5; 3], [0.5; 3]),
+        "meters, Y-up: no transform"
+    );
+    let renderers = p.renderers(&report);
+    let (mesh_ref, material) = &renderers["Cube"];
+    assert_eq!(mesh_ref, &format!("asset:{}#mesh/Cube/0", report.id));
+    assert_eq!(
+        material, DEFAULT_MATERIAL,
+        "no usemtl: the default material"
+    );
+}
+
+#[test]
+fn obj_groups_become_parts() {
+    let mut p = Project::new();
+    let report = p
+        .fixtures(&["groups.obj", "groups.mtl", "checker.png"])
+        .unwrap();
+    let meshes: Vec<&str> = report
+        .sub_assets
+        .keys()
+        .map(String::as_str)
+        .filter(|k| k.starts_with("mesh/"))
+        .collect();
+    assert_eq!(meshes, ["mesh/Base/0", "mesh/Base/1", "mesh/Lid/0"]);
+    let triangles = |p: &mut Project, sub: &str| p.mesh(&report, sub).indices.len() / 3;
+    assert_eq!(
+        triangles(&mut p, "mesh/Base/0"),
+        3,
+        "both Red runs: one part"
+    );
+    assert_eq!(triangles(&mut p, "mesh/Base/1"), 2);
+    assert_eq!(triangles(&mut p, "mesh/Lid/0"), 2);
+    let renderers = p.renderers(&report);
+    let at = |sub: &str| format!("asset:{}#{sub}", report.id);
+    let expect = |mesh: &str, material: &str| (at(mesh), at(material));
+    assert_eq!(
+        renderers["Base"],
+        expect("mesh/Base/0", "material/Red"),
+        "{renderers:?}"
+    );
+    assert_eq!(
+        renderers["Base primitive 1"],
+        expect("mesh/Base/1", "material/Blue")
+    );
+    assert_eq!(renderers["Lid"], expect("mesh/Lid/0", "material/Green"));
+    assert_eq!(renderers.len(), 3, "{renderers:?}");
+}
+
+#[test]
+fn obj_v_is_flipped() {
+    let mut p = Project::new();
+    let obj = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.25 0.75\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n";
+    let report = p.bytes("tri.obj", obj).unwrap();
+    let mesh = p.mesh(&report, "mesh/0/0");
+    let uv_at = |pos: [f32; 3]| {
+        let i = mesh.positions.iter().position(|p| *p == pos).unwrap();
+        mesh.uv0[i]
+    };
+    assert_eq!(uv_at([0.0, 0.0, 0.0]), [0.25, 0.25]);
+    assert_eq!(uv_at([1.0, 0.0, 0.0]), [1.0, 1.0]);
+    assert_eq!(uv_at([0.0, 1.0, 0.0]), [0.0, 0.0]);
+    assert!(
+        mesh.tangents.iter().all(|t| t[3] == 1.0 || t[3] == -1.0),
+        "MikkTSpace ran on the flipped UVs: {:?}",
+        mesh.tangents
+    );
+}
+
+#[test]
+fn obj_mtl_maps_to_material() {
+    let mut p = Project::new();
+    let report = p
+        .fixtures(&["groups.obj", "groups.mtl", "checker.png"])
+        .unwrap();
+    let texture_ref = Some(format!("asset:{}#texture/checker", report.id));
+    let red: Material = p.load(&report, "material/Red", AssetKind::Material);
+    let slab = surface(&red);
+    assert_eq!(slab.base_color, [0.8, 0.1, 0.1, 1.0]);
+    assert_eq!(slab.metallic, 0.0);
+    assert!(
+        close(slab.roughness, (2.0f32 / 100.0).sqrt()),
+        "Ns 98: {slab:?}"
+    );
+    assert_eq!(
+        slab.base_color_texture.as_ref().map(ToString::to_string),
+        texture_ref
+    );
+    assert_eq!(red.alpha_mode, AlphaMode::Opaque);
+    let blue: Material = p.load(&report, "material/Blue", AssetKind::Material);
+    let slab = surface(&blue);
+    assert_eq!(slab.base_color, [0.1, 0.1, 0.8, 0.5], "d is alpha");
+    assert_eq!(blue.alpha_mode, AlphaMode::Blend);
+    assert_eq!(slab.emissive, [0.5, 0.5, 1.0], "Ke is emission");
+    assert!(slab.emissive_strength > 0.0);
+    let green: Material = p.load(&report, "material/Green", AssetKind::Material);
+    let slab = surface(&green);
+    assert_eq!(
+        slab.normal_texture.as_ref().map(ToString::to_string),
+        texture_ref,
+        "map_Bump's options are skipped"
+    );
+    assert_eq!(
+        slab.roughness,
+        Slab::default().roughness,
+        "no Ns: the default"
+    );
+    let texture: TextureData = p.load(&report, "texture/checker", AssetKind::Texture);
+    assert_eq!(
+        (texture.width, texture.height, texture.format),
+        (2, 2, TextureFormat::Rgba8Srgb),
+        "first used as a base color: sRGB"
+    );
+}
+
+#[test]
+fn missing_mtl_is_a_warning_not_a_failure() {
+    let ring = Arc::new(LogRing::new(NonZeroUsize::new(64).unwrap()));
+    let subscriber = tracing_subscriber::registry().with(ring.layer());
+    tracing::subscriber::with_default(subscriber, || {
+        let mut p = Project::new();
+        let report = p.fixtures(&["missing_mtl.obj"]).unwrap();
+        assert!(
+            !report.sub_assets.keys().any(|k| k.starts_with("material/")),
+            "{:?}",
+            report.sub_assets
+        );
+        assert_eq!(p.renderers(&report)["0"].1, DEFAULT_MATERIAL);
+        let bad_mtl = b"mtllib bad.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Red\nf 1 2 3\n";
+        std::fs::write(p.dir.path().join("bad.mtl"), b"newmtl Red\nKd 1 2\n").unwrap();
+        let report = p.bytes("bad_mtl.obj", bad_mtl).unwrap();
+        assert_eq!(p.renderers(&report)["0"].1, DEFAULT_MATERIAL);
+    });
+    let warnings: Vec<String> = ring
+        .tail(None)
+        .into_iter()
+        .filter(|r| r.level == LogLevel::Warn)
+        .map(|r| format!("{} {:?}", r.message, r.fields))
+        .collect();
+    for library in ["nowhere.mtl", "bad.mtl"] {
+        assert!(
+            warnings.iter().any(|w| w.contains(library)),
+            "{library}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn obj_import_is_deterministic() {
+    let bytes = std::fs::read(fixture("groups.obj")).unwrap();
+    let mut settings = ModelSettings::defaults();
+    settings["meshlets"] = true.into();
+    let run = |jobs: &JobSystem| {
+        import_direct("groups.obj", &bytes, settings.clone(), jobs)
+            .unwrap()
+            .artifacts
+            .into_iter()
+            .map(|(k, a)| (k, a.kind, a.bytes))
+            .collect::<Vec<_>>()
+    };
+    let first = run(import_jobs().unwrap());
+    assert!(first.iter().any(|(k, _, _)| k == "mesh/Base/0"));
+    assert_eq!(first, run(import_jobs().unwrap()), "twice");
+    assert_eq!(first, run(&jobs(1)), "one thread");
+    assert_eq!(first, run(&jobs(8)), "eight threads");
+    let mesh: concordia_assets::MeshData =
+        concordia_assets::decode(&first.iter().find(|(k, _, _)| k == "mesh/Lid/0").unwrap().2)
+            .unwrap();
+    assert!(!mesh.meshlets.is_empty(), "meshlets ran on the pool");
+}
