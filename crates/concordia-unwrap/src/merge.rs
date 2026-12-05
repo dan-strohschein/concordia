@@ -7,6 +7,7 @@ use concordia_core::jobs::JobSystem;
 
 use crate::flatten::{FlatPiece, PieceLimits, flatten_piece, hull_fill, is_good, piece_l2_stretch};
 use crate::geom::{length, sub};
+use crate::input::Tuning;
 use crate::lscm::SolverLimits;
 use crate::topology::{NONE, Topology};
 
@@ -19,6 +20,17 @@ pub(crate) struct MergeLimits {
     pub max_l2_stretch: f64,
     /// Most faces a merged piece may have (bounds each solve).
     pub max_faces: usize,
+}
+
+impl MergeLimits {
+    /// The merge limits of `tuning`, on top of the split's `keep`.
+    pub(crate) fn from_tuning(tuning: &Tuning, keep: PieceLimits) -> Self {
+        Self {
+            keep,
+            max_l2_stretch: tuning.merge_max_l2_stretch,
+            max_faces: tuning.merge_max_faces,
+        }
+    }
 }
 
 /// Two neighbouring pieces (`a < b`) and the 3D length of the border they share.
@@ -259,6 +271,7 @@ fn joint_hull_fill(a: &FlatPiece, b: &FlatPiece) -> f64 {
 mod tests {
     use super::*;
     use crate::flatten::flatten_chart;
+    use crate::input::TUNING;
     use crate::topology::build;
 
     const LIMITS: SolverLimits = SolverLimits {
@@ -366,6 +379,78 @@ mod tests {
             shared: 2.0,
         };
         assert!(pick_round(&[retry], &failed).is_empty());
+    }
+
+    #[test]
+    fn a_merged_piece_inherits_the_failures_of_its_second_part() {
+        // Piece 1 (the `b` side) failed with 2; their union 3 must not retry 2.
+        let mut failed = vec![Vec::new(), vec![2], vec![1]];
+        let c = Candidate {
+            a: 0,
+            b: 1,
+            shared: 1.0,
+        };
+        inherit_failures(&mut failed, &c, 3);
+        assert_eq!(failed[3], vec![2]);
+        assert!(failed[2].contains(&3));
+    }
+
+    /// The split's limits as the unwrapper sets them, for a mesh this small.
+    fn tuned(tuning: &Tuning) -> MergeLimits {
+        MergeLimits::from_tuning(
+            tuning,
+            PieceLimits {
+                max_stretch: tuning.max_stretch,
+                min_hull_fill: tuning.min_hull_fill,
+                hull_fill_min_area: 0.0,
+                max_split_depth: tuning.max_split_depth,
+            },
+        )
+    }
+
+    #[test]
+    fn the_tuned_l2_limit_refuses_a_deep_cap_that_a_looser_one_takes() {
+        // A cap 1.6 rad deep flattens with L2 ≈ 1.086 and Γ ≈ 1.42: inside the split's limits, over 1.05.
+        let (p, i) = crate::flatten::tests::cap(6, 16, 1.6);
+        let topo = build(&p, &i);
+        let segment_of = |f: u32| if f < 16 { f } else { ((f - 16) % 32) / 2 };
+        let (west, east): (Vec<u32>, Vec<u32>) =
+            (0..(i.len() / 3) as u32).partition(|&f| segment_of(f) < 8);
+        let [a, b] = [west, east].map(|faces| flatten_piece(&topo, faces, LIMITS));
+        assert!(attempt(&topo, &a, &b, LIMITS, tuned(&TUNING)).is_none());
+        let loose = Tuning {
+            merge_max_l2_stretch: 1.5,
+            ..TUNING
+        };
+        assert!(attempt(&topo, &a, &b, LIMITS, tuned(&loose)).is_some());
+    }
+
+    #[test]
+    fn the_tuned_face_cap_takes_4096_faces_and_no_more() {
+        let piece = |n: u32| FlatPiece {
+            faces: (0..n).collect(),
+            vertices: Vec::new(),
+            triangles: Vec::new(),
+            uvs: Vec::new(),
+            area: 1.0,
+        };
+        let (p, i) = grid(1);
+        let topo = build(&p, &i);
+        // Refused before any solve, so these placeholder pieces are never flattened.
+        assert!(attempt(&topo, &piece(2049), &piece(2048), LIMITS, tuned(&TUNING)).is_none());
+        // Two 100-face strips of a flat grid merge well under the cap.
+        let (p, i) = grid(10);
+        let topo = build(&p, &i);
+        let groups: Vec<Vec<u32>> = vec![(0..100).collect(), (100..200).collect()];
+        let merged = merge_pieces(
+            &topo,
+            pieces_of(&topo, &groups),
+            LIMITS,
+            tuned(&TUNING),
+            &jobs(1),
+        )
+        .last();
+        assert_eq!(merged.len(), 1);
     }
 
     #[test]

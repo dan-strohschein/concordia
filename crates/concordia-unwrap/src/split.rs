@@ -298,6 +298,40 @@ mod tests {
     }
 
     #[test]
+    fn the_farthest_face_ties_to_the_lowest_index() {
+        assert_eq!(farthest(&[0.0, 2.0, 1.0, 2.0, f64::INFINITY]), 1);
+    }
+
+    /// Faces 0 and 1 of a quad, plus a lone triangle (face 2) far away.
+    fn quad_and_island() -> Topology {
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [5.0, 0.0, 0.0],
+            [6.0, 0.0, 0.0],
+            [5.0, 1.0, 0.0],
+        ];
+        build(&p, &[0, 1, 2, 0, 2, 3, 4, 5, 6])
+    }
+
+    #[test]
+    fn faces_neither_front_reaches_go_to_the_first_side() {
+        let topo = quad_and_island();
+        let local = LocalFaces::new(&topo, &[0, 1, 2]);
+        assert_eq!(grow_two(&local, [0, 1]), vec![0, 1, 0]);
+    }
+
+    #[test]
+    fn a_piece_whose_far_ends_coincide_falls_back_to_its_first_and_last_faces() {
+        // Faces 0 and 2 share no edge: both sweeps end where they start, on local face 0.
+        let topo = quad_and_island();
+        let pair = LocalFaces::new(&topo, &[0, 2]);
+        assert_eq!(far_ends(&pair), [0, 1]);
+    }
+
+    #[test]
     fn every_face_lands_in_exactly_one_part() {
         let (p, i) = folded_strip(9, 4);
         let topo = build(&p, &i);

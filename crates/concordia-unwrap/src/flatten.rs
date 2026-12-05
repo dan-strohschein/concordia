@@ -331,17 +331,17 @@ fn edges_cross(uvs: &[V2], e: (u32, u32), f: (u32, u32)) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::topology::build;
 
-    const LIMITS: SolverLimits = SolverLimits {
+    pub(crate) const LIMITS: SolverLimits = SolverLimits {
         tolerance: 1e-10,
         max_iterations: 2000,
     };
 
     /// A closed-ish hemisphere-like cap of `rings` latitude rings; deep caps cannot flatten without overlap.
-    fn cap(rings: u32, segments: u32, max_polar: f64) -> (Vec<[f32; 3]>, Vec<u32>) {
+    pub(crate) fn cap(rings: u32, segments: u32, max_polar: f64) -> (Vec<[f32; 3]>, Vec<u32>) {
         let mut p = vec![[0.0f32, 0.0, 1.0]];
         for r in 1..=rings {
             let polar = max_polar * f64::from(r) / f64::from(rings);
@@ -558,6 +558,30 @@ mod tests {
         let free = piece.vertices.iter().position(|&w| w == 3).unwrap();
         let corner = piece.vertices.iter().position(|&w| w == 1).unwrap();
         assert_eq!(piece.uvs[free], piece.uvs[corner]);
+    }
+
+    #[test]
+    fn a_triangle_folded_back_on_its_first_corner_does_not_hide_a_boundary_edge() {
+        // (0, 1, 0) repeats its first corner: the t[0] != t[2] case.
+        let edges = boundary_edges(&[[0, 1, 2], [0, 1, 0]]);
+        assert_eq!(edges, vec![(0, 1), (0, 2), (1, 2)]);
+    }
+
+    #[test]
+    fn a_chain_of_free_vertices_is_pinned_one_anchor_at_a_time() {
+        // Collapsed triangle (1, 3, 4) runs along x from corner 1: vertex 3 has one anchor (1), vertex 4 gets 3 once it is pinned.
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+        ];
+        let topo = build(&p, &[0, 1, 2, 1, 3, 4]);
+        let piece = flatten_piece(&topo, vec![0, 1], LIMITS);
+        let uv_of = |w: u32| piece.uvs[piece.vertices.iter().position(|&v| v == w).unwrap()];
+        assert_eq!(uv_of(3), uv_of(1));
+        assert_eq!(uv_of(4), uv_of(1));
     }
 
     #[test]

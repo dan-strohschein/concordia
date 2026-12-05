@@ -60,11 +60,7 @@ pub fn unwrap(
         max_split_depth: tuning.max_split_depth,
     };
     let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
-    let merge = MergeLimits {
-        keep,
-        max_l2_stretch: tuning.merge_max_l2_stretch,
-        max_faces: tuning.merge_max_faces,
-    };
+    let merge = MergeLimits::from_tuning(&tuning, keep);
     let history = merge_pieces(&topo, pieces, limits, merge, jobs);
     choose_layout(input, &topo, &history, settings, tuning.min_utilisation)
 }
@@ -261,6 +257,98 @@ fn assemble(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flatten::flatten_piece;
+    use crate::flatten::tests::LIMITS;
+    use crate::input::TUNING;
+
+    /// A 1×`n` strip of unit squares along x, two triangles each.
+    fn strip(n: u32) -> (Vec<[f32; 3]>, Vec<u32>) {
+        let p = (0..=n)
+            .flat_map(|x| [[x as f32, 0.0, 0.0], [x as f32, 1.0, 0.0]])
+            .collect();
+        let i = (0..n)
+            .flat_map(|x| {
+                let v = 2 * x;
+                [v, v + 2, v + 3, v, v + 3, v + 1]
+            })
+            .collect();
+        (p, i)
+    }
+
+    #[test]
+    fn the_utilisation_floor_backs_off_merges_that_pack_badly() {
+        // Eight squares merge in three rounds (8 → 4 → 2 → 1 charts); utilisation per round is
+        // about 0.89, 0.88, 0.51, 0.13, so the floor keeps round 1's four 1×2 strips.
+        let (p, i) = strip(8);
+        let topo = build(&p, &i);
+        let pieces = (0..8)
+            .map(|k| flatten_piece(&topo, vec![2 * k, 2 * k + 1], LIMITS))
+            .collect();
+        let keep = PieceLimits {
+            max_stretch: TUNING.max_stretch,
+            min_hull_fill: TUNING.min_hull_fill,
+            hull_fill_min_area: 0.0,
+            max_split_depth: TUNING.max_split_depth,
+        };
+        let jobs = JobSystem::new(NonZeroUsize::MIN).unwrap();
+        let merge = MergeLimits::from_tuning(&TUNING, keep);
+        let history = merge_pieces(&topo, pieces, LIMITS, merge, &jobs);
+        assert_eq!(history.rounds(), 3);
+        let input = UnwrapInput {
+            positions: &p,
+            indices: &i,
+        };
+        let settings = UnwrapSettings::default();
+        let out =
+            choose_layout(&input, &topo, &history, &settings, TUNING.min_utilisation).unwrap();
+        assert_eq!(out.charts, 4);
+        // Without a floor the fully merged strip wins; a floor above every round keeps the input.
+        assert_eq!(
+            choose_layout(&input, &topo, &history, &settings, 0.0)
+                .unwrap()
+                .charts,
+            1
+        );
+        assert_eq!(
+            choose_layout(&input, &topo, &history, &settings, 1.0)
+                .unwrap()
+                .charts,
+            8
+        );
+    }
+
+    #[test]
+    fn utilisation_above_the_metrics_cap_is_measured_at_the_cap_with_scaled_padding() {
+        // One small triangle: at 16384 texels with padding 64 it is measured at 8192 with padding 32.
+        let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let input = UnwrapInput {
+            positions: &positions,
+            indices: &[0, 1, 2],
+        };
+        let out = Unwrapped {
+            xref: vec![0, 1, 2],
+            indices: vec![0, 1, 2],
+            uvs: vec![[0.5, 0.5], [0.501, 0.5], [0.5, 0.501]],
+            charts: 1,
+        };
+        let settings = UnwrapSettings {
+            resolution: 16384,
+            padding_texels: 64,
+        };
+        let at_cap = utilisation_of(
+            &UvMesh {
+                positions: &positions,
+                indices: &out.indices,
+                uvs: &out.uvs,
+            },
+            &MetricSettings {
+                resolution: MAX_RESOLUTION,
+                padding_texels: 32,
+            },
+        )
+        .unwrap();
+        assert_eq!(utilisation(&input, &out, &settings), Some(at_cap));
+    }
 
     #[test]
     fn remap_refuses_an_xref_past_the_stream() {

@@ -114,6 +114,19 @@ mod tests {
     }
 
     #[test]
+    fn l2_stretch_of_a_triangle_collapsed_in_uv_is_infinite() {
+        // A solid 3D triangle whose UVs lie on a line has σ_min = 0, beside a healthy one.
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let uv = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [0.0, 1.0]];
+        assert_eq!(l2_stretch(&p, &[[0, 2, 3], [0, 1, 2]], &uv), f64::INFINITY);
+    }
+
+    #[test]
     fn a_two_to_one_squash_has_known_stretch() {
         // Square split in two; u is squashed by 2, area renormalised: singular values √2 and 1/√2.
         let p = [
