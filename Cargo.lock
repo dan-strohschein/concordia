@@ -757,6 +757,7 @@ dependencies = [
  "concordia-import-gltf",
  "concordia-import-godot",
  "concordia-import-model",
+ "concordia-import-obj",
  "concordia-import-unreal",
  "concordia-input",
  "concordia-interchange",
@@ -1119,7 +1120,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "tracing",
  "ufbx-sys",
 ]
 
@@ -1190,7 +1190,26 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tracing",
  "uuid",
+]
+
+[[package]]
+name = "concordia-import-obj"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-cluster",
+ "concordia-core",
+ "concordia-import-model",
+ "concordia-scene",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tobj",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

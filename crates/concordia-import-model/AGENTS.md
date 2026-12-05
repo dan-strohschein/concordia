@@ -1,7 +1,7 @@
 # concordia-import-model: agent guide
 
 ## Purpose
-Format-neutral model import shared by the glTF and FBX importers: stable sub-asset names, the prefab from a node tree, mesh finishing, texture color spaces and skin weight reduction, so every model format produces the same artifacts.
+Format-neutral model import shared by the glTF, FBX and OBJ importers: stable sub-asset names, the prefab from a node tree, mesh finishing, texture color spaces, simple materials and skin weight reduction, so every model format produces the same artifacts.
 
 ## Public entry points
 - `ModelTree` / `ModelNode` / `MeshPart` and `write_prefab` (→ each node's `EntityId`)
@@ -9,6 +9,7 @@ Format-neutral model import shared by the glTF and FBX importers: stable sub-ass
 - `load_prefab` → `PrefabSummary` / `EntitySummary`, and `load_prefab_doc` (the full `PrefabDoc`)
 - `finish_mesh` (bounds, smooth normals, zero UVs, tangents, validation), `generate_tangents` (MikkTSpace, glTF's V-down convention)
 - `ModelSettings` (2.4.4): the sidecar `settings` for models: `from_json` (unknown keys refused), `apply(&mut ClipData)` (events by clip name, sorted by time, ties in authored order, validated), `check_clips` (a named clip the file lacks is an error listing its clips)
+- `MaterialValues` / `TextureFile` with `import_textures` and `import_materials` (M15 15.2a, moved from the FBX importer): simple PBR values sanitized into one `Slab` per material (`material/<name>`), texture files decoded by first use (`texture/<file stem>`; a missing file warns and the material keeps its factor); FBX and OBJ use them
 - `unique_names`, `TextureUsage` (`settings()` for `decode_image`), `reduce_influences`, `MAX_INFLUENCES`, `insert_artifact`
 - `MeshletMode` (`ModelSettings::meshlets`: `"auto"`, `true`, `false`), `AUTO_MIN_TRIANGLES` (8,192, from `concordia-cluster`), `MeshletContext` and `attach_meshlets(parts, ctx)` (M4 4.2)
 
@@ -17,11 +18,11 @@ Format-neutral model import shared by the glTF and FBX importers: stable sub-ass
 - Prefab entity ids are UUIDv5(asset id, `entity/node/<name>`); extra mesh parts are child entities `entity/node/<name>/primitive/<p>`. The prefab is canonical `.prefab.ron` text at sub-path `""`. A node reached twice, or a child index out of range, is an error.
 - Names: the source name, or the index when missing; duplicates get `#<index>`; `/` becomes `_`.
 - Influences: the four largest finite, positive weights, normalized; ties keep the lower joint; none → joint 0 fully.
-- The glTF importer's artifacts were byte-identical before and after moving this code here (2.3d).
+- The glTF importer's artifacts were byte-identical before and after moving this code here (2.3d), and the FBX importer's after the material mapping moved (M15 15.2a).
 - Meshlets are decided per mesh, over all its material parts: `auto` builds for static meshes with more than 8,192 triangles; `true` is an error on a skinned mesh; each part's blob comes from the `DerivedCache` when it decodes, else is built with the default settings and cached (M4 4.2, ADR-0100).
 
 ## How to test
-`cargo nextest run -p concordia-import-model`; the glTF and FBX importer tests cover it end to end.
+`cargo nextest run -p concordia-import-model`; the glTF, FBX and OBJ importer tests cover it end to end.
 
 ## Common tasks
 - **A new model importer:** read the format into a `ModelTree` and `MeshData` streams (UVs V-down), then call `write_prefab`, `finish_mesh` and `reduce_influences`.

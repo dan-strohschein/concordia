@@ -11,6 +11,7 @@ use concordia_import_fbx::FbxImporter;
 use concordia_import_gltf::GltfImporter;
 use concordia_import_godot::map::GodotFormat;
 use concordia_import_model::OutlineReader;
+use concordia_import_obj::ObjImporter;
 use concordia_import_unreal::UnrealFormat;
 use concordia_input::{InputMap, InputModule};
 use concordia_interchange::{ImportModule, IxFormat};
@@ -80,9 +81,13 @@ fn watch_project() -> concordia_assets::WatchFactory {
     })
 }
 
-/// The model importers every project registers (glTF, FBX), beside the built-in image and material ones.
+/// The model importers every project registers (glTF, FBX, OBJ), beside the built-in image and material ones.
 pub fn model_importers() -> Vec<Arc<dyn Importer>> {
-    vec![Arc::new(GltfImporter), Arc::new(FbxImporter)]
+    vec![
+        Arc::new(GltfImporter),
+        Arc::new(FbxImporter),
+        Arc::new(ObjImporter),
+    ]
 }
 
 /// Every importer `[assets]` registers beside the built-in ones: models, audio and UI.

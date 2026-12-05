@@ -43,6 +43,7 @@ concordia-import-fbx = { path = "crates/concordia-import-fbx" }
 concordia-import-gltf = { path = "crates/concordia-import-gltf" }
 concordia-import-godot = { path = "crates/concordia-import-godot" }
 concordia-import-model = { path = "crates/concordia-import-model" }
+concordia-import-obj = { path = "crates/concordia-import-obj" }
 concordia-import-unreal = { path = "crates/concordia-import-unreal" }
 concordia-interchange = { path = "crates/concordia-interchange" }
 concordia-translate = { path = "crates/concordia-translate" }
@@ -103,6 +104,8 @@ syn = { version = "3", features = ["full"] }
 tempfile = "3"
 trybuild = "1"
 libm = "0.2.16"
+# OBJ/MTL parsing (M15 15.2a): MIT; no ahash (std maps, used only for lookups).
+tobj = { version = "4.0.5", default-features = false }
 # Audio (M2 2.7a, ADR-0066): permissive decoders only (no MPL symphonia); rtrb for the lock-free queues.
 hound = "3.5.1"
 # Audio output (2.7a.2): no default features (no JACK); macOS uses coreaudio-rs over objc2, no bindgen.

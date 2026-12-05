@@ -3,10 +3,9 @@
 @module concordia-import-model
 @lang rust
 @version 0.0.0
-@purpose Format-neutral model import shared by the glTF and FBX importers
+@purpose Format-neutral model import shared by the glTF, FBX and OBJ importers
 @depends [concordia-assets, concordia-cluster, concordia-core, concordia-reflect, concordia-scene]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -16,6 +15,46 @@
 @value 4
 @source_file crates/concordia-import-model/src/skin.rs
 @source_line 4
+
+---
+
+@type MaterialValues
+@kind struct
+@purpose A material's PBR values and the indices of the texture files it uses
+@fields
+  name: str — The source's material name
+  base_color: [f32; 4] — Linear RGBA (alpha below 1 blends)
+  metallic: f32 — Metalness (clamped to 0..=1).
+  roughness: f32 — Perceptual roughness (clamped to 0..=1).
+  emissive: [f32; 3] — Emitted color (clamped to 0..=1).
+  emissive_strength: f32 — Emission strength (0: none)
+  base_color_texture: usize? — Base color texture file
+  normal_texture: usize? — Normal map file
+  emissive_texture: usize? — Emissive texture file
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 15
+
+---
+
+@type TextureFile
+@kind struct
+@purpose An image a material uses: its path relative to the source and any embedded bytes
+@fields
+  relative_filename: str — Path relative to the source file (`\` or `/` separated)
+  content: bytes — Embedded bytes (empty: read the file next to the source)
+@methods stem
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 38
+
+---
+
+@fn TextureFile.stem
+@purpose The file's stem, which names its texture sub-asset
+@sig (self) -> str?
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 47
 
 ---
 
@@ -322,7 +361,49 @@
 @sig [T: Serialize](out: ImportOutput, sub: str, kind: AssetKind, data: T) -> None ! AssetError
 @calls [concordia-assets.encode]
 @source_file crates/concordia-import-model/src/lib.rs
-@source_line 31
+@source_line 33
+
+---
+
+@fn import_textures
+@purpose Decodes every texture file a material uses (embedded bytes, else the file next to the source)
+@sig (files: [TextureFile], materials: [MaterialValues], names: [str], read_relative: dyn fn(str) -> Result[bytes, AssetError], out: ImportOutput) -> dict[usize, str] ! str
+@calls [usages, file_bytes, concordia-assets.image_importer::decode, TextureUsage.settings, insert_artifact]
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 55
+
+---
+
+@fn file_bytes
+@sig (file: TextureFile, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> bytes?
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 82
+
+---
+
+@fn usages
+@purpose The first use of each file (base color and emissive are color; normal maps are normals)
+@sig (materials: [MaterialValues]) -> dict[usize, TextureUsage]
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 100
+
+---
+
+@fn import_materials
+@purpose Imports every material as one slab named by `names` (same order); `images` maps texture file indices to their sub-paths
+@sig (materials: [MaterialValues], images: dict[usize, str], names: [str], emission_scale: f32, sub_ids: SubIds, out: ImportOutput) -> None ! AssetError
+@calls [concordia-assets.SubIds.parent, slab, concordia-assets.Material.from_slab, concordia-assets.Material.validate, insert_artifact]
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 118
+
+---
+
+@fn slab
+@purpose The material's values (sanitized into the slab's ranges) and textures as one slab
+@sig (m: MaterialValues, texture: dyn fn(usize?) -> AssetRef?) -> Slab
+@calls [concordia-assets.Slab.default]
+@source_file crates/concordia-import-model/src/material.rs
+@source_line 160
 
 ---
 

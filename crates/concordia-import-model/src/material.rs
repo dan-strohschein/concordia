@@ -1,21 +1,61 @@
-//! Texture files → textures (`texture/<file stem>`) and materials (`material/<name>`, one `Slab` each).
+//! Simple materials (FBX, OBJ/MTL) → textures (`texture/<file stem>`) and materials
+//! (`material/<name>`, one `Slab` each). Moved from the FBX importer in M15 15.2a.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use concordia_assets::{
     AlphaMode, AssetError, AssetKind, AssetRef, ImportOutput, Material, Slab, SubIds, decode_image,
 };
-use concordia_import_model::{TextureUsage, insert_artifact};
 
-use crate::ffi::{MaterialValues, TextureFile};
-use crate::names::Names;
+use crate::{TextureUsage, insert_artifact};
+
+/// A material's PBR values and the indices of the texture files it uses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialValues {
+    /// The source's material name.
+    pub name: String,
+    /// Linear RGBA (alpha below 1 blends).
+    pub base_color: [f32; 4],
+    /// Metalness (clamped to 0..=1).
+    pub metallic: f32,
+    /// Perceptual roughness (clamped to 0..=1).
+    pub roughness: f32,
+    /// Emitted color (clamped to 0..=1).
+    pub emissive: [f32; 3],
+    /// Emission strength (0: none).
+    pub emissive_strength: f32,
+    /// Base color texture file.
+    pub base_color_texture: Option<usize>,
+    /// Normal map file.
+    pub normal_texture: Option<usize>,
+    /// Emissive texture file.
+    pub emissive_texture: Option<usize>,
+}
+
+/// An image a material uses: its path relative to the source and any embedded bytes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TextureFile {
+    /// Path relative to the source file (`\` or `/` separated).
+    pub relative_filename: String,
+    /// Embedded bytes (empty: read the file next to the source).
+    pub content: Vec<u8>,
+}
+
+impl TextureFile {
+    /// The file's stem, which names its texture sub-asset.
+    pub fn stem(&self) -> Option<String> {
+        let path = self.relative_filename.replace('\\', "/");
+        Path::new(&path).file_stem()?.to_str().map(str::to_owned)
+    }
+}
 
 /// Decodes every texture file a material uses (embedded bytes, else the file next to the source).
 /// A missing external file is skipped with a warning; returns the file index → sub-path map.
-pub(crate) fn textures(
+pub fn import_textures(
     files: &[TextureFile],
     materials: &[MaterialValues],
-    names: &Names,
+    names: &[String],
     read_relative: &dyn Fn(&str) -> Result<Vec<u8>, AssetError>,
     out: &mut ImportOutput,
 ) -> Result<BTreeMap<usize, String>, String> {
@@ -24,10 +64,13 @@ pub(crate) fn textures(
         let file = files
             .get(index)
             .ok_or_else(|| format!("missing texture file {index}"))?;
+        let name = names
+            .get(index)
+            .ok_or_else(|| format!("texture file {index} has no name"))?;
         let Some(bytes) = file_bytes(file, read_relative) else {
             continue;
         };
-        let sub = format!("texture/{}", names.textures[index]);
+        let sub = format!("texture/{name}");
         let texture = decode_image(&bytes, &usage.settings()).map_err(|e| format!("{sub}: {e}"))?;
         insert_artifact(out, sub.clone(), AssetKind::Texture, &texture)
             .map_err(|e| e.to_string())?;
@@ -47,7 +90,7 @@ fn file_bytes(
     match read_relative(&path) {
         Ok(bytes) => Some(bytes),
         Err(e) => {
-            tracing::warn!(target: "concordia::assets", texture = %path, error = %e, "FBX texture not found; the material keeps its factor");
+            tracing::warn!(target: "concordia::assets", texture = %path, error = %e, "model texture not found; the material keeps its factor");
             None
         }
     }
@@ -70,22 +113,30 @@ fn usages(materials: &[MaterialValues]) -> BTreeMap<usize, TextureUsage> {
     map
 }
 
-/// Imports every material as one slab.
-pub(crate) fn materials(
+/// Imports every material as one slab named by `names` (same order); `images` maps texture
+/// file indices to their sub-paths.
+pub fn import_materials(
     materials: &[MaterialValues],
     images: &BTreeMap<usize, String>,
-    names: &Names,
+    names: &[String],
     emission_scale: f32,
     sub_ids: &SubIds,
     out: &mut ImportOutput,
 ) -> Result<(), AssetError> {
+    if names.len() != materials.len() {
+        return Err(AssetError::Decode(format!(
+            "{} material names for {} materials",
+            names.len(),
+            materials.len()
+        )));
+    }
     let parent = sub_ids.parent();
     let texture = |file: Option<usize>| -> Option<AssetRef> {
         format!("asset:{parent}#{}", images.get(&file?)?)
             .parse()
             .ok()
     };
-    for (index, m) in materials.iter().enumerate() {
+    for (m, name) in materials.iter().zip(names) {
         let mut slab = slab(m, &texture);
         slab.emissive_strength *= emission_scale;
         let material = Material {
@@ -96,7 +147,7 @@ pub(crate) fn materials(
             },
             ..Material::from_slab(slab)
         };
-        let sub = format!("material/{}", names.materials[index]);
+        let sub = format!("material/{name}");
         material
             .validate()
             .map_err(|e| AssetError::Decode(format!("{sub}: {e}")))?;
@@ -105,7 +156,7 @@ pub(crate) fn materials(
     Ok(())
 }
 
-/// ufbx's PBR values (sanitized into the slab's ranges) and textures as one slab.
+/// The material's values (sanitized into the slab's ranges) and textures as one slab.
 fn slab(m: &MaterialValues, texture: &dyn Fn(Option<usize>) -> Option<AssetRef>) -> Slab {
     let defaults = Slab::default();
     let unit = |v: f32, default: f32| {
