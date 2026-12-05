@@ -1,5 +1,6 @@
 //! Automatic UV unwrapping and the UV quality metrics it is measured with.
 
+mod bisect;
 mod chart;
 mod cholesky;
 #[cfg(feature = "corpus")]
