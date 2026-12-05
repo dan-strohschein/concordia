@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::prefab_doc;
 use crate::module::api_error;
-use crate::{AssetDb, AssetError, AssetKind, AssetRef, MeshData, MeshRenderer, UvSet};
+use crate::{
+    AssetDb, AssetError, AssetKind, AssetRef, MeshData, MeshRenderer, UvProvenance, UvSet,
+};
 
 /// One mesh sub-asset's UV sets, measured.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -28,8 +30,8 @@ pub struct MeshUvs {
     pub uv1: Option<UvSetStats>,
     /// Problems an agent can act on, in a fixed order.
     pub warnings: Vec<UvWarning>,
-    // Reserved: `generated: Option<UvProvenance>` (which set was generated at import, and how),
-    // added with M15 15.2b's `AssetDb::uv_provenance`.
+    /// Which sets the import generated, and how; none when both came from the source (M15 15.2b).
+    pub generated: Option<UvProvenance>,
 }
 
 /// One UV set's quality (the M15 metric definitions; 1024 texels, 2 texels of padding).
@@ -140,12 +142,14 @@ impl AssetDb {
         let materials = self.part_materials(selection.id, registry)?;
         let mut out = Vec::new();
         for path in selection.selected() {
-            let mesh = self.load_mesh(&selection.part(path))?;
+            let part = selection.part(path);
+            let mesh = self.load_mesh(&part)?;
+            let generated = self.uv_provenance(&part)?;
             let readers = match mesh.uv1.is_empty() {
                 true => self.uv1_readers(materials.get(path))?,
                 false => Vec::new(),
             };
-            out.push(describe(path, &mesh, &readers)?);
+            out.push(describe(path, &mesh, &readers, generated)?);
         }
         Ok(out)
     }
@@ -205,11 +209,12 @@ impl AssetDb {
     }
 }
 
-/// One part's entry: both sets measured, and its warnings.
+/// One part's entry: both sets measured, its warnings, and what the import generated.
 fn describe(
     path: &str,
     mesh: &MeshData,
     uv1_readers: &[(AssetRef, Vec<String>)],
+    generated: Option<UvProvenance>,
 ) -> Result<MeshUvs, AssetError> {
     let uv0 = measure_set(path, mesh, UvSet::Uv0, &mesh.uv0)?;
     let uv1 = match mesh.uv1.is_empty() {
@@ -231,6 +236,7 @@ fn describe(
         uv0,
         uv1,
         warnings,
+        generated,
     })
 }
 

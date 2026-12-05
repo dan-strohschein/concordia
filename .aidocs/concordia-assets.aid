@@ -5004,6 +5004,7 @@
   uv0: UvSetStats — The first UV set
   uv1: UvSetStats? — The second UV set; none when the mesh has none
   warnings: [UvWarning] — Problems an agent can act on, in a fixed order
+  generated: UvProvenance? — Which sets the import generated, and how; none when both came from the source (M15 15.2b)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/uv_stats.rs
 @source_line 18
@@ -5127,7 +5128,7 @@
 
 @fn uv_stats::describe
 @purpose One part's entry: both sets measured, and its warnings
-@sig (path: str, mesh: MeshData, uv1_readers: [(AssetRef, [str])]) -> MeshUvs ! AssetError
+@sig (path: str, mesh: MeshData, uv1_readers: [(AssetRef, [str])], generated: UvProvenance?) -> MeshUvs ! AssetError
 @calls [measure_set, UvWarning.uv1_missing, set_warnings, count]
 @source_file crates/concordia-assets/src/uv_stats.rs
 @source_line 204
