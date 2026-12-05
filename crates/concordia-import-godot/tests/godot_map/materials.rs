@@ -401,7 +401,11 @@ fn godot_static_lightmaps_maps_to_uv1_generate() {
     assert_eq!(settings, Some(serde_json::json!({"uv1": "generate"})));
     let mapped = entry_at(&about, "meshes/light_baking").expect("reported");
     assert_eq!(mapped.severity, Severity::Info, "Mapped: {mapped:?}");
-    assert!(mapped.message.contains("uv1: generate"), "{}", mapped.message);
+    assert!(
+        mapped.message.contains("uv1: generate"),
+        "{}",
+        mapped.message
+    );
     // Godot's texel size is world units per texel; the engine pads in atlas texels.
     let p = with_import_params("meshes/light_baking=2\nmeshes/lightmap_texel_size=0.05\n");
     let (uv1, _, about) = crate_uv1(&p);
@@ -424,7 +428,10 @@ fn godot_light_baking_off_keeps_uvs() {
     let p = with_import_params("meshes/light_baking=1\n");
     let (uv1, settings, about) = crate_uv1(&p);
     assert_eq!((uv1, settings), (None, None));
-    assert!(entry_at(&about, "meshes/light_baking").is_none(), "{about:#?}");
+    assert!(
+        entry_at(&about, "meshes/light_baking").is_none(),
+        "{about:#?}"
+    );
     // Disabled (0): UVs kept, and Godot's exclusion from baked GI is dropped.
     let p = with_import_params("meshes/light_baking=0\n");
     let (uv1, settings, about) = crate_uv1(&p);

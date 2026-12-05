@@ -382,7 +382,11 @@ fn import_run_writes_generate_uv1_over_the_model_defaults() {
     let text = &tree["imported/level1/assets/models/ball.glb.import.ron"];
     let sidecar: concordia_assets::Sidecar =
         concordia_scene::read_document(std::str::from_utf8(text).unwrap()).unwrap();
-    assert_eq!(sidecar.settings["uv1"], "generate", "{:?}", sidecar.settings);
+    assert_eq!(
+        sidecar.settings["uv1"], "generate",
+        "{:?}",
+        sidecar.settings
+    );
     assert_eq!(
         sidecar.settings["meshlets"], "auto",
         "the importer's other defaults stay: {:?}",

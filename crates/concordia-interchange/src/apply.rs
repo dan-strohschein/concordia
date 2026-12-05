@@ -98,7 +98,7 @@ fn staged_sidecar(
         .sidecar_for(&staged, asset.id)
         .map_err(|e| invalid(format!("{}: {e}", file.path)))?;
     if let Some(settings) = &asset.settings {
-        sidecar.settings = settings.clone();
+        overlay(&mut sidecar.settings, settings);
     }
     let abs = root.join(&staged);
     let io = |e: std::io::Error| io_error(&abs, e);
@@ -110,6 +110,19 @@ fn staged_sidecar(
     db.import(&staged)
         .map_err(|e| invalid(format!("importing {} failed: {e}", file.path)))?;
     std::fs::read_to_string(Sidecar::path_for(&abs)).map_err(|e| io_error(&abs, e))
+}
+
+/// `planned` over the importer's `defaults`: each planned key replaces its default; a planned
+/// value that isn't an object replaces them all.
+fn overlay(defaults: &mut serde_json::Value, planned: &serde_json::Value) {
+    match (defaults.as_object_mut(), planned.as_object()) {
+        (Some(defaults), Some(planned)) => {
+            for (key, value) in planned {
+                defaults.insert(key.clone(), value.clone());
+            }
+        }
+        _ => *defaults = planned.clone(),
+    }
 }
 
 /// A text document op, or none if the file already holds `text`.
