@@ -1,5 +1,5 @@
 # ADR-0341: Auto-exposure and pre-exposure
-- Status: Proposed (M16 16.0, approved by the author 2026-12-04; completed by step 16.2 on 2026-12-04, accepted with M16's gate)
+- Status: Accepted (M16 gate, 2026-12-05; written in step 16.2, approved by the author 2026-12-04)
 - Date: 2026-12-04
 - Builds on: ADR-0018 (M16), M4's `FrameExposure` and pre-exposure
 

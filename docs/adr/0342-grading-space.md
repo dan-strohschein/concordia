@@ -1,5 +1,5 @@
 # ADR-0342: Grading space
-- Status: Proposed (M16 16.0, approved by the author 2026-12-04; completed by step 16.3b)
+- Status: Accepted (M16 gate, 2026-12-05; written in step 16.3b, approved by the author 2026-12-04)
 - Date: 2026-12-04
 - Builds on and amends: ADR-0018 (M16's stack order); builds on ADR-0340 (bloom's composite) and 16.3a's LUT assets
 

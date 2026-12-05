@@ -1,5 +1,5 @@
 # ADR-0343: Depth of field and the physical camera
-- Status: Proposed (M16 16.0, approved by the author 2026-12-04; written by step 16.4, 2026-12-04)
+- Status: Accepted (M16 gate, 2026-12-05; written in step 16.4, approved by the author 2026-12-04)
 - Date: 2026-12-04
 - Builds on and amends: ADR-0018 (M16's stack order)
 

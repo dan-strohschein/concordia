@@ -1,5 +1,5 @@
 # ADR-0344: Motion blur
-- Status: Proposed (M16 16.0 stub, approved by the author 2026-12-04; completed by step 16.5)
+- Status: Accepted (M16 gate, 2026-12-05; written in step 16.5, approved by the author 2026-12-04)
 - Date: 2026-12-04
 - Builds on and amends: ADR-0018 (M16's stack order); M4's motion vectors (4.3b2) and temporal resolve (4.6)
 

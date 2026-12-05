@@ -1,5 +1,5 @@
 # M16: Post-processing
-Status: **In progress: steps 16.1–16.7c merged (wave 1 2026-12-04: 16.3a LUT assets #380, 16.1 bloom #381, 16.4 depth of field #382, 16.2 auto-exposure #383; waves 2–3 2026-12-05: 16.3b grading #384, 16.5 motion blur #386, 16.6 lens #388, 16.7b Studio skill #389, 16.7a view modes and stats #387, 16.7c importer mappings #390; each off by default); 16.8 gate (pin, then flip) under way**; 16.0 refinement done and approved 2026-12-04 (ADR-0018) · Depends on: M4 (the temporal resolve, `FrameExposure` and pre-exposure, the tonemap pass, per-pass timing, goldens), M9 (emission in nits, Photon, the translucent pass, the flicker metric), M11 (Sparx particles, drawn in the translucent pass) · Detail level: **Refined (16.0 done 2026-12-04, approved by the author); every step ready to execute** · Estimated effort: ~7 weeks (range 5–10), author plus agents
+Status: **Done (2026-12-05)**: every step merged (16.3a #380, 16.1 #381, 16.4 #382, 16.2 #383, 16.3b #384, 16.5 #386, 16.6 #388, 16.7b #389, 16.7a #387, 16.7c #390, 16.8 #392); bloom and auto-exposure on by default (pin, then flip; ADR-0345); `just check full` run once (5,039 workspace tests green; the editor e2e gap is M7 7.0j); `just gate-tests M16` green on Linux/Vulkan strict (289 of 289 on main 0b26550f); ADRs 0340–0345 accepted; known gaps → M7 7.0l; Mac checks on the pre-release list; 16.0 refinement done and approved 2026-12-04 (ADR-0018) · Depends on: M4 (the temporal resolve, `FrameExposure` and pre-exposure, the tonemap pass, per-pass timing, goldens), M9 (emission in nits, Photon, the translucent pass, the flicker metric), M11 (Sparx particles, drawn in the translucent pass) · Detail level: **Refined (16.0 done 2026-12-04, approved by the author); every step ready to execute** · Estimated effort: ~7 weeks (range 5–10), author plus agents
 
 > Added on 2026-12-01 by the author's decision: Concordia had no bloom and almost no post-processing, and an Unreal-class image needs the whole post stack. Bloom comes first, and it is physically based: energy-conserving, with no threshold by default, plus an optional soft threshold for an artist's look and for Godot glow parity at the port.
 
@@ -921,6 +921,22 @@ The gate: reference scenes pinned post-off, `Camera`'s defaults flipped to bloom
 - A Godot scene with no `WorldEnvironment` still takes the engine's auto default: the camera mapper can't see the scene's environment, and a camera-level Manual would override an environment's auto-exposure.
 - The editor e2e fixture `editor/ui/tests/fixtures/scenes/stack.scene.ron` is not pinned (it has no radiometric test).
 - Discovery skipped tests named `*_perf*` and `*_live*`.
+
+#### Close-out (lead, 2026-12-05)
+- **Mutation testing:** every step's mutants ran before its merge, from its worktree; 562 of 569 killed (16.1 54, 16.2 67, 16.3a 30, 16.3b 63, 16.4 44, 16.5 63, 16.6 51, 16.7a 52, 16.7b 22, 16.7c 65, 16.8 51) and 7 argued equivalent in the steps' Mutant follow-ups (16.2 1, 16.4 2, 16.5 3, 16.6 1). The runner's worktrees lack the git-ignored example builds, so a mutant whose tests read the Lamplight project reports "fails unmutated" there (16.8's `tests/reference-open-skips-pin`, killed by hand); copying those builds into its worktrees is a small fix to `tools/mutants/run.py`.
+- **Performance (reported, not asserted; RTX 3090, Vulkan, release):** 1920 × 1080, Msaa off, the median of 60 frames after 30 warm-up, validation off, on an otherwise idle machine (a scratch run of `common::median_pass_times` over a black room with six emissive cubes):
+
+  | Stack | `post.*` | tonemap | Total |
+  | --- | --- | --- | --- |
+  | all off (`Camera::reference()`) | 0 | 0.024 | 0.024 ms |
+  | **the new defaults** | 0.401 (bloom 0.372, exposure histogram 0.030) | 0.251 | **0.653 ms**, under the 0.8 ms line |
+  | every effect on (adds DoF, motion blur, grading, vignette, grain, CA) | 0.830 (DoF 0.323, its gather 0.231; motion blur 0.098) | 0.298 | **1.127 ms**, over: an M7 7.0l gap |
+
+  The tonemap's rise from 0.024 to 0.25 ms is the bloom composite moving into it. The M3 Pro run is on the pre-release list.
+- **`just check full`** (once, without sccache: `RUSTC_WRAPPER=`): 2026-12-05, on the 16.8 head 5245280c (main less 16.8's mutant follow-up tests), 43 min of tests: build, deny, doc, fixtures, lint, the editor UI (148 of 148) and Tauri ok; **5,007 of 5,039** workspace tests. The 32 misses are all glTF and animation tests reading `target/gltf-sample-assets`, which a fresh worktree lacks (`just gltf-assets`); all 48 tests of those binaries pass with the assets present, so no M16 regression. The editor's Playwright e2e passed 3 of 30: the 27 misses are the known cold Vulkan shader compile against the client's 10 s timeout (M13's close-out, M7 7.0j).
+- **`just gate-tests M16`** on main 0b26550f, Linux/Vulkan strict: **289 of 289**.
+- **Lesson: the M1 state hash went stale on main during M16.** `m1_gate_state_hash_cross_platform` hashes the scene's `Camera`, so the first step that added camera fields changed it; PR CI runs no nextest and the end-of-wave suites didn't include the M1 gate, so main failed it until 16.8 updated the snapshot (verified on a clean main: it produced 16.8's value). Future milestones' end-of-wave suites should include the `m1_` gates.
+- **Vulkan synchronization validation is off** in the strict profile; 16.2's histogram clear barrier was argued correct by reading, not by the validator. Recorded for M7 7.0l.
 
 ## References (clean room)
 - Jorge Jimenez, *Next Generation Post Processing in Call of Duty: Advanced Warfare* (SIGGRAPH 2014): bloom's downsample and upsample filters and the Karis average.
