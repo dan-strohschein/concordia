@@ -48,6 +48,8 @@ pub enum AssetKind {
     Rig,
     /// `concordia_anim::Skeleton`: a rig's skeleton, bound for baking (M12 12.11).
     Skeleton,
+    /// `LutData`: a 3D colour LUT from a `.cube` file (M16 16.3a).
+    Lut,
 }
 
 /// One derived artifact.

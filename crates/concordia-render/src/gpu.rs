@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 
-use concordia_assets::{AssetRef, MeshData, TextureData, TextureFormat};
+use concordia_assets::{AssetRef, LutData, MeshData, TextureData, TextureFormat};
 use concordia_core::math::Vec3;
 use concordia_rhi::{
     Buffer, BufferDesc, BufferUsage, Command, CommandList, Device, Format, MemoryLocation,
-    QueueKind, RhiError, SampleCount, Submit, Texture, TextureDesc, TextureUsage,
+    QueueKind, RhiError, SampleCount, Submit, Texture, TextureDesc, TextureDimension, TextureUsage,
 };
 
 /// Buffers reused across frames (per-frame data, staging, readback), matched by usage and memory.
@@ -232,6 +232,41 @@ impl Uploads {
                 mip: mip as u32,
             });
         }
+        Ok(texture)
+    }
+
+    /// A 3D colour LUT as a sampled bindless RGBA16F volume (`lut.slang`'s `lut_sample` reads it).
+    // The tonemap pass applies it from 16.3b; until then only `lut_check` calls it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn lut(
+        &mut self,
+        device: &dyn Device,
+        lut: &LutData,
+        label: &str,
+    ) -> Result<Texture, RhiError> {
+        lut.validate()
+            .map_err(|e| RhiError::invalid("lut data", e.to_string()))?;
+        let side = NonZeroU32::new(lut.size())
+            .ok_or_else(|| RhiError::invalid("lut data", "zero size"))?;
+        let texture = device.create_texture(&TextureDesc {
+            width: side,
+            height: side,
+            depth: side,
+            dimension: TextureDimension::D3,
+            format: Format::Rgba16Float,
+            usage: TextureUsage::SAMPLED | TextureUsage::COPY_DST | TextureUsage::BINDLESS,
+            label: label.into(),
+            ..Default::default()
+        })?;
+        self.textures.push(texture);
+        let src = self.stage(device, lut.rgba16f_bytes())?;
+        self.list.push(Command::CopyBufferToTexture {
+            src,
+            offset: 0,
+            bytes_per_row: side.get() * Format::Rgba16Float.bytes_per_pixel(),
+            dst: texture,
+            mip: 0,
+        });
         Ok(texture)
     }
 

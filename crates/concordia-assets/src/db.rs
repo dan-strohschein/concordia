@@ -17,6 +17,8 @@ use crate::error::{AssetError, io};
 use crate::image_importer::ImageImporter;
 use crate::importer::{Artifact, AssetKind, ImportInput, Importer, SubIds, decode, encode};
 use crate::key::{PLATFORM, artifact_key, import_key};
+use crate::lut::LutData;
+use crate::lut_importer::LutImporter;
 use crate::material::Material;
 use crate::material_importer::MaterialImporter;
 use crate::reference::AssetRef;
@@ -159,8 +161,8 @@ impl std::fmt::Debug for AssetDb {
 }
 
 impl AssetDb {
-    /// The database of the project at `root` (DDC at `.concordia/ddc`), with the image, material
-    /// and animation graph importers, scanned.
+    /// The database of the project at `root` (DDC at `.concordia/ddc`), with the image, material,
+    /// animation graph and `.cube` LUT importers, scanned.
     pub fn new(root: &Path, ids: Box<dyn IdSource + Send>) -> Result<Self, AssetError> {
         let mut db = Self {
             root: root.to_path_buf(),
@@ -171,6 +173,7 @@ impl AssetDb {
                 Arc::new(ImageImporter),
                 Arc::new(MaterialImporter),
                 Arc::new(AnimGraphImporter),
+                Arc::new(LutImporter),
             ],
             records: BTreeMap::new(),
             generations: BTreeMap::new(),
@@ -687,6 +690,18 @@ impl AssetDb {
         mesh.validate()?;
         self.derived_meshes.insert(reference, mesh);
         Ok(())
+    }
+
+    /// A 3D colour LUT (imported or built-in), validated.
+    pub fn load_lut(&mut self, reference: &AssetRef) -> Result<LutData, AssetError> {
+        let lut: LutData = match Builtin::of(reference) {
+            Some(BuiltinAsset::Lut(lut)) => return Ok(lut),
+            Some(_) => return Err(AssetError::Decode(format!("{reference} is not a LUT"))),
+            None => self.load_as(reference, AssetKind::Lut)?,
+        };
+        lut.validate()
+            .map_err(|e| AssetError::Decode(format!("{reference}: {e}")))?;
+        Ok(lut)
     }
 
     /// A material (imported or built-in).
