@@ -342,7 +342,8 @@ g A\nf 1 2 3\ng B\nf 7 1 2\ng A\nf 4 5 6\n";
 #[test]
 fn lines_and_points_are_ignored() {
     let mut p = Project::new();
-    let obj = format!("{TRIANGLE}v 1 1 0\nl 1 2\np 3\nl 1 2 4\nf 1 2 3\np 4\n");
+    // tobj reads a one- or two-corner `f` as a point or a line.
+    let obj = format!("{TRIANGLE}v 1 1 0\nl 1 2\np 3\nl 1 2 4\nf 1 2 3\np 4\nf 1 2\nf 3\n");
     let report = p.bytes("mixed.obj", obj.as_bytes()).unwrap();
     let mesh = p.mesh(&report, "mesh/mixed/0");
     assert_eq!(mesh.indices.len(), 3, "only the face");
