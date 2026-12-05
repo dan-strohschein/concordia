@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-blake3.workspace = true
+concordia-uv-metrics.workspace = true
 thiserror.workspace = true
 concordia-gen = { workspace = true, optional = true }
 gltf = { version = "1.4.1", default-features = false, features = ["utils"], optional = true }

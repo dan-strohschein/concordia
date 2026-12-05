@@ -2,6 +2,7 @@
 
 #[cfg(feature = "corpus")]
 pub mod corpus;
-pub mod metrics;
+/// The UV quality metrics (the `concordia-uv-metrics` crate).
+pub use concordia_uv_metrics as metrics;
 
 pub use metrics::{MetricSettings, MetricsError, UvMesh, UvMetrics, measure, uv_hash};
