@@ -236,6 +236,35 @@ mod tests {
     }
 
     #[test]
+    fn padding_lands_beside_an_asymmetric_chart() {
+        // A strip over texels x 2..=9 of row 12 (16², padding 1): far from the diagonal, so a
+        // padding written at its transpose (rows 1..=10 of columns 11..=13) would show.
+        let t = 1.0 / 16.0;
+        let positions = vec![
+            [0.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [8.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let uvs = vec![
+            [2.0 * t, 12.0 * t],
+            [10.0 * t, 12.0 * t],
+            [10.0 * t, 13.0 * t],
+            [2.0 * t, 13.0 * t],
+        ];
+        let l = layout(&positions, &uvs, &[0, 1, 2, 0, 2, 3]);
+        for y in 0..16 {
+            for x in 0..16 {
+                let i = y * 16 + x;
+                let chart = y == 12 && (2..=9).contains(&x);
+                let padded = (11..=13).contains(&y) && (1..=10).contains(&x);
+                assert_eq!(l.texel_chart[i] != 0, chart, "chart at ({x}, {y})");
+                assert_eq!(l.padded[i], padded, "padding at ({x}, {y})");
+            }
+        }
+    }
+
+    #[test]
     fn padding_rings_the_charts() {
         let (p, uv, idx) = two_charts();
         let l = layout(&p, &uv, &idx);
