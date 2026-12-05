@@ -324,6 +324,8 @@ struct FramePlan<'a> {
     scene: (NonZeroU32, NonZeroU32),
     /// The temporal resolve's work (M4 4.6).
     temporal: Option<TemporalJob>,
+    /// Depth of field's work (M16 16.4), before the temporal resolve.
+    dof: Option<crate::post::dof::DofJob>,
     /// Motion blur's work (M16 16.5), after the resolve.
     motion_blur: Option<crate::post::motion_blur::MotionBlurJob>,
     cluster: ClusterJob<'a>,
@@ -1369,6 +1371,7 @@ impl Renderer {
             (Some(_), _) | (None, Msaa::Off) => SampleCount::X1,
             (None, Msaa::X4) => SampleCount::X4,
         };
+        let dof = self.dof_job(&view.camera, view_mode, (width, height), aspect)?;
         frame.adopt(std::mem::take(&mut self.retired));
         let mut up = Uploads::pooled(self.recycle.pool.clone());
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
@@ -2317,6 +2320,7 @@ impl Renderer {
             size: output_size,
             scene: (width, height),
             temporal,
+            dof,
             motion_blur,
             cluster: job,
             shadow,
@@ -3286,6 +3290,7 @@ impl Renderer {
             size,
             scene,
             temporal,
+            dof,
             motion_blur,
             cluster: job,
             shadow,
@@ -3469,13 +3474,24 @@ impl Renderer {
             (sky, grid, over),
             (
                 split,
-                (temporal.is_some(), motion_blur.is_some()),
+                (temporal.is_some(), dof.is_some() || motion_blur.is_some()),
                 self.replays_draws(),
             ),
         );
+        // Depth of field before the resolve, so TAA smooths its gather (ADR-0343).
+        let lit = match (&dof, targets.sampled_depth) {
+            (Some(job), Some(depth)) => crate::post::dof::add_passes(
+                &mut graph,
+                self.device.clone(),
+                job,
+                (targets.hdr, depth),
+                scene,
+            ),
+            _ => targets.hdr,
+        };
         let hdr = match &temporal {
-            Some(job) => self.add_temporal(&mut graph, &targets, job)?,
-            None => targets.hdr,
+            Some(job) => self.add_temporal(&mut graph, &targets, lit, job)?,
+            None => lit,
         };
         // The post stack's input: motion blur (M16 16.5, ADR-0344) after the resolve, before
         // bloom, so bloom blooms the blurred image.
@@ -3924,6 +3940,7 @@ impl Renderer {
         &self,
         graph: &mut RenderGraph,
         targets: &crate::forward_pass::ForwardTargets,
+        color: GraphTexture,
         job: &TemporalJob,
     ) -> Result<GraphTexture, RenderError> {
         use crate::temporal::TemporalUpscaler;
@@ -3948,7 +3965,7 @@ impl Renderer {
             _ => &own,
         };
         let inputs = crate::temporal::TemporalInputs {
-            color: targets.hdr,
+            color,
             depth: targets.depth,
             motion: targets.motion,
             internal: job.internal,
@@ -3959,6 +3976,34 @@ impl Renderer {
             depth_terms: job.depth_terms,
         };
         upscaler.add_pass(graph, &inputs, &job.textures, job.has_history)
+    }
+
+    /// This frame's depth of field at the scene's `size`, or `None`: off, a debug view (raw data),
+    /// or an orthographic camera (no thin lens). Enabled settings are validated.
+    fn dof_job(
+        &mut self,
+        camera: &crate::Camera,
+        view_mode: crate::ViewMode,
+        (width, height): (NonZeroU32, NonZeroU32),
+        aspect: f32,
+    ) -> Result<Option<crate::post::dof::DofJob>, RenderError> {
+        let dof = &camera.depth_of_field;
+        if !dof.enabled {
+            return Ok(None);
+        }
+        dof.validate()?;
+        let crate::Projection::Perspective { fov_y, .. } = camera.projection else {
+            return Ok(None);
+        };
+        if view_mode != crate::ViewMode::lit {
+            return Ok(None);
+        }
+        let terms = dof.lens(fov_y)?.terms(width.get(), height.get())?;
+        Ok(Some(crate::post::dof::DofJob {
+            pipelines: self.pipelines.dof(self.device.as_ref())?,
+            terms,
+            depth_terms: crate::temporal::depth_terms(&camera.projection.matrix(aspect)?),
+        }))
     }
 
     /// This frame's motion blur at the `output` size, or `None`: off, or a debug view (raw data).

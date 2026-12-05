@@ -288,6 +288,8 @@ pub(crate) struct Pipelines {
     vsm_supported: bool,
     /// Their pipelines, compiled on the first frame that uses them (4.7b: CSM projects never pay).
     vsm: Option<VsmSet>,
+    /// Depth of field's kernels (M16 16.4), compiled on the first frame that uses them.
+    dof: Option<crate::post::dof::DofPipelines>,
     /// Motion blur's kernels (M16 16.5), compiled on the first frame that uses them.
     motion_blur: Option<crate::post::motion_blur::MotionBlurPipelines>,
     /// The own temporal resolve (`temporal.slang`; M4 4.6).
@@ -449,6 +451,7 @@ impl Pipelines {
             hzb,
             vsm_supported: crate::vsm::supported(device.caps()).is_ok(),
             vsm: None,
+            dof: None,
             motion_blur: None,
             temporal,
             mesh_stages,
@@ -896,6 +899,20 @@ impl Pipelines {
             self.vsm = Some(vsm_set(device, self.compiler.as_ref(), self.cull.scan)?);
         }
         Ok(self.vsm)
+    }
+
+    /// Depth of field's pipelines, compiled on first use.
+    pub(crate) fn dof(
+        &mut self,
+        device: &dyn Device,
+    ) -> Result<crate::post::dof::DofPipelines, RenderError> {
+        match self.dof {
+            Some(p) => Ok(p),
+            None => {
+                let p = crate::post::dof::DofPipelines::new(device, self.compiler.as_ref())?;
+                Ok(*self.dof.insert(p))
+            }
+        }
     }
 
     /// Motion blur's pipelines, compiled on first use.

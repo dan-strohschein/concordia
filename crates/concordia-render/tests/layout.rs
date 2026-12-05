@@ -1,7 +1,7 @@
 //! Rust mirrors of shader structs match Slang's reflected layout.
 
 use concordia_render::{
-    BloomCompositePush, BloomPush, CompactPush, CullPush, DrawPush, HzbPush, MeshletPush,
+    BloomCompositePush, BloomPush, CompactPush, CullPush, DofPush, DrawPush, HzbPush, MeshletPush,
     MotionBlurPush, ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
 };
 use concordia_shaders::{
@@ -224,6 +224,21 @@ fn sparx_shadow_push_matches_its_shaders() {
         check_push_in::<SparxShadowPush>("sparx_draw.slang", entry, stage);
     }
     assert!(SparxShadowPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}
+
+/// Depth of field's push (M16 16.4): one struct for every `dof.slang` kernel.
+#[test]
+fn dof_push_matches_dof_slang() {
+    for entry in [
+        "dof_prepare",
+        "dof_tiles",
+        "dof_dilate",
+        "dof_gather",
+        "dof_composite",
+    ] {
+        check_push_in::<DofPush>("dof.slang", entry, Stage::Compute);
+    }
+    assert!(DofPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
 }
 
 /// Bloom's chain and composite pushes (M16 16.1).

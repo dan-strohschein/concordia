@@ -261,7 +261,7 @@ To avoid collisions, each milestone draws ADR numbers from its own block. Use th
 | 0240–0259 | M11 | 0240–0243 as named in M11's plan |
 | 0260–0279 | M12 | 0260 rig format, units and execution model · 0261 solver contracts · 0262 runtime integration and determinism (R1–R4; absorbs 0263, since M4's `EditOp::Document` is reused) · 0264 clip format, keyframing and baking (all written as Proposed, 2026-12-02) |
 | 0280–0299 | M13 | 0280 advance-expression grammar, types and evaluation (Accepted) · 0281 `.animgraph.ron` version 2 and the v1 migration (Accepted) · 0282 animation semantics follow Unreal (the author's ruling, 2026-12-03; Accepted) |
-| 0340–0359 | M16 | 0340 bloom's method and composite (written, Proposed, 16.1) · 0341 auto-exposure and pre-exposure · 0342 grading space · 0343 depth of field and the physical camera · 0344 motion blur (written, Proposed, 16.5) · 0345 post defaults: pin, then flip (0341–0345 written as Proposed stubs, 2026-12-04, completed by steps 16.2, 16.3b, 16.4, 16.5 and 16.8); 0300–0339 left for M14 and M15 |
+| 0340–0359 | M16 | 0340 bloom's method and composite (written, Proposed, 16.1) · 0341 auto-exposure and pre-exposure · 0342 grading space · 0343 depth of field and the physical camera (written in 16.4) · 0344 motion blur (written, Proposed, 16.5) · 0345 post defaults: pin, then flip (0341–0345 written as Proposed stubs, 2026-12-04, completed by steps 16.2, 16.3b, 16.4, 16.5 and 16.8); 0300–0339 left for M14 and M15 |
 | 0360–0379 | M17 | |
 
 ## M5 refinement additions (2026-12-03)

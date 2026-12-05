@@ -12252,7 +12252,7 @@
 @sig (mut self, device: dyn Device) -> MotionBlurPipelines ! RenderError
 @calls [concordia-render/post.MotionBlurPipelines.new]
 @source_file crates/concordia-render/src/pipelines.rs
-@source_line 902
+@source_line 919
 
 ---
 
@@ -12261,7 +12261,7 @@
 @sig (mut self, camera: Camera, view_mode: ViewMode, output: (NonZeroU32, NonZeroU32), aspect: f32) -> MotionBlurJob? ! RenderError
 @calls [concordia-render-types.MotionBlur.is_on, concordia-render-types.MotionBlur.terms, Pipelines.motion_blur, concordia-render/temporal.depth_terms, concordia-render-types.Projection.matrix]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3965
+@source_line 4010
 
 ---
 

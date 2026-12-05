@@ -383,12 +383,6 @@
 
 ---
 
-@package concordia-render.post
-@aid_file concordia-render.post.aid
-@layer skeleton
-
----
-
 @package concordia-render.fog
 @aid_file concordia-render.fog.aid
 @layer skeleton
@@ -421,6 +415,12 @@
 
 @package concordia-render.sparx
 @aid_file concordia-render.sparx.aid
+@layer skeleton
+
+---
+
+@package concordia-render.post
+@aid_file concordia-render.post.aid
 @layer skeleton
 
 ---
