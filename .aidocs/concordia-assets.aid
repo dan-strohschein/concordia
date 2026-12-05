@@ -5004,7 +5004,6 @@
   uv0: UvSetStats — The first UV set
   uv1: UvSetStats? — The second UV set; none when the mesh has none
   warnings: [UvWarning] — Problems an agent can act on, in a fixed order
-  generated: UvProvenance? — Which sets the import generated, and how; none when both came from the source (M15 15.2b)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/uv_stats.rs
 @source_line 18
@@ -5017,13 +5016,14 @@
 @fields
   l2_stretch: f64 — Area-weighted L2 stretch; 1.0 is ideal
   linf_stretch: f64 — Worst-triangle stretch; 1.0 is ideal
-  flips: u32 — Triangles flipped against their chart, or degenerate in UV
+  flips: u32 — Flipped or UV-degenerate triangles
   overlaps: u32 — Pairs of triangles whose UVs overlap
   charts: u32 — Connected UV charts
-  utilisation: f64 — Fraction of the unit square used, counting the padding
+  utilisation: f64 — Unit-square fraction used, padding included
   seam_length: f64 — Total 3D length of the seams
-  seam_length_normalised: f64 — Seam length over the square root of the 3D area
+  seam_length_normalised: f64 — Seam length / √(3D area)
   out_of_unit_square: u32 — Triangles with a UV outside [0, 1]²
+  generated: UvGeneration? — How the import generated this set (absent: from the source; M15 15.2b)
 @methods from_metrics
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-assets/src/uv_stats.rs
@@ -5078,7 +5078,7 @@
 
 @type AssetUvStats
 @kind struct
-@purpose UV quality of an imported model's meshes, per part and UV set (stretch, flips, overlaps, charts, utilisation, seams,...
+@purpose UV quality per mesh part and UV set (stretch, flips, overlaps, charts, utilisation, seams), whether the import generated each set, and warnings to act on
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-assets/src/uv_stats.rs

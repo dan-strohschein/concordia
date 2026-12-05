@@ -204,7 +204,7 @@ fn part<'a>(stats: &'a [MeshUvs], sub: &str) -> &'a MeshUvs {
         .unwrap_or_else(|| panic!("no {sub} in {stats:?}"))
 }
 
-/// The metrics `measure` gives for one set of a loaded mesh.
+/// The metrics `measure` gives for one set of a loaded mesh (default imports generate nothing).
 fn measured(positions: &[[f32; 3]], indices: &[u32], uvs: &[[f32; 2]]) -> UvSetStats {
     let mesh = UvMesh {
         positions,
@@ -223,6 +223,7 @@ fn measured(positions: &[[f32; 3]], indices: &[u32], uvs: &[[f32; 2]]) -> UvSetS
         seam_length: m.seam_length,
         seam_length_normalised: m.seam_length_normalised,
         out_of_unit_square: m.out_of_unit_square,
+        generated: None,
     }
 }
 

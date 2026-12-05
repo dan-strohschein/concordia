@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::db::prefab_doc;
 use crate::module::api_error;
 use crate::{
-    AssetDb, AssetError, AssetKind, AssetRef, MeshData, MeshRenderer, UvProvenance, UvSet,
+    AssetDb, AssetError, AssetKind, AssetRef, MeshData, MeshRenderer, UvGeneration, UvProvenance,
+    UvSet,
 };
 
 /// One mesh sub-asset's UV sets, measured.
@@ -30,8 +31,6 @@ pub struct MeshUvs {
     pub uv1: Option<UvSetStats>,
     /// Problems an agent can act on, in a fixed order.
     pub warnings: Vec<UvWarning>,
-    /// Which sets the import generated, and how; none when both came from the source (M15 15.2b).
-    pub generated: Option<UvProvenance>,
 }
 
 /// One UV set's quality (the M15 metric definitions; 1024 texels, 2 texels of padding).
@@ -41,20 +40,23 @@ pub struct UvSetStats {
     pub l2_stretch: f64,
     /// Worst-triangle stretch; 1.0 is ideal.
     pub linf_stretch: f64,
-    /// Triangles flipped against their chart, or degenerate in UV.
+    /// Flipped or UV-degenerate triangles.
     pub flips: u32,
     /// Pairs of triangles whose UVs overlap.
     pub overlaps: u32,
     /// Connected UV charts.
     pub charts: u32,
-    /// Fraction of the unit square used, counting the padding.
+    /// Unit-square fraction used, padding included.
     pub utilisation: f64,
     /// Total 3D length of the seams.
     pub seam_length: f64,
-    /// Seam length over the square root of the 3D area.
+    /// Seam length / √(3D area).
     pub seam_length_normalised: f64,
     /// Triangles with a UV outside [0, 1]².
     pub out_of_unit_square: u32,
+    /// How the import generated this set (absent: from the source).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated: Option<UvGeneration>,
 }
 
 impl UvSetStats {
@@ -70,6 +72,7 @@ impl UvSetStats {
             seam_length: m.seam_length,
             seam_length_normalised: m.seam_length_normalised,
             out_of_unit_square: m.out_of_unit_square,
+            generated: None,
         }
     }
 }
@@ -209,17 +212,21 @@ impl AssetDb {
     }
 }
 
-/// One part's entry: both sets measured, its warnings, and what the import generated.
+/// One part's entry: both sets measured (with how the import generated them), and its warnings.
 fn describe(
     path: &str,
     mesh: &MeshData,
     uv1_readers: &[(AssetRef, Vec<String>)],
     generated: Option<UvProvenance>,
 ) -> Result<MeshUvs, AssetError> {
-    let uv0 = measure_set(path, mesh, UvSet::Uv0, &mesh.uv0)?;
+    let mut uv0 = measure_set(path, mesh, UvSet::Uv0, &mesh.uv0)?;
+    uv0.generated = generated.as_ref().and_then(|g| g.uv0);
     let uv1 = match mesh.uv1.is_empty() {
         true => None,
-        false => Some(measure_set(path, mesh, UvSet::Uv1, &mesh.uv1)?),
+        false => Some(UvSetStats {
+            generated: generated.as_ref().and_then(|g| g.uv1),
+            ..measure_set(path, mesh, UvSet::Uv1, &mesh.uv1)?
+        }),
     };
     let mut warnings: Vec<UvWarning> = uv1_readers
         .iter()
@@ -236,7 +243,6 @@ fn describe(
         uv0,
         uv1,
         warnings,
-        generated,
     })
 }
 
@@ -278,7 +284,7 @@ fn set_name(set: UvSet) -> &'static str {
     }
 }
 
-/// UV quality of an imported model's meshes, per part and UV set (stretch, flips, overlaps, charts, utilisation, seams, UVs outside the unit square), with warnings: a material reading a missing `uv1`, overlapping UVs, all-zero UVs.
+/// UV quality per mesh part and UV set (stretch, flips, overlaps, charts, utilisation, seams), whether the import generated each set, and warnings to act on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct AssetUvStats;
 
