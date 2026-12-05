@@ -281,7 +281,9 @@ pub(crate) fn add_passes(
 mod tests {
     use std::num::NonZeroU64;
 
-    use concordia_render_types::motion_blur::{VectorField, neighbour_max, tile_max};
+    use concordia_render_types::motion_blur::{
+        GatherInputs, VectorField, neighbour_max, reconstruct, tile_max,
+    };
     use concordia_rhi::{Buffer, BufferDesc, BufferUsage, MemoryLocation, Texture, TextureDesc};
 
     use super::*;
@@ -350,19 +352,17 @@ mod tests {
             .unwrap()
     }
 
-    /// An RGBA32F texture holding `field` (z and w zero).
-    fn upload(device: &dyn Device, field: &VectorField) -> (Texture, Buffer) {
-        let (w, h) = (field.width(), field.height());
-        let tex = texture(
-            device,
-            [w, h],
-            TextureUsage::SAMPLED | TextureUsage::COPY_DST,
-        );
-        let bytes: Vec<u8> = field
-            .values()
+    /// An RGBA32F texture of `size` holding `texels`.
+    fn upload_texels(
+        device: &dyn Device,
+        size: [u32; 2],
+        texels: &[[f32; 4]],
+    ) -> (Texture, Buffer) {
+        let tex = texture(device, size, TextureUsage::SAMPLED | TextureUsage::COPY_DST);
+        let bytes: Vec<u8> = texels
             .iter()
-            .flat_map(|v| [v[0], v[1], 0.0, 0.0])
-            .flat_map(f32::to_le_bytes)
+            .flatten()
+            .flat_map(|f| f.to_le_bytes())
             .collect();
         let staging = device
             .create_buffer(&BufferDesc {
@@ -378,7 +378,7 @@ mod tests {
             [Command::CopyBufferToTexture {
                 src: staging,
                 offset: 0,
-                bytes_per_row: w * 16,
+                bytes_per_row: size[0] * 16,
                 dst: tex,
                 mip: 0,
             }],
@@ -386,8 +386,18 @@ mod tests {
         (tex, staging)
     }
 
-    /// `tex`'s `size` texels' x and y, read back.
-    fn download(device: &dyn Device, tex: Texture, size: [u32; 2]) -> Vec<[f32; 2]> {
+    /// An RGBA32F texture holding `field` (z and w zero).
+    fn upload(device: &dyn Device, field: &VectorField) -> (Texture, Buffer) {
+        let texels: Vec<[f32; 4]> = field
+            .values()
+            .iter()
+            .map(|v| [v[0], v[1], 0.0, 0.0])
+            .collect();
+        upload_texels(device, [field.width(), field.height()], &texels)
+    }
+
+    /// `tex`'s `size` texels, read back.
+    fn download_texels(device: &dyn Device, tex: Texture, size: [u32; 2]) -> Vec<[f32; 4]> {
         let bytes = u64::from(size[0] * size[1]) * 16;
         let buffer = device
             .create_buffer(&BufferDesc {
@@ -411,7 +421,15 @@ mod tests {
         device.destroy_buffer(buffer);
         words
             .chunks(4)
-            .map(|t| [f32::from_bits(t[0]), f32::from_bits(t[1])])
+            .map(|t| [0, 1, 2, 3].map(|c| f32::from_bits(t[c])))
+            .collect()
+    }
+
+    /// `tex`'s `size` texels' x and y, read back.
+    fn download(device: &dyn Device, tex: Texture, size: [u32; 2]) -> Vec<[f32; 2]> {
+        download_texels(device, tex, size)
+            .into_iter()
+            .map(|t| [t[0], t[1]])
             .collect()
     }
 
@@ -509,6 +527,134 @@ mod tests {
                 device.destroy_texture(t);
             }
             device.destroy_buffer(staging);
+        }
+    }
+
+    /// The scene the gather test blurs, `size` pixels: stripes of colour and alpha; depth
+    /// stepping between near, far and the sky (past `FAR_Z`, varying, or not positive); motion of
+    /// a few pixels with every seventh pixel's past the longest radius, and a still band.
+    fn gather_scene(size: [u32; 2]) -> (Vec<[f32; 4]>, Vec<f32>, VectorField) {
+        let [w, h] = size;
+        let hash = |i: u32, salt: u32| {
+            (i.wrapping_add(salt).wrapping_mul(2_654_435_761) >> 8) as f32 / 16_777_216.0
+        };
+        let color = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let stripe = ((x / 3 + y / 5) % 4) as f32 / 3.0;
+                [stripe, hash(i, 3), 1.0 - stripe, hash(i, 9)]
+            })
+            .collect();
+        // z = 10 d + 1 for d in [0, 1); the top rows are sky: z from 2e6 up, or −1.
+        let depth = (0..w * h)
+            .map(|i| match (i / w, (i % w) / 6 % 3) {
+                (0..=7, 0) => -0.2,
+                (0..=7, _) => 2e5 * (1.0 + hash(i, 5)),
+                (_, k) => 0.1 + 0.4 * k as f32 + 0.05 * hash(i, 1),
+            })
+            .collect();
+        let motion = (0..w * h)
+            .map(|i| match (i / w, i % 7) {
+                (30..=35, _) => [0.0, 0.0],
+                (_, 0) => [1.5 * (hash(i, 2) - 0.5), 1.5 * (hash(i, 4) - 0.5)],
+                _ => [0.08 * (hash(i, 2) - 0.5), 0.08 * (hash(i, 4) - 0.5)],
+            })
+            .collect();
+        let motion = VectorField::new(nz(w), nz(h), motion).unwrap();
+        (color, depth, motion)
+    }
+
+    /// The GPU's whole reconstruction (tiles, neighbours, gather) equals the CPU reference's,
+    /// colour and alpha, at the output size and upscaled; pixels where float rounding moves a tap
+    /// across a pixel boundary are allowed, at most 0.2% of them.
+    #[test]
+    fn motion_blur_gather_matches_cpu_reference() {
+        let Some(device) = test_gpu::device() else {
+            return;
+        };
+        let device = device.as_ref();
+        let pipelines = MotionBlurPipelines::new(device, &test_gpu::compiler()).unwrap();
+        let depth_terms = [-10.0, -1.0, 0.0, 1.0];
+        let cases = [
+            ([96, 64], [96, 64], 0.5, 8.0),
+            ([120, 80], [80, 54], 0.5, 30.0),
+        ];
+        for (output, internal, half_shutter, max_radius) in cases {
+            let terms = BlurTerms {
+                half_shutter,
+                max_radius,
+            };
+            let out = (nz(output[0]), nz(output[1]));
+            let job = MotionBlurJob {
+                pipelines,
+                terms,
+                depth_terms,
+            };
+            let (color, _, _) = gather_scene(output);
+            let (_, depth, motion) = gather_scene(internal);
+            let depth_texels: Vec<[f32; 4]> = depth.iter().map(|&d| [d, 0.0, 0.0, 0.0]).collect();
+            let (color_tex, s1) = upload_texels(device, output, &color);
+            let (depth_tex, s2) = upload_texels(device, internal, &depth_texels);
+            let (motion_tex, s3) = upload(device, &motion);
+            let [tw, th] = tile_count([out.0, out.1]);
+            let storage = TextureUsage::SAMPLED | TextureUsage::STORAGE | TextureUsage::COPY_SRC;
+            let tiles = texture(device, [tw, th], storage);
+            let neighbours = texture(device, [tw, th], storage);
+            let target = texture(device, output, storage);
+            let index = |t| device.texture_index(t).unwrap().0;
+            let push = MotionBlurPush {
+                color: index(color_tex),
+                depth: index(depth_tex),
+                motion: index(motion_tex),
+                tiles: index(tiles),
+                neighbours: index(neighbours),
+                target: index(target),
+                ..MotionBlurPush::new(&job, out, (nz(internal[0]), nz(internal[1])))
+            };
+            let grids = [(nz(tw), nz(th)), (nz(tw), nz(th)), out];
+            for (pipeline, grid) in pipelines.in_order().into_iter().zip(grids) {
+                test_gpu::run_commands(
+                    device,
+                    [
+                        Command::SetPipeline(pipeline),
+                        Command::PushConstants(push.bytes()),
+                        crate::temporal::own::dispatch(grid),
+                    ],
+                );
+            }
+            let got = download_texels(device, target, output);
+            let want = reconstruct(
+                &GatherInputs {
+                    color: &color,
+                    output: [out.0, out.1],
+                    depth: &depth,
+                    motion: &motion,
+                    depth_terms,
+                },
+                &terms,
+            )
+            .unwrap();
+            let moved = want.iter().zip(&color).filter(|(w, c)| w != c).count();
+            assert!(
+                moved > got.len() / 2,
+                "{output:?}: most pixels blur ({moved})"
+            );
+            let off: Vec<usize> = (0..got.len())
+                .filter(|&i| (0..4).any(|c| (got[i][c] - want[i][c]).abs() > 1e-3))
+                .collect();
+            let first = off.first().map(|&i| (i, got[i], want[i]));
+            assert!(
+                off.len() * 500 <= got.len(),
+                "{output:?} from {internal:?}: {} of {} pixels differ; first {first:?}",
+                off.len(),
+                got.len()
+            );
+            for t in [color_tex, depth_tex, motion_tex, tiles, neighbours, target] {
+                device.destroy_texture(t);
+            }
+            for b in [s1, s2, s3] {
+                device.destroy_buffer(b);
+            }
         }
     }
 }

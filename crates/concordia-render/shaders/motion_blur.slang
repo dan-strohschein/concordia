@@ -115,8 +115,14 @@ float cone(float d, float l) { return saturate(1.0 - (d - 0.5) / l); }
 // A blur of radius `l` covers distance `d` (a soft step at `l`).
 float cylinder(float d, float l) { return 1.0 - smoothstep(0.95 * l, 1.05 * l, d); }
 
-// Interleaved gradient noise (Jimenez 2014) in [0, 1): a fixed per-pixel jitter of the taps.
-float noise(int2 p) { return frac(52.9829189 * frac(dot(float2(p), float2(0.06711056, 0.00583715)))); }
+// A fixed per-pixel jitter in [0, 1): an integer hash, so the CPU reference computes the same bits.
+float noise(int2 p) {
+    uint h = uint(p.x) * 0x8da6b343u ^ uint(p.y) * 0xd8163841u;
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    return float(h >> 8) / 16777216.0;
+}
 
 // The reconstruction: the pixel, then 2 · SIDE_TAPS taps along the neighbourhood's vector, each
 // weighted by whether it blurs over this pixel (in front), this pixel blurs over it (behind), or

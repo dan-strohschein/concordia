@@ -256,6 +256,62 @@ fn blur_length_matches_velocity_times_shutter() {
     }
 }
 
+/// With `target_fps` the shutter is relative to the target's frame: at the renderer's 1/60 s
+/// frames, a 30 fps target doubles the smear and a 120 fps one halves it.
+#[test]
+fn target_fps_scales_the_smear() {
+    let Some(mut r) = renderer() else { return };
+    let (mut s, bar, camera) = bar_scene(MotionBlur::default());
+    let sharp = bar_frame(&mut r, &mut s, bar, (-20.0, 12.0));
+    for (fps, want) in [(30.0, 12.0), (60.0, 6.0), (120.0, 3.0)] {
+        set_blur(
+            &mut s,
+            camera,
+            MotionBlur {
+                target_fps: Some(fps),
+                ..blur_on()
+            },
+        );
+        let blurred = bar_frame(&mut r, &mut s, bar, (-20.0, 12.0));
+        let got = smear(&sharp, &blurred);
+        eprintln!("target {fps} fps: smear {got:.2} px, expected {want}");
+        assert!(
+            (got - want).abs() <= tolerance(want),
+            "target {fps} fps: smear {got} px, expected {want}"
+        );
+    }
+}
+
+/// Bloom reads the blurred image: with bloom at intensity 1 the frame is all bloom, so a moving
+/// bar's frame with motion blur differs from the same frame without it, beyond 8-bit noise.
+#[test]
+fn bloom_blooms_the_blurred_image() {
+    let Some(mut r) = renderer() else { return };
+    let (mut s, bar, camera) = bar_scene(MotionBlur::default());
+    let all_bloom = Bloom {
+        intensity: 1.0,
+        ..Bloom::default()
+    };
+    let mut c = s.world.get::<Camera>(camera).unwrap().clone();
+    c.bloom = all_bloom;
+    s.world.insert(camera, c).unwrap();
+    let sharp = bar_frame(&mut r, &mut s, bar, (-20.0, 32.0));
+    set_blur(
+        &mut s,
+        camera,
+        MotionBlur {
+            amount: 1.0,
+            ..blur_on()
+        },
+    );
+    let blurred = bar_frame(&mut r, &mut s, bar, (-20.0, 32.0));
+    let differ = common::differing(&sharp, &blurred, 2);
+    assert!(
+        differ > 200,
+        "bloom of the blurred bar: {differ} pixels differ"
+    );
+}
+
 /// How far a smear of `want` pixels may be from it: a pixel, plus 8% because the tip's pixels are
 /// lit only when one of 7 stratified taps a side lands close enough to give them weight (the cone
 /// falls to 0 there). Measured on Vulkan: 7–7.5% short at 16 and 32 pixels, 3.5% at 8.

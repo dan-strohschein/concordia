@@ -4,8 +4,8 @@
 //! McGuire, Hennessy, Bukowski and Osman, *A Reconstruction Filter for Plausible Motion Blur* (I3D
 //! 2012): each output pixel's blur is a radius vector, half its motion over the shutter, in output
 //! pixels. `tile_max` keeps each [`TILE`]-pixel tile's longest vector, `neighbour_max` the longest
-//! over the tiles a radius can reach (clamped to the longest blur allowed), and the reconstruction
-//! gathers along it with depth-aware weights (GPU only).
+//! over the tiles a radius can reach (clamped to the longest blur allowed), and `reconstruct`
+//! gathers along it with depth-aware weights.
 
 use std::num::NonZeroU32;
 
@@ -14,6 +14,12 @@ use serde::{Deserialize, Serialize};
 
 /// A tile's side in output pixels.
 pub const TILE: u32 = 20;
+/// Gather taps on each side of a pixel.
+pub const SIDE_TAPS: u32 = 7;
+/// Depths closer than this fraction of the nearer one are the same surface.
+const SOFT_Z: f32 = 0.05;
+/// Depth for the sky and anything past it.
+const FAR_Z: f32 = 1e6;
 /// The lowest `target_fps`.
 const MIN_TARGET_FPS: f32 = 1.0;
 /// The highest `target_fps`.
@@ -61,6 +67,16 @@ pub enum MotionBlurError {
     /// A frame's duration was not finite and positive.
     #[error("motion_blur frame_seconds {0} must be finite and above 0")]
     FrameSeconds(f32),
+    /// A gather input's length didn't match its size.
+    #[error("motion_blur {input} has {got} values, not {expected}")]
+    InputSize {
+        /// Which input.
+        input: &'static str,
+        /// The values its size needs.
+        expected: usize,
+        /// The values given.
+        got: usize,
+    },
     /// A field's values didn't fill its size.
     #[error("motion_blur field of {width} × {height} needs {expected} values, not {got}")]
     FieldSize {
@@ -294,4 +310,154 @@ fn field(size: [u32; 2], values: Vec<[f32; 2]>) -> VectorField {
         height: NonZeroU32::new(size[1]).unwrap_or(NonZeroU32::MIN),
         values,
     }
+}
+
+/// What the reconstruction reads: the output-size colour (RGBA) and the internal-size reverse-Z
+/// depth and motion (UV units), with the terms that linearize the depth.
+#[derive(Debug, Clone, Copy)]
+pub struct GatherInputs<'a> {
+    /// Colour at the output size, row by row.
+    pub color: &'a [[f32; 4]],
+    /// The output's size.
+    pub output: [NonZeroU32; 2],
+    /// Reverse-Z depth at the internal size (the motion's), row by row.
+    pub depth: &'a [f32],
+    /// Motion at the internal size.
+    pub motion: &'a VectorField,
+    /// Linearize depth: z = −(x·d + y) / (z·d + w).
+    pub depth_terms: [f32; 4],
+}
+
+/// The blurred image (`motion_blur_gather`'s CPU reference): each pixel and [`SIDE_TAPS`] taps a
+/// side along its tile neighbourhood's vector, weighted by McGuire et al.'s three cases. Pixels
+/// whose neighbourhood moves under half a pixel are copied.
+pub fn reconstruct(
+    inputs: &GatherInputs<'_>,
+    terms: &BlurTerms,
+) -> Result<Vec<[f32; 4]>, MotionBlurError> {
+    let [w, h] = inputs.output.map(NonZeroU32::get);
+    let internal = [inputs.motion.width, inputs.motion.height];
+    check_len("color", inputs.color.len(), (w * h) as usize)?;
+    check_len("depth", inputs.depth.len(), inputs.motion.values.len())?;
+    let neighbours = neighbour_max(&tile_max(inputs.motion, inputs.output, terms), terms);
+    let pixel = |p: [i64; 2]| {
+        let q = [
+            p[0].clamp(0, i64::from(w) - 1),
+            p[1].clamp(0, i64::from(h) - 1),
+        ];
+        let [ix, iy] = internal_pixel(q.map(|c| c as u32), inputs.output, internal);
+        let at = (iy * internal[0].get() + ix) as usize;
+        let v = velocity(inputs.motion.values[at], inputs.output, terms);
+        Sample {
+            color: inputs.color[(q[1] * i64::from(w) + q[0]) as usize],
+            radius: length(clamp_length(v, terms.max_radius)).max(0.5),
+            z: far_or(linear_depth(inputs.depth_terms, inputs.depth[at])),
+        }
+    };
+    let out = (0..i64::from(h))
+        .flat_map(|y| (0..i64::from(w)).map(move |x| [x, y]))
+        .map(|x| {
+            let vn = neighbours.at(x[0] / i64::from(TILE), x[1] / i64::from(TILE));
+            gather_pixel(x, vn, [w, h], &pixel)
+        })
+        .collect();
+    Ok(out)
+}
+
+/// What the gather reads at a pixel.
+#[derive(Debug, Clone, Copy)]
+struct Sample {
+    color: [f32; 4],
+    radius: f32,
+    z: f32,
+}
+
+/// One output pixel `x` of the gather along `vn`.
+fn gather_pixel(
+    x: [i64; 2],
+    vn: [f32; 2],
+    size: [u32; 2],
+    pixel: &impl Fn([i64; 2]) -> Sample,
+) -> [f32; 4] {
+    let centre = pixel(x);
+    if length_squared(vn) <= 0.25 {
+        return centre.color;
+    }
+    let mut weight = 1.0 / centre.radius;
+    let mut sum = [0, 1, 2].map(|c| centre.color[c] * weight);
+    let jitter = noise(x);
+    for i in 0..2 * SIDE_TAPS {
+        let side = if i < SIDE_TAPS { -1.0 } else { 1.0 };
+        let t = side * ((i % SIDE_TAPS + 1) as f32 - jitter) / SIDE_TAPS as f32;
+        let y = [0, 1].map(|c| {
+            let at = (x[c] as f32 + vn[c] * t + 0.5).floor() as i64;
+            at.clamp(0, i64::from(size[c]) - 1)
+        });
+        let d = (((y[0] - x[0]).pow(2) + (y[1] - x[1]).pow(2)) as f32).sqrt();
+        let tap = pixel(y);
+        let a = closer(tap.z, centre.z) * cone(d, tap.radius)
+            + closer(centre.z, tap.z) * cone(d, centre.radius)
+            + cylinder(d, tap.radius) * cylinder(d, centre.radius) * 2.0;
+        weight += a;
+        sum = [0, 1, 2].map(|c| sum[c] + tap.color[c] * a);
+    }
+    [
+        sum[0] / weight,
+        sum[1] / weight,
+        sum[2] / weight,
+        centre.color[3],
+    ]
+}
+
+/// Refuses an input of `got` values where `expected` are needed.
+fn check_len(input: &'static str, got: usize, expected: usize) -> Result<(), MotionBlurError> {
+    match got == expected {
+        true => Ok(()),
+        false => Err(MotionBlurError::InputSize {
+            input,
+            expected,
+            got,
+        }),
+    }
+}
+
+/// A fixed per-pixel jitter in [0, 1): an integer hash, so the GPU computes the same bits.
+pub fn noise(p: [i64; 2]) -> f32 {
+    let mut h = (p[0] as u32).wrapping_mul(0x8da6_b343) ^ (p[1] as u32).wrapping_mul(0xd816_3841);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0x5bd1_e995);
+    h ^= h >> 15;
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+/// Reverse-Z depth `d` linearized by `terms`.
+fn linear_depth(terms: [f32; 4], d: f32) -> f32 {
+    -(terms[0] * d + terms[1]) / (terms[2] * d + terms[3])
+}
+
+/// `z`, or far for the sky and anything not finite and positive.
+fn far_or(z: f32) -> f32 {
+    if z > 0.0 && z < FAR_Z { z } else { FAR_Z }
+}
+
+/// How much depth `a` is in front of `b`: 1 at or in front, 0 once behind by `SOFT_Z` of the
+/// nearer.
+fn closer(a: f32, b: f32) -> f32 {
+    (1.0 - (a - b) / (SOFT_Z * a.min(b))).clamp(0.0, 1.0)
+}
+
+/// A blur of radius `l` covers a tap `d` away this much, measured to the tap pixel's near edge.
+fn cone(d: f32, l: f32) -> f32 {
+    (1.0 - (d - 0.5) / l).clamp(0.0, 1.0)
+}
+
+/// A blur of radius `l` covers distance `d` (a soft step at `l`).
+fn cylinder(d: f32, l: f32) -> f32 {
+    let t = ((d - 0.95 * l) / (1.05 * l - 0.95 * l)).clamp(0.0, 1.0);
+    1.0 - t * t * (3.0 - 2.0 * t)
+}
+
+/// The length of `v`.
+fn length(v: [f32; 2]) -> f32 {
+    length_squared(v).sqrt()
 }

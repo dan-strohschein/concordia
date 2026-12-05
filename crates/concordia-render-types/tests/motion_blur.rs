@@ -4,8 +4,8 @@
 use std::num::NonZeroU32;
 
 use concordia_render_types::motion_blur::{
-    BlurTerms, TILE, VectorField, clamp_length, internal_pixel, neighbour_max, tile_count,
-    tile_max, velocity,
+    BlurTerms, GatherInputs, TILE, VectorField, clamp_length, internal_pixel, neighbour_max, noise,
+    reconstruct, tile_count, tile_max, velocity,
 };
 use concordia_render_types::{Camera, MotionBlur, MotionBlurError};
 
@@ -172,6 +172,24 @@ fn internal_pixels_scale_with_the_output() {
     assert_eq!(internal_pixel([39, 19], out, same), [39, 19]);
     assert_eq!(internal_pixel([3, 5], out, half), [1, 2]);
     assert_eq!(internal_pixel([39, 19], out, half), [19, 9]);
+    // A ratio that isn't a power of two: pixel centres, not corners, are mapped.
+    let odd = [nz(27), nz(20)];
+    assert_eq!(internal_pixel([1, 0], out, odd), [1, 0]);
+    assert_eq!(internal_pixel([39, 0], out, odd), [26, 0]);
+}
+
+/// A tile row near the bottom of a field taller than it is wide covers its whole height.
+#[test]
+fn tile_max_covers_tall_outputs() {
+    let (w, h) = (TILE + 3, TILE * 2 + 5);
+    let out = [nz(w), nz(h)];
+    let motion = field(w, h, |x, y| match (x, y) {
+        (2, 33) => [0.0, 8.0 / h as f32],
+        _ => [0.0, 0.0],
+    });
+    let tiles = tile_max(&motion, out, &terms(100.0));
+    let v = tiles.at(0, 1);
+    assert!((v[1] - 4.0).abs() < 1e-4, "{v:?}");
 }
 
 /// Each tile keeps its longest vector, partial tiles at the edges included; on a tie the first in
@@ -244,8 +262,92 @@ fn neighbour_max_spreads_the_longest_tile_within_reach_and_clamps() {
     assert_eq!(far.at(1, 3), [3.0, 0.0], "(4, 2) is three tiles away");
 }
 
+/// The reconstruction copies a still image as is, smears a moving bar over its radius both ways,
+/// and refuses inputs that don't fit their sizes.
+#[test]
+fn reconstruct_copies_still_pixels_and_smears_moving_ones() {
+    let (w, h) = (48u32, 8u32);
+    let out = [nz(w), nz(h)];
+    let color: Vec<[f32; 4]> = (0..w * h)
+        .map(|i| match (i % w) / 4 {
+            5 | 6 => [1.0, 1.0, 1.0, 0.25],
+            _ => [0.0, 0.0, 0.0, 0.75],
+        })
+        .collect();
+    let depth = vec![0.5; (w * h) as usize];
+    let still = field(w, h, |_, _| [0.0, 0.0]);
+    let inputs = GatherInputs {
+        color: &color,
+        output: out,
+        depth: &depth,
+        motion: &still,
+        depth_terms: [0.0, -1.0, 0.0, 1.0],
+    };
+    let t = terms(20.0);
+    assert_eq!(reconstruct(&inputs, &t).unwrap(), color);
+    // The bar (x 20..28) moves 12 pixels: a radius of 6 with a shutter of 1.
+    let moving = field(w, h, |x, _| match x / 4 {
+        5 | 6 => [12.0 / w as f32, 0.0],
+        _ => [0.0, 0.0],
+    });
+    let blurred = reconstruct(
+        &GatherInputs {
+            motion: &moving,
+            ..inputs
+        },
+        &t,
+    )
+    .unwrap();
+    let row: Vec<f32> = blurred[..w as usize].iter().map(|c| c[0]).collect();
+    assert!(row[17] > 0.0 && row[30] > 0.0, "smeared both ways: {row:?}");
+    assert_eq!(
+        (row[12], row[36]),
+        (0.0, 0.0),
+        "not past the radius: {row:?}"
+    );
+    assert!(
+        blurred.iter().zip(&color).all(|(b, c)| b[3] == c[3]),
+        "alpha kept"
+    );
+    let short = reconstruct(
+        &GatherInputs {
+            color: &color[1..],
+            ..inputs
+        },
+        &t,
+    );
+    assert!(matches!(
+        short,
+        Err(MotionBlurError::InputSize { input: "color", .. })
+    ));
+    let shallow = reconstruct(
+        &GatherInputs {
+            depth: &depth[1..],
+            ..inputs
+        },
+        &t,
+    );
+    assert!(matches!(
+        shallow,
+        Err(MotionBlurError::InputSize { input: "depth", .. })
+    ));
+}
+
+#[test]
+fn noise_is_in_the_unit_interval_and_varies() {
+    let values: Vec<f32> = (0..64).map(|i| noise([i % 8, i / 8])).collect();
+    assert!(values.iter().all(|v| (0.0..1.0).contains(v)), "{values:?}");
+    let mean = values.iter().sum::<f32>() / 64.0;
+    assert!((0.3..0.7).contains(&mean), "{mean}");
+}
+
 #[test]
 fn field_refuses_values_that_dont_fill_it() {
+    let err = VectorField::new(nz(3), nz(2), vec![[0.0; 2]; 7]).unwrap_err();
+    assert!(
+        matches!(err, MotionBlurError::FieldSize { got: 7, .. }),
+        "{err}"
+    );
     let err = VectorField::new(nz(3), nz(2), vec![[0.0; 2]; 5]).unwrap_err();
     assert_eq!(
         err,
