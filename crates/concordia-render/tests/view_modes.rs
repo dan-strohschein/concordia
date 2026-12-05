@@ -122,6 +122,9 @@ const MODES: [(ViewMode, &str); 9] = [
     (ViewMode::light_clusters, "light_clusters"),
 ];
 
+/// The post stack's views (M16 16.7a): each shows one effect's own output over the lit scene.
+const POST_MODES: [(ViewMode, &str); 1] = [(ViewMode::bloom, "bloom")];
+
 #[test]
 fn every_view_mode_matches_its_golden() {
     let Some(mut r) = renderer() else { return };
@@ -141,7 +144,7 @@ fn every_view_mode_differs_from_lit() {
     let Some(mut r) = renderer() else { return };
     let mut s = scene();
     let lit = render(&mut r, &mut s, ViewMode::lit);
-    for (mode, name) in &MODES[1..] {
+    for (mode, name) in MODES[1..].iter().chain(&POST_MODES) {
         let image = render(&mut r, &mut s, *mode);
         let changed = lit
             .rgba
@@ -154,6 +157,21 @@ fn every_view_mode_differs_from_lit() {
             "{name} changed only {changed} pixels"
         );
     }
+}
+
+/// The post views' goldens (M16 16.7a; the lead blesses them), in the same scene as the others.
+#[test]
+fn view_modes_render_goldens() {
+    let Some(mut r) = renderer() else { return };
+    let mut s = scene();
+    let failed: Vec<String> = POST_MODES
+        .into_iter()
+        .filter_map(|(mode, name)| {
+            let image = render(&mut r, &mut s, mode);
+            check_golden(&format!("view_mode_{name}"), &image).err()
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// The ground, below the objects in the image's bottom middle.
@@ -274,7 +292,7 @@ fn gi_only_view_leaves_out_the_lights_emission_and_background() {
 
 /// View modes are appended, never reordered: a mode's position is its shader index and what
 /// saved requests name (M11 11.8.3 appended `vfx_overdraw`, M10 10.8 `shadow_transmittance`,
-/// M5 5.0 `uv` and `texel_density`).
+/// M5 5.0 `uv` and `texel_density`, M16 16.7a `bloom`).
 #[test]
 fn view_mode_order_is_stable() {
     let names = [
@@ -313,6 +331,7 @@ fn view_mode_order_is_stable() {
         "shadow_transmittance",
         "uv",
         "texel_density",
+        "bloom",
     ];
     use concordia_reflect::Reflect;
     let schema = concordia_reflect::schema_for(ViewMode::type_info());

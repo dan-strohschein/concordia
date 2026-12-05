@@ -256,6 +256,58 @@ fn render_stats_reports_the_last_frame() {
 }
 
 /// With perf mode on (`concordia perf run`), `render.stats` names each pass with its GPU time.
+/// The last frame's `render.stats` `post` block once its passes are timed (perf mode).
+fn timed_post(h: &mut Harness) -> Value {
+    h.ok("capture.screenshot", json!({"width": 320, "height": 180}));
+    let mut frame = Value::Null;
+    for _ in 0..100 {
+        frame = h.ok("render.stats", json!({}))["frame"].clone();
+        if frame["passes"].as_array().is_some_and(|p| !p.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    frame["post"].clone()
+}
+
+/// `render.stats` `post` (M16 16.7a): with everything off the block is there with no pass, the
+/// tonemap's time and the 0.8 ms line; with bloom on it names `post.bloom` with its time, totals
+/// it with the tonemap, and echoes the live settings.
+#[test]
+fn render_stats_reports_post_passes() {
+    if !has_gpu() {
+        return;
+    }
+    let render = RenderModule::new(Arc::new(common::open_device)).with_perf_mode(true);
+    let mut h = Harness::configured(render, None);
+    let camera = h.cube_scene();
+    let off = timed_post(&mut h);
+    assert_eq!(off["passes"], json!([]), "{off}");
+    assert_eq!(off["line_ms"], 0.8, "{off}");
+    assert_eq!(off["bloom"]["on"], false, "{off}");
+    let tonemap = off["tonemap_ms"].as_f64().expect("the tonemap is timed");
+    assert_eq!(off["gpu_ms"].as_f64(), Some(tonemap), "{off}");
+
+    h.ok(
+        "component.patch",
+        json!({"actor": "agent:test", "entity": camera, "component": "Camera",
+        "patch": {"bloom": {"intensity": 0.3, "threshold": 1.5}}}),
+    );
+    let on = timed_post(&mut h);
+    let passes = on["passes"].as_array().expect("passes");
+    let names: Vec<&str> = passes.iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["post.bloom"], "{on}");
+    let bloom = passes[0]["gpu_ms"].as_f64().unwrap();
+    assert!(bloom > 0.0, "{on}");
+    let total = on["gpu_ms"].as_f64().unwrap();
+    let tonemap = on["tonemap_ms"].as_f64().unwrap();
+    assert!((total - (bloom + tonemap)).abs() < 1e-9, "{on}");
+    assert_eq!(on["bloom"]["on"], true, "{on}");
+    let settings = &on["bloom"]["settings"];
+    assert_eq!(settings["intensity"].as_f64(), Some(0.3f32 as f64), "{on}");
+    assert_eq!(settings["threshold"], 1.5, "{on}");
+}
+
 #[test]
 fn render_stats_reports_each_pass_in_perf_mode() {
     if !has_gpu() {

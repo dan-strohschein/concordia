@@ -122,6 +122,8 @@ pub struct Image {
 
 /// Renders `RenderWorld`s offscreen on one device; meshes and textures stay cached between frames.
 pub struct Renderer {
+    /// The last frame's camera post settings (`render.stats` `post`, M16 16.7a).
+    post_settings: crate::post_stats::PostSettings,
     device: Arc<dyn Device>,
     pipelines: Pipelines,
     culler: ClusterCuller,
@@ -521,6 +523,7 @@ impl Renderer {
             culler,
             surfaces: Vec::new(),
             callbacks: FrameCallbacks::default(),
+            post_settings: crate::post_stats::PostSettings::default(),
             perf_mode: false,
             draw_timers: true,
             draw_replay: false,
@@ -988,6 +991,11 @@ impl Renderer {
     #[doc(hidden)]
     pub fn set_sprite_draws(&mut self, mode: crate::sparx::SpriteDraws) {
         self.particles.set_mode(mode);
+    }
+
+    /// The camera post settings the last frame was drawn with.
+    pub(crate) fn post_settings(&self) -> crate::post_stats::PostSettings {
+        self.post_settings
     }
 
     /// The closure budget materials are fitted to.

@@ -72,6 +72,9 @@ pub struct FrameStats {
     /// Particles (M11 11.11b): totals only, null when the frame had no effects (`vfx.stats`
     /// has each instance).
     pub vfx: Option<VfxFrameStats>,
+    /// The post stack (M16 16.7a): each `post.*` pass's GPU time against the 0.8 ms `post` line
+    /// (reported, never asserted; timed in perf mode) and the camera's live post settings.
+    pub post: crate::post_stats::PostStats,
 }
 
 /// A frame's particle totals.
@@ -206,6 +209,7 @@ impl Last {
         if let Some(frame) = self.frame.as_mut() {
             frame.gpu_ms = timing.total_ms;
             frame.passes = crate::perf::pass_times(&self.timed_passes, timing);
+            frame.post.time(&frame.passes);
             let pass = |name: &str| {
                 frame
                     .passes
@@ -293,6 +297,7 @@ pub(crate) fn record(
         cloth: stats.cloth,
         gi: stats.gi,
         vfx: stats.vfx,
+        post: crate::post_stats::PostStats::new(&renderer.post_settings()),
     });
     if let Some(timing) = early {
         last.apply(&timing);

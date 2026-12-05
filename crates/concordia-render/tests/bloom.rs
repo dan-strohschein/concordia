@@ -344,6 +344,59 @@ fn bloom_emissive_golden() {
     common::golden("bloom_emissive", &after);
 }
 
+/// The `bloom` view (M16 16.7a) shows the chain alone, whatever the intensity: the pass runs even
+/// with bloom off, the image is the same at intensity 0 and 0.3, and it isn't the lit frame.
+#[test]
+fn bloom_view_shows_the_chain_whatever_the_intensity() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let lit = scene.render(&mut r, 160, 120);
+    let off = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert!(has_pass(&r), "the view runs the chain: {:?}", r.stats().passes);
+    set_bloom(&mut scene, camera, bloom_on());
+    let on = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert_eq!(off.rgba, on.rgba, "the view doesn't depend on the intensity");
+    assert!(
+        common::differing(&lit, &on, 8) > 160 * 120 / 4,
+        "the view is the bloom, not the frame"
+    );
+    review("bloom_view", &on);
+}
+
+/// The bloom view's halo is brightest at the emitter and falls off away from it, and the view
+/// follows the threshold: with one above every pixel it is black.
+#[test]
+fn bloom_view_follows_the_threshold() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, camera) = glow_room(40.0, 4.0, Bloom::default());
+    let all = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    assert!(all.rgba.chunks(4).any(|p| p[0] > 32), "something blooms");
+    set_bloom(
+        &mut scene,
+        camera,
+        Bloom {
+            threshold: 64.0,
+            knee: 0.0,
+            ..Bloom::default()
+        },
+    );
+    let none = scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let lit = none.rgba.chunks(4).filter(|p| p[..3] != [0, 0, 0]).count();
+    assert_eq!(lit, 0, "nothing passes a threshold of 64");
+}
+
+/// Drawing the bloom view leaves the lit frame byte for byte as it was before.
+#[test]
+fn bloom_view_leaves_the_lit_frame_unchanged() {
+    let Some(mut r) = renderer() else { return };
+    let (mut scene, _) = glow_room(40.0, 4.0, Bloom::default());
+    let before = scene.render(&mut r, 160, 120);
+    scene.render_mode(&mut r, 160, 120, ViewMode::bloom);
+    let after = scene.render(&mut r, 160, 120);
+    assert_eq!(before.rgba, after.rgba);
+    assert!(!has_pass(&r), "lit with bloom off runs no chain");
+}
+
 /// With perf mode on, bloom is timed as its own pass, just before the tonemap.
 #[test]
 fn bloom_is_timed_as_post_bloom() {
