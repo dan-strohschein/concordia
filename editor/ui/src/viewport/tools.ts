@@ -60,6 +60,7 @@ export const VIEW_MODES = [
   { id: "bloom", label: "Bloom" },
   { id: "exposure_histogram", label: "Exposure Histogram" },
   { id: "coc", label: "Depth of Field CoC" },
+  { id: "uv1", label: "UVs (Second Set)" },
 ] as const;
 export type ViewModeId = (typeof VIEW_MODES)[number]["id"];
 

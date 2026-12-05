@@ -47,7 +47,7 @@ struct Frame {
     // feature views, 14 lod, 15 meshlets, 16 triangles, 17 motion, 18 occlusion, 19 hzb, 20 vsm_pages,
     // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals, 25 surface_cache, 26 cards,
     // 27 distance_fields, 28 screen_gather, 29 gi_only, 30 radiance_cache, 31 vfx_overdraw, 32 shadow_transmittance,
-// 33 uv, 34 texel_density); debug.y = the exposure as float
+// 33 uv, 34 texel_density, 35–37 the post views, 38 uv1); debug.y = the exposure as float
     // bits (emission is in nits); debug.z = the HZB's bindless index + 1 (0: none), debug.w = its finest level's width.
     uint4 debug;
     // The camera's view-projection last frame (motion vectors; view_proj without one).
@@ -110,6 +110,8 @@ struct VsOut {
     float4 tangent : TANGENT;
     // Both UV sets: uv0 in xy, uv1 in zw (M5 5.0).
     float4 uv : UV;
+    // 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view).
+    nointerpolation uint has_uv1 : HAS_UV1;
     // The object-space position (triplanar projection in object space).
     float3 object : OBJECT;
     float3 bary : BARY;
@@ -152,6 +154,14 @@ static const uint MODE_SHADOW_TRANSMITTANCE = 32;
 // UV views (M5 5.0).
 static const uint MODE_UV = 33;
 static const uint MODE_TEXEL_DENSITY = 34;
+// The second UV set's checker (M15 15.4a; 35–37 are post views, drawn as lit).
+static const uint MODE_UV1 = 38;
+// The `uv` view's checker cells per UV unit, and the `uv1` view's (unique sets pack many charts
+// into the square, so 8 would hide their distortion).
+static const float UV_CELLS = 8.0;
+static const float UV1_CELLS = 64.0;
+// The `uv1` view's flat colour on a mesh without a second set.
+static const float3 MISSING_UV1 = float3(1.0, 0.0, 1.0);
 // The texel density the `texel_density` view centres on, in texels per metre.
 static const float TEXEL_DENSITY_TARGET = 512.0;
 
@@ -186,8 +196,9 @@ float3 read3(uint buffer, uint i) {
 }
 
 // An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by
-// `frame`, as triangle corner `corner`; `uv` holds both UV sets.
-VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, float3 prev_p, float3 n, float4 t, float4 uv, uint corner, uint2 ids) {
+// `frame`, as triangle corner `corner`; `uv` holds both UV sets, read from streams `uvs` and
+// `uv1s` (the same buffer when the mesh has no second set).
+VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, float3 prev_p, float3 n, float4 t, float4 uv, uint2 uv_streams, uint corner, uint2 ids) {
     float4 world = xform(inst.model, float4(p, 1.0));
     VsOut o;
     o.clip = xform(frame.view_proj, world);
@@ -197,6 +208,7 @@ VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, floa
     o.normal = xform(inst.normal, float4(n, 0.0)).xyz;
     o.tangent = float4(xform(inst.model, float4(t.xyz, 0.0)).xyz, t.w);
     o.uv = uv;
+    o.has_uv1 = uv_streams.x != uv_streams.y ? 1 : 0;
     o.object = p;
     o.instance = instance;
     o.bary = float3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);
@@ -225,7 +237,7 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
     }
     float4 uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
     uint2 ids = uint2(NO_ID, mix_id(push.instance + iid) ^ mix_id(vid / 3 + 0x9e3779b9));
-    return surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, vid % 3, ids); // pulled per triangle corner
+    return surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), vid % 3, ids); // pulled per triangle corner
 }
 
 // The `lod` view mode's color (linear; the output is sRGB): hue from the simulation LOD (white
@@ -1562,9 +1574,9 @@ float facing_shade(VsOut i, bool front, float3 v) {
     return 0.55 + 0.45 * saturate(dot(normalize(i.normal) * (front ? 1.0 : -1.0), v));
 }
 
-// The `uv` view: 8 checker cells per UV unit, tinted red along u and green along v.
-float3 uv_checker(float2 uv) {
-    float2 cell = floor(uv * 8.0);
+// The UV views: `cells` checker cells per UV unit, tinted red along u and green along v.
+float3 uv_checker(float2 uv, float cells) {
+    float2 cell = floor(uv * cells);
     bool dark = (int(cell.x + cell.y) & 1) != 0;
     float3 tint = float3(0.35 + 0.65 * frac(uv.x), 0.35 + 0.65 * frac(uv.y), 0.45);
     return tint * (dark ? 0.45 : 1.0);
@@ -1631,7 +1643,8 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if (mode == MODE_HZB) { return float4(0.0, 0.0, 0.0, 1.0); }
     if (mode == MODE_PREPASS_NORMALS) { return prepass_normal_view(frame, i.position.xy); }
     if ((mode >= MODE_SURFACE_CACHE && mode <= MODE_DISTANCE_FIELDS) || mode == MODE_RADIANCE_CACHE) { return gi_debug_view(frame, i.position.xy); }
-    if (mode == MODE_UV) { return float4(uv_checker(i.uv.xy) * facing_shade(i, front, v), 1.0); }
+    if (mode == MODE_UV) { return float4(uv_checker(i.uv.xy, UV_CELLS) * facing_shade(i, front, v), 1.0); }
+    if (mode == MODE_UV1) { return float4(i.has_uv1 != 0 ? uv_checker(i.uv.zw, UV1_CELLS) * facing_shade(i, front, v) : MISSING_UV1, 1.0); }
     if (mode == MODE_TEXEL_DENSITY) { return float4(texel_density_color(rows) * facing_shade(i, front, v), 1.0); }
     // A one-slab material shaded lit (the common case) skips the interpreter; everything else
     // loads the shape's closures into `g_closures` and runs it.

@@ -313,6 +313,10 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
         {
           "const": "coc",
           "description": "Depth of field's signed circle of confusion (M16 16.7a): near (in front of the focus)\norange, far blue, brighter as the circle grows to its limit, black in focus; not\ntonemapped, not resolved."
+        },
+        {
+          "const": "uv1",
+          "description": "A checker in the second UV set's space (64 cells per unit, tinted by u and v), so a\nunique (lightmap) set's charts, stretching and seams show; flat magenta on a mesh without\na second set (M15 15.4a)."
         }
       ],
       "title": "ViewMode",

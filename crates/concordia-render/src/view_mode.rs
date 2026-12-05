@@ -117,6 +117,10 @@ pub enum ViewMode {
     /// orange, far blue, brighter as the circle grows to its limit, black in focus; not
     /// tonemapped, not resolved.
     coc,
+    /// A checker in the second UV set's space (64 cells per unit, tinted by u and v), so a
+    /// unique (lightmap) set's charts, stretching and seams show; flat magenta on a mesh without
+    /// a second set (M15 15.4a).
+    uv1,
 }
 
 /// A post effect's own output, drawn by the post stack over the lit scene (M16 16.7a).

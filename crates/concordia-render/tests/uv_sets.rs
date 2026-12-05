@@ -752,6 +752,215 @@ fn uv_and_texel_density_view_modes_render() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
+/// The `uv1` view's checker density, in cells per UV unit (M15 15.4a).
+const UV1_CELLS: f32 = 64.0;
+/// How much smaller the test plane's second set is than its first: 16 `uv1` cells across.
+const UV1_SCALE: f32 = 0.25;
+
+/// A 2 × 2 plane facing +Y whose second set is its first scaled by [`UV1_SCALE`].
+fn scaled_uv1_plane() -> MeshData {
+    let mut mesh = shapes::plane([2.0, 2.0]);
+    mesh.uv1 = mesh
+        .uv0
+        .iter()
+        .map(|&[u, v]| [u * UV1_SCALE, v * UV1_SCALE])
+        .collect();
+    mesh
+}
+
+/// One `mesh` facing the camera with a plain material, drawn in `mode`.
+fn view_of(r: &mut Renderer, name: &str, mesh: MeshData, mode: ViewMode) -> Image {
+    view_turned(r, name, mesh, mode, facing())
+}
+
+/// One `mesh` turned by `rotation` with a plain material, drawn in `mode`.
+fn view_turned(
+    r: &mut Renderer,
+    name: &str,
+    mesh: MeshData,
+    mode: ViewMode,
+    rotation: Quat,
+) -> Image {
+    let mut s = Scene::new();
+    let mesh = s.assets.insert_mesh(&unique(name), mesh);
+    let material = s.material(&unique("plain"), one(white()));
+    place(&mut s, &mesh, &material, Vec3::ZERO, rotation);
+    s.camera(EYE, Vec3::ZERO, camera());
+    s.render_mode(r, W, H, mode)
+}
+
+/// The pixel at the centre of `uv1` checker cell (`k`, `j`) on [`scaled_uv1_plane`] (u right,
+/// v down the image).
+fn uv1_cell(image: &Image, k: u32, j: u32) -> [u8; 4] {
+    let uv0 = |c: u32| (c as f32 + 0.5) / UV1_CELLS / UV1_SCALE;
+    pixel(
+        image,
+        column_of(uv0(k) * 2.0 - 1.0),
+        row_of(1.0 - uv0(j) * 2.0),
+    )
+}
+
+fn brightness(p: [u8; 4]) -> u32 {
+    p[..3].iter().map(|&c| u32::from(c)).sum()
+}
+
+/// Asserts `image` shows the 64-cell checker of [`scaled_uv1_plane`]'s second set along row
+/// `j`: every pair of neighbouring cells alternates dark and light, which the first set's
+/// 8-cell checker (two `uv1` cells per cell here) can't do.
+fn assert_uv1_checker(image: &Image, j: u32, what: &str) {
+    for k in 0..15 {
+        let (a, b) = (uv1_cell(image, k, j), uv1_cell(image, k + 1, j));
+        let (dark, light) = match (k + j) % 2 == 1 {
+            true => (a, b),
+            false => (b, a),
+        };
+        assert!(
+            brightness(light) > brightness(dark) + 60,
+            "{what}: cells {k} and {} of row {j} don't alternate: {a:?} vs {b:?}",
+            k + 1
+        );
+    }
+}
+
+/// Whether `p` is the `uv1` view's flat "missing set" magenta.
+fn is_missing_colour(p: [u8; 4]) -> bool {
+    p[0] > 200 && p[2] > 200 && p[1] < 40
+}
+
+/// The `uv1` view (M15 15.4a) shows a 64-cell checker of the second UV set on both draw paths,
+/// and matches its golden (from the M1 path).
+#[test]
+fn uv1_view_renders() {
+    let Some(mut r) = renderer() else { return };
+    let image = view_of(&mut r, "uv1_plane", scaled_uv1_plane(), ViewMode::uv1);
+    assert_eq!(r.stats().raster_path, RasterPath::forward);
+    for j in [3, 8, 12] {
+        assert_uv1_checker(&image, j, "M1 path");
+    }
+    assert!(
+        !is_missing_colour(uv1_cell(&image, 4, 4)),
+        "the set is there"
+    );
+    for (mut r, path) in meshlet_renderers(r) {
+        let mesh = with_meshlets(scaled_uv1_plane());
+        let meshlets = view_of(&mut r, "uv1_meshlets", mesh, ViewMode::uv1);
+        assert_eq!(r.stats().raster_path, path);
+        assert_uv1_checker(&meshlets, 5, &format!("{path:?} path"));
+    }
+    check_golden("view_mode_uv1", &image).unwrap();
+}
+
+/// A mesh without a second set draws flat magenta in the `uv1` view, not the first set's
+/// checker it would silently fall back to.
+#[test]
+fn uv1_view_shows_missing_set() {
+    let Some(mut r) = renderer() else { return };
+    let lone = view_of(&mut r, "one_set", shapes::plane([2.0, 2.0]), ViewMode::uv1);
+    assert_eq!(r.stats().raster_path, RasterPath::forward);
+    let mut drawn = vec![(lone, RasterPath::forward)];
+    for (mut r, path) in meshlet_renderers(r) {
+        let mesh = with_meshlets(shapes::plane([2.0, 2.0]));
+        drawn.push((
+            view_of(&mut r, "one_set_meshlets", mesh, ViewMode::uv1),
+            path,
+        ));
+        assert_eq!(r.stats().raster_path, path);
+    }
+    for (image, path) in drawn {
+        let centre = pixel(&image, W / 2, H / 2);
+        // Cells 0 to 7 of the first set's 8-cell checker along one row: one flat colour.
+        for k in 0..8u32 {
+            let x = (k as f32 + 0.5) / 8.0 * 2.0 - 1.0;
+            let p = pixel(&image, column_of(x), row_of(0.3));
+            assert!(
+                is_missing_colour(p),
+                "{path:?}: uv0 cell {k} isn't the missing colour: {p:?}"
+            );
+            assert!(
+                (0..3).all(|c| p[c].abs_diff(centre[c]) <= 2),
+                "{path:?}: flat, not a checker: {p:?} vs {centre:?}"
+            );
+        }
+    }
+}
+
+/// The drawn (not clear-black) pixels of the row world `y` falls in.
+fn drawn_row(image: &Image, y: f32) -> Vec<[u8; 4]> {
+    (0..W)
+        .map(|x| pixel(image, x, row_of(y)))
+        .filter(|p| brightness(*p) > 0)
+        .collect()
+}
+
+/// The `uv1` view shades its checker by facing as `uv` does (a quad turned 70° away is darker
+/// than head-on), and draws a missing set exactly flat magenta at any angle.
+#[test]
+fn uv1_view_shades_the_checker_not_the_missing_colour() {
+    let Some(mut r) = renderer() else { return };
+    let turned = Quat::from_rotation_y(70f32.to_radians()) * facing();
+    let brightest = |image: &Image| drawn_row(image, 0.3).into_iter().map(brightness).max();
+    let head_on = view_of(&mut r, "shade_on", scaled_uv1_plane(), ViewMode::uv1);
+    let away = view_turned(
+        &mut r,
+        "shade_away",
+        scaled_uv1_plane(),
+        ViewMode::uv1,
+        turned,
+    );
+    let (on, off) = (
+        brightest(&head_on).unwrap(),
+        brightest(&away).expect("the quad is drawn"),
+    );
+    assert!(
+        off * 10 < on * 9,
+        "the turned checker is shaded darker: {off} vs {on} head-on"
+    );
+    for (rotation, what) in [(facing(), "head-on"), (turned, "turned 70°")] {
+        let lone = view_turned(
+            &mut r,
+            "shade_lone",
+            shapes::plane([2.0, 2.0]),
+            ViewMode::uv1,
+            rotation,
+        );
+        let row = drawn_row(&lone, 0.3);
+        assert!(
+            row.len() >= 10,
+            "{what}: the quad is drawn ({} pixels)",
+            row.len()
+        );
+        for p in row {
+            assert_eq!(p, [255, 0, 255, 255], "{what}: exact flat magenta");
+        }
+    }
+}
+
+/// Adding the `uv1` view leaves the `uv` view alone: it still shows the first set, so a mesh with
+/// a distinct second set draws exactly as one without (the goldens of
+/// `uv_and_texel_density_view_modes_render` hold it, unchanged, too).
+#[test]
+fn uv_view_unchanged() {
+    let Some(mut r) = renderer() else { return };
+    let with = view_of(&mut r, "uv_with_uv1", scaled_uv1_plane(), ViewMode::uv);
+    let without = view_of(
+        &mut r,
+        "uv_without_uv1",
+        shapes::plane([2.0, 2.0]),
+        ViewMode::uv,
+    );
+    assert_eq!(
+        differing(&with, &without, 0),
+        0,
+        "uv ignores the second set"
+    );
+    // uv1 cells 0 and 1 share one 8-cell uv0 cell, so the `uv` view doesn't alternate there.
+    let (a, b) = (uv1_cell(&with, 0, 4), uv1_cell(&with, 1, 4));
+    assert!(
+        brightness(a).abs_diff(brightness(b)) < 30,
+        "the uv view shows uv0's cells: {a:?} vs {b:?}"
+    );
+}
+
 /// A ground under a sun travelling (1, −1, 0), and out of view up the sun a cut-out plane whose
 /// alpha (opaque then clear along u) it reads through `uv`; its second set is mirrored along u.
 /// Returns the ground's brightness at x = −0.25 and x = +0.25, where the two halves' shadows

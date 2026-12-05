@@ -340,7 +340,7 @@ VsOut meshlet_surface(Frame* frame, Instance* inst, uint instance, MeshletAt at,
     float3 n = read3(at.row_a.z, v);
     float4 t = ((float4*)g_buffers.ptr[at.row_a.w])[v];
     float4 uv = float4(((float2*)g_buffers.ptr[at.row_b.x])[v], ((float2*)g_buffers.ptr[at.row_b.w])[v]);
-    return surface_vertex(frame, inst, instance, position, position, n, t, uv, corner, ids);
+    return surface_vertex(frame, inst, instance, position, position, n, t, uv, uint2(at.row_b.x, at.row_b.w), corner, ids);
 }
 
 // The meshlet view's id of an instance's meshlet.

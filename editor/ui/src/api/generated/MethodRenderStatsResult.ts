@@ -84,7 +84,8 @@ export type ViewMode =
   | "texel_density"
   | "bloom"
   | "exposure_histogram"
-  | "coc";
+  | "coc"
+  | "uv1";
 
 /**
  * `render.stats` result.
