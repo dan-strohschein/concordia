@@ -3,10 +3,10 @@
 @module concordia-render/temporal
 @lang rust
 @version 0.0.0
+@code_version git:644a0cb4
 @purpose Temporal anti-aliasing and upscaling (M4 4.6, ADR-0103): the settings, the internal size, the jitter sequence, the...
 @depends [concordia-api, concordia-render, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -229,6 +229,7 @@
   exposure: FrameExposure?
   last_used: u64 — The renderer frame this view was last drawn in
   motion: MotionHistory — Last frame's transforms, for this view's motion vectors
+  metering: ViewExposure — Auto-exposure's readback ring and adapted EV (M16 16.2).
 @methods new, forget, pause, take_textures, fit, has_history, advance
 @source_file crates/concordia-render/src/temporal/history.rs
 @source_line 63
@@ -239,16 +240,16 @@
 @purpose A view with no history
 @sig (key: HistoryKey) -> ViewHistory
 @source_file crates/concordia-render/src/temporal/history.rs
-@source_line 81
+@source_line 83
 
 ---
 
 @fn ViewHistory.forget
-@purpose Forgets the accumulated history and motion: the next frame starts fresh
+@purpose Forgets the accumulated history, motion and adapted exposure: the next frame starts fresh (and auto-exposure primes)
 @sig (mut self) -> None
-@calls [ViewHistory.pause, concordia-render.MotionHistory.reset]
+@calls [ViewHistory.pause, concordia-render.MotionHistory.reset, concordia-render.ViewExposure.forget]
 @source_file crates/concordia-render/src/temporal/history.rs
-@source_line 95
+@source_line 99
 
 ---
 
@@ -256,7 +257,7 @@
 @purpose Forgets the accumulated history but keeps the motion (a frame without temporal)
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/temporal/history.rs
-@source_line 101
+@source_line 106
 
 ---
 
@@ -264,7 +265,7 @@
 @purpose The textures and scaler, for freeing once the GPU is done with them
 @sig (mut self) -> Freed
 @source_file crates/concordia-render/src/temporal/history.rs
-@source_line 110
+@source_line 115
 
 ---
 
@@ -273,7 +274,7 @@
 @sig (mut self, device: dyn Device, temporal: Temporal, output: (u32, u32), internal: (u32, u32)) -> Freed ! RenderError
 @calls [ViewHistory.pause, ViewHistory.take_textures, concordia-rhi.Device.create_texture, concordia-render.desc, concordia-rhi.Device.create_temporal_scaler, scaler_desc]
 @source_file crates/concordia-render/src/temporal/history.rs
-@source_line 127
+@source_line 132
 
 ---
 
@@ -281,7 +282,7 @@
 @purpose Whether last frame left history to reproject
 @sig (self) -> bool
 @source_file crates/concordia-render/src/temporal/history.rs
-@source_line 188
+@source_line 193
 
 ---
 
@@ -289,7 +290,7 @@
 @purpose After a frame that wrote the textures: swap them and count the frame
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/temporal/history.rs
-@source_line 193
+@source_line 198
 
 ---
 

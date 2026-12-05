@@ -53,6 +53,60 @@
 
 ---
 
+@const BINS
+@purpose Bins in the metering histogram (Unreal's default histogram size)
+@type usize
+@value 64
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 16
+
+---
+
+@const LOG2_MIN
+@purpose The histogram's lowest log2 luminance (cd/m²); darker pixels fall into the first bin
+@type f32
+@value -8.0
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 18
+
+---
+
+@const LOG2_MAX
+@purpose The histogram's highest log2 luminance (cd/m²); brighter pixels fall into the last bin
+@type f32
+@value 16.0
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 20
+
+---
+
+@const FULL_WEIGHT
+@purpose A pixel's largest metering weight
+@type u32
+@value 16
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 22
+
+---
+
+@const SPOT_RADIUS
+@purpose The spot meter's radius, in half image heights from the centre
+@type f32
+@value 0.2
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 24
+
+---
+
+@const EV100_OFFSET
+@purpose log2(S / K) for ISO 100 and the reflected-light constant K = 12.5.
+@type f32
+@value 3.0
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 26
+
+---
+
 @const MAX_EXPONENT
 @purpose The largest exponent the height term takes (keeps extinction finite far below the base)
 @type f32
@@ -80,12 +134,39 @@
 
 ---
 
+@const SIDE_TAPS
+@purpose Gather taps on each side of a pixel
+@type u32
+@value 7
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 18
+
+---
+
+@const SOFT_Z
+@purpose Depths closer than this fraction of the nearer one are the same surface
+@type f32
+@value 0.05
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 20
+
+---
+
+@const FAR_Z
+@purpose Depth for the sky and anything past it
+@type f32
+@value 1e6
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 22
+
+---
+
 @const MIN_TARGET_FPS
 @purpose The lowest `target_fps`
 @type f32
 @value 1.0
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 18
+@source_line 24
 
 ---
 
@@ -94,7 +175,7 @@
 @type f32
 @value 1000.0
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 20
+@source_line 26
 
 ---
 
@@ -310,6 +391,7 @@
   clear: [f32; 4] — Linear clear color (RGBA)
   msaa: Msaa — Anti-aliasing
   exposure_ev100: f32 — Exposure as EV100 (physical camera; 15 suits direct sunlight)
+  exposure: Exposure — Manual or auto exposure, and compensation (M16 16.2; Manual by default)
   tonemap: Tonemap — Tone mapping
   bloom: Bloom — Bloom (off by default; M16 16.1).
   depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
@@ -327,15 +409,15 @@
 @calls [Projection.default, Bloom.default, DepthOfField.default, MotionBlur.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 92
+@source_line 94
 
 ---
 
 @fn Camera.exposure
-@purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^EV100) (Lagarde & de Rousiers 2014)
+@purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde & de Rousiers 2014;...
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 109
+@source_line 113
 
 ---
 
@@ -350,7 +432,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 118
+@source_line 122
 
 ---
 
@@ -358,7 +440,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 134
+@source_line 138
 
 ---
 
@@ -374,7 +456,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 148
+@source_line 152
 
 ---
 
@@ -382,7 +464,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 166
+@source_line 170
 
 ---
 
@@ -400,7 +482,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 181
+@source_line 185
 
 ---
 
@@ -408,7 +490,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 205
+@source_line 209
 
 ---
 
@@ -421,7 +503,7 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 222
+@source_line 226
 
 ---
 
@@ -575,6 +657,180 @@
 
 ---
 
+@type ExposureMode
+@kind enum
+@purpose How a camera picks its exposure
+@variants
+  | Manual — The camera's `exposure_ev100`
+  | Auto(AutoExposure) — Metered from the image and adapted over time
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 30
+
+---
+
+@type Metering
+@kind enum
+@purpose Which pixels the meter weighs
+@variants
+  | Average — Every pixel equally
+  | CenterWeighted — The centre most, falling as 1 − d² to a weight of 1 at one half-height from it
+  | Spot — Only a circle of `SPOT_RADIUS` half-heights at the centre
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 40
+
+---
+
+@type AutoExposure
+@kind struct
+@purpose Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles, min = max fixes the exposure)
+@fields
+  min_ev100: f32 — The darkest scene exposure allowed (EV100)
+  max_ev100: f32 — The brightest scene exposure allowed (EV100)
+  speed_up: f32 — Adaptation from dark to bright (f-stops per second)
+  speed_down: f32 — Adaptation from bright to dark (f-stops per second)
+  low_percent: f32 — The percentage of the darkest pixels the meter ignores
+  high_percent: f32 — The percentage below which pixels count (the brightest beyond it are ignored)
+  metering: Metering — Which pixels the meter weighs
+@methods default, validate, start_ev100, target_ev100, adapt
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 54
+
+---
+
+@fn AutoExposure.default
+@sig () -> AutoExposure
+@trait_impl Default
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 78
+
+---
+
+@fn AutoExposure.validate
+@purpose Refuses non-finite or inconsistent settings, naming the field
+@sig (self) -> None ! ExposureError
+@calls [finite, check, positive, percent]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 155
+
+---
+
+@fn AutoExposure.start_ev100
+@purpose The EV100 a view starts from before anything was metered (midway between min and max)
+@sig (self) -> f32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 177
+
+---
+
+@fn AutoExposure.target_ev100
+@purpose The EV100 adaptation heads for: `metered` clamped to min..max.
+@sig (self, metered: f32) -> f32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 182
+
+---
+
+@fn AutoExposure.adapt
+@purpose One adaptation step of `dt` seconds from `current` toward `target`, linear in EV at the speed limit (never past the...
+@sig (self, current: f32, target: f32, dt: f32) -> f32 ! ExposureError
+@calls [finite, check]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 188
+
+---
+
+@type Exposure
+@kind struct
+@purpose A camera's exposure: how it is picked and a compensation in stops
+@fields
+  mode: ExposureMode — Manual (the camera's `exposure_ev100`) or auto
+  compensation: f32 — Stops brighter (+) or darker (−) than the picked exposure
+@methods validate, auto
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 94
+
+---
+
+@fn Exposure.validate
+@purpose Refuses non-finite or inconsistent settings, naming the field
+@sig (self) -> None ! ExposureError
+@calls [finite, Exposure.auto]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 139
+
+---
+
+@fn Exposure.auto
+@purpose The auto settings, when the mode is auto
+@sig (self) -> AutoExposure?
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 145
+
+---
+
+@type ExposureError
+@kind enum
+@purpose Why exposure settings or inputs were refused
+@variants
+  | NotFinite(field: str, value: f32) — A value was not finite
+  | Invalid(field: str, value: f32, rule: str) — A value broke its rule
+  | ImageSize(width: u32, height: u32, expected: usize, got: usize) — An image's pixels didn't fill its size
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 104
+
+---
+
+@type Histogram
+@kind struct
+@purpose A metering histogram: per bin, the summed weights of the pixels in it
+@fields
+  bins: [u32; BINS] — Weighted pixel counts, darkest bin first
+@methods default, from_pixels, total, metered_ev100
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 206
+
+---
+
+@fn Histogram.default
+@sig () -> Histogram
+@trait_impl Default
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 212
+
+---
+
+@fn Histogram.from_pixels
+@purpose The histogram of a pre-exposed `width` × `height` HDR image (rows top to bottom), each pixel's luminance divided by...
+@sig (pixels: [[f32; 3]], (width,height): (NonZeroU32, NonZeroU32), exposure: f32, metering: Metering) -> Histogram ! ExposureError
+@calls [finite, check, Histogram.default, metering_weight, luminance_bin]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 220
+
+---
+
+@fn Histogram.total
+@purpose The summed weight of every bin
+@sig (self) -> u64
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 251
+
+---
+
+@fn Histogram.metered_ev100
+@purpose The metered EV100: the weighted mean log2 luminance between the `low` and `high` percentiles of the weight, plus...
+@sig (self, low: f32, high: f32) -> f32?
+@calls [Histogram.total, bin_center_log2]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 257
+
+---
+
 @type Fog
 @kind struct
 @purpose Fog filling the world (the first one is used): extinction per metre at `base_height`, falling by e every 1 /...
@@ -677,7 +933,7 @@
 @methods default, validate, is_on, shutter, terms
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 25
+@source_line 31
 
 ---
 
@@ -685,7 +941,7 @@
 @sig () -> MotionBlur
 @trait_impl Default
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 37
+@source_line 43
 
 ---
 
@@ -693,7 +949,7 @@
 @purpose Refuses values out of range, naming the field
 @sig (self) -> None ! MotionBlurError
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 80
+@source_line 96
 
 ---
 
@@ -701,7 +957,7 @@
 @purpose Whether the passes run (a shutter and a longest blur above 0)
 @sig (self) -> bool
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 102
+@source_line 118
 
 ---
 
@@ -709,7 +965,7 @@
 @purpose The shutter as a fraction of a frame of `frame_seconds`: `amount`, or with a target frame rate `amount` of the...
 @sig (self, frame_seconds: f32) -> f32 ! MotionBlurError
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 108
+@source_line 124
 
 ---
 
@@ -718,7 +974,7 @@
 @sig (self, width: NonZeroU32, frame_seconds: f32) -> BlurTerms ! MotionBlurError
 @calls [MotionBlur.validate, MotionBlur.shutter]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 119
+@source_line 135
 
 ---
 
@@ -728,10 +984,11 @@
 @variants
   | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
   | FrameSeconds(f32) — A frame's duration was not finite and positive
+  | InputSize(input: str, expected: usize, got: usize) — A gather input's length didn't match its size
   | FieldSize(width: u32, height: u32, expected: usize, got: usize) — A field's values didn't fill its size
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 48
+@source_line 54
 
 ---
 
@@ -744,7 +1001,7 @@
 @methods reach
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 135
+@source_line 151
 
 ---
 
@@ -752,7 +1009,7 @@
 @purpose How many tiles around its own a radius of up to `max_radius` reaches (at least 1)
 @sig (self) -> u32
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 144
+@source_line 160
 
 ---
 
@@ -766,7 +1023,7 @@
 @methods new, width, height, values, at
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 152
+@source_line 168
 
 ---
 
@@ -774,7 +1031,7 @@
 @purpose A field of `width` × `height` `values`, refused when they don't fill it
 @sig (width: NonZeroU32, height: NonZeroU32, values: [[f32; 2]]) -> VectorField ! MotionBlurError
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 160
+@source_line 176
 
 ---
 
@@ -782,7 +1039,7 @@
 @purpose Its width
 @sig (self) -> u32
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 182
+@source_line 198
 
 ---
 
@@ -790,7 +1047,7 @@
 @purpose Its height
 @sig (self) -> u32
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 187
+@source_line 203
 
 ---
 
@@ -798,7 +1055,7 @@
 @purpose Its values, row by row
 @sig (self) -> [[f32; 2]]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 192
+@source_line 208
 
 ---
 
@@ -807,7 +1064,35 @@
 @sig (self, x: i64, y: i64) -> [f32; 2]
 @calls [VectorField.width, VectorField.height]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 197
+@source_line 213
+
+---
+
+@type GatherInputs
+@kind struct
+@purpose What the reconstruction reads: the output-size colour (RGBA) and the internal-size reverse-Z depth and motion (UV...
+@fields
+  color: [[f32; 4]] — Colour at the output size, row by row
+  output: [NonZeroU32; 2] — The output's size
+  depth: [f32] — Reverse-Z depth at the internal size (the motion's), row by row
+  motion: VectorField — Motion at the internal size
+  depth_terms: [f32; 4] — Linearize depth: z = −(x·d + y) / (z·d + w)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 318
+
+---
+
+@type Sample
+@kind struct
+@purpose What the gather reads at a pixel
+@fields
+  color: [f32; 4]
+  radius: f32
+  z: f32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 369
 
 ---
 
@@ -898,7 +1183,7 @@
 @methods new, attenuation
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 35
+@source_line 24
 
 ---
 
@@ -906,7 +1191,7 @@
 @purpose The cone between half-angles `inner` and `outer` (radians)
 @sig (inner: f32, outer: f32) -> SpotCone
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 44
+@source_line 33
 
 ---
 
@@ -914,7 +1199,7 @@
 @purpose The attenuation at `cos_theta` from the spot's axis
 @sig (self, cos_theta: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 54
+@source_line 43
 
 ---
 
@@ -1040,14 +1325,14 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 234
+@source_line 238
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 238
+@source_line 242
 
 ---
 
@@ -1075,12 +1360,79 @@
 
 ---
 
+@fn luminance_bin
+@purpose The bin holding absolute luminance `luminance` (cd/m²); `None` for a non-finite value
+@sig (luminance: f32) -> usize?
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 279
+
+---
+
+@fn bin_center_log2
+@purpose The log2 luminance at bin `bin`'s centre
+@sig (bin: usize) -> f32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 291
+
+---
+
+@fn metering_weight
+@purpose Pixel (`x`, `y`)'s metering weight in a `width` × `height` image (0..=[`FULL_WEIGHT`]).
+@sig (metering: Metering, (x,y): (u32, u32), (width,height): (u32, u32)) -> u32
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 297
+
+---
+
+@fn ev100_from_camera
+@purpose The EV100 of a physical camera: log2(N² / t · 100 / S) for f-number `aperture`, shutter time `shutter_s` (seconds)...
+@sig (aperture: f32, shutter_s: f32, iso: f32) -> f32 ! ExposureError
+@calls [positive]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 314
+
+---
+
+@fn finite
+@purpose `value`, refused unless finite
+@sig (field: str, value: f32) -> None ! ExposureError
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 322
+
+---
+
+@fn check
+@purpose `value`, refused unless `ok`
+@sig (field: str, value: f32, ok: bool, rule: str) -> None ! ExposureError
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 330
+
+---
+
+@fn positive
+@purpose `value`, refused unless finite and above 0
+@sig (field: str, value: f32) -> None ! ExposureError
+@calls [finite, check]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 343
+
+---
+
+@fn percent
+@purpose `value`, refused unless a finite percentage
+@sig (field: str, value: f32) -> None ! ExposureError
+@calls [finite, check]
+@source_file crates/concordia-render-types/src/exposure.rs
+@source_line 349
+
+---
+
 @fn register_components
 @purpose Registers the render components (`RenderModule` does this in a project; hosts without the renderer, like the path...
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 30
+@source_line 34
 
 ---
 
@@ -1088,7 +1440,7 @@
 @purpose The tiles over an output of `output` pixels
 @sig (output: [NonZeroU32; 2]) -> [u32; 2]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 205
+@source_line 221
 
 ---
 
@@ -1096,7 +1448,7 @@
 @purpose The internal pixel output pixel `p` reads (the motion and depth are at the internal size)
 @sig (p: [u32; 2], output: [NonZeroU32; 2], internal: [NonZeroU32; 2]) -> [u32; 2]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 210
+@source_line 226
 
 ---
 
@@ -1104,7 +1456,7 @@
 @purpose An output pixel's blur radius vector from its `motion` (UV units), before the clamp
 @sig (motion: [f32; 2], output: [NonZeroU32; 2], terms: BlurTerms) -> [f32; 2]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 218
+@source_line 234
 
 ---
 
@@ -1112,7 +1464,7 @@
 @purpose `v` shortened to at most `max` long
 @sig (v: [f32; 2], max: f32) -> [f32; 2]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 223
+@source_line 239
 
 ---
 
@@ -1121,7 +1473,7 @@
 @sig (motion: VectorField, output: [NonZeroU32; 2], terms: BlurTerms) -> VectorField
 @calls [tile_count, longest, internal_pixel, velocity, VectorField.at, field]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 233
+@source_line 249
 
 ---
 
@@ -1130,7 +1482,7 @@
 @sig (tiles: VectorField, terms: BlurTerms) -> VectorField
 @calls [VectorField.width, VectorField.height, BlurTerms.reach, VectorField.at, clamp_length, longest, field]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 253
+@source_line 269
 
 ---
 
@@ -1139,7 +1491,7 @@
 @sig (vectors: impl Iterator[Item=[f32; 2]]) -> [f32; 2]
 @calls [length_squared]
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 273
+@source_line 289
 
 ---
 
@@ -1147,7 +1499,7 @@
 @purpose The squared length of `v`
 @sig (v: [f32; 2]) -> f32
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 285
+@source_line 301
 
 ---
 
@@ -1155,7 +1507,90 @@
 @purpose A field of `size` (its values are built to fill it)
 @sig (size: [u32; 2], values: [[f32; 2]]) -> VectorField
 @source_file crates/concordia-render-types/src/motion_blur.rs
-@source_line 290
+@source_line 306
+
+---
+
+@fn reconstruct
+@purpose The blurred image (`motion_blur_gather`'s CPU reference): each pixel and [`SIDE_TAPS`] taps a side along its tile...
+@sig (inputs: GatherInputs, terms: BlurTerms) -> [[f32; 4]] ! MotionBlurError
+@calls [check_len, neighbour_max, tile_max, internal_pixel, velocity, length, clamp_length, far_or, linear_depth, VectorField.at, gather_pixel]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 334
+
+---
+
+@fn gather_pixel
+@purpose One output pixel `x` of the gather along `vn`
+@sig (x: [i64; 2], vn: [f32; 2], size: [u32; 2], pixel: fn([i64; 2]) -> Sample) -> [f32; 4]
+@calls [length_squared, noise, closer, cone, cylinder]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 376
+
+---
+
+@fn check_len
+@purpose Refuses an input of `got` values where `expected` are needed
+@sig (input: str, got: usize, expected: usize) -> None ! MotionBlurError
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 413
+
+---
+
+@fn noise
+@purpose A fixed per-pixel jitter in [0, 1): an integer hash, so the GPU computes the same bits
+@sig (p: [i64; 2]) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 425
+
+---
+
+@fn linear_depth
+@purpose Reverse-Z depth `d` linearized by `terms`
+@sig (terms: [f32; 4], d: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 434
+
+---
+
+@fn far_or
+@purpose `z`, or far for the sky and anything not finite and positive
+@sig (z: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 439
+
+---
+
+@fn closer
+@purpose How much depth `a` is in front of `b`: 1 at or in front, 0 once behind by `SOFT_Z` of the nearer
+@sig (a: f32, b: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 445
+
+---
+
+@fn cone
+@purpose A blur of radius `l` covers a tap `d` away this much, measured to the tap pixel's near edge
+@sig (d: f32, l: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 450
+
+---
+
+@fn cylinder
+@purpose A blur of radius `l` covers distance `d` (a soft step at `l`)
+@sig (d: f32, l: f32) -> f32
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 455
+
+---
+
+@fn length
+@purpose The length of `v`
+@sig (v: [f32; 2]) -> f32
+@calls [length_squared]
+@source_file crates/concordia-render-types/src/motion_blur.rs
+@source_line 461
 
 ---
 
@@ -1228,16 +1663,8 @@
 
 ---
 
-@fn ev100_from_camera
-@purpose EV100 of a physical camera's `aperture` (f-stop), `shutter` (seconds) and `iso`: log2(N² / t · 100 / S) (Lagarde &...
-@sig (aperture: f32, shutter: f32, iso: f32) -> f32 ! str
-@source_file crates/concordia-render-types/src/units.rs
-@source_line 15
-
----
-
 @fn distance_window
 @purpose Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the renderer's...
 @sig (d2: f32, range: f32) -> f32
 @source_file crates/concordia-render-types/src/units.rs
-@source_line 26
+@source_line 15

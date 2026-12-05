@@ -10,17 +10,6 @@ pub fn lumens(candela: f32) -> f32 {
     candela * 4.0 * std::f32::consts::PI
 }
 
-/// EV100 of a physical camera's `aperture` (f-stop), `shutter` (seconds) and `iso`:
-/// log2(N² / t · 100 / S) (Lagarde & de Rousiers 2014); for importers, never the renderer.
-pub fn ev100_from_camera(aperture: f32, shutter: f32, iso: f32) -> Result<f32, String> {
-    for (field, value) in [("aperture", aperture), ("shutter", shutter), ("iso", iso)] {
-        if !(value.is_finite() && value > 0.0) {
-            return Err(format!("{field} {value} must be finite and positive"));
-        }
-    }
-    Ok((aperture * aperture / shutter * 100.0 / iso).log2())
-}
-
 /// Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the
 /// renderer's `distance_attenuation` (d² floored at 1e-4).
 pub fn distance_window(d2: f32, range: f32) -> f32 {

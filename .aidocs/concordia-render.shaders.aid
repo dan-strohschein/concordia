@@ -5,6 +5,7 @@
 @version 0.0.0
 @depends [concordia-bvh/shaders, concordia-material/shaders, concordia-shaders/shaders]
 @global_state
+  g_bins: [uint; BINS] — groupshared (exposure.slang:17)
   g_mip_bias: float — static (forward.slang:176)
   g_closures: [Closure; SHAPE_CLOSURES] — static (forward.slang:1091)
   g_at: UvPoint — static (forward.slang:1094)
@@ -130,6 +131,46 @@
 @value 3.14159265
 @source_file crates/concordia-render/shaders/dof.slang
 @source_line 31
+
+---
+
+@const BINS
+@type uint
+@value 64
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 11
+
+---
+
+@const LOG2_MIN
+@type float
+@value - 8.0
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 12
+
+---
+
+@const LOG2_MAX
+@type float
+@value 16.0
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 13
+
+---
+
+@const FULL_WEIGHT
+@type uint
+@value 16
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 14
+
+---
+
+@const SPOT_RADIUS
+@type float
+@value 0.2
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 15
 
 ---
 
@@ -1771,6 +1812,21 @@
   pad1: float
 @source_file crates/concordia-render/shaders/dof.slang
 @source_line 17
+
+---
+
+@type ExposurePush
+@kind struct
+@purpose hdr: the pre-exposed HDR texture; buffer: the 64 bins; width, height: the image; metering: 0 average, 1 centre-weighted, 2 spot; exposure: the frame's (luminance is divided by it).
+@fields
+  hdr: uint
+  buffer: uint
+  width: uint
+  height: uint
+  metering: uint
+  exposure: float
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 9
 
 ---
 
@@ -4081,6 +4137,45 @@
 
 ---
 
+@fn metering_weight
+@purpose The metering weight of pixel `p` (distances in half image heights from the centre).
+@sig (metering: uint, p: uint2, size: uint2) -> uint
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 20
+
+---
+
+@fn luminance_bin
+@purpose The bin of absolute luminance `l`, or -1 when it is not finite.
+@sig (l: float) -> int
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 31
+
+---
+
+@fn exposure_clear
+@purpose Zeroes the bins (before `exposure_histogram`).
+@sig (id: uint3, uniform push: ExposurePush) -> None
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 41
+
+---
+
+@fn exposure_histogram
+@purpose One thread per pixel: the group's bins in shared memory, then added to the buffer's.
+@sig (id: uint3, index: uint, uniform push: ExposurePush) -> None
+@calls [luminance_bin, metering_weight]
+@shader_stage compute
+@numthreads 16, 16, 1
+@semantics id: SV_DispatchThreadID, index: SV_GroupIndex
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 48
+
+---
+
 @fn column_ndc
 @purpose NDC at the centre of froxel column `xy`.
 @sig (f: *FogVolume, xy: uint2) -> float2
@@ -6348,7 +6443,7 @@
 ---
 
 @fn noise
-@purpose Interleaved gradient noise (Jimenez 2014) in [0, 1): a fixed per-pixel jitter of the taps.
+@purpose A fixed per-pixel jitter in [0, 1): an integer hash, so the CPU reference computes the same bits.
 @sig (p: int2) -> float
 @source_file crates/concordia-render/shaders/motion_blur.slang
 @source_line 119
@@ -6363,7 +6458,7 @@
 @numthreads 8, 8, 1
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/motion_blur.slang
-@source_line 126
+@source_line 132
 
 ---
 

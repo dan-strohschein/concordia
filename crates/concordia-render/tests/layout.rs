@@ -1,8 +1,9 @@
 //! Rust mirrors of shader structs match Slang's reflected layout.
 
 use concordia_render::{
-    BloomCompositePush, BloomPush, CompactPush, CullPush, DofPush, DrawPush, HzbPush, MeshletPush,
-    MotionBlurPush, ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
+    BloomCompositePush, BloomPush, CompactPush, CullPush, DofPush, DrawPush, ExposurePush, HzbPush,
+    MeshletPush, MotionBlurPush, ScanAddPush, ScanPush, ShadowMaterialPush, ShadowPush, TaskPush,
+    shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
@@ -260,4 +261,11 @@ fn motion_blur_push_matches_motion_blur_slang() {
     ] {
         check_push_in::<MotionBlurPush>("motion_blur.slang", entry, Stage::Compute);
     }
+}
+
+/// Auto-exposure's metering push (M16 16.2).
+#[test]
+fn exposure_push_matches_exposure_slang() {
+    check_push_in::<ExposurePush>("exposure.slang", "exposure_histogram", Stage::Compute);
+    check_push_in::<ExposurePush>("exposure.slang", "exposure_clear", Stage::Compute);
 }

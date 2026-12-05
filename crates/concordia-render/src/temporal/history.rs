@@ -74,6 +74,8 @@ pub(crate) struct ViewHistory {
     pub(crate) last_used: u64,
     /// Last frame's transforms, for this view's motion vectors.
     pub(crate) motion: crate::motion::MotionHistory,
+    /// Auto-exposure's readback ring and adapted EV (M16 16.2).
+    pub(crate) metering: crate::exposure::ViewExposure,
 }
 
 impl ViewHistory {
@@ -88,13 +90,16 @@ impl ViewHistory {
             exposure: None,
             last_used: 0,
             motion: Default::default(),
+            metering: Default::default(),
         }
     }
 
-    /// Forgets the accumulated history and motion: the next frame starts fresh.
+    /// Forgets the accumulated history, motion and adapted exposure: the next frame starts fresh
+    /// (and auto-exposure primes).
     pub(crate) fn forget(&mut self) {
         self.pause();
         self.motion.reset();
+        self.metering.forget();
     }
 
     /// Forgets the accumulated history but keeps the motion (a frame without temporal).
