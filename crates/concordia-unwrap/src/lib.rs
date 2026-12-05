@@ -7,13 +7,17 @@ mod flatten;
 mod geom;
 mod input;
 mod lscm;
+mod merge;
 /// The UV quality metrics (the `concordia-uv-metrics` crate).
 pub use concordia_uv_metrics as metrics;
 mod occupancy;
 mod outline;
 mod pack;
+#[cfg(all(test, feature = "corpus"))]
+mod packer_alone;
 mod skyline;
 mod solve;
+mod split;
 mod stretch;
 mod topology;
 mod unwrap;
