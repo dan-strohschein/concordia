@@ -55,6 +55,7 @@ pub fn unwrap(
         max_stretch: tuning.max_stretch,
         min_hull_fill: tuning.min_hull_fill,
         hull_fill_min_area: total_area * tuning.hull_fill_min_share,
+        max_split_depth: tuning.max_split_depth,
     };
     let pieces = flatten_all(&topo, &charts, limits, keep, jobs);
     let mut uvs: Vec<Vec<V2>> = pieces.iter().map(to_area_scale).collect();

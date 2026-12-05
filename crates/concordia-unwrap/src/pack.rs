@@ -146,6 +146,10 @@ fn try_outlines(
             .total_cmp(&side(&charts[a]))
             .then(a.cmp(&b))
     });
+    let longest = charts.iter().map(side).fold(0.0, f64::max);
+    if longest * scale > f64::from(s.resolution) {
+        return None; // A chart wider than the atlas: refused before its mask is rasterised.
+    }
     let mut map = HeightMap::new(s.resolution);
     let mut drops = vec![
         Drop {
@@ -406,5 +410,18 @@ mod tests {
             .sum();
         // Padded boxes alone reach about 0.30 here (the padding ring is large at this size).
         assert!(used > 0.4, "triangles cover {used} of the square");
+    }
+
+    #[test]
+    fn a_sliver_chart_packs_without_a_huge_outline() {
+        // Area 5e-19 against length 1: the outline search's area bound alone would ask for ~1e11 texels per unit.
+        let mut charts = vec![vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1e-18]]];
+        let refs: Vec<&[[u32; 3]]> = vec![&[[0u32, 1, 2]][..]];
+        pack(&mut charts, &refs, SETTINGS).unwrap();
+        assert!(
+            charts[0]
+                .iter()
+                .all(|p| p.iter().all(|c| c.is_finite() && (0.0..=1.0).contains(c)))
+        );
     }
 }

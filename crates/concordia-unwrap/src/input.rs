@@ -40,6 +40,8 @@ pub(crate) struct Tuning {
     pub min_hull_fill: f64,
     /// Charts below this share of the mesh's area skip the hull-fill split.
     pub hull_fill_min_share: f64,
+    /// Splits of one chart deeper than this keep any valid piece (stretch and hull fill no longer split it).
+    pub max_split_depth: u32,
     /// Relative residual at which the LSCM conjugate-gradient solve stops.
     pub solver_tolerance: f64,
     /// Iteration cap of the LSCM conjugate-gradient solve.
@@ -53,6 +55,7 @@ pub(crate) const TUNING: Tuning = Tuning {
     max_stretch: 2.0,
     min_hull_fill: 0.7,
     hull_fill_min_share: 0.002,
+    max_split_depth: 16,
     solver_tolerance: 1e-9,
     solver_max_iterations: 2000,
 };
