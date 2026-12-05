@@ -1,11 +1,13 @@
 //! UV quality metrics: stretch (Sander et al. 2001), flips, overlaps, charts, utilisation, seams.
 
 mod coverage;
+mod layout;
 mod overlap;
 mod predicates;
 mod stretch;
 mod topology;
 
+pub use layout::{ChartInfo, ChartLayout, chart_layout};
 use predicates::{Orientation, orient};
 
 /// The largest [`MetricSettings::resolution`] accepted.

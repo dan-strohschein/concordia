@@ -1141,6 +1141,7 @@ dependencies = [
  "concordia-terra",
  "concordia-uv-metrics",
  "gltf",
+ "image",
  "postcard",
  "serde",
  "serde_json",
