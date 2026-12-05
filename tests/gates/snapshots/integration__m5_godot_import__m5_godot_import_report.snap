@@ -1,6 +1,5 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
-assertion_line: 26
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -545,12 +544,12 @@ ImportReport(
         ),
         (
             agent_hint: None,
-            category: Component,
+            category: Environment,
             fallback_applied: None,
-            feature: "Unknown:Environment:properties",
-            key: "1dda513fc2773320",
-            message: "Environment:properties has no engine equivalent in interchange v1; kept in provenance",
-            severity: Dropped,
+            feature: "ambient_color",
+            key: "3fd21822ae511525",
+            message: "the ambient colour [0.31854677812509186, 0.38005633644979925, 0.44798841244188325] lights the scene as a white sky of the same brightness; its tint is lost",
+            severity: Approximated,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "WorldEnvironment",
@@ -561,28 +560,14 @@ ImportReport(
             agent_hint: None,
             category: Environment,
             fallback_applied: None,
-            feature: "ambient_color",
-            key: "f716a5ca93c0c73e",
-            message: "the ambient colour [0.31854677812509186, 0.38005633644979925, 0.44798841244188325] lights the scene as a white sky of the same brightness; its tint is lost",
-            severity: Approximated,
-            source_ref: (
-                file: "godot:res://scenes/grove.tscn",
-                object: "WorldEnvironment",
-                property_path: "components[1]",
-            ),
-        ),
-        (
-            agent_hint: None,
-            category: Environment,
-            fallback_applied: None,
             feature: "sky_energy",
-            key: "2540d2f28cdbeef9",
+            key: "aadbebb96de532ae",
             message: "unitless sky energy 0.5 is 31831 nits per unit in the engine",
             severity: Approximated,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "WorldEnvironment",
-                property_path: "components[1]",
+                property_path: "components[0]",
             ),
         ),
         (
@@ -603,42 +588,14 @@ ImportReport(
             agent_hint: None,
             category: Environment,
             fallback_applied: None,
-            feature: "environment/glow_bloom",
-            key: "10e24eec7c091d39",
-            message: "post-processing (glow, tonemapping, exposure, colour adjustments and screen-space effects) arrives with M16's post stack; the values are kept in provenance for it",
-            severity: NeedsAgent,
+            feature: "environment/glow_blend_mode",
+            key: "f86f9b60213a6f28",
+            message: "Godot blends its glow with screen (a + g − a·g, by design softer than an add); the engine's bloom mixes 0.375 of the image (intensity·strength i as i / (1 + i)). Godot's per-level weights (glow_levels), luminance cap and glow map are not modelled: every level weighs the same",
+            severity: Approximated,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "WorldEnvironment",
-                property_path: "environment/glow_bloom",
-            ),
-        ),
-        (
-            agent_hint: None,
-            category: Environment,
-            fallback_applied: None,
-            feature: "environment/glow_enabled",
-            key: "66bb8a9cee51fa73",
-            message: "post-processing (glow, tonemapping, exposure, colour adjustments and screen-space effects) arrives with M16's post stack; the values are kept in provenance for it",
-            severity: NeedsAgent,
-            source_ref: (
-                file: "godot:res://scenes/grove.tscn",
-                object: "WorldEnvironment",
-                property_path: "environment/glow_enabled",
-            ),
-        ),
-        (
-            agent_hint: None,
-            category: Environment,
-            fallback_applied: None,
-            feature: "environment/glow_intensity",
-            key: "00c24e46ab738124",
-            message: "post-processing (glow, tonemapping, exposure, colour adjustments and screen-space effects) arrives with M16's post stack; the values are kept in provenance for it",
-            severity: NeedsAgent,
-            source_ref: (
-                file: "godot:res://scenes/grove.tscn",
-                object: "WorldEnvironment",
-                property_path: "environment/glow_intensity",
+                property_path: "environment/glow_blend_mode",
             ),
         ),
         (
@@ -647,8 +604,8 @@ ImportReport(
             fallback_applied: None,
             feature: "environment/tonemap_mode",
             key: "f7d3ecd8548e58a7",
-            message: "post-processing (glow, tonemapping, exposure, colour adjustments and screen-space effects) arrives with M16's post stack; the values are kept in provenance for it",
-            severity: NeedsAgent,
+            message: "Godot's tonemapper 2 has no exact engine twin; AgX is the nearest curve",
+            severity: Approximated,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "WorldEnvironment",
@@ -760,13 +717,13 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.5",
+    schema_version: "1.6",
     source: "Godot 4.7",
     summary: (
-        approximated: 22,
+        approximated: 24,
         blocked: 0,
-        dropped: 8,
+        dropped: 7,
         info: 2,
-        needs_agent: 20,
+        needs_agent: 16,
     ),
 )

@@ -30,7 +30,10 @@ fn level(env: &str, attributes: Option<(&str, &str)>) -> String {
 /// The project with `scene` as `scenes/level.tscn` (and a `.cube` grade beside it).
 fn project(scene: &str) -> Project {
     let p = Project::new();
-    p.bytes("grades/warm.cube", b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
+    p.bytes(
+        "grades/warm.cube",
+        b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n",
+    );
     p.write("scenes/level.tscn", scene);
     p
 }
@@ -41,7 +44,9 @@ fn post(doc: &IxDocument) -> IxPost {
     let IxComponent::Environment(env) = component(node(level, "World"), "Environment") else {
         unreachable!()
     };
-    env.post.clone().expect("the environment carries post settings")
+    env.post
+        .clone()
+        .expect("the environment carries post settings")
 }
 
 /// The lowered camera.
@@ -72,11 +77,22 @@ fn world_environment_glow_maps_to_bloom() {
     ));
     let doc = p.read();
     let bloom = post(&doc).bloom;
-    assert!(near(bloom.intensity.unwrap(), 0.5), "Godot's add of i = 1 is i/(1+i): {bloom:?}");
+    assert!(
+        near(bloom.intensity.unwrap(), 0.5),
+        "Godot's add of i = 1 is i/(1+i): {bloom:?}"
+    );
     assert!(near(bloom.threshold.unwrap(), 1.5), "{bloom:?}");
-    assert!(near(bloom.knee.unwrap(), 0.5), "scale / (2 · threshold): {bloom:?}");
+    assert!(
+        near(bloom.knee.unwrap(), 0.5),
+        "scale / (2 · threshold): {bloom:?}"
+    );
     let entries = &doc.report.entries;
-    assert_reported(entries, "World", "environment/glow_blend_mode", Severity::Approximated);
+    assert_reported(
+        entries,
+        "World",
+        "environment/glow_blend_mode",
+        Severity::Approximated,
+    );
     assert!(
         !reported(entries, "World", "environment/glow_*", Severity::NeedsAgent),
         "additive glow needs no agent"
@@ -147,7 +163,10 @@ fn adjustments_map_to_grading_approximated() {
     let doc = p.read();
     let settings = post(&doc);
     assert_eq!(settings.tonemap, Some(IxTonemap::AcesFitted));
-    assert!(near(settings.exposure.compensation.unwrap(), 1.0), "log2 of tonemap_exposure");
+    assert!(
+        near(settings.exposure.compensation.unwrap(), 1.0),
+        "log2 of tonemap_exposure"
+    );
     let g = &settings.grading.global;
     assert_eq!(g.gain, Some([1.0, 1.0, 1.0, 1.2]));
     assert_eq!(g.contrast, Some([1.0, 1.0, 1.0, 1.1]));
@@ -157,8 +176,18 @@ fn adjustments_map_to_grading_approximated() {
         Some("godot:res://grades/warm.cube")
     );
     let entries = &doc.report.entries;
-    assert_reported(entries, "World", "environment/adjustment_enabled", Severity::Approximated);
-    assert_reported(entries, "World", "environment/tonemap_mode", Severity::Approximated);
+    assert_reported(
+        entries,
+        "World",
+        "environment/adjustment_enabled",
+        Severity::Approximated,
+    );
+    assert_reported(
+        entries,
+        "World",
+        "environment/tonemap_mode",
+        Severity::Approximated,
+    );
     no_entry_names_m16(entries);
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
@@ -169,15 +198,21 @@ fn adjustments_map_to_grading_approximated() {
     assert!((cam.grading.global.gain[3] - 1.2).abs() < 1e-6);
     cam.grading.validate().unwrap();
     let lut = cam.grading.lut.as_ref().expect("the .cube is the LUT");
-    assert_eq!(path_of(&plan, lut), format!("{DEST}/assets/grades/warm.cube"));
+    assert_eq!(
+        path_of(&plan, lut),
+        format!("{DEST}/assets/grades/warm.cube")
+    );
 
     // An image LUT (a strip or a Texture3D) needs converting to a .cube first.
     let p = Project::new();
     p.bytes("grades/strip.png", b"\x89PNG fixture");
     p.write(
         "scenes/level.tscn",
-        &level("adjustment_enabled = true\nadjustment_color_correction = ExtResource(\"1_lut\")", None)
-            .replace("res://grades/warm.cube", "res://grades/strip.png"),
+        &level(
+            "adjustment_enabled = true\nadjustment_color_correction = ExtResource(\"1_lut\")",
+            None,
+        )
+        .replace("res://grades/warm.cube", "res://grades/strip.png"),
     );
     let doc = p.read();
     assert_eq!(post(&doc).grading.lut, None);
@@ -202,8 +237,18 @@ fn camera_attributes_practical_maps_auto_exposure_and_dof() {
     ));
     let doc = p.read();
     let entries = &doc.report.entries;
-    assert_reported(entries, "World", "camera_attributes/auto_exposure_enabled", Severity::Approximated);
-    assert_reported(entries, "World", "camera_attributes/dof_blur_far_enabled", Severity::Approximated);
+    assert_reported(
+        entries,
+        "World",
+        "camera_attributes/auto_exposure_enabled",
+        Severity::Approximated,
+    );
+    assert_reported(
+        entries,
+        "World",
+        "camera_attributes/dof_blur_far_enabled",
+        Severity::Approximated,
+    );
     assert!(
         !reported(entries, "World", "camera_attributes", Severity::NeedsAgent),
         "camera attributes are mapped now"
@@ -213,14 +258,20 @@ fn camera_attributes_practical_maps_auto_exposure_and_dof() {
     let ExposureMode::Auto(auto) = cam.exposure.mode else {
         panic!("auto exposure: {:?}", cam.exposure)
     };
-    assert!((auto.min_ev100 - (-4.0)).abs() < 1e-5, "ISO 1600 at f/1, 1 s: {auto:?}");
+    assert!(
+        (auto.min_ev100 - (-4.0)).abs() < 1e-5,
+        "ISO 1600 at f/1, 1 s: {auto:?}"
+    );
     assert!((auto.max_ev100 - 1.0).abs() < 1e-5, "ISO 50: {auto:?}");
     assert_eq!((auto.speed_up, auto.speed_down), (2.0, 2.0));
     cam.exposure.validate().unwrap();
     let dof = cam.depth_of_field;
     assert!(dof.enabled);
     assert!((dof.focus_distance - 20.0).abs() < 1e-5, "{dof:?}");
-    assert!((dof.max_coc - 0.05).abs() < 1e-6, "amount 0.2 is twice Godot's 0.1: {dof:?}");
+    assert!(
+        (dof.max_coc - 0.05).abs() < 1e-6,
+        "amount 0.2 is twice Godot's 0.1: {dof:?}"
+    );
     dof.validate().unwrap();
 }
 
@@ -249,7 +300,11 @@ fn camera_attributes_physical_maps_exposure_and_dof() {
     no_entry_names_m16(&doc.report.entries);
     let cam = camera(&p, &doc);
     let want = ev100_from_camera(8.0, 1.0 / 250.0, 200.0).unwrap();
-    assert!((cam.exposure_ev100 - want).abs() < 1e-4, "{} vs {want}", cam.exposure_ev100);
+    assert!(
+        (cam.exposure_ev100 - want).abs() < 1e-4,
+        "{} vs {want}",
+        cam.exposure_ev100
+    );
     assert_eq!(cam.exposure.mode, ExposureMode::Manual);
     let dof = cam.depth_of_field;
     assert!(dof.enabled);
@@ -265,13 +320,23 @@ fn ssao_ssil_ssr_sdfgi_point_to_m9() {
     ));
     let doc = p.read();
     let entries = &doc.report.entries;
-    for key in ["ssao_enabled", "ssil_enabled", "ssr_enabled", "sdfgi_enabled"] {
+    for key in [
+        "ssao_enabled",
+        "ssil_enabled",
+        "ssr_enabled",
+        "sdfgi_enabled",
+    ] {
         let feature = format!("environment/{key}");
         assert_reported(entries, "World", &feature, Severity::Approximated);
         let e = entries.iter().find(|e| e.feature == feature).unwrap();
         assert!(e.message.contains("M9"), "{}", e.message);
     }
-    assert_reported(entries, "World", "environment/ssao_radius", Severity::Dropped);
+    assert_reported(
+        entries,
+        "World",
+        "environment/ssao_radius",
+        Severity::Dropped,
+    );
     no_entry_names_m16(entries);
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);

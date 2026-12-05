@@ -59,8 +59,8 @@
     {
       "kind": "level",
       "path": "levels/Courtyard.level.json",
-      "sha256": "fb6f799029851f289669355c732ac92edd649025ede9b38b24f4503abdd3ab40",
-      "size": 69516,
+      "sha256": "b15c042d75837211e0a8bd88dd12850a8096a2aec77cc10e8275ae6711a27639",
+      "size": 68686,
       "source": "/Game/Courtyard.Courtyard"
     },
     {

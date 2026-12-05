@@ -6,6 +6,7 @@ mod data;
 mod environment;
 mod nav;
 mod particles;
+mod post;
 pub(crate) mod res;
 mod style;
 mod theme;

@@ -1101,7 +1101,7 @@ fn camera(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
     out.components.push(IxComponent::Camera(IxCamera {
         projection,
         priority: 0,
-        post: post.filter(|_| false),
+        post,
     }));
 }
 
@@ -1124,6 +1124,10 @@ fn cine_lens(c: &Component<'_>, post: Option<IxPost>) -> Option<IxPost> {
     let d = &mut post.depth_of_field;
     let [aperture, focus, width, height] = lens.map(|v| v.filter(|v| *v > 0.0));
     d.aperture = aperture.or(d.aperture);
+    if let (Some(a), Some(camera)) = (aperture, post.exposure.camera.as_mut()) {
+        // The lens's f-stop is the settings' fstop, which physical exposure uses.
+        camera.aperture = a;
+    }
     d.focus_distance = focus.or(d.focus_distance);
     d.sensor_width = width.or(d.sensor_width);
     d.sensor_height = height.or(d.sensor_height);

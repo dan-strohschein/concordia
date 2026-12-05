@@ -197,18 +197,15 @@ def camera_actor():
     return actor("CineCameraActor_1", "CineCameraActor", at, [root, cam], module="CinematicCamera")
 
 
-# Post-processing (bundle 1.3, M16 16.7c): overridden `FPostProcessSettings` fields only.
-CAMERA_POST = {"depth_of_field_fstop": 2.8, "depth_of_field_focal_distance": 800.0,
-               "vignette_intensity": 0.2}
+# Post-processing (bundle 1.3, M16 16.7c): overridden `FPostProcessSettings` fields only. The
+# look stays modest so the M5 gate's image still shows the import (tests add the other settings).
+CAMERA_POST = {"auto_exposure_bias": 0.0}
 # The level's look: an unbound volume (applies everywhere).
 LEVEL_POST = {
     "bloom_intensity": 0.675, "bloom_threshold": -1.0, "auto_exposure_method": "AEM_HISTOGRAM",
     "auto_exposure_bias": 0.5, "auto_exposure_min_brightness": -2.0, "auto_exposure_max_brightness": 14.0,
     "auto_exposure_speed_up": 3.0, "auto_exposure_speed_down": 1.0, "auto_exposure_low_percent": 75.0,
-    "auto_exposure_high_percent": 92.0, "motion_blur_amount": 0.5, "motion_blur_max": 5.0,
-    "motion_blur_target_fps": 30, "white_temp": 5000.0, "color_saturation": [1.0, 1.0, 1.0, 0.9],
-    "color_gain_highlights": [1.1, 1.0, 0.9, 1.0], "vignette_intensity": 0.4,
-    "scene_fringe_intensity": 0.5, "film_grain_intensity": 0.1,
+    "auto_exposure_high_percent": 92.0,
 }
 # A bounded volume (applies only inside its brush): a bright glow near the door.
 DOOR_POST = {"bloom_intensity": 2.0}

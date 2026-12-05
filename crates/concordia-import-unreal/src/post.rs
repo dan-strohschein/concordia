@@ -4,8 +4,8 @@
 //! environment `post`; bounded volumes wait for the backlog's post-process volumes.
 
 use concordia_interchange::{
-    IxColorCorrection, IxComponent, IxEnvironment, IxExposureMode, IxId, IxNode,
-    IxPhysicalCamera, IxPost, ReportCategory, Severity,
+    IxColorCorrection, IxComponent, IxEnvironment, IxExposureMode, IxId, IxNode, IxPhysicalCamera,
+    IxPost, ReportCategory, Severity,
 };
 use serde_json::{Map, Value};
 
@@ -73,12 +73,14 @@ pub(crate) fn map_volume(raw: &Value, actor: &mut IxNode, at: &At, cx: &mut Cx<'
     }
     let mut post = settings_post(settings, &at.with("settings"), cx);
     post.weight = number("blend_weight", 1.0).clamp(0.0, 1.0);
-    actor.components.push(IxComponent::Environment(IxEnvironment {
-        fog: None,
-        sky: None,
-        post: Some(post),
-        post_priority: number("priority", 0.0),
-    }));
+    actor
+        .components
+        .push(IxComponent::Environment(IxEnvironment {
+            fog: None,
+            sky: None,
+            post: Some(post),
+            post_priority: number("priority", 0.0),
+        }));
 }
 
 /// Keeps a volume's record in provenance.
@@ -281,7 +283,11 @@ fn lens(p: &Props<'_>, post: &mut IxPost, at: &At, cx: &mut Cx<'_>) {
     if ranges.iter().any(Option::is_some) {
         let [s, m, h] = ranges.map(|v| v.unwrap_or(1.0).max(0.0));
         let dark = s.max(m);
-        l.grain_response = Some(if dark > 0.0 { (1.0 - h / dark).clamp(0.0, 1.0) } else { 0.0 });
+        l.grain_response = Some(if dark > 0.0 {
+            (1.0 - h / dark).clamp(0.0, 1.0)
+        } else {
+            0.0
+        });
         cx.report.add(
             Severity::Approximated,
             C,

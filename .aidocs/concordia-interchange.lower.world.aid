@@ -3,10 +3,9 @@
 @module concordia-interchange/lower/world
 @lang rust
 @version 0.0.0
-@purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment and data documents, lowered onto their...
-@depends [concordia-assets, concordia-audio, concordia-interchange, concordia-interchange/lower, concordia-nav, concordia-sparx, concordia-ui]
+@purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment, post-processing and data documents,...
+@depends [concordia-assets, concordia-audio, concordia-interchange, concordia-interchange/lower, concordia-interchange/model, concordia-nav, concordia-render-types, concordia-sparx, concordia-ui]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -49,6 +48,21 @@
 @value ReportCategory::Navigation
 @source_file crates/concordia-interchange/src/lower/world/nav.rs
 @source_line 12
+
+---
+
+@const post::C
+@type ReportCategory
+@value ReportCategory::Camera
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 18
+
+---
+
+@const VOLUMES
+@type str
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 19
 
 ---
 
@@ -251,6 +265,146 @@
 @calls [concordia-interchange/lower.Ctx.clamp, concordia-interchange/lower.named]
 @source_file crates/concordia-interchange/src/lower/world/nav.rs
 @source_line 64
+
+---
+
+@fn scene_post
+@purpose Puts the scene's environment post onto its cameras (each camera's own settings win)
+@sig (container: str, nodes: [FlatNode], ctx: Ctx) -> None
+@calls [pick_environment, concordia-interchange/model.IxPost.overlay, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 23
+
+---
+
+@fn pick_environment
+@purpose The highest-priority environment post of the scene (first wins ties); others are reported
+@sig (container: str, nodes: [FlatNode], ctx: Ctx) -> (IxPost, SourceRef)?
+@calls [concordia-interchange/lower.source, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry, weight_note]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 55
+
+---
+
+@fn weight_note
+@sig (weight: f64, at: SourceRef, ctx: Ctx) -> None
+@calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 96
+
+---
+
+@fn apply
+@purpose Lowers `post` onto `cam`'s post stack, clamping to the engine's ranges
+@sig (post: IxPost, cam: Camera, assets: Assets, at: SourceRef, ctx: Ctx) -> None
+@calls [weight_note, bloom, exposure, tonemap, depth_of_field, motion_blur, grading, lens]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 107
+
+---
+
+@fn set
+@purpose Clamps `v` (when set) into `range`, reporting a clamp
+@sig (ctx: Ctx, at: SourceRef, field: str, v: f64?, range: (f64, f64), out: f32) -> None
+@calls [concordia-interchange/lower.Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 129
+
+---
+
+@fn bloom
+@sig (post: IxPost, cam: Camera, at: SourceRef, ctx: Ctx) -> None
+@calls [set]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 142
+
+---
+
+@fn exposure
+@sig (e: IxExposure, cam: Camera, at: SourceRef, ctx: Ctx) -> None
+@calls [physical_ev100, set, auto]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 150
+
+---
+
+@fn physical_ev100
+@sig (aperture: f64, shutter_s: f64, iso: f64, at: SourceRef, ctx: Ctx) -> f64?
+@calls [concordia-render-types.ev100_from_camera, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 174
+
+---
+
+@fn auto
+@sig (e: IxExposure, cam: Camera, at: SourceRef, ctx: Ctx) -> AutoExposure
+@calls [concordia-render-types.Exposure.auto, set, inconsistent]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 196
+
+---
+
+@fn inconsistent
+@sig (at: SourceRef, ctx: Ctx, field: str, what: str) -> None
+@calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 216
+
+---
+
+@fn tonemap
+@sig (t: IxTonemap) -> Tonemap
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 226
+
+---
+
+@fn depth_of_field
+@sig (post: IxPost, cam: Camera, at: SourceRef, ctx: Ctx) -> None
+@calls [set]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 235
+
+---
+
+@fn motion_blur
+@sig (post: IxPost, cam: Camera, at: SourceRef, ctx: Ctx) -> None
+@calls [set, concordia-interchange/lower.Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 262
+
+---
+
+@fn grading
+@sig (post: IxPost, cam: Camera, assets: Assets, at: SourceRef, ctx: Ctx) -> None
+@calls [set, correction, inconsistent, asset, concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 276
+
+---
+
+@fn correction
+@sig (c: IxColorCorrection, out: ColorCorrection, path: str, at: SourceRef, ctx: Ctx) -> None
+@calls [concordia-interchange/lower.Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 317
+
+---
+
+@fn lens
+@sig (post: IxPost, cam: Camera, assets: Assets, at: SourceRef, ctx: Ctx) -> None
+@calls [set, concordia-interchange/lower.Ctx.clamp, asset, concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 340
+
+---
+
+@fn asset
+@purpose A document asset as an engine reference; a missing one is reported and left unset
+@sig (assets: Assets, id: str, field: str, at: SourceRef, ctx: Ctx) -> AssetRef?
+@calls [concordia-interchange/lower.Assets.plain, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.entry]
+@source_file crates/concordia-interchange/src/lower/world/post.rs
+@source_line 373
 
 ---
 

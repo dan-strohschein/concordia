@@ -6,7 +6,6 @@
 @purpose The interchange v1 types: engine-neutral, reflected, the same on the JSON wire and in RON
 @depends [concordia-interchange]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -538,13 +537,15 @@
 
 @type IxEnvironment
 @kind struct
-@purpose Fog and sky light for the whole world (the first in a scene is used)
+@purpose Fog, sky light and post-processing for the whole world (the first fog and sky in a scene are used; the...
 @fields
   fog: IxFog? — Height fog
   sky: IxSky? — Sky light and background
+  post: IxPost? — Post-processing for the scene's cameras (since 1.6).
+  post_priority: f64 — Among a scene's environments with `post`, the highest priority applies (since 1.6).
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/environment.rs
-@source_line 11
+@source_line 13
 
 ---
 
@@ -559,7 +560,7 @@
   base_height: f64 — The height where density is `density`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/environment.rs
-@source_line 23
+@source_line 31
 
 ---
 
@@ -573,7 +574,7 @@
   background: bool — Drawn behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/environment.rs
-@source_line 42
+@source_line 50
 
 ---
 
@@ -637,6 +638,7 @@
 @fields
   projection: IxProjection — Projection
   priority: i32 — The highest priority camera is the default view
+  post: IxPost? — The camera's own post-processing, over its scene's environment (since 1.6).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/light.rs
 @source_line 73
@@ -651,7 +653,7 @@
   | Orthographic(height: f64, near: f64, far: f64) — Orthographic
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/light.rs
-@source_line 83
+@source_line 86
 
 ---
 
@@ -971,6 +973,259 @@
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/physics.rs
 @source_line 174
+
+---
+
+@type IxPost
+@kind struct
+@purpose Post-processing settings; set fields override, unset ones keep what is under them
+@fields
+  weight: f64 — How strongly these settings apply (0..=1; 1 replaces what is under them)
+  bloom: IxBloom — Bloom
+  exposure: IxExposure — Exposure
+  tonemap: IxTonemap? — The tonemapper
+  depth_of_field: IxDepthOfField — Depth of field
+  motion_blur: IxMotionBlur — Motion blur
+  grading: IxGrading — Colour grading
+  lens: IxLens — Lens effects
+@methods default, overlay
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 12
+
+---
+
+@fn IxPost.default
+@sig () -> IxPost
+@trait_impl Default
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 40
+
+---
+
+@fn IxPost.overlay
+@purpose Lays `over`'s set fields over these (its weight is not blended; callers report it)
+@sig (mut self, over: IxPost) -> None
+@calls [IxBloom.overlay, IxExposure.overlay, pick, IxDepthOfField.overlay, IxMotionBlur.overlay, IxGrading.overlay, IxLens.overlay]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 279
+
+---
+
+@type IxBloom
+@kind struct
+@purpose Energy-conserving bloom
+@fields
+  intensity: f64? — The bloom's share of the image (0: off; 1: all of it)
+  threshold: f64? — Pre-exposed brightness below which nothing blooms (0: everything blooms)
+  knee: f64? — The soft knee's width as a fraction of the threshold
+@methods overlay
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 61
+
+---
+
+@fn IxBloom.overlay
+@sig (mut self, o: IxBloom) -> None
+@calls [pick]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 291
+
+---
+
+@type IxExposureMode
+@kind enum
+@purpose How exposure is picked
+@variants
+  | Manual — A fixed EV100
+  | Auto — Metered and adapted
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 75
+
+---
+
+@type IxPhysicalCamera
+@kind struct
+@purpose A physical camera's exposure triangle (aperture is an f-number, shutter in seconds)
+@fields
+  aperture: f64 — f-number
+  shutter_s: f64 — Shutter time in seconds
+  iso: f64 — Sensitivity (ISO)
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 85
+
+---
+
+@type IxExposure
+@kind struct
+@purpose Exposure: a mode, a manual EV100 (or a physical camera giving it), auto limits and a compensation
+@fields
+  mode: IxExposureMode? — Manual or auto
+  ev100: f64? — The manual exposure (EV100)
+  camera: IxPhysicalCamera? — A physical camera whose EV100 is the manual exposure (wins over `ev100`)
+  compensation: f64? — Stops brighter (+) or darker (−)
+  min_ev100: f64? — Auto: the darkest scene exposure allowed (EV100)
+  max_ev100: f64? — Auto: the brightest scene exposure allowed (EV100)
+  speed_up: f64? — Auto: adaptation from dark to bright (f-stops per second)
+  speed_down: f64? — Auto: adaptation from bright to dark (f-stops per second)
+  low_percent: f64? — Auto: the percentage of the darkest pixels ignored
+  high_percent: f64? — Auto: the percentage below which pixels count
+@methods overlay
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 98
+
+---
+
+@fn IxExposure.overlay
+@sig (mut self, o: IxExposure) -> None
+@calls [pick]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 299
+
+---
+
+@type IxTonemap
+@kind enum
+@purpose The engine's tonemappers
+@variants
+  | AgX — AgX
+  | KhronosPbrNeutral — Khronos PBR Neutral
+  | AcesFitted — ACES fitted
+  | Linear — Clamp to 0..1.
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 133
+
+---
+
+@type IxDepthOfField
+@kind struct
+@purpose Thin-lens depth of field
+@fields
+  enabled: bool? — Whether the frame is blurred by depth
+  aperture: f64? — f-number
+  focus_distance: f64? — The distance in focus (document units)
+  sensor_width: f64? — Sensor width in millimetres
+  sensor_height: f64? — Sensor height in millimetres
+  max_coc: f64? — The largest blur radius as a fraction of the image width
+@methods overlay
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 147
+
+---
+
+@fn IxDepthOfField.overlay
+@sig (mut self, o: IxDepthOfField) -> None
+@calls [pick]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 316
+
+---
+
+@type IxMotionBlur
+@kind struct
+@purpose Motion blur
+@fields
+  amount: f64? — The shutter as a fraction of the frame (0: off)
+  max: f64? — The longest blur as a fraction of the screen width
+  target_fps: f64? — The frame rate the shutter is relative to (0: the real one)
+@methods overlay
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 171
+
+---
+
+@fn IxMotionBlur.overlay
+@sig (mut self, o: IxMotionBlur) -> None
+@calls [pick]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 327
+
+---
+
+@type IxColorCorrection
+@kind struct
+@purpose One correction set: RGB plus a luminance channel (`w`)
+@fields
+  saturation: [f64; 4]? — Saturation (1: none)
+  contrast: [f64; 4]? — Contrast around middle grey (1: none)
+  gamma: [f64; 4]? — Midtone power (1: none)
+  gain: [f64; 4]? — Multiplier (1: none)
+  offset: [f64; 4]? — Added after the gain (0: none)
+@methods overlay
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 186
+
+---
+
+@fn IxColorCorrection.overlay
+@sig (mut self, o: IxColorCorrection) -> None
+@calls [pick]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 335
+
+---
+
+@type IxGrading
+@kind struct
+@purpose Scene-referred colour grading and a display LUT
+@fields
+  temperature: f64? — The scene light's temperature in kelvin (white-balance convention)
+  tint: f64? — Green (−) to magenta (+)
+  global: IxColorCorrection — Every tonal range
+  shadows: IxColorCorrection — The shadows
+  midtones: IxColorCorrection — The midtones
+  highlights: IxColorCorrection — The highlights
+  shadows_max: f64? — Luminance at which the shadows' weight reaches 0
+  highlights_min: f64? — Luminance at which the highlights' weight starts to rise
+  lut: IxId? — A `.cube` 3D LUT asset applied after the tonemapper
+  lut_intensity: f64? — How much of the LUT's result is used
+@methods overlay
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 207
+
+---
+
+@fn IxGrading.overlay
+@sig (mut self, o: IxGrading) -> None
+@calls [pick, IxColorCorrection.overlay]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 345
+
+---
+
+@type IxLens
+@kind struct
+@purpose Lens effects
+@fields
+  vignette: f64? — Vignette intensity (0..=1).
+  chromatic_aberration: f64? — Chromatic aberration intensity (0..=5).
+  chromatic_aberration_start: f64? — Normalised radius where the aberration starts
+  grain: f64? — Grain amplitude (0..=1).
+  grain_response: f64? — How much brighter pixels get less grain (0..=1).
+  grain_size: f64? — Grain cell size in pixels
+  dirt: IxId? — A dirt mask image asset
+  dirt_intensity: f64? — The dirt's intensity (0..=16).
+@methods overlay
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 243
+
+---
+
+@fn IxLens.overlay
+@sig (mut self, o: IxLens) -> None
+@calls [pick]
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 360
 
 ---
 
@@ -1587,7 +1842,7 @@
 @fn environment::white
 @sig () -> [f64; 3]
 @source_file crates/concordia-interchange/src/model/environment.rs
-@source_line 56
+@source_line 64
 
 ---
 
@@ -1609,6 +1864,21 @@
 @sig () -> f64
 @source_file crates/concordia-interchange/src/model/physics.rs
 @source_line 120
+
+---
+
+@fn post::one
+@sig () -> f64
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 54
+
+---
+
+@fn pick
+@purpose Replaces `a` by `b` where `b` is set
+@sig [T: Clone](a: T?, b: T?) -> None
+@source_file crates/concordia-interchange/src/model/post.rs
+@source_line 271
 
 ---
 

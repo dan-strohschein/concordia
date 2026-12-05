@@ -3,16 +3,12 @@
 //! `Camera` component's post stack.
 
 use concordia_assets::AssetRef;
-use concordia_render_types::{
-    AutoExposure, Camera, ExposureMode, Tonemap, ev100_from_camera,
-};
+use concordia_render_types::{AutoExposure, Camera, ExposureMode, Tonemap, ev100_from_camera};
 
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry, source};
 use super::super::flatten::FlatNode;
-use crate::model::{
-    IxColorCorrection, IxComponent, IxExposure, IxExposureMode, IxPost, IxTonemap,
-};
+use crate::model::{IxColorCorrection, IxComponent, IxExposure, IxExposureMode, IxPost, IxTonemap};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Camera;
@@ -142,8 +138,22 @@ fn set(
 fn bloom(post: &IxPost, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx<'_>) {
     let b = &post.bloom;
     let out = &mut cam.bloom;
-    set(ctx, at, "bloom.intensity", b.intensity, (0.0, 1.0), &mut out.intensity);
-    set(ctx, at, "bloom.threshold", b.threshold, (0.0, 64.0), &mut out.threshold);
+    set(
+        ctx,
+        at,
+        "bloom.intensity",
+        b.intensity,
+        (0.0, 1.0),
+        &mut out.intensity,
+    );
+    set(
+        ctx,
+        at,
+        "bloom.threshold",
+        b.threshold,
+        (0.0, 64.0),
+        &mut out.threshold,
+    );
     set(ctx, at, "bloom.knee", b.knee, (0.0, 1.0), &mut out.knee);
 }
 
@@ -152,7 +162,14 @@ fn exposure(e: &IxExposure, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx<'_>)
         Some(p) => physical_ev100(p.aperture, p.shutter_s, p.iso, at, ctx),
         None => e.ev100,
     };
-    set(ctx, at, "exposure_ev100", manual, (-10.0, 30.0), &mut cam.exposure_ev100);
+    set(
+        ctx,
+        at,
+        "exposure_ev100",
+        manual,
+        (-10.0, 30.0),
+        &mut cam.exposure_ev100,
+    );
     set(
         ctx,
         at,
@@ -195,12 +212,54 @@ fn physical_ev100(
 
 fn auto(e: &IxExposure, cam: &Camera, at: &SourceRef, ctx: &mut Ctx<'_>) -> AutoExposure {
     let mut a = cam.exposure.auto().copied().unwrap_or_default();
-    set(ctx, at, "exposure.min_ev100", e.min_ev100, (-10.0, 30.0), &mut a.min_ev100);
-    set(ctx, at, "exposure.max_ev100", e.max_ev100, (-10.0, 30.0), &mut a.max_ev100);
-    set(ctx, at, "exposure.speed_up", e.speed_up, (0.01, 100.0), &mut a.speed_up);
-    set(ctx, at, "exposure.speed_down", e.speed_down, (0.01, 100.0), &mut a.speed_down);
-    set(ctx, at, "exposure.low_percent", e.low_percent, (0.0, 100.0), &mut a.low_percent);
-    set(ctx, at, "exposure.high_percent", e.high_percent, (0.0, 100.0), &mut a.high_percent);
+    set(
+        ctx,
+        at,
+        "exposure.min_ev100",
+        e.min_ev100,
+        (-10.0, 30.0),
+        &mut a.min_ev100,
+    );
+    set(
+        ctx,
+        at,
+        "exposure.max_ev100",
+        e.max_ev100,
+        (-10.0, 30.0),
+        &mut a.max_ev100,
+    );
+    set(
+        ctx,
+        at,
+        "exposure.speed_up",
+        e.speed_up,
+        (0.01, 100.0),
+        &mut a.speed_up,
+    );
+    set(
+        ctx,
+        at,
+        "exposure.speed_down",
+        e.speed_down,
+        (0.01, 100.0),
+        &mut a.speed_down,
+    );
+    set(
+        ctx,
+        at,
+        "exposure.low_percent",
+        e.low_percent,
+        (0.0, 100.0),
+        &mut a.low_percent,
+    );
+    set(
+        ctx,
+        at,
+        "exposure.high_percent",
+        e.high_percent,
+        (0.0, 100.0),
+        &mut a.high_percent,
+    );
     if a.min_ev100 > a.max_ev100 {
         a.max_ev100 = a.min_ev100;
         inconsistent(at, ctx, "exposure.max_ev100", "raised to min_ev100");
@@ -238,7 +297,14 @@ fn depth_of_field(post: &IxPost, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx
     if let Some(on) = d.enabled {
         out.enabled = on;
     }
-    set(ctx, at, "depth_of_field.aperture", d.aperture, (0.7, 64.0), &mut out.aperture);
+    set(
+        ctx,
+        at,
+        "depth_of_field.aperture",
+        d.aperture,
+        (0.7, 64.0),
+        &mut out.aperture,
+    );
     set(
         ctx,
         at,
@@ -247,7 +313,14 @@ fn depth_of_field(post: &IxPost, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx
         (0.01, 100_000.0),
         &mut out.focus_distance,
     );
-    set(ctx, at, "depth_of_field.sensor.width", d.sensor_width, (1.0, 100.0), &mut out.sensor.width);
+    set(
+        ctx,
+        at,
+        "depth_of_field.sensor.width",
+        d.sensor_width,
+        (1.0, 100.0),
+        &mut out.sensor.width,
+    );
     set(
         ctx,
         at,
@@ -256,13 +329,27 @@ fn depth_of_field(post: &IxPost, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx
         (1.0, 100.0),
         &mut out.sensor.height,
     );
-    set(ctx, at, "depth_of_field.max_coc", d.max_coc, (0.001, 0.1), &mut out.max_coc);
+    set(
+        ctx,
+        at,
+        "depth_of_field.max_coc",
+        d.max_coc,
+        (0.001, 0.1),
+        &mut out.max_coc,
+    );
 }
 
 fn motion_blur(post: &IxPost, cam: &mut Camera, at: &SourceRef, ctx: &mut Ctx<'_>) {
     let m = &post.motion_blur;
     let out = &mut cam.motion_blur;
-    set(ctx, at, "motion_blur.amount", m.amount, (0.0, 1.0), &mut out.amount);
+    set(
+        ctx,
+        at,
+        "motion_blur.amount",
+        m.amount,
+        (0.0, 1.0),
+        &mut out.amount,
+    );
     set(ctx, at, "motion_blur.max", m.max, (0.0, 1.0), &mut out.max);
     match m.target_fps {
         Some(fps) if fps > 0.0 => {
@@ -290,12 +377,32 @@ fn grading(
         (1667.0, 25000.0),
         &mut out.white_balance.temperature,
     );
-    set(ctx, at, "grading.white_balance.tint", g.tint, (-1.0, 1.0), &mut out.white_balance.tint);
+    set(
+        ctx,
+        at,
+        "grading.white_balance.tint",
+        g.tint,
+        (-1.0, 1.0),
+        &mut out.white_balance.tint,
+    );
     correction(&g.global, &mut out.global, "grading.global", at, ctx);
     correction(&g.shadows, &mut out.shadows, "grading.shadows", at, ctx);
     correction(&g.midtones, &mut out.midtones, "grading.midtones", at, ctx);
-    correction(&g.highlights, &mut out.highlights, "grading.highlights", at, ctx);
-    set(ctx, at, "grading.shadows_max", g.shadows_max, (0.001, 1.0), &mut out.shadows_max);
+    correction(
+        &g.highlights,
+        &mut out.highlights,
+        "grading.highlights",
+        at,
+        ctx,
+    );
+    set(
+        ctx,
+        at,
+        "grading.shadows_max",
+        g.shadows_max,
+        (0.001, 1.0),
+        &mut out.shadows_max,
+    );
     set(
         ctx,
         at,
@@ -308,11 +415,21 @@ fn grading(
         out.shadows_max = out.highlights_min;
         inconsistent(at, ctx, "grading.shadows_max", "lowered to highlights_min");
     }
-    set(ctx, at, "grading.lut_intensity", g.lut_intensity, (0.0, 1.0), &mut out.lut_intensity);
+    set(
+        ctx,
+        at,
+        "grading.lut_intensity",
+        g.lut_intensity,
+        (0.0, 1.0),
+        &mut out.lut_intensity,
+    );
     if let Some(lut) = &g.lut {
         out.lut = asset(assets, lut.as_str(), "grading.lut", at, ctx);
     }
 }
+
+/// One correction field: its name, source, target and range.
+type Field<'a> = (&'a str, &'a Option<[f64; 4]>, &'a mut [f32; 4], (f64, f64));
 
 fn correction(
     c: &IxColorCorrection,
@@ -321,7 +438,7 @@ fn correction(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) {
-    let fields: [(&str, &Option<[f64; 4]>, &mut [f32; 4], (f64, f64)); 5] = [
+    let fields: [Field<'_>; 5] = [
         ("saturation", &c.saturation, &mut out.saturation, (0.0, 2.0)),
         ("contrast", &c.contrast, &mut out.contrast, (0.01, 2.0)),
         ("gamma", &c.gamma, &mut out.gamma, (0.01, 2.0)),
@@ -340,7 +457,14 @@ fn correction(
 fn lens(post: &IxPost, cam: &mut Camera, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) {
     let l = &post.lens;
     let out = &mut cam.lens;
-    set(ctx, at, "lens.vignette.intensity", l.vignette, (0.0, 1.0), &mut out.vignette.intensity);
+    set(
+        ctx,
+        at,
+        "lens.vignette.intensity",
+        l.vignette,
+        (0.0, 1.0),
+        &mut out.vignette.intensity,
+    );
     set(
         ctx,
         at,
@@ -357,13 +481,34 @@ fn lens(post: &IxPost, cam: &mut Camera, assets: &Assets<'_>, at: &SourceRef, ct
         (0.0, 1.0),
         &mut out.chromatic_aberration.start_offset,
     );
-    set(ctx, at, "lens.grain.intensity", l.grain, (0.0, 1.0), &mut out.grain.intensity);
-    set(ctx, at, "lens.grain.response", l.grain_response, (0.0, 1.0), &mut out.grain.response);
+    set(
+        ctx,
+        at,
+        "lens.grain.intensity",
+        l.grain,
+        (0.0, 1.0),
+        &mut out.grain.intensity,
+    );
+    set(
+        ctx,
+        at,
+        "lens.grain.response",
+        l.grain_response,
+        (0.0, 1.0),
+        &mut out.grain.response,
+    );
     if let Some(size) = l.grain_size {
         let whole = ctx.clamp(C, at, "lens.grain.size", size.round(), (1.0, 8.0));
         out.grain.size = whole as u32;
     }
-    set(ctx, at, "lens.dirt.intensity", l.dirt_intensity, (0.0, 16.0), &mut out.dirt.intensity);
+    set(
+        ctx,
+        at,
+        "lens.dirt.intensity",
+        l.dirt_intensity,
+        (0.0, 16.0),
+        &mut out.dirt.intensity,
+    );
     if let Some(dirt) = &l.dirt {
         out.dirt.texture = asset(assets, dirt.as_str(), "lens.dirt.texture", at, ctx);
     }

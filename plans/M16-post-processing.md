@@ -664,7 +664,84 @@ _Not started._
 _Not started._
 
 #### 16.7c
-_Not started._
+Importer mappings for post-processing (PR: `m16/16.7c-import-post`; no ADR). **Interchange 1.6** (`concordia-interchange`): `model/post.rs` adds `IxPost` (optional bloom, exposure with an `IxPhysicalCamera`, tonemap, depth of field, motion blur, grading, lens, and a `weight`; `IxPost::overlay`), `IxEnvironment.post` + `post_priority` and `IxCamera.post`; `normalize` converts the focus distance; `lower/world/post.rs` lays the scene's highest-priority environment post under every camera's own (`scene_post`, on flattened nodes, so a camera instanced from a prefab gets it too) and lowers it onto `Camera` (`apply`, clamping to the engine's ranges; EV100 through `ev100_from_camera`). **Godot** (`concordia-import-godot` `map/world/post.rs`, called from `environment.rs`): glow, tonemapping, adjustments and `camera_attributes` (Practical and Physical) → `IxEnvironment.post`; SSAO/SSIL/SSR/SDFGI re-pointed to M9. **Unreal bundle 1.3** (`tools/unreal-exporter`: `tables.POST_SETTINGS`, `editor.read_post_settings`/`read_post_volume`, `build_sample` and the stub; only overridden fields are written) and **importer** (`concordia-import-unreal` `post.rs`): the unbound volume → `IxEnvironment.post` with its priority, bounded → `NeedsAgent`, the camera's own settings and weight → `IxCamera.post`, a cine camera's lens over them. The synthetic bundle (`just unreal-bundle`) gains `PostProcessVolume_1` (unbound, priority 1) and `PostProcessVolume_2` (bounded, priority 2), and the cine camera overrides one setting (exposure bias 0). The level's volume sets only bloom (0.675, threshold −1) and histogram auto exposure, so the M5 gate's image still shows the import; the tests add every other setting to edited copies.
+
+Tests (red first: the Godot ones failed on "the environment carries post settings" and the still-`NeedsAgent` `camera_attributes`; the Unreal ones on "the unbound volume", "the bounded volume is reported" and EV100 15 vs 7.94): `cargo nextest run -p concordia-import-godot --test godot_world -E 'test(/^post::/)'` (`world_environment_glow_maps_to_bloom`, `screen_glow_maps_approximated`, `softlight_glow_needs_an_agent`, `adjustments_map_to_grading_approximated`, `camera_attributes_practical_maps_auto_exposure_and_dof`, `camera_attributes_physical_maps_exposure_and_dof`, `ssao_ssil_ssr_sdfgi_point_to_m9`) and `cargo nextest run -p concordia-import-unreal --test unreal_import -E 'test(/^post::/)'` (`unreal_unbound_volume_maps_to_camera`, `bounded_volume_needs_an_agent`, `unreal_physical_camera_exposure_maps_ev100`); exporter pytest `test_only_overridden_post_settings_are_written`, `test_cameras_list_their_post_settings`, `test_post_process_volumes_record_their_settings_and_bounds_flags`. `world_environment_glow_maps_to_bloom` replaces M5's `NeedsAgent`-naming-M16 loop in `godot_world::environment` (renamed `world_environment_fog_and_sky_map`, which keeps its fog and sky checks): the behaviour it asserted is gone by design, and the new tests assert the stronger mapped result.
+
+**Godot mapping** (`WorldEnvironment`; Godot's stable-docs defaults when a property is absent):
+
+| Property | Setting | Status | Reason |
+|---|---|---|---|
+| `glow_enabled` off | `bloom.intensity` 0 | mapped | Godot glows nothing |
+| Additive (`glow_blend_mode` 0) | bloom | Approximated | Godot adds; ours is an energy-conserving mix |
+| Screen (1, the default) | bloom | Approximated | screen `a + g − a·g` is softer than an add: by design |
+| Softlight, Replace, Mix (2–4) | — | NeedsAgent | they reshape the image; no bloom equivalent (16.0's answer) |
+| `glow_intensity`·`glow_strength` = i | `bloom.intensity` i/(1+i) | Approximated | ADR-0340's add → mix mapping |
+| `glow_hdr_threshold`, `glow_hdr_scale` | `threshold`, `knee` = scale/(2·threshold) | Approximated | Godot fades over threshold..threshold+scale; our knee spans ±knee·threshold |
+| `glow_bloom` > 0 | `threshold` 0 | Approximated | everything glows |
+| `glow_levels/*`, `glow_hdr_luminance_cap`, `glow_normalized` | — | in the blend-mode entry | ours weighs every level equally; no cap |
+| `tonemap_mode` Linear / AgX | `tonemap` Linear / AgX | mapped | same curves |
+| `tonemap_mode` ACES / Reinhard / Filmic | AcesFitted / KhronosPbrNeutral / AgX | Approximated | nearest operator |
+| `tonemap_exposure` | `exposure.compensation` += log2 | mapped | a scale before the tonemapper |
+| `tonemap_white` | — | Approximated | our operators' white is fixed |
+| `adjustment_brightness`, `_contrast`, `_saturation` | `grading.global` gain, contrast, saturation (luminance channel) | Approximated | Godot adjusts after the tonemap; we grade before it (by design) |
+| `adjustment_color_correction` `.cube` | `grading.lut` | mapped | the engine's LUT format |
+| `adjustment_color_correction` image / Texture3D / gradient | — | NeedsAgent | no strip importer yet |
+| `adjustment_*` while disabled | — | Dropped | Godot ignores them |
+| `ssao_*`, `ssil_*`, `ssr_*`, `sdfgi_*` `_enabled` | — | Approximated | M9's Photon provides occlusion, indirect light, reflections and GI |
+| their tuning keys | — | Dropped | Photon has no such tuning (M9) |
+| `camera_attributes.exposure_multiplier` | compensation += log2 | mapped | a scale |
+| Practical `exposure_sensitivity` | compensation += log2(ISO/100) | mapped | Godot: doubling it is a stop |
+| `auto_exposure_enabled` | `exposure.mode` Auto | Approximated | one speed → `speed_up` = `speed_down`; `auto_exposure_scale` → log2(scale/0.18) stops |
+| Practical `auto_exposure_min/max_sensitivity` | `max_ev100`/`min_ev100` = log2(100/ISO) | Approximated | EV100 on the unit camera (f/1, 1 s); 0 → 30 |
+| Practical `dof_blur_far/near_*`, `dof_blur_amount` | DoF on, focus at the ramp edge (mid-way for both), f/2.8, `max_coc` = 0.025·amount/0.1 | Approximated | Godot's ramps vs a thin lens; no TAA step in Godot (by design) |
+| Physical `exposure_aperture`, `_shutter_speed`, `exposure_sensitivity` | `exposure_ev100` = `ev100_from_camera`(N, 1/speed, ISO), Manual | mapped | Lagarde and de Rousiers |
+| Physical `auto_exposure_min/max_exposure_value` | `min_ev100`/`max_ev100` | mapped | already EV100 |
+| Physical `frustum_focus_distance`, aperture | DoF on, `focus_distance`, `aperture` | mapped | |
+| Physical `frustum_focal_length`, `frustum_near/far` | — | Approximated | the camera keeps its `fov_y`; the focal length is derived from it |
+
+**Unreal mapping** (bundle 1.3; only overridden `FPostProcessSettings` fields):
+
+| Property | Setting | Status | Reason |
+|---|---|---|---|
+| Unbound volume (enabled) | the level cameras' post, under their own | mapped | Q3's answer; the highest `Priority` wins, others `Approximated` `post_shadowed` |
+| Bounded volume | — (provenance) | NeedsAgent | waits for the backlog's "post-process volumes" |
+| Disabled volume | — (provenance) | Dropped | Unreal ignores it |
+| `Blend Weight` / camera `PostProcessBlendWeight` < 1 | applied in full | Approximated | blending waits for the backlog item |
+| `BloomIntensity` i | `bloom.intensity` i/(1+i) | Approximated | ADR-0340; Unreal's image is log2(1+i) stops brighter, exposure left as set |
+| `BloomThreshold` | `threshold` (−1 → 0) | mapped | |
+| `BloomDirtMask`, `…Intensity` | `lens.dirt` texture, intensity | mapped | |
+| `AutoExposureMethod` Histogram / Basic / Manual | Auto / Auto / Manual | mapped / Approximated / mapped | Basic is metered with the histogram |
+| `AutoExposureBias` | `compensation` | mapped | |
+| `Min/MaxBrightness` | `min_ev100`/`max_ev100` | Info | read as EV100 (extended luminance range, UE5's default) |
+| speeds, low/high percent | same | mapped | 16.2 matched Unreal |
+| Manual + Apply Physical Camera Exposure (default on) | `exposure_ev100` = `ev100_from_camera`(fstop, 1/shutter, ISO) | mapped | defaults f/4, 60, ISO 100 |
+| Manual without it | `exposure_ev100` −log2 1.2 | mapped | an exposure scale of 1 |
+| `DepthOfFieldFocalDistance` (> 0), `Fstop`, `SensorWidth` | DoF on, `focus_distance`, `aperture`, `sensor.width` | mapped | 16.4 built Unreal's thin lens |
+| Cine camera `CurrentAperture`, manual focus, filmback | over the camera's post | mapped | the cine camera writes its lens into its settings |
+| `MotionBlurAmount`, `Max` (percent), `TargetFPS` | `amount`, `max`/100, `target_fps` (0 → none) | mapped | 16.5 |
+| `WhiteTemp`, `WhiteTint` | white balance | mapped | Color Temperature type mirrored about 6500 K in mireds |
+| `Color{Saturation,Contrast,Gamma,Gain,Offset}{,Shadows,Midtones,Highlights}`, `ShadowsMax`, `HighlightsMin` | the four correction sets and bounds | mapped | 16.3b matched Unreal |
+| `ColorGradingLUT` | — | NeedsAgent | a 256×16 strip; no strip importer yet |
+| `ColorGradingIntensity` | `lut_intensity` | mapped | |
+| `VignetteIntensity`, `SceneFringeIntensity`, `ChromaticAberrationStartOffset`, `FilmGrainIntensity`, `FilmGrainTexelSize` | lens | mapped | 16.6 (texel size rounded to whole pixels) |
+| `FilmGrainIntensity{Shadows,Midtones,Highlights}` | `grain.response` = 1 − highlights / max(shadows, midtones) | Approximated | one luminance response |
+| anything else overridden | — | Dropped | no engine equivalent |
+
+**Decisions:**
+- **Post settings travel through interchange, not straight onto engine types.** `IxPost` is format-neutral with every field optional (Unreal's override flags, Godot's partial resources) and a camera's own settings overlay the world's; lowering owns clamping and `ev100_from_camera`, so both importers share one conversion. Why: the importers don't depend on `concordia-render-types`, and the merge rule is the same for both.
+- **The world's post goes on every camera of its scene at lowering** (flattened nodes, so instanced cameras too); a scene without a camera gets `NeedsAgent` `post_without_camera`. Why: settings live on `Camera` (Q3), and Godot's `WorldEnvironment` and Unreal's unbound volume are scene-wide.
+- **Highest priority wins; weights apply in full** (`Approximated`). Why: Q3 keeps blending for the backlog's post-process volumes.
+- **A Godot environment writes its look explicitly:** glow off → bloom intensity 0, tonemap Linear when unset (Godot's default), and with camera attributes the exposure mode (Manual unless auto). Why: after 16.8's flip the engine defaults differ from Godot's, and an import must keep its source's look.
+- **Glow intensity is `intensity`·`strength`** as one added amount i → i/(1+i), knee scale/(2·threshold). Why: ADR-0340's mapping; strength scales Godot's glow as intensity does.
+- **Practical sensitivities as EV100 of the unit camera (f/1, 1 s), log2(100/ISO); `auto_exposure_scale` as log2(scale/0.18) stops.** Why: Practical has no aperture or shutter; our meter centres on middle grey (16.2's Godot note).
+- **Practical DoF: focus at the ramp edge, f/2.8, `max_coc` scaled from Godot's 0.1 = our 0.025.** Why: a ramp has no lens; this keeps the in-focus distance and the strength ratio.
+- **Unreal manual exposure without the physical camera is EV100 −log2 1.2** (a scale of 1) and Apply Physical Camera Exposure defaults on. Why: Epic's docs; the camera's own fstop is the exposure's.
+- **A cine camera's lens wins over its post settings** but doesn't switch DoF on by itself. Why: Unreal's cine camera writes its lens into its settings; the bundle has no focus method.
+- **No strip-LUT importer:** an image LUT (Godot strip/Texture3D/gradient, Unreal's 256×16 strip) is `NeedsAgent`; a `.cube` maps. Why: 16.3a left the strip importer to this step, but converting images needs a new asset importer kind with settings (which file is a LUT) — larger than a mapping step; recorded for the lead (backlog or M7).
+- **The synthetic bundle grows deliberately and modestly** (bundle 1.3): two volumes and the camera's setting (a first version with grain, DoF, white balance and vignette washed out the M5 courtyard golden, so those moved into the tests' edited copies), written by `make_bundle.py` from `sample.py` like the rest, so the exporter's tables, `build_sample` and the importer can't drift. The real-editor run of the new export joins the pre-release list's `just export-fixtures unreal` item.
+- **Imported looks change the M5 goldens on purpose:** the Godot sample's environment has glow on, so its camera now blooms (`m5_godot_playable` goldens), and the Unreal courtyard gets its volume's bloom and auto exposure (`m5_unreal_import` golden); the M5 import report snapshots change with the new entries. The lead reviews and re-blesses them. Open for the lead: `m5_unreal_import_sky_is_covered_by_fog` now reports its known gap as passing (clear fraction 0.0000): the volume's bloom (threshold 0) lifts the black sky above the clear level, not fog; left failing rather than removing the gap or pinning bloom off in the gate.
+- **Godot differences recorded by design:** Screen vs add glow; adjustments after the tonemap; one auto-exposure speed; distance-ramp DoF without TAA; no motion blur, vignette, aberration, grain or dirt in Godot's `Environment` (nothing to map).
 
 #### 16.8
 _Not started._
