@@ -1,5 +1,54 @@
 {
   "$defs": {
+    "AutoExposure": {
+      "additionalProperties": false,
+      "description": "Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles,\nmin = max fixes the exposure).",
+      "properties": {
+        "high_percent": {
+          "description": "The percentage below which pixels count (the brightest beyond it are ignored).",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "low_percent": {
+          "description": "The percentage of the darkest pixels the meter ignores.",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "max_ev100": {
+          "description": "The brightest scene exposure allowed (EV100).",
+          "maximum": 30.0,
+          "minimum": -10.0,
+          "type": "number"
+        },
+        "metering": {
+          "$ref": "#/$defs/Metering",
+          "description": "Which pixels the meter weighs."
+        },
+        "min_ev100": {
+          "description": "The darkest scene exposure allowed (EV100).",
+          "maximum": 30.0,
+          "minimum": -10.0,
+          "type": "number"
+        },
+        "speed_down": {
+          "description": "Adaptation from bright to dark (f-stops per second).",
+          "maximum": 100.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "speed_up": {
+          "description": "Adaptation from dark to bright (f-stops per second).",
+          "maximum": 100.0,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "title": "AutoExposure",
+      "type": "object",
+      "x-concordia-type": "AutoExposure"
+    },
     "Bloom": {
       "additionalProperties": false,
       "description": "Bloom on a camera (off while `intensity` is 0, the default until M16's gate).",
@@ -122,6 +171,49 @@
       "type": "object",
       "x-concordia-type": "DepthOfField"
     },
+    "Exposure": {
+      "additionalProperties": false,
+      "description": "A camera's exposure: how it is picked and a compensation in stops.",
+      "properties": {
+        "compensation": {
+          "description": "Stops brighter (+) or darker (−) than the picked exposure.",
+          "maximum": 15.0,
+          "minimum": -15.0,
+          "type": "number"
+        },
+        "mode": {
+          "$ref": "#/$defs/ExposureMode",
+          "description": "Manual (the camera's `exposure_ev100`) or auto."
+        }
+      },
+      "title": "Exposure",
+      "type": "object",
+      "x-concordia-type": "Exposure"
+    },
+    "ExposureMode": {
+      "description": "How a camera picks its exposure.",
+      "oneOf": [
+        {
+          "const": "Manual",
+          "description": "The camera's `exposure_ev100`."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Metered from the image and adapted over time.",
+          "properties": {
+            "Auto": {
+              "$ref": "#/$defs/AutoExposure"
+            }
+          },
+          "required": [
+            "Auto"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "ExposureMode",
+      "x-concordia-type": "ExposureMode"
+    },
     "Grading": {
       "additionalProperties": false,
       "description": "Colour grading on a camera (the identity by default).",
@@ -181,6 +273,25 @@
       "title": "Grading",
       "type": "object",
       "x-concordia-type": "Grading"
+    },
+    "Metering": {
+      "description": "Which pixels the meter weighs.",
+      "oneOf": [
+        {
+          "const": "Average",
+          "description": "Every pixel equally."
+        },
+        {
+          "const": "CenterWeighted",
+          "description": "The centre most, falling as 1 − d² to a weight of 1 at one half-height from it."
+        },
+        {
+          "const": "Spot",
+          "description": "Only a circle of `SPOT_RADIUS` half-heights at the centre."
+        }
+      ],
+      "title": "Metering",
+      "x-concordia-type": "Metering"
     },
     "Msaa": {
       "description": "Multisample anti-aliasing.",
@@ -361,6 +472,10 @@
         "width": 36.0
       }
     },
+    "exposure": {
+      "compensation": 0.0,
+      "mode": "Manual"
+    },
     "exposure_ev100": 15.0,
     "grading": {
       "global": {
@@ -530,6 +645,10 @@
     "depth_of_field": {
       "$ref": "#/$defs/DepthOfField",
       "description": "Depth of field (off by default; M16 16.4)."
+    },
+    "exposure": {
+      "$ref": "#/$defs/Exposure",
+      "description": "Manual or auto exposure, and compensation (M16 16.2; Manual by default)."
     },
     "exposure_ev100": {
       "description": "Exposure as EV100 (physical camera; 15 suits direct sunlight).",

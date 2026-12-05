@@ -29,6 +29,7 @@ use crate::meshlet_pass::{BucketKey, FrameTables, MeshletJob, RoutePipelines};
 use crate::pipelines::{Geometry, OUTPUT, Pipelines};
 use crate::post::grade::{TonemapFeatures, TonemapPostPush};
 use crate::programs::Programs;
+use crate::readback::finished_before;
 use crate::shadow::{Cascade, CascadeSettings, fit_cascades};
 use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
@@ -213,8 +214,10 @@ pub struct Renderer {
     retired: FrameResources,
     /// Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
     particles: crate::sparx::effects::Particles,
-    /// Frames numbered below this are known finished on the GPU (the telemetry ring's clock).
+    /// Frames numbered below this are known finished on the GPU (the readback rings' clock).
     finished_frames: u64,
+    /// The EV100 auto-exposure gave the last frame (M16 16.2).
+    adapted_ev100: Option<f32>,
     /// Skinned meshes already reported as drawn at their bind pose.
     unskinnable: std::collections::BTreeSet<AssetRef>,
     /// Entities whose invalid `Representation` was logged.
@@ -368,6 +371,8 @@ struct FramePlan<'a> {
     ui: Option<UiPrepared>,
     /// Garments' dispatches, before anything draws (M8 8.10a).
     cloth: Vec<Command>,
+    /// Auto-exposure's metering mode and the frame's exposure, when the frame meters (M16 16.2).
+    metering: Option<(crate::Metering, f32)>,
 }
 
 /// The UI's quads and stops uploaded for one frame.
@@ -573,6 +578,7 @@ impl Renderer {
             retired: FrameResources::default(),
             particles: Default::default(),
             finished_frames: 0,
+            adapted_ev100: None,
             unskinnable: std::collections::BTreeSet::new(),
             invalid_representations: std::collections::BTreeSet::new(),
             hint_warned: std::collections::BTreeSet::new(),
@@ -847,6 +853,10 @@ impl Renderer {
             None => world.camera(request.camera)?,
         };
         view.camera
+            .exposure
+            .validate()
+            .map_err(crate::exposure::invalid)?;
+        view.camera
             .bloom
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
@@ -867,23 +877,24 @@ impl Renderer {
         // Representation LOD is this camera's choice for this frame only (ADR-0076, E2).
         self.report_invalid_representations(world);
         let world = &world.represented(crate::camera::eye(&view.world));
+        let target = |output| FrameTarget {
+            size: (width, height),
+            output,
+            overlays: request.overlays.clone(),
+            view_mode: request.view_mode,
+            debug: request.debug.clone(),
+            rigs: request.rigs.clone(),
+            ui: request.ui.clone(),
+        };
         self.enter_view(output);
-        let result = self.render_frame(
-            world,
-            assets,
-            view,
-            &grid,
-            FrameTarget {
-                size: (width, height),
-                output,
-                overlays: request.overlays.clone(),
-                view_mode: request.view_mode,
-                debug: request.debug.clone(),
-                rigs: request.rigs.clone(),
-                ui: request.ui.clone(),
-            },
-            &mut frame,
-        );
+        let primer = target(Output::Readback);
+        let result = match self.auto_exposure(world, assets, (view, &grid), primer, output) {
+            Ok(exposed) => {
+                let view = exposed.as_ref().unwrap_or(view);
+                self.render_frame(world, assets, view, &grid, target(output), &mut frame)
+            }
+            Err(e) => Err(e),
+        };
         self.leave_view();
         if !matches!(output, Output::Readback) {
             // A pipelined frame's culling arrives when it retires: report the latest retired one.
@@ -928,6 +939,97 @@ impl Renderer {
                 Err(e)
             }
         }
+    }
+
+    /// `view` at the EV100 auto-exposure picks for this frame (priming first on a fresh view or a
+    /// cut), or `None` for Manual. Only the lit view meters; other views keep the adapted EV.
+    fn auto_exposure(
+        &mut self,
+        world: &RenderWorld,
+        assets: &mut dyn AssetSource,
+        (view, grid): (&CameraView, &ClusterGrid),
+        primer: FrameTarget,
+        output: Output,
+    ) -> Result<Option<CameraView>, RenderError> {
+        let Some(auto) = view.camera.exposure.auto().copied() else {
+            if let Some(v) = self.current.as_mut() {
+                v.metering.forget();
+            }
+            self.adapted_ev100 = None;
+            return Ok(None);
+        };
+        let meters = primer.view_mode == crate::ViewMode::lit;
+        let priming = self
+            .current
+            .as_ref()
+            .is_some_and(|v| v.metering.needs_priming(view.entity));
+        let ev = match (priming, meters) {
+            (true, true) => self.prime(world, assets, (view, grid), primer, &auto)?,
+            (true, false) => auto.start_ev100(),
+            (false, _) => {
+                let device = self.device.clone();
+                let finished = self.finished_frames;
+                let presented = matches!(output, Output::Surface { .. });
+                match self.current.as_mut() {
+                    Some(v) => {
+                        let dt = v.metering.step(presented);
+                        v.metering
+                            .advance(device.as_ref(), &auto, dt, finished_before(finished))?
+                    }
+                    None => auto.start_ev100(),
+                }
+            }
+        };
+        self.adapted_ev100 = Some(ev);
+        Ok(Some(exposed_at(view, ev)))
+    }
+
+    /// Renders one synchronous metering frame of `view` at the start EV (callbacks and particle
+    /// steps set aside, temporal history reset after) and settles the view's EV on its metering.
+    fn prime(
+        &mut self,
+        world: &RenderWorld,
+        assets: &mut dyn AssetSource,
+        (view, grid): (&CameraView, &ClusterGrid),
+        primer: FrameTarget,
+        auto: &crate::AutoExposure,
+    ) -> Result<f32, RenderError> {
+        debug_assert!(
+            matches!(primer.output, Output::Readback),
+            "priming waits for its frame"
+        );
+        let start = exposed_at(view, auto.start_ev100());
+        let callbacks = std::mem::take(&mut self.callbacks);
+        let steps = self.particles.take_steps();
+        let mut frame = FrameResources::default();
+        let rendered = self.render_frame(world, assets, &start, grid, primer, &mut frame);
+        self.frames += 1;
+        if rendered.is_err() {
+            let _ = self.device.wait_idle();
+        }
+        frame.release(self.device.as_ref(), &mut self.recycle);
+        self.particles.restore_steps(steps);
+        self.callbacks = callbacks;
+        rendered?;
+        let device = self.device.clone();
+        let finished = self.finished_frames;
+        match self.current.as_mut() {
+            Some(v) => {
+                v.pause();
+                v.metering.settle(
+                    device.as_ref(),
+                    auto,
+                    view.entity,
+                    finished_before(finished),
+                )
+            }
+            None => Ok(auto.start_ev100()),
+        }
+    }
+
+    /// The EV100 auto-exposure gave the last frame (before compensation; `None` for Manual).
+    pub fn adapted_ev100(&self) -> Option<f32> {
+        self.adapted_ev100
     }
 
     /// Light and overflow counts of the last frame.
@@ -980,6 +1082,12 @@ impl Renderer {
     ) -> Result<Vec<crate::sparx::telemetry::SliceCounters>, RenderError> {
         self.device.wait_idle()?;
         self.particles.read_counters(self.device.as_ref())
+    }
+
+    /// Particle steps queued for the next frame with effects (tests: priming must keep them).
+    #[doc(hidden)]
+    pub fn queued_particle_steps(&self) -> usize {
+        self.particles.queued_steps()
     }
 
     /// Pools held by every Sparx definition, current or replaced (tests: none may leak).
@@ -2375,6 +2483,10 @@ impl Renderer {
             particles,
             particle_shadows,
             scene_depth: scene_depth.is_some(),
+            metering: match (view_mode, view.camera.exposure.auto()) {
+                (crate::ViewMode::lit, Some(auto)) => Some((auto.metering, view.camera.exposure())),
+                _ => None,
+            },
         };
         let resolved = plan.temporal.is_some();
         self.stats.temporal = match &plan.temporal {
@@ -3323,6 +3435,7 @@ impl Renderer {
             particles,
             particle_shadows,
             scene_depth,
+            metering,
         } = plan;
         let job = &job;
         let device = self.device.clone();
@@ -3513,6 +3626,10 @@ impl Renderer {
             Some(g) => Some(self.grade_buffer(device, frame, g)?),
             None => None,
         };
+        // Metering reads the post stack's input, before bloom is composited (ADR-0341).
+        if let Some(metering) = metering {
+            self.add_metering(&mut graph, (post_input, (w, h)), metering, frame)?;
+        }
         let features = TonemapFeatures::default()
             .with(TonemapFeatures::BLOOM, bloom.is_some())
             .with(
@@ -4021,6 +4138,42 @@ impl Renderer {
         upscaler.add_pass(graph, &inputs, &job.textures, job.has_history)
     }
 
+    /// Adds `post.exposure_histogram` over `hdr` (the post stack's input, before bloom, at `size`),
+    /// its bins copied into the current view's readback ring (M16 16.2).
+    fn add_metering(
+        &mut self,
+        graph: &mut RenderGraph,
+        (hdr, size): (GraphTexture, (u32, u32)),
+        (metering, exposure): (crate::Metering, f32),
+        frame: &mut FrameResources,
+    ) -> Result<(), RenderError> {
+        let device = self.device.clone();
+        let pipelines = self.pipelines.exposure(device.as_ref())?;
+        let number = self.frames;
+        let Some(view) = self.current.as_mut() else {
+            return Ok(());
+        };
+        let slot = view.metering.ring.write(
+            device.as_ref(),
+            number,
+            crate::exposure::HISTOGRAM_BYTES,
+            (),
+        )?;
+        let bins = frame.keep(
+            self.recycle
+                .buffer(device.as_ref(), &crate::exposure::bins_desc())?,
+        );
+        crate::exposure::MeterFrame {
+            metering,
+            exposure,
+            pipelines,
+            bins,
+            slot,
+        }
+        .add_pass(graph, hdr, size, device);
+        Ok(())
+    }
+
     /// This frame's depth of field at the scene's `size`, or `None`: off, a debug view (raw data),
     /// or an orthographic camera (no thin lens). Enabled settings are validated.
     fn dof_job(
@@ -4139,6 +4292,9 @@ impl Renderer {
             .partition(|h| now.saturating_sub(h.last_used) > HISTORY_IDLE_FRAMES);
         self.histories = kept;
         for mut view in idle {
+            self.retired
+                .buffers
+                .extend(view.metering.ring.take_buffers());
             let freed = view.take_textures();
             self.retired.textures.extend(freed.textures);
             self.retired.scalers.extend(freed.scaler);
@@ -4223,6 +4379,9 @@ impl Drop for Renderer {
         self.visibility_buffer.destroy(self.device.as_ref());
         self.fog.release(self.device.as_ref());
         self.particles.destroy(self.device.as_ref());
+        for view in self.histories.iter_mut().chain(self.current.as_mut()) {
+            view.metering.ring.destroy(self.device.as_ref());
+        }
         self.surfaces
             .drain(..)
             .for_each(|s| self.device.destroy_surface(s));
@@ -4233,6 +4392,17 @@ impl Drop for Renderer {
 fn grading_of(grading: &crate::Grading, view_mode: crate::ViewMode) -> Option<crate::Grading> {
     let changes = grading.grades() || grading.applied_lut().is_some();
     (view_mode.tonemapped() && changes).then(|| grading.clone())
+}
+
+/// `view` with its camera at `ev100` (auto-exposure's pick; compensation still applies).
+fn exposed_at(view: &CameraView, ev100: f32) -> CameraView {
+    CameraView {
+        camera: crate::Camera {
+            exposure_ev100: ev100,
+            ..view.camera.clone()
+        },
+        ..view.clone()
+    }
 }
 
 /// A camera at `view`, with the scene camera's settings (or defaults) and the view's projection.

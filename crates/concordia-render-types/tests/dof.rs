@@ -299,7 +299,7 @@ fn ev100_from_camera_matches_lagarde() {
         ("shutter", (2.0, -1.0, 100.0)),
         ("iso", (2.0, 0.01, f32::NAN)),
     ] {
-        let err = ev100_from_camera(n, t, s).unwrap_err();
+        let err = ev100_from_camera(n, t, s).unwrap_err().to_string();
         assert!(err.contains(field), "{field}: {err}");
     }
 }

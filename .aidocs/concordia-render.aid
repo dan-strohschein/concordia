@@ -12245,6 +12245,372 @@
 @source_line 329
 
 ---
+@const PASS
+@purpose The metering pass's name (in `render.stats` and per-pass timing)
+@type str
+@value "post.exposure_histogram"
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 21
+
+---
+@const HISTOGRAM_BYTES
+@purpose Bytes of the histogram (one word per bin)
+@type u64
+@value BINS as u64 * 4
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 24
+
+---
+@const exposure::GROUP
+@purpose The histogram kernel's group side (16 × 16 threads)
+@type u32
+@value 16
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 27
+
+---
+@const CAPTURE_STEP
+@purpose The adaptation step of frames that aren't presented (captures, offscreen renders), seconds
+@type f32
+@value 1.0 / 60.0
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 30
+
+---
+@const MAX_STEP
+@purpose The longest adaptation step a presented frame takes (a hitch doesn't jump the exposure)
+@type f32
+@value 0.25
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 33
+
+---
+@const RING
+@purpose Slots in a ring (the renderer keeps at most three frames in flight)
+@type usize
+@value 3
+@source_file crates/concordia-render/src/readback.rs
+@source_line 13
+
+---
+@type ExposurePush
+@kind struct
+@purpose Push constants of `exposure_clear` and `exposure_histogram` (mirrors `exposure.slang`).
+@fields
+  hdr: u32 — The HDR texture
+  buffer: u32 — The bins' buffer
+  width: u32 — The image's width
+  height: u32 — Its height
+  metering: u32 — 0 average, 1 centre-weighted, 2 spot
+  exposure: f32 — The frame's exposure (luminance is divided by it)
+@methods bytes
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 38
+
+---
+@fn ExposurePush.bytes
+@purpose The push constants' bytes
+@sig (self) -> bytes
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 64
+
+---
+@type ExposurePipelines
+@kind struct
+@purpose The metering kernels
+@fields
+  clear: Pipeline
+  histogram: Pipeline
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 90
+
+---
+@type MeterFrame
+@kind struct
+@purpose One frame's metering: the settings, the frame's exposure, the kernels and the buffers
+@fields
+  metering: Metering
+  exposure: f32
+  pipelines: ExposurePipelines
+  bins: Buffer — The bins (a frame buffer)
+  slot: Buffer — The view's ring slot they are copied into
+@methods add_pass
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 162
+
+---
+@fn MeterFrame.add_pass
+@purpose Adds the `post.exposure_histogram` pass reading `input` (the pre-exposed HDR the tonemap reads) at `size`
+@sig (self, graph: RenderGraph, input: GraphTexture, size: (u32, u32), device: Arc[dyn Device]) -> None
+@calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.Device.buffer_index, metering_index, commands]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 175
+
+---
+@type ViewExposure
+@kind struct
+@purpose A view's auto-exposure state: its readback ring and the EV it adapts
+@fields
+  ring: ReadbackRing[None]
+  ev100: f32? — The EV100 the view last rendered at (before compensation); `None` until primed
+  target: f32? — The EV100 adaptation heads for (the latest metering's)
+  camera: EntityId? — The camera metered (another camera is a cut)
+  presented: Instant? — When the view was last presented (its adaptation step)
+@methods default, forget, needs_priming, step, advance, settle, metered
+@implements [Debug, Default]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 215
+
+---
+@fn ViewExposure.default
+@sig () -> ViewExposure
+@calls [ReadbackRing.new]
+@trait_impl Default
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 228
+
+---
+@fn ViewExposure.forget
+@purpose Starts over: the next frame primes (a fresh view or a cut)
+@sig (mut self) -> None
+@calls [ReadbackRing.discard]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 241
+
+---
+@fn ViewExposure.needs_priming
+@purpose Whether the next frame of `camera` must prime first
+@sig (self, camera: EntityId) -> bool
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 250
+
+---
+@fn ViewExposure.step
+@purpose The adaptation step of a frame: the time since the view was last presented for `presented` frames (at most...
+@sig (mut self, presented: bool) -> f32
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 256
+
+---
+@fn ViewExposure.advance
+@purpose Takes the latest finished metering into the target, then adapts one `dt` step toward it
+@sig (mut self, device: dyn Device, auto: AutoExposure, dt: f32, finished: fn(u64) -> bool) -> f32 ! RenderError
+@calls [ViewExposure.metered, concordia-render-types.AutoExposure.start_ev100, concordia-render-types.AutoExposure.target_ev100, concordia-render-types.AutoExposure.adapt]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 269
+
+---
+@fn ViewExposure.settle
+@purpose Sets the EV straight to the latest finished metering's target (priming)
+@sig (mut self, device: dyn Device, auto: AutoExposure, camera: EntityId, finished: fn(u64) -> bool) -> f32 ! RenderError
+@calls [ViewExposure.metered, concordia-render-types.AutoExposure.start_ev100]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 287
+
+---
+@fn ViewExposure.metered
+@purpose The target EV100 of the newest finished metering not yet read, if any
+@sig (mut self, device: dyn Device, auto: AutoExposure, finished: fn(u64) -> bool) -> f32? ! RenderError
+@calls [ReadbackRing.read_newest, histogram_from_bytes, concordia-render-types.Histogram.metered_ev100, concordia-render-types.AutoExposure.target_ev100]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 304
+
+---
+@fn Pipelines.exposure
+@purpose Auto-exposure's metering kernels (`exposure.slang`), compiled on first use
+@sig (mut self, device: dyn Device) -> ExposurePipelines ! RenderError
+@calls [compute_pipeline, concordia-render/shaders.exposure_clear, concordia-render/shaders.exposure_histogram]
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 836
+
+---
+@type Slot
+@kind struct
+@purpose One slot: its buffer, the frame last written into it, the bytes written and what the writer noted about them
+@generic_params T
+@fields
+  buffer: Buffer
+  capacity: u64
+  frame: u64
+  bytes: u64
+  meta: T
+  read: bool
+@implements [Debug]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 18
+
+---
+@type Readout
+@kind struct
+@purpose A slot's contents once read: the frame that wrote it, the writer's note and the bytes
+@generic_params T
+@fields
+  frame: u64
+  meta: T
+  bytes: bytes
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 29
+
+---
+@type ReadbackRing
+@kind struct
+@purpose The ring; `T` is what a writer notes about a slot's contents
+@generic_params T
+@fields
+  slots: [Slot[T]?; RING]
+  label: str
+@methods new, write, read, read_newest, take, discard, take_buffers, destroy
+@implements [Debug]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 37
+
+---
+@fn ReadbackRing.new
+@purpose An empty ring whose buffers carry `label`
+@sig (label: str) -> ReadbackRing
+@source_file crates/concordia-render/src/readback.rs
+@source_line 44
+
+---
+@fn ReadbackRing.write
+@purpose Frame `frame`'s slot, grown to `bytes`, noted with `meta`: the buffer to copy into
+@sig (mut self, device: dyn Device, frame: u64, bytes: u64, meta: T) -> Buffer ! RenderError
+@calls [concordia-rhi.Device.destroy_buffer, concordia-rhi.Device.create_buffer]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 53
+
+---
+@fn ReadbackRing.read
+@purpose Reads frame `target`'s slot if that frame wrote it, it is unread and `finished(target)`
+@sig [T: Clone](mut self, device: dyn Device, target: u64, finished: fn(u64) -> bool) -> Readout[T]? ! RenderError
+@calls [ReadbackRing.take]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 90
+
+---
+@fn ReadbackRing.read_newest
+@purpose Reads the newest unread slot whose frame is finished, and drops older unread ones
+@sig [T: Clone](mut self, device: dyn Device, finished: fn(u64) -> bool) -> Readout[T]? ! RenderError
+@calls [ReadbackRing.take]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 108
+
+---
+@fn ReadbackRing.take
+@sig [T: Clone](mut self, device: dyn Device, at: usize) -> Readout[T]? ! RenderError
+@calls [concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 132
+
+---
+@fn ReadbackRing.discard
+@purpose Marks every slot read: what was written before is never read (a view starting over)
+@sig (mut self) -> None
+@source_file crates/concordia-render/src/readback.rs
+@source_line 152
+
+---
+@fn ReadbackRing.take_buffers
+@purpose Takes the slots' buffers, for freeing once no frame in flight uses them
+@sig (mut self) -> [Buffer]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 157
+
+---
+@fn ReadbackRing.destroy
+@purpose Frees the slots' buffers (once the GPU is idle)
+@sig (mut self, device: dyn Device) -> None
+@calls [ReadbackRing.take_buffers, concordia-rhi.Device.destroy_buffer]
+@source_file crates/concordia-render/src/readback.rs
+@source_line 166
+
+---
+@fn Renderer.auto_exposure
+@purpose `view` at the EV100 auto-exposure picks for this frame (priming first on a fresh view or a cut), or `None` for Manual
+@sig (mut self, world: RenderWorld, assets: dyn AssetSource, (view,grid): (CameraView, ClusterGrid), primer: FrameTarget, output: Output) -> CameraView? ! RenderError
+@calls [concordia-render-types.Exposure.auto, ViewExposure.forget, ViewExposure.needs_priming, Renderer.prime, ViewExposure.step, ViewExposure.advance, exposed_at]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 930
+
+---
+@fn Renderer.prime
+@purpose Renders one synchronous metering frame of `view` at the start EV (callbacks and particle steps set aside, temporal...
+@sig (mut self, world: RenderWorld, assets: dyn AssetSource, (view,grid): (CameraView, ClusterGrid), primer: FrameTarget, auto: AutoExposure) -> f32 ! RenderError
+@calls [exposed_at, concordia-render-types.AutoExposure.start_ev100, concordia-render/sparx.Particles.take_steps, Renderer.render_frame, concordia-rhi.Device.wait_idle, concordia-render/sparx.Particles.restore_steps, concordia-render/temporal.ViewHistory.pause, ViewExposure.settle]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 973
+
+---
+@fn Renderer.adapted_ev100
+@purpose The EV100 auto-exposure gave the last frame (before compensation; `None` for Manual)
+@sig (self) -> f32?
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1011
+
+---
+@fn Renderer.add_metering
+@purpose Adds `post.exposure_histogram` over `hdr` (the post stack's input, before bloom, at `size`), its bins copied into...
+@sig (mut self, graph: RenderGraph, (hdr,size): (GraphTexture, (u32, u32)), (metering,exposure): (Metering, f32), frame: FrameResources) -> None ! RenderError
+@calls [Pipelines.exposure, ReadbackRing.write, FrameResources.keep, Recycler.buffer, bins_desc, MeterFrame.add_pass]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4003
+
+---
+@fn metering_index
+@purpose The index `exposure.slang` switches on
+@sig (metering: Metering) -> u32
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 80
+
+---
+@fn commands
+@purpose The dispatches building `push`'s histogram in `bins`: clear, a barrier, then one thread per pixel, and a barrier...
+@sig (pipelines: ExposurePipelines, push: ExposurePush, bins: Buffer) -> [Command]
+@calls [ExposurePush.bytes, compute_barrier, to_copy]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 97
+
+---
+@fn to_copy
+@purpose Makes the kernel's writes visible to the copy into the readback ring
+@sig (buffer: Buffer) -> Command
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 118
+
+---
+@fn bins_desc
+@purpose The description of a frame's bins buffer
+@sig () -> BufferDesc
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 138
+
+---
+@fn histogram_from_bytes
+@purpose The bins read back from a slot's bytes
+@sig (bytes: bytes) -> Histogram?
+@calls [concordia-render-types.Histogram.default]
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 148
+
+---
+@fn exposure::invalid
+@purpose Wraps a settings error as the renderer's
+@sig (e: ExposureError) -> RenderError
+@source_file crates/concordia-render/src/exposure.rs
+@source_line 320
+
+---
+@fn exposed_at
+@purpose `view` with its camera at `ev100` (auto-exposure's pick; compensation still applies)
+@sig (view: CameraView, ev100: f32) -> CameraView
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4224
+
+---
 
 @const PASS
 @purpose The bloom pass's name (in `render.stats` and per-pass timing)
@@ -12516,3 +12882,20 @@
 @sig (grading: Grading, view_mode: ViewMode) -> Grading?
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 4233
+
+---
+
+@fn finished_before
+@purpose The `finished` test the rings take, given that frames numbered below `finished` are known finished on the GPU...
+@sig (finished: u64) -> fn(u64) -> bool
+@source_file crates/concordia-render/src/readback.rs
+@source_line 17
+
+---
+
+@fn Renderer.queued_particle_steps
+@purpose Particle steps queued for the next frame with effects (tests: priming must keep them)
+@sig (self) -> usize
+@calls [concordia-render/sparx.Particles.queued_steps]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1082

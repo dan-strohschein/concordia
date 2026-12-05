@@ -362,6 +362,12 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Tests first:** each judged gap, once fixed, fails with "known gap now passes: remove it"; remove its entry (and the file when empty). For the gaps without a bar, write the test named in each plan first and see it fail.
 - **Done when:** the three gaps files hold only `godot_sample_tree` (by design), and each unjudged gap is fixed with its test or accepted by the author with its reason.
 
+### Phase 7.0l: M16's known gaps (from M16, 2026-12-04)
+- **Why:** M16's tests judge every bar an effect can't meet through `concordia_tests::known_gap`, so a gap can't get worse and fails with "known gap now passes: remove it" once it meets its bar. Values are from the RTX 3090 (Vulkan).
+- **Bloom flicker without TAA** (M16 16.1; `concordia-render`'s `bloom_is_stable_under_camera_motion`, bar `halo_flicker` in `tests/golden/m4_reference/m16_bloom_gaps.ron`, limit 0.05, margin 0.01): with TAA off the halo measures **0.0953** (`temporal_off`). The Karis weights of the first downsample level are per texel, so they follow the emitters' aliased edges as they cross pixels, and the halo flickers about 2.6 × a linear chain's (0.036). With TAA on it meets the bar (0.038). **Plan:** a temporally stable firefly filter (weights from a pre-filtered luminance, or a 3 × 3 neighbourhood clamp before the Karis average), or a first level that reads anti-aliased input; keep the Karis average's firefly suppression (its CPU-reference test) green.
+- **Tests first:** the judged gap, once fixed, fails with "known gap now passes: remove it"; remove its entry (and the file when empty).
+- **Done when:** `m16_bloom_gaps.ron` is gone, or the author accepts what remains with its reason.
+
 ### Phase 7.1: Processors, access declarations & parallel scheduling (moved to M2 phase 2.0)
 - **Tests first:** `conflicting_processors_never_run_concurrently`; `independent_processors_run_in_parallel`; `declared_order_constraints_are_respected`; `schedule_cycle_is_an_error_naming_the_cycle`; `world_hash_identical_for_1_and_8_threads_with_parallel_processors`.
 - **Notes:** processors declare reads/writes (components, resources); the scheduler builds a conflict graph per phase and runs a deterministic topological order; results never depend on thread timing.

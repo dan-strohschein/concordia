@@ -3,9 +3,10 @@
 @module concordia-render/shaders
 @lang slang
 @version 0.0.0
-@code_version git:71aa60b8
+@code_version git:8083aa8f
 @depends [concordia-bvh/shaders, concordia-material/shaders, concordia-shaders/shaders]
 @global_state
+  g_bins: [uint; BINS] — groupshared (exposure.slang:17)
   g_mip_bias: float — static (forward.slang:176)
   g_closures: [Closure; SHAPE_CLOSURES] — static (forward.slang:1091)
   g_at: UvPoint — static (forward.slang:1094)
@@ -131,6 +132,46 @@
 @value 3.14159265
 @source_file crates/concordia-render/shaders/dof.slang
 @source_line 31
+
+---
+
+@const BINS
+@type uint
+@value 64
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 11
+
+---
+
+@const LOG2_MIN
+@type float
+@value - 8.0
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 12
+
+---
+
+@const LOG2_MAX
+@type float
+@value 16.0
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 13
+
+---
+
+@const FULL_WEIGHT
+@type uint
+@value 16
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 14
+
+---
+
+@const SPOT_RADIUS
+@type float
+@value 0.2
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 15
 
 ---
 
@@ -660,6 +701,34 @@
 
 ---
 
+@const MIDDLE_GREY
+@visibility internal
+@type float
+@value 0.18
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 11
+
+---
+
+@const GRADE_LUMA
+@visibility internal
+@type float3
+@value float3(0.2126, 0.7152, 0.0722)
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 12
+
+---
+
+@const MAX_GRADED
+@purpose Each step's largest value (`MAX_GRADED`): extreme powers stay finite.
+@visibility internal
+@type float
+@value 65504.0
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 14
+
+---
+
 @const HEADER_WORDS
 @purpose `MeshletBlob` v1 in 32-bit words: the header is 12 words (meshlet count at 4, vertex-reference count at 5); records are 8 words (sphere centre at 0–2 and radius at 3 as float bits, the cone at 4: axis x, y, z and cutoff as i8 bytes, vert...
 @type uint
@@ -1171,11 +1240,35 @@
 
 ---
 
+@const TONEMAP_BLOOM
+@type int
+@value 0
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 11
+
+---
+
+@const TONEMAP_GRADE
+@type int
+@value 0
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 14
+
+---
+
+@const TONEMAP_LUT
+@type int
+@value 0
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 17
+
+---
+
 @const AGX_MIN_EV
 @type float
 @value - 12.47393
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 34
+@source_line 54
 
 ---
 
@@ -1183,7 +1276,7 @@
 @type float
 @value 4.026069
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 35
+@source_line 55
 
 ---
 
@@ -1739,6 +1832,21 @@
 
 ---
 
+@type ExposurePush
+@kind struct
+@purpose hdr: the pre-exposed HDR texture; buffer: the 64 bins; width, height: the image; metering: 0 average, 1 centre-weighted, 2 spot; exposure: the frame's (luminance is divided by it).
+@fields
+  hdr: uint
+  buffer: uint
+  width: uint
+  height: uint
+  metering: uint
+  exposure: float
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 9
+
+---
+
 @type FogPush
 @kind struct
 @fields
@@ -2269,6 +2377,19 @@
   _b: uint
 @source_file crates/concordia-render/shaders/gi_view.slang
 @source_line 15
+
+---
+
+@type GradeCheckPush
+@kind struct
+@purpose Test kernel (`post/grade.rs`): `grade_hdr` of each point into buffer `out` (float4 each).
+@fields
+  grade: uint
+  points: uint
+  out: uint
+  count: uint
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 72
 
 ---
 
@@ -2875,7 +2996,31 @@
   hdr: uint
   mode: uint
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 8
+@source_line 20
+
+---
+
+@type TonemapPostPush
+@kind struct
+@purpose `tonemap_post`'s push: bloom's composite inputs (as `BloomCompositePush`) and the grade buffer.
+@fields
+  hdr: uint
+  mode: uint
+  buffer: uint
+  offset: uint
+  width: uint
+  height: uint
+  out_width: uint
+  out_height: uint
+  out: uint
+  intensity: float
+  threshold: float
+  knee: float
+  radius: float
+  inv_levels: float
+  grade: uint
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 23
 
 ---
 
@@ -2884,7 +3029,7 @@
 @fields
   position: float4
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 9
+@source_line 29
 
 ---
 
@@ -4013,6 +4158,45 @@
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/dof.slang
 @source_line 192
+
+---
+
+@fn metering_weight
+@purpose The metering weight of pixel `p` (distances in half image heights from the centre).
+@sig (metering: uint, p: uint2, size: uint2) -> uint
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 20
+
+---
+
+@fn luminance_bin
+@purpose The bin of absolute luminance `l`, or -1 when it is not finite.
+@sig (l: float) -> int
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 31
+
+---
+
+@fn exposure_clear
+@purpose Zeroes the bins (before `exposure_histogram`).
+@sig (id: uint3, uniform push: ExposurePush) -> None
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 41
+
+---
+
+@fn exposure_histogram
+@purpose One thread per pixel: the group's bins in shared memory, then added to the buffer's.
+@sig (id: uint3, index: uint, uniform push: ExposurePush) -> None
+@calls [luminance_bin, metering_weight]
+@shader_stage compute
+@numthreads 16, 16, 1
+@semantics id: SV_DispatchThreadID, index: SV_GroupIndex
+@source_file crates/concordia-render/shaders/exposure.slang
+@source_line 48
 
 ---
 
@@ -5786,6 +5970,93 @@
 
 ---
 
+@fn grade_row
+@purpose The grade buffer's float4 `i`.
+@visibility internal
+@sig (buffer: uint, i: uint) -> float4
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 17
+
+---
+
+@fn grade_correct
+@purpose Range `set`'s correction of `c`: saturation, contrast, gamma, gain, offset (each step within 0..MAX_GRADED).
+@visibility internal
+@sig (buffer: uint, set: uint, c: float3) -> float3
+@calls [grade_row]
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 21
+
+---
+
+@fn grade_smooth
+@purpose Hermite smoothstep of `x` from `e0` to `e1`.
+@visibility internal
+@sig (e0: float, e1: float, x: float) -> float
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 31
+
+---
+
+@fn grade_hdr
+@purpose White balance and the luminance-weighted ranges on pre-exposed linear HDR `c`.
+@sig (buffer: uint, c: float3) -> float3
+@calls [grade_row, grade_smooth, grade_correct]
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 37
+
+---
+
+@fn grade_srgb_encode
+@visibility internal
+@sig (x: float3) -> float3
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 50
+
+---
+
+@fn grade_srgb_decode
+@visibility internal
+@sig (x: float3) -> float3
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 55
+
+---
+
+@fn grade_lut
+@purpose The LUT on linear display values `display`: sampled on sRGB-encoded values (as LUTs are authored), blended there by the LUT intensity, and decoded back to linear.
+@sig (buffer: uint, display: float3) -> float3
+@calls [grade_row, grade_srgb_encode, lut_sample, grade_srgb_decode]
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 62
+
+---
+
+@fn grade_check
+@visibility internal
+@sig (id: uint3, uniform push: GradeCheckPush) -> None
+@calls [grade_hdr]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 76
+
+---
+
+@fn grade_lut_check
+@purpose Test kernel (`post/grade.rs`): `grade_lut` of each point (linear display values).
+@visibility internal
+@sig (id: uint3, uniform push: GradeCheckPush) -> None
+@calls [grade_lut]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/grade.slang
+@source_line 85
+
+---
+
 @fn hzb_source
 @sig (push: HzbPush, x: uint, y: uint) -> float
 @source_file crates/concordia-render/shaders/hzb.slang
@@ -6917,28 +7188,28 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 12
+@source_line 32
 
 ---
 
 @fn pbr_neutral
 @sig (color: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 19
+@source_line 39
 
 ---
 
 @fn mul_rows
 @sig (r0: float3, r1: float3, r2: float3, v: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 37
+@source_line 57
 
 ---
 
 @fn agx_contrast
 @sig (x: float) -> float
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 39
+@source_line 59
 
 ---
 
@@ -6946,14 +7217,14 @@
 @sig (c: float3) -> float3
 @calls [mul_rows, agx_contrast]
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 45
+@source_line 65
 
 ---
 
 @fn aces
 @sig (x: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 56
+@source_line 76
 
 ---
 
@@ -6962,7 +7233,7 @@
 @sig (c: float3, mode: uint) -> float4
 @calls [agx, pbr_neutral, aces]
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 62
+@source_line 82
 
 ---
 
@@ -6972,7 +7243,25 @@
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 71
+@source_line 91
+
+---
+
+@fn bloom_inputs
+@purpose Bloom's composite inputs out of the family's push.
+@sig (p: TonemapPostPush) -> BloomCompositePush
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 97
+
+---
+
+@fn tonemap_post
+@sig (i: VsOut, uniform push: TonemapPostPush) -> float4
+@calls [bloom_composite, bloom_inputs, grade_hdr, display, grade_lut]
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 105
 
 ---
 
@@ -7845,56 +8134,3 @@
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/wrap_check.slang
 @source_line 11
-
----
-
-@fn tonemap_post
-@sig (i: VsOut, uniform push: TonemapPostPush) -> float4
-@calls [bloom_composite, bloom_inputs, grade_hdr, display, grade_lut]
-@shader_stage fragment
-@semantics return: SV_Target
-@source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 105
-
----
-
-@type TonemapPostPush
-@kind struct
-@purpose `tonemap_post`'s push: bloom's composite inputs (as `BloomCompositePush`) and the grade buffer
-@source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 23
-
----
-
-@fn grade_hdr
-@purpose White balance and the luminance-weighted ranges on pre-exposed linear HDR `c`
-@sig (buffer: uint, c: float3) -> float3
-@calls [grade_row, grade_correct, grade_smooth]
-@source_file crates/concordia-render/shaders/grade.slang
-@source_line 37
-
----
-
-@fn grade_lut
-@purpose The LUT on linear display values: sampled on sRGB-encoded values, blended there by the LUT intensity, decoded back to linear
-@sig (buffer: uint, display: float3) -> float3
-@calls [grade_row, grade_srgb_encode, lut_sample, grade_srgb_decode]
-@source_file crates/concordia-render/shaders/grade.slang
-@source_line 62
-
----
-
-@fn grade_correct
-@purpose Range `set`'s correction of `c`: saturation, contrast, gamma, gain, offset (each step within 0..MAX_GRADED)
-@sig (buffer: uint, set: uint, c: float3) -> float3
-@source_file crates/concordia-render/shaders/grade.slang
-@source_line 21
-
----
-
-@fn grade_check
-@sig (id: uint3, uniform push: GradeCheckPush) -> None
-@calls [grade_hdr]
-@shader_stage compute
-@source_file crates/concordia-render/shaders/grade.slang
-@source_line 76

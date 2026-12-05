@@ -3,9 +3,9 @@
 @module concordia-render/post
 @lang rust
 @version 0.0.0
-@code_version git:71aa60b8
+@code_version git:8083aa8f
 @purpose Post-processing on the scene's HDR (M16, ADR-0018): passes named `post.*`.
-@depends [concordia-render, concordia-render/graph, concordia-render/temporal, concordia-rhi]
+@depends [concordia-assets, concordia-render, concordia-render/graph, concordia-render/temporal, concordia-rhi]
 @aid_version 0.2
 
 ---
@@ -24,6 +24,15 @@
 @type [str; 5]
 @source_file crates/concordia-render/src/post/dof.rs
 @source_line 20
+
+---
+
+@const GRADE_ROWS
+@purpose How many float4s `grade_data` writes
+@type usize
+@value 21
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 259
 
 ---
 
@@ -152,6 +161,127 @@
 
 ---
 
+@type TonemapFeatures
+@kind newtype
+@purpose Which effects a tonemap pipeline composes (a bitset); none: the plain `tonemap` entry
+@fields
+  0: u8
+@methods with, contains, is_empty, entry, defines
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 20
+
+---
+
+@fn TonemapFeatures.with
+@purpose These features plus `feature` when `on`
+@sig (self, feature: TonemapFeatures, on: bool) -> TonemapFeatures
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 37
+
+---
+
+@fn TonemapFeatures.contains
+@purpose Whether every bit of `feature` is set
+@sig (self, feature: TonemapFeatures) -> bool
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 45
+
+---
+
+@fn TonemapFeatures.is_empty
+@purpose Whether no feature is set
+@sig (self) -> bool
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 50
+
+---
+
+@fn TonemapFeatures.entry
+@purpose The fragment entry point: the plain `tonemap` when empty, else `tonemap_post`
+@sig (self) -> str
+@calls [TonemapFeatures.is_empty]
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 55
+
+---
+
+@fn TonemapFeatures.defines
+@purpose The `#define`s specialising `tonemap_post` (none for the plain entry)
+@sig (self) -> dict[str, str]
+@calls [TonemapFeatures.is_empty, TonemapFeatures.contains]
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 63
+
+---
+
+@type TonemapPostPush
+@kind struct
+@purpose Push constants of `tonemap_post` (mirrors `tonemap.slang`): bloom's composite inputs (unused without bloom) and the...
+@fields
+  hdr: u32 — The HDR texture
+  mode: u32 — The tonemapper's mode
+  buffer: u32 — Bloom's levels buffer
+  offset: u32 — Bloom's result's first texel
+  width: u32 — Its width
+  height: u32 — Its height
+  out_width: u32 — The output's width
+  out_height: u32 — Its height
+  out: u32 — Unused (bloom's check kernel's output)
+  intensity: f32 — Bloom's mix
+  threshold: f32 — Bloom's threshold
+  knee: f32 — Its knee
+  radius: f32 — The tent's radius
+  inv_levels: f32 — 1 / bloom's level count
+  grade: u32 — The grade buffer (`grade_data`)
+@methods new, bytes
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 82
+
+---
+
+@fn TonemapPostPush.new
+@purpose The push for HDR texture `hdr` under tonemapper `mode`, with `bloom`'s composite (its indices filled in) and grade...
+@sig (hdr: u32, mode: u32, bloom: BloomCompositePush?, grade: u32) -> TonemapPostPush
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 136
+
+---
+
+@fn TonemapPostPush.bytes
+@purpose The push constants' bytes
+@sig (self) -> bytes
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 158
+
+---
+
+@type GpuLut
+@kind struct
+@purpose A LUT uploaded as a bindless 3D texture, with what `lut_sample` needs to read it
+@fields
+  texture: Texture — The texture (destroyed with the renderer's assets)
+  index: u32 — Its bindless index
+  size: u32 — Its side
+  min: [f32; 3] — The input domain's low end
+  max: [f32; 3] — Its high end
+@methods upload
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 188
+
+---
+
+@fn GpuLut.upload
+@purpose Uploads `lut` through `up`
+@sig (device: dyn Device, up: Uploads, lut: LutData, label: str) -> GpuLut ! RhiError
+@calls [concordia-render.Uploads.lut, concordia-rhi.Device.texture_index, concordia-assets.LutData.size, concordia-assets.LutData.domain_min, concordia-assets.LutData.domain_max]
+@source_file crates/concordia-render/src/post/grade.rs
+@source_line 203
+
+---
+
 @fn add_passes
 @purpose Adds the [`PASSES`] over `color` and its single-sample `depth` at `internal` size; returns the composited HDR (same...
 @sig (graph: RenderGraph, device: Arc[dyn Device], job: DofJob, (color,depth): (GraphTexture, GraphTexture), internal: (NonZeroU32, NonZeroU32)) -> GraphTexture
@@ -178,62 +308,8 @@
 
 ---
 
-@type TonemapFeatures
-@kind struct
-@purpose Which effects a tonemap pipeline composes (a bitset: BLOOM, GRADE, LUT); none: the plain `tonemap` entry
-@fields
-  0: u8
-@methods with, contains, is_empty, entry, defines, every
-@implements [Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash]
-@source_file crates/concordia-render/src/post/grade.rs
-@source_line 20
-
----
-
-@type TonemapPostPush
-@kind struct
-@purpose Push constants of `tonemap_post` (mirrors `tonemap.slang`): bloom's composite inputs (unused without bloom) and the grade buffer's index (unused without a grade or LUT)
-@fields
-  hdr: u32
-  mode: u32
-  buffer: u32
-  offset: u32
-  width: u32
-  height: u32
-  out_width: u32
-  out_height: u32
-  out: u32
-  intensity: f32
-  threshold: f32
-  knee: f32
-  radius: f32
-  inv_levels: f32
-  grade: u32 — The grade buffer (`grade_data`)
-@methods new, bytes
-@implements [Debug, Clone, Copy, Default, PartialEq]
-@source_file crates/concordia-render/src/post/grade.rs
-@source_line 82
-
----
-
-@type GpuLut
-@kind struct
-@purpose A LUT uploaded as a bindless 3D texture, with what `lut_sample` needs to read it
-@fields
-  texture: Texture
-  index: u32
-  size: u32
-  min: [f32; 3]
-  max: [f32; 3]
-@methods upload
-@implements [Debug, Clone, Copy, PartialEq]
-@source_file crates/concordia-render/src/post/grade.rs
-@source_line 188
-
----
-
 @fn grade_data
-@purpose The grade buffer's 21 float4s: white balance rows, the three ranges' five values, (shadows_max, highlights_min, lut_intensity), the LUT's domain with its index and size in the `w` bits; `grade.slang` reads the same offsets
+@purpose The grade buffer's float4s: rows 0–2 the white balance matrix; 3–17 the shadows', midtones' and highlights'...
 @sig (constants: GradeConstants, lut: (GpuLut, f32)?) -> bytes
 @source_file crates/concordia-render/src/post/grade.rs
 @source_line 224
