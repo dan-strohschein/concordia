@@ -21,6 +21,8 @@ mod gizmo;
 mod gpu;
 pub mod graph;
 mod hzb;
+#[cfg(test)]
+mod lut_check;
 pub mod ibl;
 mod lighting;
 mod material_rows;
