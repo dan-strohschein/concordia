@@ -282,9 +282,7 @@ mod tests {
     use std::num::NonZeroU64;
 
     use concordia_render_types::motion_blur::{VectorField, neighbour_max, tile_max};
-    use concordia_rhi::{
-        Buffer, BufferDesc, BufferUsage, MemoryLocation, Texture, TextureDesc,
-    };
+    use concordia_rhi::{Buffer, BufferDesc, BufferUsage, MemoryLocation, Texture, TextureDesc};
 
     use super::*;
     use crate::test_gpu;

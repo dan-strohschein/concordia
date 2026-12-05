@@ -324,6 +324,8 @@ struct FramePlan<'a> {
     scene: (NonZeroU32, NonZeroU32),
     /// The temporal resolve's work (M4 4.6).
     temporal: Option<TemporalJob>,
+    /// Motion blur's work (M16 16.5), after the resolve.
+    motion_blur: Option<crate::post::motion_blur::MotionBlurJob>,
     cluster: ClusterJob<'a>,
     shadow: Option<ShadowJob>,
     /// The camera's depth prepass (virtual shadow maps, M4 4.7).
@@ -845,6 +847,10 @@ impl Renderer {
             .bloom
             .validate()
             .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        view.camera
+            .motion_blur
+            .validate()
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
         let aspect = width.get() as f32 / height.get() as f32;
         let grid = ClusterGrid::new(self.clusters, &view.camera.projection, aspect)?;
         let keep = match output {
@@ -1358,6 +1364,7 @@ impl Renderer {
             &view.camera.projection.matrix(aspect)?,
         )?;
         let (width, height) = temporal.as_ref().map_or(output_size, |t| t.internal);
+        let motion_blur = self.motion_blur_job(&view.camera, view_mode, output_size, aspect)?;
         let samples = match (&temporal, view.camera.msaa) {
             (Some(_), _) | (None, Msaa::Off) => SampleCount::X1,
             (None, Msaa::X4) => SampleCount::X4,
@@ -2310,6 +2317,7 @@ impl Renderer {
             size: output_size,
             scene: (width, height),
             temporal,
+            motion_blur,
             cluster: job,
             shadow,
             prepass,
@@ -3278,6 +3286,7 @@ impl Renderer {
             size,
             scene,
             temporal,
+            motion_blur,
             cluster: job,
             shadow,
             prepass,
@@ -3458,14 +3467,28 @@ impl Renderer {
             (samples, scene),
             &sampled,
             (sky, grid, over),
-            (split, (temporal.is_some(), false), self.replays_draws()),
+            (
+                split,
+                (temporal.is_some(), motion_blur.is_some()),
+                self.replays_draws(),
+            ),
         );
         let hdr = match &temporal {
             Some(job) => self.add_temporal(&mut graph, &targets, job)?,
             None => targets.hdr,
         };
-        // The post stack's input: motion blur (M16 16.5) goes between the resolve and bloom.
-        let post_input = hdr;
+        // The post stack's input: motion blur (M16 16.5, ADR-0344) after the resolve, before
+        // bloom, so bloom blooms the blurred image.
+        let post_input = match (&motion_blur, targets.sampled_depth) {
+            (Some(job), Some(depth)) => crate::post::motion_blur::add_passes(
+                &mut graph,
+                self.device.clone(),
+                job,
+                (hdr, depth, targets.motion),
+                (size, scene),
+            ),
+            _ => hdr,
+        };
         let bloom = match bloom {
             Some(settings) => self.add_bloom(&mut graph, frame, post_input, size, settings)?,
             None => None,
@@ -3936,6 +3959,28 @@ impl Renderer {
             depth_terms: job.depth_terms,
         };
         upscaler.add_pass(graph, &inputs, &job.textures, job.has_history)
+    }
+
+    /// This frame's motion blur at the `output` size, or `None`: off, or a debug view (raw data).
+    fn motion_blur_job(
+        &mut self,
+        camera: &crate::Camera,
+        view_mode: crate::ViewMode,
+        output: (NonZeroU32, NonZeroU32),
+        aspect: f32,
+    ) -> Result<Option<crate::post::motion_blur::MotionBlurJob>, RenderError> {
+        let blur = &camera.motion_blur;
+        if !blur.is_on() || view_mode != crate::ViewMode::lit {
+            return Ok(None);
+        }
+        let terms = blur
+            .terms(output.0, crate::post::motion_blur::FRAME_SECONDS)
+            .map_err(|e| RenderError::InvalidCamera(e.to_string()))?;
+        Ok(Some(crate::post::motion_blur::MotionBlurJob {
+            pipelines: self.pipelines.motion_blur(self.device.as_ref())?,
+            terms,
+            depth_terms: crate::temporal::depth_terms(&camera.projection.matrix(aspect)?),
+        }))
     }
 
     /// This frame's temporal work for the current view, or `None` (temporal off, or a debug view,

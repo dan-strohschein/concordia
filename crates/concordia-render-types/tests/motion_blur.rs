@@ -153,10 +153,16 @@ impl WithHalfShutter for BlurTerms {
 fn velocity_is_motion_times_half_the_shutter_in_output_pixels() {
     let out = [nz(200), nz(100)];
     let v = velocity([0.1, -0.05], out, &terms(1e9).with_half_shutter(0.25));
-    assert!((v[0] - 5.0).abs() < 1e-5 && (v[1] + 1.25).abs() < 1e-5, "{v:?}");
+    assert!(
+        (v[0] - 5.0).abs() < 1e-5 && (v[1] + 1.25).abs() < 1e-5,
+        "{v:?}"
+    );
     assert_eq!(clamp_length([3.0, 4.0], 10.0), [3.0, 4.0]);
     let c = clamp_length([30.0, 40.0], 10.0);
-    assert!((c[0] - 6.0).abs() < 1e-5 && (c[1] - 8.0).abs() < 1e-5, "{c:?}");
+    assert!(
+        (c[0] - 6.0).abs() < 1e-5 && (c[1] - 8.0).abs() < 1e-5,
+        "{c:?}"
+    );
 }
 
 #[test]

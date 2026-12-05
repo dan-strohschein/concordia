@@ -22,8 +22,8 @@ struct MotionBlurPush {
 
 // A tile's side in output pixels (mirrors `TILE`).
 static const uint TILE = 20;
-// Gather taps along the neighbourhood's vector; odd, and the middle one is the pixel itself.
-static const int SAMPLES = 15;
+// Gather taps on each side of the pixel along the neighbourhood's vector.
+static const int SIDE_TAPS = 7;
 // Depths closer than this fraction of the nearer one are the same surface (soft compare).
 static const float SOFT_Z = 0.05;
 // Depth for the sky and anything past it.
@@ -107,8 +107,10 @@ float depth_at(MotionBlurPush push, int2 p) {
 // How much depth `a` is in front of `b`: 1 at or in front, 0 once behind by SOFT_Z of the nearer.
 float closer(float a, float b) { return saturate(1.0 - (a - b) / (SOFT_Z * min(a, b))); }
 
-// A blur of radius `l` covers distance `d` this much (linear falloff).
-float cone(float d, float l) { return saturate(1.0 - d / l); }
+// A blur of radius `l` covers a tap `d` away this much (linear falloff), measured to the tap
+// pixel's near edge, so a smear spans its whole radius (a still pixel's half-pixel radius still
+// covers no neighbour).
+float cone(float d, float l) { return saturate(1.0 - (d - 0.5) / l); }
 
 // A blur of radius `l` covers distance `d` (a soft step at `l`).
 float cylinder(float d, float l) { return 1.0 - smoothstep(0.95 * l, 1.05 * l, d); }
@@ -116,7 +118,7 @@ float cylinder(float d, float l) { return 1.0 - smoothstep(0.95 * l, 1.05 * l, d
 // Interleaved gradient noise (Jimenez 2014) in [0, 1): a fixed per-pixel jitter of the taps.
 float noise(int2 p) { return frac(52.9829189 * frac(dot(float2(p), float2(0.06711056, 0.00583715)))); }
 
-// The reconstruction: the pixel, then SAMPLES − 1 taps along the neighbourhood's vector, each
+// The reconstruction: the pixel, then 2 · SIDE_TAPS taps along the neighbourhood's vector, each
 // weighted by whether it blurs over this pixel (in front), this pixel blurs over it (behind), or
 // both blur alike (McGuire 2012's three cases).
 [shader("compute")]
@@ -135,10 +137,12 @@ void motion_blur_gather(uint3 id : SV_DispatchThreadID, uniform MotionBlurPush p
     float zx = depth_at(push, x);
     float weight = 1.0 / lx;
     float3 sum = centre.rgb * weight;
-    float jitter = noise(x) - 0.5;
-    for (int i = 0; i < SAMPLES; i++) {
-        if (i == (SAMPLES - 1) / 2) { continue; }
-        float t = lerp(-1.0, 1.0, (float(i) + jitter + 1.0) / float(SAMPLES + 1));
+    float jitter = noise(x);
+    for (int i = 0; i < 2 * SIDE_TAPS; i++) {
+        // Stratified along the vector out to its tip on both sides: tap k of a side lies in
+        // ((k − 1) / SIDE_TAPS, k / SIDE_TAPS] of the radius.
+        float side = i < SIDE_TAPS ? -1.0 : 1.0;
+        float t = side * (float(i % SIDE_TAPS + 1) - jitter) / float(SIDE_TAPS);
         int2 y = clamp(int2(floor(float2(x) + vn * t + 0.5)), int2(0, 0), size - 1);
         float d = length(float2(y - x));
         float ly = max(length(clamp_length(velocity(push, y), push.max_radius)), 0.5);

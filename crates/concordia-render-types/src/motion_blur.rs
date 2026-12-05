@@ -78,6 +78,23 @@ pub enum MotionBlurError {
 impl MotionBlur {
     /// Refuses values out of range, naming the field.
     pub fn validate(&self) -> Result<(), MotionBlurError> {
+        let fields = [
+            ("amount", self.amount, 0.0, 1.0),
+            ("max", self.max, 0.0, 1.0),
+        ];
+        let fps = self
+            .target_fps
+            .map(|f| ("target_fps", f, MIN_TARGET_FPS, MAX_TARGET_FPS));
+        for (field, value, min, max) in fields.into_iter().chain(fps) {
+            if !(value.is_finite() && (min..=max).contains(&value)) {
+                return Err(MotionBlurError::OutOfRange {
+                    field,
+                    value,
+                    min,
+                    max,
+                });
+            }
+        }
         Ok(())
     }
 
@@ -214,16 +231,54 @@ pub fn clamp_length(v: [f32; 2], max: f32) -> [f32; 2] {
 /// Each tile's longest radius vector (unclamped; the first in row order on a tie), from the
 /// internal-size `motion` for an output of `output` pixels.
 pub fn tile_max(motion: &VectorField, output: [NonZeroU32; 2], terms: &BlurTerms) -> VectorField {
-    let _ = (motion, terms);
+    let internal = [motion.width, motion.height];
     let [tw, th] = tile_count(output);
-    field([tw, th], vec![[0.0; 2]; (tw * th) as usize])
+    let [w, h] = output.map(NonZeroU32::get);
+    let values = (0..th)
+        .flat_map(|ty| (0..tw).map(move |tx| [tx, ty]))
+        .map(|[tx, ty]| {
+            let pixels = (ty * TILE..((ty + 1) * TILE).min(h))
+                .flat_map(|y| (tx * TILE..((tx + 1) * TILE).min(w)).map(move |x| [x, y]));
+            longest(pixels.map(|p| {
+                let [x, y] = internal_pixel(p, output, internal);
+                velocity(motion.at(i64::from(x), i64::from(y)), output, terms)
+            }))
+        })
+        .collect();
+    field([tw, th], values)
 }
 
 /// Each tile's longest tile maximum within [`BlurTerms::reach`] tiles (the first in row order on a
 /// tie), clamped to `max_radius`.
 pub fn neighbour_max(tiles: &VectorField, terms: &BlurTerms) -> VectorField {
-    let _ = terms;
-    tiles.clone()
+    let (w, h, r) = (
+        i64::from(tiles.width()),
+        i64::from(tiles.height()),
+        i64::from(terms.reach()),
+    );
+    let values = (0..h)
+        .flat_map(|y| (0..w).map(move |x| [x, y]))
+        .map(|[x, y]| {
+            let near = (-r..=r)
+                .flat_map(|dy| (-r..=r).map(move |dx| [x + dx, y + dy]))
+                .filter(|&[tx, ty]| (0..w).contains(&tx) && (0..h).contains(&ty))
+                .map(|[tx, ty]| tiles.at(tx, ty));
+            clamp_length(longest(near), terms.max_radius)
+        })
+        .collect();
+    field([tiles.width(), tiles.height()], values)
+}
+
+/// The longest of `vectors` (the first on a tie; zero when none is longer than zero).
+fn longest(vectors: impl Iterator<Item = [f32; 2]>) -> [f32; 2] {
+    let (mut best, mut most) = ([0.0; 2], 0.0);
+    for v in vectors {
+        let l = length_squared(v);
+        if l > most {
+            (best, most) = (v, l);
+        }
+    }
+    best
 }
 
 /// The squared length of `v`.
