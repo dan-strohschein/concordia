@@ -1,23 +1,89 @@
 //! Bisection of a monotone fit test that evaluates several levels of the bisection tree at once, in parallel.
 
+use std::num::NonZeroUsize;
+
 use concordia_core::jobs::JobSystem;
+
+/// Most bisection levels evaluated per round (15 midpoints).
+const MAX_LEVELS: u32 = 4;
 
 /// After `steps` bisection steps of `[lo, hi]` (a fitting midpoint raises `lo`, a failing one lowers `hi`), the last
 /// fitting midpoint and its result; `None` if none fit.
 ///
-/// The same midpoints in the same arithmetic as the sequential loop, so the answer never depends on the thread count.
-pub(crate) fn bisect<T, F>(lo: f64, hi: f64, steps: u32, jobs: &JobSystem, fit: F) -> Option<(f64, T)>
+/// Each round tests every midpoint the next few steps could reach, one per worker, then follows the path the
+/// sequential loop would take. Same midpoints, same arithmetic: the answer never depends on the thread count.
+pub(crate) fn bisect<T, F>(
+    mut lo: f64,
+    mut hi: f64,
+    steps: u32,
+    jobs: &JobSystem,
+    fit: F,
+) -> Option<(f64, T)>
 where
     T: Send,
     F: Fn(f64) -> Option<T> + Sync,
 {
-    let _ = (lo, hi, steps, jobs, fit);
-    None
+    let levels = levels_per_round(jobs.threads().get());
+    let mut best = None;
+    let mut remaining = steps;
+    while remaining > 0 {
+        let k = levels.min(remaining);
+        let mut tests: Vec<(f64, Option<T>)> = midpoint_tree(lo, hi, k)
+            .into_iter()
+            .map(|mid| (mid, None))
+            .collect();
+        jobs.par_chunks_mut(&mut tests, NonZeroUsize::MIN, |_, chunk| {
+            for (mid, result) in chunk {
+                *result = fit(*mid);
+            }
+        });
+        let mut node = 0;
+        for _ in 0..k {
+            let (mid, result) = (tests[node].0, tests[node].1.take());
+            if let Some(t) = result {
+                lo = mid;
+                best = Some((mid, t));
+                node = 2 * node + 2;
+            } else {
+                hi = mid;
+                node = 2 * node + 1;
+            }
+        }
+        remaining -= k;
+    }
+    best
+}
+
+/// The deepest complete tree of midpoints the workers can test at once: `2^k - 1 ≤ threads`, at most [`MAX_LEVELS`].
+fn levels_per_round(threads: usize) -> u32 {
+    let mut k = 1;
+    while k < MAX_LEVELS && (1usize << (k + 1)) - 1 <= threads {
+        k += 1;
+    }
+    k
+}
+
+/// The midpoints of `levels` bisection steps from `[lo, hi]` in heap order: node `i`'s children are `2i + 1` (it
+/// failed: `[lo, mid]`) and `2i + 2` (it fit: `[mid, hi]`).
+fn midpoint_tree(lo: f64, hi: f64, levels: u32) -> Vec<f64> {
+    let count = (1usize << levels) - 1;
+    let mut bounds = Vec::with_capacity(count);
+    let mut mids = Vec::with_capacity(count);
+    bounds.push((lo, hi));
+    for i in 0..count {
+        let (l, h) = bounds[i];
+        let mid = 0.5 * (l + h);
+        mids.push(mid);
+        if 2 * i + 2 < count {
+            bounds.push((l, mid));
+            bounds.push((mid, h));
+        }
+    }
+    mids
 }
 
 #[cfg(test)]
 mod tests {
-    use std::num::NonZeroUsize;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;

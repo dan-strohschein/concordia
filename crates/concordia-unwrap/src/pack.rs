@@ -1,5 +1,8 @@
 //! Atlas packing: each chart turned to its minimum-area bounding box, then a skyline pack at the largest scale that fits.
 
+use concordia_core::jobs::JobSystem;
+
+use crate::bisect::bisect;
 use crate::geom::{V2, convex_hull};
 use crate::input::UnwrapError;
 use crate::outline::{HeightMap, Mask, chart_mask};
@@ -29,6 +32,7 @@ pub(crate) fn pack(
     charts: &mut [Vec<V2>],
     triangles: &[&[[u32; 3]]],
     settings: PackSettings,
+    jobs: &JobSystem,
 ) -> Result<(), UnwrapError> {
     debug_assert_eq!(charts.len(), triangles.len());
     if charts.is_empty() {
@@ -36,7 +40,7 @@ pub(crate) fn pack(
     }
     let oriented: Vec<Oriented> = charts.iter().map(|c| orient(c)).collect();
     let (scale, placements) =
-        largest_fitting_scale(&oriented, settings).ok_or(UnwrapError::DoesNotFit {
+        largest_fitting_scale(&oriented, settings, jobs).ok_or(UnwrapError::DoesNotFit {
             charts: charts.len(),
             resolution: settings.resolution,
             padding: settings.padding,
@@ -44,7 +48,7 @@ pub(crate) fn pack(
     let texel = 1.0 / f64::from(settings.resolution);
     let pad = f64::from(settings.padding);
     if let Some((outline_scale, drops)) =
-        largest_outline_scale(&oriented, triangles, scale, settings)
+        largest_outline_scale(&oriented, triangles, scale, settings, jobs)
     {
         for ((chart, o), d) in charts.iter_mut().zip(&oriented).zip(&drops) {
             for (uv, &p) in chart.iter_mut().zip(&o.points) {
@@ -93,6 +97,7 @@ fn largest_outline_scale(
     triangles: &[&[[u32; 3]]],
     floor: f64,
     s: PackSettings,
+    jobs: &JobSystem,
 ) -> Option<(f64, Vec<Drop>)> {
     let area: f64 = charts
         .iter()
@@ -110,23 +115,13 @@ fn largest_outline_scale(
                 .sum::<f64>()
         })
         .sum();
-    let mut hi = f64::from(s.resolution) / area.sqrt();
+    let hi = f64::from(s.resolution) / area.sqrt();
     if !(hi.is_finite() && hi > floor) {
         return None;
     }
-    let mut lo = floor;
-    let mut fit: Option<(f64, Vec<Drop>)> = None;
-    for _ in 0..OUTLINE_STEPS {
-        let mid = 0.5 * (lo + hi);
-        match try_outlines(charts, triangles, mid, s) {
-            Some(d) => {
-                lo = mid;
-                fit = Some((mid, d));
-            }
-            None => hi = mid,
-        }
-    }
-    fit
+    bisect(floor, hi, OUTLINE_STEPS, jobs, |mid| {
+        try_outlines(charts, triangles, mid, s)
+    })
 }
 
 /// Bisection steps of the outline scale search.
@@ -260,7 +255,11 @@ fn extent(points: &[V2], dir: V2) -> (V2, V2) {
 }
 
 /// The largest texels-per-unit scale at which every padded chart fits, found by bisection.
-fn largest_fitting_scale(charts: &[Oriented], s: PackSettings) -> Option<(f64, Vec<Placement>)> {
+fn largest_fitting_scale(
+    charts: &[Oriented],
+    s: PackSettings,
+    jobs: &JobSystem,
+) -> Option<(f64, Vec<Placement>)> {
     let r = f64::from(s.resolution);
     let box_area: f64 = charts.iter().map(|c| c.width * c.height).sum();
     let longest = charts
@@ -283,16 +282,17 @@ fn largest_fitting_scale(charts: &[Oriented], s: PackSettings) -> Option<(f64, V
             break;
         }
     }
-    let mut fit = fit?;
-    for _ in 0..24 {
-        let mid = 0.5 * (lo + hi);
-        match try_pack(charts, mid, s) {
-            Some(p) => (lo, fit) = (mid, p),
-            None => hi = mid,
-        }
-    }
-    Some((lo, fit))
+    let fit = fit?;
+    Some(
+        bisect(lo, hi, RECTANGLE_STEPS, jobs, |mid| {
+            try_pack(charts, mid, s)
+        })
+        .unwrap_or((lo, fit)),
+    )
 }
+
+/// Bisection steps of the rectangle scale search, once a fitting scale is found.
+const RECTANGLE_STEPS: u32 = 24;
 
 /// Packs every chart's padded texel rectangle at `scale`, largest first; `None` if one does not fit.
 fn try_pack(charts: &[Oriented], scale: f64, s: PackSettings) -> Option<Vec<Placement>> {
@@ -327,6 +327,11 @@ fn try_pack(charts: &[Oriented], scale: f64, s: PackSettings) -> Option<Vec<Plac
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A small pool: the scale searches run their parallel rounds.
+    fn jobs() -> JobSystem {
+        JobSystem::new(std::num::NonZeroUsize::new(4).unwrap()).unwrap()
+    }
 
     const SETTINGS: PackSettings = PackSettings {
         resolution: 256,
@@ -365,7 +370,7 @@ mod tests {
             .collect();
         let tris: Vec<Vec<[u32; 3]>> = charts.iter().map(|_| vec![[0, 1, 2], [0, 2, 3]]).collect();
         let refs: Vec<&[[u32; 3]]> = tris.iter().map(Vec::as_slice).collect();
-        pack(&mut charts, &refs, SETTINGS).unwrap();
+        pack(&mut charts, &refs, SETTINGS, &jobs()).unwrap();
         let texel = 1.0 / 256.0;
         let boxes: Vec<(V2, V2)> = charts.iter().map(|c| extent(c, [1.0, 0.0])).collect();
         for (i, (lo, hi)) in boxes.iter().enumerate() {
@@ -402,6 +407,7 @@ mod tests {
                 resolution: 64,
                 padding: 2,
             },
+            &jobs(),
         )
         .unwrap_err();
         assert!(matches!(e, UnwrapError::DoesNotFit { charts: 5000, .. }));
@@ -413,7 +419,7 @@ mod tests {
             .map(|k| vec![[0.0, 0.0], [1.0 + f64::from(k % 3) * 0.2, 0.0], [0.0, 1.0]])
             .collect();
         let refs: Vec<&[[u32; 3]]> = charts.iter().map(|_| &[[0u32, 1, 2]][..]).collect();
-        pack(&mut charts, &refs, SETTINGS).unwrap();
+        pack(&mut charts, &refs, SETTINGS, &jobs()).unwrap();
         let used: f64 = charts
             .iter()
             .map(|c| 0.5 * crate::geom::signed_area2(c[0], c[1], c[2]).abs())
@@ -427,7 +433,7 @@ mod tests {
         // Area 5e-19 against length 1: the outline search's area bound alone would ask for ~1e11 texels per unit.
         let mut charts = vec![vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1e-18]]];
         let refs: Vec<&[[u32; 3]]> = vec![&[[0u32, 1, 2]][..]];
-        pack(&mut charts, &refs, SETTINGS).unwrap();
+        pack(&mut charts, &refs, SETTINGS, &jobs()).unwrap();
         assert!(
             charts[0]
                 .iter()
@@ -438,7 +444,7 @@ mod tests {
     /// One chart whose outline can't beat its box, so the skyline placement is used.
     fn pack_one(points: Vec<V2>, triangles: &[[u32; 3]], s: PackSettings) -> Vec<V2> {
         let mut charts = vec![points];
-        pack(&mut charts, &[triangles], s).unwrap();
+        pack(&mut charts, &[triangles], s, &jobs()).unwrap();
         charts.pop().unwrap()
     }
 
@@ -498,6 +504,7 @@ mod tests {
                 resolution: 64,
                 padding: 0,
             },
+            &jobs(),
         )
         .unwrap();
         assert_ne!(
@@ -545,6 +552,7 @@ mod tests {
                 resolution: 64,
                 padding: 2,
             },
+            &jobs(),
         )
         .unwrap();
     }

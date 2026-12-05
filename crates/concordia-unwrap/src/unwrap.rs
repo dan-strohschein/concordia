@@ -67,6 +67,7 @@ pub fn unwrap(
             resolution: settings.resolution,
             padding: settings.padding_texels,
         },
+        jobs,
     )?;
     Ok(assemble(input, &topo, &pieces, &uvs))
 }
