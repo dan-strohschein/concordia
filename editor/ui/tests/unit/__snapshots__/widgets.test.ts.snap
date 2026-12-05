@@ -3,9 +3,147 @@
 exports[`schema_to_widget_maps_vec3_number_enum_color_assetref 1`] = `
 {
   "Camera": {
+    "bloom": {
+      "fields": [
+        {
+          "doc": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.",
+          "label": "Intensity",
+          "name": "intensity",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The soft knee's width as a fraction of \`threshold\` (0: a hard cut).",
+          "label": "Knee",
+          "name": "knee",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 1,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "The upsample's tent radius, in texels of the smaller level.",
+          "label": "Radius",
+          "name": "radius",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 4,
+            "min": 0,
+          },
+        },
+        {
+          "doc": "Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).",
+          "label": "Threshold",
+          "name": "threshold",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 64,
+            "min": 0,
+          },
+        },
+      ],
+      "kind": "struct",
+    },
     "clear": {
       "alpha": true,
       "kind": "color",
+    },
+    "depth_of_field": {
+      "fields": [
+        {
+          "doc": "The aperture as an f-stop (focal length / diameter); it never changes the exposure.",
+          "label": "Aperture",
+          "name": "aperture",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 64,
+            "min": 0.7,
+          },
+        },
+        {
+          "doc": "Whether the frame is blurred by depth.",
+          "label": "Enabled",
+          "name": "enabled",
+          "optional": true,
+          "widget": {
+            "kind": "bool",
+          },
+        },
+        {
+          "doc": "The distance in focus, in metres along the view direction.",
+          "label": "Focus Distance",
+          "name": "focus_distance",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 100000,
+            "min": 0.01,
+          },
+        },
+        {
+          "doc": "The largest blur radius as a fraction of the image's width.",
+          "label": "Max Coc",
+          "name": "max_coc",
+          "optional": true,
+          "widget": {
+            "integer": false,
+            "kind": "number",
+            "max": 0.1,
+            "min": 0.001,
+          },
+        },
+        {
+          "doc": "The sensor (film back), in millimetres.",
+          "label": "Sensor",
+          "name": "sensor",
+          "optional": true,
+          "widget": {
+            "fields": [
+              {
+                "doc": "Height in millimetres: with the camera's \`fov_y\` it gives the focal length.",
+                "label": "Height",
+                "name": "height",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 100,
+                  "min": 1,
+                },
+              },
+              {
+                "doc": "Width in millimetres (importers carry Unreal's filmback width here).",
+                "label": "Width",
+                "name": "width",
+                "optional": true,
+                "widget": {
+                  "integer": false,
+                  "kind": "number",
+                  "max": 100,
+                  "min": 1,
+                },
+              },
+            ],
+            "kind": "struct",
+          },
+        },
+      ],
+      "kind": "struct",
     },
     "exposure": {
       "fields": [

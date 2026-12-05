@@ -12554,7 +12554,7 @@
 
 ---
 @fn Renderer.add_metering
-@purpose Adds `post.exposure_histogram` over `hdr` (the image the tonemap reads, at `size`), its bins copied into the current...
+@purpose Adds `post.exposure_histogram` over `hdr` (the post stack's input, before bloom, at `size`), its bins copied into...
 @sig (mut self, graph: RenderGraph, (hdr,size): (GraphTexture, (u32, u32)), (metering,exposure): (Metering, f32), frame: FrameResources) -> None ! RenderError
 @calls [Pipelines.exposure, ReadbackRing.write, FrameResources.keep, Recycler.buffer, bins_desc, MeterFrame.add_pass]
 @source_file crates/concordia-render/src/renderer.rs
@@ -12613,9 +12613,282 @@
 
 ---
 
+@const PASS
+@purpose The bloom pass's name (in `render.stats` and per-pass timing)
+@type str
+@value "post.bloom"
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 20
+
+---
+
+@const bloom::GROUP
+@purpose Threads per group side of the kernels (8 × 8)
+@type u32
+@value 8
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 23
+
+---
+
+@const TEXEL_WORDS
+@purpose Words per texel (float4)
+@type u32
+@value 4
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 25
+
+---
+
+@type BloomLayout
+@kind struct
+@purpose Where the chain's levels lie in its buffer: every down level, then the upsampled levels 0..levels − 1 (the smallest...
+@fields
+  input: [u32; 2] — The input's size
+  levels: [[u32; 2]] — Each level's size, largest first
+  down: [u32] — Each down level's first texel
+  up: [u32] — Each upsampled level's first texel (one fewer than `levels`)
+@methods new, texels, result, bytes
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 30
+
+---
+
+@fn BloomLayout.new
+@purpose The layout over a `width` × `height` input, or `None` when it is too small for a level
+@sig (width: NonZeroU32, height: NonZeroU32) -> BloomLayout?
+@calls [concordia-render-types.level_sizes]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 43
+
+---
+
+@fn BloomLayout.texels
+@purpose Texels in every level together
+@sig (self) -> u32
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 68
+
+---
+
+@fn BloomLayout.result
+@purpose Where the chain's result (level 0, upsampled) starts
+@sig (self) -> u32
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 75
+
+---
+
+@fn BloomLayout.bytes
+@purpose The buffer's size in bytes
+@sig (self) -> NonZeroU64
+@calls [BloomLayout.texels]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 80
+
+---
+
+@type BloomPush
+@kind struct
+@purpose Push constants of `bloom_down` and `bloom_up` (mirrors `bloom.slang`).
+@fields
+  hdr: u32 — The HDR input texture
+  buffer: u32 — The levels' buffer
+  first: u32 — 1 for the first level (reads `hdr`, prefilters, Karis-averages)
+  src_offset: u32 — The level read's first texel
+  src_width: u32 — Its width
+  src_height: u32 — Its height
+  dst_offset: u32 — The level written's first texel
+  dst_width: u32 — Its width
+  dst_height: u32 — Its height
+  add_offset: u32 — The down level an upsample adds to
+  threshold: f32 — The prefilter's threshold
+  knee: f32 — Its knee
+  radius: f32 — The tent's radius
+@methods bytes
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 89
+
+---
+
+@fn BloomPush.bytes
+@sig (self) -> bytes
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 135
+
+---
+
+@type BloomCompositePush
+@kind struct
+@purpose Push constants of `tonemap_bloom` and `bloom_composite_check` (mirrors `bloom.slang`).
+@fields
+  hdr: u32 — The HDR texture
+  mode: u32 — The tonemapper's mode (the tonemap pass)
+  buffer: u32 — The levels' buffer
+  offset: u32 — The chain's result's first texel
+  width: u32 — Its width
+  height: u32 — Its height
+  out_width: u32 — The output's width
+  out_height: u32 — Its height
+  out: u32 — The check kernel's output buffer
+  intensity: f32 — The mix
+  threshold: f32 — The prefilter's threshold
+  knee: f32 — Its knee
+  radius: f32 — The tent's radius
+  inv_levels: f32 — 1 / the level count
+@methods new, bytes
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 160
+
+---
+
+@fn BloomCompositePush.new
+@purpose The composite of `layout`'s chain under `settings` (indices filled in when recorded)
+@sig (layout: BloomLayout, settings: Bloom) -> BloomCompositePush
+@calls [BloomLayout.result]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 210
+
+---
+
+@fn BloomCompositePush.bytes
+@purpose The push constants' bytes
+@sig (self) -> bytes
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 227
+
+---
+
+@type BloomPipelines
+@kind struct
+@purpose The chain's compute pipelines
+@fields
+  down: Pipeline
+  up: Pipeline
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 256
+
+---
+
+@type BloomFrame
+@kind struct
+@purpose One frame's bloom: the chain over `input` into `buffer`, for the tonemap pass to composite
+@fields
+  layout: BloomLayout
+  settings: Bloom
+  buffer: Buffer
+  pipelines: BloomPipelines
+@methods add_pass, composite
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 364
+
+---
+
+@fn BloomFrame.add_pass
+@purpose Adds the `post.bloom` pass reading `input` (the pre-exposed HDR the tonemap reads)
+@sig (self, graph: RenderGraph, input: GraphTexture, device: Arc[dyn Device]) -> None
+@calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.Device.buffer_index, commands]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 373
+
+---
+
+@fn BloomFrame.composite
+@purpose The tonemap variant's push constants (indices filled in when recorded)
+@sig (self) -> BloomCompositePush
+@calls [BloomCompositePush.new]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 402
+
+---
+
+@fn Pipelines.bloom_set
+@purpose Bloom's chain (`bloom.slang`) and its tonemap variant's fragment shader, compiled once
+@sig (mut self, device: dyn Device) -> (BloomPipelines, ShaderSource) ! RenderError
+@calls [compute_pipeline, compile, concordia-shaders.ShaderModule.source, concordia-render/shaders.bloom_down, concordia-render/shaders.bloom_up, concordia-render/shaders.tonemap_bloom]
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 497
+
+---
+
+@fn Pipelines.bloom
+@purpose Bloom's chain pipelines (M16 16.1).
+@sig (mut self, device: dyn Device) -> BloomPipelines ! RenderError
+@calls [Pipelines.bloom_set]
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 522
+
+---
+
+@fn Pipelines.tonemap_bloom
+@purpose The tonemap pipeline compositing bloom first (`tonemap_bloom`), writing `format`
+@sig (mut self, device: dyn Device, format: Format) -> Pipeline ! RenderError
+@calls [Pipelines.bloom_set, concordia-rhi.Device.create_graphics_pipeline]
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 530
+
+---
+
+@fn Renderer.add_bloom
+@purpose Adds the `post.bloom` chain over `input` (output size) with a levels buffer for this frame, or nothing when the...
+@sig (mut self, graph: RenderGraph, frame: FrameResources, input: GraphTexture, (width,height): (NonZeroU32, NonZeroU32), settings: Bloom) -> BloomFrame? ! RenderError
+@calls [BloomLayout.new, FrameResources.keep, Recycler.buffer, buffer_desc, Pipelines.bloom, BloomFrame.add_pass]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 3873
+
+---
+
+@fn commands
+@purpose The chain's dispatches over `layout` (`hdr` and `buffer` are bindless indices): each level down, then each up, a...
+@sig (layout: BloomLayout, pipelines: BloomPipelines, (hdr,buffer): (u32, u32), settings: Bloom, storage: Buffer) -> [Command]
+@calls [BloomPush.bytes, compute_barrier, to_readers]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 263
+
+---
+
+@fn to_readers
+@purpose Makes the chain's writes visible to the tonemap's fragment reads (and compute reads)
+@sig (buffer: Buffer) -> Command
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 333
+
+---
+
+@fn buffer_desc
+@purpose The description of a chain's buffer of `layout`
+@sig (layout: BloomLayout) -> BufferDesc
+@calls [BloomLayout.bytes]
+@source_file crates/concordia-render/src/bloom.rs
+@source_line 353
+
+---
+
 @fn Uploads.lut
 @purpose A 3D colour LUT as a sampled bindless RGBA16F volume (`lut.slang`'s `lut_sample` reads it)
 @sig (mut self, device: dyn Device, lut: LutData, label: str) -> Texture ! RhiError
 @calls [concordia-assets.LutData.validate, concordia-rhi.RhiError.invalid, concordia-assets.LutData.size, concordia-rhi.Device.create_texture, Uploads.stage, concordia-assets.LutData.rgba16f_bytes, concordia-rhi.CommandList.push]
 @source_file crates/concordia-render/src/gpu.rs
 @source_line 239
+
+---
+
+@fn finished_before
+@purpose The `finished` test the rings take, given that frames numbered below `finished` are known finished on the GPU...
+@sig (finished: u64) -> fn(u64) -> bool
+@source_file crates/concordia-render/src/readback.rs
+@source_line 17
+
+---
+
+@fn Renderer.queued_particle_steps
+@purpose Particle steps queued for the next frame with effects (tests: priming must keep them)
+@sig (self) -> usize
+@calls [concordia-render/sparx.Particles.queued_steps]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1082

@@ -3,6 +3,7 @@
 @module concordia-render/shaders
 @lang slang
 @version 0.0.0
+@code_version git:644a0cb4
 @depends [concordia-bvh/shaders, concordia-material/shaders, concordia-shaders/shaders]
 @global_state
   g_bins: [uint; BINS] — groupshared (exposure.slang:17)
@@ -105,6 +106,32 @@
 @value 7
 @source_file crates/concordia-render/shaders/cull_tally.slang
 @source_line 18
+
+---
+
+@const TILE
+@purpose A tile is TILE internal pixels square (TILE / 2 half texels).
+@type uint
+@value 16
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 27
+
+---
+
+@const RINGS
+@purpose The gather's rings: ring k (1..RINGS) has 8k taps at radius k / RINGS, so each tap stands for the same area, π R² / (4 RINGS²); with the centre, 1 + 4 RINGS (RINGS + 1) taps.
+@type int
+@value 4
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 30
+
+---
+
+@const PI
+@type float
+@value 3.14159265
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 31
 
 ---
 
@@ -1189,7 +1216,7 @@
 @type float
 @value - 12.47393
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 31
+@source_line 34
 
 ---
 
@@ -1197,7 +1224,7 @@
 @type float
 @value 4.026069
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 32
+@source_line 35
 
 ---
 
@@ -1474,6 +1501,51 @@
 
 ---
 
+@type BloomPush
+@kind struct
+@purpose hdr: the pre-exposed HDR texture; buffer: the levels; first: 1 for the first level (reads hdr, prefilters, Karis-averages); src_*: the level read; dst_*: the level written; add_offset: the down level an upsample adds to; threshold, knee:...
+@fields
+  hdr: uint
+  buffer: uint
+  first: uint
+  src_offset: uint
+  src_width: uint
+  src_height: uint
+  dst_offset: uint
+  dst_width: uint
+  dst_height: uint
+  add_offset: uint
+  threshold: float
+  knee: float
+  radius: float
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 14
+
+---
+
+@type BloomCompositePush
+@kind struct
+@purpose The composite's inputs: the chain's result (level 0's size at `offset`), the output size, and the settings; `hdr`, `mode` and `out` belong to the entry point using it.
+@fields
+  hdr: uint
+  mode: uint
+  buffer: uint
+  offset: uint
+  width: uint
+  height: uint
+  out_width: uint
+  out_height: uint
+  out: uint
+  intensity: float
+  threshold: float
+  knee: float
+  radius: float
+  inv_levels: float
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 22
+
+---
+
 @type CardTables
 @kind struct
 @fields
@@ -1675,6 +1747,36 @@
   out: uint
 @source_file crates/concordia-render/shaders/cull_tally.slang
 @source_line 10
+
+---
+
+@type DofPush
+@kind struct
+@purpose One push for every kernel; each reads what it needs.
+@fields
+  color: uint
+  depth: uint
+  half_res: uint
+  tiles: uint
+  dilated: uint
+  far_field: uint
+  near_field: uint
+  target: uint
+  width: uint
+  height: uint
+  half_width: uint
+  half_height: uint
+  tiles_width: uint
+  tiles_height: uint
+  reach: uint
+  pad0: uint
+  depth_terms: float4
+  coc_scale: float
+  focus: float
+  max_radius: float
+  pad1: float
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 17
 
 ---
 
@@ -2829,7 +2931,7 @@
   hdr: uint
   mode: uint
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 5
+@source_line 8
 
 ---
 
@@ -2838,7 +2940,7 @@
 @fields
   position: float4
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 6
+@source_line 9
 
 ---
 
@@ -3347,6 +3449,130 @@
 
 ---
 
+@fn bloom_luma
+@sig (c: float3) -> float
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 28
+
+---
+
+@fn bloom_prefilter
+@purpose The part of `c` above the soft-knee threshold; the identity while `threshold` is 0.
+@sig (c: float3, threshold: float, knee: float) -> float3
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 31
+
+---
+
+@fn level_at
+@visibility internal
+@sig (buffer: uint, offset: uint, size: uint2, p: int2) -> float3
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 41
+
+---
+
+@fn source_at
+@visibility internal
+@sig (push: BloomPush, p: int2) -> float3
+@calls [bloom_prefilter, level_at]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 48
+
+---
+
+@fn corner
+@purpose The average of the 2 × 2 texels around the corner `c` (integer coordinates are texel corners), each weighted by 1 / (1 + luma) on the first level (Karis 2014), so a lone bright texel weighs almost nothing.
+@visibility internal
+@sig (push: BloomPush, c: int2) -> float3
+@calls [source_at, bloom_luma]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 60
+
+---
+
+@fn store
+@visibility internal
+@sig (buffer: uint, at: uint, c: float3) -> None
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 73
+
+---
+
+@fn bloom_down
+@purpose One texel of a level: the 13 taps (Jimenez 2014), the inner box weighing 0.5 and each of the four corner boxes 0.125, written as each tap's share.
+@visibility internal
+@sig (id: uint3, uniform push: BloomPush) -> None
+@calls [corner, store]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 85
+
+---
+
+@fn bloom_bilinear
+@purpose `size`'s level at continuous texel coordinate `p` (texel centres at i + 0.5), bilinearly.
+@sig (buffer: uint, offset: uint, size: uint2, p: float2) -> float3
+@calls [level_at]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 106
+
+---
+
+@fn bloom_tent
+@purpose The 3 × 3 tent (1 2 1 / 16) over `size`'s level around `p`, `radius` texels apart.
+@sig (buffer: uint, offset: uint, size: uint2, p: float2, radius: float) -> float3
+@calls [bloom_bilinear]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 121
+
+---
+
+@fn bloom_scaled
+@purpose Where large texel `pixel`'s centre falls in a level of `small` texels.
+@sig (pixel: uint2, large: uint2, small: uint2) -> float2
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 133
+
+---
+
+@fn bloom_up
+@purpose One texel of a larger level: its down texel plus the smaller level's tent.
+@visibility internal
+@sig (id: uint3, uniform push: BloomPush) -> None
+@calls [bloom_scaled, bloom_tent, level_at, store]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 140
+
+---
+
+@fn bloom_composite
+@purpose The composited HDR colour at output `pixel`: hdr + intensity · (bloom − prefilter(hdr)), which is lerp(hdr, bloom, intensity) while the threshold is 0.
+@sig (push: BloomCompositePush, hdr: float3, pixel: uint2) -> float3
+@calls [bloom_scaled, bloom_tent, bloom_prefilter]
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 152
+
+---
+
+@fn bloom_composite_check
+@purpose Test kernel (`bloom.rs`): the composite of every output pixel into buffer `out` (float4 each).
+@visibility internal
+@sig (id: uint3, uniform push: BloomCompositePush) -> None
+@calls [store, bloom_composite]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/bloom.slang
+@source_line 163
+
+---
+
 @fn card_rows
 @sig (t: CardTables, card: uint) -> *float4
 @source_file crates/concordia-render/shaders/card_cache.slang
@@ -3713,6 +3939,136 @@
 @semantics dtid: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/cull_tally.slang
 @source_line 76
+
+---
+
+@fn dof::linear_depth
+@sig (terms: float4, d: float) -> float
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 33
+
+---
+
+@fn coc
+@purpose The signed CoC diameter in internal pixels of reverse-Z depth `d` (0 for no positive depth).
+@sig (push: DofPush, d: float) -> float
+@calls [dof::linear_depth]
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 36
+
+---
+
+@fn dof::load
+@sig (tex: uint, p: int2, size: int2) -> float4
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 43
+
+---
+
+@fn bilinear
+@sig (tex: uint, uv: float2) -> float4
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 47
+
+---
+
+@fn dof::finite3
+@sig (c: float3) -> bool
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 51
+
+---
+
+@fn defocus
+@purpose How much a sample at `radius` (internal pixels) is out of focus: none below half a pixel, all from one and a half.
+@sig (radius: float) -> float
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 55
+
+---
+
+@fn tap
+@purpose Tap `i` of ring `r` (0 is the centre) on the unit disc; odd rings are turned half a tap so the taps don't line up radially.
+@sig (r: int, i: int) -> float2
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 59
+
+---
+
+@fn dof_prepare
+@purpose Half size: each texel the 2 × 2 internal pixels' colour, weighted toward the nearest CoC, and that CoC (alpha), so a texel straddling a depth edge belongs to its nearer surface.
+@sig (id: uint3, uniform push: DofPush) -> None
+@calls [dof::load, dof::finite3, coc]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 69
+
+---
+
+@fn dof_tiles
+@purpose Per tile: the largest near radius (internal pixels) of its half texels.
+@sig (id: uint3, uniform push: DofPush) -> None
+@calls [dof::load]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 94
+
+---
+
+@fn dof_dilate
+@purpose Per tile: the largest near radius within `reach` tiles, which is how far a near circle spreads.
+@sig (id: uint3, uniform push: DofPush) -> None
+@calls [dof::load]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 112
+
+---
+
+@fn covers
+@purpose The fraction of a sample's circle of `radius` that reaches `dist` away (both internal pixels): a one-pixel ramp at its rim.
+@sig (radius: float, dist: float) -> float
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 132
+
+---
+
+@fn gather
+@purpose Scatter as gather over the disc of `radius` (internal pixels) around half texel `p`: each tap adds its colour where its own circle covers `p`, weighted by the tap's area over its circle's area (so a uniform field sums to 1, whatever the ...
+@sig (push: DofPush, p: int2, radius: float, centre: float, far: bool) -> float4
+@calls [tap, dof::load, covers, defocus]
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 139
+
+---
+
+@fn dof_gather
+@purpose Per half texel: the far field over its own circle, and the near field over its tile's largest near circle; both premultiplied by coverage.
+@sig (id: uint3, uniform push: DofPush) -> None
+@calls [dof::load, gather]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 172
+
+---
+
+@fn dof_composite
+@purpose Per internal pixel: the sharp colour, the far field where the pixel itself is defocused behind the focus (by its own full-resolution CoC, so in-focus pixels never take a neighbour's blur), then the near field over it by its coverage.
+@sig (id: uint3, uniform push: DofPush) -> None
+@calls [dof::load, coc, bilinear, defocus]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 192
 
 ---
 
@@ -6549,14 +6905,14 @@
 
 ---
 
-@fn finite3
+@fn temporal::finite3
 @sig (c: float3) -> bool
 @source_file crates/concordia-render/shaders/temporal.slang
 @source_line 56
 
 ---
 
-@fn linear_depth
+@fn temporal::linear_depth
 @sig (terms: float4, d: float) -> float
 @source_file crates/concordia-render/shaders/temporal.slang
 @source_line 58
@@ -6570,7 +6926,7 @@
 
 ---
 
-@fn load
+@fn temporal::load
 @sig (tex: uint, p: int2, size: float2) -> float4
 @calls [clamp_px]
 @source_file crates/concordia-render/shaders/temporal.slang
@@ -6613,7 +6969,7 @@
 @fn edge_memory
 @purpose Last frame's edge memory (kept depth's blue) around `at`, in input pixels: the largest of its 3 × 3.
 @sig (kept: uint, at: int2, size: float2) -> float
-@calls [load]
+@calls [temporal::load]
 @source_file crates/concordia-render/shaders/temporal.slang
 @source_line 115
 
@@ -6621,7 +6977,7 @@
 
 @fn taa_resolve
 @sig (id: uint3, uniform push: TaaPush) -> None
-@calls [load, finite3, compress, to_ycocg, clamp_px, catmull_rom, linear_depth, depth_edge, edge_memory, from_ycocg, clip_to_box, expand]
+@calls [temporal::load, temporal::finite3, compress, to_ycocg, clamp_px, catmull_rom, temporal::linear_depth, depth_edge, edge_memory, from_ycocg, clip_to_box, expand]
 @shader_stage compute
 @numthreads 8, 8, 1
 @semantics id: SV_DispatchThreadID
@@ -6632,7 +6988,7 @@
 
 @fn taa_keep_depth
 @sig (id: uint3, uniform push: KeepPush) -> None
-@calls [load, depth_edge, linear_depth]
+@calls [temporal::load, depth_edge, temporal::linear_depth]
 @shader_stage compute
 @numthreads 8, 8, 1
 @semantics id: SV_DispatchThreadID
@@ -6656,28 +7012,28 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 9
+@source_line 12
 
 ---
 
 @fn pbr_neutral
 @sig (color: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 16
+@source_line 19
 
 ---
 
 @fn mul_rows
 @sig (r0: float3, r1: float3, r2: float3, v: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 34
+@source_line 37
 
 ---
 
 @fn agx_contrast
 @sig (x: float) -> float
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 36
+@source_line 39
 
 ---
 
@@ -6685,24 +7041,43 @@
 @sig (c: float3) -> float3
 @calls [mul_rows, agx_contrast]
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 42
+@source_line 45
 
 ---
 
 @fn aces
 @sig (x: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 53
+@source_line 56
+
+---
+
+@fn display
+@purpose The display colour of pre-exposed HDR `c` under tonemapper `mode`.
+@sig (c: float3, mode: uint) -> float4
+@calls [agx, pbr_neutral, aces]
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 62
 
 ---
 
 @fn tonemap
 @sig (i: VsOut, uniform push: TonemapPush) -> float4
-@calls [agx, pbr_neutral, aces]
+@calls [display]
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 59
+@source_line 71
+
+---
+
+@fn tonemap_bloom
+@sig (i: VsOut, uniform push: BloomCompositePush) -> float4
+@calls [display, bloom_composite]
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/concordia-render/shaders/tonemap.slang
+@source_line 77
 
 ---
 

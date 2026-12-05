@@ -419,6 +419,12 @@
 
 ---
 
+@package concordia-render.post
+@aid_file concordia-render.post.aid
+@layer skeleton
+
+---
+
 @package concordia-render.temporal
 @aid_file concordia-render.temporal.aid
 @layer skeleton

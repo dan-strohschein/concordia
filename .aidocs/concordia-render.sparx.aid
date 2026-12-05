@@ -3,8 +3,9 @@
 @module concordia-render/sparx
 @lang rust
 @version 0.0.0
+@code_version git:644a0cb4
 @purpose Sparx on the GPU (M11; ADR-0240, ADR-0241)
-@depends [concordia-core, concordia-material, concordia-render, concordia-render/graph, concordia-render/shaders, concordia-render/vsm, concordia-rhi, concordia-shaders, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-sparx/interface]
+@depends [concordia-core, concordia-material, concordia-render, concordia-render/graph, concordia-render/vsm, concordia-rhi, concordia-shaders, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-sparx/interface]
 @aid_version 0.2
 
 ---
@@ -519,7 +520,7 @@
 @fn SpritePipelines.mesh
 @purpose The pipeline drawing mesh particles (opaque: depth tested and written, back faces culled, every target written); in...
 @sig (mut self, device: dyn Device, compiler: dyn ShaderCompiler, counts: bool, samples: SampleCount) -> Pipeline ! RenderError
-@calls [concordia-rhi.SampleCount.get, SpritePipelines.get, concordia-render.compile, concordia-shaders.ShaderModule.source, concordia-rhi.Device.create_graphics_pipeline, concordia-rhi.ColorWrites.only, concordia-render/shaders.sparx_mesh_vs]
+@calls [concordia-rhi.SampleCount.get, SpritePipelines.get, concordia-render.compile, concordia-shaders.ShaderModule.source, concordia-rhi.Device.create_graphics_pipeline, concordia-rhi.ColorWrites.only]
 @source_file crates/concordia-render/src/sparx/draw.rs
 @source_line 361
 
@@ -672,7 +673,7 @@
   downgraded: dict[AssetRef, (AssetRef, ClosureReport)] — This frame's particle materials over the closure budget of 1: the fitted copy's reference and ADR-0068's report, by...
   warned: set[AssetRef] — Materials whose downgrade was logged
   shadow_pipelines: ShadowPipelines? — The particle shadow pipelines, made on first use (M10 10.3b).
-@methods fmt, default, set_store, shadow_pipelines, set_telemetry, current_definitions, sim, read_counters, destroy, set_mode, take_steps, restore_steps, queue_steps, wants_scene_depth, wants_volume_light, fit_materials, downgrades, prepare, totals, record, interfaces, observe_transforms, bindable, define, switch_to, define_one, record_ribbon, mesh_draws, sort_pool
+@methods fmt, default, set_store, shadow_pipelines, set_telemetry, current_definitions, sim, read_counters, destroy, set_mode, queued_steps, take_steps, restore_steps, queue_steps, wants_scene_depth, wants_volume_light, fit_materials, downgrades, prepare, totals, record, interfaces, observe_transforms, bindable, define, switch_to, define_one, record_ribbon, mesh_draws, sort_pool
 @implements [Debug, Default]
 @source_file crates/concordia-render/src/sparx/effects.rs
 @source_line 159
@@ -764,11 +765,19 @@
 
 ---
 
+@fn Particles.queued_steps
+@purpose How many steps are queued
+@sig (self) -> usize
+@source_file crates/concordia-render/src/sparx/effects.rs
+@source_line 303
+
+---
+
 @fn Particles.take_steps
 @purpose Takes the queued steps (auto-exposure's priming frame draws without stepping)
 @sig (mut self) -> [ParticleStep]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 303
+@source_line 308
 
 ---
 
@@ -776,7 +785,7 @@
 @purpose Puts back steps taken by [`Particles::take_steps`] ahead of any queued since
 @sig (mut self, steps: [ParticleStep]) -> None
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 308
+@source_line 313
 
 ---
 
@@ -784,7 +793,7 @@
 @purpose Queues particle steps for the next frame with effects, keeping the newest `max`
 @sig (mut self, steps: [ParticleStep], max: usize) -> None
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 314
+@source_line 319
 
 ---
 
@@ -792,7 +801,7 @@
 @purpose Whether some effect in `effects` draws soft-faded sprites (the frame then keeps the camera prepass's depth for them)
 @sig (effects: [EffectInstance], decoded: dict[AssetRef, Effect]) -> bool
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 324
+@source_line 329
 
 ---
 
@@ -800,7 +809,7 @@
 @purpose Whether some effect in `effects` draws lit, non-additive sprites (the frame then fills the lighting volume for them,...
 @sig (effects: [EffectInstance], decoded: dict[AssetRef, Effect]) -> bool
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 346
+@source_line 351
 
 ---
 
@@ -809,7 +818,7 @@
 @sig (mut self, materials: dict[AssetRef, Material], effects: [EffectInstance], decoded: dict[AssetRef, Effect]) -> None ! RenderError
 @calls [concordia-material.ClosureBudget.new, concordia-material.fit_budget, particle_copy]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 369
+@source_line 374
 
 ---
 
@@ -817,16 +826,16 @@
 @purpose This frame's downgraded particle materials and their reports
 @sig (self) -> [(AssetRef, ClosureReport)]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 407
+@source_line 412
 
 ---
 
 @fn Particles.prepare
 @purpose The frame's particles, or `None` when no effect is in it
 @sig (mut self, input: ParticleInput, up: Uploads) -> ParticleFrame? ! RenderError
-@calls [TelemetryRing.publish, Particles.define, Particles.observe_transforms, Particles.bindable, OwnedInstance.new, Particles.record, Particles.totals]
+@calls [TelemetryRing.publish, concordia-render.finished_before, Particles.define, Particles.observe_transforms, Particles.bindable, OwnedInstance.new, Particles.record, Particles.totals]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 415
+@source_line 420
 
 ---
 
@@ -835,7 +844,7 @@
 @sig (self, owned: [OwnedInstance]) -> VfxFrameStats
 @calls [TelemetryRing.latest]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 449
+@source_line 457
 
 ---
 
@@ -844,7 +853,7 @@
 @sig (mut self, input: ParticleInput, up: Uploads, sim: SparxSim, owned: [OwnedInstance], instances: [SimInstance], steps: [ParticleStep]) -> ParticleFrame ! RenderError
 @calls [SparxSim.frame, SparxSim.definitions, Definition.pool, PoolBuffers.buffers, barrier, draw_access, all_access, counted_slices, TelemetryRing.record, concordia-render.Frustum.new, read_drawn, SparxSim.definition, Definition.alive_list, Definition.slice_of, concordia-render.Uploads.buffer, concordia-rhi.Device.buffer_index, Definition.layout, Particles.mesh_draws, Particles.record_ribbon, Particles.sort_pool, SpriteRow.attribute_words, SpriteRow.words, SpritePipelines.get, casts, concordia-render/vsm.world_sphere, concordia-render.Frustum.sees, slice_draw_direct, draw::slice_draw, SparxDrawPush.bytes]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 471
+@source_line 479
 
 ---
 
@@ -853,7 +862,7 @@
 @sig (mut self, set: EffectSet) -> set[str] ! RenderError
 @calls [Particles.define, SparxSim.definition]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 766
+@source_line 774
 
 ---
 
@@ -862,7 +871,7 @@
 @sig (mut self, effects: [EffectInstance]) -> None
 @calls [concordia-sparx/interface.TransformHistory.observe, concordia-sparx/interface.TransformHistory.retain]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 782
+@source_line 790
 
 ---
 
@@ -871,7 +880,7 @@
 @sig (mut self, e: Emitted, input: ParticleInput) -> bool
 @calls [SparxSim.definition]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 795
+@source_line 803
 
 ---
 
@@ -880,7 +889,7 @@
 @sig (mut self, input: EffectSet) -> [Emitted] ! RenderError
 @calls [SparxSim.new, SortPipelines.new, content_hash, Particles.define_one, Particles.switch_to]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 820
+@source_line 828
 
 ---
 
@@ -889,7 +898,7 @@
 @sig (mut self, slot: (AssetRef, str), id: DefinitionId) -> None
 @calls [SparxSim.adopt, SparxSim.retire, SparxSim.release_kernels]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 875
+@source_line 883
 
 ---
 
@@ -897,7 +906,7 @@
 @sig (mut self, input: EffectSet, reference: AssetRef, effect: Effect, emitter: str) -> DefinitionId ! RenderError
 @calls [concordia-sparx/codegen.KernelInputs.builtins, concordia-sparx/codegen.KernelInputs.with_module, concordia-sparx/codegen.ModuleCode.project, SparxKernelCompiler.new, SparxSim.define]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 894
+@source_line 902
 
 ---
 
@@ -906,7 +915,7 @@
 @sig (mut self, input: ParticleInput, up: Uploads, out: ParticleFrame, at: RibbonAt, renderer: RendererDesc, rows: [u32]) -> [PendingDraw] ! RenderError
 @calls [RibbonPasses.new, concordia-rhi.Device.buffer_index, ribbon_row, SpritePipelines.get, Definition.slice_of, concordia-render.Frustum.sees, ribbon::slice_draw]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 934
+@source_line 942
 
 ---
 
@@ -915,7 +924,7 @@
 @sig (mut self, input: ParticleInput, up: Uploads, out: ParticleFrame, job: MeshJob, (pool,alive,instances,layout): (PoolBuffers, Buffer, Buffer, AttributeLayout), slices: [(u32, OwnedInstance)], rows: [u32], draws: [PendingDraw]) -> None ! RenderError
 @calls [concordia-render.Uploads.alloc, concordia-rhi.Device.buffer_index, barrier, PoolBuffers.buffers, all_access, SparxMeshArgsPush.bytes, groups, draw_access, SpriteRow.attribute_words, SpriteRow.words, SpritePipelines.mesh, concordia-render.Frustum.new, concordia-render.Frustum.sees, slice_mesh_draw]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1023
+@source_line 1031
 
 ---
 
@@ -924,7 +933,7 @@
 @sig (self, input: ParticleInput, up: Uploads, out: ParticleFrame, (pool,alive,instances): (PoolBuffers, Buffer, Buffer), layout: AttributeLayout) -> (u32, u32) ! RenderError
 @calls [padded, concordia-render.Uploads.alloc, concordia-rhi.Device.buffer_index, concordia-sparx.AttributeLayout.region, SparxSortPush.with_view, PoolBuffers.buffers, commands, barrier, all_access, draw_access]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1146
+@source_line 1154
 
 ---
 
@@ -940,7 +949,7 @@
   frustum: Frustum
   definition: Definition
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1207
+@source_line 1215
 
 ---
 
@@ -952,7 +961,7 @@
   emitter: str
   definition: DefinitionId
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1218
+@source_line 1226
 
 ---
 
@@ -974,7 +983,7 @@
   inputs: InstanceInputs
 @methods new, sim
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1225
+@source_line 1233
 
 ---
 
@@ -982,14 +991,14 @@
 @sig (e: Emitted, decoded: dict[AssetRef, Effect], history: TransformHistory) -> OwnedInstance?
 @calls [concordia-sparx/interface.TransformHistory.get, concordia-sparx/engine.instance_inputs, instance_key, concordia-sparx/engine.EffectInstance.emitter_seed]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1241
+@source_line 1249
 
 ---
 
 @fn OwnedInstance.sim
 @sig (self) -> SimInstance
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1275
+@source_line 1283
 
 ---
 
@@ -1001,7 +1010,7 @@
 @methods compile, version
 @implements [ShaderCompiler]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1350
+@source_line 1358
 
 ---
 
@@ -1010,7 +1019,7 @@
 @calls [concordia-shaders.ShaderCompiler.compile]
 @trait_impl ShaderCompiler
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1353
+@source_line 1361
 
 ---
 
@@ -1019,7 +1028,7 @@
 @calls [concordia-shaders.ShaderCompiler.version]
 @trait_impl ShaderCompiler
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1360
+@source_line 1368
 
 ---
 
@@ -2220,7 +2229,7 @@
 @sig (sim: SparxSim, owned: [OwnedInstance]) -> [CountedSlice]
 @calls [SparxSim.definition, Definition.pool, Definition.emitter_name, Definition.slice_of]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1292
+@source_line 1300
 
 ---
 
@@ -2228,7 +2237,7 @@
 @purpose The reference a particle material's fitted copy lives under (`…/sparx-budget-1` below it)
 @sig (reference: AssetRef) -> AssetRef
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1311
+@source_line 1319
 
 ---
 
@@ -2237,7 +2246,7 @@
 @sig (effect: Effect, modules: dict[AssetRef, ProjectModule]) -> u64
 @calls [concordia-render.effect_modules]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1326
+@source_line 1334
 
 ---
 
@@ -2245,7 +2254,7 @@
 @purpose An instance's key: its entity, emitter and generation (a restart is a new, empty instance)
 @sig (instance: EffectInstance, emitter: str) -> u64
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1341
+@source_line 1349
 
 ---
 
@@ -2254,7 +2263,7 @@
 @sig (device: dyn Device, sim: SparxSim) -> dict[(DefinitionId, u32), u32] ! RenderError
 @calls [SparxSim.definitions, Definition.pool, download]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1367
+@source_line 1375
 
 ---
 
@@ -2263,7 +2272,7 @@
 @sig (device: dyn Device, buffer: Buffer, bytes: u64) -> [u32] ! RenderError
 @calls [concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1385
+@source_line 1393
 
 ---
 
@@ -2272,7 +2281,7 @@
 @sig (graph: RenderGraph, (simulate,sort): ([Command], [Command]), depth: GraphTexture?) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded]
 @source_file crates/concordia-render/src/sparx/effects.rs
-@source_line 1419
+@source_line 1427
 
 ---
 

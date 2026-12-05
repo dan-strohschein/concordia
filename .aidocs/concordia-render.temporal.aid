@@ -3,6 +3,7 @@
 @module concordia-render/temporal
 @lang rust
 @version 0.0.0
+@code_version git:644a0cb4
 @purpose Temporal anti-aliasing and upscaling (M4 4.6, ADR-0103): the settings, the internal size, the jitter sequence, the...
 @depends [concordia-api, concordia-render, concordia-render/graph, concordia-rhi]
 @aid_version 0.2

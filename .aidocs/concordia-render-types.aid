@@ -3,9 +3,54 @@
 @module concordia-render-types
 @lang rust
 @version 0.0.0
+@code_version git:644a0cb4
 @purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
 @depends [concordia-terra]
 @aid_version 0.2
+
+---
+
+@const MAX_LEVELS
+@purpose The most levels the chain builds (the first is half resolution)
+@type usize
+@value 6
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 18
+
+---
+
+@const MIN_LEVEL_SIDE
+@purpose A level is built only while both its sides have at least this many texels
+@type u32
+@value 4
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 20
+
+---
+
+@const MAX_THRESHOLD
+@purpose The largest `threshold`
+@type f32
+@value 64.0
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 22
+
+---
+
+@const MAX_RADIUS
+@purpose The largest `radius`
+@type f32
+@value 4.0
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 24
+
+---
+
+@const TAPS
+@purpose The 13-tap downsample's taps (offsets from the destination texel's centre, in source texels, each a 2 × 2 average)...
+@type [([i64; 2], f32); 13]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 27
 
 ---
 
@@ -113,6 +158,112 @@
 
 ---
 
+@type Bloom
+@kind struct
+@purpose Bloom on a camera (off while `intensity` is 0, the default until M16's gate)
+@fields
+  intensity: f32 — How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix
+  threshold: f32 — Pre-exposed brightness below which nothing blooms (0: everything blooms, physically)
+  knee: f32 — The soft knee's width as a fraction of `threshold` (0: a hard cut)
+  radius: f32 — The upsample's tent radius, in texels of the smaller level
+@methods default, validate, is_on
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 46
+
+---
+
+@fn Bloom.default
+@sig () -> Bloom
+@trait_impl Default
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 62
+
+---
+
+@fn Bloom.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! BloomError
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 103
+
+---
+
+@fn Bloom.is_on
+@purpose Whether the chain runs (intensity above 0)
+@sig (self) -> bool
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 124
+
+---
+
+@type BloomError
+@kind enum
+@purpose Why bloom settings or an image were refused
+@variants
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
+  | ImageSize(width: u32, height: u32, expected: usize, got: usize) — An image's pixels didn't fill its size
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 74
+
+---
+
+@type HdrImage
+@kind struct
+@purpose A linear HDR image (row-major RGB)
+@fields
+  width: NonZeroU32
+  height: NonZeroU32
+  pixels: [[f32; 3]]
+@methods new, width, height, pixels, at
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 131
+
+---
+
+@fn HdrImage.new
+@purpose An image of `width` × `height` `pixels`, refused when they don't fill it
+@sig (width: NonZeroU32, height: NonZeroU32, pixels: [[f32; 3]]) -> HdrImage ! BloomError
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 139
+
+---
+
+@fn HdrImage.width
+@purpose Its width
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 161
+
+---
+
+@fn HdrImage.height
+@purpose Its height
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 166
+
+---
+
+@fn HdrImage.pixels
+@purpose Its pixels, row by row
+@sig (self) -> [[f32; 3]]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 171
+
+---
+
+@fn HdrImage.at
+@purpose The pixel at (`x`, `y`), clamped to the edges
+@sig (self, x: i64, y: i64) -> [f32; 3]
+@calls [HdrImage.width, HdrImage.height]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 176
+
+---
+
 @type ProjectionError
 @kind newtype
 @purpose Why a projection cannot make a matrix
@@ -189,6 +340,8 @@
   exposure_ev100: f32 — Exposure as EV100 (physical camera; 15 suits direct sunlight)
   exposure: Exposure — Manual or auto exposure, and compensation (M16 16.2; Manual by default)
   tonemap: Tonemap — Tone mapping
+  bloom: Bloom — Bloom (off by default; M16 16.1).
+  depth_of_field: DepthOfField — Depth of field (off by default; M16 16.4).
   priority: i32 — The highest priority camera is the default view
 @methods default, exposure
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
@@ -199,10 +352,10 @@
 
 @fn Camera.default
 @sig () -> Camera
-@calls [Projection.default]
+@calls [Projection.default, Bloom.default, DepthOfField.default]
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 88
+@source_line 92
 
 ---
 
@@ -210,7 +363,7 @@
 @purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^(EV100 − compensation)) (Lagarde & de Rousiers 2014;...
 @sig (self) -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 104
+@source_line 110
 
 ---
 
@@ -225,7 +378,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 113
+@source_line 119
 
 ---
 
@@ -233,7 +386,7 @@
 @sig () -> DirectionalLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 129
+@source_line 135
 
 ---
 
@@ -249,7 +402,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 143
+@source_line 149
 
 ---
 
@@ -257,7 +410,7 @@
 @sig () -> PointLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 161
+@source_line 167
 
 ---
 
@@ -275,7 +428,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 176
+@source_line 182
 
 ---
 
@@ -283,7 +436,7 @@
 @sig () -> SpotLight
 @trait_impl Default
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 200
+@source_line 206
 
 ---
 
@@ -296,7 +449,157 @@
   skybox: bool — Draw the map behind everything
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 217
+@source_line 223
+
+---
+
+@type Sensor
+@kind struct
+@purpose The image area of the camera's sensor (film back), in millimetres
+@fields
+  width: f32 — Width in millimetres (importers carry Unreal's filmback width here)
+  height: f32 — Height in millimetres: with the camera's `fov_y` it gives the focal length
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 17
+
+---
+
+@fn Sensor.default
+@sig () -> Sensor
+@trait_impl Default
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 27
+
+---
+
+@type DepthOfField
+@kind struct
+@purpose Depth of field on a camera (off by default until M16's gate)
+@fields
+  enabled: bool — Whether the frame is blurred by depth
+  aperture: f32 — The aperture as an f-stop (focal length / diameter); it never changes the exposure
+  focus_distance: f32 — The distance in focus, in metres along the view direction
+  sensor: Sensor — The sensor (film back), in millimetres
+  max_coc: f32 — The largest blur radius as a fraction of the image's width
+@methods default, validate, lens
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 38
+
+---
+
+@fn DepthOfField.default
+@sig () -> DepthOfField
+@calls [Sensor.default]
+@trait_impl Default
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 55
+
+---
+
+@fn DepthOfField.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! DofError
+@calls [in_range]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 106
+
+---
+
+@fn DepthOfField.lens
+@purpose The thin lens of a perspective camera with vertical field of view `fov_y` (radians)
+@sig (self, fov_y: f32) -> ThinLens ! DofError
+@calls [DepthOfField.validate]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 115
+
+---
+
+@type DofError
+@kind enum
+@purpose Why depth-of-field settings, a lens or an image size were refused
+@variants
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A setting was not finite or out of its range
+  | FieldOfView(f32) — The vertical field of view was not in (0, π)
+  | FocusInsideLens(focus: f32, focal: f32) — The focus was not beyond the focal length, so nothing can be in focus
+  | ImageSize(width: u32, height: u32) — An image side was zero
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 68
+
+---
+
+@type ThinLens
+@kind struct
+@purpose A validated thin lens: what the circle of confusion is computed from
+@fields
+  focal_mm: f32
+  aperture: f32
+  focus_m: f32
+  sensor_height_mm: f32
+  max_coc: f32
+@methods focal_length_mm, scale_mm, coc_mm, terms
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 152
+
+---
+
+@fn ThinLens.focal_length_mm
+@purpose The focal length in millimetres
+@sig (self) -> f32
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 174
+
+---
+
+@fn ThinLens.scale_mm
+@purpose `K` in millimetres: the sensor diameter of a point at infinity, `f² / (N · (s − f))`
+@sig (self) -> f32
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 179
+
+---
+
+@fn ThinLens.coc_mm
+@purpose The signed diameter on the sensor in millimetres of a point at view depth `z` metres (negative in front of the...
+@sig (self, z: f32) -> f32
+@calls [ThinLens.scale_mm]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 186
+
+---
+
+@fn ThinLens.terms
+@purpose The per-pixel terms for an image of `width` × `height` pixels
+@sig (self, width: u32, height: u32) -> CocTerms ! DofError
+@calls [ThinLens.scale_mm]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 194
+
+---
+
+@type CocTerms
+@kind struct
+@purpose The circle of confusion in pixels of one image size: `diameter(z) = clamp(scale · (1 − focus / z), −2 · max_radius,...
+@fields
+  scale: f32 — `K` in pixels: the diameter of a point at infinity
+  focus: f32 — The focus distance in metres
+  max_radius: f32 — The largest radius in pixels (`max_coc` × the image's width)
+@methods diameter
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 163
+
+---
+
+@fn CocTerms.diameter
+@purpose The signed diameter in pixels of a point at view depth `z` metres, clamped to the largest
+@sig (self, z: f32) -> f32
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 208
 
 ---
 
@@ -673,6 +976,109 @@
 
 ---
 
+@fn level_sizes
+@purpose The chain's level sizes for a `width` × `height` input: half of it rounding up, each level halving the one before,...
+@sig (width: NonZeroU32, height: NonZeroU32) -> [[u32; 2]]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 185
+
+---
+
+@fn luma
+@purpose Rec
+@sig (c: [f32; 3]) -> f32
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 199
+
+---
+
+@fn prefilter
+@purpose The part of `c` above the soft-knee threshold (the identity while `threshold` is 0)
+@sig (c: [f32; 3], threshold: f32, knee: f32) -> [f32; 3]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 204
+
+---
+
+@fn chain
+@purpose The chain's result at the first level's size: the upsampled sum of every level (the composite divides it by the...
+@sig (hdr: HdrImage, settings: Bloom) -> HdrImage?
+@calls [level_sizes, prefilter, downsample, upsample_add]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 218
+
+---
+
+@fn composite
+@purpose The frame after the composite (`hdr` unchanged while bloom is off or the image too small)
+@sig (hdr: HdrImage, settings: Bloom) -> HdrImage
+@calls [Bloom.is_on, chain, level_sizes, HdrImage.width, HdrImage.height, scaled, tent, prefilter]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 241
+
+---
+
+@fn downsample
+@purpose One level of `size` from `source`: the 13 taps, each a 2 × 2 average that on the first level is Karis-weighted (each...
+@sig (source: HdrImage, size: [u32; 2], karis: bool) -> HdrImage
+@calls [corner, image]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 269
+
+---
+
+@fn corner
+@purpose The average of the 2 × 2 texels around the texel corner `c`, Karis-weighted when `karis`
+@sig (source: HdrImage, [x,y]: [i64; 2], karis: bool) -> [f32; 3]
+@calls [HdrImage.at, luma]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 286
+
+---
+
+@fn upsample_add
+@purpose `down` plus `small`'s tent upsample at `radius`
+@sig (down: HdrImage, small: HdrImage, radius: f32) -> HdrImage
+@calls [HdrImage.width, HdrImage.height, tent, scaled, image]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 307
+
+---
+
+@fn image
+@purpose An image of `size` (its pixels are built to fill it)
+@sig (size: [u32; 2], pixels: [[f32; 3]]) -> HdrImage
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 324
+
+---
+
+@fn scaled
+@purpose Where texel `pixel` of a `large` image's centre falls in a `small` one (texel units)
+@sig (pixel: [u32; 2], large: [u32; 2], small: [u32; 2]) -> [f32; 2]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 334
+
+---
+
+@fn tent
+@purpose The 3 × 3 tent (1 2 1 / 16) over `image` around `p`, `radius` texels apart
+@sig (image: HdrImage, p: [f32; 2], radius: f32) -> [f32; 3]
+@calls [bilinear]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 339
+
+---
+
+@fn bilinear
+@purpose `image` at continuous texel coordinate `p` (texel centres at i + 0.5), bilinearly, clamped
+@sig (image: HdrImage, p: [f32; 2]) -> [f32; 3]
+@calls [HdrImage.at]
+@source_file crates/concordia-render-types/src/bloom.rs
+@source_line 353
+
+---
+
 @fn view_matrix
 @purpose The view matrix of a camera entity's world matrix (scale removed; looks down -Z)
 @sig (world: Mat4) -> Mat4
@@ -692,14 +1098,22 @@
 @fn one
 @sig () -> f32
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 229
+@source_line 235
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-render-types/src/components.rs
-@source_line 233
+@source_line 239
+
+---
+
+@fn in_range
+@purpose `Ok` when `value` is finite and in `min..=max`, else the error naming `field`
+@sig (field: str, value: f32, min: f32, max: f32) -> None ! DofError
+@source_file crates/concordia-render-types/src/dof.rs
+@source_line 138
 
 ---
 
@@ -791,7 +1205,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 27
+@source_line 32
 
 ---
 

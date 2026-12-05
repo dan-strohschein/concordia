@@ -2,6 +2,7 @@
 //! PBR, cameras, headless capture and `capture.screenshot` (ADR-0040).
 
 mod assets;
+pub mod bloom;
 mod budget;
 mod camera;
 mod cloth;
@@ -38,6 +39,7 @@ mod perf_frames;
 mod pieces;
 mod pipelines;
 mod pointer;
+mod post;
 mod prepass;
 mod programs;
 mod readback;
@@ -70,12 +72,13 @@ pub mod vsm;
 mod wrap_check;
 
 pub use assets::{AssetSource, MemoryAssets, resolve};
+pub use bloom::{BloomCompositePush, BloomPush};
 pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
-    AutoExposure, Camera, DirectionalLight, Environment, Exposure, ExposureMode, Fog, Metering,
-    Msaa, PointLight, Projection, SpotLight, Tonemap,
+    AutoExposure, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Exposure,
+    ExposureMode, Fog, Metering, Msaa, PointLight, Projection, Sensor, SpotLight, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
@@ -111,6 +114,7 @@ pub use pointer::{
     ViewportPointerRay, ViewportPointerRayParams, ViewportPointerRayResult, camera_ray,
     clip_from_world, scene_camera, world_ui_lens,
 };
+pub use post::dof::DofPush;
 pub use prepass::PrepassImage;
 pub use renderer::{
     FrameCallbacks, Image, MAX_SIZE, MotionImage, RenderRequest, RenderStats, Renderer,

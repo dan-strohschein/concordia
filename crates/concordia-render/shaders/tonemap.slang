@@ -1,6 +1,9 @@
 // HDR → display. Mirrors concordia_render::tonemap (CPU reference; a test keeps them equal):
 // 0 AgX (Sobotka; minimal analytic fit), 1 Khronos PBR Neutral, 2 ACES fitted (Narkowicz), 3 linear clamp.
+// Each pipeline variant is one entry point over `display`: `tonemap` (the plain frame) and
+// `tonemap_bloom` (M16 16.1, bloom composited first); later post effects add their own.
 import bindless;
+import bloom;
 
 struct TonemapPush { uint hdr; uint mode; };
 struct VsOut { float4 position : SV_Position; };
@@ -55,12 +58,24 @@ float3 aces(float3 x) {
     return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
 }
 
+// The display colour of pre-exposed HDR `c` under tonemapper `mode`.
+float4 display(float3 c, uint mode) {
+    float3 mapped = c;
+    if (mode == 0) { mapped = agx(c); }
+    else if (mode == 1) { mapped = pbr_neutral(c); }
+    else if (mode == 2) { mapped = aces(c); }
+    return float4(saturate(mapped), 1.0);
+}
+
 [shader("fragment")]
 float4 tonemap(VsOut i, uniform TonemapPush push) : SV_Target {
     float3 c = g_textures.tex[push.hdr].Load(int3(int2(i.position.xy), 0)).rgb;
-    float3 mapped = c;
-    if (push.mode == 0) { mapped = agx(c); }
-    else if (push.mode == 1) { mapped = pbr_neutral(c); }
-    else if (push.mode == 2) { mapped = aces(c); }
-    return float4(saturate(mapped), 1.0);
+    return display(c, push.mode);
+}
+
+[shader("fragment")]
+float4 tonemap_bloom(VsOut i, uniform BloomCompositePush push) : SV_Target {
+    uint2 pixel = uint2(i.position.xy);
+    float3 c = g_textures.tex[push.hdr].Load(int3(int2(pixel), 0)).rgb;
+    return display(bloom_composite(push, c, pixel), push.mode);
 }

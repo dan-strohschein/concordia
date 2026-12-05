@@ -61,6 +61,7 @@ export type Tonemap = "AgX" | "KhronosPbrNeutral" | "AcesFitted" | "Linear";
  * A view into the world (the entity's `Transform` places it; it looks down its -Z).
  */
 export interface Camera {
+  bloom?: Bloom;
   /**
    * Linear clear color (RGBA).
    *
@@ -68,6 +69,7 @@ export interface Camera {
    * @maxItems 4
    */
   clear?: [number, number, number, number];
+  depth_of_field?: DepthOfField;
   exposure?: Exposure;
   /**
    * Exposure as EV100 (physical camera; 15 suits direct sunlight).
@@ -80,6 +82,62 @@ export interface Camera {
   priority?: number;
   projection?: Projection;
   tonemap?: Tonemap;
+}
+/**
+ * Bloom (off by default; M16 16.1).
+ */
+export interface Bloom {
+  /**
+   * How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.
+   */
+  intensity?: number;
+  /**
+   * The soft knee's width as a fraction of `threshold` (0: a hard cut).
+   */
+  knee?: number;
+  /**
+   * The upsample's tent radius, in texels of the smaller level.
+   */
+  radius?: number;
+  /**
+   * Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).
+   */
+  threshold?: number;
+}
+/**
+ * Depth of field (off by default; M16 16.4).
+ */
+export interface DepthOfField {
+  /**
+   * The aperture as an f-stop (focal length / diameter); it never changes the exposure.
+   */
+  aperture?: number;
+  /**
+   * Whether the frame is blurred by depth.
+   */
+  enabled?: boolean;
+  /**
+   * The distance in focus, in metres along the view direction.
+   */
+  focus_distance?: number;
+  /**
+   * The largest blur radius as a fraction of the image's width.
+   */
+  max_coc?: number;
+  sensor?: Sensor;
+}
+/**
+ * The sensor (film back), in millimetres.
+ */
+export interface Sensor {
+  /**
+   * Height in millimetres: with the camera's `fov_y` it gives the focal length.
+   */
+  height?: number;
+  /**
+   * Width in millimetres (importers carry Unreal's filmback width here).
+   */
+  width?: number;
 }
 /**
  * Manual or auto exposure, and compensation (M16 16.2; Manual by default).

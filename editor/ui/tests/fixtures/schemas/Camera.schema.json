@@ -49,6 +49,74 @@
       "type": "object",
       "x-concordia-type": "AutoExposure"
     },
+    "Bloom": {
+      "additionalProperties": false,
+      "description": "Bloom on a camera (off while `intensity` is 0, the default until M16's gate).",
+      "properties": {
+        "intensity": {
+          "description": "How much of the image is the bloom (0: off; 1: all of it), an energy-conserving mix.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "knee": {
+          "description": "The soft knee's width as a fraction of `threshold` (0: a hard cut).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "radius": {
+          "description": "The upsample's tent radius, in texels of the smaller level.",
+          "maximum": 4.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "threshold": {
+          "description": "Pre-exposed brightness below which nothing blooms (0: everything blooms, physically).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "Bloom",
+      "type": "object",
+      "x-concordia-type": "Bloom"
+    },
+    "DepthOfField": {
+      "additionalProperties": false,
+      "description": "Depth of field on a camera (off by default until M16's gate).",
+      "properties": {
+        "aperture": {
+          "description": "The aperture as an f-stop (focal length / diameter); it never changes the exposure.",
+          "maximum": 64.0,
+          "minimum": 0.7,
+          "type": "number"
+        },
+        "enabled": {
+          "description": "Whether the frame is blurred by depth.",
+          "type": "boolean"
+        },
+        "focus_distance": {
+          "description": "The distance in focus, in metres along the view direction.",
+          "maximum": 100000.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "max_coc": {
+          "description": "The largest blur radius as a fraction of the image's width.",
+          "maximum": 0.1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "sensor": {
+          "$ref": "#/$defs/Sensor",
+          "description": "The sensor (film back), in millimetres."
+        }
+      },
+      "title": "DepthOfField",
+      "type": "object",
+      "x-concordia-type": "DepthOfField"
+    },
     "Exposure": {
       "additionalProperties": false,
       "description": "A camera's exposure: how it is picked and a compensation in stops.",
@@ -199,6 +267,27 @@
       "title": "Projection",
       "x-concordia-type": "Projection"
     },
+    "Sensor": {
+      "additionalProperties": false,
+      "description": "The image area of the camera's sensor (film back), in millimetres.",
+      "properties": {
+        "height": {
+          "description": "Height in millimetres: with the camera's `fov_y` it gives the focal length.",
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "type": "number"
+        },
+        "width": {
+          "description": "Width in millimetres (importers carry Unreal's filmback width here).",
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "type": "number"
+        }
+      },
+      "title": "Sensor",
+      "type": "object",
+      "x-concordia-type": "Sensor"
+    },
     "Tonemap": {
       "description": "Maps HDR scene color to the display.",
       "oneOf": [
@@ -226,12 +315,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
+    "bloom": {
+      "intensity": 0.0,
+      "knee": 0.5,
+      "radius": 1.0,
+      "threshold": 0.0
+    },
     "clear": [
       0.0,
       0.0,
       0.0,
       1.0
     ],
+    "depth_of_field": {
+      "aperture": 4.0,
+      "enabled": false,
+      "focus_distance": 10.0,
+      "max_coc": 0.02500000037252903,
+      "sensor": {
+        "height": 24.0,
+        "width": 36.0
+      }
+    },
     "exposure": {
       "compensation": 0.0,
       "mode": "Manual"
@@ -250,6 +355,10 @@
   },
   "description": "A view into the world (the entity's `Transform` places it; it looks down its -Z).",
   "properties": {
+    "bloom": {
+      "$ref": "#/$defs/Bloom",
+      "description": "Bloom (off by default; M16 16.1)."
+    },
     "clear": {
       "description": "Linear clear color (RGBA).",
       "items": {
@@ -259,6 +368,10 @@
       "minItems": 4,
       "type": "array",
       "x-concordia-widget": "color"
+    },
+    "depth_of_field": {
+      "$ref": "#/$defs/DepthOfField",
+      "description": "Depth of field (off by default; M16 16.4)."
     },
     "exposure": {
       "$ref": "#/$defs/Exposure",
