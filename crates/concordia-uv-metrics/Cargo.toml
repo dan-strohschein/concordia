@@ -14,3 +14,7 @@ workspace = true
 [dependencies]
 blake3.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+# tests/public_api.rs: `uv_hash` against its documented bytes.
+blake3.workspace = true

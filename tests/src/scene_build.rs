@@ -78,6 +78,16 @@ impl SceneBuilder {
         &self.engine
     }
 
+    /// The engine, mutably (to read a module's state, e.g. load a mesh from the `AssetDb`).
+    pub fn engine_mut(&mut self) -> &mut Engine {
+        &mut self.engine
+    }
+
+    /// The project's root directory.
+    pub fn root(&self) -> &Path {
+        &self.project
+    }
+
     /// The acting tool.
     pub fn actor(&self) -> &str {
         &self.actor

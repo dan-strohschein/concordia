@@ -14,7 +14,6 @@
   CONCORDIA_REVIEW_DIR: str — read by keep_for_review
   GODOT_BIN: str — read by godot_bin
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -2071,7 +2070,7 @@
 @fn Session.open_masked
 @purpose [`Session::open`] on devices with `mask` hidden (None: `CONCORDIA_CAPS_MASK`'s)
 @sig (file: ReferenceFile, mask: CapsMask?) -> Session ! str
-@calls [concordia-app.Project.load, fail, concordia-api.Engine.new, Session.call]
+@calls [concordia-app.Project.load, fail, concordia-api.Engine.new, Session.call, pin_cameras]
 @source_file tests/src/reference.rs
 @source_line 309
 
@@ -2081,7 +2080,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! str
 @calls [concordia-api.Engine.call, fail]
 @source_file tests/src/reference.rs
-@source_line 345
+@source_line 347
 
 ---
 
@@ -2089,7 +2088,7 @@
 @sig (mut self, file: ReferenceFile, seed: u32) -> Traced ! str
 @calls [reference::view, concordia-pathtrace.module::trace, fail]
 @source_file tests/src/reference.rs
-@source_line 351
+@source_line 353
 
 ---
 
@@ -2097,7 +2096,7 @@
 @sig (mut self, file: ReferenceFile) -> RgbaImage ! str
 @calls [Session.screenshot_mode]
 @source_file tests/src/reference.rs
-@source_line 367
+@source_line 369
 
 ---
 
@@ -2106,7 +2105,7 @@
 @sig (mut self, file: ReferenceFile, mode: str?) -> RgbaImage ! str
 @calls [reference::view, Session.call, concordia-testkit.RgbaImage.from_png]
 @source_file tests/src/reference.rs
-@source_line 372
+@source_line 374
 
 ---
 
@@ -2435,7 +2434,7 @@
   actor: str
   project: PathBuf
   materials: dict[str, str]
-@methods open, open_masked, open_project, open_on, engine, actor, call, import_materials, import, write_material, rows, screenshot, material, place, block, room, generate, fresh, save, camera
+@methods open, open_masked, open_project, open_on, engine, engine_mut, root, actor, call, import_materials, import, write_material, rows, screenshot, material, place, block, room, generate, fresh, save, camera
 @source_file tests/src/scene_build.rs
 @source_line 29
 
@@ -2484,11 +2483,27 @@
 
 ---
 
+@fn SceneBuilder.engine_mut
+@purpose The engine, mutably (to read a module's state, e.g. load a mesh from the `AssetDb`)
+@sig (mut self) -> Engine
+@source_file tests/src/scene_build.rs
+@source_line 82
+
+---
+
+@fn SceneBuilder.root
+@purpose The project's root directory
+@sig (self) -> Path
+@source_file tests/src/scene_build.rs
+@source_line 87
+
+---
+
 @fn SceneBuilder.actor
 @purpose The acting tool
 @sig (self) -> str
 @source_file tests/src/scene_build.rs
-@source_line 82
+@source_line 92
 
 ---
 
@@ -2497,7 +2512,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! dyn Error
 @calls [concordia-api.Engine.call]
 @source_file tests/src/scene_build.rs
-@source_line 87
+@source_line 97
 
 ---
 
@@ -2506,7 +2521,7 @@
 @sig (mut self, paths: [str]) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 94
+@source_line 104
 
 ---
 
@@ -2515,7 +2530,7 @@
 @sig (mut self, path: str) -> str ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 106
+@source_line 116
 
 ---
 
@@ -2524,7 +2539,7 @@
 @sig (mut self, name: str, alpha: str, unlit: bool, slab: Slab) -> str ! dyn Error
 @calls [Slab.material_text, SceneBuilder.import]
 @source_file tests/src/scene_build.rs
-@source_line 115
+@source_line 125
 
 ---
 
@@ -2533,7 +2548,7 @@
 @sig (mut self, with: [str]) -> [Value] ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 130
+@source_line 140
 
 ---
 
@@ -2542,7 +2557,7 @@
 @sig (mut self, params: Value) -> RgbaImage ! dyn Error
 @calls [SceneBuilder.call, concordia-testkit.RgbaImage.from_png]
 @source_file tests/src/scene_build.rs
-@source_line 148
+@source_line 158
 
 ---
 
@@ -2550,7 +2565,7 @@
 @purpose The asset ref of material `name` (`materials/<name>.material.ron`, imported)
 @sig (self, name: str) -> str
 @source_file tests/src/scene_build.rs
-@source_line 161
+@source_line 171
 
 ---
 
@@ -2559,7 +2574,7 @@
 @sig (mut self, name: str, mesh: str, material: str, at: [f32; 3], scale: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.material, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 166
+@source_line 176
 
 ---
 
@@ -2568,7 +2583,7 @@
 @sig (mut self, name: str, material: str, at: [f32; 3], size: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.place]
 @source_file tests/src/scene_build.rs
-@source_line 187
+@source_line 197
 
 ---
 
@@ -2577,7 +2592,7 @@
 @sig (mut self, size: [f32; 3], wall: f32, roof: bool) -> None ! dyn Error
 @calls [SceneBuilder.block]
 @source_file tests/src/scene_build.rs
-@source_line 199
+@source_line 209
 
 ---
 
@@ -2586,7 +2601,7 @@
 @sig (mut self, path: str, request: Value, seed: u64) -> str ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 244
+@source_line 254
 
 ---
 
@@ -2595,7 +2610,7 @@
 @sig (mut self, path: str, name: str) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 264
+@source_line 274
 
 ---
 
@@ -2604,7 +2619,7 @@
 @sig (mut self) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 278
+@source_line 288
 
 ---
 
@@ -2613,7 +2628,7 @@
 @sig (mut self, eye: Vec3, target: Vec3, lens: Lens) -> None ! dyn Error
 @calls [concordia-render-types.Projection.default, concordia-render.View.world_matrix, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 285
+@source_line 295
 
 ---
 
@@ -2630,7 +2645,7 @@
 @methods default, material_text
 @implements [Debug, Clone, Default]
 @source_file tests/src/scene_build.rs
-@source_line 308
+@source_line 318
 
 ---
 
@@ -2638,7 +2653,7 @@
 @sig () -> Slab
 @trait_impl Default
 @source_file tests/src/scene_build.rs
-@source_line 324
+@source_line 334
 
 ---
 
@@ -2646,7 +2661,7 @@
 @purpose The material file's text: this slab with `alpha`, lit unless `unlit`
 @sig (self, alpha: str, unlit: bool) -> str
 @source_file tests/src/scene_build.rs
-@source_line 338
+@source_line 348
 
 ---
 
@@ -3500,7 +3515,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 34
+@source_line 35
 
 ---
 
@@ -3509,7 +3524,7 @@
 @sig () -> bool
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/lib.rs
-@source_line 45
+@source_line 46
 
 ---
 
@@ -3518,7 +3533,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 61
+@source_line 62
 
 ---
 
@@ -3527,7 +3542,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 68
+@source_line 69
 
 ---
 
@@ -3536,7 +3551,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 74
+@source_line 75
 
 ---
 
@@ -3545,7 +3560,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 90
+@source_line 91
 
 ---
 
@@ -3554,7 +3569,7 @@
 @sig (from: Path, to: Path) -> None ! io.Error
 @calls [copy_project_skipping]
 @source_file tests/src/lib.rs
-@source_line 99
+@source_line 100
 
 ---
 
@@ -3562,7 +3577,7 @@
 @purpose Copies the project at `from` into `to`, skipping entries named in `skip` at any depth
 @sig (from: Path, to: Path, skip: [str]) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 104
+@source_line 105
 
 ---
 
@@ -3570,7 +3585,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 127
+@source_line 128
 
 ---
 
@@ -3579,7 +3594,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 142
+@source_line 143
 
 ---
 
@@ -3588,7 +3603,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 154
+@source_line 155
 
 ---
 
@@ -3597,7 +3612,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 165
+@source_line 166
 
 ---
 
@@ -3874,6 +3889,24 @@
 
 ---
 
+@fn pin_cameras
+@purpose Every camera of the open scene set to `Camera::post_off` of itself, through `call` (an Engine API call: method and...
+@sig (call: fn(str, Value) -> Result[Value, str]) -> None ! str
+@calls [concordia-render-types.Camera.post_off]
+@source_file tests/src/post_pin.rs
+@source_line 9
+
+---
+
+@fn post_off
+@purpose A code-built camera's `entity.spawn` JSON pinned post-off (its fields kept, the rest the defaults), so a golden of a...
+@sig (camera: Value) -> Value
+@calls [concordia-render-types.Camera.post_off]
+@source_file tests/src/post_pin.rs
+@source_line 37
+
+---
+
 @fn cape_panel
 @purpose The cape: hung from the chest, across the shoulder blades and down to the knees, flaring back
 @sig () -> ClothPanel
@@ -4103,7 +4136,7 @@
 @sig (suite: str, name: str, reference: RgbaImage, image: RgbaImage) -> None
 @calls [repo_root, concordia-testkit.Golden.new, concordia-testkit.Golden.write_comparison]
 @source_file tests/src/reference.rs
-@source_line 397
+@source_line 399
 
 ---
 
@@ -4960,21 +4993,3 @@
 @calls [concordia-gen.ProviderRegistry.procedural, concordia-gen.ProviderRegistry.get, orb_texture_request, concordia-gen.GenContext.new]
 @source_file tests/src/unreal_bundle.rs
 @source_line 171
-
----
-
-@fn post_pin.pin_cameras
-@purpose Every camera of the open scene set to `Camera::post_off` of itself through Engine API calls (M16 16.8, ADR-0345); the reference harness calls it on every scene it opens
-@sig (call: FnMut(str, Value) -> Value ! str) -> None ! str
-@calls [concordia-render.Camera.post_off]
-@source_file tests/src/post_pin.rs
-@source_line 9
-
----
-
-@fn post_pin.post_off
-@purpose A code-built camera's `entity.spawn` JSON pinned post-off, so goldens of code-built scenes render as before the flip
-@sig (camera: Value) -> Value
-@calls [concordia-render.Camera.post_off]
-@source_file tests/src/post_pin.rs
-@source_line 34

@@ -58,6 +58,8 @@ mod m12_rig;
 mod m12_rig_perf;
 #[path = "../gates/m13_godot_graphs.rs"]
 mod m13_godot_graphs;
+#[path = "../gates/m15_uvs.rs"]
+mod m15_uvs;
 #[path = "../gates/m16_post.rs"]
 mod m16_post;
 #[path = "../gates/m1_live_check.rs"]

@@ -2008,6 +2008,8 @@ dependencies = [
  "concordia-translate",
  "concordia-translate-harness",
  "concordia-ui",
+ "concordia-unwrap",
+ "concordia-uv-metrics",
  "glam",
  "insta",
  "jsonschema",

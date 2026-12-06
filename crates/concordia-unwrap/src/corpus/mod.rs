@@ -137,22 +137,26 @@ impl Corpus {
         }
     }
 
+    /// The path of Khronos sample file `rel` (e.g. `Fox/glTF-Binary/Fox.glb`) under
+    /// `target/gltf-sample-assets/<commit>/Models`, whether or not it has been fetched.
+    pub fn sample_path(&self, rel: &str) -> PathBuf {
+        let commit = SAMPLE_MANIFEST
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("commit: \"")?.strip_suffix("\","));
+        debug_assert!(commit.is_some(), "the sample manifest names a commit");
+        self.root
+            .join("target/gltf-sample-assets")
+            .join(commit.unwrap_or_default())
+            .join("Models")
+            .join(rel)
+    }
+
     /// A Khronos sample under `target/gltf-sample-assets/<commit>/Models`.
     fn sample(
         &self,
         name: &'static str,
         rel: &str,
     ) -> Result<(Vec<[f32; 3]>, Vec<u32>), CorpusError> {
-        let commit = SAMPLE_MANIFEST
-            .lines()
-            .find_map(|l| l.trim().strip_prefix("commit: \"")?.strip_suffix("\","))
-            .ok_or_else(|| CorpusError::load(name, "the sample manifest has no commit"))?;
-        let path = self
-            .root
-            .join("target/gltf-sample-assets")
-            .join(commit)
-            .join("Models")
-            .join(rel);
-        gltf_file::load(name, &path, "run `just gltf-assets`")
+        gltf_file::load(name, &self.sample_path(rel), "run `just gltf-assets`")
     }
 }
