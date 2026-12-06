@@ -184,6 +184,14 @@ impl PluginProject {
                 ),
             ));
         }
+        if let Some(mixed) = manifest.mixed_kinds() {
+            problems.push(Problem::error(
+                ProblemKind::Manifest,
+                id,
+                mixed.message(id),
+                mixed.suggestion(),
+            ));
+        }
         problems.extend(schema_problems(id, &manifest));
         if let Err(e) = check_license(
             id,

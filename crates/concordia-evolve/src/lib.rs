@@ -39,8 +39,8 @@ pub use lock::{
     approve_with_library, grant,
 };
 pub use manifest::{
-    GenDecl, ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, ProcessDecl,
-    Provides, Target,
+    GenDecl, ManifestError, MixedKinds, ModuleDecl, ModuleKind, PluginInfo, PluginManifest,
+    ProcessDecl, Provides, Target,
 };
 pub use native::{
     EngineHost, HostError, LoadStage, NativeHost, NativePlugin, PluginCaller, PluginDir,

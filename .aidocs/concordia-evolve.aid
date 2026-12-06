@@ -945,6 +945,50 @@
 
 ---
 
+@fn PluginManifest.module_kinds
+@purpose The distinct module kinds, in declaration order; each kind needs its own host
+@sig (self) -> [ModuleKind]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 391
+
+---
+
+@fn PluginManifest.mixed_kinds
+@purpose Why the plugin can't load when its modules need more than one host (refused, never partly loaded); `None` otherwise
+@sig (self) -> MixedKinds?
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 403
+
+---
+
+@type MixedKinds
+@kind struct
+@purpose A plugin whose modules need more than one host: refused whole in M6
+@fields
+  kinds: [ModuleKind] — The kinds, in declaration order
+@methods message, suggestion
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 411
+
+---
+
+@fn MixedKinds.message
+@purpose The refusal, naming `id` and the kinds
+@sig (self, id: PluginId) -> str
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 423
+
+---
+
+@fn MixedKinds.suggestion
+@purpose The fix: one plugin per kind
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 432
+
+---
+
 @type GenDecl
 @kind struct
 @purpose A process module's gen provider

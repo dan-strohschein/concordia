@@ -387,6 +387,57 @@ impl PluginManifest {
 }
 
 impl PluginManifest {
+    /// The distinct module kinds, in declaration order; each kind needs its own host.
+    pub fn module_kinds(&self) -> Vec<ModuleKind> {
+        let mut kinds = Vec::new();
+        for module in &self.modules {
+            if !kinds.contains(&module.kind) {
+                kinds.push(module.kind);
+            }
+        }
+        kinds
+    }
+
+    /// Why the plugin can't load when its modules need more than one host (M6 loads a plugin
+    /// through one host, and refuses rather than load it partly); `None` otherwise.
+    pub fn mixed_kinds(&self) -> Option<MixedKinds> {
+        let kinds = self.module_kinds();
+        (kinds.len() > 1).then_some(MixedKinds { kinds })
+    }
+}
+
+/// A plugin whose modules need more than one host: refused whole in M6.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MixedKinds {
+    /// The kinds, in declaration order.
+    pub kinds: Vec<ModuleKind>,
+}
+
+impl MixedKinds {
+    fn names(&self) -> String {
+        let names: Vec<&str> = self.kinds.iter().map(|k| k.as_str()).collect();
+        names.join(", ")
+    }
+
+    /// The refusal, naming `id`, the kinds and the fix.
+    pub fn message(&self, id: &PluginId) -> String {
+        format!(
+            "plugin {id} has modules of more than one kind ({}); a plugin loads through one host, \
+             so it is refused rather than partly loaded: split it into one plugin per kind",
+            self.names()
+        )
+    }
+
+    /// The fix.
+    pub fn suggestion(&self) -> String {
+        format!(
+            "split it into one plugin per kind ({}), each with its own evolve.toml",
+            self.names()
+        )
+    }
+}
+
+impl PluginManifest {
     /// Checks each process module's `gen` with the registrar's own rules (one definition).
     fn validate_generators(&self) -> Result<(), String> {
         let mut registrar = concordia_evolve_api::Registrar::new(self.plugin.id.clone());

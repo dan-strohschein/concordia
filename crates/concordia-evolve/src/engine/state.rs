@@ -118,12 +118,16 @@ impl Plugins {
         }
     }
 
-    /// The host for `manifest`'s first module whose kind has one.
+    /// The host for `manifest`'s modules, which must all be of one kind.
     fn host_for(
         &self,
         id: &PluginId,
         manifest: &PluginManifest,
     ) -> Result<Arc<dyn PluginHost>, ApiError> {
+        if let Some(mixed) = manifest.mixed_kinds() {
+            return Err(ApiError::new(ApiErrorKind::NotPermitted, mixed.message(id))
+                .suggest([mixed.suggestion()]));
+        }
         manifest
             .modules
             .iter()
