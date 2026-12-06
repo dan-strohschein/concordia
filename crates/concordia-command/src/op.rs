@@ -68,6 +68,16 @@ pub enum EditOp {
         /// Hash of the bytes it will hold (stored with `Documents::put_blob` first).
         after: Option<String>,
     },
+    /// Store (`Some`) or clear (`None`) a component kept opaque because its plugin is missing
+    /// (ADR-0142): `value` is `concordia-scene`'s `OpaqueComponent` as JSON.
+    Opaque {
+        /// The entity (it must exist).
+        id: EntityId,
+        /// Component stable name (never a registered component).
+        component: String,
+        /// The value to keep (`None`: none).
+        value: Option<Value>,
+    },
 }
 
 impl EditOp {
@@ -86,7 +96,8 @@ impl EditOp {
             Self::Spawn { id, .. }
             | Self::Despawn { id }
             | Self::SetComponent { id, .. }
-            | Self::RemoveComponent { id, .. } => Some(*id),
+            | Self::RemoveComponent { id, .. }
+            | Self::Opaque { id, .. } => Some(*id),
             Self::MigrateType { .. } | Self::Document { .. } | Self::File { .. } => None,
         }
     }
@@ -101,6 +112,7 @@ impl EditOp {
             Self::MigrateType { .. } => "migrate_type",
             Self::Document { .. } => "document",
             Self::File { .. } => "file",
+            Self::Opaque { .. } => "opaque",
         }
     }
 }

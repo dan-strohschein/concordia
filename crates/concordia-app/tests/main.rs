@@ -9,6 +9,7 @@ mod keyframe;
 mod nav;
 mod nav_guest;
 mod player;
+mod opaque;
 mod prefab;
 mod project;
 mod replay_ab;

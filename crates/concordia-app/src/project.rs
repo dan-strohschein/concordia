@@ -1,11 +1,13 @@
 //! A loaded project and the engine modules it uses.
 
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use concordia_anim::AnimModule;
 use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
+use concordia_evolve::PluginId;
 use concordia_audio::{AudioModule, AudioSettings, Backend, CpalDevice, read_buses};
 use concordia_import_fbx::FbxImporter;
 use concordia_import_gltf::GltfImporter;
@@ -180,6 +182,11 @@ impl Project {
         config.journal.sync = self.manifest.journal.sync;
         config.modules = self.modules_for(playback)?;
         Ok(config)
+    }
+
+    /// The plugin ids the project knows: `[plugins]` (enabled or not) and `evolve.lock`.
+    pub fn known_plugins(&self) -> Result<BTreeSet<PluginId>, AppError> {
+        Ok(BTreeSet::new())
     }
 
     /// The input map the manifest names (empty if none).

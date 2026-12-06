@@ -141,6 +141,25 @@ pub(crate) fn apply(
             before,
             after,
         } => file(docs, path, before.as_deref(), after.as_deref())?,
+        EditOp::Opaque {
+            id,
+            component,
+            value,
+        } => opaque(world, reg, *id, component, value.clone())?,
+    })
+}
+
+/// Stores or clears an opaque value; the inverse puts the previous one back.
+fn opaque(
+    _world: &mut World,
+    _reg: &TypeRegistry,
+    _id: EntityId,
+    component: &str,
+    _value: Option<Value>,
+) -> Result<Vec<EditOp>, EcsError> {
+    Err(EcsError::Dynamic {
+        component: component.to_owned(),
+        message: "opaque components are not implemented yet".into(),
     })
 }
 

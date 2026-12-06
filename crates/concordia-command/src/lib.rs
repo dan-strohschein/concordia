@@ -26,6 +26,7 @@ mod error;
 mod journal;
 mod log;
 mod op;
+mod opaque;
 mod replay;
 mod txn;
 
@@ -40,5 +41,6 @@ pub use journal::{
 };
 pub use log::{CommandLog, DocumentChange};
 pub use op::{AppliedOp, EditOp};
+pub use opaque::OpaqueTable;
 pub use replay::replay_journal;
 pub use txn::{EntryKind, History, HistoryEntry, OpenTxn, Transaction};

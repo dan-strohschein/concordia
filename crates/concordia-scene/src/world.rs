@@ -34,7 +34,7 @@ pub fn snapshot_world(meta: &SceneMeta, world: &World) -> Result<SceneDoc, Scene
                 .into_iter()
                 .map(|name| Ok((name.to_owned(), world.get_dyn(id, name)?.clone_dyn())))
                 .collect::<Result<BTreeMap<_, _>, SceneError>>()?;
-            Ok(EntityDoc { id, components })
+            Ok(EntityDoc::new(id, components))
         })
         .collect::<Result<Vec<_>, SceneError>>()?;
     Ok(SceneDoc {

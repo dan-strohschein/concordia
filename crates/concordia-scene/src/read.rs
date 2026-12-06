@@ -1,9 +1,10 @@
 //! Reading `.scene.ron` and `.prefab.ron` documents.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use concordia_core::id::EntityId;
 use concordia_core::suggest::did_you_mean;
+use concordia_evolve::PluginId;
 use concordia_reflect::{DynReflect, ReflectError, TypeRegistration, TypeRegistry};
 use concordia_terra::ReflectComponent;
 
@@ -12,8 +13,44 @@ use crate::error::SceneError;
 use crate::model::{EntityDoc, FORMAT_VERSION, PrefabDoc, SceneDoc};
 use crate::syntax::{Body, Field, Kind, Node, Pos, SyntaxError, parse};
 
+/// How scenes and prefabs are read: the plugin ids the project knows (default: none).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadOptions {
+    known_plugins: BTreeSet<PluginId>,
+}
+
+impl ReadOptions {
+    /// Options knowing `plugins`: an unregistered component `<id>.<Type>` of one is kept opaque.
+    pub fn new(plugins: impl IntoIterator<Item = PluginId>) -> Self {
+        Self {
+            known_plugins: plugins.into_iter().collect(),
+        }
+    }
+
+    /// The known plugin ids, sorted.
+    pub fn known_plugins(&self) -> impl Iterator<Item = &PluginId> {
+        self.known_plugins.iter()
+    }
+
+    /// The known plugin whose component `name` is (`<id>.<Type>`, the longest id wins).
+    pub fn plugin_of(&self, name: &str) -> Option<&PluginId> {
+        let _ = name;
+        None
+    }
+}
+
 /// Reads a scene, validating every component against the registry.
 pub fn read_scene(text: &str, registry: &TypeRegistry) -> Result<SceneDoc, SceneError> {
+    read_scene_with(text, registry, &ReadOptions::default())
+}
+
+/// [`read_scene`], keeping the components of `options`' known plugins opaque when unregistered.
+pub fn read_scene_with(
+    text: &str,
+    registry: &TypeRegistry,
+    options: &ReadOptions,
+) -> Result<SceneDoc, SceneError> {
+    let _ = options;
     let root = parse(text).map_err(syntax)?;
     let fields = Fields::of(&root, "Scene", &["format", "id", "name", "entities"])?;
     let format = fields.format()?;
@@ -78,6 +115,16 @@ fn typed_component<T: concordia_reflect::Reflect>(
 
 /// Reads a prefab, validating every component against the registry.
 pub fn read_prefab(text: &str, registry: &TypeRegistry) -> Result<PrefabDoc, SceneError> {
+    read_prefab_with(text, registry, &ReadOptions::default())
+}
+
+/// [`read_prefab`], keeping the components of `options`' known plugins opaque when unregistered.
+pub fn read_prefab_with(
+    text: &str,
+    registry: &TypeRegistry,
+    options: &ReadOptions,
+) -> Result<PrefabDoc, SceneError> {
+    let _ = options;
     let root = parse(text).map_err(syntax)?;
     let fields = Fields::of(
         &root,
@@ -213,10 +260,10 @@ fn entities(node: &Node, registry: &TypeRegistry) -> Result<Vec<EntityDoc>, Scen
                 col: pos.col,
             });
         }
-        out.push(EntityDoc {
+        out.push(EntityDoc::new(
             id,
-            components: components(fields.get("components")?, registry)?,
-        });
+            components(fields.get("components")?, registry)?,
+        ));
     }
     Ok(out)
 }
