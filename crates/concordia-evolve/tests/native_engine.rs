@@ -23,6 +23,8 @@ const CLASH: &str = "acme.clash";
 const OTHER_CLASH: &str = "other.clash";
 /// A linked plugin with in-process importer and gen provider bodies (6.7a's seam).
 const INPROC: &str = "acme.inproc";
+/// A second one, for overlapping providers.
+const INPROC_TWO: &str = "acme.inproc-two";
 
 /// A project listing the example native plugin and the test plugins, all disabled.
 fn project() -> tempfile::TempDir {
@@ -35,7 +37,7 @@ fn project() -> tempfile::TempDir {
         "plugins/hello-native/evolve.toml",
         include_str!("../../../examples/plugins/hello-native/evolve.toml"),
     );
-    for id in [TALLY, CLASH, OTHER_CLASH, INPROC] {
+    for id in [TALLY, CLASH, OTHER_CLASH, INPROC, INPROC_TWO] {
         toml += &format!("\"{id}\" = {{ path = \"plugins/{id}\", enabled = false }}\n");
         let manifest = format!(
             "[plugin]\nid = \"{id}\"\nversion = \"1.0.0\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"A test plugin.\"\n\n[[module]]\nkind = \"native\"\npath = \"build/test\"\ntargets = [\"runtime\", \"editor\"]\n"
@@ -378,4 +380,43 @@ fn linked_importers_and_providers_register_first_and_leave_by_instance() {
     assert!(!after.iter().any(|i| Arc::ptr_eq(i, &importer)));
     assert_eq!(after.len(), before.len());
     assert!(Arc::ptr_eq(&sfx(&rig), &built_in), "the built-in is back");
+}
+
+/// A linked plugin serving only `providers`.
+fn serving(
+    providers: &[&Arc<dyn concordia_gen::ContentProvider>],
+) -> concordia_evolve::LinkedPlugin {
+    concordia_evolve::LinkedPlugin {
+        providers: providers.iter().map(|p| Arc::clone(p)).collect(),
+        ..concordia_evolve::LinkedPlugin::new(Box::new(Methods(&[])))
+    }
+}
+
+/// [`INPROC`] and [`INPROC_TWO`] linked with `one` and `two`.
+fn two_linked(one: concordia_evolve::LinkedPlugin, two: concordia_evolve::LinkedPlugin) -> Rig {
+    let id = |text: &str| PluginId::new(text).unwrap();
+    rig_with(|copies| {
+        NativeHost::new(copies)
+            .link(id(INPROC), one)
+            .link(id(INPROC_TWO), two)
+    })
+}
+
+#[test]
+fn a_disabled_plugins_provider_never_comes_back() {
+    let first: Arc<dyn concordia_gen::ContentProvider> = Arc::new(ShadowSfx);
+    let second: Arc<dyn concordia_gen::ContentProvider> = Arc::new(ShadowSfx);
+    let mut rig = two_linked(serving(&[&first]), serving(&[&second]));
+    let built_in = sfx(&rig);
+    rig.ok("plugin.enable", json!({"id": INPROC}));
+    rig.ok("plugin.enable", json!({"id": INPROC_TWO}));
+    assert!(Arc::ptr_eq(&sfx(&rig), &second), "the newer one serves");
+
+    rig.ok("plugin.disable", json!({"id": INPROC}));
+    assert!(Arc::ptr_eq(&sfx(&rig), &second), "still the enabled one");
+    rig.ok("plugin.disable", json!({"id": INPROC_TWO}));
+    assert!(
+        Arc::ptr_eq(&sfx(&rig), &built_in),
+        "the built-in, not the disabled plugin's provider"
+    );
 }
