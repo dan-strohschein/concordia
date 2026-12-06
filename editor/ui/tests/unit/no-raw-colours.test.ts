@@ -63,6 +63,11 @@ test("colour_literals_ignore_colours_built_from_data", () => {
   expect(colourLiterals("x = `rgb(1 2 ${a})`").map((f) => f.text)).toEqual(["rgb(1 2 ${a})"]);
 });
 
+// M18 gate, item 1: every area's restyle has landed, so every check is on (no todo left).
+test("every_area_is_on", () => {
+  expect(Object.entries(AREAS).filter(([, on]) => !on)).toEqual([]);
+});
+
 test("every_area_is_listed", () => {
   const missing = readdirSync(SRC).filter((d) => !EXEMPT.has(d) && !(d in AREAS));
   expect(missing).toEqual([]);

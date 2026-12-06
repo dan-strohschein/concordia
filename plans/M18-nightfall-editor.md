@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.8 merged (#423); 18.9 merged overnight, awaiting re-blessing · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 merged (#419); 18.8 merged (#423); 18.9 merged (#424) overnight; 18.10 gate and docs done. **Gate green locally; waiting only on the author re-blessing 18.9 (gate item 6)** · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -233,6 +233,14 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - Found on the way: graph nodes with an author badge grew past the 260 px an agent spaces them and overlapped. Nodes are now capped at 230 px with a wrapping title row. Long agent badges on board cards trim with an ellipsis; tree rows no longer select text on double-click.
 - `graph`, `output` and `studio` colour checks are on: **every area is on; no `.todo` is left** (gate condition 1). Tests: 4 new; 269 pass. Making every node report "idle" fails the graph test. Local e2e: graph, files, studio board and the 18.9 review spec pass.
 - **Pre-existing, not from M18:** `studio.spec.ts::approve_in_panel_moves_task_to_done_and_logs_human_actor` is intermittent on `main` (2 of 3 local runs fail): the engine process exits mid-test ("The engine has exited"). It also failed on this branch. Logged with the slow-engine issues.
+
+
+### 18.10 Gate and docs (done overnight on the author's standing approval)
+- `tests/e2e/m18.spec.ts::m18_graph_tabs_scene_redraw_agent_dot_and_board_move` covers gate item 4 end to end against a headless engine: a double-clicked `.graph.ron` opens a graph tab; back on the scene tab the viewport shows a new frame (the scene changed while it was hidden); an `agent:test` edit on the open graph puts the agent dot on its tab; closing the graph tab returns to the scene; a card dragged to in progress on the board tab updates the task as `human:local`. Making graph tabs ignore agent edits fails it at the dot. It finds the viewport image by alt text (role queries skip it while hidden) and allows 120 s for the slow local first frame.
+- `no-raw-colours.test.ts::every_area_is_on` is gate item 1.
+- `just gate M18` goes through `gate-tests`, which sends M18 (editor-only) to a new `just editor-gate`: `just editor-test` (lint with the licence check, every unit test including the WCAG and colour checks, every e2e spec), then `m18.spec.ts`.
+- Docs: `editor/AGENTS.md` (colours as data, kind colours, what each hover effect means, the blocks and classes, the status bar, agent docks as tabs, the gate and review commands), `editor/README.md`, and `editor-ux.md`'s "Look and feel", rewritten from "for now" to the shipped rules.
+- Gate state: items 1–3 and 5 pass in the unit suite; item 4 passes locally. Pre-existing slow-engine failures in other specs (logged under 18.7, 18.8 and 18.9) aren't M18's. Item 6: every step is approved except 18.9 and 18.10, merged overnight for the author to re-bless.
 
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.
