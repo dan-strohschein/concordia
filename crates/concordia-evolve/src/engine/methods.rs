@@ -289,13 +289,14 @@ impl Method for PluginDisable {
             engine.write_text(ctx, &label, PROJECT_FILE, TOML, &new)?;
             changed = true;
         }
-        let mut plugins = handle.lock();
-        plugins.unload(engine, &id);
-        plugins.mark_inactive(engine);
+        // The write's `documents_changed` reconciled: the plugin is unloaded and inactive (the
+        // play guard above means nothing defers it).
+        let loaded = handle.lock().loaded.contains_key(&id);
+        debug_assert!(!loaded, "plugin.disable left {id} loaded");
         Ok(PluginToggleResult {
             id: id.to_string(),
             enabled: false,
-            loaded: false,
+            loaded,
             changed,
             methods,
         })

@@ -153,6 +153,8 @@ impl Plugins {
             .filter(|id| !section.get(*id).is_some_and(|e| e.enabled))
             .cloned()
             .collect();
+        self.failed
+            .retain(|id, _| section.get(id).is_some_and(|e| e.enabled));
         self.deferred = playing && !stale.is_empty();
         for id in stale {
             if playing {

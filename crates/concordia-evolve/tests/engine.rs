@@ -445,6 +445,13 @@ fn a_plugin_that_fails_to_load_is_listed_and_not_retried() {
         .call("plugin.enable", json!({"id": "acme.broken"}))
         .unwrap_err();
     assert!(err.message.contains("not linked"), "{err:?}");
+    rig.ok("plugin.disable", json!({"id": "acme.broken"}));
+    let broken = row(&mut rig, "acme.broken");
+    assert_eq!(
+        broken["error"],
+        Value::Null,
+        "a disabled plugin has no load error: {broken}"
+    );
 }
 
 #[test]
@@ -583,4 +590,55 @@ fn plugin_check_is_ok_without_errors() {
     common::write(rig.dir.path(), "plugins/hello/evolve.toml", "not toml [");
     let check = rig.ok("plugin.check", json!({}));
     assert_eq!(check["ok"], false, "a broken manifest is an error: {check}");
+}
+
+#[test]
+fn disable_during_play_names_entities_holding_only_opaque_components() {
+    let mut rig = Rig::ready(project());
+    enable(&mut rig);
+    let id = greet(&mut rig, "Ada");
+    rig.ok("scene.save", json!({}));
+    rig.ok("plugin.disable", json!({"id": ID}));
+    rig.ok("scene.save", json!({}));
+    rig.ok("scene.open", json!({"path": "scenes/test.scene.ron"}));
+    rig.ok("sim.step", json!({"ticks": 1}));
+    let err = rig.call("plugin.disable", json!({"id": ID})).unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    let data = err.to_jsonrpc()["data"].clone();
+    assert_eq!(
+        data["entities"],
+        json!([id]),
+        "the opaque holder is named: {data}"
+    );
+}
+
+#[test]
+fn methods_events_follow_only_real_changes() {
+    let dir = project();
+    common::write(
+        dir.path(),
+        "concordia.toml",
+        &TOML.replace(", enabled = false", ""),
+    );
+    let mut rig = Rig::new(dir);
+    assert!(rig.has_method("hello.greet"), "loaded at start");
+    rig.ok("events.subscribe", json!({"topics": ["methods"]}));
+    rig.ok("plugin.list", json!({}));
+    rig.ok("plugin.list", json!({}));
+    let methods_events = |rig: &Rig| {
+        let events = rig.events.lock().unwrap();
+        events
+            .iter()
+            .filter(|e| e["params"]["topic"] == json!(Topic::methods))
+            .count()
+    };
+    assert_eq!(methods_events(&rig), 0, "the start's methods are not news");
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    rig.ok("plugin.disable", json!({"id": ID}));
+    rig.ok("plugin.list", json!({}));
+    rig.ok("plugin.list", json!({}));
+    assert_eq!(methods_events(&rig), 1, "one event per change");
 }
