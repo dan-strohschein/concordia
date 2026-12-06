@@ -1080,3 +1080,67 @@ fn check_flags_a_hand_granted_net_and_exits_nonzero_on_one_error() {
             .contains("concordia plugin revoke acme.base net")
     );
 }
+
+/// A stand-in `cargo` (via `CARGO`) that records its arguments and writes the cdylib where
+/// `--target-dir` says, so `plugin build` is tested without compiling anything.
+#[cfg(unix)]
+fn fake_cargo(dir: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("fake-cargo");
+    let lib = format!(
+        "{}hello_plugin.{}",
+        std::env::consts::DLL_PREFIX,
+        std::env::consts::DLL_EXTENSION
+    );
+    write(
+        dir,
+        "fake-cargo",
+        &format!(
+            "#!/bin/sh\necho \"$@\" > \"{args}\"\nwhile [ \"$1\" != --target-dir ]; do shift; done\nmkdir -p \"$2/debug\"\necho built > \"$2/debug/{lib}\"\n",
+            args = dir.join("cargo-args").display()
+        ),
+    );
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+#[cfg(unix)]
+#[test]
+fn plugin_build_runs_cargo_with_dylib_and_places_the_library_at_the_module_path() {
+    let fx = Fixture::new();
+    fx.plugin("plugins/base", BASE);
+    let hello = fx.plugin("plugins/hello", HELLO);
+    write(
+        &hello,
+        "Cargo.toml",
+        "[package]\nname = \"hello-plugin\"\nversion = \"0.2.1\"\n",
+    );
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["add", "plugins/hello"]));
+    let cargo = fake_cargo(fx.dir.path());
+    let output = concordia()
+        .args(["plugin", "build", "acme.hello", "--target-dir"])
+        .arg(fx.dir.path().join("cargo-target"))
+        .current_dir(fx.root())
+        .env("CARGO", &cargo)
+        .output()
+        .expect("concordia runs");
+    let printed = ok(&output);
+    let library = hello.join(format!("native.{}", std::env::consts::DLL_EXTENSION));
+    assert_eq!(std::fs::read_to_string(&library).unwrap(), "built\n");
+    let args = std::fs::read_to_string(fx.dir.path().join("cargo-args")).unwrap();
+    assert!(
+        args.starts_with("build -p hello-plugin --features dylib --target-dir"),
+        "{args}"
+    );
+    assert!(
+        printed.contains("built acme.hello")
+            && printed.contains("concordia plugin approve acme.hello"),
+        "a rebuild needs a new approval: {printed}"
+    );
+
+    let refused = fails(&fx.cli(&["build", "acme.base"]));
+    assert!(refused.contains("no native module"), "{refused}");
+    let unknown = fails(&fx.cli(&["build", "acme.nope"]));
+    assert!(unknown.contains("acme.nope"), "{unknown}");
+}
