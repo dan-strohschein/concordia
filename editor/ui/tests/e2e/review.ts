@@ -11,7 +11,8 @@ export const reviewing = process.env["M18_REVIEW"] === "1";
 
 /** Saves the page as `target/m18/<step>/<name>.png`. */
 export async function review(page: Page, step: string, name: string): Promise<string> {
-  if (!/^18\.\d+$/.test(step) || !/^[a-z0-9-]+$/.test(name)) throw new RangeError(`bad review name ${step}/${name}`);
+  if (!/^18\.\d+[a-z]?$/.test(step) || !/^[a-z0-9-]+$/.test(name))
+    throw new RangeError(`bad review name ${step}/${name}`);
   const path = join(REPO, "target", "m18", step, `${name}.png`);
   await page.screenshot({ path });
   return path;

@@ -139,3 +139,30 @@ test("presence_fades_after_the_agent_stops", async () => {
     vi.useRealTimers();
   }
 });
+
+test("the_plus_menu_opens_editors_and_tabs_reorder", () => {
+  const openBoard = vi.fn();
+  const move = vi.fn();
+  const w = openTab(openTab(INITIAL, { kind: "graph", path: "a.graph.ron" }), { kind: "board" });
+  render(
+    <WorkspaceTabs
+      workspace={w}
+      sceneName="quarry_ridge"
+      agents={new Set()}
+      onActivate={() => {}}
+      onClose={() => {}}
+      onMove={move}
+      openable={[{ label: "Task board", run: openBoard }]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open an editor" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Task board/ }));
+  expect(openBoard).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Task board" }), {
+    key: "ArrowLeft",
+    ctrlKey: true,
+    shiftKey: true,
+  });
+  expect(move).toHaveBeenCalledWith("board", 1);
+});
