@@ -185,7 +185,7 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - Refused calls: `EditorSession.onRefused` fires when the engine rejects a call made as `human:local` (the crew's own actions), not for background reads or timeouts. `component.set` now goes through `EditorSession.call`, so it is covered too.
 - `Button`, `IconButton` and `Tabs` play hover and click through `CueContext`; with ticks off by default the player drops them.
 - The `sound` area's colour-literal check is on. Tests: 13 new in `sound.test.tsx`; 220 pass, 13 todo. Dropping the commit rate limit failed both rate tests; letting ticks through failed `interface_ticks_are_off_by_default`.
-- Still to do: the author listens in the shell and approves the levels.
+- The author approved the default levels for now (2026-12-05), to revisit later.
 
 
 ### 18.5 Window frame (screenshots approved by the author, 2026-12-05)
@@ -195,7 +195,7 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - **Finding, pre-existing:** `studio.spec.ts::approve_in_panel_moves_task_to_done_and_logs_human_actor` fails locally on `main` as on this branch: the engine's host exits during the approval and the page shows the engine-lost banner. Not caused by M18; to be looked at separately.
 
 
-### 18.5b Tab extras (screenshots awaiting the author's approval)
+### 18.5b Tab extras (screenshots approved by the author, 2026-12-05)
 - The items 18.3 deferred: `Tabs` takes `onMove` (closable tabs drag to reorder, or move with Ctrl+Shift+Left/Right; the scene stays first), `WorkspaceTabs` has a "+" button ("Open an editor") listing the openable editors, and team projects get a Studio menu with Task board. Tests: `ui.test.tsx::tabs_move_by_drag_and_by_keyboard`, `workspace.test.tsx::the_plus_menu_opens_editors_and_tabs_reorder`; 228 pass, 11 todo.
 
 ## References (clean room)
