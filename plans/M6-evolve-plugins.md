@@ -1,9 +1,165 @@
 # M6: Evolve (plugin system)
-Status: Planned · Depends on: M0 (reflection, command log, Engine API, MCP), M2 (tier-1 native hot-reload host `concordia-script-native`, WASM component host `concordia-script-wasm`, importer framework); can run in parallel with M3 · Detail level: **Needs refinement after M2** · Estimated effort: ~10 weeks (range 8–13), author plus agents
+Status: Refined (6.0 approved 2026-12-05); wave 0 starting · Depends on: M0 (reflection, command log, Engine API, MCP), M2 (tier-1 native hot-reload host `concordia-script-native`, WASM component host `concordia-script-wasm`, importer framework); can run in parallel with M3 · Detail level: **Refined (6.0)** · Estimated effort: ~7 weeks (range 5–10; was ~10), author plus agents
 
 > **From M5's refinement (2026-12-03):** M5's importers keep unmapped source components out of scenes, in an `import-provenance.ron` sidecar (ADR-0122), and leave unknown-component preservation in scenes to M6. They are built on today's `Importer` trait and methods, so M6's `Registrar::importer` can wrap them without changing their tests. A GDExtension on the reference port's path is stubbed in Rust by M5; native plugins are M6's.
 
 > Outline plan. Phases, tests-first lists and the gate are set; APIs and file layouts are refined when M2's two script hosts exist, because Evolve reuses them rather than building new loaders (no duplicate functionality).
+
+## Refinement (phase 6.0, approved by the author 2026-12-05)
+This section wins over the outline text below wherever they differ. The full draft, with file and line references, was checked against origin/main b92b5296.
+
+### Facts from the code that change the outline
+1. **The native ABI** (`concordia-script-abi`, `ModuleV1 {describe, run, free}`) passes only bytes and JSON descriptors, and types register as dynamic reflected types.
+   - A dylib cannot hand over `Registrar::component::<T>()`. `concordia-evolve-api` builds descriptors and a dispatch table on the guest side, as `export_module!` does.
+   - Shipping builds use the existing `ModuleSource::Linked` static path.
+   - Copy-on-load, reload with migration and rollback, guest-side `catch_unwind` and the mutable-statics check are reused.
+2. **The WASM host** (`concordia:game@0.1.0`, wasmtime =51.0.1) has fuel, NaN canonicalisation, closed WASI and no per-module capability gating at all. Evolve adds a per-plugin policy and a `concordia:evolve` WIT package.
+3. **Modules, methods and MCP tools are fixed at `Engine::new`.** `MethodInfo` is `&'static` plus `fn` pointers, and MCP advertises no `listChanged`, although rmcp 3.11 supports it. Plugins need a dynamic method tier and `tools/list_changed`.
+4. **There are no named schedule sets,** only Terra `Phase` with after/before, and systems can't be removed. Plugin systems take a Phase plus namespaced ordering and join at the next `sim.play`.
+5. **The scene reader rejects unknown components.** It has no byte spans and no schema hash anywhere. Reflection can't unregister types (dynamic types leak by design).
+6. **`concordia.toml` denies unknown sections,** so `[plugins]` is explicit. `ActorKind` has no `plugin`; adding it touches 8 snapshots and the editor TS types. The highest error code is −32019.
+7. **`concordia-gen` already has out-of-process `[[gen.plugin]]`.** The render graph has no outside hook. The editor has no panel registry, and M18 is rewriting the shell now.
+
+### Overlaps
+- **M2 hosts:** reused. `ModuleV2` = V1 plus `call`, and V1 still loads. There is no second loader.
+- **M5 importers and ADR-0122:** `Registrar::importer` wraps `Importer` unchanged, and provenance is untouched.
+- **M3 gen:** wraps `ContentProvider`. `[[gen.plugin]]` becomes the legacy spelling of an Evolve `kind="process"` module (one runner).
+- **M3s Studio and ADR-0073:** plugin roles and skills sync as `plugin-<id>-<role>`, enabled only in `team.toml` and budget-checked.
+- **M1/M18 panels and the M4 render graph:** deferred.
+- **M17 and M14:** no overlap.
+- **The backlog's LLM WIT idea:** becomes an Evolve point later.
+
+### Decisions (approved by the author 2026-12-05)
+- **D1 Extension points.**
+  - In M6: components and resources, systems, Engine API methods (become MCP tools), importers, gen providers, Studio roles and skills.
+  - Deferred: **editor panels**, until after M18 (no registry, and M18 owns those files today; a later design would use an iframe with a postMessage capability bridge), and **render passes** (no public hook).
+  - Both names are reserved in the manifest and refused with an actionable error, plus a backlog row.
+- **D2 WASM capabilities.**
+  - Default: nothing granted.
+  - Named and scoped grants: `fs.read`/`fs.write` (project-relative preopens), `api.read`, `api.mutate` (method globs, run as `plugin:<id>`), `assets.import`.
+  - `net` is declared but never grantable in M6.
+  - A denial is −32020 `CapabilityDenied`, with the exact `concordia plugin grant …` line in `suggestions`.
+  - Fuel stops runaway plugins. The granularity is measured by spike S1.
+- **D3 Native trust.**
+  - A plugin loads only with a human approval of its exact BLAKE3 content hash: `concordia plugin approve`, CLI only, refused over MCP.
+  - A hash change means it is not loaded until re-approved.
+  - `evolve.lock` records id, version, source (path or git plus a full revision), hash, `evolve_api`, the resolved dependencies, modules, grants, and `approved {hash, by, at}`.
+  - Unreal has no approval step; that is a by-design difference (ADR-0141).
+- **D4 Dogfood.**
+  - Importer: **OBJ**, as `concordia.obj`.
+  - Gen provider: **Sfx**, as `concordia.sfx`.
+  - Both are native and statically linked, so pinned hashes can't move. `concordia new` enables them.
+  - The WASM gen path is covered by `hello-wasm`.
+- **D5 Tools and the budget.**
+  - Plugin methods are `<id-last-segment>.<verb>`, and a cross-plugin duplicate is an error naming both.
+  - They are live in `tools/list` via `list_changed`.
+  - They never enter a default role automatically; plugin-shipped roles are admin-enabled and checked against the 50k budget.
+  - `plugin check` warns on any tool definition over 2k tokens.
+- **D6 Unknown components.**
+  - Plugin components are always namespaced `"<plugin-id>.<Type>"`, matching Unreal's module paths.
+  - An unknown name whose prefix is a known plugin id becomes an opaque component, kept and re-emitted byte for byte. Any other unknown name is still an error with did-you-mean.
+  - Opaque components are read-only (`component.set` names the missing plugin).
+  - **Scene format impact: none** (no version bump). Spike S2 decides between a generic re-emit and span slicing.
+- **D7 Lifecycle.**
+  - **Enable is live, a deliberate difference from Unreal's restart:** dynamic types, the method tier, `tools/list_changed`, and systems at the next play.
+  - **Disable follows Unreal:** tools go at once; components become opaque at the next `scene.open`; it is refused during play.
+  - `concordia.toml` is edited through `Engine::write_text`, so it is undoable and attributed.
+
+### Spikes (wave 0; their numbers go to the author before the decision)
+- **S1: WIT shape and capability granularity** (about half a day).
+  - Shapes: A, one world with SDK defaults; B, a core world plus `include` worlds.
+  - Measures, each on `hello-wasm`: guest lines, `.wasm` size, instantiate plus describe time (median of 50), host lines, the missing-export error. Also the gated-call overhead (median of 10⁵ calls), boolean against glob.
+  - Rule: choose B if guest code ≤ 1.2× A and instantiation ≤ 1.5× A; choose scoped grants if they cost ≤ 1 µs more per call.
+- **S2: the opaque round trip** (about half a day).
+  - Every repo scene and prefab, with all components opaque: re-emit, and count byte-identical files. Then the same with span slicing.
+  - Rule: the generic re-emit if it is 100% identical; otherwise span slicing, with its parse cost reported.
+
+### Steps and waves (one PR each, TDD, at most 4 implementers, branches `m6/6.x-<slug>`)
+- **W0:** S1 and S2 in parallel with:
+  - **6.1** `concordia-evolve`: manifest, `[plugins]`, resolution, lockfile, licence. Pure, no loading.
+  - **6.2a** the `plugin:<id>` actor and −32020.
+- **W1:**
+  - **6.2b** `concordia-evolve-api`, the dynamic method tier and MCP `listChanged` (ADR-0140, 0143).
+  - **6.5a** opaque components (ADR-0142).
+  - **6.6a** CLI `plugin new|add|remove|list|check|approve|grant`.
+- **W2:**
+  - **6.3** native host: `ModuleV2`, the approval gate, hot reload, static link, `hello-native`.
+  - **6.4** WASM host: the `concordia:evolve` world, the capability policy, `hello-wasm` (ADR-0141, 0144).
+  - **6.5b** engine integration: `PluginsModule`; `plugin.list|enable|disable|reload|check`; the importer, gen and Studio hooks; determinism at 1 and 8 threads.
+- **W3:**
+  - **6.6b** templates, `build|package`, and the Studio skill "write a plugin".
+  - **6.7a** OBJ as a plugin.
+  - **6.7b** Sfx plus the `process` kind.
+  - The lead drafts the close-out docs.
+- **W4:** **6.8** gate and docs.
+
+### Amended gate (`just gate-tests M6`, over MCP, no API key)
+1. `add` and approve hello-native; grant hello-wasm. The lock records the hashes, grants and approval.
+2. After `plugin_enable` comes `tools/list_changed`. The agent spawns with plugin components and calls a plugin method, and the journal shows `plugin:<id>`.
+3. A denied WASM capability returns −32020 with the grant line.
+4. A native system is hot-reloaded mid-simulation and the change is visible at the next tick.
+5. Disable both: the scene loads, saves byte-identically, and `plugin_check` lists the missing plugins.
+6. A replay with plugins is bit-identical at 1 and 8 threads.
+7. With no plugins, the core `tools/list`, the example scenes and the schema index match pins taken before M6.
+8. A tampered native plugin is refused until re-approved.
+9. OBJ and Sfx run as plugins with their pinned hashes.
+- `gate-live M6` is defined; the author runs it, not the team.
+
+### ADR stubs (block 0140–0159; registry checked: no 014x files, row reserves 0140–0142)
+0140 extension-point versioning · 0141 trust, capabilities and lockfile · 0142 opaque components · 0143 enable/disable lifecycle, dynamic method tier and `tools/list_changed` · 0144 the `concordia:evolve` WIT world. All are Proposed stubs in the plans PR, completed by their steps, and Accepted at the gate.
+
+### Engines
+- **Matched with Unreal:** a descriptor per plugin (`.uplugin` becomes `evolve.toml`), module target types, per-project enablement, plugin dependencies, disable on reload.
+- **By design:** live enable, semver ranges, approval and capabilities, WASM.
+- **Godot:** GDExtension is close to our native module, and EditorPlugin is deferred.
+- **Bevy:** `Plugin::build` is our static-link path.
+
+### Effort
+About **7 weeks** (range 5–10) of author-plus-agents effort, against the outline's 10. The cut comes from the deferrals and the reuse. Wall clock with the team: about **2 days**.
+- **What could make it later:** S2 failing (span slicing in the parser), the dynamic method tier rippling through MCP and Studio tests, and M18 merges colliding over the regenerated editor types.
+
+### As built
+#### 6.0a spike S1 (WIT shape, capability granularity)
+_(pending)_
+
+#### 6.0b spike S2 (opaque round trip)
+_(pending)_
+
+#### 6.1
+_(pending)_
+
+#### 6.2a
+_(pending)_
+
+#### 6.2b
+_(pending)_
+
+#### 6.5a
+_(pending)_
+
+#### 6.6a
+_(pending)_
+
+#### 6.3
+_(pending)_
+
+#### 6.4
+_(pending)_
+
+#### 6.5b
+_(pending)_
+
+#### 6.6b
+_(pending)_
+
+#### 6.7a
+_(pending)_
+
+#### 6.7b
+_(pending)_
+
+#### 6.8 gate
+_(pending)_
 
 ## Goal & context
 **Evolve** is Concordia's plugin system: anyone can extend the engine (new components and systems, importers, Engine API methods and MCP tools, editor panels, render passes, content generators, Studio roles and skills) without forking it. It plays the role Unreal's plugins play, designed from public documentation of the concept only (clean room): a text manifest, versioned extension points, dependency resolution and per-project enablement.
