@@ -22,7 +22,7 @@ The UV quality metrics (M15 15.0a) every unwrapper and every UV report is judged
 - **Versioning:** the unwrapper reads `utilisation_of` (its utilisation floor), so a change to utilisation or its coverage changes unwrap output: bump `concordia-unwrap`'s `ALGORITHM_VERSION` (it keys the import's derived cache) and re-pin `unwrap_output_hash_is_pinned` in the same change. Other metric changes move `asset.uv_stats` results and the bars the M15 gate checks (`tests/gates/m15_uvs.rs`), never cached data.
 
 ## How to test
-`cargo nextest run -p concordia-uv-metrics` (unit tests), and the metric and corpus tests in `concordia-unwrap`: `cargo nextest run -p concordia-unwrap --test metrics --test corpus`.
+`cargo nextest run -p concordia-uv-metrics` (unit tests, and `tests/public_api.rs`: the entry points agree with each other on one layout and share one validation; `uv_hash` is the documented bytes), and the metric and corpus tests in `concordia-unwrap`: `cargo nextest run -p concordia-unwrap --test metrics --test corpus`.
 
 ## Common tasks
 - **Change a metric's definition:** update this file, the M15 plan's 15.0a As built and the spike tables that used it.
