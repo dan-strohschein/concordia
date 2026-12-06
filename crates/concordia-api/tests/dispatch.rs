@@ -373,3 +373,39 @@ fn scene_text_method_returns_the_open_scene_as_saved() {
     let file = std::fs::read_to_string(h.dir.path().join("scenes/test.scene.ron")).unwrap();
     assert_eq!(h.ok("scene.text", json!({}))["text"], file.as_str());
 }
+
+#[test]
+fn plugin_actor_is_refused_on_the_wire() {
+    let mut h = Harness::new().ready();
+    let before = h.ok("txn.history", json!({}))["entries"].clone();
+    let spawn = r#"{"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"components":{},"actor":"plugin:acme.hello"}}"#;
+    let open = r#"{"jsonrpc":"2.0","id":2,"method":"session.open","params":{"client":"x","actor":"plugin:acme.hello"}}"#;
+    for request in [spawn, open] {
+        let response = rpc(&mut h, request).unwrap();
+        let error = &response["error"];
+        assert_eq!(error["code"], -32004, "{response}");
+        assert_eq!(error["data"]["kind"], "ActorMalformed", "{response}");
+        assert_eq!(error["data"]["pointer"], "/actor", "{response}");
+        assert!(
+            error["message"].as_str().unwrap().contains("plugin host"),
+            "{response}"
+        );
+    }
+    let after = h.ok("txn.history", json!({}))["entries"].clone();
+    assert_eq!(after, before, "nothing was recorded");
+
+    // The host-side (in-process) path may record plugin actors.
+    h.ok(
+        "entity.spawn",
+        json!({"components": {}, "actor": "plugin:acme.hello"}),
+    );
+    let history = h.ok("txn.history", json!({}))["entries"].clone();
+    assert!(
+        history
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["actor"] == "plugin:acme.hello"),
+        "{history}"
+    );
+}

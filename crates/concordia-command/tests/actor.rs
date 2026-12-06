@@ -47,10 +47,52 @@ fn actor_parses_script_kind() {
 
 #[test]
 fn actor_instance_allowed_on_every_kind() {
-    for kind in ["human", "agent", "system", "tool", "script"] {
+    for kind in ["human", "agent", "system", "tool", "script", "plugin"] {
         let text = format!("{kind}:x#3");
         assert_eq!(text.parse::<Actor>().unwrap().to_string(), text);
     }
+}
+
+#[test]
+fn plugin_actor_parses_and_roundtrips() {
+    let actor: Actor = "plugin:acme.hello".parse().unwrap();
+    assert_eq!(actor.kind(), ActorKind::Plugin);
+    assert_eq!(actor.name(), "acme.hello");
+    assert_eq!(actor.to_string(), "plugin:acme.hello");
+    assert!(!actor.is_human());
+    let built = Actor::new(ActorKind::Plugin, "acme.hello", None).unwrap();
+    assert_eq!(built, actor);
+    let json = serde_json::to_string(&actor).unwrap();
+    assert_eq!(json, "\"plugin:acme.hello\"");
+    assert_eq!(serde_json::from_str::<Actor>(&json).unwrap(), actor);
+}
+
+#[test]
+fn plugin_actor_rejects_bad_ids() {
+    let long = format!("plugin:{}", "a".repeat(65));
+    for bad in [
+        "plugin:",
+        "plugin:Acme.hello",
+        "plugin:acme.Hello",
+        "plugin:.acme",
+        "plugin:acme hello",
+        long.as_str(),
+    ] {
+        let err = bad.parse::<Actor>().unwrap_err();
+        let ActorError::Malformed { input, .. } = &err;
+        assert_eq!(input, bad);
+    }
+    assert!(Actor::new(ActorKind::Plugin, "", None).is_err());
+    assert!(Actor::new(ActorKind::Plugin, "Acme", None).is_err());
+}
+
+#[test]
+fn actor_unknown_kind_hint_lists_plugin() {
+    let ActorError::Malformed { hint, .. } = "robot:x".parse::<Actor>().unwrap_err();
+    assert_eq!(
+        hint,
+        "kind must be one of human, agent, system, tool, script, plugin"
+    );
 }
 
 #[test]
@@ -92,6 +134,10 @@ fn actor_reflects_as_a_patterned_string_that_agrees_with_the_parser() {
         "script:x#2",
         "tool:a.b_c-d",
         "system:9lives#10",
+        "plugin:acme.hello",
+        "plugin:acme.hello#2",
+        "plugin:",
+        "plugin:Acme.hello",
         "claude",
         "agent:X",
         "agent:x#0",

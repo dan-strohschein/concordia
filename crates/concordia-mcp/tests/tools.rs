@@ -212,6 +212,44 @@ async fn human_actor_rejected_over_mcp() {
 }
 
 #[tokio::test]
+async fn plugin_actor_is_refused_over_mcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = options(&dir);
+    opts.actor = "plugin:acme.hello".parse().unwrap();
+    assert!(matches!(
+        ConcordiaServer::start(opts).await,
+        Err(StartError::PluginActor(_))
+    ));
+
+    let client = connect(&dir).await;
+    call(
+        &client,
+        "scene_new",
+        json!({"path": "scenes/a.scene.ron", "name": "A"}),
+    )
+    .await;
+    let result = call(
+        &client,
+        "entity_spawn",
+        json!({"components": {}, "actor": "plugin:acme.hello"}),
+    )
+    .await;
+    assert_eq!(result.is_error, Some(true));
+    let error = result.structured_content.clone().unwrap();
+    assert_eq!(error["code"], -32004, "{error}");
+    assert_eq!(error["data"]["pointer"], "/actor", "{error}");
+    assert!(text(&result).contains("plugin host"), "{}", text(&result));
+    let history = call(&client, "txn_history", json!({}))
+        .await
+        .structured_content
+        .unwrap();
+    assert!(
+        !history.to_string().contains("plugin:"),
+        "nothing was recorded as the plugin: {history}"
+    );
+}
+
+#[tokio::test]
 async fn handshake_works_with_protocol_2025_11_25_and_2026_07_28() {
     for version in [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28] {
         let dir = tempfile::tempdir().unwrap();
