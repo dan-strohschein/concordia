@@ -36,3 +36,9 @@ pub use read::{read_components, read_prefab, read_scene};
 pub use template::{read_template, write_template};
 pub use world::{load_into_world, snapshot_world};
 pub use write::{format, format_with, write_prefab, write_scene};
+
+/// Spike S2 (M6 6.0b, throwaway): parses `text` to a syntax tree and drops it (parse-cost bench).
+#[doc(hidden)]
+pub fn spike_parse(text: &str) -> Result<(), SceneError> {
+    syntax::parse(text).map(drop).map_err(read::syntax)
+}
