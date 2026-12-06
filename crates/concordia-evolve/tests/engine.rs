@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{COMPONENT, ID, Rig, TOML, project};
+use common::{COMPONENT, ID, IMPORTER, PROVIDER, Rig, TOML, project};
 use concordia_api::{ApiErrorKind, Topic};
 use serde_json::{Value, json};
 
@@ -260,4 +260,67 @@ fn saving_after_plugin_enable_or_disable_leaves_the_scene_bytes_unchanged() {
     save(&mut rig, "enable (opaque until the next open)");
     rig.ok("scene.open", open);
     save(&mut rig, "reopening enabled (typed)");
+}
+
+#[test]
+fn plugin_importer_registers_and_imports() {
+    let mut rig = Rig::ready(project());
+    common::write(rig.dir.path(), "assets/note.greet", "hi there");
+    let import = json!({"path": "assets/note.greet"});
+    assert!(
+        rig.call("asset.import", import.clone()).is_err(),
+        "no importer claims .greet before the plugin is enabled"
+    );
+    enable(&mut rig);
+    let out = rig.ok("asset.import", import.clone());
+    let notes = out["notes"].as_array().unwrap();
+    assert!(notes.contains(&json!("upper-cased")), "the plugin imported it: {out}");
+    let sidecar =
+        std::fs::read_to_string(rig.dir.path().join("assets/note.greet.import.ron")).unwrap();
+    let name = format!("{ID}/{IMPORTER}");
+    assert!(sidecar.contains(&name), "the importer is named by its plugin: {sidecar}");
+
+    rig.ok("plugin.disable", json!({"id": ID}));
+    rig.ok("scene.save", json!({}));
+    assert!(
+        rig.call("asset.import", import).is_err(),
+        "a disabled plugin's importer is gone"
+    );
+}
+
+#[test]
+fn plugin_gen_provider_runs_and_restores() {
+    let mut rig = Rig::ready(project());
+    let listed = |rig: &mut Rig| -> Option<Value> {
+        let list = rig.ok("gen.list", json!({}));
+        list["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == PROVIDER)
+            .cloned()
+    };
+    assert!(listed(&mut rig).is_none());
+    enable(&mut rig);
+    let provider = listed(&mut rig).expect("the plugin's provider is listed");
+    assert_eq!(provider["procedural"], true, "procedural as declared: {provider}");
+
+    let run = json!({
+        "provider": PROVIDER,
+        "request": {"words": 3},
+        "seed": 1,
+        "path": "assets/made.greet",
+    });
+    rig.ok("gen.run", run);
+    let path = rig.dir.path().join("assets/made.greet");
+    let made = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(made, "hi hey hello", "the plugin's bytes for seed 1");
+
+    std::fs::remove_file(&path).unwrap();
+    let restored = rig.ok("gen.restore", json!({}));
+    assert_eq!(restored["restored"], json!(["assets/made.greet"]), "{restored}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), made);
+
+    rig.ok("plugin.disable", json!({"id": ID}));
+    assert!(listed(&mut rig).is_none(), "a disabled plugin's provider is gone");
 }

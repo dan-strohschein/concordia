@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use concordia_api::{ApiError, ApiErrorKind, DynMethodInfo, Engine, MethodRegistry};
 use concordia_core::id::SessionId;
-use concordia_evolve::{LoadedPlugin, ModuleKind, PluginHost, PluginSpec, ReloadCtx};
+use concordia_evolve::{LoadedPlugin, ModuleKind, PluginCalls, PluginHost, PluginSpec, ReloadCtx};
 use concordia_evolve_api::{
-    HostApi, MethodDesc, Plugin, PluginDesc, PluginError, RegisterError, Registrar,
+    GenDesc, HostApi, ImportedArtifact, ImportedAsset, ImporterDesc, MethodDesc, Plugin,
+    PluginDesc, PluginError, RegisterError, Registrar,
 };
 use concordia_reflect::{Reflect, TypeRegistry};
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,22 @@ pub struct Hello;
 impl Plugin for Hello {
     fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
         r.component(concordia_script_guest::describe_type::<Greeter>())?;
+        r.importer(ImporterDesc {
+            name: super::IMPORTER.into(),
+            version: 1,
+            extensions: vec!["greet".into()],
+        })?;
+        r.gen_provider(GenDesc {
+            id: super::PROVIDER.into(),
+            kind: "texture".into(),
+            extensions: vec!["greet".into()],
+            request_schema: json!({
+                "type": "object",
+                "properties": {"words": {"type": "integer", "minimum": 1}},
+                "additionalProperties": false
+            }),
+            procedural: true,
+        })?;
         r.method(
             MethodDesc::new("greet", "Spawn a greeter named `name`.")
                 .mutating()
@@ -154,6 +171,48 @@ impl LoadedPlugin for Linked {
 
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
+    }
+
+    fn extensions(&self) -> Option<Arc<dyn PluginCalls>> {
+        Some(Arc::new(HelloCalls))
+    }
+}
+
+/// `hello.text` imports a `.greet` file as its upper-cased text; `hello.words` writes `words`
+/// greetings chosen by the seed.
+struct HelloCalls;
+
+impl PluginCalls for HelloCalls {
+    fn import_asset(
+        &self,
+        importer: &str,
+        _path: &str,
+        bytes: &[u8],
+        _settings: &Value,
+    ) -> Result<ImportedAsset, PluginError> {
+        assert_eq!(importer, super::IMPORTER);
+        let text = String::from_utf8_lossy(bytes).to_uppercase();
+        Ok(ImportedAsset {
+            artifacts: vec![ImportedArtifact {
+                path: String::new(),
+                kind: "texture".into(),
+                bytes: text.into_bytes(),
+            }],
+            notes: vec!["upper-cased".into()],
+        })
+    }
+
+    fn generate(&self, provider: &str, request: &Value, seed: u64) -> Result<Vec<u8>, PluginError> {
+        assert_eq!(provider, super::PROVIDER);
+        let words = request["words"]
+            .as_u64()
+            .ok_or_else(|| PluginError::InvalidParams("words must be a number".into()))?;
+        let pick = ["hello", "hi", "hey"];
+        Ok((0..words)
+            .map(|i| pick[((seed + i) % 3) as usize])
+            .collect::<Vec<_>>()
+            .join(" ")
+            .into_bytes())
     }
 }
 

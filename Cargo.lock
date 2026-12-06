@@ -1031,9 +1031,11 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "concordia-api",
+ "concordia-assets",
  "concordia-command",
  "concordia-core",
  "concordia-evolve-api",
+ "concordia-gen",
  "concordia-reflect",
  "concordia-script",
  "concordia-script-guest",

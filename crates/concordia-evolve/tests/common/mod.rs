@@ -15,6 +15,10 @@ use serde_json::{Value, json};
 
 pub const ID: &str = "acme.hello";
 pub const COMPONENT: &str = "acme.hello.Greeter";
+/// The test plugin's importer (for `.greet` files).
+pub const IMPORTER: &str = "hello.text";
+/// Its gen provider (writes `.greet` files).
+pub const PROVIDER: &str = "hello.words";
 
 pub const TOML: &str = "[project]\nname = \"p\"\n\n# Plugins this project may load.\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n";
 
@@ -59,9 +63,11 @@ pub fn config(root: &Path, threads: usize) -> EngineConfig {
     config.threads = NonZeroUsize::new(threads).unwrap();
     config.journal.sync = false;
     config.known_plugins = [PluginId::new(ID).unwrap()].into_iter().collect();
-    config.modules = vec![Arc::new(
-        PluginsModule::new(root).with_host(Arc::new(host::LinkedHost::hello())),
-    )];
+    config.modules = vec![
+        Arc::new(concordia_assets::AssetsModule::new(root)),
+        Arc::new(concordia_gen::GenModule::new(&concordia_gen::GenConfig::default())),
+        Arc::new(PluginsModule::new(root).with_host(Arc::new(host::LinkedHost::hello()))),
+    ];
     config
 }
 

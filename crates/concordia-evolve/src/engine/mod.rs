@@ -3,6 +3,7 @@
 //! (enable, disable, undo, redo) live.
 
 mod check;
+mod extend;
 mod host;
 mod methods;
 mod state;
@@ -14,7 +15,7 @@ use concordia_api::{EngineModule, MethodInfo};
 use concordia_command::DocumentChange;
 
 pub use check::{TOOL_TOKEN_BUDGET, tool_tokens};
-pub use host::{LoadedPlugin, PluginHost, PluginSpec, ReloadCtx};
+pub use host::{LoadedPlugin, PluginCalls, PluginHost, PluginSpec, ReloadCtx};
 pub use methods::{
     MissingPlugin, PluginCheckMethod, PluginCheckParams, PluginCheckResult, PluginDisable,
     PluginEnable, PluginList, PluginListParams, PluginListResult, PluginProblem, PluginReload,

@@ -3,9 +3,11 @@
 
 use std::any::Any;
 use std::path::Path;
+use std::sync::Arc;
 
 use concordia_api::{ApiError, MethodRegistry};
-use concordia_evolve_api::PluginDesc;
+use concordia_evolve_api::{ImportedAsset, PluginDesc, PluginError};
+use serde_json::Value;
 use concordia_reflect::TypeRegistry;
 use concordia_terra::World;
 
@@ -68,4 +70,26 @@ pub trait LoadedPlugin: Send + Sync {
 
     /// The plugin as `Any`, so its host can reach its own type on reload.
     fn as_any_mut(&mut self) -> &mut dyn Any;
+
+    /// Its importer and gen provider bodies, which the asset database and `gen` call; `None`
+    /// when it has neither.
+    fn extensions(&self) -> Option<Arc<dyn PluginCalls>> {
+        None
+    }
+}
+
+/// A plugin's importer and gen provider bodies (what `Registrar::importer`/`gen_provider`
+/// declared), callable from any thread.
+pub trait PluginCalls: Send + Sync {
+    /// Imports `bytes` (project-relative `path`) with its importer `importer`.
+    fn import_asset(
+        &self,
+        importer: &str,
+        path: &str,
+        bytes: &[u8],
+        settings: &Value,
+    ) -> Result<ImportedAsset, PluginError>;
+
+    /// Generates one file with its gen provider `provider`.
+    fn generate(&self, provider: &str, request: &Value, seed: u64) -> Result<Vec<u8>, PluginError>;
 }

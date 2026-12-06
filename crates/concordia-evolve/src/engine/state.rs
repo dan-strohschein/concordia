@@ -22,6 +22,8 @@ pub(crate) const TOML: &str = ".toml";
 pub(crate) struct Loaded {
     pub(crate) plugin: Box<dyn LoadedPlugin>,
     pub(crate) host: Arc<dyn PluginHost>,
+    /// Its version (part of its importers' and gen providers' versions).
+    pub(crate) version: semver::Version,
 }
 
 /// The engine's plugins.
@@ -85,9 +87,19 @@ impl Plugins {
             ));
         }
         plugin.register_methods(engine.methods())?;
+        let version = manifest.plugin.version.clone();
+        if let Err(e) = forward(engine, plugin.as_ref(), &version) {
+            engine.methods().remove_owner(id.as_str());
+            return Err(e);
+        }
         concordia_studio::offer_plugin(engine, studio_offer(plugin.desc()));
         self.failed.remove(id);
-        self.loaded.insert(id.clone(), Loaded { plugin, host });
+        let loaded = Loaded {
+            plugin,
+            host,
+            version,
+        };
+        self.loaded.insert(id.clone(), loaded);
         Ok(())
     }
 
@@ -95,7 +107,8 @@ impl Plugins {
     pub(crate) fn unload(&mut self, engine: &mut Engine, id: &PluginId) -> Vec<String> {
         self.failed.remove(id);
         match self.loaded.remove(id) {
-            Some(_) => {
+            Some(loaded) => {
+                super::extend::remove(engine, loaded.plugin.desc());
                 concordia_studio::withdraw_plugin(engine, id.as_str());
                 engine.methods().remove_owner(id.as_str())
             }
@@ -167,6 +180,16 @@ impl Plugins {
             .collect();
         engine.set_inactive_plugins(inactive);
     }
+}
+
+/// Registers `plugin`'s importers and gen providers (if it has any) at `version`.
+pub(crate) fn forward(
+    engine: &mut Engine,
+    plugin: &dyn LoadedPlugin,
+    version: &semver::Version,
+) -> Result<(), ApiError> {
+    let _ = (engine, plugin, version);
+    Ok(()) // RED-STUB
 }
 
 /// `id`'s `[plugins]` entry, or `InvalidParams` suggesting `concordia plugin add`.

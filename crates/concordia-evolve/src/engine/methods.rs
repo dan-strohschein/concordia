@@ -394,7 +394,11 @@ impl Method for PluginReload {
             methods: &methods,
         };
         let host = std::sync::Arc::clone(&loaded.host);
+        let before = loaded.plugin.desc().clone();
         host.reload(loaded.plugin.as_mut(), &spec, ctx)?;
+        super::extend::remove(engine, &before);
+        loaded.version = manifest.plugin.version.clone();
+        super::state::forward(engine, loaded.plugin.as_ref(), &loaded.version)?;
         Ok(PluginReloadResult {
             id: id.to_string(),
             methods: loaded
