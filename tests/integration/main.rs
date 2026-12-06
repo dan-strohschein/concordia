@@ -112,6 +112,8 @@ mod m5_licenses;
 mod m5_unreal_import;
 #[path = "../gates/m5_uv.rs"]
 mod m5_uv;
+#[path = "../gates/m6_evolve.rs"]
+mod m6_evolve;
 #[path = "../gates/m8_destruction.rs"]
 mod m8_destruction;
 #[path = "../gates/m8_garments.rs"]

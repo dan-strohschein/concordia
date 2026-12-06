@@ -2037,6 +2037,7 @@ name = "concordia-tests"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "blake3",
  "concordia-ai",
  "concordia-anim",
  "concordia-api",
@@ -2047,6 +2048,7 @@ dependencies = [
  "concordia-cluster",
  "concordia-core",
  "concordia-destruction",
+ "concordia-evolve",
  "concordia-fracture",
  "concordia-gen",
  "concordia-graph",

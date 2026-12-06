@@ -16,6 +16,12 @@ m5-gate = { max-threads = 1 }
 filter = "test(=derive_rejects_unsupported_input) | (binary_id(concordia-tests::integration) & test(/^(m0_headless_mcp|m1_mcp_screenshot|m1_mcp_coverage|m3s?_[a-z_]+)::/))"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# M6's gate (`just gate-tests M6`) drives the workspace binaries (built once by `bins.rs`) and starts
+# several MCP servers per item; its replay item records and verifies four sessions.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m6_evolve::/)"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # M5's gate (`just gate-tests M5`, 5.14) imports the Godot sample or the Unreal bundle per test
 # and renders from fresh engines; 5.8's `m5_godot_playable` plays and replays the sample's
 # 600-tick walk over MCP. The playable tests each hit the 10-minute limit when four ran at once
