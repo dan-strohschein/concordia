@@ -233,12 +233,13 @@ fn write_a_plugin_skill_syncs_and_never_approves() {
         "concordia plugin grant acme.ticker api.mutate",
         "concordia plugin revoke acme.ticker api.mutate",
     ] {
-        assert!(
-            matches!(
-                policy.bash(role, command),
-                concordia_studio::Decision::Deny(_)
+        // The role's own allow list refuses it (this is the policy, not 6.5b's deny hook).
+        match policy.bash(role, command) {
+            concordia_studio::Decision::Deny(reason) => assert!(
+                reason.contains("may run only") && reason.contains("`concordia plugin new *`"),
+                "{command}: {reason}"
             ),
-            "{command}"
-        );
+            other => panic!("{command}: {other:?}"),
+        }
     }
 }

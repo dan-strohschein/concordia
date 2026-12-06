@@ -1762,3 +1762,123 @@ fn plugin_build_builds_wasm_modules_for_wasm32_wasip2_in_release() {
         "a rebuilt WASM module changes the content hash, so the lock needs refreshing: {printed}"
     );
 }
+
+#[test]
+fn plugin_package_refuses_its_own_content_and_prints_where_and_what() {
+    let fx = Fixture::new();
+    let dir = fx.plugin("plugins/hello", HELLO);
+    let hash = content_hash(&dir).unwrap().to_string();
+    for inside in ["x.tar", "src/x.tar"] {
+        let out = dir.join(inside);
+        let refused = fails(&fx.cli(&[
+            "package",
+            dir.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+        ]));
+        assert!(refused.contains("inside the plugin"), "{inside}: {refused}");
+        assert!(!out.exists(), "{inside}: nothing written");
+    }
+    // `.git/` and `target/` are outside the hashed content, so writing there changes nothing.
+    let in_git = dir.join(".git/x.tar");
+    ok(&fx.cli(&[
+        "package",
+        dir.to_str().unwrap(),
+        "--out",
+        in_git.to_str().unwrap(),
+    ]));
+    assert_eq!(content_hash(&dir).unwrap().to_string(), hash);
+
+    let first = ok(&fx.cli(&["package", "plugins/hello"]));
+    let default = dir.join("target/package/acme.hello-0.2.1.tar");
+    assert_eq!(
+        first,
+        format!(
+            "packaged acme.hello-0.2.1 (3 files) into {}\ncontent hash {hash} (what `concordia plugin approve` records)\n",
+            default.display()
+        )
+    );
+    let bytes = std::fs::read(&default).unwrap();
+    let second = ok(&fx.cli(&["package", "plugins/hello"]));
+    assert_eq!(second, first, "the archive in target/ is not packaged");
+    assert_eq!(std::fs::read(&default).unwrap(), bytes);
+    assert_eq!(content_hash(&dir).unwrap().to_string(), hash);
+}
+
+#[test]
+fn plugin_new_finds_the_engine_through_concordia_engine_src() {
+    let fx = Fixture::new();
+    let engine = engine_root();
+    let new = |env: &Path, id: &str| {
+        concordia()
+            .args(["plugin", "new", id, "--kind", "wasm"])
+            .current_dir(fx.root())
+            .env("CONCORDIA_ENGINE_SRC", env)
+            .output()
+            .expect("concordia runs")
+    };
+    let printed = ok(&new(&engine, "acme.envy"));
+    let dir = fx.root().join("plugins/acme.envy");
+    assert!(
+        printed.contains("created acme.envy (wasm) in plugins/acme.envy"),
+        "{printed}"
+    );
+    let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    let sdk = concordia_evolve::project_relative(&dir, &engine.join("crates/concordia-evolve-api"))
+        .unwrap();
+    assert!(cargo.contains(&format!("path = \"{sdk}\"")), "{cargo}");
+
+    let bogus = fx.dir.path().join("not-an-engine");
+    std::fs::create_dir_all(&bogus).unwrap();
+    let refused = fails(&new(&bogus, "acme.other"));
+    assert!(
+        refused.contains("is not a Concordia source checkout"),
+        "{refused}"
+    );
+    assert!(!fx.root().join("plugins/acme.other").exists());
+}
+
+/// A stand-in cargo that appends one line per run and writes a `.wasm` where cargo would.
+#[cfg(unix)]
+#[test]
+fn two_modules_of_one_kind_build_their_crate_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    let two = BASE.replace(
+        "[capabilities]",
+        "[[module]]\nkind = \"wasm\"\npath = \"tools.wasm\"\ntargets = [\"tool\"]\n\n[capabilities]",
+    );
+    let base = fx.plugin("plugins/base", &two);
+    write(
+        &base,
+        "Cargo.toml",
+        "[package]\nname = \"base-plugin\"\nversion = \"1.3.0\"\n",
+    );
+    ok(&fx.cli(&["add", "plugins/base"]));
+    let runs = fx.dir.path().join("runs");
+    write(
+        fx.dir.path(),
+        "counting-cargo",
+        &format!(
+            "#!/bin/sh\necho \"$@\" >> \"{runs}\"\nwhile [ \"$1\" != --target-dir ]; do shift; done\nmkdir -p \"$2/wasm32-wasip2/release\"\nprintf '\\0asm' > \"$2/wasm32-wasip2/release/base_plugin.wasm\"\n",
+            runs = runs.display()
+        ),
+    );
+    let cargo = fx.dir.path().join("counting-cargo");
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let output = concordia()
+        .args(["plugin", "build", "acme.base"])
+        .current_dir(fx.root())
+        .env("CARGO", &cargo)
+        .output()
+        .expect("concordia runs");
+    let printed = ok(&output);
+    let lines = std::fs::read_to_string(&runs).unwrap();
+    assert_eq!(lines.lines().count(), 1, "one cargo run per kind: {lines}");
+    assert_eq!(
+        printed.matches("built acme.base (wasm)").count(),
+        1,
+        "{printed}"
+    );
+    assert_eq!(std::fs::read(base.join("base.wasm")).unwrap(), b"\0asm");
+}

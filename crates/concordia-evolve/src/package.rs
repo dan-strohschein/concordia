@@ -128,4 +128,73 @@ mod tests {
         assert!(!inside_content(dir, Path::new("/p/plugin/sub/.git/a.tar")));
         assert!(!inside_content(dir, Path::new("/p/other/a.tar")));
     }
+
+    fn write(dir: &Path, rel: &str, bytes: &[u8]) {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    const MANIFEST: &[u8] = b"[plugin]\nid = \"acme.p\"\nversion = \"1.2.3\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"P.\"\n";
+
+    /// Files written in reverse order come out sorted, with fixed metadata, and the package hash
+    /// is the content hash of the same tree.
+    #[test]
+    fn entries_are_sorted_fixed_and_hashed_like_the_content() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "z.txt", b"zz");
+        write(dir.path(), "m/inner.txt", b"");
+        write(dir.path(), "evolve.toml", MANIFEST);
+        write(dir.path(), "a.txt", b"a");
+        write(dir.path(), "target/x", b"built");
+        let package = package_plugin(dir.path()).unwrap();
+        assert_eq!(package.name, "acme.p-1.2.3");
+        assert_eq!(
+            package.files,
+            ["a.txt", "evolve.toml", "m/inner.txt", "z.txt"]
+        );
+        assert_eq!(package.hash, crate::content_hash(dir.path()).unwrap());
+        let mut archive = tar::Archive::new(&package.bytes[..]);
+        let mut seen = Vec::new();
+        for entry in archive.entries().unwrap() {
+            let entry = entry.unwrap();
+            let h = entry.header();
+            assert_eq!(h.mode().unwrap(), 0o644);
+            assert_eq!(
+                (h.uid().unwrap(), h.gid().unwrap(), h.mtime().unwrap()),
+                (0, 0, 0)
+            );
+            assert_eq!(h.entry_type(), tar::EntryType::Regular);
+            assert!(h.as_ustar().is_some(), "ustar headers");
+            assert_eq!(h.username().unwrap(), Some(""));
+            seen.push((
+                entry.path().unwrap().to_string_lossy().into_owned(),
+                entry.size(),
+            ));
+        }
+        assert_eq!(
+            seen,
+            [
+                ("acme.p-1.2.3/a.txt".to_owned(), 1),
+                ("acme.p-1.2.3/evolve.toml".to_owned(), MANIFEST.len() as u64),
+                ("acme.p-1.2.3/m/inner.txt".to_owned(), 0),
+                ("acme.p-1.2.3/z.txt".to_owned(), 2),
+            ]
+        );
+        assert_eq!(package_plugin(dir.path()).unwrap().bytes, package.bytes);
+        assert_eq!(
+            default_package_path(dir.path(), &package),
+            dir.path().join("target/package/acme.p-1.2.3.tar")
+        );
+    }
+
+    #[test]
+    fn a_folder_without_evolve_toml_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "a.txt", b"a");
+        assert!(matches!(
+            package_plugin(dir.path()),
+            Err(PackageError::Manifest(_))
+        ));
+    }
 }

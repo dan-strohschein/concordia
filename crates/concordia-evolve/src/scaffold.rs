@@ -361,4 +361,98 @@ mod tests {
             assert_eq!(engine, "../../../engine");
         }
     }
+
+    fn engine() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("crates/concordia-evolve-api")).unwrap();
+        std::fs::write(dir.path().join(SDK_MANIFEST), "[package]\n").unwrap();
+        dir
+    }
+
+    #[test]
+    fn process_kinds_and_bogus_engines_are_refused_before_writing() {
+        let id = PluginId::new("acme.demo").unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let dir = out.path().join("acme.demo");
+        let sdk = engine();
+        let spec = |kind, engine| NewPlugin {
+            id: &id,
+            kind,
+            dir: &dir,
+            engine,
+        };
+        let err = new_plugin(spec(ModuleKind::Process, sdk.path())).unwrap_err();
+        assert!(
+            matches!(err, ScaffoldError::Kind(ModuleKind::Process)),
+            "{err}"
+        );
+        let err = new_plugin(spec(ModuleKind::Wasm, out.path())).unwrap_err();
+        assert!(matches!(err, ScaffoldError::Engine { .. }), "{err}");
+        assert!(err.to_string().contains("CONCORDIA_ENGINE_SRC"), "{err}");
+        assert!(!dir.exists(), "nothing written");
+        let written = new_plugin(spec(ModuleKind::Wasm, sdk.path())).unwrap();
+        assert_eq!(written.len(), FILES.len());
+        let err = new_plugin(spec(ModuleKind::Native, sdk.path())).unwrap_err();
+        assert!(matches!(err, ScaffoldError::NotEmpty { .. }), "{err}");
+        assert!(matches!(
+            parse_new_id("9x.y"),
+            Err(ScaffoldError::CrateName { .. })
+        ));
+        assert!(matches!(parse_new_id("X"), Err(ScaffoldError::Id { .. })));
+        assert_eq!(parse_new_id("acme.demo").unwrap(), id);
+    }
+
+    /// The fast guard on the template (the slow one builds it): each kind gets its own features,
+    /// module and capabilities.
+    #[test]
+    fn each_kind_gets_its_features_module_and_capabilities() {
+        let id = PluginId::new("acme.demo").unwrap();
+        let rendered = |kind| {
+            let spec = NewPlugin {
+                id: &id,
+                kind,
+                dir: Path::new("/p/game/plugins/acme.demo"),
+                engine: Path::new("/p/engine"),
+            };
+            let vars = variables(&spec).unwrap();
+            FILES
+                .iter()
+                .map(|(rel, t)| (*rel, render(t, &vars)))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let native = rendered(ModuleKind::Native);
+        let wasm = rendered(ModuleKind::Wasm);
+        assert!(native["Cargo.toml"].contains("[features]\n"));
+        assert!(native["Cargo.toml"].contains("\ndylib = []\n"));
+        assert!(!native["Cargo.toml"].contains("features = [\"wasm\"]"));
+        assert!(wasm["Cargo.toml"].contains(
+            "concordia-evolve-api = { path = \"../../../engine/crates/concordia-evolve-api\", features = [\"wasm\"] }"
+        ));
+        assert!(
+            !wasm["Cargo.toml"].contains("dylib = []"),
+            "cdylib only, no dylib feature"
+        );
+        assert!(native["Cargo.toml"].contains("name = \"acme-demo\""));
+        assert!(native["evolve.toml"].contains("kind = \"native\"\npath = \"build/acme_demo\"\n"));
+        assert!(wasm["evolve.toml"].contains("kind = \"wasm\"\npath = \"build/acme_demo.wasm\"\n"));
+        assert!(wasm["evolve.toml"].contains("[capabilities]\napi.mutate = [\"entity.spawn\"]\n"));
+        assert!(!native["evolve.toml"].contains("[capabilities]"));
+        for files in [&native, &wasm] {
+            assert!(
+                files["evolve.toml"].contains(&format!("evolve_api = \"^{EVOLVE_API_VERSION}\""))
+            );
+            assert!(files["evolve.toml"].contains("methods = [\"demo.spawn\"]"));
+            assert!(files["src/lib.rs"].contains("pub struct AcmeDemo;"));
+            assert!(files["src/lib.rs"].contains("export_plugin!(AcmeDemo, \"acme.demo\");"));
+            assert!(files["tests/plugin.rs"].contains("use acme_demo::"));
+        }
+        assert!(
+            wasm["src/lib.rs"]
+                .contains("impl concordia_evolve_api::wasm::WasmPlugin for AcmeDemo {}")
+        );
+        assert!(!native["src/lib.rs"].contains("WasmPlugin"));
+        assert!(native["AGENTS.md"].contains("concordia plugin approve acme.demo"));
+        assert!(wasm["AGENTS.md"].contains("concordia plugin grant acme.demo"));
+        assert!(wasm["AGENTS.md"].contains("[capabilities]"));
+    }
 }
