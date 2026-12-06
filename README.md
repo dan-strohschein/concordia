@@ -261,7 +261,14 @@ Each item is covered by tests in its crate, and each milestone by an executable 
 - **Materials:** clustered forward PBR, image-based lighting, Substrate-style layered materials
   (haze, fuzz, subsurface, thin film); two UV sets with a set and a texture transform per slot
   (`KHR_texture_transform`, FBX's second set), triplanar projection in world or object space, and
-  `uv` and `texel_density` view modes.
+  `uv`, `uv1` and `texel_density` view modes.
+- **Automatic UVs:** our own deterministic unwrapper in Rust (chart growth, LSCM with an exact sparse
+  solve, chart merging and a hole-filling packer) gives a mesh without UVs a `uv0` and, on request,
+  any mesh a unique `uv1` for baking and painting: 0 flips and 0 overlaps, bounded stretch and
+  identical output at any thread count. It runs at import (`uvs` and `uv1` sidecar settings, cached),
+  for OBJ files, generated rocks and canyon tiles, and Godot's static-lightmap meshes; agents call
+  `asset.unwrap` (one undo step), `asset.uv_stats` and `asset.uv_layout`, a chart-mask PNG to paint
+  over.
 - **Geometry:** offline meshlets, GPU scene buffers, mesh-shader and compute/indirect meshlet paths,
   GPU frustum, normal-cone and two-pass HZB occlusion culling; a 22-million-triangle canyon test scene.
 - **Shadows:** virtual shadow maps for directional, spot and point lights with page caching (per view)
@@ -588,7 +595,7 @@ Every milestone ends in an executable gate test.
 | **M12** Rigging | Procedural rigs (IK, constraints), in-engine keyframing, baking, pose library, rig gizmos | ✅ Done (2026-12-03). Rig perf budgets moved to M7 (7.0i) |
 | **M13** Advanced Godot features | The AnimationTree features M2 left out (one-shot fades, transition options, advance expressions, curves) | ✅ Done (2026-12-03). Gate 8 of 8 on Linux/Vulkan, no known gaps; Mac checks on the pre-release list |
 | **M16** Post-processing | Bloom, auto-exposure, white balance and grading with LUTs, depth of field, motion blur, lens effects; view modes, `render.stats` and a Studio skill; Godot and Unreal post settings import | ✅ Done (2026-12-05). Bloom and auto-exposure on by default; known gaps moved to M7 (7.0l), Mac checks on the pre-release list |
-| **M15** Automatic UVs | UV generation for meshes that have none (runs before M14) | Planned |
+| **M15** Automatic UVs | Our own deterministic unwrapper: `uv0` for meshes without UVs and a unique `uv1` on request, at import and over MCP (`asset.unwrap`, `asset.uv_stats`, `asset.uv_layout`); an OBJ importer; a `uv1` view | ✅ Done (2026-12-05). Gate green on Linux/Vulkan; speed misses on the largest meshes and other known gaps moved to M7 (7.0m), Mac checks on the pre-release list |
 | **M17** Unity import | Unity projects through M5's interchange and translation, with licence reports | Planned (split from M5, ADR-0127) |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |
