@@ -1,0 +1,20 @@
+[package]
+name = "concordia-plugin-sfx"
+description = "The first-party concordia.sfx plugin: concordia-gen's Sfx provider, linked into the engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+concordia-evolve-api.workspace = true
+concordia-gen.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+concordia-evolve.workspace = true
+
+[lints]
+workspace = true

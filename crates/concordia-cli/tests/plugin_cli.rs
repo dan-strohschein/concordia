@@ -1291,3 +1291,66 @@ fn approve_records_the_built_library_hash() {
         "{printed}"
     );
 }
+
+const PROCESS: &str = r#"[plugin]
+id = "acme.echo"
+version = "0.1.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Echoes."
+
+[[module]]
+kind = "process"
+path = "bin/echo.py"
+targets = ["tool"]
+launcher = ["python3", "-I"]
+gen = { id = "echo", kind = "texture", extensions = ["txt"] }
+"#;
+
+/// A process module runs code with the user's rights, so `list` and `check` ask for the same
+/// approval as a native one (M6 6.7b, D3), and `approve` gives it.
+#[test]
+fn process_plugins_need_approval_like_native_ones() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let dir = fx.plugin("plugins/echo", PROCESS);
+    write(&dir, "bin/echo.py", "print('{}')\n");
+    ok(&fx.cli(&["add", "plugins/echo"]));
+    let rows = fx.list_json()["plugins"].clone();
+    let approval = |id: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()["approval"]
+            .clone()
+    };
+    assert_eq!(approval("acme.base"), "not_required", "WASM runs on grants");
+    assert_eq!(approval("acme.hello"), "needs_approval", "native-only");
+    assert_eq!(approval("acme.echo"), "needs_approval", "process-only");
+    ok(&fx.cli(&["approve", "acme.hello"]));
+    let row = |fx: &Fixture| {
+        fx.list_json()["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == "acme.echo")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row(&fx)["approval"], "needs_approval");
+    let (passed, report) = fx.check_json(&[]);
+    assert!(!passed, "{report:#}");
+    let unapproved = problem(&report, "acme.echo", "lock", "will not run or load");
+    assert!(
+        unapproved["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("concordia plugin approve acme.echo")
+    );
+    ok(&fx.cli(&["approve", "acme.echo"]));
+    assert_eq!(row(&fx)["approval"], "approved");
+    assert!(fx.check_json(&[]).0);
+    assert!(fx.lock_text().contains("launcher = [\"python3\", \"-I\"]"));
+}

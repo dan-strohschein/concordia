@@ -1034,6 +1034,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-evolve-api",
+ "concordia-gen",
  "concordia-reflect",
  "concordia-script",
  "concordia-script-native",
@@ -1512,6 +1513,16 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "winit",
+]
+
+[[package]]
+name = "concordia-plugin-sfx"
+version = "0.0.0"
+dependencies = [
+ "concordia-evolve",
+ "concordia-evolve-api",
+ "concordia-gen",
+ "serde_json",
 ]
 
 [[package]]

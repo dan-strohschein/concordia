@@ -13,7 +13,8 @@ Generated content without APIs: the `ContentProvider` interface and registry, th
 - `canyon::{Canyon, CanyonAsset, Placement, CameraKey, Family, LENGTH, WIDTH, TILES}`: `Canyon::M4`'s `height`, `centre`, `floor_half_width`, `wall_height`, `assets`, `layout`, `ground_path`, `overhead_path` (M4 4.4c)
 - `GenConfig { blender: Option<BlenderConfig { path }>, plugin: Vec<PluginConfig { id, kind, extensions, command, timeout_s }> }`
 - `blender::{BlenderProvider, BlenderRequest { script, timeout_s }, locate, parse_version, check_version, MINIMUM}`: runs `tools/blender-bridge/bridge.py` (embedded) in Blender ≥ 4.2
-- `PluginProvider`: a `[[gen.plugin]]` program; JSON `{request, seed, out}` on stdin, `{"info": …}` on stdout
+- `PluginProvider`: the one out-of-process runner. It runs a `[[gen.plugin]]` program, or (M6 6.7b) an Evolve `process` module mapped by `concordia_evolve::process_providers` (`owned_by(plugin)` makes its errors name the plugin). JSON `{request, seed, out}` goes on stdin and `{"info": …}` comes back on stdout.
+- `GenConfig::legacy_hint`: the one-line deprecation hint `GenModule::new` logs for `[[gen.plugin]]` entries
 - `mesh::{MeshRequest, SdfShape, build, MeshProvider}`: box and sphere (shared with `concordia_assets::shapes`), capsule, cylinder, torus, extrude, lathe, heightfield, SDF surface nets, `Rock {size, detail, roughness, strata, lumps}` and `CanyonTile {tile, of, cells}` (M4 4.4c; their sidecars get `meshlets: true`; with `Sdf`, also `uv1: "generate"`, M15 15.3); `ClothPanel(ClothPanel { skin, joints, form: PanelForm { Cape { width, length, flare }, Skirt { top, hem, length } }, segments, offset })` (M8 8.11b), `cloth_panel(&ClothPanel, &WearerSkin)`, `build_with(request, seed, &Skins)`
 - `glb::write_glb(&MeshData)` (JOINTS_0 and WEIGHTS_0 when the mesh has a skin); `glb::write_glb_model(&GlbModel { mesh, skin, clips, base_color })` (M12 12.0a, R8): a skin (`GlbSkin::new` / `with_rest_inverse_binds` over `GlbJoint { name, parent, translation, rotation, scale, inverse_bind }`, `rest_models`), clips (`GlbClip { name, channels: Vec<GlbChannel { joint, path, interpolation, times, values }> }`, the `concordia_assets` path and interpolation enums) and a base-colour texture (`GlbTexture { name, width, height, rgba }`, an embedded PNG with a nearest sampler). Imports through `concordia-import-gltf` into `SkinData` / `ClipData` and plays through `concordia-anim`; M12's gate characters (`concordia-tests`' `rig_fixtures`) and M13's fixtures use it
 - `sfx::{SfxRequest, SfxPreset, SfxProvider}` (presets `pickup`, `hit`, `jump`, `explosion`, `ui_click`; `duration_ms`, `pitch_sweep`, `base_hz`), mono 16-bit 48 kHz WAV at −1 dBFS
@@ -35,7 +36,8 @@ Generated content without APIs: the `ContentProvider` interface and registry, th
 - Requests are validated (positive sizes, at least 3 segments, simple polygons, SDF grids at most 256 points per axis); errors name the field.
 - Blender and plugins are separate processes (`process::run`): stdin/stdout/stderr pipes, a timeout, and the whole process group killed (system `kill`, no `unsafe`). Scratch files live under `.concordia/gen/` and are removed after each run.
 - A Blender script is a project-relative `.py` file (no `..`, no absolute path); Studio also requires it inside the role's write paths. A script that makes nothing is refused.
-- Plugins load only when `[[gen.plugin]]` lists them; nothing model-backed is built in.
+- Plugins load only when `[[gen.plugin]]` lists them or an approved Evolve process module declares them; nothing model-backed is built in.
+- **`[[gen.plugin]]` is the legacy spelling of an Evolve `process` module** (M6 6.7b, ADR-0141). It keeps working unchanged and unapproved (the user wrote it into their own `concordia.toml`), and `GenModule::new` logs one deprecation line. Both spellings run through `PluginProvider`. Never write a second process runner.
 - No `unsafe`; providers never panic on bad input.
 
 ## How to test
@@ -65,6 +67,8 @@ Generated content without APIs: the `ContentProvider` interface and registry, th
 - Blender manual: command-line arguments, `bpy` and the glTF 2.0 exporter options; the GNU GPL FAQ on separate programs (ADR-0085).
 
 ## Status
+M6 6.7b: `[[gen.plugin]]` is the legacy spelling of an Evolve process module (`PluginProvider::owned_by`, `GenConfig::legacy_hint`).
+
 M15 15.3: `Rock`, `Sdf` and `CanyonTile` ask for a generated `uv1` at import.
 
 M12 12.0a: skinned and animated GLB output (`write_glb_model`).

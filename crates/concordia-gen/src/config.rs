@@ -16,6 +16,21 @@ pub struct GenConfig {
     pub plugin: Vec<PluginConfig>,
 }
 
+impl GenConfig {
+    /// The one-line deprecation hint for `[[gen.plugin]]` entries (M6 6.7b), if there are any.
+    pub fn legacy_hint(&self) -> Option<String> {
+        if self.plugin.is_empty() {
+            return None;
+        }
+        let ids: Vec<String> = self.plugin.iter().map(|p| format!("{:?}", p.id)).collect();
+        Some(format!(
+            "[[gen.plugin]] {} is the legacy spelling of an Evolve process module: move it to a \
+             plugin's evolve.toml ([[module]] kind = \"process\") and enable that plugin in [plugins]",
+            ids.join(", ")
+        ))
+    }
+}
+
 /// `[gen.blender]`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

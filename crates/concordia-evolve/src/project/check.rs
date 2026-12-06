@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::list::has_native;
+use super::list::needs_approval;
 use super::{PluginProject, ProjectError, read_manifest};
 use crate::{
     Capability, Environment, LockEntry, ModuleKind, PluginEntry, PluginId, PluginManifest,
@@ -214,7 +214,7 @@ impl PluginProject {
         Some(manifest)
     }
 
-    /// The lock entry against the plugin on disk, and native approval.
+    /// The lock entry against the plugin on disk, and native or process approval.
     fn lock_problems(
         &self,
         id: &PluginId,
@@ -245,13 +245,15 @@ impl PluginProject {
             problems.push(error(
                 "its files changed since it was locked (the content hash differs)".into(),
             ));
-        } else if has_native(&manifest.modules)
+        } else if needs_approval(&manifest.modules)
             && self.lock.verdict(id, &current) != Verdict::Approved
         {
             problems.push(Problem::error(
                 ProblemKind::Lock,
                 id,
-                "its native modules will not load until a human approves this exact content".into(),
+                "its native or process modules will not run or load until a human approves this exact \
+                 content"
+                    .into(),
                 format!("review its code, then run `concordia plugin approve {id}`"),
             ));
         }
