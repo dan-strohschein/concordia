@@ -48,6 +48,7 @@ impl PluginsModule {
                 hosts: Vec::new(),
                 loaded: std::collections::BTreeMap::new(),
                 failed: std::collections::BTreeMap::new(),
+                deferred: false,
             }))),
         }
     }
@@ -76,6 +77,14 @@ impl EngineModule for PluginsModule {
     /// Loads every enabled plugin; one that fails is logged and listed, never fatal.
     fn started(&self, engine: &mut concordia_api::Engine) {
         reconcile(&self.handle, engine);
+    }
+
+    /// Unloads the plugins a reconcile kept during play, once the play world is gone.
+    fn poll(&self, engine: &mut concordia_api::Engine) {
+        let deferred = self.handle.lock().deferred;
+        if deferred && engine.world(concordia_api::WorldSel::play).is_err() {
+            reconcile(&self.handle, engine);
+        }
     }
 
     /// An edit, undo or redo of `concordia.toml` loads or unloads plugins to match it.

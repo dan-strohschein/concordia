@@ -55,22 +55,61 @@ pub struct Rig {
     pub engine: Engine,
     pub session: SessionId,
     pub events: Arc<Mutex<Vec<Value>>>,
+    pub host: Arc<host::LinkedHost>,
 }
 
-pub fn config(root: &Path, threads: usize) -> EngineConfig {
+/// How a test engine is built.
+pub struct Setup {
+    pub threads: usize,
+    pub host: Arc<host::LinkedHost>,
+    /// Adds the Studio module on `studio/` (after `concordia_studio::init`).
+    pub studio: bool,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            threads: 1,
+            host: Arc::new(host::LinkedHost::hello()),
+            studio: false,
+        }
+    }
+}
+
+pub fn config(root: &Path, setup: &Setup) -> EngineConfig {
     let mut config = EngineConfig::new(root);
     config.deterministic_ids = Some(7);
-    config.threads = NonZeroUsize::new(threads).unwrap();
+    config.threads = NonZeroUsize::new(setup.threads).unwrap();
     config.journal.sync = false;
     config.known_plugins = [PluginId::new(ID).unwrap()].into_iter().collect();
-    config.modules = vec![
+    let mut modules: Vec<Arc<dyn concordia_api::EngineModule>> = vec![
         Arc::new(concordia_assets::AssetsModule::new(root)),
         Arc::new(concordia_gen::GenModule::new(
             &concordia_gen::GenConfig::default(),
         )),
-        Arc::new(PluginsModule::new(root).with_host(Arc::new(host::LinkedHost::hello()))),
     ];
+    if setup.studio {
+        modules.push(Arc::new(concordia_studio::StudioModule::new(
+            root, "studio",
+        )));
+    }
+    let host: Arc<dyn concordia_evolve::PluginHost> = setup.host.clone();
+    modules.push(Arc::new(PluginsModule::new(root).with_host(host)));
+    config.modules = modules;
     config
+}
+
+/// Lists plugin `id` in `[plugins]` (with a manifest in `plugins/<id>`).
+pub fn add_plugin(root: &Path, id: &str, enabled: bool) {
+    let dir = format!("plugins/{id}");
+    write(
+        root,
+        &format!("{dir}/evolve.toml"),
+        &MANIFEST.replace(ID, id),
+    );
+    let entry = format!("\"{id}\" = {{ path = \"{dir}\", enabled = {enabled} }}\n");
+    let toml = std::fs::read_to_string(root.join("concordia.toml")).unwrap() + &entry;
+    write(root, "concordia.toml", &toml);
 }
 
 impl Rig {
@@ -80,7 +119,16 @@ impl Rig {
     }
 
     pub fn with_threads(dir: tempfile::TempDir, threads: usize) -> Self {
-        let mut engine = Engine::new(config(dir.path(), threads)).unwrap();
+        let setup = Setup {
+            threads,
+            ..Setup::default()
+        };
+        Self::build(dir, setup)
+    }
+
+    /// The engine `setup` describes on `dir`.
+    pub fn build(dir: tempfile::TempDir, setup: Setup) -> Self {
+        let mut engine = Engine::new(config(dir.path(), &setup)).unwrap();
         let session = engine.open_session();
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&events);
@@ -90,6 +138,7 @@ impl Rig {
             engine,
             session,
             events,
+            host: setup.host,
         };
         rig.ok(
             "session.open",

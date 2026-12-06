@@ -3,7 +3,7 @@
 
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use concordia_api::{ApiError, ApiErrorKind, DynMethodInfo, Engine, MethodRegistry};
 use concordia_core::id::SessionId;
@@ -56,6 +56,7 @@ impl Plugin for Hello {
             }),
             procedural: true,
         })?;
+        r.studio_role("greeter", GREETER_ROLE)?;
         r.method(
             MethodDesc::new("greet", "Spawn a greeter named `name`.")
                 .mutating()
@@ -74,18 +75,82 @@ impl Plugin for Hello {
     }
 }
 
-/// Links plugins by id.
+/// `acme.hello` after a reload that dropped its importer and gen provider.
+#[derive(Default)]
+pub struct HelloBare;
+
+impl Plugin for HelloBare {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.component(concordia_script_guest::describe_type::<Greeter>())
+    }
+}
+
+/// `acme.badgen`: a method, and a gen provider of a kind `gen` doesn't know.
+#[derive(Default)]
+pub struct BadGen;
+
+impl Plugin for BadGen {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.method(MethodDesc::new("ping", "Pong."), |_, _| Ok(json!("pong")))?;
+        r.gen_provider(GenDesc {
+            id: "badgen.thing".into(),
+            kind: "nope".into(),
+            extensions: vec!["thing".into()],
+            request_schema: json!({"type": "object"}),
+            procedural: true,
+        })
+    }
+}
+
+/// The greeter role `acme.hello` ships (Studio, D5).
+pub const GREETER_ROLE: &str = "---\nrole: greeter\ndisplay_name: Greeter\ndescription: Greets new players with the hello plugin's tools.\nmcp_tools: [hello_greet, entity_get]\n---\n# Greeter\nGreet.\n";
+
+/// A plugin factory.
+type Make = fn() -> Box<dyn Plugin>;
+
+/// Links plugins by id: each loads as `(the id it registers under, factory)`; `reloads` gives
+/// the factory a reload swaps in. Counts load attempts per id.
 #[derive(Debug, Default)]
 pub struct LinkedHost {
-    plugins: BTreeMap<String, fn() -> Box<dyn Plugin>>,
+    plugins: BTreeMap<String, (String, Make)>,
+    reloads: BTreeMap<String, Make>,
+    attempts: Mutex<BTreeMap<String, usize>>,
 }
 
 impl LinkedHost {
+    /// `acme.hello` only.
     pub fn hello() -> Self {
-        let mut plugins: BTreeMap<String, fn() -> Box<dyn Plugin>> = BTreeMap::new();
-        plugins.insert("acme.hello".into(), || Box::new(Hello));
-        Self { plugins }
+        Self::default().link(super::ID, || Box::new(Hello))
     }
+
+    /// Links `id` to `make`.
+    pub fn link(self, id: &str, make: Make) -> Self {
+        self.link_as(id, id, make)
+    }
+
+    /// Links `id` to `make`, which registers as `registers` (a lying plugin when they differ).
+    pub fn link_as(mut self, id: &str, registers: &str, make: Make) -> Self {
+        self.plugins.insert(id.into(), (registers.into(), make));
+        self
+    }
+
+    /// A reload of `id` swaps in `make`'s plugin.
+    pub fn reloading(mut self, id: &str, make: Make) -> Self {
+        self.reloads.insert(id.into(), make);
+        self
+    }
+
+    /// How often `id` was loaded (or tried).
+    pub fn attempts(&self, id: &str) -> usize {
+        self.attempts.lock().unwrap().get(id).copied().unwrap_or(0)
+    }
+}
+
+/// `make`'s plugin registered as `id`.
+fn registrar(id: &str, make: Make) -> Result<Registrar, ApiError> {
+    let id = concordia_evolve_api::PluginId::new(id).unwrap();
+    Registrar::load(id, make().as_ref())
+        .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))
 }
 
 struct Linked {
@@ -103,16 +168,26 @@ impl PluginHost for LinkedHost {
         plugin: &PluginSpec<'_>,
         registry: &mut TypeRegistry,
     ) -> Result<Box<dyn LoadedPlugin>, ApiError> {
-        let make = self.plugins.get(plugin.id.as_str()).ok_or_else(|| {
+        *self
+            .attempts
+            .lock()
+            .unwrap()
+            .entry(plugin.id.to_string())
+            .or_default() += 1;
+        let (registers, make) = self.plugins.get(plugin.id.as_str()).ok_or_else(|| {
             ApiError::new(
                 ApiErrorKind::ScriptFailed,
-                format!("{} not linked", plugin.id),
+                format!("{} is not linked", plugin.id),
             )
         })?;
-        let registrar = Registrar::load(plugin.id.clone(), make().as_ref())
-            .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
+        let registrar = registrar(registers, *make)?;
         let desc = registrar.desc().clone();
-        if registry.get_by_name(super::COMPONENT).is_none() {
+        let fresh = desc
+            .module
+            .components
+            .iter()
+            .all(|c| registry.get_by_name(&c.name).is_none());
+        if fresh {
             concordia_script::register_module(registry, &desc.module)
                 .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
         }
@@ -124,10 +199,20 @@ impl PluginHost for LinkedHost {
 
     fn reload(
         &self,
-        _: &mut dyn LoadedPlugin,
-        _: &PluginSpec<'_>,
+        loaded: &mut dyn LoadedPlugin,
+        plugin: &PluginSpec<'_>,
         _: ReloadCtx<'_>,
     ) -> Result<(), ApiError> {
+        let Some(make) = self.reloads.get(plugin.id.as_str()) else {
+            return Ok(());
+        };
+        let registrar = registrar(plugin.id.as_str(), *make)?;
+        let linked = loaded
+            .as_any_mut()
+            .downcast_mut::<Linked>()
+            .expect("a linked plugin");
+        linked.desc = registrar.desc().clone();
+        linked.registrar = Arc::new(registrar);
         Ok(())
     }
 }
@@ -174,7 +259,8 @@ impl LoadedPlugin for Linked {
     }
 
     fn extensions(&self) -> Option<Arc<dyn PluginCalls>> {
-        Some(Arc::new(HelloCalls))
+        let any = !self.desc.importers.is_empty() || !self.desc.gen_providers.is_empty();
+        any.then(|| Arc::new(HelloCalls) as Arc<dyn PluginCalls>)
     }
 }
 

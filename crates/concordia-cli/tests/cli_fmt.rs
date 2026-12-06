@@ -260,3 +260,29 @@ fn fmt_keeps_opaque_components_byte_identical() {
     assert!(fix.status.success(), "{}", stderr(&fix));
     assert_eq!(std::fs::read_to_string(&scene).unwrap(), PLUGIN_SCENE);
 }
+
+/// A prefab with plugin components (6.5a's fixture), read with the project's known plugins.
+const PLUGIN_PREFAB: &str =
+    include_str!("../../concordia-scene/tests/fixtures/opaque/plugins.prefab.ron");
+
+#[test]
+fn fmt_keeps_opaque_prefab_components_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("concordia.toml"),
+        "[project]\nname = \"p\"\n\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n",
+    )
+    .unwrap();
+    let prefab = dir.path().join("kit.prefab.ron");
+    std::fs::write(&prefab, PLUGIN_PREFAB).unwrap();
+    let check = run(&["fmt", "--check", "kit.prefab.ron"], dir.path());
+    assert!(
+        check.status.success(),
+        "{}{}",
+        stdout(&check),
+        stderr(&check)
+    );
+    let fix = run(&["fmt", "kit.prefab.ron"], dir.path());
+    assert!(fix.status.success(), "{}", stderr(&fix));
+    assert_eq!(std::fs::read_to_string(&prefab).unwrap(), PLUGIN_PREFAB);
+}

@@ -164,4 +164,24 @@ mod tests {
         mirror(&methods, &[]);
         assert!(methods.lookup("hello.wave").is_none());
     }
+
+    #[test]
+    fn described_methods_keep_their_fields_and_default_to_mutating() {
+        let read = info(&described("hello.greet", "Greets.")).unwrap();
+        assert_eq!(
+            (read.name.as_str(), read.owner.as_str(), read.mutates),
+            ("hello.greet", "acme.hello", false)
+        );
+        assert_eq!(read.description, "Greets.");
+        assert_eq!(read.params_schema, json!({"type": "object"}));
+        let mut unsure = described("hello.wave", "Waves.");
+        unsure.as_object_mut().unwrap().remove("mutates");
+        assert!(info(&unsure).unwrap().mutates, "unknown counts as mutating");
+        let mut ownerless = described("hello.wave", "Waves.");
+        ownerless.as_object_mut().unwrap().remove("owner");
+        assert!(
+            info(&ownerless).is_none(),
+            "a static method is not mirrored"
+        );
+    }
 }

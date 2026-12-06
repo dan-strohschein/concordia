@@ -1427,3 +1427,80 @@ async fn studio_gates_dynamic_plugin_tools_like_core_tools() {
     assert_ne!(greet.is_error, Some(true), "{}", text(&greet));
     assert_eq!(greet.structured_content.unwrap()["greeting"], "hello, Ada");
 }
+
+/// Synced `plugin-*` roles (6.5b): `studio sync` wrote them to `policy.json` from the loaded
+/// plugins; `concordia mcp` admits them only while that policy matches `studio/`, and takes no
+/// other role from the file.
+#[tokio::test]
+async fn synced_plugin_roles_are_admitted_only_from_a_current_policy() {
+    use concordia_studio::{POLICY_PATH, Roster, SyncOptions, ToolCatalog, sync};
+
+    let dir = tempfile::tempdir().unwrap();
+    let opts = studio_options(&dir, |t| t, |_| {});
+    let first = studio_client(opts.clone()).await;
+    let names: Vec<String> = first
+        .list_all_tools()
+        .await
+        .unwrap()
+        .iter()
+        .map(|t| t.name.to_string())
+        .collect();
+    let catalog = ToolCatalog::from_names(names);
+    let roster = Roster::load(&dir.path().join("studio"), &catalog).unwrap();
+    sync(
+        dir.path(),
+        Path::new("studio"),
+        &roster,
+        &catalog,
+        SyncOptions::default(),
+    )
+    .unwrap();
+    let path = dir.path().join(POLICY_PATH);
+    let mut policy: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let role = json!({"tools": ["entity_spawn"], "write": [], "bash": null, "count": 1});
+    policy["roles"]["plugin-acme-hello-greeter"] = role.clone();
+    policy["roles"]["rogue"] = role;
+    std::fs::write(&path, policy.to_string()).unwrap();
+
+    let spawn = json!({"components": {"Name": "Wall"}});
+    // A fresh server (its own policy cache) on the same engine and scene.
+    let client = connect_with(opts.clone(), ClientConfig::default()).await;
+    let greeter = call(
+        &client,
+        "entity_spawn",
+        with(spawn.clone(), "plugin-acme-hello-greeter", "p/1"),
+    )
+    .await;
+    assert_ne!(greeter.is_error, Some(true), "{}", text(&greeter));
+    let rogue = call(&client, "entity_spawn", with(spawn.clone(), "rogue", "r/1")).await;
+    assert_eq!(
+        rogue.is_error,
+        Some(true),
+        "only plugin-* roles come from the file"
+    );
+    assert!(
+        text(&rogue).contains("outside the Studio team"),
+        "{}",
+        text(&rogue)
+    );
+
+    policy["source_hash"] = json!("blake3:stale");
+    std::fs::write(&path, policy.to_string()).unwrap();
+    let client = connect_with(opts, ClientConfig::default()).await;
+    let stale = call(
+        &client,
+        "entity_spawn",
+        with(spawn, "plugin-acme-hello-greeter", "p/1"),
+    )
+    .await;
+    assert_eq!(
+        stale.is_error,
+        Some(true),
+        "a stale policy's plugin roles are ignored"
+    );
+    assert!(
+        text(&stale).contains("outside the Studio team"),
+        "{}",
+        text(&stale)
+    );
+}

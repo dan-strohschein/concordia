@@ -3,7 +3,9 @@
 
 mod common;
 
-use common::{COMPONENT, ID, IMPORTER, PROVIDER, Rig, TOML, project};
+use std::sync::Arc;
+
+use common::{COMPONENT, ID, IMPORTER, PROVIDER, Rig, Setup, TOML, project};
 use concordia_api::{ApiErrorKind, Topic};
 use serde_json::{Value, json};
 
@@ -339,4 +341,246 @@ fn plugin_gen_provider_runs_and_restores() {
         listed(&mut rig).is_none(),
         "a disabled plugin's provider is gone"
     );
+}
+
+fn last_label(rig: &mut Rig) -> Value {
+    let history = rig.ok("txn.history", json!({}));
+    history["entries"].as_array().unwrap().last().unwrap()["label"].clone()
+}
+
+fn row(rig: &mut Rig, id: &str) -> Value {
+    let list = rig.ok("plugin.list", json!({}));
+    let rows = list["plugins"].as_array().unwrap();
+    rows.iter().find(|r| r["id"] == id).cloned().unwrap()
+}
+
+#[test]
+fn disable_writes_the_toml_as_one_undo_step() {
+    let mut rig = Rig::ready(project());
+    enable(&mut rig);
+    rig.ok("plugin.disable", json!({"id": ID}));
+    assert_eq!(rig.toml(), TOML, "enabled = false again, comments kept");
+    assert_eq!(last_label(&mut rig), "plugin.disable acme.hello");
+    rig.ok("txn.undo", json!({}));
+    assert_eq!(rig.toml(), TOML.replace(", enabled = false", ""));
+    assert!(
+        rig.has_method("hello.greet"),
+        "undoing the disable loads it again"
+    );
+}
+
+#[test]
+fn reload_replaces_the_importer_and_provider_it_had() {
+    let host =
+        common::host::LinkedHost::hello().reloading(ID, || Box::new(common::host::HelloBare));
+    let setup = Setup {
+        host: Arc::new(host),
+        ..Setup::default()
+    };
+    let mut rig = Rig::build(project(), setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    enable(&mut rig);
+    common::write(rig.dir.path(), "assets/note.greet", "hi");
+    rig.ok("asset.import", json!({"path": "assets/note.greet"}));
+    rig.ok("plugin.reload", json!({"id": ID}));
+    let list = rig.ok("gen.list", json!({}));
+    let ids: Vec<&Value> = list["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| &p["id"])
+        .collect();
+    assert!(
+        !ids.contains(&&json!(PROVIDER)),
+        "the old provider is gone: {ids:?}"
+    );
+    common::write(rig.dir.path(), "assets/other.greet", "hey");
+    assert!(
+        rig.call("asset.import", json!({"path": "assets/other.greet"}))
+            .is_err(),
+        "the old importer is gone"
+    );
+}
+
+#[test]
+fn undoing_an_enable_during_play_unloads_after_sim_stop() {
+    let mut rig = Rig::ready(project());
+    enable(&mut rig);
+    rig.ok("sim.step", json!({"ticks": 1}));
+    rig.ok("txn.undo", json!({}));
+    assert_eq!(rig.toml(), TOML);
+    assert!(
+        rig.has_method("hello.greet"),
+        "kept while the play world runs"
+    );
+    rig.ok("sim.stop", json!({}));
+    rig.ok("plugin.list", json!({}));
+    assert!(
+        !rig.has_method("hello.greet"),
+        "unloaded at the next call after sim.stop"
+    );
+    assert_eq!(row(&mut rig, ID)["loaded"], false);
+}
+
+#[test]
+fn a_plugin_that_fails_to_load_is_listed_and_not_retried() {
+    let dir = project();
+    common::add_plugin(dir.path(), "acme.broken", true);
+    let mut rig = Rig::ready(dir);
+    assert_eq!(rig.host.attempts("acme.broken"), 1, "tried once at start");
+    let broken = row(&mut rig, "acme.broken");
+    assert_eq!(broken["loaded"], false, "{broken}");
+    let error = broken["error"].as_str().unwrap_or_default();
+    assert!(error.contains("not linked"), "{broken}");
+    enable(&mut rig);
+    assert_eq!(
+        rig.host.attempts("acme.broken"),
+        1,
+        "a concordia.toml change doesn't retry a failed plugin"
+    );
+    let err = rig
+        .call("plugin.enable", json!({"id": "acme.broken"}))
+        .unwrap_err();
+    assert!(err.message.contains("not linked"), "{err:?}");
+}
+
+#[test]
+fn a_plugin_describing_itself_as_another_is_refused() {
+    let dir = project();
+    common::add_plugin(dir.path(), "acme.liar", false);
+    let host = common::host::LinkedHost::hello()
+        .link_as("acme.liar", ID, || Box::new(common::host::Hello));
+    let setup = Setup {
+        host: Arc::new(host),
+        ..Setup::default()
+    };
+    let mut rig = Rig::build(dir, setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    let err = rig
+        .call("plugin.enable", json!({"id": "acme.liar"}))
+        .unwrap_err();
+    assert!(
+        err.message.contains("describes itself as acme.hello"),
+        "{err:?}"
+    );
+    assert!(!rig.has_method("hello.greet"), "nothing of it stays");
+    assert!(
+        rig.toml()
+            .contains("\"acme.liar\" = { path = \"plugins/acme.liar\", enabled = false }"),
+        "concordia.toml is untouched"
+    );
+}
+
+#[test]
+fn a_plugin_whose_provider_fails_leaves_no_methods() {
+    let dir = project();
+    common::add_plugin(dir.path(), "acme.badgen", false);
+    let host =
+        common::host::LinkedHost::hello().link("acme.badgen", || Box::new(common::host::BadGen));
+    let setup = Setup {
+        host: Arc::new(host),
+        ..Setup::default()
+    };
+    let mut rig = Rig::build(dir, setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    let err = rig
+        .call("plugin.enable", json!({"id": "acme.badgen"}))
+        .unwrap_err();
+    assert!(err.message.contains("unknown kind"), "{err:?}");
+    assert!(
+        !rig.has_method("badgen.ping"),
+        "its methods are removed again"
+    );
+    assert_eq!(row(&mut rig, "acme.badgen")["loaded"], false);
+}
+
+#[test]
+fn enable_without_an_open_scene_loads_nothing() {
+    let mut rig = Rig::new(project());
+    let err = rig.call("plugin.enable", json!({"id": ID})).unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NoSceneOpen, "{err:?}");
+    assert!(
+        !rig.has_method("hello.greet"),
+        "the fresh load is rolled back"
+    );
+    assert_eq!(rig.toml(), TOML);
+    assert_eq!(row(&mut rig, ID)["loaded"], false);
+}
+
+#[test]
+fn enabled_plugin_roles_reach_the_studio_roster() {
+    let dir = project();
+    concordia_studio::init(dir.path(), std::path::Path::new("studio")).unwrap();
+    // Only the director: the other default roles need tools this engine doesn't serve.
+    let off = [
+        "animator",
+        "composer",
+        "gameplay-programmer",
+        "level-designer",
+        "modeler",
+        "qa-playtester",
+        "sound-designer",
+        "tech-artist",
+        "ui-ux",
+        "vfx-artist",
+        "writer",
+    ];
+    for role in off {
+        std::fs::remove_file(dir.path().join(format!("studio/agents/{role}.md"))).unwrap();
+    }
+    let mut team = "[team]\nname = \"t\"\ndirector = \"director\"\n".to_owned();
+    team += "\n[plugins.\"acme.hello\"]\nroles = [\"greeter\"]\n";
+    common::write(dir.path(), "studio/team.toml", &team);
+    let setup = Setup {
+        studio: true,
+        ..Setup::default()
+    };
+    let mut rig = Rig::build(dir, setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    let greeter = |rig: &mut Rig| -> Option<Value> {
+        let roster = rig.ok("studio.roster", json!({}));
+        roster["roles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["role"] == "plugin-acme-hello-greeter")
+            .cloned()
+    };
+    assert!(greeter(&mut rig).is_none(), "not loaded: not offered");
+    enable(&mut rig);
+    let role = greeter(&mut rig).expect("offered once loaded");
+    assert_eq!(
+        role["mcp_tools"],
+        json!(["entity_get", "hello_greet"]),
+        "{role}"
+    );
+    rig.ok("plugin.disable", json!({"id": ID}));
+    assert!(greeter(&mut rig).is_none(), "withdrawn on disable");
+}
+
+#[test]
+fn plugin_check_is_ok_without_errors() {
+    let mut rig = Rig::ready(project());
+    let check = rig.ok("plugin.check", json!({}));
+    let errors = check["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|p| p["severity"] == "error");
+    assert_eq!(check["ok"], !errors, "{check}");
+    common::write(rig.dir.path(), "plugins/hello/evolve.toml", "not toml [");
+    let check = rig.ok("plugin.check", json!({}));
+    assert_eq!(check["ok"], false, "a broken manifest is an error: {check}");
 }

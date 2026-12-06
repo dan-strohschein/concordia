@@ -33,6 +33,8 @@ pub(crate) struct Plugins {
     pub(crate) loaded: BTreeMap<PluginId, Loaded>,
     /// Enabled plugins that failed to load, with why (shown by `plugin.list`).
     pub(crate) failed: BTreeMap<PluginId, String>,
+    /// A reconcile left disabled plugins loaded because a play world ran.
+    pub(crate) deferred: bool,
 }
 
 /// The shared handle the module and its methods (through `Engine::state`) hold.
@@ -151,6 +153,7 @@ impl Plugins {
             .filter(|id| !section.get(*id).is_some_and(|e| e.enabled))
             .cloned()
             .collect();
+        self.deferred = playing && !stale.is_empty();
         for id in stale {
             if playing {
                 tracing::warn!(target: "concordia::plugin", %id, "disabled during play; unloads after sim.stop");

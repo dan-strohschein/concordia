@@ -59,3 +59,31 @@ async fn attached_mcp_sees_plugin_tools_and_list_changed() {
     changed(&mut rx).await;
     assert!(!tool_names(&client).await.contains(&"demo_greet".to_owned()));
 }
+
+#[tokio::test]
+async fn attaching_after_enable_mirrors_only_the_hosts_plugin_methods() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = plugin_host(&dir).await;
+    let session = host.link().open_session().await.unwrap();
+    host.link()
+        .call(session, "testplug.enable", json!({}))
+        .await
+        .unwrap();
+    // This server doesn't know `testplug.*`: the host's own static methods must not be mirrored.
+    let mut options = crate::common::options(&dir);
+    options.plugins = true;
+    let (client, _rx) = connect_watching(options).await;
+    let tools = client.list_all_tools().await.unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
+    assert!(
+        names.contains(&"demo_greet"),
+        "fetched at attach: {names:?}"
+    );
+    assert!(!names.contains(&"testplug_enable"), "{names:?}");
+    let read_only = |name: &str| {
+        let tool = tools.iter().find(|t| t.name == name).unwrap();
+        tool.annotations.as_ref().and_then(|a| a.read_only_hint)
+    };
+    assert_eq!(read_only("demo_greet"), Some(true));
+    assert_eq!(read_only("demo_rename"), Some(false));
+}

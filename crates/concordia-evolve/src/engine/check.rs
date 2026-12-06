@@ -154,3 +154,97 @@ pub fn tool_tokens(method: &MethodDecl) -> usize {
     });
     tool.to_string().len().div_ceil(4)
 }
+
+#[cfg(test)]
+mod tests {
+    use concordia_evolve_api::MethodDesc;
+
+    use super::*;
+    use crate::PluginManifest;
+
+    const MANIFEST: &str = "[plugin]\nid = \"acme.big\"\nversion = \"1.0.0\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"Big.\"\n";
+
+    fn method(description: &str) -> MethodDecl {
+        MethodDecl {
+            name: "big.call".into(),
+            desc: MethodDesc::new("call", description),
+        }
+    }
+
+    /// A method whose tool definition is exactly `tokens` × 4 bytes long, plus `extra` bytes.
+    fn sized(tokens: usize, extra: usize) -> MethodDecl {
+        let base = method("").tool_json_len();
+        method(&"a".repeat(tokens * 4 - base + extra))
+    }
+
+    trait Len {
+        fn tool_json_len(&self) -> usize;
+    }
+
+    impl Len for MethodDecl {
+        fn tool_json_len(&self) -> usize {
+            json!({
+                "name": self.name.replace('.', "_"),
+                "description": self.desc.description,
+                "inputSchema": self.desc.params_schema,
+                "outputSchema": self.desc.result_schema,
+            })
+            .to_string()
+            .len()
+        }
+    }
+
+    fn warnings(method: MethodDecl) -> Vec<Problem> {
+        let manifest = PluginManifest::parse(MANIFEST).unwrap();
+        let id = manifest.plugin.id.clone();
+        let sizes = ToolSize {
+            methods: [(id.clone(), vec![method])].into(),
+        };
+        let plugin = CheckedPlugin {
+            id: &id,
+            dir: std::path::Path::new("plugins/big"),
+            manifest: &manifest,
+        };
+        sizes.check(plugin)
+    }
+
+    #[test]
+    fn tool_tokens_round_the_json_length_up_to_whole_tokens() {
+        assert_eq!(tool_tokens(&sized(100, 0)), 100);
+        assert_eq!(tool_tokens(&sized(100, 1)), 101, "a started token counts");
+        assert_eq!(tool_tokens(&sized(100, 3)), 101);
+    }
+
+    #[test]
+    fn tool_size_warns_only_over_the_budget() {
+        assert!(
+            warnings(sized(TOOL_TOKEN_BUDGET, 0)).is_empty(),
+            "at the budget: fine"
+        );
+        let over = warnings(sized(TOOL_TOKEN_BUDGET, 1));
+        assert_eq!(over.len(), 1, "{over:?}");
+        assert_eq!(over[0].severity, Severity::Warning);
+        assert_eq!(over[0].kind, ProblemKind::ToolSize);
+        assert!(over[0].message.contains("big_call"), "{}", over[0].message);
+        assert!(
+            over[0].message.contains("2001 tokens"),
+            "{}",
+            over[0].message
+        );
+    }
+
+    #[test]
+    fn tool_size_ignores_plugins_it_has_no_methods_for() {
+        let manifest = PluginManifest::parse(MANIFEST).unwrap();
+        let other = PluginId::new("acme.other").unwrap();
+        let sizes = ToolSize {
+            methods: [(other, vec![sized(TOOL_TOKEN_BUDGET, 9)])].into(),
+        };
+        let plugin = CheckedPlugin {
+            id: &manifest.plugin.id,
+            dir: std::path::Path::new("plugins/big"),
+            manifest: &manifest,
+        };
+        assert!(sizes.check(plugin).is_empty());
+    }
+}
