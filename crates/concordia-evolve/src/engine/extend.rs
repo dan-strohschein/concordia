@@ -262,12 +262,12 @@ impl ContentProvider for PluginProvider {
         seed: u64,
         _ctx: &GenContext<'_>,
     ) -> Result<Generated, GenError> {
-        let bytes = self
+        let file = self
             .calls
             .generate(&self.desc.id, request, seed)
             .map_err(|e| gen_error(&e))?;
         Ok(Generated {
-            bytes,
+            bytes: file.bytes,
             info: json!({}),
             settings: None,
             inputs: Vec::new(),

@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{COMPONENT, ID, IMPORTER, PROVIDER, Rig, Setup, TOML, project};
+use common::{COMPONENT, ID, IMPORTER, PROVIDER, PROVIDER_VERSION, Rig, Setup, TOML, project};
 use concordia_api::{ApiErrorKind, Topic};
 use serde_json::{Value, json};
 
@@ -294,6 +294,39 @@ fn plugin_importer_registers_and_imports() {
         rig.call("asset.import", import).is_err(),
         "a disabled plugin's importer is gone"
     );
+}
+
+#[test]
+fn forwarded_provider_reports_its_declared_version() {
+    let mut rig = Rig::ready(project());
+    enable(&mut rig);
+    let list = rig.ok("gen.list", json!({}));
+    let provider = list["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == PROVIDER)
+        .cloned()
+        .expect("the plugin's provider is listed");
+    assert_eq!(
+        provider["version"],
+        json!(PROVIDER_VERSION),
+        "the declared version, not one derived from the plugin build: {provider}"
+    );
+}
+
+#[test]
+fn forwarded_provider_returns_its_info() {
+    let mut rig = Rig::ready(project());
+    enable(&mut rig);
+    let run = json!({
+        "provider": PROVIDER,
+        "request": {"words": 3},
+        "seed": 1,
+        "path": "assets/made.greet",
+    });
+    let made = rig.ok("gen.run", run);
+    assert_eq!(made["info"], json!({"words": 3}), "{made}");
 }
 
 #[test]

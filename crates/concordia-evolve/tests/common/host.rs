@@ -9,7 +9,7 @@ use concordia_api::{ApiError, ApiErrorKind, DynMethodInfo, Engine, MethodRegistr
 use concordia_core::id::SessionId;
 use concordia_evolve::{LoadedPlugin, ModuleKind, PluginCalls, PluginHost, PluginSpec, ReloadCtx};
 use concordia_evolve_api::{
-    GenDesc, HostApi, ImportedArtifact, ImportedAsset, ImporterDesc, MethodDesc, Plugin,
+    GenDesc, GeneratedFile, HostApi, ImportedArtifact, ImportedAsset, ImporterDesc, MethodDesc, Plugin,
     PluginDesc, PluginError, RegisterError, Registrar,
 };
 use concordia_reflect::{Reflect, TypeRegistry};
@@ -55,6 +55,7 @@ impl Plugin for Hello {
                 "additionalProperties": false
             }),
             procedural: true,
+            version: Some(super::PROVIDER_VERSION),
         })?;
         r.studio_role("greeter", GREETER_ROLE)?;
         r.method(
@@ -98,6 +99,7 @@ impl Plugin for BadGen {
             extensions: vec!["thing".into()],
             request_schema: json!({"type": "object"}),
             procedural: true,
+            version: None,
         })
     }
 }
@@ -288,17 +290,26 @@ impl PluginCalls for HelloCalls {
         })
     }
 
-    fn generate(&self, provider: &str, request: &Value, seed: u64) -> Result<Vec<u8>, PluginError> {
+    fn generate(
+        &self,
+        provider: &str,
+        request: &Value,
+        seed: u64,
+    ) -> Result<GeneratedFile, PluginError> {
         assert_eq!(provider, super::PROVIDER);
         let words = request["words"]
             .as_u64()
             .ok_or_else(|| PluginError::InvalidParams("words must be a number".into()))?;
         let pick = ["hello", "hi", "hey"];
-        Ok((0..words)
+        let bytes = (0..words)
             .map(|i| pick[((seed + i) % 3) as usize])
             .collect::<Vec<_>>()
             .join(" ")
-            .into_bytes())
+            .into_bytes();
+        Ok(GeneratedFile {
+            bytes,
+            info: json!({"words": words}),
+        })
     }
 }
 

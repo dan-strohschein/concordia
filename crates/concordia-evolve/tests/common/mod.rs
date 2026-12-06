@@ -19,6 +19,8 @@ pub const COMPONENT: &str = "acme.hello.Greeter";
 pub const IMPORTER: &str = "hello.text";
 /// Its gen provider (writes `.greet` files).
 pub const PROVIDER: &str = "hello.words";
+/// The output version `acme.hello` declares for its gen provider.
+pub const PROVIDER_VERSION: u32 = 7;
 
 pub const TOML: &str = "[project]\nname = \"p\"\n\n# Plugins this project may load.\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n";
 

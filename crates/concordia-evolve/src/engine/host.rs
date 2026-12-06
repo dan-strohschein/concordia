@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use concordia_api::{ApiError, MethodRegistry};
-use concordia_evolve_api::{ImportedAsset, PluginDesc, PluginError};
+use concordia_evolve_api::{GeneratedFile, ImportedAsset, PluginDesc, PluginError};
 use concordia_reflect::TypeRegistry;
 use concordia_terra::World;
 use serde_json::Value;
@@ -90,6 +90,11 @@ pub trait PluginCalls: Send + Sync {
         settings: &Value,
     ) -> Result<ImportedAsset, PluginError>;
 
-    /// Generates one file with its gen provider `provider`.
-    fn generate(&self, provider: &str, request: &Value, seed: u64) -> Result<Vec<u8>, PluginError>;
+    /// Generates one file with its gen provider `provider`, with the provider's metadata.
+    fn generate(
+        &self,
+        provider: &str,
+        request: &Value,
+        seed: u64,
+    ) -> Result<GeneratedFile, PluginError>;
 }

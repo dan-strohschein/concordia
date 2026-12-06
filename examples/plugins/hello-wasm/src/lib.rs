@@ -75,6 +75,7 @@ impl Plugin for HelloWasm {
                 "additionalProperties": false
             }),
             procedural: true,
+            version: None,
         })
     }
 
