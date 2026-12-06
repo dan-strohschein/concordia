@@ -16,10 +16,9 @@ use concordia_command::DocumentChange;
 pub use check::{TOOL_TOKEN_BUDGET, tool_tokens};
 pub use host::{LoadedPlugin, PluginHost, PluginSpec, ReloadCtx};
 pub use methods::{
-    MissingPlugin, PluginCheckMethod, PluginCheckParams, PluginCheckResult,
-    PluginDisable, PluginEnable, PluginList, PluginListParams, PluginListResult, PluginProblem,
-    PluginReload, PluginReloadParams, PluginReloadResult, PluginStatus, PluginToggleParams,
-    PluginToggleResult,
+    MissingPlugin, PluginCheckMethod, PluginCheckParams, PluginCheckResult, PluginDisable,
+    PluginEnable, PluginList, PluginListParams, PluginListResult, PluginProblem, PluginReload,
+    PluginReloadParams, PluginReloadResult, PluginStatus, PluginToggleParams, PluginToggleResult,
 };
 
 use state::{PROJECT_FILE, Plugins, PluginsHandle};

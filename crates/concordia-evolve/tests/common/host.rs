@@ -87,7 +87,10 @@ impl PluginHost for LinkedHost {
         registry: &mut TypeRegistry,
     ) -> Result<Box<dyn LoadedPlugin>, ApiError> {
         let make = self.plugins.get(plugin.id.as_str()).ok_or_else(|| {
-            ApiError::new(ApiErrorKind::ScriptFailed, format!("{} not linked", plugin.id))
+            ApiError::new(
+                ApiErrorKind::ScriptFailed,
+                format!("{} not linked", plugin.id),
+            )
         })?;
         let registrar = Registrar::load(plugin.id.clone(), make().as_ref())
             .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
@@ -120,13 +123,23 @@ impl LoadedPlugin for Linked {
     fn register_methods(&self, methods: &MethodRegistry) -> Result<Vec<String>, ApiError> {
         let owner = self.desc.id.to_string();
         for decl in &self.desc.methods {
-            let (registrar, name, id) = (Arc::clone(&self.registrar), decl.name.clone(), owner.clone());
-            let invoke = Arc::new(move |engine: &mut Engine, ctx: &concordia_api::CallCtx, p: Value| {
-                let mut host = TestHost { engine, session: ctx.session, actor: format!("plugin:{id}") };
-                registrar
-                    .call(&name, &p, &mut host)
-                    .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))
-            });
+            let (registrar, name, id) = (
+                Arc::clone(&self.registrar),
+                decl.name.clone(),
+                owner.clone(),
+            );
+            let invoke = Arc::new(
+                move |engine: &mut Engine, ctx: &concordia_api::CallCtx, p: Value| {
+                    let mut host = TestHost {
+                        engine,
+                        session: ctx.session,
+                        actor: format!("plugin:{id}"),
+                    };
+                    registrar
+                        .call(&name, &p, &mut host)
+                        .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))
+                },
+            );
             let mut info = DynMethodInfo::new(&decl.name, &decl.desc.description, invoke);
             info.mutates = decl.desc.mutates;
             info.params_schema = decl.desc.params_schema.clone();
@@ -152,7 +165,11 @@ struct TestHost<'a> {
 
 impl HostApi for TestHost<'_> {
     fn invoke(&mut self, method: &str, mut params: Value) -> Result<Value, PluginError> {
-        let mutates = self.engine.methods().lookup(method).is_some_and(|m| m.mutates());
+        let mutates = self
+            .engine
+            .methods()
+            .lookup(method)
+            .is_some_and(|m| m.mutates());
         if mutates {
             params["actor"] = json!(self.actor);
         }

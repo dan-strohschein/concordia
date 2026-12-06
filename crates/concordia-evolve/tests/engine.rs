@@ -22,10 +22,18 @@ fn plugin_mutations_are_journaled_as_plugin_actor() {
     enable(&mut rig);
     let id = greet(&mut rig, "Ada");
     let history = rig.ok("txn.history", json!({}));
-    let last = history["entries"].as_array().unwrap().last().unwrap().clone();
+    let last = history["entries"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
     assert_eq!(last["actor"], "plugin:acme.hello", "{last}");
     assert_eq!(last["entities"], json!([id]));
-    let greeter = rig.ok("component.get", json!({"entity": id, "component": COMPONENT}));
+    let greeter = rig.ok(
+        "component.get",
+        json!({"entity": id, "component": COMPONENT}),
+    );
     assert_eq!(greeter["value"]["greeting"], "hello", "{greeter}");
 }
 
@@ -40,7 +48,10 @@ fn enable_registers_methods_and_notifies_tools_list_changed() {
     assert_eq!(out["methods"], json!(["hello.greet"]), "{out}");
     assert_eq!(out["changed"], true);
     assert!(rig.has_method("hello.greet"));
-    assert!(changes.has_changed().unwrap(), "the registry generation moved");
+    assert!(
+        changes.has_changed().unwrap(),
+        "the registry generation moved"
+    );
     assert!(
         rig.engine.registry().get_by_name(COMPONENT).is_some(),
         "its component type is registered"
@@ -90,11 +101,13 @@ fn disable_refuses_while_components_are_in_a_play_world() {
     enable(&mut rig);
     let id = greet(&mut rig, "Ada");
     rig.ok("sim.step", json!({"ticks": 1}));
-    let err = rig
-        .call("plugin.disable", json!({"id": ID}))
-        .unwrap_err();
+    let err = rig.call("plugin.disable", json!({"id": ID})).unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
-    assert!(err.message.contains(&id), "names the entity: {}", err.message);
+    assert!(
+        err.message.contains(&id),
+        "names the entity: {}",
+        err.message
+    );
     assert_eq!(err.data.extra["entities"], json!([id]), "{err:?}");
     assert!(rig.has_method("hello.greet"), "nothing changed");
     assert!(!rig.toml().contains("enabled = false"));
@@ -113,12 +126,21 @@ fn disable_removes_tools_and_next_open_loads_opaque() {
     let out = rig.ok("plugin.disable", json!({"id": ID}));
     assert_eq!(out["methods"], json!(["hello.greet"]), "{out}");
     assert!(!rig.has_method("hello.greet"), "its tools go at once");
-    let typed = rig.ok("component.get", json!({"entity": id, "component": COMPONENT}));
-    assert_eq!(typed["value"]["greeting"], "hello", "typed until the next open: {typed}");
+    let typed = rig.ok(
+        "component.get",
+        json!({"entity": id, "component": COMPONENT}),
+    );
+    assert_eq!(
+        typed["value"]["greeting"], "hello",
+        "typed until the next open: {typed}"
+    );
     // The toml edit is in the scene's command log, so the scene is dirty like after graph.apply.
     rig.ok("scene.save", json!({}));
     rig.ok("scene.open", json!({"path": "scenes/test.scene.ron"}));
-    let opaque = rig.ok("component.get", json!({"entity": id, "component": COMPONENT}));
+    let opaque = rig.ok(
+        "component.get",
+        json!({"entity": id, "component": COMPONENT}),
+    );
     assert_eq!(opaque["value"]["opaque"], true, "{opaque}");
     assert_eq!(opaque["value"]["plugin"], ID);
     rig.ok("scene.save", json!({}));
@@ -146,7 +168,11 @@ fn missing_plugin_components_are_reported_not_dropped() {
     assert_eq!(info["entity_count"], 2, "kept, not dropped: {info}");
     enable(&mut rig);
     let check = rig.ok("plugin.check", json!({}));
-    assert_eq!(check["missing"], json!([]), "a loaded plugin is not missing: {check}");
+    assert_eq!(
+        check["missing"],
+        json!([]),
+        "a loaded plugin is not missing: {check}"
+    );
 }
 
 #[test]
@@ -170,7 +196,11 @@ fn plugin_list_shows_state_and_what_a_plugin_provides() {
 #[test]
 fn enabled_plugins_load_when_the_engine_starts() {
     let dir = project();
-    common::write(dir.path(), "concordia.toml", &TOML.replace(", enabled = false", ""));
+    common::write(
+        dir.path(),
+        "concordia.toml",
+        &TOML.replace(", enabled = false", ""),
+    );
     let rig = Rig::new(dir);
     assert!(rig.has_method("hello.greet"));
 }
@@ -183,7 +213,10 @@ fn unknown_plugin_is_refused_naming_the_listed_ones() {
         .unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{err:?}");
     assert!(err.message.contains("acme.hello"), "{}", err.message);
-    assert!(err.data.suggestions[0].contains("concordia plugin add"), "{err:?}");
+    assert!(
+        err.data.suggestions[0].contains("concordia plugin add"),
+        "{err:?}"
+    );
 }
 
 #[test]
@@ -193,7 +226,13 @@ fn no_approve_or_grant_method_exists() {
     let plugin: Vec<&String> = names.iter().filter(|n| n.starts_with("plugin.")).collect();
     assert_eq!(
         plugin,
-        ["plugin.check", "plugin.disable", "plugin.enable", "plugin.list", "plugin.reload"],
+        [
+            "plugin.check",
+            "plugin.disable",
+            "plugin.enable",
+            "plugin.list",
+            "plugin.reload"
+        ],
         "approval and grants stay human-only, through the CLI"
     );
 }

@@ -44,9 +44,10 @@ impl PluginsHandle {
 
     /// The engine's handle (present whenever the plugins module is).
     pub(crate) fn of(engine: &Engine) -> Result<Self, ApiError> {
-        engine.state::<Self>().cloned().ok_or_else(|| {
-            ApiError::new(ApiErrorKind::Internal, "the plugins module has no state")
-        })
+        engine
+            .state::<Self>()
+            .cloned()
+            .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the plugins module has no state"))
     }
 }
 
@@ -208,6 +209,10 @@ fn studio_offer(desc: &concordia_evolve_api::PluginDesc) -> concordia_studio::Pl
         id: desc.id.to_string(),
         roles: files(&desc.studio_roles),
         skills: files(&desc.studio_skills),
-        tools: desc.methods.iter().map(|m| m.name.replace('.', "_")).collect(),
+        tools: desc
+            .methods
+            .iter()
+            .map(|m| m.name.replace('.', "_"))
+            .collect(),
     }
 }

@@ -215,7 +215,10 @@ fn agents_cannot_run_plugin_approve_grant_or_revoke() {
     }
     for (role, command) in lenient.roles.keys().zip(commands.iter().cycle()) {
         assert!(
-            matches!(lenient.bash(Some(role), command), concordia_studio::Decision::Deny(_)),
+            matches!(
+                lenient.bash(Some(role), command),
+                concordia_studio::Decision::Deny(_)
+            ),
             "even an allow-all shell can't run {command:?}"
         );
         assert_eq!(

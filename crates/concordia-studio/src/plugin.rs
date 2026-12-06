@@ -67,10 +67,15 @@ pub(crate) fn listed(
             let text = pick(&offer.skills, id, "skill", name)?;
             out.skills.insert(plugin_name(id, name), text.clone());
         }
-        let tools = ToolCatalog::from_names(catalog.names().chain(offer.tools.iter().map(String::as_str)));
+        let tools = ToolCatalog::from_names(
+            catalog
+                .names()
+                .chain(offer.tools.iter().map(String::as_str)),
+        );
         for name in &wanted.roles {
             let text = pick(&offer.roles, id, "role", name)?;
-            out.roles.push((role(id, name, text, &tools)?, tools.clone()));
+            out.roles
+                .push((role(id, name, text, &tools)?, tools.clone()));
         }
     }
     Ok(out)

@@ -250,7 +250,12 @@ fn fmt_keeps_opaque_components_byte_identical() {
     let scene = dir.path().join("scenes/p.scene.ron");
     std::fs::write(&scene, PLUGIN_SCENE).unwrap();
     let check = run(&["fmt", "--check"], dir.path());
-    assert!(check.status.success(), "{}{}", stdout(&check), stderr(&check));
+    assert!(
+        check.status.success(),
+        "{}{}",
+        stdout(&check),
+        stderr(&check)
+    );
     let fix = run(&["fmt"], dir.path());
     assert!(fix.status.success(), "{}", stderr(&fix));
     assert_eq!(std::fs::read_to_string(&scene).unwrap(), PLUGIN_SCENE);

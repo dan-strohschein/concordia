@@ -25,7 +25,9 @@ pub(super) async fn follow(
     }
     match fetch(requests, &methods).await {
         Ok(dynamic) => mirror(&methods, &dynamic),
-        Err(e) => tracing::warn!(target: "concordia::api", error = %e, "plugin methods not mirrored"),
+        Err(e) => {
+            tracing::warn!(target: "concordia::api", error = %e, "plugin methods not mirrored")
+        }
     }
     tokio::spawn(async move {
         while let Some(event) = events.recv().await {
@@ -53,7 +55,10 @@ async fn request(requests: &Requests, method: &str, params: Value) -> Result<Val
 /// `schema.get` (only those naming an owner are dynamic).
 async fn fetch(requests: &Requests, methods: &MethodRegistry) -> Result<Vec<Value>, ApiError> {
     let index = request(requests, "schema.get", json!({})).await?;
-    let names = index["schema"]["methods"].as_array().cloned().unwrap_or_default();
+    let names = index["schema"]["methods"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let mut dynamic = Vec::new();
     for name in names.iter().filter_map(Value::as_str) {
         if methods.get(name).is_some() {
@@ -80,8 +85,8 @@ pub(crate) fn mirror(methods: &MethodRegistry, descriptions: &[Value]) {
             AnyMethod::Static(..) => None,
         })
         .collect();
-    let same = current.len() == wanted.len()
-        && current.iter().zip(&wanted).all(|(a, b)| key(a) == key(b));
+    let same =
+        current.len() == wanted.len() && current.iter().zip(&wanted).all(|(a, b)| key(a) == key(b));
     if same {
         return;
     }
@@ -148,7 +153,11 @@ mod tests {
         assert!(methods.lookup("hello.greet").is_some());
         let generation = methods.generation();
         mirror(&methods, &[described("hello.greet", "Greets.")]);
-        assert_eq!(methods.generation(), generation, "an unchanged set is left alone");
+        assert_eq!(
+            methods.generation(),
+            generation,
+            "an unchanged set is left alone"
+        );
         mirror(&methods, &[described("hello.wave", "Waves.")]);
         assert!(methods.lookup("hello.greet").is_none());
         assert!(methods.lookup("hello.wave").is_some());

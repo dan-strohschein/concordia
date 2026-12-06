@@ -95,7 +95,12 @@ impl Method for PluginList {
             .map(|row| {
                 let dir = project.plugin_dir(&row.source);
                 let kinds = read_manifest(&dir)
-                    .map(|m| m.modules.iter().map(|d| d.kind.as_str().to_owned()).collect())
+                    .map(|m| {
+                        m.modules
+                            .iter()
+                            .map(|d| d.kind.as_str().to_owned())
+                            .collect()
+                    })
                     .unwrap_or_default();
                 let desc = plugins.loaded.get(&row.id).map(|l| l.plugin.desc());
                 let error = plugins.failed.get(&row.id).cloned();
@@ -220,7 +225,14 @@ impl Method for PluginEnable {
         let methods = plugins
             .loaded
             .get(&id)
-            .map(|l| l.plugin.desc().methods.iter().map(|m| m.name.clone()).collect())
+            .map(|l| {
+                l.plugin
+                    .desc()
+                    .methods
+                    .iter()
+                    .map(|m| m.name.clone())
+                    .collect()
+            })
             .unwrap_or_default();
         Ok(PluginToggleResult {
             id: id.to_string(),
@@ -256,7 +268,14 @@ impl Method for PluginDisable {
             .lock()
             .loaded
             .get(&id)
-            .map(|l| l.plugin.desc().methods.iter().map(|m| m.name.clone()).collect())
+            .map(|l| {
+                l.plugin
+                    .desc()
+                    .methods
+                    .iter()
+                    .map(|m| m.name.clone())
+                    .collect()
+            })
             .unwrap_or_default();
         let was_loaded = handle.lock().loaded.contains_key(&id);
         let mut changed = was_loaded;
@@ -378,7 +397,13 @@ impl Method for PluginReload {
         host.reload(loaded.plugin.as_mut(), &spec, ctx)?;
         Ok(PluginReloadResult {
             id: id.to_string(),
-            methods: loaded.plugin.desc().methods.iter().map(|m| m.name.clone()).collect(),
+            methods: loaded
+                .plugin
+                .desc()
+                .methods
+                .iter()
+                .map(|m| m.name.clone())
+                .collect(),
         })
     }
 }

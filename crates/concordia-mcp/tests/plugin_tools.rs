@@ -209,7 +209,9 @@ pub(crate) async fn changed(rx: &mut mpsc::UnboundedReceiver<()>) {
         .expect("watcher alive");
 }
 
-pub(crate) async fn tool_names<H: ClientHandler>(client: &RunningService<RoleClient, H>) -> Vec<String> {
+pub(crate) async fn tool_names<H: ClientHandler>(
+    client: &RunningService<RoleClient, H>,
+) -> Vec<String> {
     client
         .list_all_tools()
         .await
