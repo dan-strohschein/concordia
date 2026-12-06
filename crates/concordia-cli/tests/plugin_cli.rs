@@ -608,3 +608,416 @@ fn response(stdout: &mut impl BufRead, id: u64) -> Value {
         }
     }
 }
+
+// Coverage added after the mutation review.
+
+/// A native plugin without dependencies that declares `api.read`.
+const NATIVE_CAPS: &str = r#"[plugin]
+id = "acme.nat"
+version = "1.0.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Native, with a capability."
+
+[[module]]
+kind = "native"
+path = "native"
+targets = ["runtime"]
+
+[capabilities]
+api.read = true
+"#;
+
+impl Fixture {
+    fn set_toml(&self, text: &str) {
+        write(&self.root(), "concordia.toml", text);
+    }
+
+    fn list_json(&self) -> Value {
+        serde_json::from_str(&stdout(&self.cli(&["list", "--json"]))).unwrap()
+    }
+
+    fn check_json(&self, args: &[&str]) -> (bool, Value) {
+        let mut all = vec!["check", "--json"];
+        all.extend_from_slice(args);
+        let output = self.cli(&all);
+        let report = serde_json::from_str(&stdout(&output))
+            .unwrap_or_else(|e| panic!("{e}: {}", stdout(&output)));
+        (output.status.success(), report)
+    }
+
+    /// Runs git in `repo` with the fixture's identity; returns trimmed stdout.
+    fn git(&self, repo: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .env("GIT_CONFIG_GLOBAL", self.dir.path().join("gitconfig"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_EMAIL", "t@example.com")
+            .env("GIT_COMMITTER_EMAIL", "t@example.com")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        stdout(&out).trim().to_owned()
+    }
+}
+
+fn problem<'a>(report: &'a Value, plugin: &str, kind: &str, text: &str) -> &'a Value {
+    report["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| {
+            p["plugin"] == plugin
+                && p["kind"] == kind
+                && p["message"].as_str().unwrap().contains(text)
+        })
+        .unwrap_or_else(|| panic!("no {kind} problem {text:?} for {plugin}: {report:#}"))
+}
+
+#[test]
+fn license_override_is_flagged_carried_and_dropped() {
+    let fx = Fixture::new();
+    let gpl = BASE
+        .replace("acme.base", "acme.gpl")
+        .replace("\"MIT\"", "\"GPL-3.0-only\"");
+    let dir = fx.plugin("plugins/gpl", &gpl);
+    let refused = fails(&fx.cli(&["add", "plugins/gpl"]));
+    assert!(refused.contains("license_override"), "{refused}");
+    assert_eq!(fx.toml(), CONCORDIA_TOML);
+
+    ok(&fx.cli(&["add", "plugins/gpl", "--license-override", "internal tool"]));
+    let line = "\"acme.gpl\" = { path = \"plugins/gpl\", license_override = \"internal tool\" }";
+    assert!(fx.toml().contains(line), "{}", fx.toml());
+    let locked = |fx: &Fixture| {
+        fx.lock()
+            .get(&id("acme.gpl"))
+            .unwrap()
+            .license_override
+            .clone()
+    };
+    assert_eq!(locked(&fx).as_deref(), Some("internal tool"));
+
+    ok(&fx.cli(&["add", "plugins/gpl"]));
+    assert!(
+        fx.toml().contains(line),
+        "carried over on re-add: {}",
+        fx.toml()
+    );
+    assert_eq!(locked(&fx).as_deref(), Some("internal tool"));
+
+    write(
+        &dir,
+        "evolve.toml",
+        &gpl.replace("\"GPL-3.0-only\"", "\"MIT\""),
+    );
+    ok(&fx.cli(&["add", "plugins/gpl"]));
+    assert!(
+        fx.toml()
+            .contains("\"acme.gpl\" = { path = \"plugins/gpl\" }"),
+        "dropped once permissive: {}",
+        fx.toml()
+    );
+    assert_eq!(locked(&fx), None);
+}
+
+#[test]
+fn remove_clears_lock_only_and_plugins_only_entries() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let without_hello = fx
+        .toml()
+        .replace("\"acme.hello\" = { path = \"plugins/hello\" }\n", "");
+    fx.set_toml(&without_hello);
+    let (_, report) = fx.check_json(&[]);
+    let stale = problem(
+        &report,
+        "acme.hello",
+        "lock",
+        "concordia.toml [plugins] does not",
+    );
+    assert_eq!(stale["severity"], "warning");
+    assert!(
+        stale["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("concordia plugin remove acme.hello")
+    );
+
+    ok(&fx.cli(&["remove", "acme.hello"]));
+    assert!(fx.lock().get(&id("acme.hello")).is_none());
+    assert_eq!(
+        fx.toml(),
+        without_hello,
+        "concordia.toml had no entry to remove"
+    );
+
+    fx.set_toml(&(fx.toml() + "\"acme.extra\" = { path = \"plugins/extra\" }\n"));
+    let lock = fx.lock_text();
+    ok(&fx.cli(&["remove", "acme.extra"]));
+    assert!(!fx.toml().contains("acme.extra"), "{}", fx.toml());
+    assert_eq!(fx.lock_text(), lock);
+}
+
+#[test]
+fn dependents_come_from_the_lock_or_the_manifest() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let no_deps = HELLO.replace("[dependencies]\n\"acme.base\" = \"^1\"\n", "");
+    write(&fx.root().join("plugins/hello"), "evolve.toml", &no_deps);
+    let refused = fails(&fx.cli(&["remove", "acme.base"]));
+    assert!(
+        refused.contains("acme.hello"),
+        "through the lock alone: {refused}"
+    );
+
+    let fx = Fixture::new();
+    fx.plugin("plugins/base", BASE);
+    let hello = fx.plugin("plugins/hello", &no_deps);
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["add", "plugins/hello"]));
+    assert!(
+        fx.lock()
+            .get(&id("acme.hello"))
+            .unwrap()
+            .dependencies
+            .is_empty()
+    );
+    write(&hello, "evolve.toml", HELLO);
+    let refused = fails(&fx.cli(&["remove", "acme.base"]));
+    assert!(
+        refused.contains("acme.hello"),
+        "through the manifest alone: {refused}"
+    );
+}
+
+#[test]
+fn revoke_refuses_items_of_a_true_grant() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    ok(&fx.cli(&["grant", "acme.base", "api.read"]));
+    let before = fx.lock_text();
+    let refused = fails(&fx.cli(&["revoke", "acme.base", "api.read=scene.*"]));
+    assert!(refused.contains("revoke it whole"), "{refused}");
+    assert_eq!(fx.lock_text(), before);
+    let printed = ok(&fx.cli(&["revoke", "acme.base", "api.read"]));
+    assert!(printed.contains("has no api.read grant"), "{printed}");
+    assert_eq!(
+        fx.lock()
+            .get(&id("acme.base"))
+            .unwrap()
+            .grants
+            .get(Capability::ApiRead),
+        None
+    );
+}
+
+#[test]
+fn grant_without_a_scope_gets_the_declared_list() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let printed = ok(&fx.cli(&["grant", "acme.base", "fs.read"]));
+    assert!(printed.contains("fs.read = assets,data"), "{printed}");
+    assert_eq!(
+        fx.lock()
+            .get(&id("acme.base"))
+            .unwrap()
+            .grants
+            .get(Capability::FsRead)
+            .cloned(),
+        scope(&["assets", "data"])
+    );
+}
+
+#[test]
+fn re_add_reports_updated_and_relocks_dependency_versions() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let base = fx.root().join("plugins/base");
+    write(&base, "evolve.toml", &BASE.replace("1.3.0", "1.4.0"));
+    let printed = ok(&fx.cli(&["add", "plugins/base"]));
+    assert!(printed.contains("updated acme.base 1.4.0"), "{printed}");
+    let lock = fx.lock();
+    assert_eq!(
+        lock.get(&id("acme.base")).unwrap().version.to_string(),
+        "1.4.0"
+    );
+    let hello = lock.get(&id("acme.hello")).unwrap();
+    assert_eq!(hello.dependencies[&id("acme.base")].to_string(), "1.4.0");
+}
+
+#[test]
+fn git_fetch_refuses_dash_urls_replaces_stale_checkouts_and_reports_failures() {
+    let fx = Fixture::new();
+    let hex = "a".repeat(40);
+    let dash = fails(&fx.cli(&["add", "--rev", &hex, "--", "-uupload-pack=x"]));
+    assert!(dash.contains("cannot start with '-'"), "{dash}");
+
+    let repo = fx.dir.path().join("upstream");
+    write(&repo, "evolve.toml", BASE);
+    write(&repo, "base.wasm", "\0asm");
+    fx.git(&repo, &["init", "--quiet"]);
+    fx.git(&repo, &["add", "."]);
+    fx.git(&repo, &["commit", "--quiet", "-m", "one"]);
+    let one = fx.git(&repo, &["rev-parse", "HEAD"]);
+    write(&repo, "evolve.toml", &BASE.replace("1.3.0", "1.4.0"));
+    fx.git(&repo, &["commit", "--quiet", "-am", "two"]);
+    let two = fx.git(&repo, &["rev-parse", "HEAD"]);
+    let url = repo.to_str().unwrap();
+
+    ok(&fx.cli(&["add", url, "--rev", &one]));
+    let git_dir = fx.root().join(".concordia/evolve/git");
+    // A stale checkout: the folder for `two` holds a clone at `one`.
+    let copied = std::process::Command::new("cp")
+        .arg("-r")
+        .arg(git_dir.join(&one))
+        .arg(git_dir.join(&two))
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    ok(&fx.cli(&["add", url, "--rev", &two]));
+    assert_eq!(fx.git(&git_dir.join(&two), &["rev-parse", "HEAD"]), two);
+    assert_eq!(
+        fx.lock().get(&id("acme.base")).unwrap().version.to_string(),
+        "1.4.0"
+    );
+
+    let missing_rev = fails(&fx.cli(&["add", url, "--rev", &hex]));
+    assert!(
+        missing_rev.contains(&format!("git {url} at {hex}")),
+        "{missing_rev}"
+    );
+    // A rev with no cached checkout, so git must reach the (missing) repository.
+    let uncached = "b".repeat(40);
+    let missing_repo = fx.dir.path().join("nowhere");
+    let missing = fails(&fx.cli(&["add", missing_repo.to_str().unwrap(), "--rev", &uncached]));
+    assert!(
+        missing.contains("git ") && missing.contains("nowhere"),
+        "{missing}"
+    );
+}
+
+#[test]
+fn list_reports_approval_reasons_unknown_plugins_and_disabled_ones() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let hello = |fx: &Fixture| fx.list_json()["plugins"][1].clone();
+    assert_eq!(hello(&fx)["approval"], "needs_approval");
+    assert_eq!(hello(&fx)["reason"], "not_approved");
+    ok(&fx.cli(&["approve", "acme.hello"]));
+    write(
+        &fx.root().join("plugins/hello"),
+        "src/lib.rs",
+        "pub fn changed() {}\n",
+    );
+    assert_eq!(hello(&fx)["reason"], "hash_changed");
+    let text = ok(&fx.cli(&["list"]));
+    assert!(text.contains("needs approval (hash changed)"), "{text}");
+
+    fx.set_toml(
+        &(fx.toml().replace(
+            "\"acme.base\" = { path = \"plugins/base\" }",
+            "\"acme.base\" = { path = \"plugins/base\", enabled = false }",
+        ) + "\"acme.gone\" = { path = \"plugins/gone\" }\n"),
+    );
+    let listed = fx.list_json();
+    assert_eq!(listed["plugins"][0]["enabled"], false);
+    let gone = &listed["plugins"][1];
+    assert_eq!(
+        (&gone["id"], &gone["approval"]),
+        (&json!("acme.gone"), &json!("unknown"))
+    );
+    let text = ok(&fx.cli(&["list"]));
+    let base_row = text.lines().find(|l| l.starts_with("acme.base")).unwrap();
+    assert!(base_row.contains("\tno\t"), "{base_row}");
+    assert!(text.contains("unknown (cannot read the plugin)"), "{text}");
+}
+
+#[test]
+fn check_reports_ok_warnings_mismatches_and_unknown_ids() {
+    let fx = Fixture::new();
+    fx.plugin("plugins/nat", NATIVE_CAPS);
+    ok(&fx.cli(&["add", "plugins/nat"]));
+    ok(&fx.cli(&["approve", "acme.nat"]));
+    ok(&fx.cli(&["grant", "acme.nat", "api.read"]));
+
+    let (passed, report) = fx.check_json(&[]);
+    assert!(passed, "warnings alone pass: {report:#}");
+    assert_eq!(report["ok"], true);
+    let warning = problem(&report, "acme.nat", "capability", "only to WASM modules");
+    assert_eq!(warning["severity"], "warning");
+    let text = fx.cli(&["check"]);
+    assert!(text.status.success());
+    let text = stdout(&text);
+    assert!(text.contains("warning[capability] acme.nat"), "{text}");
+    assert!(text.contains("0 error(s), 1 warning(s)"), "{text}");
+
+    let unknown = fails(&fx.cli(&["check", "acme.nope"]));
+    assert!(
+        unknown.contains("acme.nope is not a plugin of this project"),
+        "{unknown}"
+    );
+
+    write(
+        &fx.root().join("plugins/nat"),
+        "src/lib.rs",
+        "pub fn changed() {}\n",
+    );
+    fx.plugin(
+        "plugins/empty",
+        &NATIVE_CAPS.replace("acme.nat", "acme.empty").replace(
+            "[capabilities]",
+            "[provides]\ncomponents = [\"acme.empty.\"]\n\n[capabilities]",
+        ),
+    );
+    fx.set_toml(
+        &(fx.toml()
+            + "\"acme.other\" = { path = \"plugins/nat\" }\n\
+               \"acme.empty\" = { path = \"plugins/empty\" }\n"),
+    );
+    let (passed, report) = fx.check_json(&[]);
+    assert!(!passed);
+    assert_eq!(report["ok"], false);
+    problem(
+        &report,
+        "acme.nat",
+        "lock",
+        "files changed since it was locked",
+    );
+    let mismatch = problem(&report, "acme.other", "manifest", "says id = \"acme.nat\"");
+    assert!(
+        mismatch["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("rename the [plugins] key")
+    );
+    problem(&report, "acme.empty", "schema", "\"acme.empty.\"");
+}
+
+#[test]
+fn approval_time_is_now() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    let earliest = concordia_evolve::rfc3339_utc(now() - 120);
+    ok(&fx.cli(&["approve", "acme.hello"]));
+    let latest = concordia_evolve::rfc3339_utc(now() + 120);
+    let at = fx
+        .lock()
+        .get(&id("acme.hello"))
+        .unwrap()
+        .approved
+        .clone()
+        .unwrap()
+        .at;
+    assert!(
+        earliest <= at && at <= latest,
+        "{earliest} <= {at} <= {latest}"
+    );
+}

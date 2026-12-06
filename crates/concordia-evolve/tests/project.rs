@@ -129,3 +129,16 @@ fn project_relative_paths_use_slashes_and_dotdot() {
         "the project itself is not a plugin"
     );
 }
+
+#[test]
+fn parse_grant_drops_the_trailing_slash_for_fs_write_too() {
+    assert_eq!(
+        parse_grant("fs.write=out/").unwrap(),
+        (Capability::FsWrite, Some(only(&["out"])))
+    );
+    assert_eq!(
+        parse_grant("assets.import=obj/").unwrap(),
+        (Capability::AssetsImport, Some(only(&["obj/"]))),
+        "only directories lose it"
+    );
+}
