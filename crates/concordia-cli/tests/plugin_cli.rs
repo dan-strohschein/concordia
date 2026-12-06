@@ -2009,7 +2009,7 @@ fn plugin_build_skips_process_modules() {
     let fx = Fixture::new();
     let mixed = BASE.replace(
         "[capabilities]",
-        "[[module]]\nkind = \"process\"\npath = \"bin/gen\"\ntargets = [\"tool\"]\n\n[capabilities]",
+        "[[module]]\nkind = \"process\"\npath = \"bin/gen\"\ntargets = [\"tool\"]\ngen = { id = \"base-gen\", kind = \"texture\", extensions = [\"png\"] }\n\n[capabilities]",
     );
     let base = fx.plugin("plugins/base", &mixed);
     write(
