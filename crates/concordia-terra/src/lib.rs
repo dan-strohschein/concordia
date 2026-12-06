@@ -32,6 +32,7 @@ mod lod;
 mod migrate;
 mod named;
 mod observer;
+mod opaque;
 mod processor;
 mod query;
 mod resource;
@@ -55,6 +56,7 @@ pub use lod::{
 };
 pub use named::{Batch, NamedQuery};
 pub use observer::{Observe, observer};
+pub use opaque::OpaqueTable;
 pub use processor::{FnProcessor, Phase, Processor, ProcessorDecl, processor};
 pub use query::{
     ElemAccess, QueryData, QueryElem, QueryFilter, QueryState, ReadSlice, With, Without,

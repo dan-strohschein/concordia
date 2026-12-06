@@ -1,0 +1,33 @@
+// Concordia prefab, format 1. Canonical form: `concordia fmt` rewrites this file.
+Prefab(
+    format: 1,
+    id: "0193a1c2-7e40-7000-8000-0000000000d0",
+    name: "Turret Kit",
+    root: "0193a1c2-7e40-7000-8000-0000000000d1",
+    entities: [
+        Entity(
+            id: "0193a1c2-7e40-7000-8000-0000000000d1",
+            components: {
+                "Name": "Kit",
+                "acme.hello.Spinner": (
+                    axis: (0.0, 1.0, 0.0),
+                    label: None,
+                    mode: Steady,
+                    rate: 1.5,
+                    target: Some("0193a1c2-7e40-7000-8000-0000000000d2"),
+                    waypoints: [],
+                ),
+            },
+        ),
+        Entity(
+            id: "0193a1c2-7e40-7000-8000-0000000000d2",
+            components: {
+                "Name": "Barrel",
+                "Parent": "0193a1c2-7e40-7000-8000-0000000000d1",
+                "acme.hello.Tags": [
+                    "barrel",
+                ],
+            },
+        ),
+    ],
+)

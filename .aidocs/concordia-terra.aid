@@ -8,7 +8,6 @@
 @global_state
   NEXT_WORLD: AtomicU64 — static
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -16,7 +15,7 @@
 @type bytes
 @value b"concordia-world-hash-v1"
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 73
+@source_line 74
 
 ---
 
@@ -784,7 +783,7 @@
 @methods fmt, from_str, serialize, deserialize
 @implements [Clone, Copy, PartialEq, Eq, Hash, Display, Debug, FromStr, Serialize, Deserialize]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -792,7 +791,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug, Display
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -800,7 +799,7 @@
 @sig (s: str) -> WorldHash ! ParseHashError
 @trait_impl FromStr
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -808,7 +807,7 @@
 @sig [S: Serializer](self, s: S) -> Ok ! S.Error
 @trait_impl Serialize
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 51
+@source_line 52
 
 ---
 
@@ -816,7 +815,7 @@
 @sig [D: Deserializer](d: D) -> WorldHash ! D.Error
 @trait_impl Deserialize
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 57
+@source_line 58
 
 ---
 
@@ -827,19 +826,19 @@
   0: str
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 32
+@source_line 33
 
 ---
 
 @type StateDigest
 @kind struct
-@purpose A world hash plus one hash per part: each hashed component by name, and `@entities`, `@clock`, `@rng` and...
+@purpose A world hash plus one hash per part: each hashed component by name, and `@entities`, `@clock`, `@rng`, `@signals`...
 @fields
   world: WorldHash — The world hash ([`World::state_hash`])
   parts: dict[str, WorldHash] — Hashes by part name
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 66
+@source_line 67
 
 ---
 
@@ -851,21 +850,21 @@
 @methods part, finish
 @implements [Default]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 77
+@source_line 78
 
 ---
 
 @fn Parts.part
 @sig (mut self, name: str) -> Hasher
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 80
+@source_line 81
 
 ---
 
 @fn Parts.finish
 @sig (self) -> dict[str, WorldHash]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 90
+@source_line 91
 
 ---
 
@@ -1191,6 +1190,75 @@
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-terra/src/observer.rs
 @source_line 81
+
+---
+
+@type OpaqueTable
+@kind newtype
+@purpose A world resource: opaque component values by entity and component name (`concordia-scene`'s `OpaqueComponent` as JSON)
+@fields
+  0: dict[EntityId, dict[str, Value]]
+@methods in_world, of, get, set, take, is_empty, iter
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 14
+
+---
+
+@fn OpaqueTable.in_world
+@purpose The world's table, inserted empty if it has none
+@sig (world: World) -> OpaqueTable
+@calls [World.resource, World.insert_resource, World.resource_mut]
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 18
+
+---
+
+@fn OpaqueTable.of
+@purpose The entity's opaque values by component name (`None`: it has none)
+@sig (self, id: EntityId) -> dict[str, Value]?
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 26
+
+---
+
+@fn OpaqueTable.get
+@purpose One opaque value
+@sig (self, id: EntityId, component: str) -> Value?
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 31
+
+---
+
+@fn OpaqueTable.set
+@purpose Stores `value` (`None`: removes it) and returns the previous value
+@sig (mut self, id: EntityId, component: str, value: Value?) -> Value?
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 36
+
+---
+
+@fn OpaqueTable.take
+@purpose Removes and returns every opaque value of the entity
+@sig (mut self, id: EntityId) -> dict[str, Value]
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 55
+
+---
+
+@fn OpaqueTable.is_empty
+@purpose True when no entity has an opaque value
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 60
+
+---
+
+@fn OpaqueTable.iter
+@purpose Every value, by entity then name, sorted
+@sig (self) -> impl Iterator[Item=(EntityId, str, Value)]
+@source_file crates/concordia-terra/src/opaque.rs
+@source_line 65
 
 ---
 
@@ -2802,7 +2870,7 @@
   signals: SignalQueue — Signals raised and delivered (ADR-0069)
   structural: StructuralLog — Adds and removals of observed component types (ADR-0069)
   shared: SharedStore — Shared and tag component values (ADR-0069)
-@methods get_dyn, get_json, stores, insert_dyn, insert_reflected, set_json, remove_dyn, state_hash, state_digest, hash_into, hash_entity, hash_clock, hash_rng, migrate_dynamic, migrate_dynamic_all, stage, check_kind, commit, signal, signal_dynamic, signals, pending_signal_count, pending_signals, entity_storage, register_shared, storage_kind, storage_stats, chunk, set_chunk, default, clone, fmt, new, note_presentation, register_presentation, is_presentation, identity, change_tick, changes_since, touch, len, is_empty, contains, entity, id_of, entity_ids_sorted, archetype_count, spawn, spawn_with_id, despawn, insert, insert_dynamic, insert_dense, remove, get, get_mut, component_names, query, query_filtered, check_writes, insert_resource, resource, resource_mut, remove_resource, resource_scope, validate_storage, remove_component, relocate, insert_shared, set_shared, remove_shared, reflect_of, column_of
+@methods get_dyn, get_json, stores, insert_dyn, insert_reflected, set_json, remove_dyn, state_hash, state_digest, hash_into, hash_entity, has_opaque, hash_opaque, hash_clock, hash_rng, migrate_dynamic, migrate_dynamic_all, stage, check_kind, commit, signal, signal_dynamic, signals, pending_signal_count, pending_signals, entity_storage, register_shared, storage_kind, storage_stats, chunk, set_chunk, default, clone, fmt, new, note_presentation, register_presentation, is_presentation, identity, change_tick, changes_since, touch, len, is_empty, contains, entity, id_of, entity_ids_sorted, archetype_count, spawn, spawn_with_id, despawn, insert, insert_dynamic, insert_dense, remove, get, get_mut, component_names, query, query_filtered, check_writes, insert_resource, resource, resource_mut, remove_resource, resource_scope, validate_storage, remove_component, relocate, insert_shared, set_shared, remove_shared, reflect_of, column_of
 @implements [Default, Clone, Debug]
 @source_file crates/concordia-terra/src/world.rs
 @source_line 21
@@ -2877,7 +2945,7 @@
 @sig (self) -> WorldHash ! EcsError
 @calls [World.hash_into]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -2886,15 +2954,15 @@
 @sig (self) -> StateDigest ! EcsError
 @calls [World.hash_into]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 105
+@source_line 106
 
 ---
 
 @fn World.hash_into
 @sig (self, parts: Parts?) -> WorldHash ! EcsError
-@calls [World.len, ComponentIndex.by_name, EntityTable.ids, World.hash_entity, World.hash_clock, World.hash_rng, SignalQueue.hash, Parts.part]
+@calls [World.len, ComponentIndex.by_name, EntityTable.ids, World.hash_entity, World.hash_clock, World.hash_rng, SignalQueue.hash, World.hash_opaque, World.has_opaque, Parts.part]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 114
+@source_line 115
 
 ---
 
@@ -2902,7 +2970,24 @@
 @sig (self, id: EntityId, presentation: [ComponentId], h: Hasher, parts: Parts?) -> None ! EcsError
 @calls [EntityTable.location, Parts.part, concordia-terra/storage.Archetype.component_at, ComponentIndex.info, World.reflect_of, concordia-reflect.canonical_hash]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 137
+@source_line 142
+
+---
+
+@fn World.has_opaque
+@sig (self) -> bool
+@calls [World.resource]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 180
+
+---
+
+@fn World.hash_opaque
+@purpose Opaque component values (ADR-0142), sorted by entity then name; nothing when there are none, so worlds without...
+@sig (self, h: Hasher) -> None
+@calls [World.resource]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 186
 
 ---
 
@@ -2910,7 +2995,7 @@
 @sig (self, h: Hasher) -> None
 @calls [World.resource]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 175
+@source_line 201
 
 ---
 
@@ -2918,7 +3003,7 @@
 @sig (self, h: Hasher) -> None
 @calls [World.resource]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 190
+@source_line 216
 
 ---
 

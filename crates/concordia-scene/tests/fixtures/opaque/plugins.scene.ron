@@ -1,0 +1,83 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "0193a1c2-7e40-7000-8000-0000000000c0",
+    name: "Plugins",
+    entities: [
+        Entity(
+            id: "0193a1c2-7e40-7000-8000-0000000000c1",
+            components: {
+                "Name": "Turret",
+                "acme.hello.Spinner": (
+                    axis: (0.0, 1.0, -0.0),
+                    label: Some("spin ✓ \"fast\"\n\\\ttab"),
+                    mode: Burst(
+                        count: 3,
+                        gap: 0.25,
+                    ),
+                    rate: 1.0e-7,
+                    target: Some("0193a1c2-7e40-7000-8000-0000000000c2"),
+                    waypoints: [
+                        (1.0, 2.0, 3.0),
+                        (0.1, -0.5, 3.4028235e38),
+                    ],
+                ),
+                "acme.hello.Tags": [
+                    "a",
+                    "b c",
+                ],
+            },
+        ),
+        Entity(
+            id: "0193a1c2-7e40-7000-8000-0000000000c2",
+            components: {
+                "Name": "Target",
+                "Parent": "0193a1c2-7e40-7000-8000-0000000000c1",
+                "acme.extra.Level": 3,
+                "acme.extra.Stats": (
+                    big: 9223372036854775807,
+                    empty_list: [],
+                    empty_map: {},
+                    jump: Jump(1.5, 0.25),
+                    nested: Some((
+                        a: -7,
+                        note: "x",
+                    )),
+                    none: None,
+                    owner: "0193a1c2-7e40-7000-8000-0000000000c1",
+                    pair: (-1, false),
+                    routes: [
+                        (
+                            from: "0193a1c2-7e40-7000-8000-0000000000c1",
+                            weight: 0.5,
+                        ),
+                    ],
+                    state: Idle,
+                    table: {
+                        "armor": -2.0,
+                        "speed": 2.5,
+                    },
+                    unit: (),
+                    walk: Walk(-4294967295),
+                ),
+            },
+        ),
+        Entity(
+            id: "0193a1c2-7e40-7000-8000-0000000000c3",
+            components: {
+                "acme.hello.Spinner": (
+                    axis: (1.0, 0.0, 0.0),
+                    label: None,
+                    mode: Steady,
+                    rate: 2.0,
+                    target: None,
+                    waypoints: [],
+                ),
+            },
+        ),
+        Entity(
+            id: "0193a1c2-7e40-7000-8000-0000000000c4",
+            components: {},
+        ),
+    ],
+)

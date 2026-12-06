@@ -242,10 +242,7 @@ fn camera_entity() -> Result<EntityDoc, Box<dyn std::error::Error>> {
         ),
     ]
     .into();
-    Ok(EntityDoc {
-        id: SystemIdGen.next_id()?,
-        components,
-    })
+    Ok(EntityDoc::new(SystemIdGen.next_id()?, components))
 }
 
 /// Registers the MCP server as "concordia" for Claude Code: `concordia` on PATH, no user paths.
