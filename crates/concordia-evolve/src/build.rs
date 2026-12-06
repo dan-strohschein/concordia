@@ -55,6 +55,8 @@ pub fn plan_native_build(plugin: &PluginDir, target_dir: &Path) -> Result<Native
         .find(|m| m.kind == ModuleKind::Native)
         .ok_or_else(|| BuildError::NoNativeModule(plugin.manifest.plugin.id.to_string()))?;
     let package = package_name(&plugin.dir.join("Cargo.toml"))?;
+    // Cargo runs in the plugin's folder, so a relative target dir would land under it.
+    let target_dir = &std::path::absolute(target_dir)?;
     let mut command = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     command
         .args([

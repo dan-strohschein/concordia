@@ -568,6 +568,7 @@
   hash: ContentHash — The approved hash
   by: str — Who approved it (`human:<name>`)
   at: str — When, in RFC 3339 UTC (`2026-12-05T12:00:00Z`)
+  library_hash: ContentHash? — The approved native library's [`crate::library_hash`], when one was built: a native plugin loads only a copy with...
 @methods try_from
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawApproval]]
 @source_file crates/concordia-evolve/src/lock.rs
@@ -580,7 +581,7 @@
 @calls [check_human, check_timestamp]
 @trait_impl TryFrom[RawApproval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 43
+@source_line 48
 
 ---
 
@@ -590,10 +591,11 @@
   hash: ContentHash
   by: str
   at: str
+  library_hash: ContentHash?
 @methods from
 @implements [Serialize, Deserialize, From[Approval]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 34
+@source_line 37
 
 ---
 
@@ -601,7 +603,7 @@
 @sig (a: Approval) -> RawApproval
 @trait_impl From[Approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 55
+@source_line 61
 
 ---
 
@@ -622,7 +624,7 @@
 @methods new, with_license_override
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 67
+@source_line 74
 
 ---
 
@@ -630,7 +632,7 @@
 @purpose A fresh, unapproved entry with no grants
 @sig (manifest: PluginManifest, source: PluginSource, hash: ContentHash, dependencies: dict[PluginId, Version]) -> LockEntry
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 97
+@source_line 104
 
 ---
 
@@ -638,7 +640,7 @@
 @purpose Records the project's licence override reason
 @sig (self, reason: impl Into[str]) -> LockEntry
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 118
+@source_line 125
 
 ---
 
@@ -650,7 +652,7 @@
   | NeedsApproval(reason: ApprovalReason) — It must be (re-)approved before a native module loads
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 126
+@source_line 133
 
 ---
 
@@ -661,9 +663,11 @@
   | NotLocked — The plugin is not in the lock
   | NotApproved — It is locked but was never approved
   | HashChanged(approved: ContentHash, current: ContentHash) — Its content changed since the approval
+  | LibraryNotApproved — The approval records no native library (it was approved before one was built)
+  | LibraryChanged(approved: ContentHash, current: ContentHash) — The native library isn't the one approved
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 138
+@source_line 145
 
 ---
 
@@ -685,7 +689,7 @@
 @methods from
 @implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 154
+@source_line 170
 
 ---
 
@@ -693,7 +697,7 @@
 @sig (problem: Problem) -> LockError
 @trait_impl From[Problem]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 249
+@source_line 265
 
 ---
 
@@ -702,10 +706,10 @@
 @purpose The whole lockfile: entries by id
 @fields
   entries: dict[PluginId, LockEntry]
-@methods parse, to_text, get, entries, insert, upsert, remove, verdict, entry_mut
+@methods parse, to_text, get, entries, insert, upsert, remove, verdict, library_verdict, entry_mut
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 276
+@source_line 292
 
 ---
 
@@ -714,7 +718,7 @@
 @sig (text: str) -> Lockfile ! LockError
 @calls [LockError.from, classify]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 290
+@source_line 306
 
 ---
 
@@ -723,7 +727,7 @@
 @sig (self) -> str
 @calls [concordia-evolve/lock.lock_text]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 306
+@source_line 322
 
 ---
 
@@ -731,7 +735,7 @@
 @purpose `id`'s entry
 @sig (self, id: PluginId) -> LockEntry?
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 311
+@source_line 327
 
 ---
 
@@ -739,7 +743,7 @@
 @purpose Every entry, sorted by id
 @sig (self) -> impl Iterator[Item=LockEntry]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 316
+@source_line 332
 
 ---
 
@@ -747,7 +751,7 @@
 @purpose Inserts `entry`, replacing any entry for its id wholesale
 @sig (mut self, entry: LockEntry) -> None
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 321
+@source_line 337
 
 ---
 
@@ -756,7 +760,7 @@
 @sig (mut self, entry: LockEntry) -> None
 @calls [Lockfile.insert]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 327
+@source_line 343
 
 ---
 
@@ -764,7 +768,7 @@
 @purpose Removes `id`'s entry
 @sig (mut self, id: PluginId) -> LockEntry?
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 336
+@source_line 352
 
 ---
 
@@ -772,14 +776,22 @@
 @purpose Whether `id`'s `current` content hash is approved
 @sig (self, id: PluginId, current: ContentHash) -> Verdict
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 341
+@source_line 357
+
+---
+
+@fn Lockfile.library_verdict
+@purpose Whether `current`, the hash of the native library about to load, is the one approved
+@sig (self, id: PluginId, current: ContentHash) -> Verdict
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 373
 
 ---
 
 @fn Lockfile.entry_mut
 @sig (mut self, id: PluginId) -> LockEntry ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 356
+@source_line 389
 
 ---
 
@@ -790,7 +802,7 @@
   plugin: [LockEntry]
 @implements [Deserialize]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 282
+@source_line 298
 
 ---
 
@@ -1268,7 +1280,7 @@
 @sig (plugin: PluginDir, target_dir: Path) -> PathBuf ! BuildError
 @calls [plan_native_build]
 @source_file crates/concordia-evolve/src/build.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -1276,7 +1288,7 @@
 @purpose `[package] name` of the crate at `manifest`
 @sig (manifest: Path) -> str ! BuildError
 @source_file crates/concordia-evolve/src/build.rs
-@source_line 102
+@source_line 104
 
 ---
 
@@ -1346,18 +1358,26 @@
 
 ---
 
+@fn library_hash
+@purpose Hashes one built library file: its bytes, length-prefixed, under a domain tag of its own (so it never equals a...
+@sig (path: Path) -> ContentHash ! HashError
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 122
+
+---
+
 @fn collect
 @purpose Appends the `/`-separated relative paths of the files under `dir/prefix`
 @sig (root: Path, prefix: str, out: [str]) -> None ! HashError
 @source_file crates/concordia-evolve/src/hash.rs
-@source_line 120
+@source_line 135
 
 ---
 
 @fn hash_file
 @sig (hasher: Hasher, root: Path, rel: str) -> None ! HashError
 @source_file crates/concordia-evolve/src/hash.rs
-@source_line 153
+@source_line 168
 
 ---
 
@@ -1392,11 +1412,28 @@
 ---
 
 @fn approve
-@purpose Records that human `by` approved `id`'s locked hash at `at` (RFC 3339 UTC)
+@purpose Records that human `by` approved `id`'s locked hash at `at` (RFC 3339 UTC), with no native library (one built later...
 @sig (lock: Lockfile, id: PluginId, by: str, at: str) -> None ! LockError
+@calls [record_approval]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 398
+
+---
+
+@fn approve_with_library
+@purpose Records that human `by` approved `id`'s locked hash and its built native library, whose [`crate::library_hash`] is...
+@sig (lock: Lockfile, id: PluginId, by: str, at: str, library: ContentHash) -> None ! LockError
+@calls [record_approval]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 404
+
+---
+
+@fn record_approval
+@sig (lock: Lockfile, id: PluginId, by: str, at: str, library_hash: ContentHash?) -> None ! LockError
 @calls [check_human, check_timestamp, Lockfile.entry_mut]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 364
+@source_line 414
 
 ---
 
@@ -1405,7 +1442,7 @@
 @sig (lock: Lockfile, manifest: PluginManifest, capability: Capability, scope: Scope) -> None ! LockError
 @calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capabilities.set]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 377
+@source_line 434
 
 ---
 
@@ -1413,7 +1450,7 @@
 @purpose `human:<name>`, with a non-empty lowercase actor name
 @sig (by: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 409
+@source_line 466
 
 ---
 
@@ -1421,7 +1458,7 @@
 @purpose `YYYY-MM-DDTHH:MM:SSZ`
 @sig (at: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 419
+@source_line 476
 
 ---
 

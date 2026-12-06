@@ -16,7 +16,18 @@
   n: u32 — Unused
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/fault-plugin/src/lib.rs
-@source_line 13
+@source_line 15
+
+---
+
+@type Marker
+@kind struct
+@purpose `Marker` with `n` as text: stored numbers can't migrate to it
+@fields
+  n: str — Unused
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/fault-plugin/src/lib.rs
+@source_line 24
 
 ---
 
@@ -26,7 +37,7 @@
 @methods register, run
 @implements [Debug, Default, Plugin]
 @source_file tests/fixtures/script/fault-plugin/src/lib.rs
-@source_line 20
+@source_line 31
 
 ---
 
@@ -35,7 +46,7 @@
 @calls [concordia-evolve-api.Registrar.component, concordia-script-guest.describe_type, concordia-evolve-api.Registrar.system, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-evolve-api.Registrar.method, concordia-evolve-api.MethodDesc.new]
 @trait_impl Plugin
 @source_file tests/fixtures/script/fault-plugin/src/lib.rs
-@source_line 23
+@source_line 34
 
 ---
 
@@ -44,4 +55,4 @@
 @calls [concordia-script-guest.RunCtx.log]
 @trait_impl Plugin
 @source_file tests/fixtures/script/fault-plugin/src/lib.rs
-@source_line 38
+@source_line 52

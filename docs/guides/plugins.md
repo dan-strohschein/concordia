@@ -93,7 +93,7 @@ export_plugin!(HelloNative, "concordia.hello-native");
 
 ### Build, approve, load
 1. `concordia plugin build <id>` runs `cargo build -p <crate> --features dylib` and copies the library to the manifest's native module `path` (the platform's extension added when the path names none), e.g. `build/hello_native.so`.
-2. `concordia plugin approve <id>` records your approval of the plugin directory's exact BLAKE3 hash. The hash covers the sources and the built library (not `target/` or `.git/`).
+2. `concordia plugin approve <id>` records your approval of the plugin directory's exact BLAKE3 hash (not `target/` or `.git/`) and of the built library's own hash (`library_hash`), wherever the module path points. The host hashes the copy it is about to load, so only the approved bytes run.
 3. The host refuses a plugin whose current hash isn't approved, with `NotPermitted` and the suggestion `concordia plugin approve <id>`, and loads nothing. **Any change, a rebuild included, needs a new approval.**
 
 ### Hot reload

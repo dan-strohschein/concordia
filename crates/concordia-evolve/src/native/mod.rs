@@ -62,8 +62,8 @@ impl PluginDir {
         &self.manifest.plugin.id
     }
 
-    /// The native module's library file.
-    fn library(&self) -> Result<PathBuf, HostError> {
+    /// The native module's library file (the manifest's module path).
+    pub fn library(&self) -> Result<PathBuf, HostError> {
         self.manifest
             .modules
             .iter()
@@ -176,10 +176,22 @@ impl HostError {
     }
 }
 
+/// A point in [`NativeHost`]'s load, reported to an [`NativeHost::on_stage`] observer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadStage {
+    /// The plugin directory's content hash was approved; the library isn't copied yet.
+    Hashed,
+    /// The library was copied; the copy isn't checked or loaded yet.
+    Copied,
+}
+
+type StageHook = Box<dyn Fn(LoadStage) + Send + Sync>;
+
 /// Loads native plugins: dylibs (approved by hash) and plugins linked into the binary.
 pub struct NativeHost {
     backend: NativeBackend,
     linked: std::collections::BTreeMap<PluginId, Arc<LinkedPlugin>>,
+    on_stage: Option<StageHook>,
 }
 
 impl std::fmt::Debug for NativeHost {
@@ -187,7 +199,7 @@ impl std::fmt::Debug for NativeHost {
         f.debug_struct("NativeHost")
             .field("backend", &self.backend)
             .field("linked", &self.linked.keys().collect::<Vec<_>>())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -197,7 +209,16 @@ impl NativeHost {
         Self {
             backend: NativeBackend::new(copy_dir),
             linked: std::collections::BTreeMap::new(),
+            on_stage: None,
         }
+    }
+
+    /// Calls `observer` at each [`LoadStage`] of a library load: a seam for testing what
+    /// happens when files change mid-load.
+    #[must_use]
+    pub fn on_stage(mut self, observer: impl Fn(LoadStage) + Send + Sync + 'static) -> Self {
+        self.on_stage = Some(Box::new(observer));
+        self
     }
 
     /// Links `plugin` into the binary under `id` (the shipping build's static path, through
@@ -284,15 +305,30 @@ impl NativeHost {
         self.backend.loaded_libraries()
     }
 
-    /// The gate, the checks and the library load: everything before registration.
+    /// The gate, the checks and the library load: everything before registration. The
+    /// library is copied first; the copy's hash must be the approved one, and the copy is what
+    /// loads, so a file swapped mid-load is never loaded.
     fn open(&self, plugin: &PluginDir, lock: &Lockfile) -> Result<Arc<NativeModule>, HostError> {
         gate::require_approval(plugin, lock)?;
+        self.reached(LoadStage::Hashed);
         check_compat(&plugin.manifest, &Environment::current())?;
         let library = plugin.library()?;
         check_source(plugin)?;
+        let staged = self
+            .backend
+            .stage(&library)
+            .map_err(|source| script_error(plugin.id(), source))?;
+        self.reached(LoadStage::Copied);
+        gate::require_library(plugin.id(), staged.path(), lock)?;
         self.backend
-            .load_library(&library)
+            .load_staged(staged)
             .map_err(|source| script_error(plugin.id(), source))
+    }
+
+    fn reached(&self, stage: LoadStage) {
+        if let Some(observer) = &self.on_stage {
+            observer(stage);
+        }
     }
 }
 

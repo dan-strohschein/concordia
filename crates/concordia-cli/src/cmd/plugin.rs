@@ -311,6 +311,7 @@ fn build(root: &Path, id: &str, target_dir: Option<&Path>) -> Result<(), Failure
     let dir = PluginProject::open(root)
         .and_then(|p| p.dir_of(&id))
         .map_err(fail)?;
+    let dir = std::path::absolute(&dir).map_err(fail)?;
     let plugin = PluginDir::open(&dir).map_err(fail)?;
     let target = target_dir.map_or_else(|| dir.join("target"), Path::to_path_buf);
     let library = concordia_evolve::build_native_plugin(&plugin, &target).map_err(fail)?;
@@ -329,7 +330,15 @@ fn approve(root: &Path, id: &str) -> Result<(), Failure> {
     edit(root, |project| {
         let id = plugin_id(id)?;
         let hash = project.approve(&id, &by, &at).map_err(fail)?;
-        Ok(format!("approved {id} as {by}: {hash}"))
+        let library = project
+            .lock()
+            .get(&id)
+            .and_then(|e| e.approved.as_ref())
+            .and_then(|a| a.library_hash.as_ref());
+        Ok(match library {
+            Some(library) => format!("approved {id} as {by}: {hash}, library {library}"),
+            None => format!("approved {id} as {by}: {hash}"),
+        })
     })
 }
 

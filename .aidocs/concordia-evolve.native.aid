@@ -195,7 +195,7 @@
 ---
 
 @fn PluginDir.library
-@purpose The native module's library file
+@purpose The native module's library file (the manifest's module path)
 @sig (self) -> PathBuf ! HostError
 @calls [library_path, PluginDir.id]
 @source_file crates/concordia-evolve/src/native/mod.rs
@@ -234,16 +234,38 @@
 
 ---
 
+@type LoadStage
+@kind enum
+@purpose A point in [`NativeHost`]'s load, reported to an [`NativeHost::on_stage`] observer
+@variants
+  | Hashed — The plugin directory's content hash was approved; the library isn't copied yet
+  | Copied — The library was copied; the copy isn't checked or loaded yet
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/native/mod.rs
+@source_line 181
+
+---
+
+@type StageHook
+@kind alias
+@fields
+  (alias): dyn fn(LoadStage) -> None + Send + Sync
+@source_file crates/concordia-evolve/src/native/mod.rs
+@source_line 188
+
+---
+
 @type NativeHost
 @kind struct
 @purpose Loads native plugins: dylibs (approved by hash) and plugins linked into the binary
 @fields
   backend: NativeBackend
   linked: dict[PluginId, Arc[LinkedPlugin]]
-@methods fmt, new, link, load, load_linked, reload, loaded_libraries, open
+  on_stage: StageHook?
+@methods fmt, new, on_stage, link, load, load_linked, reload, loaded_libraries, open, reached
 @implements [Debug]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 180
+@source_line 191
 
 ---
 
@@ -251,7 +273,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 186
+@source_line 198
 
 ---
 
@@ -260,7 +282,15 @@
 @sig (copy_dir: impl Into[PathBuf]) -> NativeHost
 @calls [concordia-script-native.NativeBackend.new]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 196
+@source_line 208
+
+---
+
+@fn NativeHost.on_stage
+@purpose Calls `observer` at each [`LoadStage`] of a library load: a seam for testing what happens when files change mid-load
+@sig (self, observer: fn(LoadStage) -> None + Send + Sync) -> NativeHost
+@source_file crates/concordia-evolve/src/native/mod.rs
+@source_line 219
 
 ---
 
@@ -269,7 +299,7 @@
 @sig (self, id: PluginId, plugin: dyn Plugin) -> NativeHost
 @calls [LinkedPlugin.new, concordia-script-native.NativeBackend.link_value, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 207
+@source_line 228
 
 ---
 
@@ -278,7 +308,7 @@
 @sig (self, plugin: PluginDir, lock: Lockfile, registry: TypeRegistry, config: HostConfig) -> NativePlugin ! HostError
 @calls [NativeHost.open, describe, PluginDir.id, script_host, NativePlugin.new]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 216
+@source_line 237
 
 ---
 
@@ -287,7 +317,7 @@
 @sig (self, id: PluginId, registry: TypeRegistry, config: HostConfig) -> NativePlugin ! HostError
 @calls [concordia-script-native.NativeBackend.load, concordia-evolve-api.PluginId.as_str, script_error, script_host, NativePlugin.new]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 230
+@source_line 251
 
 ---
 
@@ -296,7 +326,7 @@
 @sig (self, loaded: NativePlugin, plugin: PluginDir, lock: Lockfile, registry: TypeRegistry, world: World, methods: MethodRegistry) -> ReloadReport ! HostError
 @calls [PluginDir.id, NativePlugin.id, NativeHost.open, describe, concordia-script.ScriptHost.reload, script_error, NativePlugin.swap]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 257
+@source_line 278
 
 ---
 
@@ -305,16 +335,23 @@
 @sig (self) -> usize
 @calls [concordia-script-native.NativeBackend.loaded_libraries]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 283
+@source_line 304
 
 ---
 
 @fn NativeHost.open
 @purpose The gate, the checks and the library load: everything before registration
 @sig (self, plugin: PluginDir, lock: Lockfile) -> Arc[NativeModule] ! HostError
-@calls [require_approval, concordia-evolve.check_compat, concordia-evolve.Environment.current, PluginDir.library, check_source, concordia-script-native.NativeBackend.load_library, script_error, PluginDir.id]
+@calls [require_approval, NativeHost.reached, concordia-evolve.check_compat, concordia-evolve.Environment.current, PluginDir.library, check_source, concordia-script-native.NativeBackend.stage, script_error, PluginDir.id, require_library, concordia-script-native.NativeBackend.load_staged]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 288
+@source_line 311
+
+---
+
+@fn NativeHost.reached
+@sig (self, stage: LoadStage) -> None
+@source_file crates/concordia-evolve/src/native/mod.rs
+@source_line 328
 
 ---
 
@@ -328,7 +365,7 @@
 @methods fmt, new, id, desc, host, call, register_methods, unload, swap
 @implements [Debug]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 355
+@source_line 391
 
 ---
 
@@ -336,14 +373,14 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 362
+@source_line 398
 
 ---
 
 @fn NativePlugin.new
 @sig (desc: PluginDesc, host: ScriptHost, caller: Arc[dyn PluginCaller]) -> NativePlugin
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 370
+@source_line 406
 
 ---
 
@@ -351,7 +388,7 @@
 @purpose Its id
 @sig (self) -> PluginId
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 379
+@source_line 415
 
 ---
 
@@ -359,7 +396,7 @@
 @purpose What it registered
 @sig (self) -> PluginDesc
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 384
+@source_line 420
 
 ---
 
@@ -367,7 +404,7 @@
 @purpose Its script host (types, processors, faults, logs)
 @sig (self) -> ScriptHost
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 389
+@source_line 425
 
 ---
 
@@ -376,7 +413,7 @@
 @sig (self, method: str, params: Value, host: dyn HostApi) -> Value ! PluginError
 @calls [current, PluginCaller.call]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 394
+@source_line 430
 
 ---
 
@@ -385,7 +422,7 @@
 @sig (self, methods: MethodRegistry) -> [str] ! ApiError
 @calls [register]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 404
+@source_line 440
 
 ---
 
@@ -394,7 +431,7 @@
 @sig (self, methods: MethodRegistry) -> [str]
 @calls [concordia-api.MethodRegistry.remove_owner, NativePlugin.id, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 410
+@source_line 446
 
 ---
 
@@ -403,7 +440,7 @@
 @sig (mut self, desc: PluginDesc, caller: Arc[dyn PluginCaller], methods: MethodRegistry) -> None ! HostError
 @calls [concordia-api.MethodRegistry.all, concordia-api.AnyMethod.owner, NativePlugin.id, concordia-evolve-api.PluginId.as_str, concordia-api.MethodRegistry.remove_owner, NativePlugin.register_methods]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 415
+@source_line 451
 
 ---
 
@@ -456,7 +493,16 @@
 @sig (plugin: PluginDir, lock: Lockfile) -> None ! HostError
 @calls [PluginDir.id, concordia-evolve.content_hash, concordia-evolve.Lockfile.verdict]
 @source_file crates/concordia-evolve/src/native/gate.rs
-@source_line 9
+@source_line 11
+
+---
+
+@fn require_library
+@purpose Requires `lock`'s approval of the library copy at `copy` (its [`library_hash`])
+@sig (id: PluginId, copy: Path, lock: Lockfile) -> None ! HostError
+@calls [concordia-evolve.library_hash, concordia-evolve.Lockfile.library_verdict]
+@source_file crates/concordia-evolve/src/native/gate.rs
+@source_line 27
 
 ---
 
@@ -464,7 +510,7 @@
 @purpose Why approval is needed, for the error message
 @sig (reason: ApprovalReason) -> str
 @source_file crates/concordia-evolve/src/native/gate.rs
-@source_line 25
+@source_line 46
 
 ---
 
@@ -516,14 +562,14 @@
 @sig (plugin: PluginDir) -> None ! HostError
 @calls [concordia-script-native.check_module_source, PluginDir.id]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 300
+@source_line 336
 
 ---
 
 @fn script_error
 @sig (id: PluginId, source: ScriptError) -> HostError
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 311
+@source_line 347
 
 ---
 
@@ -532,7 +578,7 @@
 @sig (id: PluginId, module: NativeModule) -> PluginDesc ! HostError
 @calls [concordia-script-native.NativeModule.describe_json, script_error, concordia-script-native.NativeModule.table_version, concordia-evolve-api.PluginDesc.from_json]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 319
+@source_line 355
 
 ---
 
@@ -541,4 +587,4 @@
 @sig (id: PluginId, module: Arc[dyn ScriptModule], registry: TypeRegistry, config: HostConfig) -> ScriptHost ! HostError
 @calls [concordia-script.ScriptHost.load, script_error]
 @source_file crates/concordia-evolve/src/native/mod.rs
-@source_line 345
+@source_line 381

@@ -1,7 +1,9 @@
 //! The approval gate (D3, ADR-0141): a native plugin loads only when `evolve.lock` holds a
 //! human approval of its exact current content hash.
 
-use crate::{ApprovalReason, Lockfile, Verdict, content_hash};
+use std::path::Path;
+
+use crate::{ApprovalReason, Lockfile, PluginId, Verdict, content_hash, library_hash};
 
 use super::{HostError, PluginDir};
 
@@ -21,6 +23,25 @@ pub(super) fn require_approval(plugin: &PluginDir, lock: &Lockfile) -> Result<()
     }
 }
 
+/// Requires `lock`'s approval of the library copy at `copy` (its [`library_hash`]).
+pub(super) fn require_library(
+    id: &PluginId,
+    copy: &Path,
+    lock: &Lockfile,
+) -> Result<(), HostError> {
+    let hash = library_hash(copy).map_err(|source| HostError::Hash {
+        id: id.clone(),
+        source,
+    })?;
+    match lock.library_verdict(id, &hash) {
+        Verdict::Approved => Ok(()),
+        Verdict::NeedsApproval { reason } => Err(HostError::NotApproved {
+            id: id.clone(),
+            reason,
+        }),
+    }
+}
+
 /// Why approval is needed, for the error message.
 pub(super) fn describe(reason: &ApprovalReason) -> String {
     match reason {
@@ -29,5 +50,12 @@ pub(super) fn describe(reason: &ApprovalReason) -> String {
         ApprovalReason::HashChanged { approved, current } => {
             format!("its content changed since it was approved ({approved} -> {current})")
         }
+        ApprovalReason::LibraryNotApproved => {
+            "its approval covers no built library (build it, then approve again)".to_owned()
+        }
+        ApprovalReason::LibraryChanged { approved, current } => format!(
+            "its native library is not the one approved ({approved} -> {current}); \
+             review the build, then approve again"
+        ),
     }
 }

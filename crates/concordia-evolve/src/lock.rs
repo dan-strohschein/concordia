@@ -27,6 +27,9 @@ pub struct Approval {
     pub by: String,
     /// When, in RFC 3339 UTC (`2026-12-05T12:00:00Z`).
     pub at: String,
+    /// The approved native library's [`crate::library_hash`], when one was built: a native
+    /// plugin loads only a copy with exactly this hash.
+    pub library_hash: Option<ContentHash>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -35,6 +38,8 @@ struct RawApproval {
     hash: ContentHash,
     by: String,
     at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    library_hash: Option<ContentHash>,
 }
 
 impl TryFrom<RawApproval> for Approval {
@@ -47,6 +52,7 @@ impl TryFrom<RawApproval> for Approval {
             hash: raw.hash,
             by: raw.by,
             at: raw.at,
+            library_hash: raw.library_hash,
         })
     }
 }
@@ -57,6 +63,7 @@ impl From<Approval> for RawApproval {
             hash: a.hash,
             by: a.by,
             at: a.at,
+            library_hash: a.library_hash,
         }
     }
 }
@@ -145,6 +152,15 @@ pub enum ApprovalReason {
         /// The approved hash.
         approved: ContentHash,
         /// The hash now.
+        current: ContentHash,
+    },
+    /// The approval records no native library (it was approved before one was built).
+    LibraryNotApproved,
+    /// The native library isn't the one approved.
+    LibraryChanged {
+        /// The approved library hash.
+        approved: ContentHash,
+        /// The library hash now.
         current: ContentHash,
     },
 }
@@ -353,6 +369,23 @@ impl Lockfile {
         }
     }
 
+    /// Whether `current`, the hash of the native library about to load, is the one approved.
+    pub fn library_verdict(&self, id: &PluginId, current: &ContentHash) -> Verdict {
+        let needs = |reason| Verdict::NeedsApproval { reason };
+        let Some(entry) = self.entries.get(id) else {
+            return needs(ApprovalReason::NotLocked);
+        };
+        match entry.approved.as_ref().map(|a| &a.library_hash) {
+            None => needs(ApprovalReason::NotApproved),
+            Some(None) => needs(ApprovalReason::LibraryNotApproved),
+            Some(Some(approved)) if approved == current => Verdict::Approved,
+            Some(Some(approved)) => needs(ApprovalReason::LibraryChanged {
+                approved: approved.clone(),
+                current: current.clone(),
+            }),
+        }
+    }
+
     fn entry_mut(&mut self, id: &PluginId) -> Result<&mut LockEntry, LockError> {
         self.entries
             .get_mut(id)
@@ -360,8 +393,31 @@ impl Lockfile {
     }
 }
 
-/// Records that human `by` approved `id`'s locked hash at `at` (RFC 3339 UTC).
+/// Records that human `by` approved `id`'s locked hash at `at` (RFC 3339 UTC), with no native
+/// library (one built later needs a new approval).
 pub fn approve(lock: &mut Lockfile, id: &PluginId, by: &str, at: &str) -> Result<(), LockError> {
+    record_approval(lock, id, by, at, None)
+}
+
+/// Records that human `by` approved `id`'s locked hash and its built native library, whose
+/// [`crate::library_hash`] is `library`, at `at` (RFC 3339 UTC).
+pub fn approve_with_library(
+    lock: &mut Lockfile,
+    id: &PluginId,
+    by: &str,
+    at: &str,
+    library: ContentHash,
+) -> Result<(), LockError> {
+    record_approval(lock, id, by, at, Some(library))
+}
+
+fn record_approval(
+    lock: &mut Lockfile,
+    id: &PluginId,
+    by: &str,
+    at: &str,
+    library_hash: Option<ContentHash>,
+) -> Result<(), LockError> {
     check_human(by)?;
     check_timestamp(at)?;
     let entry = lock.entry_mut(id)?;
@@ -369,6 +425,7 @@ pub fn approve(lock: &mut Lockfile, id: &PluginId, by: &str, at: &str) -> Result
         hash: entry.hash.clone(),
         by: by.to_owned(),
         at: at.to_owned(),
+        library_hash,
     });
     Ok(())
 }

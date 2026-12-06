@@ -1396,7 +1396,7 @@
 @sig (root: Path, id: str) -> None ! Failure
 @calls [approver, concordia-evolve.rfc3339_utc, unix_now, edit, plugin_id]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 326
+@source_line 327
 
 ---
 
@@ -1405,14 +1405,14 @@
 @sig (root: Path) -> str ! Failure
 @calls [git_user_name, slug, concordia-command.Actor.new, concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 338
+@source_line 347
 
 ---
 
 @fn git_user_name
 @sig (root: Path) -> str?
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 352
+@source_line 361
 
 ---
 
@@ -1420,14 +1420,14 @@
 @purpose Lowercase ASCII letters and digits, with every other run of characters as one `-`
 @sig (raw: str) -> str
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 364
+@source_line 373
 
 ---
 
 @fn unix_now
 @sig () -> u64
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 377
+@source_line 386
 
 ---
 
@@ -1435,7 +1435,7 @@
 @sig (text: str) -> PluginId ! Failure
 @calls [concordia-evolve-api.PluginId.new]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 383
+@source_line 392
 
 ---
 
@@ -1443,7 +1443,7 @@
 @sig (value: Value) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 387
+@source_line 396
 
 ---
 
@@ -1451,7 +1451,7 @@
 @sig (error: impl Display) -> Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 394
+@source_line 403
 
 ---
 

@@ -37,6 +37,43 @@
 
 ---
 
+@type StagedLibrary
+@kind struct
+@purpose A library copied into the backend's copy directory but not loaded yet
+@fields
+  copy: PathBuf
+  source: PathBuf
+@methods path, keep, drop
+@implements [Debug, Drop]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 25
+
+---
+
+@fn StagedLibrary.path
+@purpose The copy: the file that will be loaded
+@sig (self) -> Path
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 32
+
+---
+
+@fn StagedLibrary.keep
+@purpose The copy and the original, leaving the copy on disk for loading
+@sig (self) -> (PathBuf, PathBuf)
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 37
+
+---
+
+@fn StagedLibrary.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 48
+
+---
+
 @type NativeBackend
 @kind struct
 @purpose The native backend: dylib modules, plus modules linked into the engine
@@ -44,10 +81,10 @@
   linked: TestBackend
   copy_dir: PathBuf
   libraries: Mutex[[(Arc[Library], PathBuf)]] — Every library loaded, kept until the backend is dropped (play stops)
-@methods fmt, new, link, link_value, load_library, copy, loaded_libraries, drop, name, load
+@methods fmt, new, link, link_value, load_library, stage, load_staged, copy, loaded_libraries, drop, name, load
 @implements [Debug, Drop, ScriptBackend]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 23
+@source_line 54
 
 ---
 
@@ -56,7 +93,7 @@
 @calls [NativeBackend.loaded_libraries]
 @trait_impl Debug
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 31
+@source_line 62
 
 ---
 
@@ -65,7 +102,7 @@
 @sig (copy_dir: impl Into[PathBuf]) -> NativeBackend
 @calls [concordia-script.TestBackend.new]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 45
+@source_line 76
 
 ---
 
@@ -73,7 +110,7 @@
 @purpose Links module `M` into the engine (the static path, `ModuleSource::Linked`)
 @sig [M: Module](self) -> NativeBackend
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 55
+@source_line 86
 
 ---
 
@@ -81,16 +118,34 @@
 @purpose Links module value `module` under `name` (the static path for plugin objects, M6 6.3).
 @sig (self, name: impl Into[str], module: Arc[dyn LinkedModule]) -> NativeBackend
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 62
+@source_line 93
 
 ---
 
 @fn NativeBackend.load_library
 @purpose Loads the module library at `path`: copies it, checks its ABI version, then reads its function table
 @sig (self, path: Path) -> Arc[NativeModule] ! ScriptError
-@calls [NativeBackend.copy, load_error, read_table]
+@calls [NativeBackend.load_staged, NativeBackend.stage]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 73
+@source_line 104
+
+---
+
+@fn NativeBackend.stage
+@purpose Copies the library at `path` into the copy directory without loading it, so a caller can check the copy's bytes...
+@sig (self, path: Path) -> StagedLibrary ! ScriptError
+@calls [NativeBackend.copy]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 110
+
+---
+
+@fn NativeBackend.load_staged
+@purpose Loads a staged copy: checks its ABI version, then reads its function table
+@sig (self, staged: StagedLibrary) -> Arc[NativeModule] ! ScriptError
+@calls [StagedLibrary.keep, load_error, read_table]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 118
 
 ---
 
@@ -99,7 +154,7 @@
 @sig (self, path: Path) -> PathBuf ! ScriptError
 @calls [load_error]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 94
+@source_line 140
 
 ---
 
@@ -107,7 +162,7 @@
 @purpose Libraries loaded so far (old builds stay loaded until the backend is dropped)
 @sig (self) -> usize
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 112
+@source_line 158
 
 ---
 
@@ -115,7 +170,7 @@
 @sig (mut self) -> None
 @trait_impl Drop
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 121
+@source_line 167
 
 ---
 
@@ -123,7 +178,7 @@
 @sig (self) -> str
 @trait_impl ScriptBackend
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 136
+@source_line 182
 
 ---
 
@@ -132,7 +187,7 @@
 @calls [concordia-script.TestBackend.load, NativeBackend.load_library, NativeBackend.name]
 @trait_impl ScriptBackend
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 140
+@source_line 186
 
 ---
 
@@ -145,28 +200,28 @@
 @methods describe, run, free
 @implements [Clone, Copy]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 154
+@source_line 200
 
 ---
 
 @fn Table.describe
 @sig (self) -> DescribeFn
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 160
+@source_line 206
 
 ---
 
 @fn Table.run
 @sig (self) -> RunFn
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 167
+@source_line 213
 
 ---
 
 @fn Table.free
 @sig (self) -> FreeFn
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 174
+@source_line 220
 
 ---
 
@@ -177,7 +232,7 @@
   module: ModuleDesc
 @implements [Deserialize]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 243
+@source_line 289
 
 ---
 
@@ -192,7 +247,7 @@
 @methods copy_path, take, table_version, describe_json, call, describe, run, stats
 @implements [ScriptModule]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 248
+@source_line 294
 
 ---
 
@@ -200,7 +255,7 @@
 @purpose Where the loaded copy lives
 @sig (self) -> Path
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 258
+@source_line 304
 
 ---
 
@@ -209,7 +264,7 @@
 @sig (self, buffer: Buffer) -> bytes
 @calls [Table.free]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 263
+@source_line 309
 
 ---
 
@@ -217,7 +272,7 @@
 @purpose The table this library was read through: 1 or 2
 @sig (self) -> u32
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 297
+@source_line 343
 
 ---
 
@@ -226,7 +281,7 @@
 @sig (self) -> bytes ! ScriptFault
 @calls [Table.describe, NativeModule.take]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 306
+@source_line 352
 
 ---
 
@@ -235,7 +290,7 @@
 @sig (self, method: str, params: bytes, host: dyn CallHost) -> bytes ! CallError
 @calls [NativeModule.take]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 322
+@source_line 368
 
 ---
 
@@ -244,7 +299,7 @@
 @calls [NativeModule.describe_json]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 441
+@source_line 487
 
 ---
 
@@ -253,7 +308,7 @@
 @calls [concordia-script-protocol.encode_call, Table.run, NativeModule.take, concordia-script-protocol.decode_reply]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 450
+@source_line 496
 
 ---
 
@@ -261,7 +316,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 480
+@source_line 526
 
 ---
 
@@ -273,7 +328,7 @@
   | Guest(bytes) — The guest's error JSON (an object with a `kind`; `panicked` for a contained panic)
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 286
+@source_line 332
 
 ---
 
@@ -356,7 +411,7 @@
   fn log(mut self, line: str) -> None
 @implementors [Bridge]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 277
+@source_line 323
 
 ---
 
@@ -364,7 +419,7 @@
 @purpose Calls Engine API `method` with `params` (JSON): the result JSON, or an error JSON
 @sig (mut self, method: str, params: bytes) -> bytes ! bytes
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 279
+@source_line 325
 
 ---
 
@@ -372,14 +427,14 @@
 @purpose Logs one line from the module
 @sig (mut self, line: str) -> None
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 281
+@source_line 327
 
 ---
 
 @fn load_error
 @sig (path: Path, message: impl Display) -> ScriptError
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 39
+@source_line 70
 
 ---
 
@@ -388,7 +443,7 @@
 @sig (library: Library, path: Path) -> Table ! ScriptError
 @calls [load_error, read_v2, read_v1]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 184
+@source_line 230
 
 ---
 
@@ -397,7 +452,7 @@
 @sig (library: Library, path: Path) -> ModuleV2? ! ScriptError
 @calls [load_error]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 204
+@source_line 250
 
 ---
 
@@ -406,7 +461,7 @@
 @sig (library: Library, path: Path) -> ModuleV1 ! ScriptError
 @calls [load_error]
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 222
+@source_line 268
 
 ---
 
@@ -415,7 +470,7 @@
 @sig (ctx: *c_void) -> dyn CallHost
 @unsafe true
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 364
+@source_line 410
 
 ---
 
@@ -424,7 +479,7 @@
 @sig (ptr: *u8, len: usize) -> bytes
 @unsafe true
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 371
+@source_line 417
 
 ---
 
@@ -432,7 +487,7 @@
 @purpose An error JSON for a callback that failed before reaching the host
 @sig (message: str) -> bytes
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 381
+@source_line 427
 
 ---
 
@@ -442,7 +497,7 @@
 @calls [lent, bytes, callback_error, concordia-script-abi.Buffer.from_vec]
 @unsafe true
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 390
+@source_line 436
 
 ---
 
@@ -452,7 +507,7 @@
 @calls [lent, bytes]
 @unsafe true
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 424
+@source_line 470
 
 ---
 
@@ -461,7 +516,7 @@
 @sig (buffer: Buffer) -> None
 @unsafe true
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 433
+@source_line 479
 
 ---
 

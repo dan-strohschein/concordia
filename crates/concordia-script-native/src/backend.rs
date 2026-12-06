@@ -19,6 +19,37 @@ use libloading::Library;
 /// Distinguishes copies made by different backends in one process.
 static NEXT_COPY: AtomicU64 = AtomicU64::new(0);
 
+/// A library copied into the backend's copy directory but not loaded yet. Dropping it removes
+/// the copy; [`NativeBackend::load_staged`] loads exactly these bytes.
+#[derive(Debug)]
+pub struct StagedLibrary {
+    copy: PathBuf,
+    source: PathBuf,
+}
+
+impl StagedLibrary {
+    /// The copy: the file that will be loaded.
+    pub fn path(&self) -> &Path {
+        &self.copy
+    }
+
+    /// The copy and the original, leaving the copy on disk for loading.
+    fn keep(mut self) -> (PathBuf, PathBuf) {
+        let parts = (
+            std::mem::take(&mut self.copy),
+            std::mem::take(&mut self.source),
+        );
+        std::mem::forget(self);
+        parts
+    }
+}
+
+impl Drop for StagedLibrary {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.copy);
+    }
+}
+
 /// The native backend: dylib modules, plus modules linked into the engine.
 pub struct NativeBackend {
     linked: TestBackend,
@@ -71,7 +102,22 @@ impl NativeBackend {
     /// Loads the module library at `path`: copies it, checks its ABI version, then reads its
     /// function table.
     pub fn load_library(&self, path: &Path) -> Result<Arc<NativeModule>, ScriptError> {
-        let copy = self.copy(path)?;
+        self.load_staged(self.stage(path)?)
+    }
+
+    /// Copies the library at `path` into the copy directory without loading it, so a caller
+    /// can check the copy's bytes (Evolve's approval) and then load exactly them.
+    pub fn stage(&self, path: &Path) -> Result<StagedLibrary, ScriptError> {
+        Ok(StagedLibrary {
+            copy: self.copy(path)?,
+            source: path.to_owned(),
+        })
+    }
+
+    /// Loads a staged copy: checks its ABI version, then reads its function table.
+    pub fn load_staged(&self, staged: StagedLibrary) -> Result<Arc<NativeModule>, ScriptError> {
+        let (copy, path) = staged.keep();
+        let path = path.as_path();
         // SAFETY: loading runs the library's initializers. Module libraries are built from the
         // project's own sources with the guest SDK (the same trust as linking them statically);
         // sandboxed modules use the WASM backend instead.

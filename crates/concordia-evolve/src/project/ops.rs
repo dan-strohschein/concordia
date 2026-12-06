@@ -9,9 +9,9 @@ use semver::Version;
 use super::edit::{with_plugin, without_plugin};
 use super::{PluginProject, ProjectError, git, project_relative, read_manifest};
 use crate::{
-    Capability, ContentHash, Environment, LicenseVerdict, LockEntry, LockError, PluginEntry,
-    PluginId, PluginManifest, PluginSource, Resolution, Scope, Verdict, approve, check_license,
-    content_hash, grant, resolve,
+    Capability, ContentHash, Environment, LicenseVerdict, LockEntry, LockError, ModuleKind,
+    PluginEntry, PluginId, PluginManifest, PluginSource, Resolution, Scope, Verdict, approve,
+    approve_with_library, check_license, content_hash, grant, library_hash, resolve,
 };
 
 /// What `add` did.
@@ -103,7 +103,8 @@ impl PluginProject {
     }
 
     /// Records that human `by` approved `id`'s content as it is on disk now, at `at`
-    /// (RFC 3339 UTC); content that changed since it was locked is re-locked first.
+    /// (RFC 3339 UTC), with its built native library's hash when there is one; content that
+    /// changed since it was locked is re-locked first.
     pub fn approve(
         &mut self,
         id: &PluginId,
@@ -118,14 +119,18 @@ impl PluginProject {
             .ok_or_else(|| LockError::NotLocked { id: id.clone() })?;
         let dir = self.plugin_dir(&source);
         let current = content_hash(&dir)?;
+        let manifest = read_manifest(&dir)?;
+        let library = built_library(&dir, &manifest)?;
         if current != locked.hash {
-            let manifest = read_manifest(&dir)?;
             let mut relocked =
                 LockEntry::new(&manifest, source, current.clone(), locked.dependencies);
             relocked.license_override = locked.license_override;
             self.lock.upsert(relocked);
         }
-        approve(&mut self.lock, id, by, at)?;
+        match library {
+            Some(library) => approve_with_library(&mut self.lock, id, by, at, library)?,
+            None => approve(&mut self.lock, id, by, at)?,
+        }
         Ok(current)
     }
 
@@ -237,4 +242,24 @@ impl PluginProject {
             .map(|(other, _)| other.clone())
             .collect()
     }
+}
+
+/// The [`library_hash`] of the native module's built library, if the manifest has one and it
+/// is built.
+fn built_library(
+    dir: &Path,
+    manifest: &PluginManifest,
+) -> Result<Option<ContentHash>, ProjectError> {
+    let Some(module) = manifest
+        .modules
+        .iter()
+        .find(|m| m.kind == ModuleKind::Native)
+    else {
+        return Ok(None);
+    };
+    let library = crate::native::library_path(dir, &module.path);
+    if !library.is_file() {
+        return Ok(None);
+    }
+    Ok(Some(library_hash(&library)?))
 }

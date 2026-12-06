@@ -165,8 +165,9 @@ mod tests {
         let api = api_error("x.do", host);
         assert_eq!(api.kind, ApiErrorKind::NotPermitted);
         assert_eq!(
-            api.data.suggestions,
-            ["concordia plugin grant acme.x fs.read"]
+            api.data.suggestions.first().map(String::as_str),
+            Some("concordia plugin grant acme.x fs.read"),
+            "the host's suggestion comes first"
         );
     }
 }

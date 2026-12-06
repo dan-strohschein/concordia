@@ -106,8 +106,9 @@ fn edit_manifest(dir: &Path, edit: impl Fn(String) -> String) {
     std::fs::write(path, edited).unwrap();
 }
 
-/// Loads `dir` with an approval of its current content, expecting a refusal.
-fn refused(dir: &Path) -> HostError {
+/// Loads `dir` with an approval of its current content, expecting a refusal after `opened`
+/// libraries were opened (an approved library must be opened before it can describe itself).
+fn refused(dir: &Path, opened: usize) -> HostError {
     let copies = tempfile::tempdir().unwrap();
     let host = NativeHost::new(copies.path());
     let mut registry = registry();
@@ -119,7 +120,7 @@ fn refused(dir: &Path) -> HostError {
             config(),
         )
         .expect_err("refused");
-    assert_eq!(host.loaded_libraries(), 0, "{err}: nothing was loaded");
+    assert_eq!(host.loaded_libraries(), opened, "{err}");
     assert!(
         registry.get_by_name(GREETER).is_none(),
         "{err}: nothing registered"
@@ -873,7 +874,7 @@ fn version_ranges_that_exclude_this_engine_are_refused() {
     edit_manifest(dir.path(), |t| {
         t.replace("concordia = \">=0.0.0, <0.1\"", "concordia = \">=9.0.0\"")
     });
-    let err = refused(dir.path());
+    let err = refused(dir.path(), 0);
     assert!(matches!(&err, HostError::Compat(_)), "{err}");
 }
 
@@ -884,7 +885,7 @@ fn plugin_source_with_hidden_state_is_refused() {
     let mut text = std::fs::read_to_string(&lib).unwrap();
     text.push_str("\nstatic mut HIDDEN: u32 = 0;\n");
     std::fs::write(&lib, text).unwrap();
-    let err = refused(dir.path());
+    let err = refused(dir.path(), 0);
     assert!(matches!(&err, HostError::SourceCheck { .. }), "{err}");
     assert!(err.to_string().contains("HIDDEN"), "{err}");
 }
@@ -895,7 +896,7 @@ fn plugin_without_a_native_module_is_refused() {
     edit_manifest(dir.path(), |t| {
         t.replace("kind = \"native\"", "kind = \"wasm\"")
     });
-    let err = refused(dir.path());
+    let err = refused(dir.path(), 0);
     assert!(
         matches!(&err, HostError::NoNativeModule(id) if id.as_str() == HELLO),
         "{err}"
@@ -905,7 +906,7 @@ fn plugin_without_a_native_module_is_refused() {
 #[test]
 fn library_describing_another_plugin_is_refused() {
     let dir = hello_dir("fault_plugin");
-    let err = refused(dir.path());
+    let err = refused(dir.path(), 1);
     assert!(matches!(&err, HostError::Descriptor { .. }), "{err}");
     assert!(
         err.to_string()
@@ -917,7 +918,7 @@ fn library_describing_another_plugin_is_refused() {
 #[test]
 fn v1_only_library_is_refused() {
     let dir = hello_dir("conformance_guest");
-    let err = refused(dir.path());
+    let err = refused(dir.path(), 1);
     assert!(matches!(&err, HostError::Descriptor { .. }), "{err}");
     assert!(err.to_string().contains("V1"), "{err}");
 }

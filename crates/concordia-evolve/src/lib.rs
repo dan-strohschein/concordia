@@ -21,13 +21,18 @@ pub use capability::{
     parse_grant,
 };
 pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
-pub use hash::{ContentHash, HashError, content_hash};
+pub use hash::{ContentHash, HashError, content_hash, library_hash};
 pub use license::{ALLOWED_LICENSES, LicenseError, LicenseExpr, LicenseVerdict, check_license};
-pub use lock::{Approval, ApprovalReason, LockEntry, LockError, Lockfile, Verdict, approve, grant};
+pub use lock::{
+    Approval, ApprovalReason, LockEntry, LockError, Lockfile, Verdict, approve,
+    approve_with_library, grant,
+};
 pub use manifest::{
     ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, Provides, Target,
 };
-pub use native::{EngineHost, HostError, NativeHost, NativePlugin, PluginCaller, PluginDir};
+pub use native::{
+    EngineHost, HostError, LoadStage, NativeHost, NativePlugin, PluginCaller, PluginDir,
+};
 pub use project::{
     AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
     PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity, check_project,

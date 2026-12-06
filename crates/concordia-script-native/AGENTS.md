@@ -4,7 +4,7 @@
 The native tier of gameplay scripting (ADR-0003, ADR-0061): a `ScriptBackend` that loads module libraries speaking the C ABI from `concordia-script-abi`, and runs modules linked into the engine. Registration, batching, staging, faults and reload migration are `concordia-script`'s; this crate only loads libraries and carries calls.
 
 ## Public entry points
-- `NativeBackend` (`new(copy_dir)`, `link::<M>()`, `load_library(path)`, `loaded_libraries`; `ScriptBackend::load` takes `ModuleSource::File` or `Linked`)
+- `NativeBackend` (`new(copy_dir)`, `link::<M>()`, `load_library(path)`, `stage(path)` → `StagedLibrary` (a copy, removed on drop) and `load_staged(staged)` (so a caller can check the copy's bytes and load exactly them; Evolve's approval, M6 6.3), `loaded_libraries`; `ScriptBackend::load` takes `ModuleSource::File` or `Linked`)
 - `NativeModule` (`ScriptModule`; `copy_path`; M6 6.3: `table_version`, `describe_json`, `call(method, params, &mut dyn CallHost)`), `CallHost`, `CallError` (`NoCall`, `Guest`), `NativeBackend::link_value` (a `LinkedModule` value, e.g. a plugin object)
 - `check_module_source(dir)`, `check_source(file, text)`, `Finding`, `SourceCheckError`
 
