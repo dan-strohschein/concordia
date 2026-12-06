@@ -32,7 +32,8 @@ pub use manifest::{
     ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, Provides, Target,
 };
 pub use native::{
-    EngineHost, HostError, LoadStage, NativeHost, NativePlugin, PluginCaller, PluginDir,
+    EngineHost, HostError, LinkedPlugin, LoadStage, NativeHost, NativePlugin, PluginCaller,
+    PluginDir,
 };
 pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
 pub use project::{
