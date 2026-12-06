@@ -1516,6 +1516,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-plugin-sfx"
+version = "0.0.0"
+dependencies = [
+ "concordia-evolve",
+ "concordia-evolve-api",
+ "concordia-gen",
+]
+
+[[package]]
 name = "concordia-reflect"
 version = "0.0.0"
 dependencies = [
