@@ -1,0 +1,703 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-evolve/project
+@lang rust
+@version 0.0.0
+@purpose A project's plugins on disk: `concordia.toml [plugins]`, `evolve.lock` and each plugin's folder
+@depends [concordia-core, concordia-evolve]
+@aid_version 0.2
+
+---
+
+@const PLUGINS
+@type str
+@value "plugins"
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 9
+
+---
+
+@const CONCORDIA_TOML
+@purpose The project manifest's file name
+@type str
+@value "concordia.toml"
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 26
+
+---
+
+@const EVOLVE_LOCK
+@purpose The lockfile's file name
+@type str
+@value "evolve.lock"
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 28
+
+---
+
+@const EVOLVE_TOML
+@purpose A plugin manifest's file name
+@type str
+@value "evolve.toml"
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 30
+
+---
+
+@type Severity
+@kind enum
+@purpose How bad a problem is; errors make `check` fail
+@variants
+  | Error — The plugin will not load (or loads wrongly) until it is fixed
+  | Warning — Worth fixing; nothing breaks
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 18
+
+---
+
+@type ProblemKind
+@kind enum
+@purpose What a problem is about
+@variants
+  | Project — `concordia.toml [plugins]` or `evolve.lock` as a whole
+  | Manifest — The plugin folder or its `evolve.toml`.
+  | Schema — Names in `[provides]` (D5, D6)
+  | License — The licence policy
+  | Capability — Grants against the declaration
+  | Lock — `evolve.lock` against the plugin on disk, and approval
+  | Resolution — Versions and dependencies
+  | ToolSize — Tool definitions over the size budget (D5; added by 6.5b).
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 28
+
+---
+
+@type Problem
+@kind struct
+@purpose One problem and how to fix it
+@fields
+  severity: Severity — Error or warning
+  kind: ProblemKind — What it is about
+  plugin: PluginId? — The plugin, unless it concerns the project
+  message: str — What is wrong
+  suggestion: str — What to do
+@methods error, warning
+@implements [Debug, Clone, PartialEq, Eq, Serialize]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 49
+
+---
+
+@fn Problem.error
+@sig (kind: ProblemKind, plugin: PluginId, message: str, suggestion: str) -> Problem
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 63
+
+---
+
+@fn Problem.warning
+@sig (kind: ProblemKind, plugin: PluginId, message: str, suggestion: str) -> Problem
+@calls [Problem.error]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 73
+
+---
+
+@type CheckedPlugin
+@kind struct
+@purpose A plugin whose manifest parsed, as extra checks see it
+@fields
+  id: PluginId — The id
+  dir: Path — Its folder
+  manifest: PluginManifest — Its manifest
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 83
+
+---
+
+@type Step
+@kind enum
+@purpose One step from a table to a child table
+@variants
+  | Key(str)
+  | Array(str, usize)
+@implements [Clone]
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 166
+
+---
+
+@type ApprovalState
+@kind enum
+@purpose Whether a plugin may load, as far as approval goes
+@variants
+  | Approved — It has native modules and a human approved its current content
+  | NeedsApproval — It has native modules that need a (new) human approval
+  | NotRequired — It has no native modules (WASM ones run on grants instead)
+  | Unknown — Its folder or manifest cannot be read
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize]
+@source_file crates/concordia-evolve/src/project/list.rs
+@source_line 16
+
+---
+
+@type PluginRow
+@kind struct
+@purpose One row of `concordia plugin list`
+@fields
+  id: PluginId — The plugin id
+  version: str? — The locked version, else the manifest's
+  source: PluginSource — Where it comes from
+  enabled: bool — Whether the project loads it
+  hash: ContentHash? — The locked content hash
+  approval: ApprovalState — The approval state
+  reason: str? — Why approval is needed (`not_locked`, `not_approved`, `hash_changed`)
+  approved: Approval? — The recorded approval
+  grants: dict[str, Scope] — Granted capabilities by dotted name
+@implements [Debug, Clone, PartialEq, Eq, Serialize]
+@source_file crates/concordia-evolve/src/project/list.rs
+@source_line 29
+
+---
+
+@type ProjectError
+@kind enum
+@purpose Why a `concordia plugin` operation failed; every message says what to do
+@variants
+  | NotAProject(root: PathBuf) — No `concordia.toml` in the project root
+  | Io(path: PathBuf, source: io.Error) — Reading or writing a file failed
+  | ConcordiaToml(message: str) — `concordia.toml` is not valid TOML, or `[plugins]` is invalid
+  | NoManifest(dir: PathBuf) — A folder without `evolve.toml`.
+  | Manifest(path: PathBuf, source: ManifestError) — An invalid `evolve.toml`.
+  | NotInProject(id: PluginId, suggestion: str?) — A plugin the project does not list
+  | Dependents(id: PluginId, dependents: [PluginId]) — Removing a plugin that others depend on
+  | PartialRevoke(id: PluginId, capability: Capability) — Revoking items from a `true` grant
+  | Path(path: PathBuf, reason: str) — A plugin path that cannot be written project-relative
+  | Git(url: str, rev: str, message: str) — Fetching a git source failed
+  | Source(SourceError) — A `[plugins]` source problem
+  | Lock(LockError) — An `evolve.lock` problem (approval and grant refusals too)
+  | Capability(CapabilityError) — A capability name or scope problem
+  | Hash(HashError) — Hashing a plugin folder failed
+  | Resolve(ResolveError) — Resolution failed
+  | License(LicenseError) — A licence outside the policy
+@implements [Debug, Error]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 34
+
+---
+
+@type PluginProject
+@kind struct
+@purpose A project's `concordia.toml` text, its `[plugins]` and its `evolve.lock`, edited in memory and written back by...
+@fields
+  root: PathBuf
+  toml: str
+  plugins: PluginsSection
+  lock: Lockfile
+@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, root, plugins, lock, save, plugin_dir, entry, not_in_project, path_source, add, remove, approve, grant, revoke, granted, resolve_section, relock_dependencies, dependents
+@implements [Debug, Clone]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 154
+
+---
+
+@fn PluginProject.check_plugin
+@purpose One plugin's own problems; its manifest when it parsed
+@sig (self, id: PluginId, entry: PluginEntry, dir: Path, problems: [Problem]) -> PluginManifest?
+@calls [read_manifest, manifest_problem, Problem.error, schema_problems, concordia-evolve.check_license, concordia-evolve.Lockfile.get, add_line, PluginProject.lock_problems, capability_problems]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 159
+
+---
+
+@fn PluginProject.lock_problems
+@purpose The lock entry against the plugin on disk, and native approval
+@sig (self, id: PluginId, entry: PluginEntry, dir: Path, manifest: PluginManifest, locked: LockEntry) -> [Problem]
+@calls [add_line, Problem.error, concordia-evolve.content_hash, has_native, concordia-evolve.Lockfile.verdict]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 218
+
+---
+
+@fn PluginProject.resolution_problems
+@purpose Resolution over the enabled plugins whose manifests parse, kept to `only` when given
+@sig (self, only: PluginId?) -> [Problem]
+@calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Environment.current, involved, resolve_suggestion]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 262
+
+---
+
+@fn PluginProject.stale_lock_entries
+@purpose Lock entries the project no longer lists
+@sig (self) -> impl Iterator[Item=Problem]
+@calls [concordia-evolve.Lockfile.entries, Problem.warning]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 287
+
+---
+
+@fn PluginProject.list
+@purpose Every `[plugins]` entry with its lock state, sorted by id
+@sig (self) -> [PluginRow]
+@calls [concordia-evolve.Lockfile.get, PluginProject.plugin_dir, read_manifest, has_native, concordia-evolve.content_hash, approval_state, concordia-evolve.Lockfile.verdict, grants]
+@source_file crates/concordia-evolve/src/project/list.rs
+@source_line 54
+
+---
+
+@fn PluginProject.open
+@purpose Reads `root/concordia.toml` and `root/evolve.lock` (a missing lock is empty)
+@sig (root: Path) -> PluginProject ! ProjectError
+@calls [read_toml, plugins_section, read_optional, concordia-evolve.Lockfile.parse]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 163
+
+---
+
+@fn PluginProject.root
+@purpose The project root
+@sig (self) -> Path
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 179
+
+---
+
+@fn PluginProject.plugins
+@purpose `[plugins]`
+@sig (self) -> PluginsSection
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 184
+
+---
+
+@fn PluginProject.lock
+@purpose The lock
+@sig (self) -> Lockfile
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 189
+
+---
+
+@fn PluginProject.save
+@purpose Writes `concordia.toml` (only if it changed) and the canonical `evolve.lock`.
+@sig (self) -> None ! ProjectError
+@calls [read_toml, write, concordia-evolve.Lockfile.to_text]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 194
+
+---
+
+@fn PluginProject.plugin_dir
+@purpose The folder a source lives in: a project-relative path, or the git checkout
+@sig (self, source: PluginSource) -> PathBuf
+@calls [git_checkout_dir]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 203
+
+---
+
+@fn PluginProject.entry
+@purpose The listed plugin `id`, or an error with the nearest listed id
+@sig (self, id: PluginId) -> PluginEntry ! ProjectError
+@calls [PluginProject.not_in_project]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 211
+
+---
+
+@fn PluginProject.not_in_project
+@sig (self, id: PluginId) -> ProjectError
+@calls [concordia-evolve.Lockfile.entries, concordia-core.did_you_mean, concordia-evolve.PluginId.as_str]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 215
+
+---
+
+@fn PluginProject.path_source
+@purpose The `[plugins]` source for a plugin folder given on the command line
+@sig (self, dir: Path) -> PluginSource ! ProjectError
+@calls [project_relative]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 32
+
+---
+
+@fn PluginProject.add
+@purpose Adds (or re-adds) the plugin at `source`: fetches a git source, reads `evolve.toml`, checks its licence, resolves it...
+@sig (mut self, source: PluginSource, license_override: str?) -> AddReport ! ProjectError
+@calls [PluginProject.plugin_dir, fetch, read_manifest, concordia-evolve.check_license, concordia-evolve.PluginEntry.new, PluginProject.resolve_section, concordia-evolve.content_hash, concordia-evolve.Resolution.dependencies, concordia-evolve.LockEntry.new, with_plugin, concordia-evolve.Lockfile.upsert, PluginProject.relock_dependencies, concordia-evolve.Lockfile.verdict]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 46
+
+---
+
+@fn PluginProject.remove
+@purpose Removes `id` from `[plugins]` and the lock, refusing while another plugin depends on it
+@sig (mut self, id: PluginId) -> None ! ProjectError
+@calls [concordia-evolve.Lockfile.get, PluginProject.not_in_project, PluginProject.dependents, without_plugin, concordia-evolve.Lockfile.remove]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 87
+
+---
+
+@fn PluginProject.approve
+@purpose Records that human `by` approved `id`'s content as it is on disk now, at `at` (RFC 3339 UTC); content that changed...
+@sig (mut self, id: PluginId, by: str, at: str) -> ContentHash ! ProjectError
+@calls [PluginProject.entry, concordia-evolve.Lockfile.get, PluginProject.plugin_dir, concordia-evolve.content_hash, read_manifest, concordia-evolve.LockEntry.new, concordia-evolve.Lockfile.upsert, concordia-evolve.approve]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 107
+
+---
+
+@fn PluginProject.grant
+@purpose Grants `id` `capability`, adding `scope` (default: everything it declares) to what it already has; returns the...
+@sig (mut self, id: PluginId, capability: Capability, scope: Scope?) -> Scope ! ProjectError
+@calls [read_manifest, PluginProject.plugin_dir, PluginProject.entry, concordia-evolve.Capabilities.get, PluginProject.granted, concordia-evolve.Scope.union, concordia-evolve.grant]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 134
+
+---
+
+@fn PluginProject.revoke
+@purpose Takes `scope` (default: all of it) out of `id`'s grant of `capability`; returns what is left, if anything
+@sig (mut self, id: PluginId, capability: Capability, scope: Scope?) -> Scope? ! ProjectError
+@calls [PluginProject.entry, PluginProject.granted, concordia-evolve.Scope.without, concordia-evolve.Lockfile.get, concordia-evolve.Lockfile.insert]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 151
+
+---
+
+@fn PluginProject.granted
+@purpose `id`'s current grant of `capability`
+@sig (self, id: PluginId, capability: Capability) -> Scope? ! ProjectError
+@calls [concordia-evolve.Lockfile.get]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 179
+
+---
+
+@fn PluginProject.resolve_section
+@purpose Resolves the enabled plugins of `plugins`, with `fresh` standing in for its own id
+@sig (self, plugins: PluginsSection, fresh: PluginManifest?) -> Resolution ! ProjectError
+@calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Environment.current]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 192
+
+---
+
+@fn PluginProject.relock_dependencies
+@purpose Updates every locked plugin's resolved dependency versions (hashes are untouched)
+@sig (mut self, resolution: Resolution) -> None
+@calls [concordia-evolve.Lockfile.entries, concordia-evolve.Resolution.dependencies, concordia-evolve.Lockfile.insert]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 209
+
+---
+
+@fn PluginProject.dependents
+@purpose The listed plugins whose manifest (or lock entry) depends on `id`, sorted
+@sig (self, id: PluginId) -> [PluginId]
+@calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Lockfile.get]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 222
+
+---
+
+@type AddReport
+@kind struct
+@purpose What `add` did
+@fields
+  manifest: PluginManifest — The added plugin's manifest
+  source: PluginSource — Where it comes from
+  replaced: bool — Whether it replaced an entry for the same id
+  verdict: Verdict — Whether its current content is approved (native modules need it)
+@implements [Debug, Clone]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 19
+
+---
+
+@trait PluginCheck
+@purpose An extra per-plugin check, e.g. 6.5b's tool-size warning (D5), which needs loaded methods
+@requires
+  fn check(self, plugin: CheckedPlugin) -> [Problem]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 93
+
+---
+
+@fn PluginCheck.check
+@purpose The problems this check finds in `plugin`
+@sig (self, plugin: CheckedPlugin) -> [Problem]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 95
+
+---
+
+@fn check_project
+@purpose Checks the project at `root` (only `only`, when given), adding `extra` checks' problems
+@sig (root: Path, only: PluginId?, extra: [dyn PluginCheck]) -> [Problem] ! ProjectError
+@calls [PluginProject.open, project_problem, PluginCheck.check]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 100
+
+---
+
+@fn project_problem
+@sig (error: ProjectError) -> Problem
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 137
+
+---
+
+@fn add_line
+@purpose How `concordia plugin add` names a source on the command line
+@sig (source: PluginSource) -> str
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 150
+
+---
+
+@fn manifest_problem
+@sig (id: PluginId, source: PluginSource, error: ProjectError) -> Problem
+@calls [add_line, Problem.error]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 302
+
+---
+
+@fn schema_problems
+@purpose `[provides]` names: components `<id>.<Type>` (D6), methods `<last-segment>.<verb>` (D5)
+@sig (id: PluginId, manifest: PluginManifest) -> [Problem]
+@calls [concordia-evolve.PluginId.as_str, Problem.error, concordia-evolve.PluginId.last_segment]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 316
+
+---
+
+@fn capability_problems
+@purpose Grants against the manifest's declaration and module kinds
+@sig (id: PluginId, manifest: PluginManifest, locked: LockEntry) -> [Problem]
+@calls [concordia-evolve.Capabilities.get, concordia-evolve.Scope.covers, Problem.error, Problem.warning]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 352
+
+---
+
+@fn involved
+@purpose The plugins a resolution error names, requirer first
+@sig (error: ResolveError) -> [PluginId]
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 400
+
+---
+
+@fn resolve_suggestion
+@sig (error: ResolveError) -> str
+@source_file crates/concordia-evolve/src/project/check.rs
+@source_line 427
+
+---
+
+@fn plugins_section
+@purpose The `[plugins]` table of a `concordia.toml` text (empty when absent)
+@sig (text: str) -> PluginsSection ! ProjectError
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 12
+
+---
+
+@fn with_plugin
+@purpose `text` with `[plugins]` `id` set to `entry`: replaced in place (keeping its comment) or appended, creating...
+@sig (text: str, id: PluginId, entry: PluginEntry) -> str ! ProjectError
+@calls [parse, append_table, plugins_mut, inline, concordia-evolve.PluginId.as_str]
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 27
+
+---
+
+@fn without_plugin
+@purpose `text` without `[plugins]` `id`; an emptied `[plugins]` goes too, leaving any comment above it where it was
+@sig (text: str, id: PluginId) -> str ! ProjectError
+@calls [parse, plugins_mut, not_listed, concordia-evolve.PluginId.as_str, remove_table]
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 48
+
+---
+
+@fn parse
+@sig (text: str) -> DocumentMut ! ProjectError
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 58
+
+---
+
+@fn invalid
+@sig (error: impl Display) -> ProjectError
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 62
+
+---
+
+@fn not_listed
+@sig (id: PluginId) -> ProjectError
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 68
+
+---
+
+@fn plugins_mut
+@sig (doc: DocumentMut) -> dyn TableLike ! ProjectError
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 75
+
+---
+
+@fn inline
+@purpose One entry as an inline table: `{ path = … }` or `{ git = …, rev = … }`, then `enabled` (only when false) and...
+@sig (entry: PluginEntry) -> InlineTable
+@calls [concordia-evolve.GitRev.as_str]
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 85
+
+---
+
+@fn append_table
+@purpose Appends an empty `[name]` after everything, moving the document's trailing comments above it
+@sig (doc: DocumentMut, name: str) -> None
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 107
+
+---
+
+@fn remove_table
+@purpose Removes `[name]`, handing the comments above it (less one blank separator line) to the next table, or to the...
+@sig (doc: DocumentMut, name: str) -> None
+@calls [next_table]
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 117
+
+---
+
+@fn next_table
+@purpose The table written first after `position`, at any depth
+@sig (root: Table, position: isize?) -> Table?
+@calls [find_after]
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 153
+
+---
+
+@fn find_after
+@purpose Records in `best` the path to the table with the smallest position above `after`
+@sig (table: Table, after: isize, path: [Step], best: (isize, [Step])?) -> None
+@source_file crates/concordia-evolve/src/project/edit.rs
+@source_line 172
+
+---
+
+@fn git_checkout_dir
+@purpose Where a git source's checkout lives: `<root>/.concordia/evolve/git/<rev>`.
+@sig (root: Path, rev: GitRev) -> PathBuf
+@calls [concordia-evolve.GitRev.as_str]
+@source_file crates/concordia-evolve/src/project/git.rs
+@source_line 11
+
+---
+
+@fn fetch
+@purpose Checks out `url` at `rev` into `dest`, unless `dest` already holds exactly `rev`
+@sig (url: str, rev: GitRev, dest: Path) -> None ! ProjectError
+@calls [head, concordia-evolve.GitRev.as_str, git]
+@source_file crates/concordia-evolve/src/project/git.rs
+@source_line 16
+
+---
+
+@fn head
+@purpose The commit `dir` has checked out, if it is a git work tree
+@sig (dir: Path) -> str?
+@calls [git]
+@source_file crates/concordia-evolve/src/project/git.rs
+@source_line 52
+
+---
+
+@fn git
+@purpose Runs git, returning its trimmed stdout or its stderr as the error
+@sig (dir: Path?, args: [str]) -> str ! str
+@source_file crates/concordia-evolve/src/project/git.rs
+@source_line 58
+
+---
+
+@fn has_native
+@purpose Whether any module is native
+@sig (modules: [ModuleDecl]) -> bool
+@source_file crates/concordia-evolve/src/project/list.rs
+@source_line 91
+
+---
+
+@fn approval_state
+@sig (verdict: Verdict) -> (ApprovalState, str?)
+@source_file crates/concordia-evolve/src/project/list.rs
+@source_line 95
+
+---
+
+@fn grants
+@sig (caps: Capabilities) -> dict[str, Scope]
+@calls [concordia-evolve.Capabilities.get]
+@source_file crates/concordia-evolve/src/project/list.rs
+@source_line 109
+
+---
+
+@fn names
+@sig (ids: [PluginId]) -> str
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 144
+
+---
+
+@fn read_manifest
+@purpose Reads and parses `dir/evolve.toml`.
+@sig (dir: Path) -> PluginManifest ! ProjectError
+@calls [read_optional, concordia-evolve.PluginManifest.parse]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 231
+
+---
+
+@fn read_toml
+@sig (root: Path) -> str ! ProjectError
+@calls [read_optional]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 239
+
+---
+
+@fn read_optional
+@sig (path: Path) -> str? ! ProjectError
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 245
+
+---
+
+@fn write
+@sig (path: Path, text: str) -> None ! ProjectError
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 256
+
+---
+
+@fn project_relative
+@purpose `target` relative to `root` (both absolute and normalized), `/`-separated
+@sig (root: Path, target: Path) -> str ! ProjectError
+@source_file crates/concordia-evolve/src/project/path.rs
+@source_line 8

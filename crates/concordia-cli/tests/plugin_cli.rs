@@ -285,7 +285,8 @@ fn approve_records_human_actor_and_hash() {
     let approval = approval.expect("approved");
     assert_eq!(approval.by, "human:test-person", "git user.name, slugged");
     assert_eq!(approval.hash, content_hash(&hello).unwrap());
-    let shape = approval.at.len() == 20 && approval.at.ends_with('Z') && &approval.at[10..11] == "T";
+    let shape =
+        approval.at.len() == 20 && approval.at.ends_with('Z') && &approval.at[10..11] == "T";
     assert!(shape, "RFC 3339 UTC: {}", approval.at);
 
     write(&hello, "src/lib.rs", "pub fn hello() { /* changed */ }\n");
@@ -300,7 +301,10 @@ fn approve_records_human_actor_and_hash() {
     let lock = fx.lock();
     let entry = lock.get(&id("acme.hello")).unwrap();
     let approval = entry.approved.clone().unwrap();
-    assert_eq!(approval.by, "human:some-user", "$USER without git user.name");
+    assert_eq!(
+        approval.by, "human:some-user",
+        "$USER without git user.name"
+    );
     assert_eq!(approval.hash, changed, "approves the content on disk now");
     assert_eq!(lock.verdict(&id("acme.hello"), &changed), Verdict::Approved);
 
@@ -315,7 +319,10 @@ fn grant_and_revoke_update_the_lock() {
     let grants = |fx: &Fixture| fx.lock().get(&id("acme.base")).unwrap().grants.clone();
 
     ok(&fx.cli(&["grant", "acme.base", "fs.read=assets/"]));
-    assert_eq!(grants(&fx).get(Capability::FsRead).cloned(), scope(&["assets"]));
+    assert_eq!(
+        grants(&fx).get(Capability::FsRead).cloned(),
+        scope(&["assets"])
+    );
     ok(&fx.cli(&["grant", "acme.base", "fs.read=data"]));
     assert_eq!(
         grants(&fx).get(Capability::FsRead).cloned(),
@@ -323,19 +330,28 @@ fn grant_and_revoke_update_the_lock() {
         "grants add up"
     );
     ok(&fx.cli(&["grant", "acme.base", "api.read"]));
-    assert_eq!(grants(&fx).get(Capability::ApiRead).cloned(), Some(Scope::All));
+    assert_eq!(
+        grants(&fx).get(Capability::ApiRead).cloned(),
+        Some(Scope::All)
+    );
 
     let before = fx.lock_text();
     let wider = fails(&fx.cli(&["grant", "acme.base", "api.mutate=entity.*"]));
     assert!(wider.contains("beyond the declared"), "{wider}");
     let undeclared = fails(&fx.cli(&["grant", "acme.base", "fs.write"]));
-    assert!(undeclared.contains("does not declare fs.write"), "{undeclared}");
+    assert!(
+        undeclared.contains("does not declare fs.write"),
+        "{undeclared}"
+    );
     let typo = fails(&fx.cli(&["grant", "acme.base", "fs.reed=assets"]));
     assert!(typo.contains("fs.read"), "did you mean: {typo}");
     assert_eq!(fx.lock_text(), before, "refused grants change nothing");
 
     ok(&fx.cli(&["revoke", "acme.base", "fs.read=assets"]));
-    assert_eq!(grants(&fx).get(Capability::FsRead).cloned(), scope(&["data"]));
+    assert_eq!(
+        grants(&fx).get(Capability::FsRead).cloned(),
+        scope(&["data"])
+    );
     ok(&fx.cli(&["revoke", "acme.base", "api.read"]));
     assert_eq!(grants(&fx).get(Capability::ApiRead), None);
     ok(&fx.cli(&["revoke", "acme.base", "fs.read"]));
@@ -376,7 +392,10 @@ fn remove_refuses_while_depended_on() {
     ok(&fx.cli(&["remove", "acme.base"]));
     assert!(fx.lock().entries().next().is_none());
     assert!(fx.toml().starts_with(CONCORDIA_TOML), "{}", fx.toml());
-    assert!(fx.root().join("plugins/base/evolve.toml").exists(), "files kept");
+    assert!(
+        fx.root().join("plugins/base/evolve.toml").exists(),
+        "files kept"
+    );
 
     let unknown = fails(&fx.cli(&["remove", "acme.base"]));
     assert!(unknown.contains("acme.base"), "{unknown}");
@@ -394,7 +413,9 @@ fn plugin_check_reports_manifest_schema_license_and_capability_problems() {
 
     fx.plugin(
         "plugins/broken",
-        &HELLO.replace("acme.hello", "acme.broken").replace("version =", "vresion ="),
+        &HELLO
+            .replace("acme.hello", "acme.broken")
+            .replace("version =", "vresion ="),
     );
     fx.plugin(
         "plugins/gpl",
@@ -410,7 +431,10 @@ fn plugin_check_reports_manifest_schema_license_and_capability_problems() {
             .replace("hello.greet", "other.greet"),
     );
     // acme.base stops declaring fs.read, which the lock still grants.
-    fx.plugin("plugins/base", &BASE.replace("fs.read = [\"assets\", \"data\"]\n", ""));
+    fx.plugin(
+        "plugins/base",
+        &BASE.replace("fs.read = [\"assets\", \"data\"]\n", ""),
+    );
     let toml = fx.toml()
         + "\"acme.broken\" = { path = \"plugins/broken\" }\n\
            \"acme.gpl\" = { path = \"plugins/gpl\" }\n\
@@ -430,19 +454,34 @@ fn plugin_check_reports_manifest_schema_license_and_capability_problems() {
     let manifest = find("acme.broken", "manifest");
     assert!(manifest["message"].as_str().unwrap().contains("vresion"));
     let license = find("acme.gpl", "license");
-    assert!(license["suggestion"].as_str().unwrap().contains("license_override"));
+    assert!(
+        license["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("license_override")
+    );
     let schema = find("acme.named", "schema");
     assert!(schema["message"].as_str().unwrap().contains("Greeter"));
     let capability = find("acme.base", "capability");
-    assert!(capability["suggestion"]
-        .as_str()
-        .unwrap()
-        .contains("concordia plugin revoke acme.base fs.read"));
+    assert!(
+        capability["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("concordia plugin revoke acme.base fs.read")
+    );
     let lock = find("acme.named", "lock");
-    assert!(lock["suggestion"].as_str().unwrap().contains("concordia plugin add"));
+    assert!(
+        lock["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("concordia plugin add")
+    );
     for problem in problems {
         assert!(
-            !problem["suggestion"].as_str().unwrap_or_default().is_empty(),
+            !problem["suggestion"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty(),
             "every problem has a suggestion: {problem}"
         );
         assert!(["error", "warning"].contains(&problem["severity"].as_str().unwrap()));
@@ -460,7 +499,11 @@ fn plugin_check_reports_manifest_schema_license_and_capability_problems() {
         "{report:#}"
     );
     let text = fx.cli(&["check", "acme.gpl"]);
-    assert!(stdout(&text).contains("error[license] acme.gpl"), "{}", stdout(&text));
+    assert!(
+        stdout(&text).contains("error[license] acme.gpl"),
+        "{}",
+        stdout(&text)
+    );
 }
 
 #[test]
@@ -495,12 +538,18 @@ fn approve_is_refused_over_mcp() {
     let project = dir.path().join("g");
     const FORBIDDEN: [&str; 3] = ["plugin.approve", "plugin.grant", "plugin.revoke"];
 
-    let index = common::run(&["schema", "--project", project.to_str().unwrap()], dir.path());
+    let index = common::run(
+        &["schema", "--project", project.to_str().unwrap()],
+        dir.path(),
+    );
     assert!(index.status.success(), "{}", stderr(&index));
     let index = stdout(&index);
     assert!(index.contains("entity.spawn"), "the index lists methods");
     for method in FORBIDDEN {
-        assert!(!index.contains(&format!("\"{method}\"")), "{method} is a method");
+        assert!(
+            !index.contains(&format!("\"{method}\"")),
+            "{method} is a method"
+        );
     }
 
     let mut child = concordia()
@@ -513,8 +562,10 @@ fn approve_is_refused_over_mcp() {
     let mut stdin = child.stdin.take().unwrap();
     let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut send = |message: Value| writeln!(stdin, "{message}").unwrap();
-    send(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}));
+    send(
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}),
+    );
     response(&mut out, 1);
     send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
     send(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}));
@@ -530,8 +581,10 @@ fn approve_is_refused_over_mcp() {
         let tool = method.replace('.', "_");
         assert!(!names.contains(&tool.as_str()), "{tool} is an MCP tool");
     }
-    send(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
-        "name": "plugin_approve", "arguments": {"id": "acme.hello"}}}));
+    send(
+        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+        "name": "plugin_approve", "arguments": {"id": "acme.hello"}}}),
+    );
     let called = response(&mut out, 3);
     assert!(
         called.get("error").is_some() || called["result"]["isError"] == true,

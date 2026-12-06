@@ -61,7 +61,10 @@ fn plugins_edit_replaces_an_entry_in_place() {
 
 #[test]
 fn parse_grant_reads_capability_and_scope() {
-    assert_eq!(parse_grant("api.read").unwrap(), (Capability::ApiRead, None));
+    assert_eq!(
+        parse_grant("api.read").unwrap(),
+        (Capability::ApiRead, None)
+    );
     assert_eq!(
         parse_grant("api.read=true").unwrap(),
         (Capability::ApiRead, Some(Scope::All))
@@ -77,7 +80,10 @@ fn parse_grant_reads_capability_and_scope() {
     );
     let typo = parse_grant("fs.reed=assets").unwrap_err().to_string();
     assert!(typo.contains("fs.read"), "{typo}");
-    assert!(parse_grant("fs.read=").is_err(), "an empty scope grants nothing");
+    assert!(
+        parse_grant("fs.read=").is_err(),
+        "an empty scope grants nothing"
+    );
     assert!(parse_grant("fs.read=../up").is_err());
     assert!(parse_grant("api.read=Scene.Get").is_err());
 }
@@ -92,7 +98,11 @@ fn scope_union_and_without() {
     assert_eq!(b.without(&a), Some(only(&["data"])));
     assert_eq!(a.without(&a), None);
     assert_eq!(a.without(&Scope::All), None);
-    assert_eq!(Scope::All.without(&a), Some(Scope::All), "true minus a list stays true");
+    assert_eq!(
+        Scope::All.without(&a),
+        Some(Scope::All),
+        "true minus a list stays true"
+    );
 }
 
 #[test]
@@ -114,5 +124,8 @@ fn project_relative_paths_use_slashes_and_dotdot() {
         project_relative(root, std::path::Path::new("/w/shared/b")).unwrap(),
         "../shared/b"
     );
-    assert!(project_relative(root, root).is_err(), "the project itself is not a plugin");
+    assert!(
+        project_relative(root, root).is_err(),
+        "the project itself is not a plugin"
+    );
 }

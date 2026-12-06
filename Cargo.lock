@@ -891,7 +891,9 @@ dependencies = [
  "concordia-app",
  "concordia-assets",
  "concordia-cluster",
+ "concordia-command",
  "concordia-core",
+ "concordia-evolve",
  "concordia-input",
  "concordia-interchange",
  "concordia-mcp",
@@ -1035,6 +1037,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -5953,6 +5956,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
