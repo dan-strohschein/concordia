@@ -50,12 +50,19 @@ pub struct HelloWasm;
 impl Plugin for HelloWasm {
     fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
         r.component(describe_type::<Counter>())?;
-        r.system(processor(COUNT, Phase::PostPhysics).writes::<Counter>().build())?;
+        r.system(
+            processor(COUNT, Phase::PostPhysics)
+                .writes::<Counter>()
+                .build(),
+        )?;
         r.method(
-            MethodDesc::new("spawn_counter", "Spawns an entity with a hello-wasm Counter.")
-                .mutating()
-                .params::<SpawnCounterParams>()
-                .result::<SpawnCounterResult>(),
+            MethodDesc::new(
+                "spawn_counter",
+                "Spawns an entity with a hello-wasm Counter.",
+            )
+            .mutating()
+            .params::<SpawnCounterParams>()
+            .result::<SpawnCounterResult>(),
             spawn_counter,
         )?;
         r.gen_provider(GenDesc {
@@ -87,7 +94,9 @@ impl WasmPlugin for HelloWasm {
 
     fn generate(&self, provider: &str, request: &Value, seed: u64) -> Result<Vec<u8>, PluginError> {
         if provider != NOISE {
-            return Err(PluginError::InvalidParams(format!("unknown provider {provider}")));
+            return Err(PluginError::InvalidParams(format!(
+                "unknown provider {provider}"
+            )));
         }
         Ok(noise_wav(samples(request)?, seed))
     }

@@ -21,11 +21,29 @@ fn open(desc: MethodDesc) -> MethodDesc {
 
 impl Plugin for Probe {
     fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
-        r.method(open(MethodDesc::new("call", "Calls {method, params} through api-invoke.")), call)?;
-        r.method(open(MethodDesc::new("read", "Reads the text file {path}.")), read)?;
-        r.method(open(MethodDesc::new("write", "Writes {text} to {path}.")), write)?;
+        r.method(
+            open(MethodDesc::new(
+                "call",
+                "Calls {method, params} through api-invoke.",
+            )),
+            call,
+        )?;
+        r.method(
+            open(MethodDesc::new("read", "Reads the text file {path}.")),
+            read,
+        )?;
+        r.method(
+            open(MethodDesc::new("write", "Writes {text} to {path}.")),
+            write,
+        )?;
         r.method(open(MethodDesc::new("spin", "Loops forever.")), spin)?;
-        r.method(open(MethodDesc::new("connect", "Opens a TCP connection to {addr}.")), connect)
+        r.method(
+            open(MethodDesc::new(
+                "connect",
+                "Opens a TCP connection to {addr}.",
+            )),
+            connect,
+        )
     }
 }
 

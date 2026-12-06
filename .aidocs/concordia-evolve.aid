@@ -54,6 +54,15 @@
 
 ---
 
+@const ASSET_IMPORT_METHOD
+@purpose The Engine API method `assets.import` also covers (besides the plugin's own importers)
+@type str
+@value "asset.import"
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 9
+
+---
+
 @type Capability
 @kind enum
 @purpose One named capability
@@ -64,7 +73,7 @@
   | ApiMutate — `api.mutate`: call mutating Engine API methods (as `plugin:<id>`)
   | AssetsImport — `assets.import`: register asset importers
   | Net — `net`: network access (declared only; never grantable in M6)
-@methods as_str, grantable, check_item, check_scope, fmt, from_str
+@methods as_str, grantable, check_item, covers, check_scope, fmt, from_str
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Display, FromStr]
 @source_file crates/concordia-evolve/src/capability.rs
 @source_line 11
@@ -96,12 +105,21 @@
 
 ---
 
+@fn Capability.covers
+@purpose Whether `declared` reaches every item of `granted`: a method glob covers what it matches (`entity.*` covers...
+@sig (self, declared: Scope, granted: Scope) -> bool
+@calls [Scope.covers, glob_matches, dir_covers]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 66
+
+---
+
 @fn Capability.check_scope
 @purpose Checks a whole scope for this capability
 @sig (self, scope: Scope) -> None ! CapabilityError
 @calls [Capability.check_item]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 64
+@source_line 81
 
 ---
 
@@ -110,7 +128,7 @@
 @calls [Capability.as_str]
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 87
+@source_line 104
 
 ---
 
@@ -119,7 +137,7 @@
 @calls [concordia-core.did_you_mean]
 @trait_impl FromStr
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 95
+@source_line 112
 
 ---
 
@@ -131,7 +149,7 @@
   | Invalid(capability: Capability, item: str, reason: str) — A scope item the capability cannot take
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 110
+@source_line 127
 
 ---
 
@@ -144,7 +162,7 @@
 @methods covers, fmt, serialize
 @implements [Debug, Clone, PartialEq, Eq, Display, Serialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 136
+@source_line 153
 
 ---
 
@@ -152,7 +170,7 @@
 @purpose Whether `self` reaches at least as far as `other`
 @sig (self, other: Scope) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 145
+@source_line 162
 
 ---
 
@@ -160,7 +178,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 155
+@source_line 172
 
 ---
 
@@ -168,7 +186,7 @@
 @sig [S: Serializer](self, s: S) -> Ok ! S.Error
 @trait_impl Serialize
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 164
+@source_line 181
 
 ---
 
@@ -180,7 +198,7 @@
   | List([str])
 @implements [Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 175
+@source_line 192
 
 ---
 
@@ -193,14 +211,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 218
+@source_line 235
 
 ---
 
 @fn FsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 273
+@source_line 290
 
 ---
 
@@ -213,14 +231,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 230
+@source_line 247
 
 ---
 
 @fn ApiCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 279
+@source_line 296
 
 ---
 
@@ -232,14 +250,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 245
+@source_line 262
 
 ---
 
 @fn AssetsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 285
+@source_line 302
 
 ---
 
@@ -254,7 +272,7 @@
 @methods get, set, is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 257
+@source_line 274
 
 ---
 
@@ -262,7 +280,7 @@
 @purpose The scope of `capability`, if any
 @sig (self, capability: Capability) -> Scope?
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 292
+@source_line 309
 
 ---
 
@@ -270,7 +288,7 @@
 @purpose Sets (or clears) the scope of `capability`
 @sig (mut self, capability: Capability, scope: Scope?) -> None
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 304
+@source_line 321
 
 ---
 
@@ -279,7 +297,7 @@
 @sig (self) -> bool
 @calls [Capabilities.get]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 317
+@source_line 334
 
 ---
 
@@ -882,6 +900,127 @@
 
 ---
 
+@type Denial
+@kind struct
+@purpose A refused call: the capability and the scope item the plugin would need
+@fields
+  plugin: PluginId — The plugin
+  capability: Capability — The capability it lacks
+  scope: str? — What it asked for within that capability (a method or importer), if scoped
+@methods grant_line
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 13
+
+---
+
+@fn Denial.grant_line
+@purpose The `concordia plugin grant` line that would allow the call
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 24
+
+---
+
+@type Policy
+@kind struct
+@purpose One plugin's grants, ready to check calls against
+@fields
+  plugin: PluginId
+  grants: Capabilities
+@methods new, none, from_lock, plugin, check_api, check_importer, check_net, dirs, check_item, deny
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 47
+
+---
+
+@fn Policy.new
+@purpose `grants` for `plugin`; a `net` grant is dropped (it is never grantable in M6)
+@sig (plugin: PluginId, grants: Capabilities) -> Policy
+@calls [Capabilities.set]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 54
+
+---
+
+@fn Policy.none
+@purpose Nothing granted (the default for a plugin without a lock entry)
+@sig (plugin: PluginId) -> Policy
+@calls [Policy.new]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 60
+
+---
+
+@fn Policy.from_lock
+@purpose The grants a lock entry records
+@sig (entry: LockEntry) -> Policy
+@calls [Policy.new]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 65
+
+---
+
+@fn Policy.plugin
+@purpose The plugin
+@sig (self) -> PluginId
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 70
+
+---
+
+@fn Policy.check_api
+@purpose Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`, other mutating methods a...
+@sig (self, method: str, mutates: bool) -> None ! Denial
+@calls [Capabilities.get, Policy.deny, Policy.check_item]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 76
+
+---
+
+@fn Policy.check_importer
+@purpose Whether the plugin may serve as importer `importer` (`assets.import`).
+@sig (self, importer: str) -> None ! Denial
+@calls [Policy.check_item]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 92
+
+---
+
+@fn Policy.check_net
+@purpose Network access: always denied in M6
+@sig (self) -> None ! Denial
+@calls [Policy.deny]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 99
+
+---
+
+@fn Policy.dirs
+@purpose The project-relative directories `capability` (`fs.read` or `fs.write`) grants; `""` is the whole project (`true`)
+@sig (self, capability: Capability) -> [str]
+@calls [Capabilities.get, dir_of]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 105
+
+---
+
+@fn Policy.check_item
+@sig (self, capability: Capability, item: str, matches: fn(str, str) -> bool) -> None ! Denial
+@calls [Capabilities.get, Policy.deny]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 117
+
+---
+
+@fn Policy.deny
+@sig (self, capability: Capability, scope: str?) -> Denial
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 135
+
+---
+
 @type Environment
 @kind struct
 @purpose The versions plugins are resolved against
@@ -1184,19 +1323,36 @@
 
 ---
 
+@fn PluginError.from
+@sig (d: Denial) -> PluginError
+@calls [Capability.as_str]
+@trait_impl From[Denial]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 36
+
+---
+
 @fn scope
 @sig [D: Deserializer](d: D, capability: Capability) -> Scope? ! D.Error
 @calls [Capability.check_scope]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 180
+@source_line 197
 
 ---
 
 @fn check_relative_dir
-@purpose A project-relative directory: `/`-separated, no `.`/`..`, not absolute
+@purpose A project-relative directory: `/`-separated, no `.`/`..`, not absolute; `*` only as a trailing `/**` (the directory...
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 323
+@source_line 341
+
+---
+
+@fn dir_covers
+@purpose Whether directory scope `declared` contains `granted` (itself or a subdirectory)
+@sig (declared: str, granted: str) -> bool
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 359
 
 ---
 
@@ -1204,7 +1360,7 @@
 @purpose A method glob: lowercase letters, digits, `.`, `_`, `-` and `*`
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 337
+@source_line 369
 
 ---
 
@@ -1212,7 +1368,7 @@
 @purpose A non-blank name without whitespace
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 346
+@source_line 378
 
 ---
 
@@ -1282,7 +1438,7 @@
 @fn grant
 @purpose Grants `manifest`'s plugin `capability` with `scope`, within what it declares
 @sig (lock: Lockfile, manifest: PluginManifest, capability: Capability, scope: Scope) -> None ! LockError
-@calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capabilities.set]
+@calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capability.covers, Capabilities.set]
 @source_file crates/concordia-evolve/src/lock.rs
 @source_line 377
 
@@ -1324,6 +1480,22 @@
 @sig (text: str) -> None ! ManifestError
 @source_file crates/concordia-evolve/src/manifest.rs
 @source_line 272
+
+---
+
+@fn dir_of
+@purpose The directory a `fs.*` scope item names (`a/b/**` is `a/b`)
+@sig (item: str) -> str
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 145
+
+---
+
+@fn glob_matches
+@purpose Whether method glob `pattern` matches `name`; `*` matches any run of characters
+@sig (pattern: str, name: str) -> bool
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 150
 
 ---
 

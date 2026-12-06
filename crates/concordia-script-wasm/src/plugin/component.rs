@@ -120,9 +120,12 @@ impl PluginComponent {
     ) -> Result<Value, PluginError> {
         let params = params.to_string();
         let text = self.call(Some(host), 0, 0, |p, s| match p {
-            Pre::V0_1(pre) => pre.instantiate(&mut *s)?.call_call_method(s, method, &params),
+            Pre::V0_1(pre) => pre
+                .instantiate(&mut *s)?
+                .call_call_method(s, method, &params),
         })?;
-        serde_json::from_str(&text).map_err(|e| PluginError::Failed(format!("{method} result: {e}")))
+        serde_json::from_str(&text)
+            .map_err(|e| PluginError::Failed(format!("{method} result: {e}")))
     }
 
     /// Imports one file with the plugin's importer `importer` (needs `assets.import`).
@@ -155,10 +158,17 @@ impl PluginComponent {
     }
 
     /// Generates one file with the plugin's gen provider `provider`; WASI randomness is `seed`'s.
-    pub fn generate(&self, provider: &str, request: &Value, seed: u64) -> Result<Vec<u8>, PluginError> {
+    pub fn generate(
+        &self,
+        provider: &str,
+        request: &Value,
+        seed: u64,
+    ) -> Result<Vec<u8>, PluginError> {
         let request = request.to_string();
         self.call(None, seed, 0, |p, s| match p {
-            Pre::V0_1(pre) => pre.instantiate(&mut *s)?.call_generate(s, provider, &request, seed),
+            Pre::V0_1(pre) => pre
+                .instantiate(&mut *s)?
+                .call_generate(s, provider, &request, seed),
         })
     }
 
@@ -234,7 +244,12 @@ impl ScriptModule for PluginComponent {
         };
         let called = match &self.pre {
             Pre::V0_1(pre) => pre.instantiate(&mut store).and_then(|g| {
-                g.call_run(&mut store, processor, convert::tick(ctx), &convert::batch(batch))
+                g.call_run(
+                    &mut store,
+                    processor,
+                    convert::tick(ctx),
+                    &convert::batch(batch),
+                )
             }),
         };
         let result = match called {

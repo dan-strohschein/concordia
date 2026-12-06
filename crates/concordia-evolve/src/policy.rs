@@ -23,7 +23,10 @@ impl Denial {
     /// The `concordia plugin grant` line that would allow the call.
     pub fn grant_line(&self) -> String {
         match &self.scope {
-            Some(scope) => format!("concordia plugin grant {} {}={scope}", self.plugin, self.capability),
+            Some(scope) => format!(
+                "concordia plugin grant {} {}={scope}",
+                self.plugin, self.capability
+            ),
             None => format!("concordia plugin grant {} {}", self.plugin, self.capability),
         }
     }
@@ -87,7 +90,9 @@ impl Policy {
 
     /// Whether the plugin may serve as importer `importer` (`assets.import`).
     pub fn check_importer(&self, importer: &str) -> Result<(), Denial> {
-        self.check_item(Capability::AssetsImport, importer, |item, name| item == name)
+        self.check_item(Capability::AssetsImport, importer, |item, name| {
+            item == name
+        })
     }
 
     /// Network access: always denied in M6.
@@ -98,7 +103,10 @@ impl Policy {
     /// The project-relative directories `capability` (`fs.read` or `fs.write`) grants; `""` is
     /// the whole project (`true`). A trailing `/**` means the directory and everything below.
     pub fn dirs(&self, capability: Capability) -> Vec<String> {
-        debug_assert!(matches!(capability, Capability::FsRead | Capability::FsWrite));
+        debug_assert!(matches!(
+            capability,
+            Capability::FsRead | Capability::FsWrite
+        ));
         match self.grants.get(capability) {
             None => Vec::new(),
             Some(Scope::All) => vec![String::new()],

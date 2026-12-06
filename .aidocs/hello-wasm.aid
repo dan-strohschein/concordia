@@ -1,0 +1,140 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module hello-wasm
+@lang rust
+@version 0.0.0
+@purpose `concordia.hello-wasm`, Evolve's sample WASM plugin (M6 6.4): a counter component and the system that advances it, a...
+@depends [concordia-core, concordia-evolve-api, concordia-script-guest]
+@aid_version 0.2
+
+---
+
+@const COUNT
+@purpose The `count` system's name
+@type str
+@value "concordia.hello-wasm.count"
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 38
+
+---
+
+@const NOISE
+@purpose The noise provider's id
+@type str
+@value "hello-wasm.noise"
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 40
+
+---
+
+@const MAX_SAMPLES
+@purpose The most samples one noise request may ask for (one second at 44.1 kHz)
+@type u64
+@value 44_100
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 42
+
+---
+
+@const SAMPLE_RATE
+@purpose The noise sample rate
+@type u32
+@value 22_050
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 44
+
+---
+
+@type Counter
+@kind struct
+@purpose A counter the `count` system advances every tick by a seeded step of 1 to 3
+@fields
+  count: u32 — The current count
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 17
+
+---
+
+@type SpawnCounterParams
+@kind struct
+@purpose `hello-wasm.spawn_counter` params
+@fields
+  start: u32 — The counter's first value
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 25
+
+---
+
+@type SpawnCounterResult
+@kind struct
+@purpose `hello-wasm.spawn_counter` result
+@fields
+  id: str — The spawned entity's id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 32
+
+---
+
+@type HelloWasm
+@kind struct
+@purpose The plugin
+@methods register, run, generate
+@implements [Debug, Default, Plugin, WasmPlugin]
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 48
+
+---
+
+@fn HelloWasm.register
+@sig (self, r: Registrar) -> None ! RegisterError
+@calls [concordia-evolve-api.Registrar.component, concordia-script-guest.describe_type, concordia-evolve-api.Registrar.system, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-evolve-api.Registrar.method, concordia-evolve-api.MethodDesc.new, concordia-evolve-api.MethodDesc.mutating, concordia-evolve-api.MethodDesc.params, concordia-evolve-api.MethodDesc.result, concordia-evolve-api.Registrar.gen_provider]
+@trait_impl Plugin
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 51
+
+---
+
+@fn HelloWasm.run
+@sig (self, processor: str, ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.rng, concordia-core.SimRng.next_u32, concordia-script-guest.RunCtx.write]
+@trait_impl WasmPlugin
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 83
+
+---
+
+@fn HelloWasm.generate
+@sig (self, provider: str, request: Value, seed: u64) -> bytes ! PluginError
+@calls [noise_wav, samples]
+@trait_impl WasmPlugin
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 95
+
+---
+
+@fn spawn_counter
+@purpose Spawns `{Name, Counter}` through `entity.spawn` (needs `api.mutate` for `entity.spawn`).
+@sig (params: Value, host: dyn HostApi) -> Value ! PluginError
+@calls [concordia-evolve-api.HostApi.invoke, concordia-evolve-api.HostApi.log]
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 106
+
+---
+
+@fn samples
+@purpose The request's `samples` (default 2205), checked against [`MAX_SAMPLES`]
+@sig (request: Value) -> u32 ! PluginError
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 121
+
+---
+
+@fn noise_wav
+@purpose A mono 16-bit PCM WAV of white noise from `seed`, fading out linearly
+@sig (samples: u32, seed: u64) -> bytes
+@calls [concordia-core.SimRng.new, concordia-core.SimRng.next_u32]
+@source_file examples/plugins/hello-wasm/src/lib.rs
+@source_line 135

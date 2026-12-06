@@ -107,7 +107,9 @@ impl WorldVersion {
 
 /// The `concordia:evolve` version a component was built against, from its import names
 /// (`concordia:evolve/host@0.1.0`; the guest SDK always imports `host`).
-pub fn imported_world<'a>(imports: impl IntoIterator<Item = &'a str>) -> Result<Version, WorldError> {
+pub fn imported_world<'a>(
+    imports: impl IntoIterator<Item = &'a str>,
+) -> Result<Version, WorldError> {
     let import = imports
         .into_iter()
         .find(|name| name.starts_with(PACKAGE))
@@ -133,16 +135,28 @@ mod tests {
         let host = WorldVersion::speaking(v("0.2.0"));
         assert_eq!(host.accepts(&v("0.2.3")), Ok(WorldMatch::Current));
         assert_eq!(host.accepts(&v("0.1.0")), Ok(WorldMatch::Previous));
-        assert!(matches!(host.accepts(&v("0.0.9")), Err(WorldError::Older { .. })));
-        assert!(matches!(host.accepts(&v("0.3.0")), Err(WorldError::Newer { .. })));
-        assert!(matches!(host.accepts(&v("1.2.0")), Err(WorldError::Newer { .. })));
+        assert!(matches!(
+            host.accepts(&v("0.0.9")),
+            Err(WorldError::Older { .. })
+        ));
+        assert!(matches!(
+            host.accepts(&v("0.3.0")),
+            Err(WorldError::Newer { .. })
+        ));
+        assert!(matches!(
+            host.accepts(&v("1.2.0")),
+            Err(WorldError::Newer { .. })
+        ));
     }
 
     #[test]
     fn the_version_comes_from_the_evolve_import() {
         let names = ["wasi:io/streams@0.2.6", "concordia:evolve/host@0.1.2"];
         assert_eq!(imported_world(names), Ok(v("0.1.2")));
-        assert_eq!(imported_world(["wasi:cli/stdout@0.2.6"]), Err(WorldError::NotAPlugin));
+        assert_eq!(
+            imported_world(["wasi:cli/stdout@0.2.6"]),
+            Err(WorldError::NotAPlugin)
+        );
         assert!(matches!(
             imported_world(["concordia:evolve/host"]),
             Err(WorldError::Unversioned { .. })

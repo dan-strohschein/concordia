@@ -1,0 +1,81 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module evolve-probe-guest
+@lang rust
+@version 0.0.0
+@purpose `concordia.probe`: a WASM plugin whose methods probe the Evolve host's sandbox (M6 6.4). It provides no systems,...
+@depends [concordia-evolve-api]
+@aid_version 0.2
+
+---
+
+@type Probe
+@kind struct
+@purpose The plugin
+@methods register
+@implements [Debug, Default, Plugin, WasmPlugin]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 12
+
+---
+
+@fn Probe.register
+@sig (self, r: Registrar) -> None ! RegisterError
+@calls [concordia-evolve-api.Registrar.method, open, concordia-evolve-api.MethodDesc.new]
+@trait_impl Plugin
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 23
+
+---
+
+@fn open
+@purpose Any params object
+@sig (desc: MethodDesc) -> MethodDesc
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 15
+
+---
+
+@fn text
+@sig (params: Value, field: str) -> str ! PluginError
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 52
+
+---
+
+@fn call
+@sig (params: Value, host: dyn HostApi) -> Value ! PluginError
+@calls [concordia-evolve-api.HostApi.invoke, text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 59
+
+---
+
+@fn read
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 63
+
+---
+
+@fn write
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 69
+
+---
+
+@fn spin
+@sig (_: Value, _: dyn HostApi) -> Value ! PluginError
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 75
+
+---
+
+@fn connect
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 82

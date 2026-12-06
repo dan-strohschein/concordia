@@ -53,25 +53,48 @@ impl WasmBackend {
         wasm: &[u8],
         config: PluginConfig,
     ) -> Result<Arc<PluginComponent>, ScriptError> {
-        let _ = (wasm, &config);
-        Err(ScriptError::Load("the WASM plugin host is not built yet (M6 6.4 red)".into()))
+        let load = |e: String| ScriptError::Load(format!("plugin {}: {e}", config.policy.plugin()));
+        let (component, _) = self.component(wasm)?;
+        let world = component_world(&component, self.engine())?;
+        config
+            .world
+            .accepts(&world)
+            .map_err(|e| load(e.to_string()))?;
+        let pre = self.link_plugin(&component, &world).map_err(load)?;
+        let preopens = sandbox::preopens(&config.root, &config.policy).map_err(load)?;
+        let parts = Parts {
+            engine: self.engine().clone(),
+            pre,
+            config: *self.config(),
+            world,
+            policy: Arc::new(config.policy.clone()),
+            preopens,
+        };
+        let plugin = PluginComponent::new(parts).map_err(|e| load(e.to_string()))?;
+        Ok(Arc::new(plugin))
     }
 
     /// The pre-linked component, with the bindings of the world it was built against.
     fn link_plugin(&self, component: &Component, world: &semver::Version) -> Result<Pre, String> {
         let mut linker = Linker::<PluginState>::new(self.engine());
-        wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(|e| format!("link wasi: {e}"))?;
+        wasmtime_wasi::p2::add_to_linker_sync(&mut linker)
+            .map_err(|e| format!("link wasi: {e}"))?;
         match (world.major, world.minor) {
             (0, 1) => {
-                v0_1::Plugin::add_to_linker::<PluginState, HasSelf<PluginState>>(&mut linker, |s| s)
-                    .map_err(|e| format!("link host: {e}"))?;
+                v0_1::Plugin::add_to_linker::<PluginState, HasSelf<PluginState>>(
+                    &mut linker,
+                    |s| s,
+                )
+                .map_err(|e| format!("link host: {e}"))?;
                 let pre = linker
                     .instantiate_pre(component)
                     .and_then(v0_1::PluginPre::new)
                     .map_err(|e| format!("instantiate: {e:#}"))?;
                 Ok(Pre::V0_1(pre))
             }
-            _ => Err(format!("this host has no bindings for concordia:evolve@{world}")),
+            _ => Err(format!(
+                "this host has no bindings for concordia:evolve@{world}"
+            )),
         }
     }
 }
@@ -82,6 +105,9 @@ fn component_world(
     engine: &wasmtime::Engine,
 ) -> Result<semver::Version, ScriptError> {
     let ty = component.component_type();
-    let names: Vec<String> = ty.imports(engine).map(|(name, _)| name.to_owned()).collect();
+    let names: Vec<String> = ty
+        .imports(engine)
+        .map(|(name, _)| name.to_owned())
+        .collect();
     imported_world(names.iter().map(String::as_str)).map_err(|e| ScriptError::Load(e.to_string()))
 }

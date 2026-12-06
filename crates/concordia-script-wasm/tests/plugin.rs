@@ -10,16 +10,16 @@ use std::sync::Arc;
 use concordia_api::{ApiError, ApiErrorKind, Engine, EngineConfig};
 use concordia_core::id::SessionId;
 use concordia_evolve::{
-    Capabilities, Capability, LockError, Lockfile, LockEntry, PluginManifest, PluginSource, Policy,
+    Capabilities, Capability, LockEntry, LockError, Lockfile, PluginManifest, PluginSource, Policy,
     Scope, content_hash, grant,
 };
 use concordia_evolve_api::{HostApi, PluginError, PluginId};
 use concordia_script::conformance::Rig;
 use concordia_script::{ScriptFault, ScriptModule, TickContext};
-use concordia_terra::WorldHash;
 use concordia_script_wasm::{
     OUT_OF_FUEL, PluginComponent, PluginConfig, WasmBackend, WasmConfig, WorldVersion,
 };
+use concordia_terra::WorldHash;
 use semver::Version;
 use serde_json::{Value, json};
 
@@ -128,11 +128,25 @@ fn wasm_plugin_registers_components_systems_and_methods() {
     let plugin = hello(grants(r#"api.mutate = ["entity.*"]"#));
     let desc = plugin.desc();
     assert_eq!(desc.id.as_str(), HELLO);
-    let components: Vec<_> = desc.module.components.iter().map(|t| t.name.as_str()).collect();
+    let components: Vec<_> = desc
+        .module
+        .components
+        .iter()
+        .map(|t| t.name.as_str())
+        .collect();
     assert_eq!(components, ["concordia.hello-wasm.Counter"]);
-    let systems: Vec<_> = desc.module.processors.iter().map(|p| p.name.as_str()).collect();
+    let systems: Vec<_> = desc
+        .module
+        .processors
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     assert_eq!(systems, ["concordia.hello-wasm.count"]);
-    let methods: Vec<_> = desc.methods.iter().map(|m| (m.name.as_str(), m.desc.mutates)).collect();
+    let methods: Vec<_> = desc
+        .methods
+        .iter()
+        .map(|m| (m.name.as_str(), m.desc.mutates))
+        .collect();
     assert_eq!(methods, [("hello-wasm.spawn_counter", true)]);
     assert_eq!(desc.methods[0].desc.params_schema["type"], "object");
     let providers: Vec<_> = desc.gen_providers.iter().map(|g| g.id.as_str()).collect();
@@ -158,7 +172,10 @@ fn wasm_plugin_registers_components_systems_and_methods() {
     let (method, params) = &host.calls[0];
     assert_eq!(method, "entity.spawn");
     assert_eq!(params["actor"], "plugin:concordia.hello-wasm");
-    assert_eq!(params["components"]["concordia.hello-wasm.Counter"], json!({"count": 4}));
+    assert_eq!(
+        params["components"]["concordia.hello-wasm.Counter"],
+        json!({"count": 4})
+    );
     assert_eq!(host.logs, ["hello-wasm spawned a counter"]);
 }
 
@@ -177,12 +194,21 @@ fn ungranted_capability_is_denied_with_the_grant_to_add() {
             scope: Some("entity.spawn".into()),
         }
     );
-    assert!(host.calls.is_empty(), "the host never saw the call: {:?}", host.calls);
+    assert!(
+        host.calls.is_empty(),
+        "the host never saw the call: {:?}",
+        host.calls
+    );
     let line = "concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn";
     assert!(err.to_string().contains(line), "{err}");
 
     // The engine reports it as −32020 with the grant line first.
-    let PluginError::CapabilityDenied { plugin: p, capability, scope } = err else {
+    let PluginError::CapabilityDenied {
+        plugin: p,
+        capability,
+        scope,
+    } = err
+    else {
         unreachable!()
     };
     let api = ApiError::capability_denied(&p, &capability, scope.as_deref());
@@ -204,17 +230,27 @@ fn scoped_grant_allows_only_matching_methods() {
     assert!(probe_call(&plugin, &mut host, "entity.spawn").is_ok());
     let refused = [
         ("entity.get", denied("api.read", Some("entity.get"))),
-        ("entity.despawn", denied("api.mutate", Some("entity.despawn"))),
+        (
+            "entity.despawn",
+            denied("api.mutate", Some("entity.despawn")),
+        ),
         // An unknown method counts as mutating.
         ("acme.unknown", denied("api.mutate", Some("acme.unknown"))),
         ("asset.import", denied("assets.import", None)),
     ];
     for (method, expected) in refused {
-        assert_eq!(probe_call(&plugin, &mut host, method), Err(expected), "{method}");
+        assert_eq!(
+            probe_call(&plugin, &mut host, method),
+            Err(expected),
+            "{method}"
+        );
     }
     let seen: Vec<_> = host.calls.iter().map(|(m, _)| m.as_str()).collect();
     assert_eq!(seen, ["scene.info", "entity.spawn"]);
-    assert!(host.calls[0].1.get("actor").is_none(), "reads carry no actor");
+    assert!(
+        host.calls[0].1.get("actor").is_none(),
+        "reads carry no actor"
+    );
     assert_eq!(host.calls[1].1["actor"], "plugin:concordia.probe");
 
     // `assets.import` covers `asset.import`; `true` covers every method.
@@ -229,10 +265,25 @@ fn scoped_grant_allows_only_matching_methods() {
         PluginManifest::parse(&std::fs::read_to_string(dir.join("evolve.toml")).unwrap()).unwrap();
     let mut lock = lock_for(&manifest, &dir);
     let only = |s: &str| Scope::Only(vec![s.to_owned()]);
-    grant(&mut lock, &manifest, Capability::ApiMutate, only("entity.spawn")).unwrap();
-    grant(&mut lock, &manifest, Capability::FsRead, only("assets/hello/sub")).unwrap();
+    grant(
+        &mut lock,
+        &manifest,
+        Capability::ApiMutate,
+        only("entity.spawn"),
+    )
+    .unwrap();
+    grant(
+        &mut lock,
+        &manifest,
+        Capability::FsRead,
+        only("assets/hello/sub"),
+    )
+    .unwrap();
     let wider = grant(&mut lock, &manifest, Capability::ApiMutate, only("scene.*"));
-    assert!(matches!(wider, Err(LockError::BeyondDeclared { .. })), "{wider:?}");
+    assert!(
+        matches!(wider, Err(LockError::BeyondDeclared { .. })),
+        "{wider:?}"
+    );
     let entry = lock.get(&id(HELLO)).unwrap();
     assert_eq!(entry.grants.api.mutate, Some(only("entity.spawn")));
 }
@@ -289,10 +340,17 @@ fn filesystem_access_is_limited_to_granted_dirs() {
 
     let mut host = Recorder::default();
     let mut write = |path: &str| {
-        plugin.call_method("probe.write", &json!({"path": path, "text": "w"}), &mut host)
+        plugin.call_method(
+            "probe.write",
+            &json!({"path": path, "text": "w"}),
+            &mut host,
+        )
     };
     assert!(write("out/new.txt").is_ok());
-    assert_eq!(std::fs::read_to_string(root.join("out/new.txt")).unwrap(), "w");
+    assert_eq!(
+        std::fs::read_to_string(root.join("out/new.txt")).unwrap(),
+        "w"
+    );
     for path in ["assets/hello/new.txt", "secret/new.txt", "new.txt"] {
         assert!(write(path).is_err(), "{path} is not writable");
         assert!(!root.join(path).exists(), "{path}");
@@ -302,8 +360,13 @@ fn filesystem_access_is_limited_to_granted_dirs() {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(outside.path(), root.join("linked")).unwrap();
-        let err = load_in("evolve_probe_guest", PROBE, root, grants(r#"fs.read = ["linked"]"#))
-            .unwrap_err();
+        let err = load_in(
+            "evolve_probe_guest",
+            PROBE,
+            root,
+            grants(r#"fs.read = ["linked"]"#),
+        )
+        .unwrap_err();
         assert!(err.contains("outside the project"), "{err}");
     }
 }
@@ -320,7 +383,10 @@ fn fuel_limit_stops_a_runaway_plugin() {
     let err = plugin
         .call_method("probe.read", &json!({"path": "missing.txt"}), &mut host)
         .unwrap_err();
-    assert!(matches!(err, PluginError::Failed(ref m) if m.starts_with("read:")), "{err}");
+    assert!(
+        matches!(err, PluginError::Failed(ref m) if m.starts_with("read:")),
+        "{err}"
+    );
 }
 
 /// The world hash and the counts after `ticks` of hello-wasm's system over 64 counters (counts
@@ -334,7 +400,11 @@ fn counters(plugin: &Arc<PluginComponent>, threads: usize, ticks: u32) -> (World
     assert!(rig.host.faults().is_empty(), "{:?}", rig.host.faults());
     let counts = ids
         .iter()
-        .map(|id| rig.get(*id, "concordia.hello-wasm.Counter").unwrap()["count"].as_u64().unwrap())
+        .map(|id| {
+            rig.get(*id, "concordia.hello-wasm.Counter").unwrap()["count"]
+                .as_u64()
+                .unwrap()
+        })
         .collect();
     (rig.hash(), counts)
 }
@@ -347,7 +417,10 @@ fn wasm_plugin_systems_are_deterministic_across_threads() {
     assert_eq!(one, counters(&plugin, 1, 30), "two runs");
     let steps: Vec<_> = one.1.iter().zip(0..).map(|(c, i)| c - i).collect();
     assert!(steps.iter().all(|s| (30..=90).contains(s)), "{steps:?}");
-    assert!(steps.windows(2).any(|w| w[0] != w[1]), "seeded steps differ per entity");
+    assert!(
+        steps.windows(2).any(|w| w[0] != w[1]),
+        "seeded steps differ per entity"
+    );
 }
 
 #[test]
@@ -356,7 +429,10 @@ fn net_grant_is_refused_in_m6() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/hello-wasm");
     let manifest =
         PluginManifest::parse(&std::fs::read_to_string(dir.join("evolve.toml")).unwrap()).unwrap();
-    assert!(manifest.capabilities.net.is_some(), "hello-wasm declares net");
+    assert!(
+        manifest.capabilities.net.is_some(),
+        "hello-wasm declares net"
+    );
     let mut lock = lock_for(&manifest, &dir);
     let err = grant(&mut lock, &manifest, Capability::Net, Scope::All).unwrap_err();
     assert!(matches!(err, LockError::NotGrantable { .. }), "{err}");
@@ -364,14 +440,24 @@ fn net_grant_is_refused_in_m6() {
     // …and a hand-edited lock that grants it still gets no network.
     let policy = Policy::new(id(PROBE), grants("net = true"));
     let net = policy.check_net().unwrap_err();
-    assert_eq!(net.grant_line(), "concordia plugin grant concordia.probe net");
+    assert_eq!(
+        net.grant_line(),
+        "concordia plugin grant concordia.probe net"
+    );
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let plugin = probe(grants("net = true"));
     let err = plugin
-        .call_method("probe.connect", &json!({ "addr": addr }), &mut Recorder::default())
+        .call_method(
+            "probe.connect",
+            &json!({ "addr": addr }),
+            &mut Recorder::default(),
+        )
         .unwrap_err();
-    assert!(matches!(err, PluginError::Failed(ref m) if m.starts_with("connect:")), "{err}");
+    assert!(
+        matches!(err, PluginError::Failed(ref m) if m.starts_with("connect:")),
+        "{err}"
+    );
 }
 
 /// The engine as a plugin host: `Engine::call` on one session (6.5b builds the real one).
@@ -414,7 +500,7 @@ fn api_mutate_is_journaled_as_plugin_actor() {
 
     let plugin = hello(grants(r#"api.mutate = ["entity.*"]"#));
     let counter = &plugin.desc().module.components[0];
-    engine.registry_and_play_mut().0.register_dynamic(counter).unwrap();
+    concordia_terra::register_dynamic_component(engine.registry_and_play_mut().0, counter).unwrap();
 
     let mut host = EngineHost {
         engine: &mut engine,
@@ -432,9 +518,19 @@ fn api_mutate_is_journaled_as_plugin_actor() {
         .iter()
         .map(|e| e["actor"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(actors.last().map(String::as_str), Some("plugin:concordia.hello-wasm"), "{history}");
-    let got = engine.call(session, "entity.get", json!({ "id": entity })).unwrap();
-    assert_eq!(got["components"]["concordia.hello-wasm.Counter"], json!({"count": 5}), "{got}");
+    assert_eq!(
+        actors.last().map(String::as_str),
+        Some("plugin:concordia.hello-wasm"),
+        "{history}"
+    );
+    let got = engine
+        .call(session, "entity.get", json!({ "id": entity }))
+        .unwrap();
+    assert_eq!(
+        got["components"]["concordia.hello-wasm.Counter"],
+        json!({"count": 5}),
+        "{got}"
+    );
 }
 
 #[test]
@@ -443,12 +539,23 @@ fn unsupported_export_answers_clearly() {
     let err = plugin
         .import_asset("hello-wasm.png", "a.png", b"", &json!({}))
         .unwrap_err();
-    assert_eq!(err, PluginError::Unsupported { export: "import-asset".into() });
-    assert_eq!(err.to_string(), "unsupported: this plugin does not provide import-asset");
+    assert_eq!(
+        err,
+        PluginError::Unsupported {
+            export: "import-asset".into()
+        }
+    );
+    assert_eq!(
+        err.to_string(),
+        "unsupported: this plugin does not provide import-asset"
+    );
 
     let probe = probe(Capabilities::default());
     let err = probe.generate("probe.noise", &json!({}), 1).unwrap_err();
-    assert_eq!(err.to_string(), "unsupported: this plugin does not provide generate");
+    assert_eq!(
+        err.to_string(),
+        "unsupported: this plugin does not provide generate"
+    );
     let tick = TickContext {
         tick: 1,
         dt: 1.0 / 60.0,
@@ -472,7 +579,11 @@ fn previous_minor_world_version_loads() {
         .expect("a 0.1 component loads on a 0.2 host");
     assert_eq!(plugin.world(), &Version::new(0, 1, 0));
     assert_eq!(plugin.desc().id.as_str(), HELLO);
-    assert!(plugin.generate("hello-wasm.noise", &json!({"samples": 8}), 3).is_ok());
+    assert!(
+        plugin
+            .generate("hello-wasm.noise", &json!({"samples": 8}), 3)
+            .is_ok()
+    );
 }
 
 #[test]
@@ -494,11 +605,23 @@ fn wasm_gen_provider_is_deterministic() {
     let plugin = hello(Capabilities::default());
     let request = json!({"samples": 512});
     let a = plugin.generate("hello-wasm.noise", &request, 7).unwrap();
-    assert_eq!(a, plugin.generate("hello-wasm.noise", &request, 7).unwrap(), "same seed");
-    assert_ne!(a, plugin.generate("hello-wasm.noise", &request, 8).unwrap(), "seed matters");
+    assert_eq!(
+        a,
+        plugin.generate("hello-wasm.noise", &request, 7).unwrap(),
+        "same seed"
+    );
+    assert_ne!(
+        a,
+        plugin.generate("hello-wasm.noise", &request, 8).unwrap(),
+        "seed matters"
+    );
     assert_eq!(&a[..4], b"RIFF");
     assert_eq!(a.len(), 44 + 2 * 512);
-    assert_eq!(a, hello_wasm::noise_wav(512, 7), "the WASM build matches the native one");
+    assert_eq!(
+        a,
+        hello_wasm::noise_wav(512, 7),
+        "the WASM build matches the native one"
+    );
     let bad = plugin.generate("hello-wasm.noise", &json!({"samples": 0}), 7);
     assert!(matches!(bad, Err(PluginError::InvalidParams(_))), "{bad:?}");
 }

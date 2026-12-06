@@ -60,7 +60,7 @@ pub enum RegisterError {
 
 /// A plugin method call failed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, thiserror::Error)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(into = "Wire", from = "Wire")]
 pub enum PluginError {
     /// The plugin has no method by that name.
     #[error("plugin {plugin} has no method {method}")]
@@ -133,5 +133,130 @@ fn grant(capability: &str, scope: Option<&str>) -> String {
     match scope {
         Some(scope) => format!("{capability}={scope}"),
         None => capability.to_owned(),
+    }
+}
+
+/// [`PluginError`]'s JSON form: tagged by `kind`, the text variants carrying `message` (an
+/// internally tagged enum can't hold a bare string).
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Wire {
+    MethodNotFound {
+        plugin: String,
+        method: String,
+    },
+    InvalidParams {
+        message: String,
+    },
+    Failed {
+        message: String,
+    },
+    Unsupported {
+        export: String,
+    },
+    CapabilityDenied {
+        plugin: String,
+        capability: String,
+        scope: Option<String>,
+    },
+    Host {
+        code: i64,
+        message: String,
+        data: Value,
+    },
+}
+
+impl From<PluginError> for Wire {
+    fn from(e: PluginError) -> Self {
+        match e {
+            PluginError::MethodNotFound { plugin, method } => {
+                Self::MethodNotFound { plugin, method }
+            }
+            PluginError::InvalidParams(message) => Self::InvalidParams { message },
+            PluginError::Failed(message) => Self::Failed { message },
+            PluginError::Unsupported { export } => Self::Unsupported { export },
+            PluginError::CapabilityDenied {
+                plugin,
+                capability,
+                scope,
+            } => Self::CapabilityDenied {
+                plugin,
+                capability,
+                scope,
+            },
+            PluginError::Host {
+                code,
+                message,
+                data,
+            } => Self::Host {
+                code,
+                message,
+                data,
+            },
+        }
+    }
+}
+
+impl From<Wire> for PluginError {
+    fn from(w: Wire) -> Self {
+        match w {
+            Wire::MethodNotFound { plugin, method } => Self::MethodNotFound { plugin, method },
+            Wire::InvalidParams { message } => Self::InvalidParams(message),
+            Wire::Failed { message } => Self::Failed(message),
+            Wire::Unsupported { export } => Self::Unsupported { export },
+            Wire::CapabilityDenied {
+                plugin,
+                capability,
+                scope,
+            } => Self::CapabilityDenied {
+                plugin,
+                capability,
+                scope,
+            },
+            Wire::Host {
+                code,
+                message,
+                data,
+            } => Self::Host {
+                code,
+                message,
+                data,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_error_roundtrips_through_json() {
+        let all = [
+            PluginError::MethodNotFound {
+                plugin: "a.b".into(),
+                method: "b.c".into(),
+            },
+            PluginError::InvalidParams("bad".into()),
+            PluginError::Failed("boom".into()),
+            PluginError::unsupported("generate"),
+            PluginError::CapabilityDenied {
+                plugin: "a.b".into(),
+                capability: "api.read".into(),
+                scope: Some("scene.info".into()),
+            },
+            PluginError::Host {
+                code: -32020,
+                message: "no".into(),
+                data: serde_json::json!({"k": 1}),
+            },
+        ];
+        for e in all {
+            assert_eq!(PluginError::from_json(&e.to_json()), e, "{}", e.to_json());
+        }
+        assert_eq!(
+            PluginError::from_json("plain"),
+            PluginError::Failed("plain".into())
+        );
     }
 }

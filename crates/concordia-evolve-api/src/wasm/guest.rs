@@ -33,8 +33,10 @@ struct GuestHost;
 
 impl HostApi for GuestHost {
     fn invoke(&mut self, method: &str, params: Value) -> Result<Value, PluginError> {
-        let text = host::api_invoke(method, &params.to_string()).map_err(|e| PluginError::from_json(&e))?;
-        serde_json::from_str(&text).map_err(|e| PluginError::Failed(format!("{method} result: {e}")))
+        let text = host::api_invoke(method, &params.to_string())
+            .map_err(|e| PluginError::from_json(&e))?;
+        serde_json::from_str(&text)
+            .map_err(|e| PluginError::Failed(format!("{method} result: {e}")))
     }
 
     fn log(&mut self, message: &str) {
@@ -52,7 +54,9 @@ fn load<P: WasmPlugin>() -> Result<(P, Registrar), PluginError> {
 
 /// `describe-plugin`.
 pub fn describe_plugin<P: WasmPlugin>() -> Result<String, String> {
-    load::<P>().map(|(_, r)| r.desc().to_json()).map_err(|e| e.to_json())
+    load::<P>()
+        .map(|(_, r)| r.desc().to_json())
+        .map_err(|e| e.to_json())
 }
 
 /// `call-method`.
@@ -90,7 +94,11 @@ pub fn import_asset<P: WasmPlugin>(
 }
 
 /// `generate`.
-pub fn generate<P: WasmPlugin>(provider: &str, request: &str, seed: u64) -> Result<Vec<u8>, String> {
+pub fn generate<P: WasmPlugin>(
+    provider: &str,
+    request: &str,
+    seed: u64,
+) -> Result<Vec<u8>, String> {
     let request: Value = serde_json::from_str(request)
         .map_err(|e| PluginError::InvalidParams(format!("request: {e}")).to_json())?;
     P::default()
@@ -127,7 +135,9 @@ struct Systems<P>(PhantomData<P>);
 
 impl<P: WasmPlugin> Module for Systems<P> {
     fn describe() -> ModuleDesc {
-        load::<P>().map(|(_, r)| r.desc().module.clone()).unwrap_or_default()
+        load::<P>()
+            .map(|(_, r)| r.desc().module.clone())
+            .unwrap_or_default()
     }
 
     fn run(processor: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
@@ -144,7 +154,8 @@ macro_rules! __export_plugin_wasm {
             use $crate::wasm::guest as __g;
             struct __ConcordiaPlugin;
             impl __g::bindings::Guest for __ConcordiaPlugin {
-                fn describe_plugin() -> ::std::result::Result<::std::string::String, ::std::string::String> {
+                fn describe_plugin()
+                -> ::std::result::Result<::std::string::String, ::std::string::String> {
                     __g::describe_plugin::<$plugin>()
                 }
                 fn call_method(
@@ -158,7 +169,8 @@ macro_rules! __export_plugin_wasm {
                     path: ::std::string::String,
                     bytes: ::std::vec::Vec<u8>,
                     settings: ::std::string::String,
-                ) -> ::std::result::Result<__g::bindings::ImportOutput, ::std::string::String> {
+                ) -> ::std::result::Result<__g::bindings::ImportOutput, ::std::string::String>
+                {
                     __g::import_asset::<$plugin>(&importer, &path, &bytes, &settings)
                 }
                 fn generate(
@@ -174,7 +186,7 @@ macro_rules! __export_plugin_wasm {
                     batch: __g::game::Batch,
                 ) -> ::std::result::Result<__g::game::RunOutput, ::std::string::String> {
                     __g::run::<$plugin>(&processor, ctx, batch)
-                }
+        }
             }
             __g::bindings::export!(__ConcordiaPlugin with_types_in __g::bindings);
         };

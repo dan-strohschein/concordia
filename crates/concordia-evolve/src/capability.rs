@@ -72,7 +72,9 @@ impl Capability {
             Capability::FsRead | Capability::FsWrite => dir_covers(d, g),
             Capability::AssetsImport | Capability::Net => d == g,
         };
-        theirs.iter().all(|g| mine.iter().any(|d| item_covers(d, g)))
+        theirs
+            .iter()
+            .all(|g| mine.iter().any(|d| item_covers(d, g)))
     }
 
     /// Checks a whole scope for this capability.

@@ -6,7 +6,6 @@
 @purpose The WASM script backend (ADR-0062): gameplay modules as WebAssembly components of the WIT world...
 @depends [concordia-core, concordia-script, concordia-script-protocol]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -45,7 +44,7 @@
   engine: Engine
   compat: [u8; 32]
   ddc: Ddc?
-@methods fmt, new, with_cache, cache_key, load_wasm, component, name, load
+@methods fmt, new, with_cache, cache_key, load_wasm, engine, config, component, name, load, load_plugin, link_plugin
 @implements [Debug, ScriptBackend]
 @source_file crates/concordia-script-wasm/src/backend.rs
 @source_line 29
@@ -95,12 +94,28 @@
 
 ---
 
+@fn WasmBackend.engine
+@purpose The Wasmtime engine (shared by gameplay modules and plugins)
+@sig (self) -> Engine
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 145
+
+---
+
+@fn WasmBackend.config
+@purpose The guard settings
+@sig (self) -> WasmConfig
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 150
+
+---
+
 @fn WasmBackend.component
 @purpose The compiled component: deserialized from the DDC, or compiled (and then cached)
 @sig (self, wasm: bytes) -> (Component, bool) ! ScriptError
 @calls [WasmBackend.cache_key, concordia-core.Ddc.get, concordia-core.Ddc.put]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 145
+@source_line 155
 
 ---
 
@@ -108,7 +123,7 @@
 @sig (self) -> str
 @trait_impl ScriptBackend
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 171
+@source_line 181
 
 ---
 
@@ -117,7 +132,7 @@
 @calls [WasmBackend.name, WasmBackend.load_wasm]
 @trait_impl ScriptBackend
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 175
+@source_line 185
 
 ---
 
@@ -160,7 +175,7 @@
 @methods ctx, log
 @implements [WasiView, Host]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 192
+@source_line 202
 
 ---
 
@@ -168,7 +183,7 @@
 @sig (mut self) -> WasiCtxView
 @trait_impl WasiView
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 200
+@source_line 210
 
 ---
 
@@ -176,7 +191,7 @@
 @sig (mut self, message: str) -> None
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 209
+@source_line 219
 
 ---
 
@@ -193,7 +208,7 @@
 @methods from_cache, store, fault, describe, run, stats
 @implements [ScriptModule]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 218
+@source_line 228
 
 ---
 
@@ -201,7 +216,7 @@
 @purpose True if the precompiled component came from the DDC
 @sig (self) -> bool
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 229
+@source_line 239
 
 ---
 
@@ -210,7 +225,7 @@
 @sig (self, time: f64, seed: u64, rows: usize) -> Store[RunState] ! ScriptFault
 @calls [RunWasi.new, Fuel.budget]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 234
+@source_line 244
 
 ---
 
@@ -218,7 +233,7 @@
 @purpose The fault a failed call becomes (deterministic: the trap kind, never a backtrace)
 @sig (self, error: wasmtime.Error) -> ScriptFault
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 251
+@source_line 261
 
 ---
 
@@ -227,7 +242,7 @@
 @calls [WasmModule.store, WasmModule.fault, module_desc]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 263
+@source_line 273
 
 ---
 
@@ -236,7 +251,7 @@
 @calls [WasmModule.store, tick, batch, run_output, WasmModule.fault]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 274
+@source_line 284
 
 ---
 
@@ -244,7 +259,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 305
+@source_line 315
 
 ---
 
@@ -331,6 +346,19 @@
 
 ---
 
+@type Preopen
+@kind struct
+@purpose A directory a plugin may reach: its host path and the project-relative path the guest sees
+@fields
+  host: PathBuf
+  guest: str
+  perms: FsPerms
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 50
+
+---
+
 @type RunWasi
 @kind struct
 @purpose A run's WASI context and its captured stdout and stderr
@@ -338,18 +366,27 @@
   ctx: WasiCtx
   stdout: MemoryOutputPipe
   stderr: MemoryOutputPipe
-@methods new, lines
+@methods new, sandboxed, lines
 @source_file crates/concordia-script-wasm/src/wasi.rs
-@source_line 49
+@source_line 78
 
 ---
 
 @fn RunWasi.new
 @purpose A closed context at simulated `time`, with randomness from `seed`'s streams 1 and 2
 @sig (time: f64, seed: u64) -> RunWasi
-@calls [sim_nanos, concordia-core.SimRng.new, concordia-core.SimRng.fork]
+@calls [closed]
 @source_file crates/concordia-script-wasm/src/wasi.rs
-@source_line 57
+@source_line 86
+
+---
+
+@fn RunWasi.sandboxed
+@purpose As [`RunWasi::new`], plus `preopens` (a plugin's granted directories, ADR-0141)
+@sig (time: f64, seed: u64, preopens: [Preopen]) -> RunWasi ! str
+@calls [closed]
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 96
 
 ---
 
@@ -357,7 +394,7 @@
 @purpose Captured output as log lines: stdout, then stderr
 @sig (self) -> [str]
 @source_file crates/concordia-script-wasm/src/wasi.rs
-@source_line 79
+@source_line 111
 
 ---
 
@@ -451,3 +488,12 @@
 @sig (time: f64) -> u64
 @source_file crates/concordia-script-wasm/src/wasi.rs
 @source_line 16
+
+---
+
+@fn closed
+@purpose A builder with simulated clocks and randomness, captured output and no network
+@sig (time: f64, seed: u64) -> (WasiCtxBuilder, MemoryOutputPipe, MemoryOutputPipe)
+@calls [sim_nanos, concordia-core.SimRng.new, concordia-core.SimRng.fork]
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 57

@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose `evolve.lock`: the project's resolved plugins, their content hashes, grants and approvals (decision D3, ADR-0141)
-@depends [concordia-evolve]
+@depends [concordia-evolve-api]
 @aid_version 0.2
 
 ---
@@ -27,7 +27,7 @@
 
 @fn entry_text
 @sig (entry: LockEntry, out: str) -> None
-@calls [quote, concordia-evolve.PluginId.as_str, value]
+@calls [quote, concordia-evolve-api.PluginId.as_str, value]
 @source_file crates/concordia-evolve/src/lock/write.rs
 @source_line 20
 
