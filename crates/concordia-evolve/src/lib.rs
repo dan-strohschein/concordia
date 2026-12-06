@@ -1,6 +1,8 @@
 //! Evolve's plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution,
 //! `evolve.lock` and licences (M6 6.1, ADR-0011, ADR-0141), all pure; and the native plugin
-//! host ([`NativeHost`], M6 6.3), which loads approved plugin libraries over the script hosts.
+//! host ([`NativeHost`], M6 6.3), which loads approved plugin libraries over the script hosts;
+//! and the authoring tools: the plugin template ([`new_plugin`]), builds ([`build_plugin`]) and
+//! reproducible packages ([`package_plugin`], M6 6.6b).
 
 mod build;
 mod capability;
@@ -9,14 +11,18 @@ mod license;
 mod lock;
 mod manifest;
 mod native;
+mod package;
 mod policy;
 mod project;
 mod resolve;
+mod scaffold;
 mod source;
 mod suggest;
 mod time;
 
-pub use build::{BuildError, NativeBuild, build_native_plugin, plan_native_build};
+pub use build::{
+    BuildError, ModuleBuild, WASM_TARGET, build_plugin, plan_build, plan_native_build,
+};
 pub use capability::{
     ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope, grant_line,
     parse_grant,
@@ -34,6 +40,7 @@ pub use manifest::{
 pub use native::{
     EngineHost, HostError, LoadStage, NativeHost, NativePlugin, PluginCaller, PluginDir,
 };
+pub use package::{Package, PackageError, default_package_path, inside_content, package_plugin};
 pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
 pub use project::{
     AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
@@ -44,5 +51,6 @@ pub use project::{
 pub use resolve::{
     EVOLVE_API_VERSION, Environment, Requirement, Resolution, ResolveError, check_compat, resolve,
 };
+pub use scaffold::{NewPlugin, ScaffoldError, new_plugin, parse_new_id, suggest_id};
 pub use source::{GitRev, PluginEntry, PluginSource, PluginsSection, SourceError};
 pub use time::rfc3339_utc;
