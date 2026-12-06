@@ -134,10 +134,12 @@ impl Method for ComponentGet {
         _: &CallCtx,
         p: ComponentGetParams,
     ) -> Result<ValueResult, ApiError> {
-        if let Err(unknown) = require_component(engine, &p.component) {
-            let kept = opaque::view(engine, p.world, &p.entity, &p.component)?;
-            return kept.map(|value| ValueResult { value }).ok_or(unknown);
+        if opaque::unloaded_plugin(engine, &p.component).is_some()
+            && let Some(value) = opaque::view(engine, p.world, &p.entity, &p.component)?
+        {
+            return Ok(ValueResult { value });
         }
+        require_component(engine, &p.component)?;
         let world = world_of(engine, p.world)?;
         let id = resolve(world, &p.entity)?;
         Ok(ValueResult {

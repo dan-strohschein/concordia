@@ -111,7 +111,8 @@ impl StudioGate {
         }
         let catalog = ToolCatalog::from_methods(engine.methods());
         let roster = Roster::load(&studio, &catalog).map_err(config)?;
-        let policy = Policy::build(&roster, &catalog, &self.studio, hash);
+        let mut policy = Policy::build(&roster, &catalog, &self.studio, hash);
+        with_synced_plugin_roles(&mut policy, &self.root);
         *cached = Some(policy.clone());
         Ok(policy)
     }
@@ -320,5 +321,21 @@ fn check_script(policy: &Policy, role: &str, args: &JsonObject) -> Result<(), Ap
         ))
         .at("/request/script")),
         _ => Ok(()),
+    }
+}
+
+/// Adds the plugin roles (`plugin-*`) of the policy `studio sync` wrote for the same sources:
+/// sync, which sees the loaded plugins, is where an admin's listing takes effect (D5).
+fn with_synced_plugin_roles(policy: &mut Policy, root: &std::path::Path) {
+    let Ok(synced) = Policy::load(root) else {
+        return;
+    };
+    if synced.source_hash != policy.source_hash {
+        return;
+    }
+    for (name, role) in synced.roles {
+        if name.starts_with("plugin-") {
+            policy.roles.entry(name).or_insert(role);
+        }
     }
 }

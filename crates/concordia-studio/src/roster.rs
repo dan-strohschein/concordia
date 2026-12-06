@@ -1,5 +1,6 @@
 //! The resolved roster: role files with the team's overrides applied and tool patterns expanded.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::path::Path;
 
@@ -7,6 +8,7 @@ use concordia_core::suggest::did_you_mean;
 
 use crate::error::StudioError;
 use crate::gate::GateParty;
+use crate::plugin::PluginOffer;
 use crate::role::{Effort, HarnessTool, RoleFile, RoleId};
 use crate::scope::ToolCatalog;
 use crate::team::Team;
@@ -64,6 +66,8 @@ pub struct Roster {
     pub team: Team,
     roles: Vec<ResolvedRole>,
     disabled: Vec<DisabledRole>,
+    /// Plugin skills the team lists, by synced name (`plugin-<id>-<skill>`).
+    plugin_skills: BTreeMap<String, String>,
 }
 
 impl Roster {
@@ -92,6 +96,7 @@ impl Roster {
             team: team.clone(),
             roles: resolved,
             disabled,
+            plugin_skills: BTreeMap::new(),
         };
         roster.check_director()?;
         Ok(roster)
@@ -99,12 +104,41 @@ impl Roster {
 
     /// Reads `<studio>/team.toml` and `<studio>/agents/*.md`, validates and resolves them.
     pub fn load(studio: &Path, catalog: &ToolCatalog) -> Result<Self, StudioError> {
+        Self::load_with(studio, catalog, &[])
+    }
+
+    /// [`Roster::load`] plus the plugin roles and skills `team.toml` lists from `offers`
+    /// (decision D5); default roles resolve against `catalog` alone, so they never pick up a
+    /// plugin's tools.
+    pub fn load_with(
+        studio: &Path,
+        catalog: &ToolCatalog,
+        offers: &[PluginOffer],
+    ) -> Result<Self, StudioError> {
         let team_path = studio.join("team.toml");
         let team = Team::parse(&read(&team_path)?)?;
         let roles = load_roles(&studio.join("agents"), catalog)?;
         let skills = crate::skill::load_all(&studio.join("skills"))?;
-        check_skills(&roles, skills.iter().map(|(name, _)| name.as_str()))?;
-        Self::resolve(&team, roles, catalog)
+        let listed = crate::plugin::listed(&team, offers, catalog)?;
+        let names = skills
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .chain(listed.skills.keys().map(String::as_str));
+        let plugin_files: Vec<RoleFile> = listed.roles.iter().map(|(f, _)| f.clone()).collect();
+        check_skills(&roles, names.clone())?;
+        check_skills(&plugin_files, names)?;
+        let mut roster = Self::resolve(&team, roles, catalog)?;
+        for (file, tools) in listed.roles {
+            roster.roles.push(resolve_role(&team, file, &tools)?);
+        }
+        roster.roles.sort_by(|a, b| a.role.cmp(&b.role));
+        roster.plugin_skills = listed.skills;
+        Ok(roster)
+    }
+
+    /// Plugin skills the team lists, by synced name.
+    pub fn plugin_skills(&self) -> &BTreeMap<String, String> {
+        &self.plugin_skills
     }
 
     /// An enabled role.

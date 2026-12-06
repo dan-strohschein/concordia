@@ -47,7 +47,7 @@
 
 @fn ComponentGet.call
 @sig (engine: Engine, _: CallCtx, p: ComponentGetParams) -> ValueResult ! ApiError
-@calls [require_component, view, world_of, resolve, current]
+@calls [unloaded_plugin, view, require_component, world_of, resolve, current]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
 @source_line 132
@@ -93,7 +93,7 @@
 @calls [refuse_write, require_component, default_of, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, already_has, edit, current]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 155
+@source_line 157
 
 ---
 
@@ -125,7 +125,7 @@
 @calls [refuse_write, require_component, write_play, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, edit]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 186
+@source_line 188
 
 ---
 
@@ -170,7 +170,7 @@
 @calls [refuse_write, require_component, concordia-api.merge_patch, write_play, world_of, resolve, current, concordia-api.Engine.scene, edit]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 218
+@source_line 220
 
 ---
 
@@ -204,7 +204,7 @@
 @calls [refuse_write, require_component, concordia-api.Engine.scene, resolve, current, edit]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 260
+@source_line 262
 
 ---
 
@@ -1795,7 +1795,7 @@
 @sig (engine: Engine, ctx: CallCtx, method: str, entity: EntityRef, component: str, value: fn(Value?) -> Value?) -> Value? ! ApiError
 @calls [concordia-api.CallCtx.actor, concordia-api.Engine.registry_and_play_mut, concordia-api.ApiError.from_kind, resolve, missing, concordia-api.value_invalid, concordia-api.ecs]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 287
+@source_line 289
 
 ---
 
@@ -1804,7 +1804,7 @@
 @sig (engine: Engine, component: str) -> Value ! ApiError
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info, concordia-api.internal, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 318
+@source_line 320
 
 ---
 
@@ -1812,7 +1812,7 @@
 @sig (id: EntityId, component: str) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 336
+@source_line 338
 
 ---
 
@@ -1821,7 +1821,7 @@
 @sig (world: World, id: EntityId, component: str) -> Value ! ApiError
 @calls [concordia-terra.World.get_json, missing]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 345
+@source_line 347
 
 ---
 
@@ -1830,7 +1830,7 @@
 @sig (world: World, id: EntityId, component: str) -> ApiError
 @calls [concordia-terra.World.component_names, concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 352
+@source_line 354
 
 ---
 
@@ -1838,7 +1838,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 361
+@source_line 363
 
 ---
 
@@ -2109,9 +2109,18 @@
 @fn refuse_write
 @purpose Refuses a write to `component` when it belongs to a known plugin that is not loaded
 @sig (engine: Engine, component: str) -> None ! ApiError
-@calls [require_component, concordia-api.Engine.scene_read_options, concordia-scene.ReadOptions.plugin_of, missing_plugin]
+@calls [unloaded_plugin, missing_plugin]
 @source_file crates/concordia-api/src/methods/opaque.rs
 @source_line 11
+
+---
+
+@fn unloaded_plugin
+@purpose The known plugin `component` belongs to when that plugin isn't loaded: its type is not registered, or the plugin is...
+@sig (engine: Engine, component: str) -> PluginId?
+@calls [concordia-api.Engine.scene_read_options, concordia-scene.ReadOptions.plugin_of, require_component, concordia-scene.ReadOptions.is_inactive]
+@source_file crates/concordia-api/src/methods/opaque.rs
+@source_line 20
 
 ---
 
@@ -2120,7 +2129,7 @@
 @sig (component: str, plugin: PluginId) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.with, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-api/src/methods/opaque.rs
-@source_line 22
+@source_line 28
 
 ---
 
@@ -2129,7 +2138,7 @@
 @sig (engine: Engine, world: WorldSel?, entity: EntityRef, component: str) -> Value? ! ApiError
 @calls [world_of, resolve, concordia-scene.opaque_components]
 @source_file crates/concordia-api/src/methods/opaque.rs
-@source_line 40
+@source_line 46
 
 ---
 
@@ -2232,11 +2241,20 @@
 
 ---
 
+@fn dynamic_descriptions
+@purpose Every dynamic (plugin) method's description, in name order: what an attached client mirrors
+@sig (engine: Engine) -> [Value]
+@calls [concordia-api.MethodRegistry.all]
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 63
+
+---
+
 @fn describe
 @purpose A method's description; a dynamic method also names its owner
 @sig (method: AnyMethod) -> Value
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 63
+@source_line 74
 
 ---
 
@@ -2253,7 +2271,7 @@
 @sig (engine: Engine) -> Value
 @calls [concordia-api.component_names, concordia-reflect.TypeRegistry.get_by_name]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 78
+@source_line 89
 
 ---
 
@@ -2261,7 +2279,7 @@
 @sig (engine: Engine, name: str) -> ApiError
 @calls [concordia-api.MethodRegistry.all_names, concordia-reflect.TypeRegistry.names, concordia-core.did_you_mean, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 95
+@source_line 106
 
 ---
 
@@ -2269,7 +2287,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 110
+@source_line 121
 
 ---
 

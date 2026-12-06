@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 merged (#419); 18.8 merged (#423); 18.9 merged (#424) overnight; 18.10 gate and docs done. **Gate green locally; waiting only on the author re-blessing 18.9 (gate item 6)** · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **Done** (gate passed; every step re-blessed by the author 2026-12-06). 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 merged (#419); 18.8 merged (#423); 18.9 merged (#424); 18.10 merged (#426); 18.9 and 18.10 re-blessed by the author 2026-12-06 (gate item 6) · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -240,7 +240,7 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - `no-raw-colours.test.ts::every_area_is_on` is gate item 1.
 - `just gate M18` goes through `gate-tests`, which sends M18 (editor-only) to a new `just editor-gate`: `just editor-test` (lint with the licence check, every unit test including the WCAG and colour checks, every e2e spec), then `m18.spec.ts`.
 - Docs: `editor/AGENTS.md` (colours as data, kind colours, what each hover effect means, the blocks and classes, the status bar, agent docks as tabs, the gate and review commands), `editor/README.md`, and `editor-ux.md`'s "Look and feel", rewritten from "for now" to the shipped rules.
-- Gate state: items 1–3 and 5 pass in the unit suite; item 4 passes locally. Pre-existing slow-engine failures in other specs (logged under 18.7, 18.8 and 18.9) aren't M18's. Item 6: every step is approved except 18.9 and 18.10, merged overnight for the author to re-bless.
+- Gate state: items 1–3 and 5 pass in the unit suite; item 4 passes locally. Pre-existing slow-engine failures in other specs (logged under 18.7, 18.8 and 18.9) aren't M18's. Item 6: every step is approved; the author re-blessed 18.9 and 18.10 on 2026-12-06.
 
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.

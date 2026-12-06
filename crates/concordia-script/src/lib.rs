@@ -19,6 +19,7 @@ pub use concordia_script_protocol::{
 
 mod error;
 mod host;
+mod play;
 mod processor;
 mod register;
 mod reload;
@@ -33,6 +34,7 @@ pub use error::{ScriptError, ScriptFault};
 pub use host::{
     FaultReport, HostConfig, LogLine, ReloadReport, ScriptHost, Templates, TypeMigration,
 };
+pub use play::schedule_hosts;
 pub use processor::ScriptProcessor;
 pub use register::register_module;
 pub use reload::changed_types;

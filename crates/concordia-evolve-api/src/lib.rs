@@ -21,7 +21,7 @@ pub use desc::{GenDesc, ImporterDesc, MethodDecl, MethodDesc, PluginDesc, Studio
 pub use error::{PluginError, RegisterError};
 pub use host::{HostApi, MethodHandler};
 pub use id::{IdError, MAX_ID_LEN, PluginId};
-pub use import::{ImportedArtifact, ImportedAsset};
+pub use import::{GeneratedFile, ImportedArtifact, ImportedAsset};
 pub use registrar::Registrar;
 pub use run::run_plugin;
 

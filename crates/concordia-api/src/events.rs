@@ -32,6 +32,9 @@ pub enum Topic {
     studio,
     /// Asset files written or imported (`path`, `id`, `actor`), e.g. by `material.set` or `asset.import`.
     asset,
+    /// The plugin methods changed (a plugin enabled, disabled or reloaded): `generation` and
+    /// every plugin method's `schema.get` description in `dynamic`.
+    methods,
 }
 
 /// Sinks and subscriptions by session.
@@ -80,6 +83,22 @@ impl EventHub {
                 sink(message.clone());
             }
         }
+    }
+}
+
+/// Publishes the `methods` event when the dynamic method tier changed since the last one.
+pub(crate) fn publish_methods(engine: &mut Engine) {
+    let generation = engine.methods.generation();
+    if generation == engine.methods_published {
+        return;
+    }
+    engine.methods_published = generation;
+    if engine.events.wants(Topic::methods) {
+        let dynamic = crate::methods::schema::dynamic_descriptions(engine);
+        engine.events.publish(
+            Topic::methods,
+            json!({"generation": generation, "dynamic": dynamic}),
+        );
     }
 }
 

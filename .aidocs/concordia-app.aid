@@ -1441,3 +1441,12 @@
 @calls [concordia-evolve.Lockfile.parse]
 @source_file crates/concordia-app/src/project.rs
 @source_line 192
+
+---
+
+@fn Project.plugins_module
+@purpose The `[plugins]` module with this build's plugin hosts
+@sig (self) -> PluginsModule
+@calls [concordia-evolve/engine.PluginsModule.new]
+@source_file crates/concordia-app/src/project.rs
+@source_line 608

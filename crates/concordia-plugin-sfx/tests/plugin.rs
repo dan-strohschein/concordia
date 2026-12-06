@@ -22,6 +22,7 @@ fn sfx_plugin_registers_the_sfx_provider_as_it_is() {
         extensions: vec!["wav".into()],
         request_schema: SfxProvider.request_schema(),
         procedural: SfxProvider.procedural(),
+        version: Some(SfxProvider.version()),
     };
     assert_eq!(provider, &expected);
     assert!(provider.procedural, "the Sfx provider is procedural");

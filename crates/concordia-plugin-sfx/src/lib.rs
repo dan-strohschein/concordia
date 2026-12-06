@@ -34,6 +34,7 @@ fn desc(provider: &dyn ContentProvider) -> GenDesc {
             .collect(),
         request_schema: provider.request_schema(),
         procedural: provider.procedural(),
+        version: Some(provider.version()),
     }
 }
 

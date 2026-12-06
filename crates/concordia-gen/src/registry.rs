@@ -36,6 +36,13 @@ impl ProviderRegistry {
         self
     }
 
+    /// Removes provider `id` (a disabled plugin's); unchanged when it isn't registered.
+    #[must_use]
+    pub fn without(mut self, id: &str) -> Self {
+        self.providers.retain(|p| p.id() != id);
+        self
+    }
+
     /// The provider `id`.
     pub fn get(&self, id: &str) -> Option<&Arc<dyn ContentProvider>> {
         self.providers.iter().find(|p| p.id() == id)
@@ -44,5 +51,20 @@ impl ProviderRegistry {
     /// Every provider.
     pub fn iter(&self) -> impl Iterator<Item = &Arc<dyn ContentProvider>> {
         self.providers.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_removes_only_the_named_provider() {
+        let registry = ProviderRegistry::procedural().without("sfx");
+        assert!(registry.get("sfx").is_none());
+        assert!(registry.get("mesh").is_some());
+        let registry = registry.without("nope");
+        let ids: Vec<&str> = registry.iter().map(|p| p.id()).collect();
+        assert_eq!(ids, ["mesh", "music", "texture"]);
     }
 }
