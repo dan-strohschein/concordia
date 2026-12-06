@@ -67,4 +67,17 @@ mod tests {
         let ids: Vec<&str> = registry.iter().map(|p| p.id()).collect();
         assert_eq!(ids, ["mesh", "music", "texture"]);
     }
+
+    #[test]
+    fn without_instance_removes_only_that_provider() {
+        let shadow: Arc<dyn ContentProvider> = Arc::new(crate::sfx::SfxProvider);
+        let registry = ProviderRegistry::procedural().with(Arc::clone(&shadow));
+        let other: Arc<dyn ContentProvider> = Arc::new(crate::sfx::SfxProvider);
+        let kept = registry.clone().without_instance(&other);
+        assert!(Arc::ptr_eq(kept.get("sfx").unwrap(), &shadow));
+        let registry = registry.without_instance(&shadow);
+        assert!(registry.get("sfx").is_none());
+        let ids: Vec<&str> = registry.iter().map(|p| p.id()).collect();
+        assert_eq!(ids, ["mesh", "music", "texture"]);
+    }
 }
