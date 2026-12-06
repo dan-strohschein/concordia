@@ -1,0 +1,54 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-plugin-obj
+@lang rust
+@version 0.0.0
+@purpose The first-party `concordia.obj` plugin (M6 6.7a): `concordia-import-obj`'s OBJ importer, linked into the engine and...
+@depends [concordia-assets, concordia-evolve-api, concordia-evolve/native]
+@aid_version 0.2
+
+---
+
+@const MANIFEST
+@purpose The plugin's `evolve.toml`, as `concordia new` writes it into a project
+@type str
+@value include_str!("../evolve.toml")
+@source_file crates/concordia-plugin-obj/src/lib.rs
+@source_line 14
+
+---
+
+@type ObjPlugin
+@kind struct
+@purpose The OBJ plugin: declares [`ObjImporter`] under its own name, version and extensions
+@methods register
+@implements [Debug, Default, Plugin]
+@source_file crates/concordia-plugin-obj/src/lib.rs
+@source_line 18
+
+---
+
+@fn ObjPlugin.register
+@sig (self, r: Registrar) -> None ! RegisterError
+@calls [concordia-evolve-api.Registrar.importer, describe]
+@trait_impl Plugin
+@source_file crates/concordia-plugin-obj/src/lib.rs
+@source_line 21
+
+---
+
+@fn linked
+@purpose The plugin as the engine links it: a fresh [`ObjImporter`] instance as its importer body
+@sig () -> LinkedPlugin
+@calls [concordia-evolve/native.LinkedPlugin.new]
+@source_file crates/concordia-plugin-obj/src/lib.rs
+@source_line 29
+
+---
+
+@fn describe
+@purpose `importer`'s descriptor: its own name, version and extensions
+@sig (importer: dyn Importer) -> ImporterDesc
+@calls [concordia-assets.Importer.name, concordia-assets.Importer.version, concordia-assets.Importer.extensions]
+@source_file crates/concordia-plugin-obj/src/lib.rs
+@source_line 37
