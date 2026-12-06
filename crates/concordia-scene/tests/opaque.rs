@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use common::{canonical_fixtures, fixture, registry};
 use concordia_command::{EditOp, OpaqueTable};
 use concordia_core::id::{DeterministicIdGen, EntityId};
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use concordia_reflect::{Reflect, TypeRegistry};
 use concordia_scene::{
     OpaqueComponent, OpaqueValue, ReadOptions, SceneError, instantiate_prefab, load_into_world,

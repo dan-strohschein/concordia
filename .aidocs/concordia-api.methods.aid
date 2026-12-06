@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The M0 methods and the helpers they share
-@depends [concordia-api, concordia-command, concordia-core, concordia-evolve, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim, concordia-terra/storage]
+@depends [concordia-api, concordia-command, concordia-core, concordia-evolve-api, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim, concordia-terra/storage]
 @aid_version 0.2
 
 ---
@@ -2118,7 +2118,7 @@
 @fn missing_plugin
 @purpose `NotPermitted`, naming the plugin and how to enable it
 @sig (component: str, plugin: PluginId) -> ApiError
-@calls [concordia-api.ApiError.new, concordia-api.ApiError.with, concordia-evolve.PluginId.as_str]
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.with, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-api/src/methods/opaque.rs
 @source_line 22
 

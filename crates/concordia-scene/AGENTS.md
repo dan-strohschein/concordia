@@ -9,7 +9,7 @@ The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stabl
 - `SceneDoc`, `PrefabDoc`, `EntityDoc`, `SceneMeta`, `FORMAT_VERSION`
 - `load_into_world`, `snapshot_world`, `instantiate_prefab` (returns `EditOp`s for `concordia-command`)
 - `builtin::{Name, Transform, Parent, Velocity, Driven, register, integrate_velocity, headless_schedule, lod_position}` (`integrate_velocity` skips the entities in the `Driven` resource, which physics fills with its dynamic bodies); `world_transforms` / `world_transform` (from a `World`) and `world_matrix_with` (the same rules from `Transform` and `Parent` lookups, for processors that read only their declared columns; `world_transform` delegates to it; M2 2.7a.2); `headless_schedule` puts `terra.lod` (from `lod_position`, the world translation) first in `PrePhysics` (2.4b.1, ADR-0076)
-- Opaque components (M6 6.5a, ADR-0142): `ReadOptions` (known plugin ids, default none), `read_scene_with`, `read_prefab_with`; `EntityDoc.opaque`, `EntityDoc::new`; `OpaqueComponent` (`new`, `name`, `plugin`, `value`, `remapped`, `store_op`, `to_json`, `from_json`), `OpaqueValue` (`remap`, `to_ron`), `OpaqueBody`; `opaque_components(world, id)`
+- Opaque components (M6 6.5a, ADR-0142): `ReadOptions` (known plugin ids, default none), `read_scene_with`, `read_prefab_with`; `EntityDoc.opaque`, `EntityDoc::new`; `OpaqueComponent` (`new`, `name`, `plugin`, `value`, `remapped`, `store_op`, `to_json`, `from_json`), `OpaqueValue` (`remap`, `to_ron`), `OpaqueBody`; `opaque_components(world, id)` `PluginId` comes from `concordia-evolve-api`, its home (not `concordia-evolve`, which depends on `concordia-api` since M6 6.3).
 - `SceneError`
 
 ## Invariants

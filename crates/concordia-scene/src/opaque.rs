@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use concordia_command::EditOp;
 use concordia_core::id::EntityId;
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use serde_json::Value;
 
 use crate::error::SceneError;

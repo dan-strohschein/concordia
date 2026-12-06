@@ -1230,7 +1230,7 @@
 @fn ReadOptions.plugin_of
 @purpose The known plugin whose component `name` is (`<id>.<Type>`, the longest id wins)
 @sig (self, name: str) -> PluginId?
-@calls [owns, concordia-evolve.PluginId.as_str]
+@calls [owns, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-scene/src/read.rs
 @source_line 37
 
@@ -1249,7 +1249,7 @@
 @fn owns
 @purpose True when `name` is `<plugin>.<Type>`.
 @sig (plugin: PluginId, name: str) -> bool
-@calls [concordia-evolve.PluginId.as_str]
+@calls [concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-scene/src/opaque.rs
 @source_line 94
 

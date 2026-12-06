@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use common::{Gadget, Inner, Mode, registry};
 use concordia_core::id::{DeterministicIdGen, IdSource};
 use concordia_core::math::{Quat, Vec2, Vec3};
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use concordia_scene::builtin::{Name, Transform};
 use concordia_scene::{
     ReadOptions, SceneMeta, read_scene, read_scene_with, snapshot_world, write_scene,
