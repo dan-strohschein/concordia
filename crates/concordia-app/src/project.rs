@@ -606,7 +606,12 @@ impl Project {
 
     /// The `[plugins]` module with this build's plugin hosts.
     fn plugins_module(&self) -> concordia_evolve::PluginsModule {
+        let concordia = self.root.join(".concordia");
+        let native = concordia_evolve::NativeHost::new(concordia.join("plugins/native"));
+        let wasm = concordia_script_wasm::WasmPluginHost::new(Some(concordia.join("ddc")));
         concordia_evolve::PluginsModule::new(&self.root)
+            .with_host(Arc::new(native))
+            .with_host(Arc::new(wasm))
     }
 
     /// `[audio]`'s settings for `playback` (none without the section): the voice pool, the bus

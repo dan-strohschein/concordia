@@ -429,6 +429,24 @@ impl Engine {
         crate::templates::catalog(self)
     }
 
+    /// The project's templates, compiled against the registry, by name; ones that don't compile
+    /// are skipped (`entity.templates` reports their problems).
+    pub fn compiled_templates(
+        &self,
+    ) -> Result<
+        std::collections::BTreeMap<String, Arc<concordia_terra_sim::CompiledTemplate>>,
+        ApiError,
+    > {
+        Ok(self
+            .template_catalog()?
+            .iter()
+            .filter_map(|t| {
+                let compiled = t.compile(self.registry()).ok()?;
+                Some((t.name.clone(), Arc::new(compiled)))
+            })
+            .collect())
+    }
+
     /// The play-world RNG seed (`[sim] seed`).
     pub fn sim_seed(&self) -> u64 {
         self.config.sim_seed

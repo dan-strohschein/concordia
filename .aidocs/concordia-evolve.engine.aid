@@ -560,6 +560,8 @@
   fn desc(self) -> PluginDesc
   fn register_methods(self, methods: MethodRegistry) -> [str] ! ApiError
   fn as_any_mut(mut self) -> dyn Any
+  fn extensions(self) -> dyn PluginCalls?
+  fn script_host(self) -> ScriptHost?
 @source_file crates/concordia-evolve/src/engine/host.rs
 @source_line 62
 
@@ -714,3 +716,70 @@
 @sig (desc: PluginDesc) -> PluginOffer
 @source_file crates/concordia-evolve/src/engine/state.rs
 @source_line 202
+
+---
+
+@fn LoadedPlugin.script_host
+@purpose Its script host, whose processors run in play; `None` when it has no systems
+@sig (self) -> ScriptHost?
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 76
+
+---
+
+@trait PluginCalls
+@purpose A plugin's importer and gen provider bodies (what `Registrar::importer`/`gen_provider` declared), callable from any thread
+@extends Send, Sync
+@requires
+  fn import_asset(self, importer: str, path: str, bytes: bytes, settings: Value) -> ImportedAsset ! PluginError
+  fn generate(self, provider: str, request: Value, seed: u64) -> GeneratedFile ! PluginError
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 89
+
+---
+
+@fn PluginsModule.start_play_in
+@purpose Every loaded plugin's systems, in id order; faulted ones get a fresh start
+@sig (self, engine: Engine, _world: World) -> PlaySetup ! ApiError
+@calls [PluginsHandle.lock, LoadedPlugin.script_host, concordia-api.Engine.compiled_templates, concordia-script.schedule_hosts, concordia-api.ApiError.new]
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 96
+
+---
+
+@fn NativeHost.load
+@purpose Linked plugins load from the binary; others through 6.3's approval gate (`PluginDir::open`, `NativeHost::load`)
+@sig (self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
+@calls [concordia-evolve/native.NativeHost.is_linked, concordia-evolve/native.NativeHost.load_linked, concordia-evolve/native.PluginDir.open, concordia-evolve/native.HostError.to_api_error]
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 20
+
+---
+
+@fn NativeHost.reload
+@purpose Swaps in the approved new build; a linked plugin is refused (`NotPermitted`), and with no play world an empty world migrates
+@sig (self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
+@calls [concordia-evolve/native.NativeHost.is_linked, concordia-evolve/native.PluginDir.open, concordia-evolve/native.NativeHost.reload]
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 36
+
+---
+
+@fn NativePlugin.script_host
+@purpose Its script host
+@sig (self) -> ScriptHost?
+@calls [concordia-evolve/native.NativePlugin.host]
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 90
+
+---
+
+@fn provider_version
+@purpose A gen provider's version: the one it declares, else its plugin's semver major, so a rebuild of the same declared version keeps `inputs_hash` (and `gen.restore`) stable
+@sig (desc: GenDesc, plugin: Version) -> u32
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 77

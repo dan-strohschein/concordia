@@ -2,16 +2,14 @@
 
 use std::any::Any;
 
-use std::sync::Arc;
-
 use concordia_api::{
     ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, MethodInfo, PlaySetup,
 };
 use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
-use concordia_script::{HostConfig, ScriptHost, Templates, TestBackend};
+use concordia_script::{HostConfig, ScriptHost, TestBackend, schedule_hosts};
 use concordia_script_guest::Module;
-use concordia_terra::{Phase, SystemCtx, World, system};
+use concordia_terra::World;
 
 use crate::config::ScriptsConfig;
 use crate::state::{Handle, Loaded, ScriptsState};
@@ -138,35 +136,16 @@ impl EngineModule for ScriptsModule {
         if scripts.loaded.is_empty() {
             return Ok(setup);
         }
-        let templates = compiled_templates(engine)?;
-        for loaded in &scripts.loaded {
-            loaded.host.enable_all();
-            let processors = loaded
-                .host
-                .processors(engine.registry(), &templates)
-                .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
-            for processor in processors {
-                setup.schedule.add_processor(processor);
-            }
-        }
+        let templates = engine.compiled_templates()?;
         let hosts: Vec<ScriptHost> = scripts.loaded.iter().map(|l| l.host.clone()).collect();
-        let emit = system(EMIT_LOGS, move |_: &mut World, _: &SystemCtx<'_>| {
-            hosts.iter().for_each(ScriptHost::emit_logs);
-        });
-        setup.schedule.add_in(Phase::Presentation, emit);
+        schedule_hosts(
+            &hosts,
+            engine.registry(),
+            &templates,
+            &mut setup.schedule,
+            EMIT_LOGS,
+        )
+        .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
         Ok(setup)
     }
-}
-
-/// The project's templates, compiled; ones that don't compile are skipped (`entity.templates`
-/// reports their problems).
-fn compiled_templates(engine: &Engine) -> Result<Templates, ApiError> {
-    let catalog = engine.template_catalog()?;
-    Ok(catalog
-        .iter()
-        .filter_map(|t| {
-            let compiled = t.compile(engine.registry()).ok()?;
-            Some((t.name.clone(), Arc::new(compiled)))
-        })
-        .collect())
 }

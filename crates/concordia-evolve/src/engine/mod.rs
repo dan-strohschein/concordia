@@ -6,13 +6,15 @@ mod check;
 mod extend;
 mod host;
 mod methods;
+mod native;
 mod state;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use concordia_api::{EngineModule, MethodInfo};
+use concordia_api::{ApiError, ApiErrorKind, EngineModule, MethodInfo, PlaySetup};
 use concordia_command::DocumentChange;
+use concordia_script::{ScriptHost, schedule_hosts};
 
 pub use check::{TOOL_TOKEN_BUDGET, tool_tokens};
 pub use host::{LoadedPlugin, PluginCalls, PluginHost, PluginSpec, ReloadCtx};
@@ -23,6 +25,9 @@ pub use methods::{
 };
 
 use state::{PROJECT_FILE, Plugins, PluginsHandle};
+
+/// The system that logs what plugin systems reported during a tick (exclusive, after them).
+const EMIT_LOGS: &str = "plugins.emit_logs";
 
 /// The `[plugins]` engine module: present only when `concordia.toml` has `[plugins]`.
 pub struct PluginsModule {
@@ -85,6 +90,35 @@ impl EngineModule for PluginsModule {
         if deferred && engine.world(concordia_api::WorldSel::play).is_err() {
             reconcile(&self.handle, engine);
         }
+    }
+
+    /// Every loaded plugin's systems, in id order; faulted ones get a fresh start.
+    fn start_play_in(
+        &self,
+        engine: &mut concordia_api::Engine,
+        _world: &mut concordia_terra::World,
+    ) -> Result<PlaySetup, ApiError> {
+        let mut setup = PlaySetup::default();
+        let hosts: Vec<ScriptHost> = {
+            let plugins = self.handle.lock();
+            let loaded = plugins.loaded.values();
+            loaded
+                .filter_map(|l| l.plugin.script_host().cloned())
+                .collect()
+        };
+        if hosts.is_empty() {
+            return Ok(setup);
+        }
+        let templates = engine.compiled_templates()?;
+        schedule_hosts(
+            &hosts,
+            engine.registry(),
+            &templates,
+            &mut setup.schedule,
+            EMIT_LOGS,
+        )
+        .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
+        Ok(setup)
     }
 
     /// An edit, undo or redo of `concordia.toml` loads or unloads plugins to match it.

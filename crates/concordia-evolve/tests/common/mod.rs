@@ -22,6 +22,9 @@ pub const PROVIDER: &str = "hello.words";
 /// The output version `acme.hello` declares for its gen provider.
 pub const PROVIDER_VERSION: u32 = 7;
 
+/// The example native plugin (`examples/plugins/hello-native`), linked by the native tests.
+pub const NATIVE_ID: &str = "concordia.hello-native";
+
 pub const TOML: &str = "[project]\nname = \"p\"\n\n# Plugins this project may load.\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n";
 
 const MANIFEST: &str = r#"[plugin]
@@ -64,6 +67,8 @@ pub struct Rig {
 pub struct Setup {
     pub threads: usize,
     pub host: Arc<host::LinkedHost>,
+    /// Loads native plugins with 6.3's host instead of the fake `host`.
+    pub native: Option<Arc<concordia_evolve::NativeHost>>,
     /// Adds the Studio module on `studio/` (after `concordia_studio::init`).
     pub studio: bool,
 }
@@ -73,6 +78,7 @@ impl Default for Setup {
         Self {
             threads: 1,
             host: Arc::new(host::LinkedHost::hello()),
+            native: None,
             studio: false,
         }
     }
@@ -83,7 +89,10 @@ pub fn config(root: &Path, setup: &Setup) -> EngineConfig {
     config.deterministic_ids = Some(7);
     config.threads = NonZeroUsize::new(setup.threads).unwrap();
     config.journal.sync = false;
-    config.known_plugins = [PluginId::new(ID).unwrap()].into_iter().collect();
+    config.known_plugins = [ID, NATIVE_ID]
+        .into_iter()
+        .map(|id| PluginId::new(id).unwrap())
+        .collect();
     let mut modules: Vec<Arc<dyn concordia_api::EngineModule>> = vec![
         Arc::new(concordia_assets::AssetsModule::new(root)),
         Arc::new(concordia_gen::GenModule::new(
@@ -95,7 +104,10 @@ pub fn config(root: &Path, setup: &Setup) -> EngineConfig {
             root, "studio",
         )));
     }
-    let host: Arc<dyn concordia_evolve::PluginHost> = setup.host.clone();
+    let host: Arc<dyn concordia_evolve::PluginHost> = match &setup.native {
+        Some(native) => native.clone(),
+        None => setup.host.clone(),
+    };
     modules.push(Arc::new(PluginsModule::new(root).with_host(host)));
     config.modules = modules;
     config

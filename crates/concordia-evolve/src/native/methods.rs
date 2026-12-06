@@ -1,14 +1,14 @@
 //! A plugin's methods in the engine's dynamic tier (ADR-0143): each call runs the plugin with an
 //! [`EngineHost`], so its Engine API calls are recorded as `plugin:<id>`.
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, DynMethodInfo, Engine, MethodRegistry};
 use concordia_core::id::SessionId;
 use concordia_evolve_api::{HostApi, MethodDecl, PluginDesc, PluginError};
 use serde_json::Value;
 
-use super::caller::{CallerSlot, current};
+use super::caller::{CallerSlot, PluginCaller, current};
 
 /// The engine as a native plugin's method sees it: Engine API calls in the caller's session,
 /// mutating ones as `plugin:<id>`. Native plugins are trusted, so calls are not gated (WASM
@@ -60,6 +60,21 @@ impl HostApi for EngineHost<'_> {
     fn log(&mut self, message: &str) {
         tracing::info!(target: "concordia::plugin", actor = %self.actor, "{message}");
     }
+
+    fn mutates(&self, method: &str) -> Option<bool> {
+        self.engine.methods().lookup(method).map(|m| m.mutates())
+    }
+}
+
+/// Registers `desc`'s methods in the dynamic tier, owned by its plugin id, each calling `caller`
+/// with an [`EngineHost`] (any host's plugins: a denial maps to −32020); if one is refused, none
+/// stay.
+pub fn register_plugin_methods(
+    methods: &MethodRegistry,
+    desc: &PluginDesc,
+    caller: Arc<dyn PluginCaller>,
+) -> Result<Vec<String>, ApiError> {
+    register(methods, desc, &Arc::new(RwLock::new(caller)))
 }
 
 /// Registers every method in `desc`, owned by its plugin id; if one is refused, the ones

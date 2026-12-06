@@ -56,10 +56,12 @@ With a `[plugins]` section the engine adds the `plugins` module, and every enabl
 - `plugin.list`: each plugin's version, module kinds, whether it is enabled and loaded (and why not), its approval state and grants, and the methods, components, systems, importers and gen providers it adds.
 - `plugin.enable {"id": "acme.hello"}` is **live**: the plugin loads, its methods become tools at once (MCP clients get `tools/list_changed`), its components register, and its systems run from the next `sim.play`. It writes `concordia.toml` as one undo step (`txn.undo` disables it again), so a scene must be open. A native plugin must be approved first; enabling an unapproved one is refused with the `approve` line.
 - `plugin.disable {"id": …}` follows Unreal: the plugin's tools go at once; its components already in the open scene stay typed until the next `scene.open`, which keeps them as read-only opaque components (saved byte for byte). It is refused while a play world exists, naming the entities that hold the plugin's components: `sim.stop` first.
-- `plugin.reload {"id": …}` swaps in a plugin's current build (hot reload).
+- `plugin.reload {"id": …}` swaps in a plugin's current build (hot reload). A native library must be approved again first; a plugin linked into the binary can't reload (rebuild it).
 - `plugin.check` runs `concordia plugin check`'s checks, warns about plugin tool definitions over 2k tokens, and lists **missing plugins**: plugins whose components the open scene keeps opaque, with the component names and how many entities hold them. `plugin.enable` (or `concordia plugin add`) brings them back.
 
 Plugin edits are attributed to `plugin:<id>` in the journal. An MCP server attached to the editor's engine sees the plugin tools too.
+
+Native plugins load through the approval gate (or from the binary, when linked in); WASM plugins load sandboxed with the grants `evolve.lock` records, and a call outside them fails with `capability_denied` (−32020) and the `concordia plugin grant` line to run. A gen provider reports the output version its `GenDesc` declares (`version`), or else its plugin's major version, so rebuilding a plugin never invalidates `gen.restore`.
 
 ### Plugin roles and skills in Agent Studio
 A plugin may ship Studio roles and skills. They never join the team by themselves: the admin lists them in `studio/team.toml`, then runs `concordia studio sync`:

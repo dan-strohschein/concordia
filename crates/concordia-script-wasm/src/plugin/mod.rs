@@ -3,6 +3,7 @@
 //! fresh, fuelled instance whose only reach is its granted capabilities.
 
 mod component;
+mod engine;
 mod sandbox;
 mod state;
 mod v0_1;
@@ -16,6 +17,7 @@ use concordia_script::ScriptError;
 use wasmtime::component::{Component, HasSelf, Linker};
 
 pub use component::{OUT_OF_FUEL, PluginComponent};
+pub use engine::WasmPluginHost;
 pub use world::{EVOLVE_WORLD, WorldError, WorldMatch, WorldVersion, imported_world};
 
 use component::{Parts, Pre};

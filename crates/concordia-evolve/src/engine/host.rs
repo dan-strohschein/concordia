@@ -8,6 +8,7 @@ use std::sync::Arc;
 use concordia_api::{ApiError, MethodRegistry};
 use concordia_evolve_api::{GeneratedFile, ImportedAsset, PluginDesc, PluginError};
 use concordia_reflect::TypeRegistry;
+use concordia_script::ScriptHost;
 use concordia_terra::World;
 use serde_json::Value;
 
@@ -70,6 +71,11 @@ pub trait LoadedPlugin: Send + Sync {
 
     /// The plugin as `Any`, so its host can reach its own type on reload.
     fn as_any_mut(&mut self) -> &mut dyn Any;
+
+    /// Its script host, whose processors run in play; `None` when it has no systems.
+    fn script_host(&self) -> Option<&ScriptHost> {
+        None
+    }
 
     /// Its importer and gen provider bodies, which the asset database and `gen` call; `None`
     /// when it has neither.

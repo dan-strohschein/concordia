@@ -42,6 +42,7 @@ pub use manifest::{
 };
 pub use native::{
     EngineHost, HostError, LoadStage, NativeHost, NativePlugin, PluginCaller, PluginDir,
+    register_plugin_methods,
 };
 pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
 pub use project::{
