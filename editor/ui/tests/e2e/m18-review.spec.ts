@@ -15,10 +15,10 @@ test("review_18_5_window_frame", async ({ page, engine }) => {
   await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
   await expect(page.getByText("1 agent working")).toBeVisible({ timeout: 15_000 });
   await review(page, "18.5", "editing");
-  await page.getByTitle("Play").click();
+  await page.getByTitle("Play", { exact: true }).click();
   await expect(page.getByRole("status", { name: "Simulation running" })).toBeVisible();
   await review(page, "18.5", "playing");
-  await page.getByTitle("Stop").click();
+  await page.getByTitle("Stop", { exact: true }).click();
   await page.getByRole("menuitem", { name: "Editor" }).click();
   await review(page, "18.5", "editor-menu");
 });
