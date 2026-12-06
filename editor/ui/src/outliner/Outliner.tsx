@@ -156,7 +156,7 @@ export function Outliner({ session, selected, onSelect }: Props) {
         data-selected={node.id === selected}
         style={{ height: ROW_HEIGHT, paddingLeft: 6 + depth * 14 }}
       >
-        <Icon name="entity" size={14} agent={touched.has(node.id)} />
+        <Icon name="entity" kind="model" size={14} agent={touched.has(node.id)} />
         {renaming === node.id ? (
           <input
             autoFocus

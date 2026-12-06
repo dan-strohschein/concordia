@@ -1,10 +1,10 @@
 // Applies the tokens as CSS variables, so styles say `var(--c-ion)` instead of a value.
-import { colour, font, motion, radius, size, space } from "./tokens";
+import { colour, font, kind, motion, radius, size, space } from "./tokens";
 
 const px = (n: number) => `${n}px`;
 const ms = (n: number) => `${n}ms`;
 
-/** Every token as a CSS variable: `--c-*`, `--font-*`, `--size-*`, `--radius-*`, `--space-*`, `--motion-*`. */
+/** Every token as a CSS variable: `--c-*`, `--k-*`, `--font-*`, `--size-*`, `--radius-*`, `--space-*`, `--motion-*`. */
 export function cssVariables(): Record<string, string> {
   const group = <T extends Record<string | number, string | number>>(
     prefix: string,
@@ -13,6 +13,7 @@ export function cssVariables(): Record<string, string> {
   ) => Object.entries(values).map(([k, v]) => [`--${prefix}-${k}`, unit(v as T[keyof T])] as const);
   return Object.fromEntries([
     ...group("c", colour, String),
+    ...group("k", kind, String),
     ...group("font", font, String),
     ...group("size", size, (v) => px(v)),
     ...group("radius", radius, (v) => px(v)),

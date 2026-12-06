@@ -1,7 +1,7 @@
 // The Nightfall theme (ADR-0380): tokens, contrast and CSS variables (M18 18.1).
 import { applyTheme, cssVariables } from "../../src/theme/applyTheme";
 import { contrastRatio, relativeLuminance } from "../../src/theme/contrast";
-import { DISTINCT_PAIRS, TEXT_PAIRS, colour } from "../../src/theme/tokens";
+import { DISTINCT_PAIRS, TEXT_PAIRS, colour, kind } from "../../src/theme/tokens";
 
 test("relative_luminance_follows_wcag", () => {
   expect(relativeLuminance("#000000")).toBe(0);
@@ -47,4 +47,23 @@ test("apply_theme_writes_every_token_as_a_variable", () => {
   applyTheme(root);
   for (const [name, value] of Object.entries(vars)) expect(root.style.getPropertyValue(name)).toBe(value);
   expect(root.style.colorScheme).toBe("dark");
+});
+
+// M18 18.6b: icon colours by kind (folders, scenes, materials…), apart from the signal colours.
+test("kind_colours_stand_out_on_every_dock_surface", () => {
+  for (const [name, hex] of Object.entries(kind)) {
+    for (const ground of ["void", "hull", "deck"] as const) {
+      const ratio = contrastRatio(hex, colour[ground]);
+      expect(ratio, `${name} on ${ground}: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
+test("kind_colours_are_not_the_crew_or_signal_colours", () => {
+  const reserved = new Set(
+    (["ion", "synapse", "pulse", "amber", "plasma", "cobalt"] as const).map((c) => colour[c].toLowerCase()),
+  );
+  for (const hex of Object.values(kind)) expect(reserved.has(hex.toLowerCase())).toBe(false);
+  expect(new Set(Object.values(kind)).size).toBe(Object.keys(kind).length);
+  expect(cssVariables()["--k-folder"]).toBe(kind.folder);
 });

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
 import { Icon, type IconName } from "../icons/Icon";
+import type { KindName } from "../theme/tokens";
 import { Button } from "../ui/Button";
 import "../ui/styles";
 import { isRigFile } from "../inspector/RigFileInspector";
@@ -14,6 +15,17 @@ import { baseName, buildTree, type FolderNode, type ProjectFile } from "./tree";
 
 /** The drag-and-drop type carrying a `ProjectFile` as JSON. */
 export const FILE_DRAG_TYPE = "application/x-concordia-file";
+
+/** Each file kind's colour (`--k-*`). */
+const KINDS: Record<ProjectFile["kind"], KindName> = {
+  scene: "scene",
+  prefab: "prefab",
+  model: "model",
+  image: "image",
+  material: "material",
+  lut: "lut",
+  other: "file",
+};
 
 const ICONS: Record<ProjectFile["kind"], IconName> = {
   scene: "scene",
@@ -94,7 +106,7 @@ function Folder({ node, depth, ...rest }: RowProps & { node: FolderNode }) {
     <li role="treeitem" aria-expanded={open}>
       <div className="cn-row" data-effect="lock" style={{ paddingLeft: depth * 12 }} onClick={() => setOpen(!open)}>
         <Icon name={open ? "caretDown" : "caretRight"} size={12} />
-        <Icon name="folder" size={14} />
+        <Icon name="folder" kind="folder" size={14} />
         <span className="cn-row-label">{node.name}</span>
       </div>
       {open && (
@@ -141,7 +153,11 @@ function File({
         data-selected={isSelected}
         style={{ paddingLeft: depth * 12 + 12 }}
       >
-        <Icon name={isGraph(file.path) ? "graph" : ICONS[file.kind]} size={14} />
+        <Icon
+          name={isGraph(file.path) ? "graph" : ICONS[file.kind]}
+          kind={isGraph(file.path) ? "graph" : KINDS[file.kind]}
+          size={14}
+        />
         <span className="cn-row-label">{name}</span>
         {file.importer !== null && file.asset === null && (
           <Button aria-label={`Import ${name}`} onClick={() => onImport(file)}>

@@ -32,6 +32,21 @@ export const colour = {
 
 export type ColourName = keyof typeof colour;
 
+/** Icon colours by kind of thing (files, entities): never the crew or signal colours. */
+export const kind = {
+  folder: "#E8C268",
+  scene: "#7FDBCA",
+  model: "#8AB4FF",
+  material: "#FF8FD1",
+  image: "#9BE37A",
+  graph: "#6FA8FF",
+  prefab: "#FFA45C",
+  lut: "#FFD1A6",
+  file: "#8FA0C4",
+} as const;
+
+export type KindName = keyof typeof kind;
+
 /** The gizmo's and the Inspector's axis colours. */
 export const axis = { x: "plasma", y: "pulse", z: "cobalt" } as const satisfies Record<string, ColourName>;
 

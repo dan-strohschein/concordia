@@ -80,3 +80,16 @@ test("entities_an_agent_touched_show_the_agent_dot", async () => {
   const dot = screen.getByRole("treeitem", { name: /Crate/ }).querySelector("[data-presence]");
   expect(dot?.getAttribute("aria-hidden")).toBe("true");
 });
+
+// M18 18.6b: icons take their kind's colour.
+test("file_and_entity_icons_are_coloured_by_kind", async () => {
+  await files();
+  const tint = (name: string) =>
+    (screen.getByRole("treeitem", { name }).querySelector("[data-kind]") as HTMLElement | null)?.style.color;
+  expect(tint("stack.scene.ron")).toBe("var(--k-scene)");
+  expect(tint("rockslide.graph.ron")).toBe("var(--k-graph)");
+  expect(tint("bark.png")).toBe("var(--k-image)");
+  expect(tint("tree.gltf")).toBe("var(--k-model)");
+  const folderRow = screen.getByText("textures").closest(".cn-row") as HTMLElement;
+  expect((folderRow.querySelector("[data-kind='folder']") as HTMLElement).style.color).toBe("var(--k-folder)");
+});

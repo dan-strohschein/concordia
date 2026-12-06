@@ -29,6 +29,8 @@ import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 
+import type { KindName } from "../theme/tokens";
+
 const GLYPHS = {
   add: PlusIcon,
   agent: SparkleIcon,
@@ -74,12 +76,17 @@ interface Props {
   size?: number;
   /** Makes the icon an image with this name; without it the icon is decorative. */
   label?: string;
+  /** Tints the icon with its kind's colour (files, entities); otherwise it takes the text colour. */
+  kind?: KindName;
 }
 
 /** One icon in the current colour. */
-export function Icon({ name, agent = false, size = 16, label }: Props) {
+export function Icon({ name, agent = false, size = 16, label, kind }: Props) {
   const Glyph = GLYPHS[name];
   if (Glyph === undefined) return null;
   const a11y = label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label };
-  return <Glyph size={size} weight={agent ? "duotone" : "light"} data-icon={name} {...a11y} />;
+  const tint = kind === undefined ? {} : { "data-kind": kind, style: { color: `var(--k-${kind})` } };
+  // Tinted icons draw a heavier line, so their colour reads at row size.
+  const weight = agent ? "duotone" : kind === undefined ? "light" : "regular";
+  return <Glyph size={size} weight={weight} data-icon={name} {...tint} {...a11y} />;
 }
