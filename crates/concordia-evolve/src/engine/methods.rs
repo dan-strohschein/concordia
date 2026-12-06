@@ -398,8 +398,9 @@ impl Method for PluginReload {
         let before = loaded.plugin.desc().clone();
         host.reload(loaded.plugin.as_mut(), &spec, ctx)?;
         super::extend::remove(engine, &before);
+        super::extend::remove_in_process(engine, std::mem::take(&mut loaded.in_process));
         loaded.version = manifest.plugin.version.clone();
-        super::state::forward(engine, loaded.plugin.as_ref(), &loaded.version)?;
+        loaded.in_process = super::state::forward(engine, loaded.plugin.as_ref(), &loaded.version)?;
         Ok(PluginReloadResult {
             id: id.to_string(),
             methods: loaded

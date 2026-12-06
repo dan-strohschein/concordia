@@ -273,6 +273,19 @@ impl AssetDb {
         self.importers.len() != before
     }
 
+    /// Removes this importer instance (a linked plugin's), leaving any it shadowed; false if it
+    /// isn't registered.
+    pub fn unregister_instance(&mut self, importer: &Arc<dyn Importer>) -> bool {
+        let before = self.importers.len();
+        self.importers.retain(|i| !Arc::ptr_eq(i, importer));
+        self.importers.len() != before
+    }
+
+    /// The registered importers, the one that wins for a shared extension first.
+    pub fn importers(&self) -> &[Arc<dyn Importer>] {
+        &self.importers
+    }
+
     /// Rebuilds the id → path index from every sidecar in the project.
     pub fn scan(&mut self) -> Result<(), AssetError> {
         self.records.clear();

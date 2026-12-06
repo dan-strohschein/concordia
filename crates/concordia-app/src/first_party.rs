@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use concordia_evolve::{
-    EVOLVE_TOML, FirstParty, LinkedPlugin, ManifestError, PluginProject, ProjectError,
+    EVOLVE_TOML, FirstParty, IdError, LinkedPlugin, ManifestError, NativeHost, PluginId,
+    PluginProject, ProjectError,
 };
 
 /// One first-party plugin: its id, its `evolve.toml` and how the engine links it.
@@ -34,6 +35,13 @@ pub fn first_party() -> Result<FirstParty, ManifestError> {
         .try_fold(FirstParty::default(), |set, p| set.with(p.manifest))
 }
 
+/// `host` with every first-party plugin linked in, with its in-process importers and providers.
+pub fn link_first_party(host: NativeHost) -> Result<NativeHost, FirstPartyError> {
+    first_party_plugins().iter().try_fold(host, |host, p| {
+        Ok(host.link(PluginId::new(p.id)?, (p.linked)()))
+    })
+}
+
 /// Enables every first-party plugin in the project at `root` (`concordia new`): writes its
 /// `evolve.toml` to `plugins/<id>/`, adds it to `[plugins]` and `evolve.lock`, and records the
 /// engine's approval at `at` (RFC 3339 UTC).
@@ -61,6 +69,9 @@ pub enum FirstPartyError {
     /// A first-party manifest doesn't parse (an engine bug).
     #[error("first-party plugin manifest: {0}")]
     Manifest(#[from] ManifestError),
+    /// A first-party plugin id is invalid (an engine bug).
+    #[error("first-party plugin id: {0}")]
+    Id(#[from] IdError),
     /// The project's `[plugins]` or lock edit failed.
     #[error(transparent)]
     Project(#[from] ProjectError),

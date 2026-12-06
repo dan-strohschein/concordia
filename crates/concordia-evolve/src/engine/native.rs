@@ -2,9 +2,12 @@
 //! from their approved library; a reload swaps in the approved new build.
 
 use std::any::Any;
+use std::sync::Arc;
 
 use concordia_api::{ApiError, ApiErrorKind};
+use concordia_assets::Importer;
 use concordia_evolve_api::PluginDesc;
+use concordia_gen::ContentProvider;
 use concordia_reflect::TypeRegistry;
 use concordia_script::{HostConfig, ScriptHost};
 use concordia_terra::World;
@@ -92,5 +95,13 @@ impl LoadedPlugin for NativePlugin {
 
     fn script_host(&self) -> Option<&ScriptHost> {
         Some(self.host())
+    }
+
+    fn importers(&self) -> &[Arc<dyn Importer>] {
+        NativePlugin::importers(self)
+    }
+
+    fn providers(&self) -> &[Arc<dyn ContentProvider>] {
+        NativePlugin::providers(self)
     }
 }

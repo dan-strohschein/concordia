@@ -15,6 +15,7 @@ pub use clipboard::{Clipboard, OsClipboard};
 pub use error::AppError;
 pub use first_party::{
     FirstPartyError, FirstPartyPlugin, enable_first_party, first_party, first_party_plugins,
+    link_first_party,
 };
 pub use manifest::{
     AnimSection, AssetsSection, AudioBackendChoice, AudioSection, InputSection, JournalSection,

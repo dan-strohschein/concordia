@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use concordia_api::{ApiError, ApiErrorKind, Engine};
 
+use super::extend::InProcess;
 use super::host::{LoadedPlugin, PluginHost, PluginSpec};
 use crate::{
-    PluginEntry, PluginId, PluginManifest, PluginProject, PluginsSection, ProjectError,
+    FirstParty, PluginEntry, PluginId, PluginManifest, PluginProject, PluginsSection, ProjectError,
     plugins_section, read_manifest,
 };
 
@@ -24,6 +25,8 @@ pub(crate) struct Loaded {
     pub(crate) host: Arc<dyn PluginHost>,
     /// Its version (part of its importers' and gen providers' versions).
     pub(crate) version: semver::Version,
+    /// Its in-process importers and providers, as registered.
+    pub(crate) in_process: InProcess,
 }
 
 /// The engine's plugins.
@@ -35,6 +38,8 @@ pub(crate) struct Plugins {
     pub(crate) failed: BTreeMap<PluginId, String>,
     /// A reconcile left disabled plugins loaded because a play world ran.
     pub(crate) deferred: bool,
+    /// The first-party plugins whose engine approvals this build accepts (6.7a).
+    pub(crate) first_party: FirstParty,
 }
 
 /// The shared handle the module and its methods (through `Engine::state`) hold.
@@ -58,7 +63,9 @@ impl PluginsHandle {
 impl Plugins {
     /// The project's `[plugins]` and `evolve.lock` as on disk.
     pub(crate) fn project(&self) -> Result<PluginProject, ApiError> {
-        PluginProject::open(&self.root).map_err(project_error)
+        PluginProject::open(&self.root)
+            .map(|p| p.with_first_party(self.first_party.clone()))
+            .map_err(project_error)
     }
 
     /// Loads `id` (listed in `project`) and registers its types and methods; on an error nothing
@@ -90,16 +97,20 @@ impl Plugins {
         }
         plugin.register_methods(engine.methods())?;
         let version = manifest.plugin.version.clone();
-        if let Err(e) = forward(engine, plugin.as_ref(), &version) {
-            engine.methods().remove_owner(id.as_str());
-            return Err(e);
-        }
+        let in_process = match forward(engine, plugin.as_ref(), &version) {
+            Ok(in_process) => in_process,
+            Err(e) => {
+                engine.methods().remove_owner(id.as_str());
+                return Err(e);
+            }
+        };
         concordia_studio::offer_plugin(engine, studio_offer(plugin.desc()));
         self.failed.remove(id);
         let loaded = Loaded {
             plugin,
             host,
             version,
+            in_process,
         };
         self.loaded.insert(id.clone(), loaded);
         Ok(())
@@ -111,6 +122,7 @@ impl Plugins {
         match self.loaded.remove(id) {
             Some(loaded) => {
                 super::extend::remove(engine, loaded.plugin.desc());
+                super::extend::remove_in_process(engine, loaded.in_process);
                 concordia_studio::withdraw_plugin(engine, id.as_str());
                 engine.methods().remove_owner(id.as_str())
             }
@@ -187,16 +199,21 @@ impl Plugins {
     }
 }
 
-/// Registers `plugin`'s importers and gen providers (if it has any) at `version`.
+/// Registers `plugin`'s importers and gen providers (if it has any) at `version`: forwarded
+/// ones, then in-process ones (returned, for their removal).
 pub(crate) fn forward(
     engine: &mut Engine,
     plugin: &dyn LoadedPlugin,
     version: &semver::Version,
-) -> Result<(), ApiError> {
-    match plugin.extensions() {
-        Some(calls) => super::extend::add(engine, plugin.desc(), version, &calls),
-        None => Ok(()),
+) -> Result<InProcess, ApiError> {
+    if let Some(calls) = plugin.extensions() {
+        super::extend::add(engine, plugin.desc(), version, &calls)?;
     }
+    Ok(super::extend::add_in_process(
+        engine,
+        plugin.importers(),
+        plugin.providers(),
+    ))
 }
 
 /// `id`'s `[plugins]` entry, or `InvalidParams` suggesting `concordia plugin add`.

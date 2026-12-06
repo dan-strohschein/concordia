@@ -43,6 +43,13 @@ impl ProviderRegistry {
         self
     }
 
+    /// Removes this provider instance (a linked plugin's); unchanged when it isn't registered.
+    #[must_use]
+    pub fn without_instance(mut self, provider: &Arc<dyn ContentProvider>) -> Self {
+        self.providers.retain(|p| !Arc::ptr_eq(p, provider));
+        self
+    }
+
     /// The provider `id`.
     pub fn get(&self, id: &str) -> Option<&Arc<dyn ContentProvider>> {
         self.providers.iter().find(|p| p.id() == id)
