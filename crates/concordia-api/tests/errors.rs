@@ -226,7 +226,7 @@ fn capability_denied_has_code_32020_and_a_grant_suggestion() {
         "concordia plugin grant acme.hello fs.read=assets/"
     );
     assert!(
-        err.message.contains("acme.hello") && err.message.contains("fs.read"),
+        err.message.contains("acme.hello") && err.message.contains("fs.read=assets/"),
         "{}",
         err.message
     );
@@ -240,5 +240,20 @@ fn capability_denied_has_code_32020_and_a_grant_suggestion() {
     assert_eq!(
         unscoped.data.suggestions[0],
         "concordia plugin grant acme.hello api.read"
+    );
+}
+
+#[test]
+fn capability_denied_default_message_and_suggestion() {
+    let err = ApiError::from_kind(ApiErrorKind::CapabilityDenied);
+    assert_eq!(err.message, "the plugin was not granted that capability");
+    assert_eq!(
+        err.data.suggestions,
+        ["a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"]
+    );
+    let scoped = ApiError::capability_denied("acme.hello", "fs.read", Some("assets/"));
+    assert_eq!(
+        scoped.data.suggestions[1],
+        "a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"
     );
 }

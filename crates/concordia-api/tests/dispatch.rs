@@ -409,3 +409,62 @@ fn plugin_actor_is_refused_on_the_wire() {
         "{history}"
     );
 }
+
+#[test]
+fn refuse_plugin_actor_matches_only_the_plugin_kind() {
+    use concordia_api::refuse_plugin_actor;
+    for actor in [json!("plugin:acme.hello"), json!("plugin:")] {
+        let err = refuse_plugin_actor(Some(&actor)).unwrap_err();
+        assert_eq!(err.data.kind, "ActorMalformed");
+        assert!(err.message.contains("plugin host"), "{}", err.message);
+    }
+    for actor in [
+        json!("plugin"),
+        json!("pluginx:foo"),
+        json!("agent:plugin"),
+        json!(7),
+    ] {
+        assert!(refuse_plugin_actor(Some(&actor)).is_ok(), "{actor}");
+    }
+    assert!(refuse_plugin_actor(None).is_ok());
+
+    // Not plugin actors: the parser's own error comes back, not the plugin-host refusal.
+    let mut h = Harness::new().ready();
+    for actor in ["plugin", "pluginx:foo"] {
+        let request = json!({"jsonrpc": "2.0", "id": 1, "method": "entity.spawn",
+            "params": {"components": {}, "actor": actor}});
+        let response = rpc(&mut h, &request.to_string()).unwrap();
+        let error = &response["error"];
+        assert_eq!(error["data"]["kind"], "ActorMalformed", "{response}");
+        let message = error["message"].as_str().unwrap();
+        assert!(!message.contains("plugin host"), "{response}");
+        assert!(message.contains("invalid actor"), "{response}");
+    }
+}
+
+#[test]
+fn plugin_actor_in_a_batch_is_refused() {
+    let mut h = Harness::new().ready();
+    let before = h.ok("txn.history", json!({}))["entries"].clone();
+    let batch = json!([
+        {"jsonrpc": "2.0", "id": 1, "method": "entity.spawn",
+         "params": {"components": {}, "actor": "plugin:acme.hello"}},
+        {"jsonrpc": "2.0", "id": 2, "method": "scene.info", "params": {}},
+    ]);
+    let response = rpc(&mut h, &batch.to_string()).unwrap();
+    let items = response.as_array().unwrap();
+    assert_eq!(items.len(), 2, "{response}");
+    let refused = items.iter().find(|r| r["id"] == 1).unwrap();
+    assert_eq!(refused["error"]["code"], -32004, "{response}");
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("plugin host"),
+        "{response}"
+    );
+    let ok = items.iter().find(|r| r["id"] == 2).unwrap();
+    assert_eq!(ok["result"]["name"], "Test", "{response}");
+    let after = h.ok("txn.history", json!({}))["entries"].clone();
+    assert_eq!(after, before, "nothing was recorded");
+}

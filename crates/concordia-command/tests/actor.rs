@@ -60,6 +60,10 @@ fn plugin_actor_parses_and_roundtrips() {
     assert_eq!(actor.name(), "acme.hello");
     assert_eq!(actor.to_string(), "plugin:acme.hello");
     assert!(!actor.is_human());
+    assert!(actor.is_plugin());
+    for other in ["agent:acme.hello", "script:acme.hello"] {
+        assert!(!other.parse::<Actor>().unwrap().is_plugin(), "{other}");
+    }
     let built = Actor::new(ActorKind::Plugin, "acme.hello", None).unwrap();
     assert_eq!(built, actor);
     let json = serde_json::to_string(&actor).unwrap();
