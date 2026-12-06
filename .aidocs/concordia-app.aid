@@ -1435,15 +1435,6 @@
 
 ---
 
-@const LOCK_FILE
-@purpose The project's resolved plugins (M6 6.1), beside `concordia.toml`.
-@type str
-@value "evolve.lock"
-@source_file crates/concordia-app/src/project.rs
-@source_line 62
-
----
-
 @fn Project.known_plugins
 @purpose The plugin ids the project knows: `[plugins]` (enabled or not) and `evolve.lock`.
 @sig (self) -> set[PluginId] ! AppError

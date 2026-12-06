@@ -8,7 +8,7 @@ use concordia_anim::AnimModule;
 use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
 use concordia_audio::{AudioModule, AudioSettings, Backend, CpalDevice, read_buses};
-use concordia_evolve::{Lockfile, PluginId};
+use concordia_evolve::{EVOLVE_LOCK, Lockfile, PluginId};
 use concordia_import_fbx::FbxImporter;
 use concordia_import_gltf::GltfImporter;
 use concordia_import_godot::map::GodotFormat;
@@ -57,9 +57,6 @@ impl std::fmt::Debug for RigUnits {
             .finish()
     }
 }
-
-/// The project's resolved plugins (M6 6.1), beside `concordia.toml`.
-const LOCK_FILE: &str = "evolve.lock";
 
 /// How long the file watcher waits for a burst of writes (an editor's save) to settle.
 pub const WATCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(150);
@@ -196,7 +193,7 @@ impl Project {
             .iter()
             .flat_map(|plugins| plugins.keys().cloned())
             .collect();
-        let path = self.root.join(LOCK_FILE);
+        let path = self.root.join(EVOLVE_LOCK);
         let file_error = |message: String| AppError::File {
             path: path.clone(),
             message,

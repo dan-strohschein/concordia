@@ -376,3 +376,14 @@ fn a_registered_non_component_type_does_not_hide_a_plugin_component() {
         "{err:?}"
     );
 }
+
+#[test]
+fn a_one_item_unnamed_tuple_keeps_the_positional_layout() {
+    // `Some(x)` and newtype variants wrap a multi-line payload at the same indent; an unnamed
+    // one-item tuple puts it on its own line, as the typed writer does.
+    let text = one_entity(
+        "                \"acme.hello.Short\": (5),\n                \"acme.hello.Wrap\": (\n                    (\n                        a: 1,\n                    ),\n                ),\n",
+    );
+    let doc = read_scene_with(&text, &registry(), &plugins()).unwrap();
+    assert_eq!(write_scene(&doc).unwrap(), text);
+}

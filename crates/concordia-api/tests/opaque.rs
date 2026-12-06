@@ -152,14 +152,13 @@ fn setting_an_opaque_component_names_the_missing_plugin() {
             err.message
         );
         assert_eq!(err.data.extra["plugin"], json!("acme.hello"), "{method}");
-        let suggestions = err.data.suggestions.join("\n");
-        assert!(
-            suggestions.contains("concordia plugin add acme.hello"),
-            "{method}: {suggestions}"
-        );
-        assert!(
-            suggestions.contains("plugin.enable"),
-            "{method}: {suggestions}"
+        assert_eq!(
+            err.data.suggestions,
+            [
+                "concordia plugin add acme.hello",
+                "plugin.enable {\"id\": \"acme.hello\"}",
+            ],
+            "{method}: exactly the plugin's id, never the component's"
         );
     }
     assert_eq!(text(&mut h), SCENE, "nothing changed");
