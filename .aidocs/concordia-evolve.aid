@@ -907,14 +907,14 @@
 @sig (text: str) -> PluginManifest ! ManifestError
 @calls [refuse_reserved, ManifestError.from, classify, PluginManifest.validate]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 244
+@source_line 255
 
 ---
 
 @fn PluginManifest.validate
 @sig (self) -> None ! ManifestError
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 252
+@source_line 263
 
 ---
 
@@ -941,9 +941,18 @@
   | Native — A native Rust library (trusted, approved by hash)
   | Wasm — A WebAssembly component (sandboxed, capability-scoped)
   | Process — An out-of-process executable (e.g. a `concordia-gen` provider)
+@methods as_str
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
 @source_line 57
+
+---
+
+@fn ModuleKind.as_str
+@purpose The kind as `evolve.toml` spells it (`native`, `wasm`, `process`)
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 68
 
 ---
 
@@ -956,7 +965,7 @@
   | Tool — In command-line tools (Unreal's Program)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 69
+@source_line 80
 
 ---
 
@@ -970,7 +979,7 @@
 @methods try_from
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawModule]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 81
+@source_line 92
 
 ---
 
@@ -979,7 +988,7 @@
 @calls [check_inside]
 @trait_impl TryFrom[RawModule]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 101
+@source_line 112
 
 ---
 
@@ -992,7 +1001,7 @@
 @methods from
 @implements [Serialize, Deserialize, From[ModuleDecl]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 92
+@source_line 103
 
 ---
 
@@ -1000,7 +1009,7 @@
 @sig (module: ModuleDecl) -> RawModule
 @trait_impl From[ModuleDecl]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 121
+@source_line 132
 
 ---
 
@@ -1018,7 +1027,7 @@
   studio_skills: [str] — Studio skills
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 144
+@source_line 155
 
 ---
 
@@ -1032,7 +1041,7 @@
 @methods from
 @implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 165
+@source_line 176
 
 ---
 
@@ -1040,7 +1049,7 @@
 @sig (problem: Problem) -> ManifestError
 @trait_impl From[Problem]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 216
+@source_line 227
 
 ---
 
@@ -1769,14 +1778,14 @@
 @purpose A plugin-relative path that stays inside the plugin
 @sig (path: str) -> None ! str
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 131
+@source_line 142
 
 ---
 
 @fn list
 @sig (names: [str]) -> str
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 204
+@source_line 215
 
 ---
 
@@ -1784,7 +1793,7 @@
 @purpose Refuses `[provides] editor_panels` and `render_passes` before anything else
 @sig (text: str) -> None ! ManifestError
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 272
+@source_line 283
 
 ---
 

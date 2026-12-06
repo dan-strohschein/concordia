@@ -1,0 +1,312 @@
+//! M6 6.5b over 6.4's WASM host: `concordia.hello-wasm` and the probe plugin enabled live in an
+//! engine through [`WasmPluginHost`], gated by the grants in the project's `evolve.lock`. Needs
+//! `just wasm`.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
+use std::path::Path;
+use std::sync::Arc;
+
+use concordia_api::{ApiError, ApiErrorKind, Engine, EngineConfig, EngineModule};
+use concordia_core::id::SessionId;
+use concordia_evolve::{
+    Capability, LockEntry, Lockfile, PluginId, PluginManifest, PluginSource, PluginsModule, Scope,
+    content_hash, grant,
+};
+use concordia_script_wasm::WasmPluginHost;
+use serde_json::{Value, json};
+
+const HELLO: &str = "concordia.hello-wasm";
+const PROBE: &str = "concordia.probe";
+const COUNTER: &str = "concordia.hello-wasm.Counter";
+
+const PROBE_MANIFEST: &str = r#"[plugin]
+id = "concordia.probe"
+version = "0.1.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Calls the Engine API it is asked to."
+
+[[module]]
+kind = "wasm"
+path = "build/evolve_probe_guest.wasm"
+targets = ["runtime", "editor"]
+
+[capabilities]
+api.read = true
+api.mutate = ["no.*"]
+"#;
+
+fn write(root: &Path, rel: &str, bytes: &[u8]) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// Writes plugin `id` (manifest `manifest`, module `fixture`) into `plugins/<id>`, listed disabled,
+/// and locks it with `grants` granted.
+fn add_plugin(
+    root: &Path,
+    lock: &mut Lockfile,
+    manifest: &str,
+    fixture: &str,
+    grants: &[(Capability, Scope)],
+) -> String {
+    let parsed = PluginManifest::parse(manifest).unwrap();
+    let id = parsed.plugin.id.to_string();
+    let dir = format!("plugins/{id}");
+    write(root, &format!("{dir}/evolve.toml"), manifest.as_bytes());
+    let wasm = concordia_tests::wasm_fixture_path(fixture).unwrap_or_else(|e| panic!("{e}"));
+    let module = &parsed.modules[0].path;
+    write(
+        root,
+        &format!("{dir}/{module}"),
+        &std::fs::read(wasm).unwrap(),
+    );
+    let hash = content_hash(&root.join(&dir)).unwrap();
+    let source = PluginSource::Path(dir.clone());
+    lock.insert(LockEntry::new(&parsed, source, hash, BTreeMap::new()));
+    for (capability, scope) in grants {
+        grant(lock, &parsed, *capability, scope.clone()).unwrap();
+    }
+    format!("\"{id}\" = {{ path = \"{dir}\", enabled = false }}\n")
+}
+
+struct Rig {
+    dir: tempfile::TempDir,
+    engine: Engine,
+    session: SessionId,
+}
+
+impl Rig {
+    /// A project with hello-wasm (granted `hello`) and the probe (granted `probe`), a scene open.
+    fn new(hello: &[(Capability, Scope)], probe: &[(Capability, Scope)]) -> Self {
+        Self::build(hello, probe, false)
+    }
+
+    /// [`Rig::new`], precompiling into `.concordia/ddc` when `cache` is set.
+    fn build(hello: &[(Capability, Scope)], probe: &[(Capability, Scope)], cache: bool) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut lock = Lockfile::default();
+        let hello_manifest = include_str!("../../../examples/plugins/hello-wasm/evolve.toml");
+        let mut toml = String::from("[project]\nname = \"p\"\n\n[plugins]\n");
+        toml += &add_plugin(root, &mut lock, hello_manifest, "hello_wasm", hello);
+        toml += &add_plugin(root, &mut lock, PROBE_MANIFEST, "evolve_probe_guest", probe);
+        write(root, "concordia.toml", toml.as_bytes());
+        write(root, "evolve.lock", lock.to_text().as_bytes());
+
+        let mut config = EngineConfig::new(root);
+        config.deterministic_ids = Some(7);
+        config.threads = NonZeroUsize::MIN;
+        config.journal.sync = false;
+        config.known_plugins = [HELLO, PROBE]
+            .into_iter()
+            .map(|id| PluginId::new(id).unwrap())
+            .collect();
+        let ddc = cache.then(|| root.join(".concordia/ddc"));
+        let plugins = PluginsModule::new(root).with_host(Arc::new(WasmPluginHost::new(ddc)));
+        let modules: Vec<Arc<dyn EngineModule>> = vec![
+            Arc::new(
+                concordia_assets::AssetsModule::new(root)
+                    .with_importer(Arc::new(concordia_audio::SoundImporter)),
+            ),
+            Arc::new(concordia_gen::GenModule::new(
+                &concordia_gen::GenConfig::default(),
+            )),
+            Arc::new(plugins),
+        ];
+        config.modules = modules;
+        let mut engine = Engine::new(config).unwrap();
+        let session = engine.open_session();
+        let mut rig = Self {
+            dir,
+            engine,
+            session,
+        };
+        rig.ok(
+            "session.open",
+            json!({"client": "test", "actor": "agent:test"}),
+        );
+        rig.ok(
+            "scene.new",
+            json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+        );
+        rig
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, ApiError> {
+        self.engine.call(self.session, method, params)
+    }
+
+    fn ok(&mut self, method: &str, params: Value) -> Value {
+        self.call(method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
+    }
+}
+
+fn spawn_grant() -> (Capability, Scope) {
+    (Capability::ApiMutate, Scope::Only(vec!["entity.*".into()]))
+}
+
+#[test]
+fn wasm_plugin_enables_live_and_its_systems_run_in_play() {
+    let mut rig = Rig::new(&[spawn_grant()], &[]);
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    let spawned = rig.ok("hello-wasm.spawn_counter", json!({"start": 0}));
+    let entity = spawned["id"].as_str().unwrap().to_owned();
+    let history = rig.ok("txn.history", json!({}));
+    let last = history["entries"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(last["actor"], format!("plugin:{HELLO}"), "{last}");
+
+    rig.ok("sim.step", json!({"ticks": 3}));
+    let counter = rig.ok(
+        "component.get",
+        json!({"entity": entity, "component": COUNTER, "world": "play"}),
+    );
+    let count = counter["value"]["count"].as_u64().unwrap();
+    assert!(
+        (3..=9).contains(&count),
+        "three seeded steps of 1..=3: {count}"
+    );
+}
+
+#[test]
+fn ungranted_wasm_call_is_capability_denied_with_the_grant_line() {
+    let mut rig = Rig::new(&[], &[]);
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    let err = rig
+        .call("hello-wasm.spawn_counter", json!({"start": 0}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::CapabilityDenied, "{err:?}");
+    assert_eq!(err.code(), -32020);
+    assert_eq!(
+        err.data.suggestions.first().map(String::as_str),
+        Some("concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn wasm_reads_need_only_api_read_through_the_engine() {
+    let mut rig = Rig::new(&[], &[(Capability::ApiRead, Scope::All)]);
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    let info = rig.ok("probe.call", json!({"method": "scene.info", "params": {}}));
+    assert!(info.is_object(), "{info}");
+    let err = rig
+        .call(
+            "probe.call",
+            json!({"method": "entity.spawn", "params": {}}),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::CapabilityDenied, "{err:?}");
+}
+
+#[test]
+fn wasm_gen_provider_runs_through_gen() {
+    let mut rig = Rig::new(&[], &[]);
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    let run = json!({
+        "provider": "hello-wasm.noise",
+        "request": {"samples": 100},
+        "seed": 3,
+        "path": "assets/noise.wav",
+    });
+    let made = rig.ok("gen.run", run);
+    assert_eq!(made["info"], json!({}), "world 0.1 reports no info: {made}");
+    let bytes = std::fs::read(rig.dir.path().join("assets/noise.wav")).unwrap();
+    assert_eq!(bytes, hello_wasm::noise_wav(100, 3), "the plugin's bytes");
+}
+
+fn read_grant() -> (Capability, Scope) {
+    (Capability::ApiRead, Scope::All)
+}
+
+#[test]
+fn wasm_reload_swaps_in_the_new_build_and_its_methods() {
+    let mut rig = Rig::new(&[spawn_grant()], &[read_grant()]);
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    assert!(
+        rig.call("hello-wasm.wave", json!({})).is_err(),
+        "v1 has no wave"
+    );
+    let v2 = concordia_tests::wasm_fixture_path("hello_wasm_v2").unwrap_or_else(|e| panic!("{e}"));
+    let module = rig
+        .dir
+        .path()
+        .join(format!("plugins/{HELLO}/build/hello_wasm.wasm"));
+    std::fs::copy(v2, module).unwrap();
+
+    let reloaded = rig.ok("plugin.reload", json!({"id": HELLO}));
+    let methods = reloaded["methods"].as_array().unwrap();
+    assert!(methods.contains(&json!("hello-wasm.wave")), "{reloaded}");
+    assert_eq!(rig.ok("hello-wasm.wave", json!({})), json!({"waved": true}));
+    rig.ok("hello-wasm.spawn_counter", json!({"start": 1}));
+
+    // The new method is read-only, so a plugin holding only `api.read` may call it.
+    assert!(
+        !rig.engine
+            .methods()
+            .lookup("hello-wasm.wave")
+            .unwrap()
+            .mutates()
+    );
+    let waved = rig.ok(
+        "probe.call",
+        json!({"method": "hello-wasm.wave", "params": {}}),
+    );
+    assert_eq!(waved, json!({"waved": true}));
+}
+
+#[test]
+fn wasm_host_precompiles_into_the_cache() {
+    let mut rig = Rig::build(&[], &[], true);
+    let ddc = rig.dir.path().join(".concordia/ddc");
+    let entries = |dir: &Path| -> usize {
+        fn count(dir: &Path) -> usize {
+            std::fs::read_dir(dir).map_or(0, |entries| {
+                entries
+                    .flatten()
+                    .map(|e| match e.path().is_dir() {
+                        true => count(&e.path()),
+                        false => 1,
+                    })
+                    .sum()
+            })
+        }
+        count(dir)
+    };
+    assert_eq!(entries(&ddc), 0, "nothing loaded yet");
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    assert!(
+        entries(&ddc) > 0,
+        "the component was precompiled into the cache"
+    );
+}
+
+#[test]
+fn unknown_methods_are_gated_as_mutating() {
+    // `EngineHost::mutates` is `None` for an unknown method, which the gate treats as mutating
+    // (`HostApi::mutates`' contract): a read-only plugin is denied, fail-closed…
+    let mut rig = Rig::new(&[], &[read_grant()]);
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    let err = rig
+        .call("probe.call", json!({"method": "no.such", "params": {}}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::CapabilityDenied, "{err:?}");
+    // …and one granted it reaches the engine, which doesn't know the method.
+    let granted = (Capability::ApiMutate, Scope::Only(vec!["no.*".into()]));
+    let mut rig = Rig::new(&[], &[read_grant(), granted]);
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    let err = rig
+        .call("probe.call", json!({"method": "no.such", "params": {}}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::MethodNotFound, "{err:?}");
+}

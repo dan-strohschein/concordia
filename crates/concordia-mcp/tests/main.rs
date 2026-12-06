@@ -2,6 +2,7 @@
 
 mod agent_surface;
 mod anim_tools;
+mod attached_plugins;
 mod audio_tools;
 mod common;
 mod graph_tools;

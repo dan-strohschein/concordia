@@ -18,6 +18,7 @@ use crate::syntax::{Body, Field, Kind, Node, Pos, SyntaxError, parse};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadOptions {
     known_plugins: BTreeSet<PluginId>,
+    inactive_plugins: BTreeSet<PluginId>,
 }
 
 impl ReadOptions {
@@ -25,7 +26,21 @@ impl ReadOptions {
     pub fn new(plugins: impl IntoIterator<Item = PluginId>) -> Self {
         Self {
             known_plugins: plugins.into_iter().collect(),
+            inactive_plugins: BTreeSet::new(),
         }
+    }
+
+    /// Marks known plugins that are not loaded (disabled live): their components stay opaque
+    /// even when a type of that name is still registered (types cannot be unregistered).
+    #[must_use]
+    pub fn with_inactive(mut self, plugins: impl IntoIterator<Item = PluginId>) -> Self {
+        self.inactive_plugins = plugins.into_iter().collect();
+        self
+    }
+
+    /// True when `plugin` is known but not loaded.
+    pub fn is_inactive(&self, plugin: &PluginId) -> bool {
+        self.inactive_plugins.contains(plugin)
     }
 
     /// The known plugin ids, sorted.
@@ -308,7 +323,7 @@ pub(crate) fn components(
         }
         if let Some(plugin) = options
             .plugin_of(name)
-            .filter(|_| !is_component(registry, name))
+            .filter(|p| options.is_inactive(p) || !is_component(registry, name))
         {
             let kept = OpaqueComponent::read(name, plugin.clone(), OpaqueValue::from_node(value));
             opaque.insert(name.clone(), kept);

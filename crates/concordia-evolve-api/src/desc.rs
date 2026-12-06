@@ -91,6 +91,9 @@ pub struct GenDesc {
     pub request_schema: Value,
     /// Whether it runs in-process from code.
     pub procedural: bool,
+    /// Its output version, bumped when output changes (`None`: the plugin's semver major).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
 }
 
 /// A Studio role or skill file a plugin ships (synced as `plugin-<id>-<name>`, ADR-0073).

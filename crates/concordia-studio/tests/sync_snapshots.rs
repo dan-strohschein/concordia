@@ -233,13 +233,29 @@ fn write_a_plugin_skill_syncs_and_never_approves() {
         "concordia plugin grant acme.ticker api.mutate",
         "concordia plugin revoke acme.ticker api.mutate",
     ] {
-        // The role's own allow list refuses it (this is the policy, not 6.5b's deny hook).
+        // 6.5b's human-only rule answers first, whatever the role's allow list says.
         match policy.bash(role, command) {
-            concordia_studio::Decision::Deny(reason) => assert!(
-                reason.contains("may run only") && reason.contains("`concordia plugin new *`"),
-                "{command}: {reason}"
-            ),
+            concordia_studio::Decision::Deny(reason) => {
+                assert!(reason.contains("is for humans only"), "{command}: {reason}");
+            }
             other => panic!("{command}: {other:?}"),
         }
     }
+    // The role's own allow list is the second guard: exactly these patterns, none of which
+    // can match `plugin approve|grant|revoke`.
+    let written: serde_json::Value =
+        serde_json::from_str(&read(dir.path(), ".claude/concordia/policy.json")).unwrap();
+    assert_eq!(
+        written["roles"]["gameplay-programmer"]["bash"],
+        serde_json::json!([
+            "cargo test *",
+            "cargo nextest *",
+            "cargo build *",
+            "concordia plugin new *",
+            "concordia plugin check *",
+            "concordia plugin build *",
+            "concordia plugin add *",
+            "concordia plugin package *"
+        ])
+    );
 }

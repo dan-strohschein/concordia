@@ -9,7 +9,6 @@
   ANTHROPIC_API_KEY: str — read by DoctorEnv.from_process
   PATH: str — read by DoctorEnv.from_process
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -120,6 +119,15 @@
 @value ".claude/concordia/policy.json"
 @source_file crates/concordia-studio/src/policy.rs
 @source_line 20
+
+---
+
+@const HUMAN_ONLY_PLUGIN_VERBS
+@purpose The `concordia plugin` subcommands only a human may run
+@type [str; 3]
+@value ["approve", "grant", "revoke"]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 324
 
 ---
 
@@ -1284,7 +1292,7 @@
 @methods new, name, methods, engine_state
 @implements [Debug, Clone, EngineModule]
 @source_file crates/concordia-studio/src/module.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -1292,7 +1300,7 @@
 @purpose The module for the project at `root`, with Studio files in `<root>/<dir>`
 @sig (root: Path, dir: impl Into[PathBuf]) -> StudioModule
 @source_file crates/concordia-studio/src/module.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -1300,7 +1308,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-studio/src/module.rs
-@source_line 31
+@source_line 32
 
 ---
 
@@ -1309,7 +1317,7 @@
 @calls [methods::all]
 @trait_impl EngineModule
 @source_file crates/concordia-studio/src/module.rs
-@source_line 35
+@source_line 36
 
 ---
 
@@ -1318,7 +1326,7 @@
 @calls [concordia-studio/task.TaskBoard.new, concordia-studio/task.TaskStore.new]
 @trait_impl EngineModule
 @source_file crates/concordia-studio/src/module.rs
-@source_line 39
+@source_line 40
 
 ---
 
@@ -1329,9 +1337,48 @@
   studio: PathBuf
   dir: PathBuf
   board: TaskBoard
+  plugins: dict[str, PluginOffer] — What loaded plugins offer the team, by plugin id (D5)
 @implements [Debug]
 @source_file crates/concordia-studio/src/module.rs
-@source_line 50
+@source_line 52
+
+---
+
+@type PluginStudio
+@kind struct
+@purpose `[plugins."<id>"]` in `team.toml`: the plugin's roles and skills the admin enables
+@fields
+  roles: [str] — Role names the plugin ships
+  skills: [str] — Skill names the plugin ships
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/plugin.rs
+@source_line 17
+
+---
+
+@type PluginOffer
+@kind struct
+@purpose What a loaded plugin offers Studio: its role and skill files by name, and its engine tools
+@fields
+  id: str — The plugin id, e.g. `acme.hello`.
+  roles: dict[str, str] — Role files (Markdown with frontmatter) by name
+  skills: dict[str, str] — Skill files (`SKILL.md` text) by name
+  tools: [str] — The MCP tool names of its methods
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-studio/src/plugin.rs
+@source_line 28
+
+---
+
+@type Listed
+@kind struct
+@purpose The plugin roles and skills `team` lists, from `offers`
+@fields
+  roles: [(RoleFile, ToolCatalog)] — Role files renamed `plugin-<id>-<role>`, with the catalog each resolves against
+  skills: dict[str, str] — Skills by synced name
+@implements [Debug, Default]
+@source_file crates/concordia-studio/src/plugin.rs
+@source_line 47
 
 ---
 
@@ -1445,11 +1492,11 @@
 ---
 
 @fn Policy.bash
-@purpose May `role` run `command`?
+@purpose May `role` run `command`? `concordia plugin approve|grant|revoke` never: approving and granting plugins is a human's...
 @sig (self, role: str?, command: str) -> Decision
-@calls [command_matches]
+@calls [human_only_plugin_verb, command_matches]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 224
+@source_line 225
 
 ---
 
@@ -1852,7 +1899,7 @@
   body: str — The role's instructions
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 16
+@source_line 18
 
 ---
 
@@ -1864,7 +1911,7 @@
   reason: str — Why
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 53
+@source_line 55
 
 ---
 
@@ -1875,10 +1922,11 @@
   team: Team — The team file
   roles: [ResolvedRole]
   disabled: [DisabledRole]
-@methods resolve, load, role, roles, disabled, director, check_director
+  plugin_skills: dict[str, str] — Plugin skills the team lists, by synced name (`plugin-<id>-<skill>`)
+@methods resolve, load, load_with, plugin_skills, role, roles, disabled, director, check_director
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 62
+@source_line 64
 
 ---
 
@@ -1887,16 +1935,33 @@
 @sig (team: Team, roles: [RoleFile], catalog: ToolCatalog) -> Roster ! StudioError
 @calls [check_overrides, RoleId.as_str, resolve_role, Roster.check_director]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 71
+@source_line 75
 
 ---
 
 @fn Roster.load
 @purpose Reads `<studio>/team.toml` and `<studio>/agents/*.md`, validates and resolves them
 @sig (studio: Path, catalog: ToolCatalog) -> Roster ! StudioError
-@calls [Team.parse, roster::read, load_roles, load_all, check_skills, Roster.resolve]
+@calls [Roster.load_with]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 101
+@source_line 106
+
+---
+
+@fn Roster.load_with
+@purpose [`Roster::load`] plus the plugin roles and skills `team.toml` lists from `offers` (decision D5); default roles...
+@sig (studio: Path, catalog: ToolCatalog, offers: [PluginOffer]) -> Roster ! StudioError
+@calls [Team.parse, roster::read, load_roles, load_all, listed, check_skills, Roster.resolve, resolve_role]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 113
+
+---
+
+@fn Roster.plugin_skills
+@purpose Plugin skills the team lists, by synced name
+@sig (self) -> dict[str, str]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 140
 
 ---
 
@@ -1905,7 +1970,7 @@
 @sig (self, id: str) -> ResolvedRole?
 @calls [RoleId.as_str]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 111
+@source_line 145
 
 ---
 
@@ -1913,7 +1978,7 @@
 @purpose Enabled roles, sorted by id
 @sig (self) -> [ResolvedRole]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 116
+@source_line 150
 
 ---
 
@@ -1921,7 +1986,7 @@
 @purpose Disabled roles, sorted by id
 @sig (self) -> [DisabledRole]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 121
+@source_line 155
 
 ---
 
@@ -1929,7 +1994,7 @@
 @purpose The director's role id
 @sig (self) -> RoleId
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 126
+@source_line 160
 
 ---
 
@@ -1937,7 +2002,7 @@
 @sig (self) -> None ! StudioError
 @calls [Roster.director, Roster.role, RoleId.as_str]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 130
+@source_line 164
 
 ---
 
@@ -2163,6 +2228,7 @@
   gates: [Gate] — `[[gates]]`
   escalation: Escalation — `[escalation]`
   paths: TeamPaths — `[paths]`
+  plugins: dict[str, PluginStudio] — `[plugins."<id>"]`: plugin roles and skills the admin enables (decision D5)
 @methods parse, main_session_actor
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-studio/src/team.rs
@@ -2175,7 +2241,7 @@
 @sig (text: str) -> Team ! StudioError
 @calls [check_project_pattern]
 @source_file crates/concordia-studio/src/team.rs
-@source_line 132
+@source_line 135
 
 ---
 
@@ -2183,7 +2249,7 @@
 @purpose The role hook calls without an agent type act as
 @sig (self) -> RoleId
 @source_file crates/concordia-studio/src/team.rs
-@source_line 147
+@source_line 150
 
 ---
 
@@ -2196,7 +2262,7 @@
   main_session_actor: RoleId? — Role for hook calls with no agent type (default: the director)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-studio/src/team.rs
-@source_line 42
+@source_line 45
 
 ---
 
@@ -2209,7 +2275,7 @@
   reason: str — Why the role is disabled (shown in `studio.roster`).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-studio/src/team.rs
-@source_line 55
+@source_line 58
 
 ---
 
@@ -2222,7 +2288,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-studio/src/team.rs
-@source_line 74
+@source_line 77
 
 ---
 
@@ -2230,7 +2296,7 @@
 @sig () -> Concurrency
 @trait_impl Default
 @source_file crates/concordia-studio/src/team.rs
-@source_line 82
+@source_line 85
 
 ---
 
@@ -2244,7 +2310,7 @@
   headless_max_budget_usd: f64? — Passed as `--max-budget-usd` when the engine launches `claude -p` (phase 3.8).
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-studio/src/team.rs
-@source_line 93
+@source_line 96
 
 ---
 
@@ -2256,7 +2322,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-studio/src/team.rs
-@source_line 107
+@source_line 110
 
 ---
 
@@ -2264,7 +2330,7 @@
 @sig () -> Escalation
 @trait_impl Default
 @source_file crates/concordia-studio/src/team.rs
-@source_line 113
+@source_line 116
 
 ---
 
@@ -2276,7 +2342,7 @@
   shared: [str] — Write paths more than one role may own
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-studio/src/team.rs
-@source_line 123
+@source_line 126
 
 ---
 
@@ -2769,20 +2835,38 @@
 
 ---
 
+@fn offer_plugin
+@purpose Offers a loaded plugin's roles and skills to the team (no-op without `[studio]`); they join only where `team.toml`...
+@sig (engine: Engine, offer: PluginOffer) -> None
+@calls [concordia-api.Engine.state_mut]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 62
+
+---
+
+@fn withdraw_plugin
+@purpose Withdraws plugin `id`'s offer (it was disabled)
+@sig (engine: Engine, id: str) -> None
+@calls [concordia-api.Engine.state_mut]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 69
+
+---
+
 @fn state
 @sig (engine: Engine) -> StudioState ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-studio/src/module.rs
-@source_line 56
+@source_line 75
 
 ---
 
 @fn roster
 @purpose The roster, re-read from `studio/` on every call so edits apply at once
 @sig (engine: Engine) -> Roster ! ApiError
-@calls [ToolCatalog.from_methods, concordia-api.Engine.methods, state, concordia-api.ApiError.new, concordia-api.ApiError.suggest, Roster.load]
+@calls [ToolCatalog.from_methods, concordia-api.Engine.methods, state, concordia-api.ApiError.new, concordia-api.ApiError.suggest, Roster.load_with]
 @source_file crates/concordia-studio/src/module.rs
-@source_line 63
+@source_line 82
 
 ---
 
@@ -2791,7 +2875,7 @@
 @sig (engine: Engine) -> None ! ApiError
 @calls [state, concordia-studio/task.TaskBoard.take_new_entries, concordia-api.Engine.publish_event]
 @source_file crates/concordia-studio/src/module.rs
-@source_line 78
+@source_line 98
 
 ---
 
@@ -2800,7 +2884,7 @@
 @sig (e: StudioError) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-studio/src/module.rs
-@source_line 90
+@source_line 110
 
 ---
 
@@ -2809,7 +2893,42 @@
 @sig (e: BoardError) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest, config_error]
 @source_file crates/concordia-studio/src/module.rs
-@source_line 100
+@source_line 120
+
+---
+
+@fn plugin_name
+@purpose The synced name of plugin `id`'s role or skill `name`: `plugin-<id>-<name>`, with the id's dots as dashes (role ids...
+@sig (id: str, name: str) -> str
+@source_file crates/concordia-studio/src/plugin.rs
+@source_line 41
+
+---
+
+@fn listed
+@purpose The roles and skills `team` lists for plugins that `offers` has (a listed plugin that isn't loaded contributes...
+@sig (team: Team, offers: [PluginOffer], catalog: ToolCatalog) -> Listed ! StudioError
+@calls [pick, plugin_name, ToolCatalog.from_names, ToolCatalog.names, role]
+@source_file crates/concordia-studio/src/plugin.rs
+@source_line 56
+
+---
+
+@fn pick
+@purpose One shipped file, or an error naming what the plugin ships
+@sig (files: dict[str, str], id: str, what: str, name: str) -> str ! StudioError
+@calls [StudioError.invalid]
+@source_file crates/concordia-studio/src/plugin.rs
+@source_line 85
+
+---
+
+@fn role
+@purpose Parses a plugin role, renames it `plugin-<id>-<name>` and checks that it names its tools explicitly (no patterns, so...
+@sig (id: str, name: str, text: str, tools: ToolCatalog) -> RoleFile ! StudioError
+@calls [plugin_name, RoleFile.parse, RoleId.new, StudioError.invalid]
+@source_file crates/concordia-studio/src/plugin.rs
+@source_line 102
 
 ---
 
@@ -2818,7 +2937,7 @@
 @sig (studio: Path) -> str ! StudioError
 @calls [StudioError.io]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 249
+@source_line 256
 
 ---
 
@@ -2827,7 +2946,7 @@
 @sig (root: Path, path: Path) -> str?
 @calls [resolve]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 271
+@source_line 278
 
 ---
 
@@ -2835,7 +2954,7 @@
 @purpose Canonicalizes the deepest existing ancestor and appends the rest, refusing `..` after it
 @sig (path: Path) -> PathBuf?
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 284
+@source_line 291
 
 ---
 
@@ -2843,14 +2962,22 @@
 @sig (patterns: [str], path: str) -> bool
 @calls [path_glob]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 301
+@source_line 308
 
 ---
 
 @fn path_glob
 @sig (pattern: str) -> GlobMatcher?
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 308
+@source_line 315
+
+---
+
+@fn human_only_plugin_verb
+@purpose The human-only verb `command` runs (`plugin approve|grant|revoke` anywhere in it, however the binary is reached: a...
+@sig (command: str) -> str?
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 328
 
 ---
 
@@ -2858,7 +2985,7 @@
 @purpose Shell patterns: `*` matches anything, including spaces and slashes
 @sig (pattern: str, command: str) -> bool
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 317
+@source_line 340
 
 ---
 
@@ -2929,7 +3056,7 @@
 @sig (team: Team, roles: [RoleFile]) -> None ! StudioError
 @calls [RoleId.as_str, concordia-core.did_you_mean]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 148
+@source_line 182
 
 ---
 
@@ -2937,7 +3064,7 @@
 @sig (team: Team, file: RoleFile, catalog: ToolCatalog) -> ResolvedRole ! StudioError
 @calls [RoleId.as_str, ToolCatalog.expand]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 162
+@source_line 196
 
 ---
 
@@ -2946,7 +3073,7 @@
 @sig (roles: [RoleFile], skills: impl Iterator[Item=str] + Clone) -> None ! StudioError
 @calls [concordia-core.did_you_mean, StudioError.invalid]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 202
+@source_line 236
 
 ---
 
@@ -2954,7 +3081,7 @@
 @sig (dir: Path, catalog: ToolCatalog) -> [RoleFile] ! StudioError
 @calls [StudioError.io, RoleFile.parse, roster::read]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 224
+@source_line 258
 
 ---
 
@@ -2962,7 +3089,7 @@
 @sig (path: Path) -> str ! StudioError
 @calls [StudioError.io]
 @source_file crates/concordia-studio/src/roster.rs
-@source_line 244
+@source_line 278
 
 ---
 
@@ -3027,7 +3154,7 @@
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-studio/src/team.rs
-@source_line 67
+@source_line 70
 
 ---
 

@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use concordia_api::Engine;
-use concordia_reflect::TypeRegistry;
 use concordia_scene::SceneError;
 
 use super::project_engine;
@@ -49,12 +48,13 @@ fn nearest_project(file: &Path) -> ProjectRoot {
 struct Engines(BTreeMap<ProjectRoot, Engine>);
 
 impl Engines {
-    fn registry(&mut self, root: &ProjectRoot) -> Result<&TypeRegistry, Failure> {
+    /// The project's engine: its registry and its read options (known plugin ids).
+    fn engine(&mut self, root: &ProjectRoot) -> Result<&Engine, Failure> {
         if !self.0.contains_key(root) {
             let dir = root.as_deref().unwrap_or(Path::new("."));
             self.0.insert(root.clone(), project_engine(dir)?);
         }
-        Ok(self.0[root].registry())
+        Ok(&self.0[root])
     }
 }
 
@@ -77,8 +77,8 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
             Some(dir) => Some(dir.clone()),
             None => nearest_project(file),
         };
-        let registry = engines.registry(&project)?;
-        match format_file(file, registry, args) {
+        let engine = engines.engine(&project)?;
+        match format_file(file, engine, args) {
             Ok(true) => changed.push(file),
             Ok(false) => {}
             Err(error) => {
@@ -144,13 +144,15 @@ impl From<SceneError> for FormatError {
     }
 }
 
-/// Formats one file (pinning its cameras with `--pin-post-off`); returns whether it was (or,
-/// with `--check`, would be) changed.
-fn format_file(file: &Path, registry: &TypeRegistry, args: &Args) -> Result<bool, FormatError> {
+/// Formats one file (pinning its cameras with `--pin-post-off`), keeping the components of the
+/// project's known plugins opaque when they aren't loaded; returns whether it was (or, with
+/// `--check`, would be) changed.
+fn format_file(file: &Path, engine: &Engine, args: &Args) -> Result<bool, FormatError> {
     let text = std::fs::read_to_string(file)?;
+    let (registry, options) = (engine.registry(), engine.scene_read_options());
     let canonical = match args.pin_post_off {
-        true => concordia_scene::format_with(&text, registry, pin_post_off)?,
-        false => concordia_scene::format(&text, registry)?,
+        true => concordia_scene::format_with_options(&text, registry, &options, pin_post_off)?,
+        false => concordia_scene::format_with_options(&text, registry, &options, |_| {})?,
     };
     if canonical == text {
         return Ok(false);

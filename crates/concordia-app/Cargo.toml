@@ -40,6 +40,7 @@ concordia-scene.workspace = true
 concordia-rhi.workspace = true
 concordia-rhi-select.workspace = true
 concordia-scripting.workspace = true
+concordia-script-wasm.workspace = true
 concordia-ai.workspace = true
 concordia-anim.workspace = true
 concordia-rig.workspace = true

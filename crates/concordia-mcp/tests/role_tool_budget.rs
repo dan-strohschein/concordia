@@ -383,3 +383,103 @@ async fn vfx_artist_scope_names_only_existing_tools() {
         tools.len()
     );
 }
+
+/// A test plugin shipping two Studio roles (`greeter`, `helper`) and the tool they use.
+struct Roles;
+
+const ROLES_ID: &str = "acme.roles";
+
+impl concordia_evolve_api::Plugin for Roles {
+    fn register(
+        &self,
+        r: &mut concordia_evolve_api::Registrar,
+    ) -> Result<(), concordia_evolve_api::RegisterError> {
+        let wave = concordia_evolve_api::MethodDesc::new("wave", "Wave at the player.");
+        r.method(wave, |_, _| Ok(serde_json::json!("wave")))?;
+        let role = |name: &str| {
+            format!(
+                "---\nrole: {name}\ndisplay_name: {name}\ndescription: A plugin role.\nmcp_tools: [roles_wave, entity_get]\n---\n# {name}\n"
+            )
+        };
+        r.studio_role("greeter", &role("greeter"))?;
+        r.studio_role("helper", &role("helper"))
+    }
+}
+
+const ROLES_MANIFEST: &str = "[plugin]\nid = \"acme.roles\"\nversion = \"1.0.0\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"Roles.\"\n\n[[module]]\nkind = \"native\"\npath = \"build/roles\"\ntargets = [\"runtime\", \"editor\"]\n";
+
+#[tokio::test]
+async fn plugin_roles_sync_only_when_listed_and_stay_under_budget() {
+    use std::sync::Arc;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    concordia_studio::init(root, Path::new("studio")).unwrap();
+    let toml = format!(
+        "{MODULES}\n[plugins]\n\"{ROLES_ID}\" = {{ path = \"plugins/roles\", enabled = true }}\n"
+    );
+    std::fs::write(root.join("concordia.toml"), toml).unwrap();
+    std::fs::create_dir_all(root.join("input")).unwrap();
+    let starter = concordia_input::InputMap::starter().to_ron().unwrap();
+    std::fs::write(root.join("input/default.input.ron"), starter).unwrap();
+    std::fs::create_dir_all(root.join("plugins/roles")).unwrap();
+    std::fs::write(root.join("plugins/roles/evolve.toml"), ROLES_MANIFEST).unwrap();
+    let team_path = root.join("studio/team.toml");
+    let team = std::fs::read_to_string(&team_path).unwrap()
+        + &format!("\n[plugins.\"{ROLES_ID}\"]\nroles = [\"greeter\"]\n");
+    std::fs::write(&team_path, team).unwrap();
+
+    // The app's modules, with the plugin linked into the native host.
+    let mut modules = concordia_app::Project::load(root)
+        .unwrap()
+        .modules()
+        .unwrap();
+    assert_eq!(modules.last().map(|m| m.name()), Some("plugins"));
+    modules.pop();
+    let id = concordia_evolve::PluginId::new(ROLES_ID).unwrap();
+    let host = concordia_evolve::NativeHost::new(root.join(".concordia/plugins/native"))
+        .link(id, Box::new(Roles));
+    modules.push(Arc::new(
+        concordia_evolve::PluginsModule::new(root).with_host(Arc::new(host)),
+    ));
+    let mut opts = options(&dir);
+    opts.modules = modules;
+    opts.studio = Some("studio".into());
+    opts.plugins = true;
+    let client = connect_with(opts, ClientConfig::default()).await;
+    let served: BTreeMap<String, Value> = client
+        .list_all_tools()
+        .await
+        .unwrap()
+        .iter()
+        .map(|t| (t.name.to_string(), serde_json::to_value(t).unwrap()))
+        .collect();
+    assert!(
+        served.contains_key("roles_wave"),
+        "the plugin's tool is served"
+    );
+
+    // What `concordia studio sync` writes: the roster with the loaded plugins' offers.
+    let roster = common::call(&client, "studio_roster", serde_json::json!({})).await;
+    let roster = roster.structured_content.expect("structured");
+    let role = |name: &str| {
+        roster["roles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["role"] == name)
+            .cloned()
+    };
+    let greeter = role("plugin-acme-roles-greeter").expect("the listed plugin role is offered");
+    assert!(
+        role("plugin-acme-roles-helper").is_none(),
+        "a role team.toml doesn't list is not synced"
+    );
+    let tools: Vec<String> = serde_json::from_value(greeter["mcp_tools"].clone()).unwrap();
+    assert_eq!(tools, ["entity_get", "roles_wave"], "{greeter}");
+    let size = tokens(&tools, &served);
+    assert!(
+        size < ROLE_TOOL_BUDGET,
+        "plugin role: about {size} tokens, over {ROLE_TOOL_BUDGET}"
+    );
+}

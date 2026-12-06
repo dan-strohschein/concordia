@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The WASM plugin host (M6 6.4, ADR-0141, ADR-0144): components of the world `concordia:evolve/plugin`, on the same...
-@depends [concordia-evolve, concordia-evolve-api, concordia-script, concordia-script-wasm]
+@depends [concordia-api, concordia-evolve, concordia-evolve-api, concordia-script, concordia-script-wasm, concordia-terra]
 @aid_version 0.2
 
 ---
@@ -468,3 +468,105 @@
 @sig (imports: impl IntoIterator[Item=str]) -> Version ! WorldError
 @source_file crates/concordia-script-wasm/src/plugin/world.rs
 @source_line 110
+
+---
+
+@type WasmPluginHost
+@kind struct
+@purpose Loads WASM plugins for the engine (M6 6.5b); its backend is created on the first load
+@fields
+  cache: PathBuf?
+  backend: OnceLock<Result<WasmBackend, str>>
+@methods new, backend, component
+@implements [Debug, PluginHost]
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 24
+
+---
+
+@fn WasmPluginHost.new
+@purpose A host that precompiles into the derived-data cache at `cache`, if any
+@sig (cache: PathBuf?) -> Self
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 39
+
+---
+
+@fn WasmPluginHost.component
+@purpose Loads `plugin`'s WASM module under the grants its lock entry records (none without one)
+@sig (self, plugin: PluginSpec) -> PluginComponent ! ApiError
+@calls [concordia-evolve.Lockfile.get, concordia-evolve.Policy.from_lock, concordia-evolve.Policy.none, WasmPluginHost.backend, concordia-script-wasm.WasmBackend.load_plugin]
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 60
+
+---
+
+@fn WasmPluginHost.load
+@sig (self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
+@calls [WasmPluginHost.component, concordia-script.ScriptHost.load]
+@trait_impl PluginHost
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 87
+
+---
+
+@fn WasmPluginHost.reload
+@sig (self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
+@calls [WasmPluginHost.component, concordia-script.ScriptHost.reload, LoadedWasm.swap]
+@trait_impl PluginHost
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 101
+
+---
+
+@type LoadedWasm
+@kind struct
+@purpose A loaded WASM plugin: its descriptor, its script host and the component its calls reach
+@fields
+  desc: PluginDesc
+  calls: WasmCalls
+  host: ScriptHost
+@methods swap
+@implements [LoadedPlugin]
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 128
+
+---
+
+@fn LoadedWasm.swap
+@purpose Points the calls at `component`; re-registers the methods if their declarations changed
+@sig (mut self, component: PluginComponent, methods: MethodRegistry) -> None ! ApiError
+@calls [concordia-api.MethodRegistry.remove_owner, LoadedWasm.register_methods]
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 136
+
+---
+
+@fn LoadedWasm.register_methods
+@sig (self, methods: MethodRegistry) -> [str] ! ApiError
+@calls [concordia-evolve.register_plugin_methods]
+@trait_impl LoadedPlugin
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 158
+
+---
+
+@type WasmCalls
+@kind struct
+@purpose The current build of a WASM plugin, for its methods, importers and gen providers
+@fields
+  0: RwLock<PluginComponent>
+@methods current
+@implements [PluginCaller, PluginCalls]
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 176
+
+---
+
+@fn WasmCalls.generate
+@purpose World 0.1's `generate` returns only bytes, so the info is `{}`
+@sig (self, provider: str, request: Value, seed: u64) -> GeneratedFile ! PluginError
+@calls [WasmCalls.current, PluginComponent.generate]
+@trait_impl PluginCalls
+@source_file crates/concordia-script-wasm/src/plugin/engine.rs
+@source_line 206

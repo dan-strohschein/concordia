@@ -27,6 +27,7 @@ tracing.workspace = true
 [dev-dependencies]
 concordia-script = { path = ".", features = ["conformance"] }
 conformance-guest = { path = "../../tests/fixtures/script/conformance-guest" }
+concordia-script-guest.workspace = true
 concordia-reflect.workspace = true
 serde.workspace = true
 serde_json.workspace = true
