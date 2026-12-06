@@ -1,7 +1,10 @@
 //! `concordia.probe`: a WASM plugin whose methods probe the Evolve host's sandbox (M6 6.4). It
-//! provides no systems, importers or gen providers, so those exports answer `unsupported`.
+//! registers no systems, importers or gen providers; `run` answers three unregistered probe
+//! processors (`burn`, `spin`, `invoke`) that tests call directly, and `unsupported` otherwise.
 
-use concordia_evolve_api::wasm::WasmPlugin;
+use std::io::Read;
+
+use concordia_evolve_api::wasm::{RunCtx, WasmPlugin};
 use concordia_evolve_api::{
     HostApi, MethodDesc, Plugin, PluginError, RegisterError, Registrar, export_plugin,
 };
@@ -43,11 +46,84 @@ impl Plugin for Probe {
                 "Opens a TCP connection to {addr}.",
             )),
             connect,
-        )
+        )?;
+        r.method(
+            open(MethodDesc::new("udp", "Sends a UDP datagram to {addr}.")),
+            udp,
+        )?;
+        r.method(
+            open(MethodDesc::new("resolve", "Looks up host name {host}.")),
+            resolve,
+        )?;
+        r.method(
+            open(MethodDesc::new(
+                "env",
+                "Lists environment variables and args.",
+            )),
+            env,
+        )?;
+        r.method(open(MethodDesc::new("stdin", "Reads all of stdin.")), stdin)
     }
 }
 
-impl WasmPlugin for Probe {}
+/// Fuel the `burn` probe spends per batch row: loop iterations.
+const BURN_PER_ROW: u64 = 100_000;
+
+impl WasmPlugin for Probe {
+    fn run(&self, processor: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
+        match processor {
+            "concordia.probe.burn" => {
+                let mut n: u64 = 0;
+                for _ in 0..ctx.ids().len() as u64 * BURN_PER_ROW {
+                    n = std::hint::black_box(n.wrapping_add(1));
+                }
+                Ok(())
+            }
+            "concordia.probe.spin" => spin(&Value::Null, &mut NoHost)
+                .map(|_| ())
+                .map_err(|e| e.to_string()),
+            "concordia.probe.invoke" => invoke_from_run(),
+            _ => Defaults.run(processor, ctx),
+        }
+    }
+}
+
+/// The SDK's defaults, so other processors answer exactly as a plugin without `run` would.
+#[derive(Debug, Default)]
+struct Defaults;
+
+impl Plugin for Defaults {
+    fn register(&self, _: &mut Registrar) -> Result<(), RegisterError> {
+        Ok(())
+    }
+}
+
+impl WasmPlugin for Defaults {}
+
+/// A host for code that has none (`spin` never calls it).
+struct NoHost;
+
+impl HostApi for NoHost {
+    fn invoke(&mut self, method: &str, _: Value) -> Result<Value, PluginError> {
+        Err(PluginError::Failed(format!("no host for {method}")))
+    }
+
+    fn log(&mut self, _: &str) {}
+}
+
+/// Calls `api-invoke` from a system, which the host refuses.
+#[cfg(target_arch = "wasm32")]
+fn invoke_from_run() -> Result<(), String> {
+    use concordia_evolve_api::wasm::guest::bindings::concordia::evolve::host;
+    host::api_invoke("scene.info", "{}")
+        .map(|_| ())
+        .map_err(|e| PluginError::from_json(&e).to_string())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn invoke_from_run() -> Result<(), String> {
+    Err("api-invoke exists only on wasm32".into())
+}
 
 fn text(params: &Value, field: &str) -> Result<String, PluginError> {
     params[field]
@@ -83,6 +159,36 @@ fn connect(params: &Value, _: &mut dyn HostApi) -> Result<Value, PluginError> {
     std::net::TcpStream::connect(text(params, "addr")?)
         .map(|_| json!({"connected": true}))
         .map_err(|e| PluginError::Failed(format!("connect: {e}")))
+}
+
+fn udp(params: &Value, _: &mut dyn HostApi) -> Result<Value, PluginError> {
+    let addr = text(params, "addr")?;
+    std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|socket| socket.send_to(b"probe", addr.as_str()))
+        .map(|sent| json!({"sent": sent}))
+        .map_err(|e| PluginError::Failed(format!("udp: {e}")))
+}
+
+fn resolve(params: &Value, _: &mut dyn HostApi) -> Result<Value, PluginError> {
+    use std::net::ToSocketAddrs;
+    (text(params, "host")?.as_str(), 80)
+        .to_socket_addrs()
+        .map(|addrs| json!({"addrs": addrs.map(|a| a.to_string()).collect::<Vec<_>>()}))
+        .map_err(|e| PluginError::Failed(format!("resolve: {e}")))
+}
+
+fn env(_: &Value, _: &mut dyn HostApi) -> Result<Value, PluginError> {
+    let vars: Vec<String> = std::env::vars().map(|(k, _)| k).collect();
+    let args: Vec<String> = std::env::args().collect();
+    Ok(json!({"vars": vars, "args": args}))
+}
+
+fn stdin(_: &Value, _: &mut dyn HostApi) -> Result<Value, PluginError> {
+    let mut bytes = Vec::new();
+    std::io::stdin()
+        .read_to_end(&mut bytes)
+        .map(|n| json!({"bytes": n}))
+        .map_err(|e| PluginError::Failed(format!("stdin: {e}")))
 }
 
 export_plugin!(Probe);

@@ -625,3 +625,276 @@ fn wasm_gen_provider_is_deterministic() {
     let bad = plugin.generate("hello-wasm.noise", &json!({"samples": 0}), 7);
     assert!(matches!(bad, Err(PluginError::InvalidParams(_))), "{bad:?}");
 }
+
+/// `grants` with `capability` set to the one `item`, bypassing the lock's own checks (a
+/// hand-edited `evolve.lock`).
+fn hand_edited(capability: Capability, item: &str) -> Capabilities {
+    let mut grants = Capabilities::default();
+    grants.set(capability, Some(Scope::Only(vec![item.to_owned()])));
+    grants
+}
+
+#[test]
+fn hand_edited_fs_grants_outside_the_project_are_refused_at_load() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(project.path().join("assets")).unwrap();
+    for item in ["../x", "/etc", "assets/../../x", "assets/*/x"] {
+        for capability in [Capability::FsRead, Capability::FsWrite] {
+            let err = load_in(
+                "evolve_probe_guest",
+                PROBE,
+                project.path(),
+                hand_edited(capability, item),
+            )
+            .unwrap_err();
+            for needle in [PROBE, capability.as_str(), item] {
+                assert!(err.contains(needle), "{item} {capability}: {needle}: {err}");
+            }
+        }
+    }
+}
+
+#[test]
+fn whole_project_fs_grants_preopen_the_project_as_dot() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    std::fs::write(root.join("top.txt"), "top").unwrap();
+    let mut host = Recorder::default();
+
+    let reader = probe_in(root, grants("fs.read = true"));
+    let read = reader.call_method("probe.read", &json!({"path": "top.txt"}), &mut host);
+    assert_eq!(read.unwrap()["text"], "top");
+    let dot = reader.call_method("probe.read", &json!({"path": "./top.txt"}), &mut host);
+    assert_eq!(dot.unwrap()["text"], "top");
+    let write = json!({"path": "new.txt", "text": "w"});
+    assert!(
+        reader
+            .call_method("probe.write", &write, &mut host)
+            .is_err()
+    );
+    assert!(!root.join("new.txt").exists(), "read-only");
+
+    let writer = probe_in(root, grants("fs.write = true"));
+    writer
+        .call_method("probe.write", &write, &mut host)
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(root.join("new.txt")).unwrap(), "w");
+    let up = json!({"path": "../escaped.txt", "text": "w"});
+    assert!(writer.call_method("probe.write", &up, &mut host).is_err());
+}
+
+#[test]
+fn importer_gate_denies_without_assets_import_and_by_name() {
+    let unsupported = PluginError::Unsupported {
+        export: "import-asset".into(),
+    };
+    let import = |plugin: &PluginComponent, importer: &str| {
+        plugin.import_asset(importer, "m.obj", b"o", &json!({}))
+    };
+
+    let none = hello(Capabilities::default());
+    let err = import(&none, "obj").unwrap_err();
+    assert_eq!(
+        err,
+        PluginError::CapabilityDenied {
+            plugin: HELLO.into(),
+            capability: "assets.import".into(),
+            scope: Some("obj".into()),
+        }
+    );
+    let line = "concordia plugin grant concordia.hello-wasm assets.import=obj";
+    let PluginError::CapabilityDenied {
+        plugin,
+        capability,
+        scope,
+    } = err
+    else {
+        unreachable!()
+    };
+    let api = ApiError::capability_denied(&plugin, &capability, scope.as_deref());
+    assert_eq!(api.code(), -32020);
+    assert_eq!(api.data.suggestions[0], line);
+
+    // A scoped grant lets `obj` reach the guest (which has no importers) and stops `gltf`.
+    let scoped = hello(grants(r#"assets.import = ["obj"]"#));
+    assert_eq!(import(&scoped, "obj"), Err(unsupported));
+    assert_eq!(
+        import(&scoped, "gltf"),
+        Err(PluginError::CapabilityDenied {
+            plugin: HELLO.into(),
+            capability: "assets.import".into(),
+            scope: Some("gltf".into()),
+        })
+    );
+}
+
+#[test]
+fn a_plugin_describing_another_id_is_refused() {
+    let err = load_in(
+        "evolve_impostor_guest",
+        PROBE,
+        Path::new("."),
+        Capabilities::default(),
+    )
+    .unwrap_err();
+    for needle in ["concordia.impostor", PROBE, "describes itself as"] {
+        assert!(err.contains(needle), "{needle}: {err}");
+    }
+}
+
+#[test]
+fn wasi_has_no_udp_dns_environment_or_stdin() {
+    let plugin = probe(grants("net = true"));
+    let mut host = Recorder::default();
+    let mut call = |method: &str, params: Value| plugin.call_method(method, &params, &mut host);
+
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let addr = socket.local_addr().unwrap().to_string();
+    let udp = call("probe.udp", json!({ "addr": addr })).unwrap_err();
+    assert!(
+        matches!(udp, PluginError::Failed(ref m) if m.starts_with("udp:")),
+        "{udp}"
+    );
+    socket.set_nonblocking(true).unwrap();
+    assert!(socket.recv(&mut [0; 16]).is_err(), "nothing arrived");
+
+    let dns = call("probe.resolve", json!({"host": "localhost"})).unwrap_err();
+    assert!(
+        matches!(dns, PluginError::Failed(ref m) if m.starts_with("resolve:")),
+        "{dns}"
+    );
+
+    // The host's environment (cargo sets plenty) never reaches the guest.
+    let env = call("probe.env", json!({})).unwrap();
+    assert_eq!(env["vars"], json!([]), "no environment");
+    assert_eq!(env["args"], json!([]), "no arguments");
+
+    let stdin = call("probe.stdin", json!({}));
+    assert!(
+        matches!(stdin, Ok(ref v) if v["bytes"] == 0) || stdin.is_err(),
+        "stdin is closed: {stdin:?}"
+    );
+}
+
+/// `rows` fresh entity ids, as a system's batch.
+fn rows(rows: usize) -> concordia_script_protocol::Batch {
+    use concordia_core::id::{DeterministicIdGen, IdSource};
+    let mut ids = DeterministicIdGen::new(7);
+    concordia_script_protocol::Batch {
+        ids: (0..rows).map(|_| ids.next_id().unwrap()).collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn plugin_systems_fault_cleanly_and_cannot_invoke() {
+    let tick = TickContext {
+        tick: 1,
+        dt: 1.0 / 60.0,
+        time: 0.0,
+        seed: 1,
+    };
+    let with_fuel = |per_run: u64, per_row: u64| {
+        let config = WasmConfig {
+            fuel: Some(concordia_script_wasm::Fuel { per_run, per_row }),
+            ..WasmConfig::default()
+        };
+        WasmBackend::new(config)
+            .unwrap()
+            .load_plugin(
+                &fixture("evolve_probe_guest"),
+                PluginConfig::new(".", Policy::none(id(PROBE))),
+            )
+            .unwrap()
+    };
+
+    // A runaway system is an out-of-fuel fault, not a trap.
+    let plugin = probe(grants("api.read = true\napi.mutate = true"));
+    let spin = plugin.run("concordia.probe.spin", &tick, &rows(1)).result;
+    assert_eq!(spin, Err(ScriptFault::OutOfFuel(OUT_OF_FUEL.into())));
+
+    // The budget grows with the batch: 64 rows of burn need far more than the per-run fuel.
+    let none_per_row = with_fuel(10_000_000, 0);
+    let burn = none_per_row
+        .run("concordia.probe.burn", &tick, &rows(64))
+        .result;
+    assert_eq!(burn, Err(ScriptFault::OutOfFuel(OUT_OF_FUEL.into())));
+    assert!(
+        none_per_row
+            .run("concordia.probe.burn", &tick, &rows(1))
+            .result
+            .is_ok()
+    );
+    let per_row = with_fuel(10_000_000, 10_000_000);
+    assert!(
+        per_row
+            .run("concordia.probe.burn", &tick, &rows(64))
+            .result
+            .is_ok()
+    );
+
+    // Systems change the world through their output, never through api-invoke.
+    let invoke = plugin.run("concordia.probe.invoke", &tick, &rows(1)).result;
+    assert!(
+        matches!(invoke, Err(ScriptFault::Returned(ref m)) if m.contains("available only to plugin methods")),
+        "{invoke:?}"
+    );
+}
+
+/// A host that keeps `HostApi::mutates`' default.
+#[derive(Default)]
+struct Plain(Vec<(String, Value)>);
+
+impl HostApi for Plain {
+    fn invoke(&mut self, method: &str, params: Value) -> Result<Value, PluginError> {
+        self.0.push((method.to_owned(), params));
+        Ok(json!({}))
+    }
+
+    fn log(&mut self, _: &str) {}
+}
+
+#[test]
+fn a_host_without_mutates_counts_every_method_as_mutating() {
+    assert_eq!(Plain::default().mutates("scene.info"), None);
+    let call = |plugin: &PluginComponent, host: &mut Plain| {
+        plugin.call_method(
+            "probe.call",
+            &json!({"method": "scene.info", "params": {}}),
+            host,
+        )
+    };
+    let mut host = Plain::default();
+    let reader = probe(grants(r#"api.read = ["scene.*"]"#));
+    assert_eq!(
+        call(&reader, &mut host),
+        Err(denied("api.mutate", Some("scene.info")))
+    );
+    assert!(host.0.is_empty());
+    let writer = probe(grants(r#"api.mutate = ["scene.*"]"#));
+    call(&writer, &mut host).unwrap();
+    assert_eq!(host.0[0].1["actor"], "plugin:concordia.probe");
+}
+
+#[test]
+fn previous_minor_plugin_reaches_api_invoke() {
+    // 0.1 → 0.2 has no import differences yet (0.2 doesn't exist); this pins that a 0.1
+    // component's api-invoke still goes through the gate on a 0.2 host.
+    let mut config = PluginConfig::new(
+        ".",
+        Policy::new(id(PROBE), grants(r#"api.read = ["scene.*"]"#)),
+    );
+    config.world = WorldVersion::speaking(Version::new(0, 2, 0));
+    let plugin = WasmBackend::new(WasmConfig::default())
+        .unwrap()
+        .load_plugin(&fixture("evolve_probe_guest"), config)
+        .unwrap();
+    let mut host = Recorder::engine_like();
+    assert!(probe_call(&plugin, &mut host, "scene.info").is_ok());
+    assert_eq!(
+        probe_call(&plugin, &mut host, "entity.spawn"),
+        Err(denied("api.mutate", Some("entity.spawn")))
+    );
+    let seen: Vec<_> = host.calls.iter().map(|(m, _)| m.as_str()).collect();
+    assert_eq!(seen, ["scene.info"]);
+}

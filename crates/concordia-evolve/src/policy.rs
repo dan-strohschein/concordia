@@ -3,7 +3,7 @@
 
 use concordia_evolve_api::{PluginError, PluginId};
 
-use crate::{Capabilities, Capability, LockEntry, Scope};
+use crate::{Capabilities, Capability, CapabilityError, LockEntry, Scope};
 
 /// The Engine API method `assets.import` also covers (besides the plugin's own importers).
 pub const ASSET_IMPORT_METHOD: &str = "asset.import";
@@ -102,15 +102,20 @@ impl Policy {
 
     /// The project-relative directories `capability` (`fs.read` or `fs.write`) grants; `""` is
     /// the whole project (`true`). A trailing `/**` means the directory and everything below.
-    pub fn dirs(&self, capability: Capability) -> Vec<String> {
+    /// Every item is validated again here (a hand-edited lock is not trusted): `..`, absolute
+    /// paths and a `*` anywhere but a trailing `/**` are refused.
+    pub fn dirs(&self, capability: Capability) -> Result<Vec<String>, CapabilityError> {
         debug_assert!(matches!(
             capability,
             Capability::FsRead | Capability::FsWrite
         ));
         match self.grants.get(capability) {
-            None => Vec::new(),
-            Some(Scope::All) => vec![String::new()],
-            Some(Scope::Only(items)) => items.iter().map(|i| dir_of(i).to_owned()).collect(),
+            None => Ok(Vec::new()),
+            Some(Scope::All) => Ok(vec![String::new()]),
+            Some(scope @ Scope::Only(items)) => {
+                capability.check_scope(scope)?;
+                Ok(items.iter().map(|i| dir_of(i).to_owned()).collect())
+            }
         }
     }
 
@@ -184,6 +189,77 @@ mod tests {
         assert!(!glob_matches("entity.get", "entity.get_all"));
         assert!(!glob_matches("scene.*", "entity.spawn"));
         assert!(!glob_matches("a*b*c", "axxbyy"));
+    }
+
+    fn policy(toml_items: &[(Capability, &str)]) -> Policy {
+        let mut grants = Capabilities::default();
+        for (capability, item) in toml_items {
+            grants.set(*capability, Some(Scope::Only(vec![(*item).to_owned()])));
+        }
+        Policy::new(PluginId::new("acme.p").unwrap(), grants)
+    }
+
+    #[test]
+    fn dirs_revalidate_a_hand_edited_lock() {
+        for bad in ["../x", "/etc", "assets/../../x", "a/*/b", "*", "a\\b"] {
+            for capability in [Capability::FsRead, Capability::FsWrite] {
+                let err = policy(&[(capability, bad)]).dirs(capability).unwrap_err();
+                assert!(
+                    err.to_string().contains(capability.as_str()),
+                    "{bad}: {err}"
+                );
+            }
+        }
+        let ok = policy(&[(Capability::FsRead, "assets/hello/**")]);
+        assert_eq!(ok.dirs(Capability::FsRead).unwrap(), ["assets/hello"]);
+        let mut all = Capabilities::default();
+        all.set(Capability::FsWrite, Some(Scope::All));
+        let all = Policy::new(PluginId::new("acme.p").unwrap(), all);
+        assert_eq!(
+            all.dirs(Capability::FsWrite).unwrap(),
+            [""],
+            "the whole project"
+        );
+        assert!(all.dirs(Capability::FsRead).unwrap().is_empty());
+    }
+
+    #[test]
+    fn importers_match_by_exact_name() {
+        let p = policy(&[(Capability::AssetsImport, "obj")]);
+        assert!(p.check_importer("obj").is_ok());
+        for other in ["gltf", "obj2", "ob", "*"] {
+            let d = p.check_importer(other).unwrap_err();
+            assert_eq!(d.scope.as_deref(), Some(other));
+            assert_eq!(
+                d.grant_line(),
+                format!("concordia plugin grant acme.p assets.import={other}")
+            );
+        }
+        assert!(
+            Policy::none(PluginId::new("acme.p").unwrap())
+                .check_importer("obj")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn multi_glob_method_grants_allow_each_glob() {
+        let mut grants = Capabilities::default();
+        grants.set(
+            Capability::ApiRead,
+            Some(Scope::Only(vec!["scene.*".into(), "entity.get".into()])),
+        );
+        let p = Policy::new(PluginId::new("acme.p").unwrap(), grants);
+        for ok in ["scene.info", "scene.text", "entity.get"] {
+            assert!(p.check_api(ok, false).is_ok(), "{ok}");
+        }
+        for (no, mutates, cap) in [
+            ("entity.list", false, Capability::ApiRead),
+            ("entity.get", true, Capability::ApiMutate),
+        ] {
+            let d = p.check_api(no, mutates).unwrap_err();
+            assert_eq!((d.capability, d.scope.as_deref()), (cap, Some(no)));
+        }
     }
 
     #[test]

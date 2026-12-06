@@ -9,7 +9,7 @@ Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `conco
 - `resolve`, `check_compat`, `Environment` (`current()`), `Resolution`, `ResolveError`, `EVOLVE_API_VERSION` (defined in `concordia-evolve-api`, re-exported here)
 - `Lockfile` (`parse`, `to_text`, `upsert`, `insert`, `verdict`), `LockEntry`, `Approval`, `Verdict`, `approve`, `grant`
 - `content_hash` (`ContentHash`), `Capabilities`, `Capability` (`covers(declared, granted)`: scope-aware), `Scope`
-- `Policy` (`new`, `none`, `from_lock`; `check_api(method, mutates)`, `check_importer`, `check_net`, `dirs(FsRead|FsWrite)`), `Denial` (`grant_line`; into `PluginError::CapabilityDenied`), `glob_matches`, `ASSET_IMPORT_METHOD`: the runtime policy hosts check (M6 6.4, ADR-0141)
+- `Policy` (`new`, `none`, `from_lock`; `check_api(method, mutates)`, `check_importer`, `check_net`, `dirs(FsRead|FsWrite)`, which re-validates each item and returns `CapabilityError` for a bad one), `Denial` (`grant_line`; into `PluginError::CapabilityDenied`), `glob_matches`, `ASSET_IMPORT_METHOD`: the runtime policy hosts check (M6 6.4, ADR-0141)
 - `check_license`, `LicenseExpr`, `ALLOWED_LICENSES`
 - 6.6a, the project side: `PluginProject` (`open`, `save`, `path_source`, `add` → `AddReport`, `remove`, `approve`, `grant`, `revoke`, `list` → `PluginRow`/`ApprovalState`, `plugin_dir`), `check_project(root, only, extra)` → `Problem` (`Severity`, `ProblemKind`), the `PluginCheck` hook (`CheckedPlugin`), `ProjectError`, `read_manifest`, `plugins_section`/`with_plugin`/`without_plugin` (format-preserving `[plugins]` edits), `project_relative`, `git_checkout_dir`, `parse_grant`, `grant_line`, `Scope::union`/`without`/`cli_text`, `rfc3339_utc`
 

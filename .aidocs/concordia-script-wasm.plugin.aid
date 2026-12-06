@@ -451,7 +451,7 @@
 @purpose `root/dir`, canonical; `None` if it doesn't exist; an error if it leaves `root`
 @sig (root: Path, dir: str) -> PathBuf? ! str
 @source_file crates/concordia-script-wasm/src/plugin/sandbox.rs
-@source_line 43
+@source_line 45
 
 ---
 

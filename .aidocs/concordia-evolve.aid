@@ -1040,10 +1040,10 @@
 
 @fn Policy.dirs
 @purpose The project-relative directories `capability` (`fs.read` or `fs.write`) grants; `""` is the whole project (`true`)
-@sig (self, capability: Capability) -> [str]
-@calls [Capabilities.get, dir_of]
+@sig (self, capability: Capability) -> [str] ! CapabilityError
+@calls [Capabilities.get, Capability.check_scope, dir_of]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 105
+@source_line 107
 
 ---
 
@@ -1051,14 +1051,14 @@
 @sig (self, capability: Capability, item: str, matches: fn(str, str) -> bool) -> None ! Denial
 @calls [Capabilities.get, Policy.deny]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 117
+@source_line 122
 
 ---
 
 @fn Policy.deny
 @sig (self, capability: Capability, scope: str?) -> Denial
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 135
+@source_line 140
 
 ---
 
@@ -1553,7 +1553,7 @@
 @purpose The directory a `fs.*` scope item names (`a/b/**` is `a/b`)
 @sig (item: str) -> str
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 145
+@source_line 150
 
 ---
 
@@ -1561,7 +1561,7 @@
 @purpose Whether method glob `pattern` matches `name`; `*` matches any run of characters
 @sig (pattern: str, name: str) -> bool
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 150
+@source_line 155
 
 ---
 
