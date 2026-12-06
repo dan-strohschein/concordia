@@ -1,7 +1,7 @@
 # concordia-evolve: agent guide
 
 ## Purpose
-Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `concordia.toml [plugins]`, resolve plugins (engine and Evolve API ranges, dependency versions, load order), read and write `evolve.lock` (content hashes, grants, approvals), and check licences. Since 6.6a it also holds the project operations behind `concordia plugin` (`PluginProject`: add, remove, list, check, approve, grant, revoke). It never loads a library, a component or a process.
+Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `concordia.toml [plugins]`, resolve plugins (engine and Evolve API ranges, dependency versions, load order), read and write `evolve.lock` (content hashes, grants, approvals), and check licences. Since 6.6a it also holds the project operations behind `concordia plugin` (`PluginProject`: add, remove, list, check, approve, grant, revoke). Since 6.5b it also holds `PluginsModule`, the engine module that loads enabled plugins through `PluginHost`s, serves the `plugin.*` methods and offers plugin roles and skills to Studio. The model and project code never load a library, a component or a process; only a `PluginHost` does.
 
 ## Public entry points
 - `PluginManifest::parse` (`PluginInfo`, `ModuleDecl`, `ModuleKind`, `Target`, `Provides`), `ManifestError`, `PluginId` (re-exported from `concordia-evolve-api`, with `IdError` and `RESERVED_BACKLOG_ROW`)
@@ -11,6 +11,7 @@ Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `conco
 - `content_hash` (`ContentHash`), `Capabilities`, `Capability`, `Scope`
 - `check_license`, `LicenseExpr`, `ALLOWED_LICENSES`
 - 6.6a, the project side: `PluginProject` (`open`, `save`, `path_source`, `add` → `AddReport`, `remove`, `approve`, `grant`, `revoke`, `list` → `PluginRow`/`ApprovalState`, `plugin_dir`), `check_project(root, only, extra)` → `Problem` (`Severity`, `ProblemKind`), the `PluginCheck` hook (`CheckedPlugin`), `ProjectError`, `read_manifest`, `plugins_section`/`with_plugin`/`without_plugin` (format-preserving `[plugins]` edits), `project_relative`, `git_checkout_dir`, `parse_grant`, `grant_line`, `Scope::union`/`without`/`cli_text`, `rfc3339_utc`
+- 6.5b, the engine side (`src/engine/`): `PluginsModule` (`new(root)`, `with_host`), the `PluginHost` trait (`kind`, `load`, `reload`) with `LoadedPlugin`, `PluginSpec`, `ReloadCtx`; the methods `PluginList`, `PluginEnable`, `PluginDisable`, `PluginReload`, `PluginCheckMethod` and their params/results (`PluginStatus`, `PluginToggleParams`/`Result`, `PluginCheckResult`, `PluginProblem`, `MissingPlugin`); `tool_tokens`, `TOOL_TOKEN_BUDGET`
 
 ## The three formats
 ### `evolve.toml` (one per plugin; Unreal's `.uplugin`)
@@ -87,10 +88,14 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - Operations change memory only; `PluginProject::save` writes `concordia.toml` (only when changed) and the canonical lock. A failed operation writes nothing.
 - `add` approves and grants nothing. A re-add keeps grants, and the approval stays tied to the hash it approved. `approve` approves the content on disk now (re-locking a changed hash first). Grants add up (`Scope::union`) and never exceed the declaration; `revoke` cannot take items out of a `true` grant.
 - Git sources are cloned with `git clone -- <url>` (a URL starting with `-` is refused) into `.concordia/evolve/git/<rev>` and checked out detached at the pinned revision, which is verified.
-- `check_project` gives every problem a suggestion; errors come first per plugin. Later steps add checks by implementing `PluginCheck` (6.5b: tool-size warnings, D5) rather than editing `check.rs`.
+- `PluginsModule` state is an engine state (`PluginsHandle`, one mutex); the lock is never held across `Engine::write_text`, which re-enters the module through `documents_changed`.
+- The engine's plugins follow `concordia.toml [plugins]`: `started` and every `concordia.toml` document change (including undo/redo) reconcile, loading enabled plugins and unloading disabled ones, except while a play world exists. A disabled or failed plugin is inactive: its components read as opaque (`Engine::set_inactive_plugins`).
+- `plugin.enable` loads first and writes `enabled = true` only on success (one undo step); `plugin.disable` refuses while the play world holds the plugin's components. No method approves, grants or revokes.
+- A plugin's methods are registered in the dynamic tier with `owner = plugin id` and removed with `remove_owner`; every mutating plugin call is journaled with the actor `plugin:<id>`.
+- `check_project` gives every problem a suggestion; errors come first per plugin. Later steps add checks by implementing `PluginCheck` (6.5b's `ToolSize`: a warning when a method's tool definition is over `TOOL_TOKEN_BUDGET`, D5) rather than editing `check.rs`.
 
 ## How to test
-`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license --test project`. The operations end to end: `cargo nextest run -p concordia-cli --test plugin_cli`. The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring.
+`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license --test project`. The operations end to end: `cargo nextest run -p concordia-cli --test plugin_cli`. The engine side: `cargo nextest run -p concordia-evolve --test engine` (a test-only statically linked plugin in `tests/common/host.rs`). The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring.
 
 ## Common tasks
 - **Add a capability:** a `Capability` variant (name, `grantable`, `check_item`), its field in `Capabilities` (with a `scope_fn!` deserializer), and `get`/`set`; document it above and in ADR-0141.
@@ -98,7 +103,7 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - **Change the lock format:** bump `LOCK_FORMAT`, keep reading the old one, and update the writer's field order in `lock/write.rs`.
 
 ## Don'ts
-- Don't load code or touch the engine here; hosts and `PluginsModule` do that.
+- Don't load code outside a `PluginHost`, and don't add host-specific code (dylibs, wasmtime) to this crate; hosts implement `PluginHost` in their own crates.
 - Don't write `evolve.lock` with `toml::to_string`; only `Lockfile::to_text` is canonical.
 - Don't let MCP or an agent call `approve`, `grant` or `revoke`: they are human acts from the CLI (`by` must be `human:<name>`). No Engine API method wraps `PluginProject::approve`/`grant`/`revoke` (tested by `approve_is_refused_over_mcp`).
 - Don't edit `concordia.toml` with `toml::to_string`; use `with_plugin`/`without_plugin`.
@@ -112,7 +117,7 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - Unreal Engine's public plugin documentation (`.uplugin` descriptors, module types Runtime/Editor/Program, per-project enablement, plugin dependencies), concepts only, clean room. By design we differ: semver ranges, a content-hash approval step, capabilities and WASM plugins (ADR-0141). Godot's GDExtension `.gdextension` file and Bevy's `Plugin` trait have no lockfile or approval.
 
 ## Status
-M6 6.1 (2026-12-05): the pure model. M6 6.6a (2026-12-06): `PluginProject` and `check_project` behind `concordia plugin`. 6.2b (2026-12-06) moved `EVOLVE_API_VERSION`, `PluginId` and `RESERVED_BACKLOG_ROW` to `concordia-evolve-api` (re-exported; `api_version_mismatch_fails_before_load` in `tests/resolve.rs`); 6.6a adds the CLI over `approve`/`grant`; 6.5b loads from `[plugins]`.
+M6 6.1 (2026-12-05): the pure model. M6 6.6a (2026-12-06): `PluginProject` and `check_project` behind `concordia plugin`. 6.2b (2026-12-06) moved `EVOLVE_API_VERSION`, `PluginId` and `RESERVED_BACKLOG_ROW` to `concordia-evolve-api` (re-exported; `api_version_mismatch_fails_before_load` in `tests/resolve.rs`); 6.6a adds the CLI over `approve`/`grant`. M6 6.5b (2026-12-06): `PluginsModule` and the `plugin.*` methods.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

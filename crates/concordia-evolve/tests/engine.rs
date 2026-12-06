@@ -197,3 +197,28 @@ fn no_approve_or_grant_method_exists() {
         "approval and grants stay human-only, through the CLI"
     );
 }
+
+#[test]
+fn saving_after_plugin_enable_or_disable_leaves_the_scene_bytes_unchanged() {
+    let mut rig = Rig::ready(project());
+    enable(&mut rig);
+    greet(&mut rig, "Ada");
+    rig.ok("entity.spawn", json!({"components": {"Name": "Wall"}}));
+    let path = rig.dir.path().join("scenes/test.scene.ron");
+    let open = json!({"path": "scenes/test.scene.ron"});
+    rig.ok("scene.save", json!({}));
+    let saved = std::fs::read_to_string(&path).unwrap();
+    let save = |rig: &mut Rig, step: &str| {
+        rig.ok("scene.save", json!({}));
+        let now = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(now, saved, "after {step}");
+    };
+    rig.ok("plugin.disable", json!({"id": ID}));
+    save(&mut rig, "disable (typed until the next open)");
+    rig.ok("scene.open", open.clone());
+    save(&mut rig, "reopening disabled (opaque)");
+    enable(&mut rig);
+    save(&mut rig, "enable (opaque until the next open)");
+    rig.ok("scene.open", open);
+    save(&mut rig, "reopening enabled (typed)");
+}

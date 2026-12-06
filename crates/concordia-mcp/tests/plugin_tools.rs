@@ -170,7 +170,7 @@ impl EngineModule for TestPlug {
 
 /// A client that reports each `notifications/tools/list_changed`.
 #[derive(Clone)]
-struct Watcher(mpsc::UnboundedSender<()>);
+pub(crate) struct Watcher(mpsc::UnboundedSender<()>);
 
 impl ClientHandler for Watcher {
     async fn on_tool_list_changed(&self, _: NotificationContext<RoleClient>) {
@@ -178,16 +178,16 @@ impl ClientHandler for Watcher {
     }
 }
 
-type Client = RunningService<RoleClient, Watcher>;
+pub(crate) type Client = RunningService<RoleClient, Watcher>;
 
-fn plugin_options(dir: &tempfile::TempDir) -> Options {
+pub(crate) fn plugin_options(dir: &tempfile::TempDir) -> Options {
     let mut options = options(dir);
     options.modules = vec![Arc::new(TestPlug)];
     options.plugins = true;
     options
 }
 
-async fn connect_watching(options: Options) -> (Client, mpsc::UnboundedReceiver<()>) {
+pub(crate) async fn connect_watching(options: Options) -> (Client, mpsc::UnboundedReceiver<()>) {
     let server = ConcordiaServer::start(options)
         .await
         .expect("server starts");
@@ -202,14 +202,14 @@ async fn connect_watching(options: Options) -> (Client, mpsc::UnboundedReceiver<
     (client, rx)
 }
 
-async fn changed(rx: &mut mpsc::UnboundedReceiver<()>) {
+pub(crate) async fn changed(rx: &mut mpsc::UnboundedReceiver<()>) {
     tokio::time::timeout(Duration::from_secs(10), rx.recv())
         .await
         .expect("tools/list_changed within 10 s")
         .expect("watcher alive");
 }
 
-async fn tool_names<H: ClientHandler>(client: &RunningService<RoleClient, H>) -> Vec<String> {
+pub(crate) async fn tool_names<H: ClientHandler>(client: &RunningService<RoleClient, H>) -> Vec<String> {
     client
         .list_all_tools()
         .await
