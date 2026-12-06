@@ -1354,3 +1354,31 @@ fn process_plugins_need_approval_like_native_ones() {
     assert!(fx.check_json(&[]).0);
     assert!(fx.lock_text().contains("launcher = [\"python3\", \"-I\"]"));
 }
+
+/// `check` refuses a plugin whose modules need more than one host, with the fix.
+#[test]
+fn check_refuses_a_plugin_mixing_module_kinds() {
+    let fx = Fixture::new();
+    let mixed = format!(
+        "{PROCESS}\n[[module]]\nkind = \"wasm\"\npath = \"base.wasm\"\ntargets = [\"runtime\"]\n"
+    );
+    let dir = fx.plugin("plugins/echo", &mixed);
+    write(&dir, "bin/echo.py", "print('{}')\n");
+    ok(&fx.cli(&["add", "plugins/echo"]));
+    ok(&fx.cli(&["approve", "acme.echo"]));
+    let (passed, report) = fx.check_json(&[]);
+    assert!(!passed, "{report:#}");
+    let mixed = problem(&report, "acme.echo", "manifest", "more than one kind");
+    assert_eq!(mixed["severity"], "error");
+    let message = mixed["message"].as_str().unwrap();
+    assert!(
+        message.contains("process") && message.contains("wasm"),
+        "{message}"
+    );
+    assert!(
+        mixed["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("split it into one plugin per kind")
+    );
+}

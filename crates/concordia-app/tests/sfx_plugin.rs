@@ -226,3 +226,44 @@ fn process_script_changed_after_load_is_refused_until_reapproved() {
     );
     assert!(!rig.dir.path().join("assets/x.material.ron").exists());
 }
+
+/// A plugin whose modules need two hosts (process and WASM) is refused whole, never loaded
+/// through one host with the other module silently ignored.
+#[test]
+fn mixed_kind_plugin_is_refused_not_partly_loaded() {
+    let dir = echo_project(false);
+    let root = dir.path();
+    let mixed = format!(
+        "{ECHO_MANIFEST}\n[[module]]\nkind = \"wasm\"\npath = \"build/echo.wasm\"\ntargets = [\"runtime\"]\n"
+    );
+    write(root, "plugins/echo/evolve.toml", &mixed);
+    write(root, "plugins/echo/build/echo.wasm", "\0asm");
+    let plugin = PluginDir::open(&root.join("plugins/echo")).unwrap();
+    let mut lock = Lockfile::default();
+    lock.insert(LockEntry::new(
+        &plugin.manifest,
+        PluginSource::Path("plugins/echo".into()),
+        content_hash(&root.join("plugins/echo")).unwrap(),
+        BTreeMap::new(),
+    ));
+    approve(&mut lock, plugin.id(), "human:ada", "2026-12-06T00:00:00Z").unwrap();
+    write(root, "evolve.lock", &lock.to_text());
+
+    let mut rig = Rig::new(dir);
+    assert!(
+        !provider_ids(&mut rig).contains(&"echo".to_owned()),
+        "its process module didn't load alone"
+    );
+    let err = rig
+        .call("plugin.enable", json!({"id": ECHO_ID}))
+        .unwrap_err();
+    for part in [
+        ECHO_ID,
+        "process",
+        "wasm",
+        "split it into one plugin per kind",
+    ] {
+        assert!(err.message.contains(part), "{part:?} in {err:?}");
+    }
+    assert!(!provider_ids(&mut rig).contains(&"echo".to_owned()));
+}
