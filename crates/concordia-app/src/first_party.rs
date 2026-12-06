@@ -21,11 +21,18 @@ pub struct FirstPartyPlugin {
 
 /// Every first-party plugin, sorted by id.
 pub fn first_party_plugins() -> Vec<FirstPartyPlugin> {
-    vec![FirstPartyPlugin {
-        id: concordia_plugin_obj::PLUGIN_ID,
-        manifest: concordia_plugin_obj::MANIFEST,
-        linked: concordia_plugin_obj::linked,
-    }]
+    vec![
+        FirstPartyPlugin {
+            id: concordia_plugin_obj::PLUGIN_ID,
+            manifest: concordia_plugin_obj::MANIFEST,
+            linked: concordia_plugin_obj::linked,
+        },
+        FirstPartyPlugin {
+            id: concordia_plugin_sfx::PLUGIN_ID,
+            manifest: concordia_plugin_sfx::MANIFEST,
+            linked: concordia_plugin_sfx::linked,
+        },
+    ]
 }
 
 /// The first-party plugins' pinned hashes, for approval verdicts.

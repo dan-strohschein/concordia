@@ -225,9 +225,10 @@ The engine links some of its own features as plugins, and `concordia new` enable
 | Plugin | What it adds | Crate |
 |---|---|---|
 | `concordia.obj` | the Wavefront OBJ importer (`.obj` with `.mtl` materials and textures) | `concordia-plugin-obj` (wraps `concordia-import-obj`) |
+| `concordia.sfx` | the procedural sound-effect generator (`gen.run` with `provider: "sfx"`), M6 6.7b | `concordia-plugin-sfx` (wraps `concordia-gen`'s Sfx provider) |
 
 - **In a new project** each one has its manifest in `plugins/<id>/evolve.toml`, a `[plugins]` entry and a lock entry approved by `engine:first-party`. The engine binary contains the code, so there is no library to build or approve. `concordia plugin list` shows them as approved, and `check` accepts them while the folder holds the engine's own manifest. If you edit the folder, it no longer matches the pinned hash and is reported as unapproved. Restore its `evolve.toml`, or review the change and approve it yourself with `concordia plugin approve <id>`.
-- **Turning one off:** `concordia plugin remove concordia.obj`, `enabled = false` in its `[plugins]` entry, or live with the `plugin.disable` method (undoable). OBJ files still import, through the engine's built-in OBJ importer. With the plugin on, its importer is used instead. Both are the same importer with the same name and version, so sidecars (`importer: "obj"`), import keys and provenance (ADR-0122) don't change, and nothing re-imports when you toggle it.
+- **Turning one off:** `concordia plugin remove concordia.obj`, `enabled = false` in its `[plugins]` entry, or live with the `plugin.disable` method (undoable). OBJ files still import, through the engine's built-in OBJ importer. With the plugin on, its importer is used instead. Both are the same importer with the same name and version, so sidecars (`importer: "obj"`), import keys and provenance (ADR-0122) don't change, and nothing re-imports when you toggle it. `concordia.sfx` works the same way: off, `gen` serves its built-in `sfx` provider; on, the plugin's, with the same bytes, `info`, version and provenance.
 - **Projects without `[plugins]`** (made before M6, or with `--minimal`) use the built-in importers exactly as before.
 
 ## Process plugins (M6 6.7b)

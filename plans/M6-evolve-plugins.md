@@ -419,12 +419,13 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
   - `plugin list` and `plugin check` count process modules as needing approval.
   - `ProcessHost` (`src/engine/process.rs`), the `PluginHost` for `process` modules, added by `Project::plugins_module`. Its providers reach `gen` through 6.5b's `PluginCalls` forwarding (`GeneratedFile` carries the runner's `info`; the version is the plugin's semver major). Every run re-checks the approval, and `plugin.reload` re-approves and swaps the commands.
 - **`concordia-gen`:** `PluginProvider::owned_by(plugin)`, so errors name the plugin. `GenConfig::legacy_hint`, which `GenModule::new` logs once.
-- **`crates/concordia-plugin-sfx`:** `SfxPlugin` registers a `GenDesc` read from `SfxProvider`. `MANIFEST` is its `evolve.toml`; `export_plugin!(SfxPlugin, "concordia.sfx")`.
+- **`crates/concordia-plugin-sfx`:** `SfxPlugin` registers a `GenDesc` read from `SfxProvider`. `MANIFEST` is its `evolve.toml`; `export_plugin!(SfxPlugin, "concordia.sfx")`; `linked()` hands the engine `SfxProvider` itself through 6.7a's `LinkedPlugin.providers`. `concordia-app`'s `first_party_plugins()` lists it after `concordia.obj`, so `concordia new` enables it with an `engine:first-party` approval at its pinned hash and the plugins module registers it in-process (`add_in_process`). Built on 6.7a's branch by the lead's one-time exception to the no-stacking rule.
 - **Tests:**
   - `cargo nextest run -p concordia-evolve --test process --test manifest -p concordia-gen --test plugin`: `process_module_runs_through_the_gen_plugin_runner`, `process_module_failure_is_reported_with_the_plugin_id`, `unapproved_process_module_is_not_run`, `changed_process_executable_needs_reapproval`, `process_module_lock_row_roundtrips`, `process_module_declares_its_launcher_and_gen_provider`, `process_module_fields_are_validated` and `legacy_gen_plugin_entries_still_work_and_hint_at_evolve`. They need `python3`.
   - `cargo nextest run -p concordia-cli --test plugin_cli -E 'test(process_plugins_need_approval_like_native_ones) | test(check_refuses_a_plugin_mixing_module_kinds)'`.
   - `cargo nextest run -p concordia-plugin-sfx`.
-  - `cargo nextest run -p concordia-app --test integration -E 'test(/sfx_plugin::/)'`: `mixed_kind_plugin_is_refused_not_partly_loaded`, `project_without_plugins_generates_sfx_byte_identically` (pins the pre-M6 BLAKE3 of an explosion at seed 3, provenance version 1 and no plugins module), `enabled_process_plugin_serves_gen_run`, `unapproved_process_plugin_is_not_loaded_in_the_engine` and `process_script_changed_after_load_is_refused_until_reapproved`. They need `python3`.
+  - `cargo nextest run -p concordia-cli --test cli_new -E 'test(concordia_new_enables_sfx_with_a_pinned_hash)'`.
+  - `cargo nextest run -p concordia-app --test integration -E 'test(/sfx_plugin::/)'`: `sfx_suite_passes_unchanged_with_the_sfx_plugin_enabled` (every preset at two seeds plus a tuned jump: bytes, `info` and provenance equal the project without plugins, on and after `plugin.disable`), `mixed_kind_plugin_is_refused_not_partly_loaded`, `project_without_plugins_generates_sfx_byte_identically` (pins the pre-M6 BLAKE3 of an explosion at seed 3, provenance version 1 and no plugins module), `enabled_process_plugin_serves_gen_run`, `unapproved_process_plugin_is_not_loaded_in_the_engine` and `process_script_changed_after_load_is_refused_until_reapproved`. They need `python3`.
 
 **Decisions:**
 - **One runner.** A process module is mapped onto `concordia-gen`'s existing `[[gen.plugin]]` runner (`PluginConfig` → `PluginProvider`, `process::run`). The command is `launcher… <plugin dir>/<path> args…`. Why: the brief forbids a second runner, and the protocol (JSON on stdin, a file at `out`, `info` on stdout, process-group kill on timeout) is already tested.
@@ -441,7 +442,7 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 - **The descriptor is read from `SfxProvider`** (id, kind, extensions, schema, procedural), so the two can't drift.
 - **Matching other engines:** Unreal has no out-of-process plugin module type, so a process module is closest to an Unreal Program module that the editor runs (by design). Godot and Bevy have no equivalent.
 
-**Known gaps:** a plugin whose modules need more than one host is refused, not partly loaded. Loading each module through its own host is an M7 item (the lead records it). The Sfx end-to-end tests follow the 6.7a merge.
+**Known gaps:** a plugin whose modules need more than one host is refused, not partly loaded. Loading each module through its own host is an M7 item (the lead records it).
 
 #### 6.8 gate
 _(pending)_

@@ -3,6 +3,9 @@
 
 #![deny(unsafe_code)]
 
+use std::sync::Arc;
+
+use concordia_evolve::LinkedPlugin;
 use concordia_evolve_api::{GenDesc, Plugin, RegisterError, Registrar};
 use concordia_gen::ContentProvider;
 use concordia_gen::sfx::SfxProvider;
@@ -21,6 +24,14 @@ impl Plugin for SfxPlugin {
 }
 
 concordia_evolve_api::export_plugin!(SfxPlugin, "concordia.sfx");
+
+/// The plugin as the engine links it: a fresh [`SfxProvider`] as its gen provider body.
+pub fn linked() -> LinkedPlugin {
+    LinkedPlugin {
+        providers: vec![Arc::new(SfxProvider)],
+        ..LinkedPlugin::new(plugin())
+    }
+}
 
 /// `provider` as the registrar's descriptor, read from the provider itself.
 fn desc(provider: &dyn ContentProvider) -> GenDesc {

@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The first-party `concordia.sfx` plugin (M6 6.7b): `concordia-gen`'s Sfx provider, linked into the engine and registered through Evolve
-@depends [concordia-evolve-api, concordia-gen]
+@depends [concordia-evolve, concordia-evolve-api, concordia-gen]
 @aid_version 0.2
 
 ---
@@ -14,7 +14,7 @@
 @type str
 @value include_str!("../evolve.toml")
 @source_file crates/concordia-plugin-sfx/src/lib.rs
-@source_line 11
+@source_line 14
 
 ---
 
@@ -24,7 +24,7 @@
 @methods register
 @implements [Debug, Default, Plugin]
 @source_file crates/concordia-plugin-sfx/src/lib.rs
-@source_line 15
+@source_line 18
 
 ---
 
@@ -33,7 +33,16 @@
 @calls [concordia-evolve-api.Registrar.gen_provider, desc]
 @trait_impl Plugin
 @source_file crates/concordia-plugin-sfx/src/lib.rs
-@source_line 18
+@source_line 21
+
+---
+
+@fn linked
+@purpose The plugin as the engine links it: a fresh `SfxProvider` as its gen provider body
+@sig () -> concordia-evolve.LinkedPlugin
+@calls [concordia-evolve.LinkedPlugin.new, plugin]
+@source_file crates/concordia-plugin-sfx/src/lib.rs
+@source_line 29
 
 ---
 
@@ -42,7 +51,7 @@
 @sig (provider: dyn ContentProvider) -> GenDesc
 @calls [concordia-gen.ContentProvider.id, concordia-gen.ContentProvider.extensions, concordia-gen.ContentProvider.request_schema, concordia-gen.ContentProvider.procedural, concordia-gen.ContentProvider.version, kind_name]
 @source_file crates/concordia-plugin-sfx/src/lib.rs
-@source_line 26
+@source_line 37
 
 ---
 
@@ -50,4 +59,4 @@
 @purpose The provider's `GenKind` as its serialized name (e.g. `sfx`)
 @sig (provider: dyn ContentProvider) -> str
 @source_file crates/concordia-plugin-sfx/src/lib.rs
-@source_line 42
+@source_line 53

@@ -5,6 +5,7 @@ The first-party `concordia.sfx` Evolve plugin (M6 6.7b, decision D4): `concordia
 
 ## Public entry points
 - `SfxPlugin` (a `concordia_evolve_api::Plugin`) and `plugin()`/`PLUGIN_ID` from `export_plugin!(SfxPlugin, "concordia.sfx")`.
+- `linked()`: the plugin as `concordia-app`'s `first_party_plugins()` links it, a `LinkedPlugin` whose `providers` is a fresh `SfxProvider` (6.7a's in-process path).
 - `MANIFEST`: this crate's `evolve.toml` (`include_str!`), which `concordia new` writes to `plugins/concordia.sfx/`.
 
 ## Invariants
@@ -14,7 +15,7 @@ The first-party `concordia.sfx` Evolve plugin (M6 6.7b, decision D4): `concordia
 - No components, systems, methods or Studio files: enabling it adds no tools.
 
 ## How to test
-`cargo nextest run -p concordia-plugin-sfx` (the descriptor and the manifest).
+`cargo nextest run -p concordia-plugin-sfx` (the descriptor and the manifest); end to end, `cargo nextest run -p concordia-app --test integration -E 'test(sfx_suite_passes_unchanged_with_the_sfx_plugin_enabled)'` and `-p concordia-cli --test cli_new -E 'test(concordia_new_enables_sfx_with_a_pinned_hash)'`.
 
 ## Common tasks
 - **Change the synthesizer:** edit `concordia-gen`'s `sfx.rs` (bump `SfxProvider::version` if bytes change); this crate follows.

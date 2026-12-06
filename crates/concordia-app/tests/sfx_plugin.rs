@@ -360,3 +360,45 @@ fn sfx_suite_passes_unchanged_with_the_sfx_plugin_enabled() {
     );
     assert_eq!(generate_all(&mut rig), reference, "the built-in, unchanged");
 }
+
+/// The `sfx` provider instance `gen` serves now.
+fn serving_sfx(rig: &Rig) -> std::sync::Arc<dyn ContentProvider> {
+    rig.engine
+        .state::<concordia_gen::ProviderRegistry>()
+        .and_then(|r| r.get("sfx"))
+        .cloned()
+        .expect("an sfx provider is registered")
+}
+
+/// `concordia.sfx` serves the same id as the built-in: enabling it replaces the built-in
+/// instance, and every disable puts the built-in instance itself back, never the plugin's.
+#[test]
+fn toggling_the_sfx_plugin_leaves_the_built_in_sfx_provider_serving() {
+    let dir = project("");
+    concordia_app::enable_first_party(dir.path(), "2026-12-06T00:00:00Z").unwrap();
+    let toml_path = dir.path().join("concordia.toml");
+    let text = std::fs::read_to_string(&toml_path).unwrap();
+    let id = concordia_evolve::PluginId::new(SFX_PLUGIN).unwrap();
+    let mut entry = concordia_evolve::plugins_section(&text).unwrap()[&id].clone();
+    entry.enabled = false;
+    let text = concordia_evolve::with_plugin(&text, &id, &entry).unwrap();
+    std::fs::write(&toml_path, text).unwrap();
+
+    let mut rig = Rig::new(dir);
+    assert_eq!(sfx_row(&mut rig)["loaded"], false);
+    let built_in = serving_sfx(&rig);
+    for round in 0..2 {
+        rig.ok("plugin.enable", json!({"id": SFX_PLUGIN}));
+        assert!(
+            !std::sync::Arc::ptr_eq(&serving_sfx(&rig), &built_in),
+            "round {round}: the plugin's provider serves while it is enabled"
+        );
+        rig.ok("plugin.disable", json!({"id": SFX_PLUGIN}));
+        assert!(
+            std::sync::Arc::ptr_eq(&serving_sfx(&rig), &built_in),
+            "round {round}: the built-in serves again after disable"
+        );
+        let ids = provider_ids(&mut rig);
+        assert_eq!(ids.iter().filter(|id| *id == "sfx").count(), 1, "{ids:?}");
+    }
+}

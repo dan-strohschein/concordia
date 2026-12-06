@@ -31,6 +31,7 @@ concordia-mcp = { path = "crates/concordia-mcp" }
 concordia-physics = { path = "crates/concordia-physics" }
 concordia-platform = { path = "crates/concordia-platform" }
 concordia-plugin-obj = { path = "crates/concordia-plugin-obj" }
+concordia-plugin-sfx = { path = "crates/concordia-plugin-sfx" }
 concordia-command = { path = "crates/concordia-command" }
 concordia-gen = { path = "crates/concordia-gen" }
 concordia-bvh = { path = "crates/concordia-bvh" }
