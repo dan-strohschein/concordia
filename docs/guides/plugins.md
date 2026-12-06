@@ -2,7 +2,18 @@
 
 Evolve plugins add components, systems, Engine API methods, importers, gen providers and Studio roles to a project. A plugin is a folder with an `evolve.toml` (the role of Unreal's `.uplugin`); a project enables it in `concordia.toml [plugins]`, and `evolve.lock` records exactly what was enabled, approved and granted. The formats are in `crates/concordia-evolve/AGENTS.md`; trust and capabilities in ADR-0141.
 
-This guide covers your first plugin, the command line, writing WASM plugins and native plugins. WASM plugins are sandboxed, with only the capabilities a user grants; native plugins (Rust, trusted) load only after a human approves their exact content and library hashes. Loading from `[plugins]` and the Engine API methods (`plugin.list|enable|disable|reload|check`) come with later M6 steps.
+This guide covers your first plugin, the kinds of plugin and how far each is trusted, the command line, plugins in a running engine, writing WASM, native and process plugins, the engine's first-party plugins, and how Evolve compares with other engines.
+
+## Kinds of plugin and trust
+A plugin's modules are one kind, declared in `evolve.toml`'s `[[module]]` (`kind`):
+
+| Kind | What it is | Trust | Before it loads | Its edits |
+|---|---|---|---|---|
+| `wasm` | a WebAssembly component (`concordia:evolve/plugin@0.1.0`) | sandboxed: fuel, no network, no files or methods unless granted | nothing to approve; it gets only the capabilities `concordia plugin grant` recorded | `plugin:<id>` |
+| `native` | a Rust dylib on the native C ABI (or linked into the binary) | full engine privileges | a human approves its exact content hash and library hash (`concordia plugin approve`) | `plugin:<id>` |
+| `process` | a program the engine runs per request (a gen provider) | the user's privileges | the same human approval as native, checked again before every run | its output file |
+
+The engine's first-party plugins (`concordia.obj`, `concordia.sfx`) are native and linked into the binary; the engine approves them itself, at hashes pinned in the binary (see "First-party plugins"). A plugin is either trusted by a person who looked at it, or sandboxed to what a person granted; an agent can do neither (see "Human-only, CLI-only").
 
 ## Your first plugin
 Five commands, from an empty folder to a plugin a human can trust:
@@ -64,7 +75,7 @@ Builds each of the plugin's native and WASM modules and copies the result to the
 Cargo's output goes to `--target-dir`, by default the plugin's `target/` (which the content hash skips).
 
 ### `concordia plugin new <vendor.name> --kind native|wasm [--dir <path>] [--engine <checkout>]`
-Generates a plugin from the template (see "Your first plugin" below) into `--dir`, by default `<project>/plugins/<id>`. A malformed id is refused with a valid one to try (`Acme.Hello` → `acme.hello`), and so is a folder that isn't empty. Its `Cargo.toml` depends on the plugin SDK by path in Concordia's source checkout: `--engine`, else `$CONCORDIA_ENGINE_SRC`, else the checkout the `concordia` binary was built from.
+Generates a plugin from the template (see "Your first plugin" above) into `--dir`, by default `<project>/plugins/<id>`. A malformed id is refused with a valid one to try (`Acme.Hello` → `acme.hello`), and so is a folder that isn't empty. Its `Cargo.toml` depends on the plugin SDK by path in Concordia's source checkout: `--engine`, else `$CONCORDIA_ENGINE_SRC`, else the checkout the `concordia` binary was built from.
 
 ### `concordia plugin package <dir> [--out <file>] [--json]`
 Writes a reproducible archive of the plugin and prints its content hash, the same hash `concordia plugin approve` records for that content. The archive is an uncompressed POSIX ustar file: the files the content hash covers (everything except `target/` and `.git/` folders, at any depth; symbolic links are refused), sorted, under one `<id>-<version>/` folder, with fixed metadata (mode 0644, uid and gid 0, mtime 0). The same content gives the same bytes on any machine. The default output is `<dir>/target/package/<id>-<version>.tar`; an `--out` inside the hashed content is refused, since it would change what it archives.
@@ -84,7 +95,7 @@ Approves the plugin's content as it is on disk now: `evolve.lock` records `appro
 ## Human-only, CLI-only
 `approve`, `grant` and `revoke` have no Engine API method and no MCP tool, by design (ADR-0141): an agent can propose a plugin and run `add`, `list` and `check`, but trusting code and widening its sandbox are a person's decisions. In an Agent Studio project, the `pre-tool-use` hook also refuses `concordia plugin approve|grant|revoke` to every agent's shell, whatever its role's allowlist says. Unreal has no approval step, because its plugins are trusted code; this is a deliberate difference.
 
-## Plugins in a running engine (6.5b)
+## Plugins in a running engine
 With a `[plugins]` section the engine adds the `plugins` module, and every enabled plugin loads when the engine starts. Agents and the editor use the `plugin.*` methods (MCP tools `plugin_list`, `plugin_enable`, …):
 - `plugin.list`: each plugin's version, module kinds, whether it is enabled and loaded (and why not), its approval state and grants, and the methods, components, systems, importers and gen providers it adds.
 - `plugin.enable {"id": "acme.hello"}` is **live**: the plugin loads, its methods become tools at once (MCP clients get `tools/list_changed`), its components register, and its systems run from the next `sim.play`. It writes `concordia.toml` as one undo step (`txn.undo` disables it again), so a scene must be open. A native plugin must be approved first; enabling an unapproved one is refused with the `approve` line.
@@ -165,7 +176,7 @@ Declare what the plugin needs in `evolve.toml`'s `[capabilities]`; a user grants
 ### World versions
 The host loads components built against its own world minor version and the previous one (N-1). An older component fails to load with an error naming both versions; rebuild it against the current `concordia-evolve-api`.
 
-## Native plugins (M6 6.3)
+## Native plugins
 
 ### The crate
 A native plugin is a Rust crate that links `concordia-evolve-api` (and the guest SDK, `concordia-script-guest`, for its types and systems). See `examples/plugins/hello-native/`.
@@ -219,7 +230,18 @@ A panic in `register`, a system or a method never crosses the ABI: a load fails 
 ### Shipping
 A shipping build links enabled native plugins statically (`NativeHost::link(id, plugin())`, the `ModuleSource::Linked` path). The same code runs either way, so static and dylib builds give identical world hashes.
 
+## Process plugins
+<!-- TODO(6.8, after 6.7b #434 merges): `kind = "process"` (launcher, args, timeout_s, gen),
+     the one runner, approval re-checked on every run, legacy `[[gen.plugin]]`. -->
+
+## First-party plugins
+<!-- TODO(6.8, after 6.7a #433 and 6.7b #434 merge): `concordia new` enables `concordia.obj` and
+     `concordia.sfx`, linked into the binary, approved as `engine:first-party` at pinned hashes;
+     a forged engine approval on any other id is no approval; disabling falls back to the built-ins. -->
+
 ## Differences from other engines
-- **Unreal:** a plugin is trusted code with a `.uplugin` descriptor and module types; Evolve's `evolve.toml` plays that role and a native module is a plugin module. Sandboxed WASM plugins, capabilities and grants have no Unreal counterpart, and native code needs an approval of its hash (by design, ADR-0141); plugins enable live.
-- **Godot:** GDExtension is native and trusted; EditorPlugin is editor-only. Neither is sandboxed.
-- **Bevy:** `Plugin::build` is a compile-time Rust trait, our static-link path; it has no runtime plugin sandbox.
+Where engines differ, Evolve follows **Unreal's plugin model** (from Epic's public documentation):
+- **Matched with Unreal:** a descriptor per plugin (`evolve.toml` is the `.uplugin`), modules with a type (`targets` `runtime|editor|tool` are Runtime, Editor and Program), per-project enablement in the project file (`[plugins]` in `concordia.toml`, as the `.uproject`'s `Plugins`), plugin dependencies enabled first, disable that takes effect when the scene reloads, editor templates ("New Plugin") and packaging ("Package Plugin"), and OBJ import shipped as a first-party plugin enabled by default.
+- **Deliberately different (ADR-0141, ADR-0143):** enabling is **live** (Unreal needs an editor restart), dependency versions are semver ranges, native code needs a human's approval of its hash, WASM plugins are sandboxed with scoped capabilities, every plugin edit is journaled as `plugin:<id>`, and a missing plugin's components are kept byte for byte as opaque components (ADR-0142) instead of being dropped.
+- **Godot:** GDExtension is the closest to a native module (a C entry table the engine loads), with no approval or sandbox; EditorPlugin is editor-only and deferred here (decision D1). A missing GDExtension class loads as `MissingNode`/`MissingResource` and keeps its properties, as our opaque components do.
+- **Bevy:** `Plugin::build` is a compile-time Rust trait, our static-link path; Bevy has no runtime plugins, sandbox or lockfile, and its scene loader refuses unregistered types.
