@@ -15,7 +15,7 @@ use rmcp::model::{ClientConfig, ReadResourceRequestParams, ResourceContents};
 use serde_json::{Value, json};
 
 /// The project's engine, hosted by this test as if it were the editor.
-async fn editor_host(dir: &Path) -> SharedEngine {
+pub(crate) async fn editor_host(dir: &Path) -> SharedEngine {
     let project = concordia_app::Project::load(dir).unwrap();
     let mut config = EngineConfig::new(dir);
     config.modules = project.modules().unwrap();

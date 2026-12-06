@@ -300,10 +300,32 @@ async fn registered_methods_get_generated_schemas_and_mcp_tools() {
             "concordia://schema/method/demo.greet",
         ))
         .await;
+    let resource = resource.expect("the plugin method's resource is served");
+    let body = format!("{:?}", resource.contents);
+    assert!(body.contains("Greets someone by name."), "{body}");
+    assert!(body.contains(OWNER), "{body}");
+}
+
+#[tokio::test]
+async fn a_reconnect_notifies_tools_list_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = crate::shared_engine::editor_host(dir.path()).await;
+    let (client, mut rx) = connect_watching(plugin_options(&dir)).await;
+    call(&client, "schema_get", json!({})).await;
+    while rx.try_recv().is_ok() {}
+
+    drop(host);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let lost = call(&client, "scene_info", json!({})).await;
+    assert!(text(&lost).contains("EngineExited"), "{}", text(&lost));
     assert!(
-        format!("{resource:?}").contains("demo.greet"),
-        "{resource:?}"
+        rx.try_recv().is_err(),
+        "losing the engine alone does not notify"
     );
+
+    // The next call hosts a fresh engine, which may serve another method set.
+    call(&client, "schema_get", json!({})).await;
+    changed(&mut rx).await;
 }
 
 #[tokio::test]
