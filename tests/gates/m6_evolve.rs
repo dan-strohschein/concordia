@@ -139,23 +139,7 @@ impl Gate {
 
     /// Marks every `[plugins]` entry `enabled = false`, as a human edits `concordia.toml`.
     fn disable_in_toml(&self) {
-        let path = self.root().join("concordia.toml");
-        let text = std::fs::read_to_string(&path).unwrap();
-        let mut off = 0;
-        let lines: Vec<String> = text
-            .lines()
-            .map(
-                |line| match line.starts_with("\"concordia.hello-") && line.ends_with(" }") {
-                    true => {
-                        off += 1;
-                        format!("{}, enabled = false }}", &line[..line.len() - 2])
-                    }
-                    false => line.to_owned(),
-                },
-            )
-            .collect();
-        assert!(off > 0, "no [plugins] entry to turn off: {text}");
-        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        disable_plugins_in_toml(&self.root());
     }
 
     /// The project's `evolve.lock`.
@@ -168,6 +152,28 @@ impl Gate {
     async fn server(&self, threads: usize) -> McpClient {
         server(&self.root(), threads).await
     }
+}
+
+/// Marks every `[plugins]` entry (an inline table with a `path`) in `root`'s `concordia.toml`
+/// `enabled = false`, as a human edits the file.
+fn disable_plugins_in_toml(root: &Path) {
+    let path = root.join("concordia.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut off = 0;
+    let entry =
+        |line: &str| line.starts_with('"') && line.contains("path = ") && line.ends_with(" }");
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| match entry(line) && !line.contains("enabled") {
+            true => {
+                off += 1;
+                format!("{}, enabled = false }}", &line[..line.len() - 2])
+            }
+            false => line.to_owned(),
+        })
+        .collect();
+    assert!(off > 0, "no [plugins] entry to turn off: {text}");
+    std::fs::write(&path, lines.join("\n") + "\n").unwrap();
 }
 
 /// `concordia-mcp --project root` as the gate's agent, with reproducible ids.
