@@ -319,6 +319,21 @@ fn slot_rect() -> Result<(), String> {
     Err("the native viewport is built for macOS and Linux".into())
 }
 
+/// Shows or hides the native view while another workspace tab shows (ADR-0381).
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tauri::command]
+fn slot_visible(visible: bool, window: tauri::WebviewWindow) -> Result<(), String> {
+    window
+        .run_on_main_thread(move || concordia_editor::native::set_visible(visible))
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[tauri::command]
+fn slot_visible() -> Result<(), String> {
+    Err("the native viewport is built for macOS and Linux".into())
+}
+
 /// Makes GTK open on X11 when the shell chose X11: without `WAYLAND_DISPLAY`, GTK would still try
 /// Wayland's default socket and, on a desktop, open there, and the native viewport's setup would
 /// fail (under `xvfb-run` on a Wayland desktop; M8 8.12c). Call before GTK starts.
@@ -476,6 +491,7 @@ fn main() {
             launcher::launcher_run,
             launcher::launcher_stop,
             slot_rect,
+            slot_visible,
             bench_native_orbit,
             bench_progress,
             bench_native_drag,

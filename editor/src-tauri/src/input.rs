@@ -110,12 +110,15 @@ pub type HitTest = Box<dyn Fn(f64, f64) -> Option<(String, String)>>;
 pub struct Navigator {
     drag: Option<Drag>,
     hit: Option<HitTest>,
+    /// Another workspace tab shows (ADR-0381): every event goes to the page.
+    hidden: bool,
 }
 
 impl std::fmt::Debug for Navigator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Navigator")
             .field("drag", &self.drag)
+            .field("hidden", &self.hidden)
             .finish_non_exhaustive()
     }
 }
@@ -126,9 +129,20 @@ impl Navigator {
         self.hit = Some(hit);
     }
 
+    /// Shows or hides the viewport; hiding drops any drag in progress.
+    pub fn set_visible(&mut self, visible: bool) {
+        self.hidden = !visible;
+        if self.hidden {
+            self.drag = None;
+        }
+    }
+
     /// Handles an event; `in_slot` says whether it is over the viewport. Returns what it does when
     /// the viewport consumes it, `None` when the page should get it.
     pub fn handle(&mut self, input: Input, in_slot: bool) -> Option<Action> {
+        if self.hidden {
+            return None;
+        }
         match input {
             Input::Down {
                 button,

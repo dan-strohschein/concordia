@@ -185,3 +185,35 @@ fn view_updates_to_the_page_are_throttled_but_the_last_always_arrives() {
         "after the interval, passes again"
     );
 }
+
+// M18 18.3 (ADR-0381): while another workspace tab shows, the native view is hidden and its input
+// must not take presses, drags or wheel turns meant for the tab's page content.
+#[test]
+fn a_hidden_viewport_passes_every_event_through() {
+    let mut n = Navigator::default();
+    n.set_visible(false);
+    assert_eq!(
+        n.handle(down(Button::Middle, 100.0, 100.0, false, false), true),
+        None
+    );
+    assert_eq!(
+        n.handle(down(Button::Left, 100.0, 100.0, true, false), true),
+        None
+    );
+    assert_eq!(n.handle(Input::Scroll { dy: 3.0 }, true), None);
+    n.set_visible(true);
+    assert_eq!(
+        n.handle(down(Button::Middle, 100.0, 100.0, false, false), true),
+        nav(Nav::default())
+    );
+}
+
+#[test]
+fn hiding_the_viewport_drops_a_drag_in_progress() {
+    let mut n = Navigator::default();
+    n.handle(down(Button::Middle, 100.0, 100.0, false, false), true);
+    n.set_visible(false);
+    n.set_visible(true);
+    assert_eq!(n.handle(Input::Drag { x: 120.0, y: 95.0 }, true), None);
+    assert_eq!(n.handle(Input::Up, true), None);
+}

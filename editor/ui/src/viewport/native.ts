@@ -40,6 +40,13 @@ export async function reportSlot(element: HTMLElement): Promise<void> {
   if (Object.values(rect).every((v) => Number.isFinite(v))) await invoke("slot_rect", { rect });
 }
 
+/** Shows or hides the native view (and its input) while another workspace tab shows. */
+export async function setSlotVisible(visible: boolean): Promise<void> {
+  if (typeof visible !== "boolean") throw new TypeError("setSlotVisible needs a boolean");
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("slot_visible", { visible });
+}
+
 /** Calls `onView` with each editor-camera view the shell's native input produces. */
 export function onNativeView(onView: (view: import("./camera").View) => void): () => void {
   let stop: (() => void) | undefined;

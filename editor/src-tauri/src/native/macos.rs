@@ -107,6 +107,16 @@ pub fn place(rect: SlotRect) {
     });
 }
 
+/// Shows or hides the Metal view, and its native input with it (ADR-0381). Main thread.
+pub fn set_visible(visible: bool) {
+    NATIVE.with(|n| {
+        if let Some(n) = n.borrow().as_ref() {
+            n.view.setHidden(!visible);
+        }
+    });
+    NAVIGATOR.with(|n| n.borrow_mut().set_visible(visible));
+}
+
 thread_local! {
     static NAVIGATOR: RefCell<crate::input::Navigator> = RefCell::new(crate::input::Navigator::default());
     static MONITOR: RefCell<Option<Retained<objc2::runtime::AnyObject>>> = const { RefCell::new(None) };

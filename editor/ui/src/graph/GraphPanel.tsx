@@ -3,10 +3,11 @@
 // agent's edits show as they land), and every gesture is one `graph.apply` as `human:local`.
 import { ReactFlow, Background, Controls, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Coalescer } from "../engine/coalesce";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import { isAgentEdit } from "../workspace/presence";
 import { GraphActionsContext, GraphNode } from "./GraphNode";
 import {
   connectEdit,
@@ -36,11 +37,18 @@ export function GraphPanel({
   session,
   path,
   roleColor = () => undefined,
+  onAgentEdit,
 }: {
   session: EditorSession;
   path: string;
   roleColor?: (actor: string) => string | undefined;
+  /** Called when an agent's edit changed this graph (its workspace tab shows presence). */
+  onAgentEdit?: () => void;
 }) {
+  const agentEdit = useRef(onAgentEdit);
+  useEffect(() => {
+    agentEdit.current = onAgentEdit;
+  });
   const [reading, setReading] = useState<Reading>();
   const [library, setLibrary] = useState<Library>({});
   const [error, setError] = useState<string>();
@@ -55,10 +63,18 @@ export function GraphPanel({
       .call<{ nodes: Library }>("graph.list_nodes", {})
       .then((r) => (stopped ? undefined : setLibrary(r.nodes)))
       .catch((e: unknown) => setError(String(e)));
-    // Read now, then again whenever an edit lands (anyone's): no polling.
+    // Read now, then again whenever an edit lands (anyone's): no polling. An agent edit that
+    // changed what this graph reads lights its workspace tab (the event doesn't name the file).
+    let last: string | undefined;
+    let agentSince = false;
     const reader = new Coalescer(async () => {
       try {
+        const byAgent = agentSince;
+        agentSince = false;
         const r = await session.call<Reading>("graph.read", { path });
+        const now = JSON.stringify(r.graph);
+        if (byAgent && last !== undefined && now !== last) agentEdit.current?.();
+        last = now;
         if (!stopped) {
           setReading(r);
           setError(undefined);
@@ -68,9 +84,10 @@ export function GraphPanel({
       }
     });
     reader.request();
-    const unsubscribe = session.onEvent((e) =>
-      e.topic === "edit" || e.topic === "scene" ? reader.request() : undefined,
-    );
+    const unsubscribe = session.onEvent((e) => {
+      if (isAgentEdit(e)) agentSince = true;
+      if (e.topic === "edit" || e.topic === "scene") reader.request();
+    });
     return () => {
       stopped = true;
       unsubscribe();

@@ -95,6 +95,26 @@ pub fn place(rect: SlotRect) {
     });
 }
 
+/// Maps or unmaps the child window (ADR-0381): it sits above the webview, so a hidden viewport
+/// must leave the screen to uncover the tab in its place.
+pub fn set_visible(visible: bool) {
+    NATIVE.with(|n| {
+        let n = n.borrow();
+        let Some(n) = n.as_ref() else { return };
+        let shown = if visible {
+            n.connection.map_window(n.child)
+        } else {
+            n.connection.unmap_window(n.child)
+        };
+        if let Err(e) = shown
+            .map_err(x11)
+            .and_then(|_| n.connection.flush().map_err(x11))
+        {
+            eprintln!("concordia-editor: {e}");
+        }
+    });
+}
+
 fn configure(n: &Native, rect: &SlotRect) -> Result<(), String> {
     let parent = n
         .connection

@@ -69,7 +69,7 @@ export function useSceneMenu(session: EditorSession) {
       }),
   };
 
-  useTitle(session, files, dirty);
+  const name = useTitle(session, files, dirty);
   useEffect(
     () =>
       guardClose(
@@ -124,11 +124,16 @@ export function useSceneMenu(session: EditorSession) {
       )}
     </>
   );
-  return { menu, dialogs, error, openScene: commands.openPath };
+  return { menu, dialogs, error, name, openScene: commands.openPath };
 }
 
-/** Keeps the window title (and `dirty`) in step with the open scene. */
-function useTitle(session: EditorSession, files: SceneFiles, dirty: React.MutableRefObject<boolean>) {
+/** Keeps the window title (and `dirty`) in step with the open scene; returns the scene's name. */
+function useTitle(
+  session: EditorSession,
+  files: SceneFiles,
+  dirty: React.MutableRefObject<boolean>,
+): string | undefined {
+  const [name, setName] = useState<string>();
   useEffect(() => {
     let live = true;
     const update = () =>
@@ -136,6 +141,7 @@ function useTitle(session: EditorSession, files: SceneFiles, dirty: React.Mutabl
         if (!live) return;
         dirty.current = info?.dirty ?? false;
         setWindowTitle(windowTitle(info));
+        setName(info?.name);
       });
     update();
     const stop = session.onEvent((e) => {
@@ -146,6 +152,7 @@ function useTitle(session: EditorSession, files: SceneFiles, dirty: React.Mutabl
       stop();
     };
   }, [session, files, dirty]);
+  return name;
 }
 
 /** The Scene menu's shortcuts (⌘ or Ctrl). */

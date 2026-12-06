@@ -1,0 +1,141 @@
+// The tabbed workspace (ADR-0381; M18 18.3): the viewport hides with its tab and stops drawing.
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
+
+import { EngineClient } from "../../src/api/client";
+import { EditorSession } from "../../src/engine/session";
+import { Viewport } from "../../src/viewport/Viewport";
+import { WorkspaceTabs } from "../../src/workspace/WorkspaceTabs";
+import { PRESENCE_MS } from "../../src/workspace/presence";
+import { INITIAL, openTab } from "../../src/workspace/tabs";
+import { usePresence } from "../../src/workspace/usePresence";
+import { FakeEngine } from "./support/engine";
+
+const invoke = vi.fn<(command: string, args?: unknown) => Promise<void>>(() => Promise.resolve());
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (c: string, a?: unknown) => invoke(c, a) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
+
+class FakeResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
+
+const VIEW = { eye: [0, 2, 5], target: [0, 0, 0], projection: { Perspective: { fov_y: 1, near: 0.1, far: 100 } } };
+
+function engine() {
+  return new FakeEngine({
+    "session.open": () => ({}),
+    "events.subscribe": () => ({}),
+    "viewport.navigate": () => ({ view: VIEW }),
+    "viewport.overlays": () => ({ layers: [] }),
+    "viewport.present": () => ({}),
+    "capture.screenshot": () => ({ image: { mime_type: "image/png", data_base64: "AA==" } }),
+  });
+}
+
+async function mount(active: boolean, e = engine()) {
+  const session = await EditorSession.open(new EngineClient(e));
+  const props = { session, world: "edit" as const, selected: undefined, onSelect: () => {}, grid: true };
+  const view = render(<Viewport {...props} onToggleGrid={() => {}} active={active} />);
+  const rerender = (a: boolean) => view.rerender(<Viewport {...props} onToggleGrid={() => {}} active={a} />);
+  return { engine: e, rerender };
+}
+
+afterEach(() => {
+  delete window.__CONCORDIA_NATIVE__;
+  invoke.mockClear();
+});
+
+test("switching_away_from_the_scene_stops_drawing_and_switching_back_draws_again", async () => {
+  const { engine: e, rerender } = await mount(true);
+  await waitFor(() => expect(e.called("capture.screenshot").length).toBeGreaterThan(0));
+  rerender(false);
+  const before = e.called("capture.screenshot").length;
+  await act(async () => {
+    e.event({ topic: "edit", actor: "agent:x", entities: ["e1"] });
+    await Promise.resolve();
+  });
+  expect(e.called("capture.screenshot").length).toBe(before);
+  rerender(true);
+  await waitFor(() => expect(e.called("capture.screenshot").length).toBeGreaterThan(before));
+});
+
+test("switching_away_from_the_scene_hides_the_native_view_and_stops_presenting", async () => {
+  window.__CONCORDIA_NATIVE__ = true;
+  const { engine: e, rerender } = await mount(true);
+  await waitFor(() => expect(e.called("viewport.present").length).toBeGreaterThan(0));
+  rerender(false);
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("slot_visible", { visible: false }));
+  const before = e.called("viewport.present").length;
+  await act(async () => {
+    e.event({ topic: "edit", actor: "agent:x", entities: ["e1"] });
+    await Promise.resolve();
+  });
+  expect(e.called("viewport.present").length).toBe(before);
+  rerender(true);
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("slot_visible", { visible: true }));
+});
+
+test("the_tab_strip_shows_names_presence_and_closes_editors", () => {
+  const close = vi.fn();
+  const activate = vi.fn();
+  let w = openTab(INITIAL, { kind: "graph", path: "graphs/rockslide.graph.ron" });
+  w = openTab(w, { kind: "board" });
+  render(
+    <WorkspaceTabs
+      workspace={w}
+      sceneName="quarry_ridge"
+      agents={new Set(["graph:graphs/rockslide.graph.ron"])}
+      onActivate={activate}
+      onClose={close}
+    />,
+  );
+  expect(screen.getByRole("tab", { name: "quarry_ridge" })).toBeTruthy();
+  const graphTab = screen.getByRole("tab", { name: "rockslide.graph" });
+  expect(graphTab.querySelector("[data-presence]")).not.toBeNull();
+  expect(screen.getByRole("tab", { name: "Task board" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.queryByRole("button", { name: "Close quarry_ridge" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close rockslide.graph" }));
+  expect(close).toHaveBeenCalledWith("graph:graphs/rockslide.graph.ron");
+  fireEvent.click(graphTab);
+  expect(activate).toHaveBeenCalledWith("graph:graphs/rockslide.graph.ron");
+});
+
+test("an_agent_edit_marks_its_documents_tab", async () => {
+  const e = engine();
+  const session = await EditorSession.open(new EngineClient(e));
+  const tasks = [{ status: "in_progress", assignee: "agent:artist" }];
+  const { result } = renderHook(() => usePresence(session, tasks));
+  expect(result.current.agents.has("board")).toBe(true);
+  expect(result.current.agents.has("scene")).toBe(false);
+  // A human's edit leaves the scene tab alone; an agent's lights it.
+  await act(async () => {
+    e.event({ topic: "edit", actor: "human:local", entities: ["e1"] });
+    await Promise.resolve();
+  });
+  expect(result.current.agents.has("scene")).toBe(false);
+  await act(async () => {
+    e.event({ topic: "edit", actor: "agent:level-designer", entities: ["e1"] });
+    await Promise.resolve();
+  });
+  expect(result.current.agents.has("scene")).toBe(true);
+  // A graph panel reports its own agent edits.
+  act(() => result.current.mark("graph:graphs/rockslide.graph.ron"));
+  expect(result.current.agents.has("graph:graphs/rockslide.graph.ron")).toBe(true);
+});
+
+test("presence_fades_after_the_agent_stops", async () => {
+  vi.useFakeTimers();
+  try {
+    const session = await EditorSession.open(new EngineClient(engine()));
+    const { result } = renderHook(() => usePresence(session, []));
+    act(() => result.current.mark("scene"));
+    expect(result.current.agents.has("scene")).toBe(true);
+    act(() => vi.advanceTimersByTime(PRESENCE_MS + 10));
+    expect(result.current.agents.has("scene")).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
