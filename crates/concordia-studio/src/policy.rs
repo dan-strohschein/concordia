@@ -340,3 +340,38 @@ pub fn human_only_plugin_verb(command: &str) -> Option<&'static str> {
 fn command_matches(pattern: &str, command: &str) -> bool {
     Glob::new(pattern).is_ok_and(|g| g.compile_matcher().is_match(command.trim()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::command_matches;
+
+    /// M6 6.6b: role bash patterns are globs, where `[..]` is a character class, not literal.
+    #[test]
+    fn bash_patterns_are_globs_with_character_classes() {
+        let pattern = "concordia plugin [cr]*";
+        assert!(command_matches(pattern, "concordia plugin check acme.x"));
+        assert!(command_matches(
+            pattern,
+            "concordia plugin revoke acme.x api.read"
+        ));
+        assert!(!command_matches(pattern, "concordia plugin [cr] x"));
+        assert!(!command_matches(pattern, "concordia plugin approve acme.x"));
+        assert!(!command_matches(
+            pattern,
+            "concordia plugin grant acme.x api.read"
+        ));
+        let new = "concordia plugin new *";
+        assert!(command_matches(
+            new,
+            "  concordia plugin new acme.x --kind wasm "
+        ));
+        assert!(!command_matches(
+            new,
+            "concordia plugin approve acme.x && concordia plugin new x"
+        ));
+        assert!(
+            !command_matches("concordia plugin [", "concordia plugin ["),
+            "a bad glob matches nothing"
+        );
+    }
+}

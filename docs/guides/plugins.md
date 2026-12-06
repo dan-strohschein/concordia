@@ -2,7 +2,30 @@
 
 Evolve plugins add components, systems, Engine API methods, importers, gen providers and Studio roles to a project. A plugin is a folder with an `evolve.toml` (the role of Unreal's `.uplugin`); a project enables it in `concordia.toml [plugins]`, and `evolve.lock` records exactly what was enabled, approved and granted. The formats are in `crates/concordia-evolve/AGENTS.md`; trust and capabilities in ADR-0141.
 
-This guide covers the command line, writing WASM plugins and native plugins. WASM plugins are sandboxed, with only the capabilities a user grants; native plugins (Rust, trusted) load only after a human approves their exact content and library hashes. Loading from `[plugins]` and the Engine API methods (`plugin.list|enable|disable|reload|check`) come with later M6 steps.
+This guide covers your first plugin, the command line, writing WASM plugins and native plugins. WASM plugins are sandboxed, with only the capabilities a user grants; native plugins (Rust, trusted) load only after a human approves their exact content and library hashes. Loading from `[plugins]` and the Engine API methods (`plugin.list|enable|disable|reload|check`) come with later M6 steps.
+
+## Your first plugin
+Five commands, from an empty folder to a plugin a human can trust:
+
+```sh
+concordia plugin new acme.spinner --kind wasm     # or --kind native
+cd plugins/acme.spinner && cargo test && cd ../..
+concordia plugin add plugins/acme.spinner
+concordia plugin build acme.spinner
+concordia plugin add plugins/acme.spinner         # re-lock the built module
+concordia plugin check acme.spinner
+```
+
+The template (one for both kinds, in `crates/concordia-evolve/templates/plugin/`) writes:
+- `evolve.toml`: the id, the module (`build/acme_spinner.wasm`, or `build/acme_spinner` for native), `[provides]`, and for WASM the capability its method needs (`api.mutate = ["entity.spawn"]`);
+- `Cargo.toml`: a `cdylib` + `rlib` on `concordia-evolve-api` (with `wasm` for WASM, a `dylib` feature for native), `concordia-reflect` and `concordia-script-guest`, in a workspace of its own;
+- `src/lib.rs`: the component `acme.spinner.Counter { count, step }`, the system `acme.spinner.tick` (adds `step` every tick, through the pure `advance`) and the mutating method `spinner.spawn { step }`, which spawns a counter through `entity.spawn`;
+- `tests/plugin.rs`: three tests (registration, the system's logic, the method on a fake host);
+- `AGENTS.md` (the invariants, for agents editing it), `README.md` and `.gitignore`.
+
+Replace the counter with your own items, keeping their names under the plugin's id, and test first. Then a human finishes: `concordia plugin approve acme.spinner` for a native plugin, `concordia plugin grant acme.spinner api.mutate` for a WASM one. In an Agent Studio project, the gameplay programmer drives these steps with the `concordia-write-plugin` skill and hands the last one to you; Studio refuses `approve`, `grant` and `revoke` to agents.
+
+To share the plugin, `concordia plugin package plugins/acme.spinner` writes its archive and prints the hash the receiver will approve.
 
 ## The command line
 Every command takes `--project <dir>` (default: the current folder). They edit `concordia.toml` and `evolve.lock` directly, so run them with the editor closed, or reopen the project afterwards.
@@ -34,7 +57,17 @@ Reports problems, each with a suggestion, and exits 1 if any is an error:
 Tool definitions over 2k tokens (decision D5) are reported once plugin methods load.
 
 ### `concordia plugin build <id> [--target-dir <dir>]`
-Builds the plugin's native module: `cargo build -p <its package> --features dylib`, then copies the library to the manifest's native module `path` (the platform's extension added when the path names none). Cargo's output goes to `--target-dir`, by default the plugin's `target/` (which the content hash skips). The new library changes the content hash, so it prints the `approve` line to run after reviewing.
+Builds each of the plugin's native and WASM modules and copies the result to the manifest's module `path`:
+- **native:** `cargo build -p <its package> --features dylib` (the platform's extension added when the path names none). The new library changes the content hash, so it prints the `approve` line to run after reviewing.
+- **WASM:** `cargo build -p <its package> --target wasm32-wasip2 --release` (`rustup target add wasm32-wasip2` once). The new `.wasm` changes the content hash too, so it prints the `concordia plugin add` line that re-locks it (grants are kept).
+
+Cargo's output goes to `--target-dir`, by default the plugin's `target/` (which the content hash skips).
+
+### `concordia plugin new <vendor.name> --kind native|wasm [--dir <path>] [--engine <checkout>]`
+Generates a plugin from the template (see "Your first plugin" below) into `--dir`, by default `<project>/plugins/<id>`. A malformed id is refused with a valid one to try (`Acme.Hello` → `acme.hello`), and so is a folder that isn't empty. Its `Cargo.toml` depends on the plugin SDK by path in Concordia's source checkout: `--engine`, else `$CONCORDIA_ENGINE_SRC`, else the checkout the `concordia` binary was built from.
+
+### `concordia plugin package <dir> [--out <file>] [--json]`
+Writes a reproducible archive of the plugin and prints its content hash, the same hash `concordia plugin approve` records for that content. The archive is an uncompressed POSIX ustar file: the files the content hash covers (everything except `target/` and `.git/` folders, at any depth; symbolic links are refused), sorted, under one `<id>-<version>/` folder, with fixed metadata (mode 0644, uid and gid 0, mtime 0). The same content gives the same bytes on any machine. The default output is `<dir>/target/package/<id>-<version>.tar`; an `--out` inside the hashed content is refused, since it would change what it archives.
 
 ### `concordia plugin approve <id>`
 Approves the plugin's content as it is on disk now: `evolve.lock` records `approved = { hash, by, at }`. Native modules load only with an approval of their exact content hash; any change to the files needs a new approval.
