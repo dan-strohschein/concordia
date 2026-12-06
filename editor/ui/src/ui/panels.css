@@ -1,0 +1,122 @@
+/* M18 18.9: the bottom panel and the editor tabs (Output, Studio, task board, graphs). */
+
+/* Output: one line per record, coloured by level. */
+.cn-log-line {
+  white-space: pre-wrap;
+  color: var(--c-haze);
+}
+.cn-log-line > .cn-log-level {
+  display: inline-block;
+  min-width: 5ch;
+  color: var(--c-mute);
+}
+.cn-log-line[data-level="warn"],
+.cn-log-line[data-level="warn"] > .cn-log-level {
+  color: var(--c-amber);
+}
+.cn-log-line[data-level="error"],
+.cn-log-line[data-level="error"] > .cn-log-level {
+  color: var(--c-plasma);
+}
+
+/* A card: a task on the board, an approval waiting. Its edge is a role's colour (--card-edge). */
+.cn-card {
+  margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--c-deck);
+  border: 1px solid var(--c-rim);
+  border-left: 3px solid var(--card-edge, var(--c-rim));
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.cn-card .cn-badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.cn-card[draggable="true"] {
+  cursor: grab;
+}
+.cn-card[draggable="true"]:hover {
+  border-color: color-mix(in srgb, var(--c-ion) 45%, var(--c-rim));
+  border-left-color: var(--card-edge, var(--c-rim));
+}
+.cn-muted {
+  color: var(--c-mute);
+}
+
+/* A board column: a hull lane with a display-font title. */
+.cn-column {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-2);
+  background: var(--c-hull);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-md);
+}
+.cn-column > h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--c-haze);
+  font: 600 var(--size-xs) var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The graph editor: the canvas takes the theme's surfaces; nodes say their state. */
+.cn-graph .react-flow {
+  --xy-background-color: var(--c-void);
+  --xy-background-pattern-color: var(--c-rim);
+  --xy-edge-stroke: var(--c-haze);
+  --xy-edge-stroke-selected: var(--c-ion);
+  --xy-connectionline-stroke: var(--c-ion);
+  --xy-handle-background-color: var(--c-haze);
+  --xy-handle-border-color: var(--c-void);
+  --xy-controls-button-background-color: var(--c-deck);
+  --xy-controls-button-background-color-hover: var(--c-rim);
+  --xy-controls-button-color: var(--c-starlight);
+  --xy-controls-button-border-color: var(--c-rim);
+  --xy-node-boxshadow-selected: 0 0 0 1px var(--c-ion);
+}
+.cn-graph-node {
+  min-width: 180px;
+  max-width: 230px;
+  background: var(--c-deck);
+  color: var(--c-starlight);
+  border: 2px solid var(--c-rim);
+  border-radius: var(--radius-md);
+}
+.cn-graph-node[data-state="invalid"] {
+  border-color: var(--c-plasma);
+}
+.cn-graph-node[data-state="ran"] {
+  border-color: var(--c-pulse);
+  box-shadow: 0 0 8px var(--c-pulse);
+}
+.cn-graph-node-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  font: 600 var(--size-xs) var(--font-ui);
+}
+.cn-graph-options {
+  position: absolute;
+  z-index: 10;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  background: var(--c-deck);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+}
+.cn-graph-options > li {
+  padding: 1px var(--space-1);
+  cursor: pointer;
+}
+.cn-graph-options > li:hover {
+  color: var(--c-ion);
+}

@@ -21,13 +21,13 @@ const AREAS: Record<string, boolean> = {
   files: true,
   fracture: true,
   garment: true,
-  graph: false,
+  graph: true,
   inspector: true,
   outliner: true,
-  output: false,
+  output: true,
   questions: true,
   shell: true,
-  studio: false,
+  studio: true,
   viewport: true,
 };
 

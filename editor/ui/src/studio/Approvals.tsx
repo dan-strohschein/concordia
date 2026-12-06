@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { Button } from "../ui/Button";
+import "../ui/styles";
 import { approveTask, rejectTask, type StudioState, type TaskView } from "./studio";
 
 export function Approvals({ session, studio }: { session: EditorSession; studio: StudioState }) {
@@ -22,9 +24,9 @@ function Pending({ session, task, onDone }: { session: EditorSession; task: Task
   const run = (call: Promise<void>) =>
     call.then(onDone, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   return (
-    <li style={{ padding: 4, margin: "2px 0", background: "#2b2b2b" }}>
+    <li className="cn-card">
       <div>
-        <strong>{task.id}</strong> {task.title} <span style={{ opacity: 0.7 }}>({task.assignee ?? task.role})</span>
+        <strong>{task.id}</strong> {task.title} <span className="cn-muted">({task.assignee ?? task.role})</span>
       </div>
       {task.acceptance.map((a) => (
         <div key={a.assert} style={{ opacity: 0.7 }}>
@@ -39,19 +41,19 @@ function Pending({ session, task, onDone }: { session: EditorSession; task: Task
           onChange={(e) => setComment(e.target.value)}
           style={{ flex: 1 }}
         />
-        <button type="button" onClick={() => void run(approveTask(session, task.id, comment))}>
+        <Button variant="primary" onClick={() => void run(approveTask(session, task.id, comment))}>
           Approve
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="danger"
           disabled={comment.trim() === ""}
           onClick={() => void run(rejectTask(session, task.id, comment))}
         >
           Reject
-        </button>
+        </Button>
       </div>
       {error && (
-        <p role="alert" style={{ color: "#f88", margin: 0 }}>
+        <p role="alert" style={{ color: "var(--c-plasma)", margin: 0 }}>
           {error}
         </p>
       )}

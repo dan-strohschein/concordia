@@ -117,3 +117,43 @@ test("review_18_8_right_docks", async ({ page, engine }) => {
   await page.mouse.move(700, 850);
   await review(page, "18.8", "activity-tab");
 });
+
+test("review_18_9_bottom_and_tabs", async ({ page, engine }) => {
+  const node = (n: number) => `0193b0f2-0000-7000-8000-${n.toString(16).padStart(12, "0")}`;
+  await engine.agent.call("graph.apply", {
+    path: "graphs/review.graph.ron",
+    kind: "Event",
+    actor: "agent:test#1",
+    edits: [
+      { AddNode: { id: node(1), op: "event.on_tick", at: [0, 0] } },
+      { AddNode: { id: node(2), op: "math.gt", at: [260, 0] } },
+      { AddNode: { id: node(3), op: "branch", at: [520, 0] } },
+      { Connect: { from: node(1), from_pin: "dt", to: node(2), to_pin: "a" } },
+      { SetValue: { node: node(2), pin: "b", value: { Float: 0.01 } } },
+      { Connect: { from: node(2), from_pin: "out", to: node(3), to_pin: "cond" } },
+      { ConnectExec: { from: node(1), from_pin: "out", to: node(3), to_pin: "in" } },
+    ],
+  });
+  const create = (title: string, role: string) =>
+    engine.agent.call<{ task: { id: string } }>("task.create", { title, role, actor: "agent:director#1" });
+  const ridge = await create("Ridge boulders", "level-designer");
+  await create("Quarry lighting pass", "tech-artist");
+  const review18 = await create("Rockslide graph", "gameplay-programmer");
+  await engine.agent.call("task.claim", { id: ridge.task.id, actor: "agent:level-designer#1" });
+  await engine.agent.call("task.claim", { id: review18.task.id, actor: "agent:gameplay-programmer#1" });
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  await expect(page.getByRole("img", { name: "Viewport" })).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("tree", { name: "Project files" }).getByText("review.graph.ron", { exact: true }).dblclick();
+  await expect(page.getByText("branch", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Output" }).click();
+  await page.mouse.move(700, 880);
+  await review(page, "18.9", "graph-and-output");
+
+  await page.getByRole("button", { name: "Open an editor" }).click();
+  await page.getByRole("menuitem", { name: /Task board/ }).click();
+  await expect(page.getByRole("region", { name: "Task board", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Studio", exact: true }).click();
+  await page.mouse.move(700, 880);
+  await review(page, "18.9", "board-and-studio");
+});
