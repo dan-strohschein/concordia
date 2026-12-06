@@ -379,6 +379,16 @@ disk:
     @echo "$(bash tools/disk/free_gb.sh target/ || echo '?') GB free on the disk holding target/"
     @du -sh target target/debug target/debug/build target/debug/incremental target/release 2>/dev/null || true
 
+# Build the non-Rust WASM gameplay modules (C++ with the pinned wasi-sdk and wit-bindgen; C# with
+# componentize-dotnet, in a Linux container on macOS) into the WASM fixtures folder.
+wasm-polyglot:
+    tests/fixtures/polyglot/cpp/build.sh {{wasm_dir}}/wasm32-wasip2/release
+    tests/fixtures/polyglot/csharp/build.sh {{wasm_dir}}/wasm32-wasip2/release
+
+# Check the C++ and C# modules against the Rust conformance module, bit for bit (after `just wasm`).
+polyglot-test: wasm-polyglot
+    cargo nextest run -p concordia-script-wasm --test polyglot --run-ignored only
+
 # Download the pinned Slang toolchain into target/toolchain/slang/ (prints its directory)
 slang-fetch:
     tools/slang/fetch.sh
