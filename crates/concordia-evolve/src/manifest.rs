@@ -138,10 +138,12 @@ impl RawModule {
             || self.timeout_s.is_some()
             || self.generator.is_some();
         if self.kind != ModuleKind::Process {
-            return match any {
-                true => Err("only process modules take `launcher`, `args`, `timeout_s` or `gen`".into()),
-                false => Ok(None),
-            };
+            if any {
+                return Err(
+                    "only process modules take `launcher`, `args`, `timeout_s` or `gen`".into(),
+                );
+            }
+            return Ok(None);
         }
         check_process_path(&self.path)?;
         if self.launcher.iter().chain(&self.args).any(String::is_empty) {
@@ -191,8 +193,7 @@ impl TryFrom<RawModule> for ModuleDecl {
             return Err("module targets must not repeat a target".into());
         }
         check_inside(&raw.path).map_err(|reason| format!("module path {:?} {reason}", raw.path))?;
-        let process = None;
-        let _ = raw.process();
+        let process = raw.process()?;
         Ok(Self {
             kind: raw.kind,
             path: raw.path,
@@ -348,6 +349,7 @@ impl PluginManifest {
         if self.plugin.description.trim().is_empty() {
             return Err(invalid("[plugin] `description` must not be empty".into()));
         }
+        self.validate_generators().map_err(invalid)?;
         if self.dependencies.contains_key(&self.plugin.id) {
             return Err(invalid(format!(
                 "[dependencies] {}: a plugin cannot depend on itself",

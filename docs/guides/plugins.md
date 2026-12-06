@@ -163,6 +163,25 @@ A panic in `register`, a system or a method never crosses the ABI: a load fails 
 ### Shipping
 A shipping build links enabled native plugins statically (`NativeHost::link(id, plugin())`, the `ModuleSource::Linked` path). The same code runs either way, so static and dylib builds give identical world hashes.
 
+## Process plugins (M6 6.7b)
+A process module is an out-of-process gen provider: a program that `gen.run` starts for each request. It is how you plug in a local model, a tool of your own or anything not written in Rust or WASM. It runs through the same runner as the M3 `[[gen.plugin]]` entries.
+
+```toml
+[[module]]
+kind = "process"
+path = "bin/provider.py"           # the script or executable, inside the plugin (not target/ or .git/)
+targets = ["tool", "editor"]
+launcher = ["python3", "-I"]       # optional: what runs `path`; leave it out to run `path` itself
+args = []                          # optional: arguments after `path`
+timeout_s = 300                    # optional (default 300)
+gen = { id = "my-images", kind = "texture", extensions = ["png"] }
+```
+
+- **The protocol:** the program gets `{"request": …, "seed": …, "out": "<file>"}` as JSON on stdin. It writes its file to `out` and may print `{"info": …}` on stdout. A non-zero exit fails the run, and the error names the plugin, its provider, the exit code and the last lines of stderr. The program is stopped, with its whole process group, after `timeout_s`.
+- **Approval:** a process runs with your privileges, so like a native plugin it needs `concordia plugin approve <id>` of the plugin's exact content hash, which covers the script or executable. Change it and it isn't run until you approve it again. A `launcher` outside the plugin (such as `python3`) is treated as your own installed tool and isn't hashed. See ADR-0141.
+- **Credentials** stay in the program's own environment, never in project files. No process plugin may require an LLM API key.
+- **Legacy `[[gen.plugin]]`:** entries in `concordia.toml` still work exactly as before and stay unapproved (you wrote them yourself). `gen` logs one line suggesting you move them into a plugin's `evolve.toml` as a process module.
+
 ## Differences from other engines
 - **Unreal:** a plugin is trusted code with a `.uplugin` descriptor and module types; Evolve's `evolve.toml` plays that role and a native module is a plugin module. Sandboxed WASM plugins, capabilities and grants have no Unreal counterpart, and native code needs an approval of its hash (by design, ADR-0141); plugins enable live.
 - **Godot:** GDExtension is native and trusted; EditorPlugin is editor-only. Neither is sandboxed.

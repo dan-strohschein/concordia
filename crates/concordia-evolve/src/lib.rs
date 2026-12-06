@@ -30,14 +30,14 @@ pub use lock::{
     approve_with_library, grant,
 };
 pub use manifest::{
-    GenDecl, ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, ProcessDecl, Provides,
-    Target,
+    GenDecl, ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, ProcessDecl,
+    Provides, Target,
 };
 pub use native::{
     EngineHost, HostError, LoadStage, NativeHost, NativePlugin, PluginCaller, PluginDir,
 };
-pub use process::process_providers;
 pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
+pub use process::process_providers;
 pub use project::{
     AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
     PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity, check_project,

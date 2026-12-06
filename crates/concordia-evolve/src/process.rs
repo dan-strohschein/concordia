@@ -1,14 +1,76 @@
-//! Process modules (M6 6.7b): out-of-process gen providers.
+//! Process modules (M6 6.7b): out-of-process gen providers, run by `concordia-gen`'s one
+//! `[[gen.plugin]]` runner (`PluginProvider`) after the D3 approval gate.
 
-use concordia_gen::PluginProvider;
+use concordia_gen::{GenKind, PluginConfig, PluginProvider};
+use serde_json::Value;
 
-use crate::{HostError, Lockfile, PluginDir};
+use crate::{GenDecl, HostError, Lockfile, ModuleDecl, PluginDir, ProcessDecl};
 
-/// The gen providers of `plugin`'s process modules, if `lock` approves its current content.
+/// The gen providers of `plugin`'s process modules, if `lock` approves its current content
+/// hash (which covers the executable or script each module runs).
 pub fn process_providers(
     plugin: &PluginDir,
     lock: &Lockfile,
 ) -> Result<Vec<PluginProvider>, HostError> {
-    let _ = (plugin, lock);
-    Ok(Vec::new())
+    crate::native::require_approval(plugin, lock)?;
+    plugin
+        .manifest
+        .modules
+        .iter()
+        .filter_map(|module| {
+            let process = module.process.as_ref()?;
+            Some((module, process, process.generator.as_ref()?))
+        })
+        .map(|(module, process, generator)| provider(plugin, module, process, generator))
+        .collect()
+}
+
+/// One module as the runner's config, owned by the plugin (its errors name the plugin).
+fn provider(
+    plugin: &PluginDir,
+    module: &ModuleDecl,
+    process: &ProcessDecl,
+    generator: &GenDecl,
+) -> Result<PluginProvider, HostError> {
+    let config = PluginConfig {
+        id: generator.id.clone(),
+        kind: gen_kind(plugin, generator)?,
+        extensions: generator.extensions.clone(),
+        command: command(plugin, module, process)?,
+        timeout_s: process.timeout_s.map(std::num::NonZeroU32::get),
+    };
+    Ok(PluginProvider::new(config).owned_by(plugin.id().as_str()))
+}
+
+/// `launcher… <plugin dir>/<path> args…`.
+fn command(
+    plugin: &PluginDir,
+    module: &ModuleDecl,
+    process: &ProcessDecl,
+) -> Result<Vec<String>, HostError> {
+    let path = plugin.dir.join(&module.path);
+    let program = path.to_str().ok_or_else(|| HostError::Io {
+        path: path.clone(),
+        reason: "the process module's path is not valid UTF-8".into(),
+    })?;
+    Ok(process
+        .launcher
+        .iter()
+        .cloned()
+        .chain([program.to_owned()])
+        .chain(process.args.iter().cloned())
+        .collect())
+}
+
+/// The declared kind as `concordia-gen`'s `GenKind`.
+fn gen_kind(plugin: &PluginDir, generator: &GenDecl) -> Result<GenKind, HostError> {
+    serde_json::from_value(Value::String(generator.kind.clone())).map_err(|_| {
+        HostError::Descriptor {
+            id: plugin.id().clone(),
+            reason: format!(
+                "gen provider {} has unknown kind {:?}; expected mesh, texture, sfx, music or blender",
+                generator.id, generator.kind
+            ),
+        }
+    })
 }
