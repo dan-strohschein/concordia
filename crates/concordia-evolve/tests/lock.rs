@@ -5,7 +5,8 @@ use std::path::Path;
 
 use concordia_evolve::{
     ApprovalReason, Capability, ContentHash, GitRev, LockEntry, LockError, Lockfile, PluginId,
-    PluginManifest, PluginSource, Scope, Verdict, approve, content_hash, grant,
+    PluginManifest, PluginSource, Scope, Verdict, approve, approve_with_library, content_hash,
+    grant, library_hash,
 };
 use proptest::prelude::*;
 use semver::Version;
@@ -328,7 +329,7 @@ fn arb_entry() -> impl Strategy<Value = LockEntry> {
         prop::collection::btree_map(arb_id(), arb_version(), 0..3),
         (arb_scope(FS), arb_scope(FS), arb_scope(GLOB)),
         prop::option::of(arb_text()),
-        prop::option::of((arb_hash(), "[a-z0-9-]{1,10}")),
+        prop::option::of((arb_hash(), "[a-z0-9-]{1,10}", prop::option::of(arb_hash()))),
     )
         .prop_map(|(id, version, source, hash, deps, (read, write, api), over, approved)| {
             let text = format!(
@@ -342,10 +343,11 @@ fn arb_entry() -> impl Strategy<Value = LockEntry> {
             entry.grants.fs.write = write;
             entry.grants.api.mutate = api;
             entry.license_override = over;
-            entry.approved = approved.map(|(hash, name)| concordia_evolve::Approval {
+            entry.approved = approved.map(|(hash, name, library_hash)| concordia_evolve::Approval {
                 hash,
                 by: format!("human:{name}"),
                 at: "2026-12-05T12:00:00Z".into(),
+                library_hash,
             });
             entry
         })
@@ -612,6 +614,75 @@ fn lock_writer_has_the_version_header_and_sorted_inline_keys() {
             "grants"
         ]
     );
+}
+
+#[test]
+fn approval_records_the_library_hash_and_checks_it() {
+    let dir = plugin_dir();
+    write(dir.path(), "target/libdemo.so", b"\x7fELF approved build");
+    let library = dir.path().join("target/libdemo.so");
+    let approved_library = library_hash(&library).unwrap();
+    let hash = content_hash(dir.path()).unwrap();
+    let mut lock = Lockfile::default();
+    lock.insert(entry(hash.clone()));
+    approve(&mut lock, &id(), "human:dan", "2026-12-05T12:00:00Z").unwrap();
+    assert_eq!(
+        lock.library_verdict(&id(), &approved_library),
+        Verdict::NeedsApproval {
+            reason: ApprovalReason::LibraryNotApproved
+        },
+        "an approval without a library hash covers no library"
+    );
+
+    approve_with_library(
+        &mut lock,
+        &id(),
+        "human:dan",
+        "2026-12-05T12:00:00Z",
+        approved_library.clone(),
+    )
+    .unwrap();
+    assert_eq!(lock.verdict(&id(), &hash), Verdict::Approved);
+    assert_eq!(
+        lock.library_verdict(&id(), &approved_library),
+        Verdict::Approved
+    );
+    let text = lock.to_text();
+    assert!(
+        text.contains(&format!("library_hash = \"{approved_library}\"")),
+        "{text}"
+    );
+    assert_eq!(Lockfile::parse(&text).unwrap(), lock);
+
+    write(dir.path(), "target/libdemo.so", b"\x7fELF swapped build");
+    let swapped = library_hash(&library).unwrap();
+    assert_ne!(swapped, approved_library);
+    assert_eq!(
+        content_hash(dir.path()).unwrap(),
+        hash,
+        "target/ is not in the content hash"
+    );
+    assert_eq!(
+        lock.library_verdict(&id(), &swapped),
+        Verdict::NeedsApproval {
+            reason: ApprovalReason::LibraryChanged {
+                approved: approved_library,
+                current: swapped,
+            }
+        }
+    );
+    assert_eq!(
+        lock.library_verdict(&PluginId::new("acme.none").unwrap(), &hash),
+        Verdict::NeedsApproval {
+            reason: ApprovalReason::NotLocked
+        }
+    );
+    // A library hash is domain-separated from a content hash of the same bytes.
+    assert_ne!(library_hash(&library).unwrap(), {
+        let only = tempfile::tempdir().unwrap();
+        write(only.path(), "libdemo.so", b"\x7fELF swapped build");
+        content_hash(only.path()).unwrap()
+    });
 }
 
 #[test]

@@ -161,6 +161,30 @@
 
 ---
 
+@package concordia-evolve.native
+@aid_file concordia-evolve.native.aid
+@layer skeleton
+
+---
+
+@package hello-native
+@aid_file hello-native.aid
+@layer skeleton
+
+---
+
+@package fault-plugin
+@aid_file fault-plugin.aid
+@layer skeleton
+
+---
+
+@package concordia-evolve-api
+@aid_file concordia-evolve-api.aid
+@layer skeleton
+
+---
+
 @package concordia-evolve.project
 @aid_file concordia-evolve.project.aid
 @layer skeleton

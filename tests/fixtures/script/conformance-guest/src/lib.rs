@@ -4,7 +4,8 @@
 //!
 //! The `v2` feature doubles `conf.integrate`'s speed, for reload tests. The `layout2` feature
 //! changes two component layouts (`Position` gains `z`, `Velocity` loses `y`), for migration
-//! tests. The `dylib` feature exports the native module C ABI from the cdylib.
+//! tests. The `dylib` feature exports the native module C ABI from the cdylib; `abi_v2` also
+//! exports its V2 table (M6 6.3).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -337,3 +338,8 @@ fn tune(ctx: &mut RunCtx<'_>) -> Result<(), String> {
 }
 
 export_module!(Conformance);
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "abi_v2"))]
+concordia_script_guest::abi::export_table_v2!(
+    concordia_script_guest::native::AdapterV2<Conformance>
+);

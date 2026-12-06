@@ -128,6 +128,18 @@ impl Rig {
             session_seed: SESSION_SEED,
         };
         let host = ScriptHost::load(module, &mut registry, config).expect("module loads");
+        Self::with_loaded(host, registry, threads, templates, extra)
+    }
+
+    /// As [`Rig::with_host_in`], with a host already loaded into `registry` (e.g. by a plugin
+    /// host).
+    pub fn with_loaded(
+        host: ScriptHost,
+        registry: TypeRegistry,
+        threads: usize,
+        templates: &[Template],
+        extra: impl FnOnce(&mut Schedule),
+    ) -> Self {
         let compiled: Templates = templates
             .iter()
             .map(|t| {

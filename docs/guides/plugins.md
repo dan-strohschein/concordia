@@ -2,7 +2,7 @@
 
 Evolve plugins add components, systems, Engine API methods, importers, gen providers and Studio roles to a project. A plugin is a folder with an `evolve.toml` (the role of Unreal's `.uplugin`); a project enables it in `concordia.toml [plugins]`, and `evolve.lock` records exactly what was enabled, approved and granted. The formats are in `crates/concordia-evolve/AGENTS.md`; trust and capabilities in ADR-0141.
 
-This guide covers the command line and writing WASM plugins. Loading, the Engine API methods (`plugin.list|enable|disable|reload|check`) and native plugins come with later M6 steps.
+This guide covers the command line, writing WASM plugins and native plugins. WASM plugins are sandboxed, with only the capabilities a user grants; native plugins (Rust, trusted) load only after a human approves their exact content and library hashes. Loading from `[plugins]` and the Engine API methods (`plugin.list|enable|disable|reload|check`) come with later M6 steps.
 
 ## The command line
 Every command takes `--project <dir>` (default: the current folder). They edit `concordia.toml` and `evolve.lock` directly, so run them with the editor closed, or reopen the project afterwards.
@@ -32,6 +32,9 @@ Reports problems, each with a suggestion, and exits 1 if any is an error:
 - **resolution:** missing dependencies, version conflicts and cycles.
 
 Tool definitions over 2k tokens (decision D5) are reported once plugin methods load.
+
+### `concordia plugin build <id> [--target-dir <dir>]`
+Builds the plugin's native module: `cargo build -p <its package> --features dylib`, then copies the library to the manifest's native module `path` (the platform's extension added when the path names none). Cargo's output goes to `--target-dir`, by default the plugin's `target/` (which the content hash skips). The new library changes the content hash, so it prints the `approve` line to run after reviewing.
 
 ### `concordia plugin approve <id>`
 Approves the plugin's content as it is on disk now: `evolve.lock` records `approved = { hash, by, at }`. Native modules load only with an approval of their exact content hash; any change to the files needs a new approval.
@@ -90,9 +93,7 @@ impl Plugin for Hello {
             host.invoke("entity.spawn", serde_json::json!({"components": {}}))
         })
     }
-}
 
-impl WasmPlugin for Hello {
     fn run(&self, processor: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
         let mut counters: Vec<Counter> = ctx.read()?;
         counters.iter_mut().for_each(|c| c.count += 1);
@@ -100,11 +101,13 @@ impl WasmPlugin for Hello {
     }
 }
 
+impl WasmPlugin for Hello {}
+
 export_plugin!(Hello);
 ```
 
 - `Plugin::register` declares everything (names are `<plugin-id>.<Item>`; methods `<id-last-segment>.<verb>`).
-- `WasmPlugin` holds the bodies: `run` (systems), `import_asset` (importers) and `generate` (gen providers). Each defaults to `unsupported: this plugin does not provide <export>`, so write only what the plugin provides. Method bodies are the handlers given to `Registrar::method`; they reach the engine through `HostApi::invoke`.
+- `Plugin::run` holds the systems' bodies (shared with native plugins); `WasmPlugin` adds `import_asset` (importers) and `generate` (gen providers). Each defaults to `unsupported: this plugin does not provide <export>`, so write only what the plugin provides. Method bodies are the handlers given to `Registrar::method`; they reach the engine through `HostApi::invoke`.
 - Build with `cargo build --target wasm32-wasip2 --release` (the repo's own plugins build in `just wasm`), and point the `[[module]]` (`kind = "wasm"`) `path` at the `.wasm`.
 
 ### Capabilities
@@ -127,7 +130,61 @@ Declare what the plugin needs in `evolve.toml`'s `[capabilities]`; a user grants
 ### World versions
 The host loads components built against its own world minor version and the previous one (N-1). An older component fails to load with an error naming both versions; rebuild it against the current `concordia-evolve-api`.
 
+## Native plugins (M6 6.3)
+
+### The crate
+A native plugin is a Rust crate that links `concordia-evolve-api` (and the guest SDK, `concordia-script-guest`, for its types and systems). See `examples/plugins/hello-native/`.
+
+```toml
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+dylib = []   # export the native C ABI from the cdylib
+```
+
+```rust
+#[derive(Default)]
+pub struct HelloNative;
+
+impl Plugin for HelloNative {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.component(describe_type::<Greeter>())?;                       // concordia.hello-native.Greeter
+        r.system(processor(COUNT, Phase::PostPhysics).writes::<Greeter>().build())?;
+        r.method(MethodDesc::new("greet", "Spawns a Greeter.").mutating().params::<GreetParams>(), greet)
+    }
+
+    fn run(&self, system: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
+        match system {
+            COUNT => count(ctx),
+            other => Err(format!("no system {other}")),
+        }
+    }
+}
+
+export_plugin!(HelloNative, "concordia.hello-native");
+```
+
+- `register` declares everything; names are namespaced by the plugin id (components and systems `<id>.<Name>`, methods `<id-last-segment>.<verb>`).
+- `run` is the systems' bodies, as a script module's `run`: read and write columns through the `RunCtx`. Keep no state between runs; the host's source check refuses mutable statics in `src/`.
+- A method gets its params as JSON and reaches the engine only through `HostApi::invoke`. Its edits are recorded as `plugin:<id>`.
+- `export_plugin!(T, "<id>")` gives the static-link entry `plugin()`, `PLUGIN_ID` and, under the crate's `dylib` feature, the C exports. A dylib needs the id: the one-argument form refuses the `dylib` feature.
+
+### Build, approve, load
+1. `concordia plugin build <id>` runs `cargo build -p <crate> --features dylib` and copies the library to the manifest's native module `path` (the platform's extension added when the path names none), e.g. `build/hello_native.so`.
+2. `concordia plugin approve <id>` records your approval of the plugin directory's exact BLAKE3 hash (not `target/` or `.git/`) and of the built library's own hash (`library_hash`), wherever the module path points. The host hashes the copy it is about to load, so only the approved bytes run.
+3. The host refuses a plugin whose current hash isn't approved, with `NotPermitted` and the suggestion `concordia plugin approve <id>`, and loads nothing. **Any change, a rebuild included, needs a new approval.**
+
+### Hot reload
+A reload loads the new build (approved again), migrates changed component layouts through reflection (all or nothing; ADR-0061) and runs the new systems from the next tick. If its methods changed, they are re-registered and MCP clients get `tools/list_changed`. A reload may not rename or remove systems or types (that needs a new play session).
+
+### Panics
+A panic in `register`, a system or a method never crosses the ABI: a load fails with the panic's message, a system is disabled and reported as a fault (the rest keeps running), and a method returns `ScriptFailed` with the message.
+
+### Shipping
+A shipping build links enabled native plugins statically (`NativeHost::link(id, plugin())`, the `ModuleSource::Linked` path). The same code runs either way, so static and dylib builds give identical world hashes.
+
 ## Differences from other engines
-- **Unreal:** a plugin is trusted code with a `.uplugin` descriptor and module types; Evolve's `evolve.toml` plays that role. Sandboxed WASM plugins, capabilities and grants have no Unreal counterpart (by design, ADR-0141).
+- **Unreal:** a plugin is trusted code with a `.uplugin` descriptor and module types; Evolve's `evolve.toml` plays that role and a native module is a plugin module. Sandboxed WASM plugins, capabilities and grants have no Unreal counterpart, and native code needs an approval of its hash (by design, ADR-0141); plugins enable live.
 - **Godot:** GDExtension is native and trusted; EditorPlugin is editor-only. Neither is sandboxed.
 - **Bevy:** `Plugin::build` is a compile-time Rust trait, our static-link path; it has no runtime plugin sandbox.

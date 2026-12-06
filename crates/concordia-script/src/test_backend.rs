@@ -1,6 +1,7 @@
-//! The in-process test backend: runs SDK modules linked into the engine, natively. A panic is
-//! treated like a WASM trap. Statics *do* survive between runs here (2.6c's source check
-//! rejects them for native modules).
+//! The in-process test backend: runs modules linked into the engine, natively: SDK module
+//! types ([`TestBackend::link`]) or module values such as plugin objects
+//! ([`TestBackend::link_value`]). A panic is treated like a WASM trap. Statics *do* survive
+//! between runs here (2.6c's source check rejects them for native modules).
 
 use std::collections::BTreeMap;
 use std::panic::AssertUnwindSafe;
@@ -14,7 +15,21 @@ use crate::{
     ScriptFault, ScriptModule, TickContext,
 };
 
-type DescribeFn = fn() -> ModuleDesc;
+/// A module linked into the engine as a value (a plugin object, M6 6.3): describes itself and
+/// runs processors, like an SDK `Module` but through `&self`.
+pub trait LinkedModule: Send + Sync {
+    /// Declares the module's types, traits and processors.
+    fn describe(&self) -> Result<ModuleDesc, String>;
+    /// Runs processor `processor` once on `batch`; log lines go to `log`.
+    fn run(
+        &self,
+        processor: &str,
+        tick: TickContext,
+        batch: &Batch,
+        log: &mut dyn FnMut(&str),
+    ) -> Result<concordia_script_protocol::RunOutput, String>;
+}
+
 type RunFn = fn(
     &str,
     TickContext,
@@ -22,11 +37,29 @@ type RunFn = fn(
     &mut dyn FnMut(&str),
 ) -> Result<concordia_script_protocol::RunOutput, String>;
 
-#[derive(Clone, Copy)]
-struct Linked {
-    describe: DescribeFn,
+/// An SDK module type's functions as a [`LinkedModule`].
+struct TypeLinked {
+    describe: fn() -> ModuleDesc,
     run: RunFn,
 }
+
+impl LinkedModule for TypeLinked {
+    fn describe(&self) -> Result<ModuleDesc, String> {
+        Ok((self.describe)())
+    }
+
+    fn run(
+        &self,
+        processor: &str,
+        tick: TickContext,
+        batch: &Batch,
+        log: &mut dyn FnMut(&str),
+    ) -> Result<concordia_script_protocol::RunOutput, String> {
+        (self.run)(processor, tick, batch, log)
+    }
+}
+
+type Linked = Arc<dyn LinkedModule>;
 
 /// Loads modules linked into this process ([`ModuleSource::Linked`] by module name).
 #[derive(Default, Clone)]
@@ -51,11 +84,18 @@ impl TestBackend {
     /// Links module `M` under the name its description gives.
     #[must_use]
     pub fn link<M: Module>(mut self) -> Self {
-        let linked = Linked {
+        let linked: Linked = Arc::new(TypeLinked {
             describe: M::describe,
             run: run_module::<M>,
-        };
+        });
         self.modules.insert(M::describe().name, linked);
+        self
+    }
+
+    /// Links `module` under `name` (a module value, e.g. a plugin object; M6 6.3).
+    #[must_use]
+    pub fn link_value(mut self, name: impl Into<String>, module: Arc<dyn LinkedModule>) -> Self {
+        self.modules.insert(name.into(), module);
         self
     }
 }
@@ -72,10 +112,11 @@ impl ScriptBackend for TestBackend {
                 source_kind: format!("{source:?}"),
             });
         };
-        let linked = *self
-            .modules
-            .get(name)
-            .ok_or_else(|| ScriptError::UnknownModule(name.clone()))?;
+        let linked = Arc::clone(
+            self.modules
+                .get(name)
+                .ok_or_else(|| ScriptError::UnknownModule(name.clone()))?,
+        );
         Ok(Arc::new(TestModule {
             linked,
             calls_in: AtomicU64::new(0),
@@ -101,8 +142,10 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 impl ScriptModule for TestModule {
     fn describe(&self) -> Result<ModuleDesc, ScriptFault> {
         self.calls_in.fetch_add(1, Ordering::Relaxed);
-        std::panic::catch_unwind(self.linked.describe)
-            .map_err(|p| ScriptFault::Trap(panic_message(p.as_ref())))
+        match std::panic::catch_unwind(AssertUnwindSafe(|| self.linked.describe())) {
+            Ok(described) => described.map_err(ScriptFault::Returned),
+            Err(p) => Err(ScriptFault::Trap(panic_message(p.as_ref()))),
+        }
     }
 
     fn run(&self, processor: &str, ctx: &TickContext, batch: &Batch) -> RunReport {
@@ -112,9 +155,10 @@ impl ScriptModule for TestModule {
             self.calls_out.fetch_add(1, Ordering::Relaxed);
             logs.push(line.to_owned());
         };
-        let run = self.linked.run;
-        let outcome =
-            std::panic::catch_unwind(AssertUnwindSafe(|| run(processor, *ctx, batch, &mut sink)));
+        let linked = &self.linked;
+        let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            linked.run(processor, *ctx, batch, &mut sink)
+        }));
         let result = match outcome {
             Ok(Ok(out)) => Ok(out),
             Ok(Err(message)) => Err(ScriptFault::Returned(message)),

@@ -78,6 +78,12 @@ lamplight-build: wasm native-fixtures
     cp {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm examples/m2-lamplight/build/lamplight_rules.wasm
     cp {{native_dir}}/out/lamplight_fog.{{dll_ext}} examples/m2-lamplight/build/lamplight_fog.{{dll_ext}}
 
+# Build Evolve's example native plugin (M6 6.3) into examples/plugins/hello-native/build/, where its
+# evolve.toml's module path points (approve it with `concordia plugin approve concordia.hello-native`)
+hello-native-build: native-fixtures
+    mkdir -p examples/plugins/hello-native/build
+    cp {{native_dir}}/out/hello_native.{{dll_ext}} examples/plugins/hello-native/build/hello_native.{{dll_ext}}
+
 # Play Lamplight, the M2 sample, in a window (builds its modules first; release for smooth play)
 # Rebuild the M4 canyon (examples/m4-canyon, 4.4c): its generated meshes and their sidecars, the
 # scene and the two perf scenes, from `concordia_gen::canyon::Canyon::M4`.
@@ -211,6 +217,38 @@ native-fixtures:
     cp {{native_dir}}/debug/{{dll_prefix}}grove_port.{{dll_ext}} {{native_dir}}/out/grove_port.{{dll_ext}}
     cargo build -p bad-abi-guest --target-dir {{native_dir}}
     cp {{native_dir}}/debug/{{dll_prefix}}bad_abi_guest.{{dll_ext}} {{native_dir}}/out/bad_abi_guest.{{dll_ext}}
+    cargo build -p conformance-guest --features abi_v2 --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}conformance_guest.{{dll_ext}} {{native_dir}}/out/conformance_guest_abi2.{{dll_ext}}
+    cargo build -p hello-native --features dylib,v2 --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}hello_native.{{dll_ext}} {{native_dir}}/out/hello_native_v2.{{dll_ext}}
+    cargo build -p hello-native --features dylib --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}hello_native.{{dll_ext}} {{native_dir}}/out/hello_native.{{dll_ext}}
+    cargo build -p fault-plugin --features dylib,describe_panic --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin_describe_panic.{{dll_ext}}
+    cargo build -p fault-plugin --features dylib,marker_text --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin_marker_text.{{dll_ext}}
+    cargo build -p fault-plugin --features dylib --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin.{{dll_ext}}
+
+# The native guests the M6 6.3 tests load (`concordia-script-abi`/`-native` V2, `concordia-evolve`'s
+# native host), built from the current sources into `out`; run the tests with
+# CONCORDIA_NATIVE_FIXTURES_DIR=<out>. For mutation runs of guest-side code: the shared fixtures
+# stay untouched.
+evolve-native-fixtures out:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="$(realpath -m '{{out}}')"; target="$out/build"; mkdir -p "$out"
+    build() {
+        cargo build -q -p "$1" --features "$2" --target-dir "$target"
+        cp "$target/debug/{{dll_prefix}}$3.{{dll_ext}}" "$out/$4.{{dll_ext}}"
+    }
+    build conformance-guest dylib conformance_guest conformance_guest
+    build conformance-guest abi_v2 conformance_guest conformance_guest_abi2
+    build hello-native dylib,v2 hello_native hello_native_v2
+    build hello-native dylib hello_native hello_native
+    build fault-plugin dylib,describe_panic fault_plugin fault_plugin_describe_panic
+    build fault-plugin dylib,marker_text fault_plugin fault_plugin_marker_text
+    build fault-plugin dylib fault_plugin fault_plugin
 
 # All tests and doc tests
 test: wasm native-fixtures

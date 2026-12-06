@@ -6,7 +6,6 @@
 @purpose The native script module C ABI (ADR-0061): one versioned function table a module library exports, and the guest-side...
 @depends [concordia-script-protocol]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -15,7 +14,7 @@
 @type u32
 @value 1
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 17
+@source_line 24
 
 ---
 
@@ -24,7 +23,7 @@
 @type str
 @value "concordia_module_abi_version"
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 19
+@source_line 26
 
 ---
 
@@ -33,7 +32,34 @@
 @type str
 @value "concordia_module_v1"
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 21
+@source_line 28
+
+---
+
+@const TABLE_V2_SYMBOL
+@purpose The V2 table function's name (Evolve plugins)
+@type str
+@value "concordia_module_v2"
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 31
+
+---
+
+@const TABLE_V2_VERSION
+@purpose [`ModuleV2::abi_version`]: marks the V2 layout
+@type u32
+@value 2
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 33
+
+---
+
+@const PANICKED_KIND
+@purpose The `kind` of the error JSON a V2 `call` returns when the guest panicked
+@type str
+@value "panicked"
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 35
 
 ---
 
@@ -42,7 +68,7 @@
 @type i32
 @value 0
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 24
+@source_line 38
 
 ---
 
@@ -51,7 +77,53 @@
 @type i32
 @value 1
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 26
+@source_line 40
+
+---
+
+@type RunEntry
+@kind alias
+@purpose A module's run function, as `Entry` and `EntryV2` both provide it
+@fields
+  (alias): fn(Call, dyn fn(str) -> None) -> Result[RunOutput, str]
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 79
+
+---
+
+@type HostCalls
+@kind struct
+@purpose The host's callbacks during one V2 `call`, as safe calls
+@fields
+  host: HostV1
+@methods fmt, invoke, log
+@implements [Debug]
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 109
+
+---
+
+@fn HostCalls.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 114
+
+---
+
+@fn HostCalls.invoke
+@purpose Calls Engine API `method` with `params` (JSON): the result JSON, or the error JSON
+@sig (mut self, method: str, params: bytes) -> bytes ! bytes
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 121
+
+---
+
+@fn HostCalls.log
+@purpose Logs one line
+@sig (mut self, line: str) -> None
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 150
 
 ---
 
@@ -65,7 +137,7 @@
 @methods from_vec
 @implements [Debug]
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 31
+@source_line 45
 
 ---
 
@@ -73,7 +145,7 @@
 @purpose Takes ownership of `bytes`
 @sig (bytes: bytes) -> Buffer
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 49
+@source_line 63
 
 ---
 
@@ -83,7 +155,7 @@
 @fields
   (alias): fn(*Buffer) -> i32
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 60
+@source_line 74
 
 ---
 
@@ -93,7 +165,7 @@
 @fields
   (alias): fn(*u8, usize, *Buffer) -> i32
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 63
+@source_line 77
 
 ---
 
@@ -103,7 +175,7 @@
 @fields
   (alias): fn(Buffer) -> None
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 65
+@source_line 79
 
 ---
 
@@ -113,7 +185,7 @@
 @fields
   (alias): fn() -> u32
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 67
+@source_line 81
 
 ---
 
@@ -123,7 +195,61 @@
 @fields
   (alias): fn() -> *ModuleV1
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 69
+@source_line 83
+
+---
+
+@type TableV2Fn
+@kind alias
+@purpose The exported V2 table function
+@fields
+  (alias): fn() -> *ModuleV2
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 86
+
+---
+
+@type CallFn
+@kind alias
+@purpose Calls method `method` (UTF-8) with `params` (JSON), calling back through `host`; writes the result JSON (status OK)...
+@fields
+  (alias): fn(*u8, usize, *u8, usize, *HostV1, *Buffer) -> i32
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 89
+
+---
+
+@type InvokeFn
+@kind alias
+@purpose Host callback: calls Engine API `method` with `params` (JSON); writes the result JSON (status OK) or an error JSON...
+@fields
+  (alias): fn(*c_void, *u8, usize, *u8, usize, *Buffer) -> i32
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 99
+
+---
+
+@type LogFn
+@kind alias
+@purpose Host callback: logs one UTF-8 line
+@fields
+  (alias): fn(*c_void, *u8, usize) -> None
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 108
+
+---
+
+@type HostV1
+@kind struct
+@purpose What the host lends a V2 `call`: callbacks into the engine, valid for that call only
+@fields
+  ctx: *c_void — The host's state, passed back to every callback
+  invoke: InvokeFn — See [`InvokeFn`]
+  log: LogFn — See [`LogFn`]
+  free: FreeFn — Frees a buffer `invoke` returned (the host's allocator)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 113
 
 ---
 
@@ -137,7 +263,22 @@
   free: FreeFn — See [`FreeFn`]
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 74
+@source_line 127
+
+---
+
+@type ModuleV2
+@kind struct
+@purpose The version 2 function table: V1's fields, then [`CallFn`]
+@fields
+  abi_version: u32 — Always [`TABLE_V2_VERSION`] for this layout
+  describe: DescribeFn — Writes the plugin descriptor JSON (its `module` key is the `ModuleDesc`)
+  run: RunFn — As [`ModuleV1::run`]
+  free: FreeFn — As [`ModuleV1::free`]
+  call: CallFn — See [`CallFn`]
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 141
 
 ---
 
@@ -148,7 +289,7 @@
   fn run(call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
 @implementors [Adapter]
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 87
+@source_line 156
 
 ---
 
@@ -156,7 +297,7 @@
 @purpose The module's description
 @sig () -> ModuleDesc
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 89
+@source_line 158
 
 ---
 
@@ -164,7 +305,43 @@
 @purpose Runs one call; log lines go to `log`
 @sig (call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
 @source_file crates/concordia-script-abi/src/lib.rs
-@source_line 91
+@source_line 160
+
+---
+
+@trait EntryV2
+@purpose What a V2 module (an Evolve plugin) provides to the guest glue
+@requires
+  fn describe() -> str ! str
+  fn run(call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+  fn call(method: str, params: bytes, host: HostCalls) -> bytes ! bytes
+@implementors [Adapter, AdapterV2]
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 164
+
+---
+
+@fn EntryV2.describe
+@purpose The plugin descriptor as JSON; its `module` key holds the `ModuleDesc`
+@sig () -> str ! str
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 166
+
+---
+
+@fn EntryV2.run
+@purpose Runs one call; log lines go to `log`
+@sig (call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 168
+
+---
+
+@fn EntryV2.call
+@purpose Calls method `method` with `params` (JSON); the error is a JSON object with a `kind`
+@sig (method: str, params: bytes, host: HostCalls) -> bytes ! bytes
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 170
 
 ---
 
@@ -173,14 +350,14 @@
 @sig [E: Entry]() -> ModuleV1
 @const_fn true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 12
+@source_line 13
 
 ---
 
 @fn panic_message
 @sig (payload: dyn Any + Send) -> str
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -190,7 +367,7 @@
 @calls [Buffer.from_vec]
 @unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 33
+@source_line 34
 
 ---
 
@@ -200,26 +377,35 @@
 @calls [Entry.describe, panic_message, hand_over]
 @unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 40
+@source_line 41
 
 ---
 
 @fn run
 @purpose `call` must point to `len` readable bytes (or be anything when `len` is 0) and `out` must be valid for writes
 @sig [E: Entry](call: *u8, len: usize, out: *Buffer) -> i32
-@calls [reply, hand_over, concordia-script-protocol.encode_reply]
+@calls [slice, reply_with, hand_over, concordia-script-protocol.encode_reply]
 @unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 55
+@source_line 56
 
 ---
 
-@fn reply
-@purpose Decodes and runs one call, keeping log lines whatever happens
-@sig [E: Entry](bytes: bytes) -> Reply
-@calls [concordia-script-protocol.decode_call, Entry.run, panic_message]
+@fn slice
+@purpose `len` bytes at `ptr`, or nothing when `len` is 0 (any pointer then)
+@sig (ptr: *u8, len: usize) -> bytes
+@unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 68
+@source_line 69
+
+---
+
+@fn reply_with
+@purpose Decodes and runs one call with `run`, keeping log lines whatever happens
+@sig (bytes: bytes, run: RunEntry) -> Reply
+@calls [concordia-script-protocol.decode_call, run, panic_message]
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 82
 
 ---
 
@@ -228,4 +414,51 @@
 @sig (buffer: Buffer) -> None
 @unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 86
+@source_line 100
+
+---
+
+@fn table_v2
+@purpose The V2 function table for `E`
+@sig [E: EntryV2]() -> ModuleV2
+@const_fn true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 157
+
+---
+
+@fn describe_v2
+@purpose `out` must be valid for writes
+@sig [E: EntryV2](out: *Buffer) -> i32
+@calls [panic_message, hand_over]
+@unsafe true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 169
+
+---
+
+@fn run_v2
+@purpose As [`run`]
+@sig [E: EntryV2](call: *u8, len: usize, out: *Buffer) -> i32
+@calls [slice, reply_with, hand_over, concordia-script-protocol.encode_reply]
+@unsafe true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 182
+
+---
+
+@fn error_object
+@purpose An error object with `kind` and `message`
+@sig (kind: str, message: str) -> bytes
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 196
+
+---
+
+@fn call_v2
+@purpose `method`/`params` must point to their lengths' readable bytes (anything when 0), `host` to a table valid for the...
+@sig [E: EntryV2](method: *u8, method_len: usize, params: *u8, params_len: usize, host: *HostV1, out: *Buffer) -> i32
+@calls [slice, error_object, EntryV2.call, panic_message, hand_over]
+@unsafe true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 205

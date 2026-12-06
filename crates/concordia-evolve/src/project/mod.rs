@@ -207,6 +207,11 @@ impl PluginProject {
         }
     }
 
+    /// The folder of the listed plugin `id`, or an error naming the nearest listed id.
+    pub fn dir_of(&self, id: &PluginId) -> Result<PathBuf, ProjectError> {
+        Ok(self.plugin_dir(&self.entry(id)?.source))
+    }
+
     /// The listed plugin `id`, or an error with the nearest listed id.
     fn entry(&self, id: &PluginId) -> Result<&crate::PluginEntry, ProjectError> {
         self.plugins.get(id).ok_or_else(|| self.not_in_project(id))

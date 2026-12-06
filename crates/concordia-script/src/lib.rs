@@ -37,7 +37,7 @@ pub use processor::ScriptProcessor;
 pub use register::register_module;
 pub use reload::changed_types;
 pub use seed::processor_seed;
-pub use test_backend::TestBackend;
+pub use test_backend::{LinkedModule, TestBackend};
 
 /// Where a module comes from; each backend accepts the kinds it can load.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -77,9 +77,7 @@ impl Plugin for HelloWasm {
             procedural: true,
         })
     }
-}
 
-impl WasmPlugin for HelloWasm {
     fn run(&self, processor: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
         if processor != COUNT {
             return Err(format!("unknown system {processor}"));
@@ -91,7 +89,9 @@ impl WasmPlugin for HelloWasm {
         }
         ctx.write(&counters)
     }
+}
 
+impl WasmPlugin for HelloWasm {
     fn generate(&self, provider: &str, request: &Value, seed: u64) -> Result<Vec<u8>, PluginError> {
         if provider != NOISE {
             return Err(PluginError::InvalidParams(format!(

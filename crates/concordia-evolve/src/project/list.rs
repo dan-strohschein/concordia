@@ -101,6 +101,8 @@ fn approval_state(verdict: &Verdict) -> (ApprovalState, Option<&'static str>) {
                 ApprovalReason::NotLocked => "not_locked",
                 ApprovalReason::NotApproved => "not_approved",
                 ApprovalReason::HashChanged { .. } => "hash_changed",
+                ApprovalReason::LibraryNotApproved => "library_not_approved",
+                ApprovalReason::LibraryChanged { .. } => "library_changed",
             }),
         ),
     }

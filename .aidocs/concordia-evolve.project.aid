@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose A project's plugins on disk: `concordia.toml [plugins]`, `evolve.lock` and each plugin's folder
-@depends [concordia-core, concordia-evolve, concordia-evolve-api]
+@depends [concordia-core, concordia-evolve, concordia-evolve-api, concordia-evolve/native]
 @aid_version 0.2
 
 ---
@@ -197,7 +197,7 @@
   toml: str
   plugins: PluginsSection
   lock: Lockfile
-@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, root, plugins, lock, save, plugin_dir, entry, not_in_project, path_source, add, remove, approve, grant, revoke, granted, resolve_section, relock_dependents, dependents
+@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, root, plugins, lock, save, plugin_dir, dir_of, entry, not_in_project, path_source, add, remove, approve, grant, revoke, granted, resolve_section, relock_dependents, dependents
 @implements [Debug, Clone]
 @source_file crates/concordia-evolve/src/project/mod.rs
 @source_line 154
@@ -300,12 +300,21 @@
 
 ---
 
+@fn PluginProject.dir_of
+@purpose The folder of the listed plugin `id`, or an error naming the nearest listed id
+@sig (self, id: PluginId) -> PathBuf ! ProjectError
+@calls [PluginProject.plugin_dir, PluginProject.entry]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 211
+
+---
+
 @fn PluginProject.entry
 @purpose The listed plugin `id`, or an error with the nearest listed id
 @sig (self, id: PluginId) -> PluginEntry ! ProjectError
 @calls [PluginProject.not_in_project]
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 211
+@source_line 216
 
 ---
 
@@ -313,7 +322,7 @@
 @sig (self, id: PluginId) -> ProjectError
 @calls [concordia-evolve.Lockfile.entries, concordia-core.did_you_mean, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 215
+@source_line 220
 
 ---
 
@@ -345,11 +354,11 @@
 ---
 
 @fn PluginProject.approve
-@purpose Records that human `by` approved `id`'s content as it is on disk now, at `at` (RFC 3339 UTC); content that changed...
+@purpose Records that human `by` approved `id`'s content as it is on disk now, at `at` (RFC 3339 UTC), with its built native...
 @sig (mut self, id: PluginId, by: str, at: str) -> ContentHash ! ProjectError
-@calls [PluginProject.entry, concordia-evolve.Lockfile.get, PluginProject.plugin_dir, concordia-evolve.content_hash, read_manifest, concordia-evolve.LockEntry.new, concordia-evolve.Lockfile.upsert, concordia-evolve.approve]
+@calls [PluginProject.entry, concordia-evolve.Lockfile.get, PluginProject.plugin_dir, concordia-evolve.content_hash, read_manifest, built_library, concordia-evolve.LockEntry.new, concordia-evolve.Lockfile.upsert, concordia-evolve.approve_with_library, concordia-evolve.approve]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -358,7 +367,7 @@
 @sig (mut self, id: PluginId, capability: Capability, scope: Scope?) -> Scope ! ProjectError
 @calls [read_manifest, PluginProject.plugin_dir, PluginProject.entry, concordia-evolve.Capabilities.get, PluginProject.granted, concordia-evolve.Scope.union, concordia-evolve.grant]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 134
+@source_line 139
 
 ---
 
@@ -367,7 +376,7 @@
 @sig (mut self, id: PluginId, capability: Capability, scope: Scope?) -> Scope? ! ProjectError
 @calls [PluginProject.entry, PluginProject.granted, concordia-evolve.Scope.without, concordia-evolve.Lockfile.get, concordia-evolve.Lockfile.insert]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 151
+@source_line 156
 
 ---
 
@@ -376,7 +385,7 @@
 @sig (self, id: PluginId, capability: Capability) -> Scope? ! ProjectError
 @calls [concordia-evolve.Lockfile.get]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 179
+@source_line 184
 
 ---
 
@@ -385,7 +394,7 @@
 @sig (self, plugins: PluginsSection, fresh: PluginManifest?) -> Resolution ! ProjectError
 @calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Environment.current]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 192
+@source_line 197
 
 ---
 
@@ -394,7 +403,7 @@
 @sig (mut self, added: PluginId, resolution: Resolution) -> None
 @calls [concordia-evolve.Lockfile.entries, concordia-evolve.Resolution.dependencies, concordia-evolve.Lockfile.insert]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 210
+@source_line 215
 
 ---
 
@@ -403,7 +412,7 @@
 @sig (self, id: PluginId) -> [PluginId]
 @calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Lockfile.get]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 224
+@source_line 229
 
 ---
 
@@ -654,7 +663,7 @@
 @sig (caps: Capabilities) -> dict[str, Scope]
 @calls [concordia-evolve.Capabilities.get]
 @source_file crates/concordia-evolve/src/project/list.rs
-@source_line 109
+@source_line 111
 
 ---
 
@@ -670,7 +679,7 @@
 @sig (dir: Path) -> PluginManifest ! ProjectError
 @calls [read_optional, concordia-evolve.PluginManifest.parse]
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 231
+@source_line 236
 
 ---
 
@@ -678,21 +687,30 @@
 @sig (root: Path) -> str ! ProjectError
 @calls [read_optional]
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 239
+@source_line 244
 
 ---
 
 @fn read_optional
 @sig (path: Path) -> str? ! ProjectError
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 245
+@source_line 250
 
 ---
 
 @fn write
 @sig (path: Path, text: str) -> None ! ProjectError
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 256
+@source_line 261
+
+---
+
+@fn built_library
+@purpose The [`library_hash`] of the native module's built library, if the manifest has one and it is built
+@sig (dir: Path, manifest: PluginManifest) -> ContentHash? ! ProjectError
+@calls [concordia-evolve/native.library_path, concordia-evolve.library_hash]
+@source_file crates/concordia-evolve/src/project/ops.rs
+@source_line 249
 
 ---
 

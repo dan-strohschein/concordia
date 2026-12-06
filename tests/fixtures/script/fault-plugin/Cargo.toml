@@ -1,0 +1,30 @@
+[package]
+name = "fault-plugin"
+description = "A native plugin that panics in its system and method (and, with a feature, in describe), for containment tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# Export the plugin's native C ABI from the cdylib.
+dylib = []
+# Panic while registering, so `describe` fails.
+describe_panic = []
+# `Marker.n` as text, for a reload whose migration fails.
+marker_text = []
+
+[dependencies]
+concordia-evolve-api.workspace = true
+concordia-reflect.workspace = true
+concordia-script-guest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
