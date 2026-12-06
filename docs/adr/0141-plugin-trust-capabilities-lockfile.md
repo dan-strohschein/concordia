@@ -20,6 +20,13 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 - **Grants:** `grant(lock, manifest, capability, scope)` refuses `net`, capabilities the manifest doesn't declare, and scopes wider than the declaration.
 - **Licences:** a licence outside `deny.toml`'s allow list is refused unless `[plugins]` gives a `license_override` reason, which the lock records.
 
+### The CLI (6.6a, `concordia plugin`)
+- **Human-only, CLI-only:** `approve`, `grant` and `revoke` exist only as `concordia plugin` subcommands over `concordia_evolve::PluginProject`. No Engine API method or MCP tool wraps them (`plugin_cli.rs::approve_is_refused_over_mcp`), so an agent connected to the engine can't trust code or widen a sandbox.
+- **The approver** is `human:` plus the slugged `git config user.name`, else `$USER`, validated as an `Actor`. There is no flag, so no caller can record another actor kind. `approve` approves the content on disk at that moment (re-locking a changed hash first) and prints the hash.
+- **`add`** approves and grants nothing. It refuses a plugin whose dependencies the project lacks, and a licence outside the policy without `--license-override`. Git sources are checked out at the pinned revision under `.concordia/evolve/git/<rev>`.
+- **Grants** are `<capability>[=<item>,…]`: no `=` grants what the manifest declares, `=true` everything. Grants add up and never exceed the declaration, a directory's trailing `/` is dropped (so the −32020 suggestion `fs.read=assets/` works as printed), and `net` is refused. `revoke` takes back a capability or some of its items, but not items of a `true` grant.
+- **`check`** reports manifest, schema (`[provides]` names, D5/D6), licence, capability, lock and resolution problems, each with a suggestion, and exits 1 on errors. Later checks plug in through the `PluginCheck` trait (6.5b: tool-size warnings).
+
 ## Consequences
 - The CLI (6.6a) wraps `approve` and `grant`; hosts (6.3, 6.4) call `verdict` and read `grants`. Native approval and WASM capability enforcement are completed by 6.3 and 6.4.
 - A lock-format change bumps `version` and keeps reading the old one.

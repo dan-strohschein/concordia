@@ -1,5 +1,6 @@
 //! `[capabilities]` (declared in `evolve.toml`) and `grants` (in `evolve.lock`): decision D2.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
@@ -49,6 +50,16 @@ impl Capability {
     /// Whether a user may grant it in this milestone (`net` may not).
     pub fn grantable(self) -> bool {
         self != Capability::Net
+    }
+
+    /// One scope item as stored: a directory loses its trailing `/`.
+    fn normalize(self, item: &str) -> String {
+        match self {
+            Capability::FsRead | Capability::FsWrite if item.len() > 1 => {
+                item.strip_suffix('/').unwrap_or(item).to_owned()
+            }
+            _ => item.to_owned(),
+        }
     }
 
     /// Checks one scope item for this capability.
@@ -148,6 +159,83 @@ impl Scope {
             (Scope::Only(_), Scope::All) => false,
             (Scope::Only(mine), Scope::Only(theirs)) => theirs.iter().all(|t| mine.contains(t)),
         }
+    }
+}
+
+impl Scope {
+    /// Everything either scope reaches (lists are sorted and deduplicated).
+    pub fn union(&self, other: &Scope) -> Scope {
+        match (self, other) {
+            (Scope::Only(mine), Scope::Only(theirs)) => sorted(mine.iter().chain(theirs)),
+            _ => Scope::All,
+        }
+    }
+
+    /// `self` without `other`'s items; `None` when nothing is left. Items cannot be taken out
+    /// of `true`, which stays `true` (revoke the whole capability instead).
+    pub fn without(&self, other: &Scope) -> Option<Scope> {
+        match (self, other) {
+            (_, Scope::All) => None,
+            (Scope::All, Scope::Only(_)) => Some(Scope::All),
+            (Scope::Only(mine), Scope::Only(theirs)) => {
+                let left: Vec<String> = mine
+                    .iter()
+                    .filter(|i| !theirs.contains(i))
+                    .cloned()
+                    .collect();
+                (!left.is_empty()).then_some(Scope::Only(left))
+            }
+        }
+    }
+
+    /// The CLI spelling after `=`: `true`, or the items joined by commas.
+    pub fn cli_text(&self) -> String {
+        match self {
+            Scope::All => "true".to_owned(),
+            Scope::Only(items) => items.join(","),
+        }
+    }
+}
+
+fn sorted<'a>(items: impl Iterator<Item = &'a String>) -> Scope {
+    Scope::Only(
+        items
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .cloned()
+            .collect(),
+    )
+}
+
+/// Parses a CLI grant argument, `<capability>[=<item>,<item>…]` (`=true` for everything); a
+/// directory's trailing `/` is dropped, and items come back sorted.
+pub fn parse_grant(text: &str) -> Result<(Capability, Option<Scope>), CapabilityError> {
+    let (name, items) = match text.split_once('=') {
+        Some((name, items)) => (name, Some(items)),
+        None => (text, None),
+    };
+    let capability: Capability = name.parse()?;
+    let Some(items) = items else {
+        return Ok((capability, None));
+    };
+    let scope = if items == "true" {
+        Scope::All
+    } else {
+        let items: Vec<String> = items.split(',').map(|i| capability.normalize(i)).collect();
+        sorted(items.iter())
+    };
+    capability.check_scope(&scope)?;
+    Ok((capability, Some(scope)))
+}
+
+/// The `concordia plugin grant` line that grants `capability` with `scope` to `id`.
+pub fn grant_line(id: &crate::PluginId, capability: Capability, scope: &Scope) -> String {
+    match scope {
+        Scope::All => format!("concordia plugin grant {id} {capability}"),
+        Scope::Only(_) => format!(
+            "concordia plugin grant {id} {capability}={}",
+            scope.cli_text()
+        ),
     }
 }
 
