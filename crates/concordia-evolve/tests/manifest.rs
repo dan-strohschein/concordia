@@ -262,3 +262,120 @@ fn git_sources_must_pin_a_revision() {
         assert!(err.to_string().contains(needle), "{body}: {err}");
     }
 }
+
+// --- Coverage for paths the mutation review found unreached (6.1 follow-up). ---
+
+#[test]
+fn manifest_refuses_blank_descriptions_repeated_targets_and_outside_paths() {
+    let blank = GOOD.replace("description = \"Says hello.\"", "description = \"  \"");
+    let err = PluginManifest::parse(&blank).unwrap_err();
+    assert!(
+        err.to_string().contains("`description` must not be empty"),
+        "{err}"
+    );
+
+    let repeated = GOOD.replace("targets = [\"tool\"]", "targets = [\"tool\", \"tool\"]");
+    let err = PluginManifest::parse(&repeated).unwrap_err();
+    assert!(
+        err.to_string().contains("must not repeat a target"),
+        "{err}"
+    );
+
+    for path in ["/abs", "a\\\\b", "c:x", "a//b"] {
+        let text = GOOD.replace("path = \"native\"", &format!("path = \"{path}\""));
+        let err = PluginManifest::parse(&text).unwrap_err();
+        assert!(err.to_string().contains("module path"), "{path}: {err}");
+    }
+}
+
+#[test]
+fn manifest_capabilities_are_validated_and_false_means_absent() {
+    let bad_dir = GOOD.replace("fs.read = [\"assets\"]", "fs.read = [\"../up\"]");
+    let err = PluginManifest::parse(&bad_dir).unwrap_err();
+    assert!(err.to_string().contains("fs.read"), "{err}");
+
+    let bad_type = GOOD.replace("api.read = true", "api.read = \"yes\"");
+    let err = PluginManifest::parse(&bad_type).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("api.read must be true, false or a list"),
+        "{err}"
+    );
+
+    let empty = GOOD.replace("api.read = true", "api.read = []");
+    let err = PluginManifest::parse(&empty).unwrap_err();
+    assert!(err.to_string().contains("empty list"), "{err}");
+
+    let off = GOOD.replace("api.read = true", "api.read = false\nnet = false");
+    let manifest = PluginManifest::parse(&off).unwrap();
+    assert_eq!(manifest.capabilities.api.read, None);
+    assert_eq!(manifest.capabilities.net, None);
+}
+
+#[test]
+fn plugin_id_last_segment_is_the_method_prefix() {
+    assert_eq!(
+        PluginId::new("acme.tools.obj").unwrap().last_segment(),
+        "obj"
+    );
+    assert_eq!(PluginId::new("acme.hello").unwrap().last_segment(), "hello");
+}
+
+#[test]
+fn source_errors_are_specific() {
+    for (body, phrase) in [
+        (
+            "\"acme.x\" = { git = \"https://e.com/x.git\", branch = \"main\" }",
+            "replace `branch = \"main\"`",
+        ),
+        (
+            "\"acme.x\" = { git = \"https://e.com/x.git\", tag = \"v1\" }",
+            "replace `tag = \"v1\"`",
+        ),
+        (
+            "\"acme.x\" = { git = \"https://e.com/x.git\" }",
+            "add `rev = ",
+        ),
+        ("\"acme.x\" = { }", "a plugin source needs `path"),
+        (
+            &format!("\"acme.x\" = {{ path = \"p\", rev = \"{REV}\" }}"),
+            "`rev` only applies to a `git` source",
+        ),
+        (
+            &format!("\"acme.x\" = {{ git = \" \", rev = \"{REV}\" }}"),
+            "git URL must not be empty",
+        ),
+        (
+            "\"acme.x\" = { path = \"p\", license_override = \" \" }",
+            "license_override needs a reason",
+        ),
+    ] {
+        let err = plugins(body).unwrap_err();
+        assert!(err.to_string().contains(phrase), "{body}: {err}");
+    }
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+struct Written {
+    plugins: PluginsSection,
+}
+
+#[test]
+fn plugin_entries_serialise_only_what_differs_from_the_default() {
+    let text = format!(
+        "[plugins]\n\"acme.a\" = {{ path = \"plugins/a\" }}\n\
+         \"acme.b\" = {{ git = \"https://e.com/b.git\", rev = \"{REV}\", enabled = false, \
+         license_override = \"demo\" }}\n"
+    );
+    let parsed: Written = toml::from_str(&text).unwrap();
+    let out = toml::to_string(&parsed).unwrap();
+    assert!(out.contains("enabled = false"), "{out}");
+    assert_eq!(
+        out.matches("enabled").count(),
+        1,
+        "enabled = true is omitted: {out}"
+    );
+    assert!(out.contains("license_override = \"demo\""), "{out}");
+    assert!(!out.contains("branch") && !out.contains("tag"), "{out}");
+    assert_eq!(toml::from_str::<Written>(&out).unwrap(), parsed);
+}

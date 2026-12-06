@@ -364,3 +364,252 @@ proptest! {
         prop_assert_eq!(parsed.to_text(), text);
     }
 }
+
+// --- Coverage for paths the mutation review found unreached (6.1 follow-up). ---
+
+#[test]
+fn lockfile_parse_refuses_a_duplicate_id() {
+    let mut lock = Lockfile::default();
+    lock.insert(entry(content_hash(plugin_dir().path()).unwrap()));
+    let text = lock.to_text();
+    let block = &text[text.find("[[plugin]]").unwrap()..];
+    let doubled = format!("{text}\n{block}");
+    let err = Lockfile::parse(&doubled).unwrap_err();
+    assert!(
+        matches!(&err, LockError::Duplicate { id: dup } if *dup == id()),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn lock_entry_copies_the_api_version_and_modules() {
+    let manifest = PluginManifest::parse(MANIFEST).unwrap();
+    let entry = entry(ContentHash::from_bytes([7; 32]));
+    assert_eq!(entry.evolve_api, concordia_evolve::EVOLVE_API_VERSION);
+    assert_eq!(entry.modules, manifest.modules);
+    assert_eq!(entry.modules.len(), 1);
+}
+
+#[test]
+fn verdict_needs_the_lock_entry_hash_to_match_too() {
+    let approved_hash = ContentHash::from_bytes([1; 32]);
+    let mut lock = Lockfile::default();
+    lock.insert(entry(approved_hash.clone()));
+    approve(&mut lock, &id(), "human:dan", "2026-12-05T12:00:00Z").unwrap();
+    // The entry now records another hash; the approval still names the old one.
+    let mut stale = lock.get(&id()).unwrap().clone();
+    stale.hash = ContentHash::from_bytes([2; 32]);
+    lock.insert(stale);
+    assert!(matches!(
+        lock.verdict(&id(), &approved_hash),
+        Verdict::NeedsApproval {
+            reason: ApprovalReason::HashChanged { .. }
+        }
+    ));
+}
+
+#[test]
+fn approval_time_and_actor_shapes_are_checked() {
+    let mut lock = Lockfile::default();
+    lock.insert(entry(ContentHash::from_bytes([1; 32])));
+    for at in [
+        "2026-12-05 12:00:00Z",
+        "2026-12-05T12:00:00",
+        "2026/12/05T12:00:00Z",
+        "2026-12-0aT12:00:00Z",
+        "2026-12-05T12-00-00Z",
+        "2026-12-05T12:00:00Z ",
+        "",
+    ] {
+        let err = approve(&mut lock, &id(), "human:dan", at).unwrap_err();
+        assert!(
+            matches!(err, LockError::Timestamp { .. }),
+            "{at:?}: {err:?}"
+        );
+    }
+    for by in [
+        "human:",
+        "human:Dan",
+        "human:d an",
+        "humanoid:dan",
+        "dan",
+        "script:x",
+    ] {
+        let err = approve(&mut lock, &id(), by, "2026-12-05T12:00:00Z").unwrap_err();
+        assert!(matches!(err, LockError::NotHuman { .. }), "{by:?}: {err:?}");
+    }
+    approve(&mut lock, &id(), "human:dan-s_2.x", "2026-12-05T12:00:00Z").unwrap();
+}
+
+#[test]
+fn grant_refuses_malformed_and_partially_overlapping_scopes() {
+    let manifest = PluginManifest::parse(MANIFEST).unwrap();
+    let mut lock = Lockfile::default();
+    lock.insert(entry(ContentHash::from_bytes([1; 32])));
+    let err = grant(
+        &mut lock,
+        &manifest,
+        Capability::FsRead,
+        Scope::Only(vec![]),
+    )
+    .unwrap_err();
+    assert!(matches!(err, LockError::Capability(_)), "{err:?}");
+    let err = grant(
+        &mut lock,
+        &manifest,
+        Capability::FsRead,
+        Scope::Only(vec!["../up".into()]),
+    )
+    .unwrap_err();
+    assert!(matches!(err, LockError::Capability(_)), "{err:?}");
+    let err = grant(
+        &mut lock,
+        &manifest,
+        Capability::FsRead,
+        Scope::Only(vec!["assets".into(), "secrets".into()]),
+    )
+    .unwrap_err();
+    assert!(matches!(err, LockError::BeyondDeclared { .. }), "{err:?}");
+    assert_eq!(
+        lock.get(&id()).unwrap().grants.fs.read,
+        None,
+        "nothing granted on error"
+    );
+
+    let ab = Scope::Only(vec!["a".into(), "b".into()]);
+    assert!(ab.covers(&Scope::Only(vec!["b".into()])));
+    assert!(ab.covers(&ab));
+    assert!(!ab.covers(&Scope::Only(vec!["b".into(), "c".into()])));
+    assert!(!ab.covers(&Scope::All));
+    assert!(Scope::All.covers(&ab));
+    assert!(Scope::All.covers(&Scope::All));
+}
+
+#[test]
+fn capability_scopes_are_validated() {
+    for (cap, bad) in [
+        (Capability::FsRead, ".."),
+        (Capability::FsRead, "a/../b"),
+        (Capability::FsRead, "."),
+        (Capability::FsRead, "a\\b"),
+        (Capability::FsRead, "c:/x"),
+        (Capability::FsWrite, "/abs"),
+        (Capability::FsWrite, "a//b"),
+        (Capability::ApiRead, "Scene.*"),
+        (Capability::ApiMutate, "scene get"),
+        (Capability::ApiRead, ""),
+        (Capability::AssetsImport, "has space"),
+        (Capability::Net, ""),
+    ] {
+        let err = cap.check_scope(&Scope::Only(vec![bad.into()])).unwrap_err();
+        assert!(
+            err.to_string().contains(cap.as_str()),
+            "{cap} {bad:?}: {err}"
+        );
+    }
+    for cap in Capability::ALL {
+        assert!(
+            cap.check_scope(&Scope::Only(vec![])).is_err(),
+            "{cap}: empty list"
+        );
+        assert!(cap.check_scope(&Scope::All).is_ok());
+    }
+    for (cap, good) in [
+        (Capability::FsRead, "assets/textures"),
+        (Capability::ApiRead, "scene.*"),
+        (Capability::ApiMutate, "entity.get_all-2"),
+        (Capability::AssetsImport, "obj"),
+    ] {
+        cap.check_scope(&Scope::Only(vec![good.into()])).unwrap();
+    }
+}
+
+#[test]
+fn content_hash_value_is_pinned() {
+    let dir = tempfile::tempdir().unwrap();
+    // Reverse order, so directory order is unlikely to match sorted order.
+    write(dir.path(), "z.txt", b"zz");
+    write(dir.path(), "m/inner.txt", b"");
+    write(dir.path(), "a.txt", b"a");
+    let hash = content_hash(dir.path()).unwrap();
+    assert_eq!(
+        hash.to_string(),
+        "blake3:d76881567f170502c50cbd2038093b80c756d4ef89b5f8b58b83a91479ae03a3"
+    );
+    // The documented layout, built by hand: tag, then (len, path, len, bytes) in sorted order.
+    let mut input = b"concordia-evolve content v1\0".to_vec();
+    for (path, bytes) in [("a.txt", &b"a"[..]), ("m/inner.txt", b""), ("z.txt", b"zz")] {
+        input.extend((path.len() as u64).to_le_bytes());
+        input.extend(path.as_bytes());
+        input.extend((bytes.len() as u64).to_le_bytes());
+        input.extend(bytes);
+    }
+    assert_eq!(hash.as_bytes(), blake3::hash(&input).as_bytes());
+}
+
+#[cfg(unix)]
+#[test]
+fn content_hash_refuses_symlinks_and_non_utf8_names() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = plugin_dir();
+    std::os::unix::fs::symlink("/etc/hostname", dir.path().join("link")).unwrap();
+    let err = content_hash(dir.path()).unwrap_err();
+    assert!(
+        matches!(err, concordia_evolve::HashError::Symlink { .. }),
+        "{err:?}"
+    );
+
+    let dir = plugin_dir();
+    let name = std::ffi::OsStr::from_bytes(b"bad\xff.txt");
+    if std::fs::write(dir.path().join(name), b"x").is_ok() {
+        let err = content_hash(dir.path()).unwrap_err();
+        assert!(
+            matches!(err, concordia_evolve::HashError::NotUtf8 { .. }),
+            "{err:?}"
+        );
+    }
+}
+
+#[test]
+fn lock_writer_has_the_version_header_and_sorted_inline_keys() {
+    let mut lock = Lockfile::default();
+    let mut e = entry(ContentHash::from_bytes([0; 32]));
+    e.grants.fs.write = Some(Scope::All);
+    e.grants.fs.read = Some(Scope::Only(vec!["data".into()]));
+    e.grants.api.read = Some(Scope::All);
+    lock.insert(e);
+    let text = lock.to_text();
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("# evolve.lock: generated"), "{text}");
+    assert_eq!(lines[1], "version = 1");
+    assert!(
+        lines.contains(
+            &"grants = { api = { read = true }, fs = { read = [\"data\"], write = true } }"
+        ),
+        "{text}"
+    );
+    assert!(
+        lines.contains(
+            &"modules = [{ kind = \"native\", path = \"native\", targets = [\"runtime\"] }]"
+        ),
+        "{text}"
+    );
+    let order: Vec<&str> = lines
+        .iter()
+        .filter_map(|l| l.split_once(" = ").map(|(k, _)| k))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "version",
+            "id",
+            "version",
+            "source",
+            "hash",
+            "evolve_api",
+            "dependencies",
+            "modules",
+            "grants"
+        ]
+    );
+}

@@ -194,3 +194,36 @@ fn missing_dependency_suggests_plugin_add() {
         assert!(message.contains(needle), "{needle}: {message}");
     }
 }
+
+// --- Coverage for paths the mutation review found unreached (6.1 follow-up). ---
+
+#[test]
+fn cycle_path_skips_a_stuck_plugin_outside_the_cycle() {
+    // acme.a is stuck (it needs the cycle) but is not on it; the cycle rotates to acme.c.
+    let plugins = vec![
+        manifest("acme.a", "1.0.0", &[("acme.d", "*")]),
+        manifest("acme.d", "1.0.0", &[("acme.c", "*")]),
+        manifest("acme.c", "1.0.0", &[("acme.d", "*")]),
+        manifest("acme.z", "1.0.0", &[("acme.a", "*")]),
+    ];
+    match resolve(&plugins, &env()).unwrap_err() {
+        ResolveError::Cycle { path } => assert_eq!(ids(&path), ["acme.c", "acme.d", "acme.c"]),
+        other => panic!("expected a cycle, got {other:?}"),
+    }
+}
+
+#[test]
+fn conflict_message_names_the_satisfied_requirer_first() {
+    let plugins = vec![
+        manifest("acme.lib", "2.0.0", &[]),
+        manifest("acme.x", "1.0.0", &[("acme.lib", "^1")]),
+        manifest("acme.y", "1.0.0", &[("acme.lib", "^2")]),
+        manifest("acme.w", "1.0.0", &[("acme.lib", ">=2")]),
+    ];
+    let err = resolve(&plugins, &env()).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "acme.lib 2.0.0 satisfies acme.w (>=2) but not acme.x (^1); the requirements conflict, \
+         so align acme.x and acme.w on one acme.lib version"
+    );
+}
