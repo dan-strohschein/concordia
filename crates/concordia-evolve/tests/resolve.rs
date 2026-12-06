@@ -227,3 +227,30 @@ fn conflict_message_names_the_satisfied_requirer_first() {
          so align acme.x and acme.w on one acme.lib version"
     );
 }
+
+#[test]
+fn api_version_mismatch_fails_before_load() {
+    // One version: the API crate plugins link defines it, the model re-exports it.
+    assert_eq!(EVOLVE_API_VERSION, concordia_evolve_api::EVOLVE_API_VERSION);
+    let built = concordia_evolve_api::PluginDesc::new(PluginId::new("acme.api").unwrap());
+    assert_eq!(built.evolve_api, EVOLVE_API_VERSION);
+
+    // A plugin requiring another API is refused by resolution, before any code loads.
+    let next = format!(
+        "^{}.{}",
+        EVOLVE_API_VERSION.major,
+        EVOLVE_API_VERSION.minor + 1
+    );
+    let manifest = manifest_with("acme.api", "1.0.0", ("*", &next), &[]);
+    let err = check_compat(&manifest, &Environment::current()).unwrap_err();
+    assert!(
+        matches!(err, ResolveError::EvolveApiVersion { .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains(&next), "{err}");
+    let err = resolve(&[manifest], &Environment::current()).unwrap_err();
+    assert!(
+        matches!(err, ResolveError::EvolveApiVersion { .. }),
+        "{err:?}"
+    );
+}

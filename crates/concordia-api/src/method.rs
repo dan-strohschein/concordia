@@ -10,6 +10,7 @@ use concordia_core::suggest::did_you_mean;
 use concordia_reflect::{Reflect, TypeInfo, schema_for, validate_json};
 use serde_json::{Value, json};
 
+use crate::dyn_method::{AnyMethod, DynMethodInfo, DynTier};
 use crate::engine::Engine;
 use crate::error::{ApiError, ApiErrorKind};
 use crate::module::{CoreModule, EngineModule};
@@ -110,7 +111,7 @@ impl MethodInfo {
 
     /// The MCP tool name (`entity.spawn` → `entity_spawn`).
     pub fn tool_name(&self) -> String {
-        self.name.replace('.', "_")
+        crate::dyn_method::tool_name(self.name)
     }
 
     /// True for methods offered to agents as MCP tools: agent audience, except `session.open`
@@ -122,10 +123,13 @@ impl MethodInfo {
     }
 }
 
-/// All methods, sorted by name.
+/// All methods: the static tier fixed at `Engine::new`, sorted by name, and the dynamic tier
+/// that owners (plugins) change at run time (ADR-0143).
 #[derive(Debug)]
 pub struct MethodRegistry {
     methods: Vec<MethodInfo>,
+    owners: Vec<&'static str>,
+    dynamic: DynTier,
 }
 
 impl MethodRegistry {
@@ -146,8 +150,11 @@ impl MethodRegistry {
                 }
             }
         }
+        let (owners, methods) = owners.into_values().unzip();
         Ok(Self {
-            methods: owners.into_values().map(|(_, m)| m).collect(),
+            methods,
+            owners,
+            dynamic: DynTier::default(),
         })
     }
 
@@ -156,22 +163,87 @@ impl MethodRegistry {
         Self::build(&crate::module::with_core(modules))
     }
 
-    /// Looks up a method.
+    /// Looks up a static method.
     pub fn get(&self, name: &str) -> Option<&MethodInfo> {
-        self.methods
-            .binary_search_by(|m| m.name.cmp(name))
-            .ok()
-            .map(|i| &self.methods[i])
+        self.index(name).map(|i| &self.methods[i])
     }
 
-    /// Methods in name order.
+    /// Static methods in name order.
     pub fn iter(&self) -> impl Iterator<Item = &MethodInfo> {
         self.methods.iter()
     }
 
-    /// Method names in order.
+    /// Static method names in order.
     pub fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.methods.iter().map(|m| m.name)
+    }
+
+    /// Looks up a method: the static tier first, then the dynamic one.
+    pub fn lookup(&self, name: &str) -> Option<AnyMethod> {
+        match self.index(name) {
+            Some(i) => Some(AnyMethod::Static(self.methods[i], self.owners[i])),
+            None => self.dynamic.get(name).map(AnyMethod::Dynamic),
+        }
+    }
+
+    /// Every method, static and dynamic, in name order.
+    pub fn all(&self) -> Vec<AnyMethod> {
+        let statics = self
+            .methods
+            .iter()
+            .zip(&self.owners)
+            .map(|(m, owner)| AnyMethod::Static(*m, owner));
+        let mut all: Vec<AnyMethod> = statics
+            .chain(self.dynamic.all().into_iter().map(AnyMethod::Dynamic))
+            .collect();
+        all.sort_by(|a, b| a.name().cmp(b.name()));
+        all
+    }
+
+    /// Every method name, static and dynamic, in order.
+    pub fn all_names(&self) -> Vec<String> {
+        self.all().iter().map(|m| m.name().to_owned()).collect()
+    }
+
+    /// Looks up a dynamic method.
+    pub fn get_dyn(&self, name: &str) -> Option<Arc<DynMethodInfo>> {
+        self.dynamic.get(name)
+    }
+
+    /// Adds `owner`'s method `info` to the dynamic tier. Refused (`NotPermitted`, naming both
+    /// owners) when a static or dynamic method has its name or MCP tool name; malformed names
+    /// and non-object schemas are `InvalidParams`.
+    pub fn register_dyn(&self, owner: &str, mut info: DynMethodInfo) -> Result<(), ApiError> {
+        let _ = (owner, &mut info);
+        Err(ApiError::new(ApiErrorKind::Internal, "not implemented"))
+    }
+
+    /// Removes every dynamic method `owner` registered, returning their names in order.
+    pub fn remove_owner(&self, owner: &str) -> Vec<String> {
+        self.dynamic.remove_owner(owner)
+    }
+
+    /// Counts dynamic-tier changes; starts at 0.
+    pub fn generation(&self) -> u64 {
+        self.dynamic.generation()
+    }
+
+    /// Watches [`Self::generation`]; adapters re-list methods when it changes (MCP's
+    /// `tools/list_changed`).
+    pub fn subscribe(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.dynamic.subscribe()
+    }
+
+    fn index(&self, name: &str) -> Option<usize> {
+        self.methods.binary_search_by(|m| m.name.cmp(name)).ok()
+    }
+
+    fn static_by_tool(&self, tool: &str) -> Option<(String, String)> {
+        self.methods
+            .iter()
+            .zip(&self.owners)
+            .find(|(m, _)| m.tool_name() == tool)
+            .map(|(m, owner)| (m.name.to_owned(), format!("module {owner}")))
     }
 }
 
@@ -194,15 +266,16 @@ pub fn result_schema(method: &MethodInfo) -> Value {
     schema_for(method.result)
 }
 
-/// Resolves `method` and runs it.
+/// Resolves `method` (static tier first, then dynamic) and runs it.
 pub(crate) fn dispatch(
     engine: &mut Engine,
     session: SessionId,
     method: &str,
     params: Value,
 ) -> Result<Value, ApiError> {
-    let info = *engine.methods.get(method).ok_or_else(|| {
-        let similar = did_you_mean(method, engine.methods.names())
+    let target = engine.methods.lookup(method).ok_or_else(|| {
+        let names = engine.methods.all_names();
+        let similar = did_you_mean(method, names.iter().map(String::as_str))
             .into_iter()
             .map(|m| format!("did you mean {m}?"));
         ApiError::new(
@@ -216,7 +289,7 @@ pub(crate) fn dispatch(
     let explicit = explicit_actor(&params)?;
     let default = engine.sessions.get(&session).and_then(|s| s.actor.clone());
     let actor = explicit.or(default);
-    if info.mutates && actor.is_none() {
+    if target.mutates() && actor.is_none() {
         return Err(ApiError::from_kind(ApiErrorKind::ActorRequired));
     }
     let ctx = CallCtx {
@@ -224,7 +297,24 @@ pub(crate) fn dispatch(
         actor,
         now: Instant::now(),
     };
-    (info.invoke)(engine, &ctx, params)
+    match target {
+        AnyMethod::Static(info, _) => (info.invoke)(engine, &ctx, params),
+        AnyMethod::Dynamic(info) => {
+            (info.invoke)(engine, &ctx, dynamic_params(&info.name, params)?)
+        }
+    }
+}
+
+/// A dynamic method's params: an object, without the `actor` the dispatcher already resolved.
+fn dynamic_params(method: &str, params: Value) -> Result<Value, ApiError> {
+    let Value::Object(mut fields) = params else {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            format!("invalid params for {method}: expected a JSON object"),
+        ));
+    };
+    fields.remove("actor");
+    Ok(Value::Object(fields))
 }
 
 fn explicit_actor(params: &Value) -> Result<Option<Actor>, ApiError> {

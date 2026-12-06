@@ -5,9 +5,10 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::dyn_method::AnyMethod;
 use crate::engine::Engine;
 use crate::error::{ApiError, ApiErrorKind};
-use crate::method::{CallCtx, Method, MethodInfo, params_schema, result_schema};
+use crate::method::{CallCtx, Method, MethodInfo};
 
 /// Get the JSON Schema of a component, type or method; with no name, the index of all types and methods.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -43,17 +44,11 @@ impl Method for SchemaGet {
             None => {
                 let mut index = engine.registry.schema_index();
                 index["components"] = components(engine);
-                index["methods"] = json!(engine.methods.names().collect::<Vec<_>>());
+                index["methods"] = json!(engine.methods.all_names());
                 index
             }
-            Some(name) => match engine.methods.get(&name) {
-                Some(method) => json!({
-                    "method": method.name,
-                    "mutates": method.mutates,
-                    "description": method.docs,
-                    "params": params_schema(method),
-                    "result": result_schema(method),
-                }),
+            Some(name) => match engine.methods.lookup(&name) {
+                Some(method) => describe(&method),
                 None => engine
                     .registry
                     .schema_for(&name)
@@ -62,6 +57,21 @@ impl Method for SchemaGet {
         };
         Ok(SchemaGetResult { schema })
     }
+}
+
+/// A method's description; a dynamic method also names its owner.
+fn describe(method: &AnyMethod) -> Value {
+    let mut out = json!({
+        "method": method.name(),
+        "mutates": method.mutates(),
+        "description": method.description(),
+        "params": method.params_schema(),
+        "result": method.result_schema(),
+    });
+    if let AnyMethod::Dynamic(info) = method {
+        out["owner"] = json!(info.owner);
+    }
+    out
 }
 
 /// One row per component: name, category, first doc line and whether `component.add` works.
@@ -83,11 +93,9 @@ fn components(engine: &Engine) -> Value {
 }
 
 fn unknown(engine: &Engine, name: &str) -> ApiError {
-    let candidates: Vec<&str> = engine
-        .registry
-        .names()
-        .chain(engine.methods.names())
-        .collect();
+    let methods = engine.methods.all_names();
+    let mut candidates: Vec<&str> = engine.registry.names().collect();
+    candidates.extend(methods.iter().map(String::as_str));
     let similar = did_you_mean(name, candidates)
         .into_iter()
         .map(|n| format!("did you mean \"{n}\"?"));

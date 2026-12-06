@@ -1029,12 +1029,28 @@ dependencies = [
  "blake3",
  "concordia-command",
  "concordia-core",
+ "concordia-evolve-api",
  "proptest",
  "semver",
  "serde",
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+]
+
+[[package]]
+name = "concordia-evolve-api"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script",
+ "concordia-script-guest",
+ "concordia-script-protocol",
+ "concordia-terra-sim",
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1330,6 +1346,7 @@ name = "concordia-mcp"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "blake3",
  "clap",
  "concordia-anim",
  "concordia-api",
@@ -1338,6 +1355,7 @@ dependencies = [
  "concordia-audio",
  "concordia-command",
  "concordia-core",
+ "concordia-evolve-api",
  "concordia-input",
  "concordia-interchange",
  "concordia-nav",

@@ -8,6 +8,7 @@ mod graph_tools;
 mod import_tools;
 mod material_tools;
 mod nav_tools;
+mod plugin_tools;
 mod replay_tools;
 mod resources;
 mod role_scope;

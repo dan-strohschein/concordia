@@ -1,0 +1,25 @@
+[package]
+name = "concordia-evolve-api"
+description = "Evolve's extension-point API: the Plugin trait, the Registrar and the PluginDesc plugins hand the engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+concordia-reflect.workspace = true
+concordia-script-protocol.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+concordia-script = { workspace = true, features = ["conformance"] }
+concordia-script-guest.workspace = true
+concordia-terra-sim.workspace = true
+
+[lints]
+workspace = true

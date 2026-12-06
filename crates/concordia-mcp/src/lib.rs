@@ -45,6 +45,9 @@ pub struct Options {
     pub studio: Option<PathBuf>,
     /// The project's engine settings (`Project::engine_config`) the fields above refine.
     pub base: Option<EngineConfig>,
+    /// The project has a `[plugins]` section: advertise `tools.listChanged` and send
+    /// `notifications/tools/list_changed` when plugin methods come or go (ADR-0143).
+    pub plugins: bool,
 }
 
 impl Options {
@@ -60,6 +63,7 @@ impl Options {
             modules: Vec::new(),
             studio: None,
             base: None,
+            plugins: false,
         }
     }
 
@@ -257,6 +261,7 @@ pub async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let project = concordia_app::Project::load(&args.project)?.with_file_watching(true);
     let base = project.engine_config()?;
     let modules = base.modules.clone();
+    let plugins = project.manifest.plugins.is_some();
     let studio = project.manifest.studio.map(|s| PathBuf::from(s.dir));
     let options = Options {
         project: args.project,
@@ -268,6 +273,7 @@ pub async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sy
         modules,
         studio,
         base: Some(base),
+        plugins,
     };
     let server = ConcordiaServer::start(options).await?;
     tracing::info!(target: "concordia::mcp", "MCP server ready on stdio");

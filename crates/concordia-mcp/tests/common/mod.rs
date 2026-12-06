@@ -33,7 +33,11 @@ pub async fn connect(dir: &tempfile::TempDir) -> Client {
     connect_with(options(dir), ClientConfig::default()).await
 }
 
-pub async fn call(client: &Client, tool: &str, arguments: Value) -> CallToolResult {
+pub async fn call<H: rmcp::ClientHandler>(
+    client: &RunningService<RoleClient, H>,
+    tool: &str,
+    arguments: Value,
+) -> CallToolResult {
     let Value::Object(arguments) = arguments else {
         panic!("arguments must be an object")
     };

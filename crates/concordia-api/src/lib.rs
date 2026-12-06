@@ -21,6 +21,7 @@
 //! ```
 
 mod debug_draw;
+mod dyn_method;
 mod engine;
 mod error;
 mod events;
@@ -40,6 +41,7 @@ mod ui_draw;
 
 pub use concordia_terra_sim::Template;
 pub use debug_draw::{DebugGeometry, DebugLine, DebugTriangle};
+pub use dyn_method::{AnyMethod, DynInvoke, DynMethodInfo};
 pub use engine::{DocumentEdit, Engine, EngineConfig};
 pub use error::{ApiError, ApiErrorKind, ErrorData};
 pub use events::{EventSink, Topic};
