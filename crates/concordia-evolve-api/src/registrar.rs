@@ -55,21 +55,18 @@ impl Registrar {
 
     /// A component type, named `<plugin-id>.<Type>`.
     pub fn component(&mut self, ty: TypeDesc) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        self.desc.add_component(ty)
     }
 
     /// A resource type, named `<plugin-id>.<Type>`.
     pub fn resource(&mut self, ty: TypeDesc) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        self.desc.add_resource(ty)
     }
 
     /// A system: a processor named `<plugin-id>.<name>` in a `Phase`, ordered by namespaced
     /// `after`/`before` names.
     pub fn system(&mut self, processor: ProcessorDesc) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        self.desc.add_system(processor)
     }
 
     /// An Engine API method `<id-last-segment>.<verb>` and its handler.
@@ -78,44 +75,47 @@ impl Registrar {
         desc: MethodDesc,
         handler: impl Fn(&Value, &mut dyn HostApi) -> Result<Value, PluginError> + Send + Sync + 'static,
     ) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        let name = self.desc.add_method(desc)?;
+        self.handlers.insert(name, Box::new(handler));
+        Ok(())
     }
 
     /// An asset importer.
     pub fn importer(&mut self, desc: ImporterDesc) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        self.desc.add_importer(desc)
     }
 
     /// A gen content provider.
     pub fn gen_provider(&mut self, desc: GenDesc) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        self.desc.add_gen(desc)
     }
 
     /// A Studio role file (enabled only by an admin in `team.toml`, decision D5).
     pub fn studio_role(&mut self, name: &str, contents: &str) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        self.desc
+            .add_studio("studio role", studio_file(name, contents))
     }
 
     /// A Studio skill file.
     pub fn studio_skill(&mut self, name: &str, contents: &str) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        self.desc
+            .add_studio("studio skill", studio_file(name, contents))
     }
 
     /// Reserved (decision D1): editor panels wait for M18's shell; always refused.
     pub fn editor_panel(&mut self, name: &str) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        let _ = name;
+        Err(RegisterError::Reserved {
+            point: "editor_panel",
+        })
     }
 
     /// Reserved (decision D1): the render graph has no outside hook yet; always refused.
     pub fn render_pass(&mut self, name: &str) -> Result<(), RegisterError> {
-        let _ = &self;
-        Err(RegisterError::Failed("not implemented".into()))
+        let _ = name;
+        Err(RegisterError::Reserved {
+            point: "render_pass",
+        })
     }
 
     /// Calls the plugin's method `method` with `params` (an object).
@@ -125,8 +125,19 @@ impl Registrar {
         params: &Value,
         host: &mut dyn HostApi,
     ) -> Result<Value, PluginError> {
-        let _ = (method, params, host);
-        Err(PluginError::Failed("not implemented".into()))
+        let handler = self
+            .handlers
+            .get(method)
+            .ok_or_else(|| PluginError::MethodNotFound {
+                plugin: self.desc.id.to_string(),
+                method: method.to_owned(),
+            })?;
+        if !params.is_object() {
+            return Err(PluginError::InvalidParams(format!(
+                "{method} takes a JSON object"
+            )));
+        }
+        handler(params, host)
     }
 }
 

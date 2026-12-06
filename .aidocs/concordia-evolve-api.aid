@@ -1,0 +1,674 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-evolve-api
+@lang rust
+@version 0.0.0
+@purpose Evolve's extension-point API (M6 6.2b, ADR-0140): the [`Plugin`] trait, the [`Registrar`] that builds a...
+@depends [concordia-reflect, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@const MAX_ID_LEN
+@purpose The longest id (the actor-name limit, ADR-0011)
+@type usize
+@value 64
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 7
+
+---
+
+@const EVOLVE_API_VERSION
+@purpose The Evolve API version plugins build against; manifests require it as a semver range
+@type Version
+@value semver::Version::new(0, 1, 0)
+@source_file crates/concordia-evolve-api/src/lib.rs
+@source_line 21
+
+---
+
+@const RESERVED_BACKLOG_ROW
+@purpose The backlog row that deferred editor panels and render passes (decision D1, ADR-0140)
+@type str
+@value "Evolve editor panels and render passes"
+@source_file crates/concordia-evolve-api/src/lib.rs
+@source_line 24
+
+---
+
+@type MethodDesc
+@kind struct
+@purpose An Engine API method a plugin serves, named `<id-last-segment>.<verb>` (decision D5)
+@fields
+  verb: str — The verb after the plugin's prefix
+  mutates: bool — True if it changes engine or project state (it then needs an actor)
+  description: str — The agent-facing description (the MCP tool description)
+  params_schema: Value — JSON Schema of the params (an object)
+  result_schema: Value — JSON Schema of the result (an object)
+@methods new, mutating, params, result
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 13
+
+---
+
+@fn MethodDesc.new
+@purpose A read-only method taking `{}` and returning an object
+@sig (verb: str, description: str) -> MethodDesc
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 28
+
+---
+
+@fn MethodDesc.mutating
+@purpose Marks the method as mutating
+@sig (self) -> MethodDesc
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 40
+
+---
+
+@fn MethodDesc.params
+@purpose Params schema generated from `P`'s reflection (never hand-written)
+@sig [P: Reflect](self) -> MethodDesc
+@calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 47
+
+---
+
+@fn MethodDesc.result
+@purpose Result schema generated from `R`'s reflection
+@sig [R: Reflect](self) -> MethodDesc
+@calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 54
+
+---
+
+@type MethodDecl
+@kind struct
+@purpose A registered method: its full name and descriptor
+@fields
+  name: str — Wire name, `<id-last-segment>.<verb>`.
+  desc: MethodDesc — The descriptor
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 62
+
+---
+
+@type ImporterDesc
+@kind struct
+@purpose An asset importer (wraps `concordia-assets`' `Importer` in the host)
+@fields
+  name: str — Unique importer name (written to sidecars)
+  version: u32 — Bumped when output changes
+  extensions: [str] — Lowercase extensions handled, without the dot
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 72
+
+---
+
+@type GenDesc
+@kind struct
+@purpose A gen content provider (wraps `concordia-gen`'s `ContentProvider` in the host)
+@fields
+  id: str — Provider id
+  kind: str — What it makes (a `GenKind` name, e.g. `mesh`)
+  extensions: [str] — File extensions it writes, without dots
+  request_schema: Value — JSON Schema of its request
+  procedural: bool — Whether it runs in-process from code
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 83
+
+---
+
+@type StudioFile
+@kind struct
+@purpose A Studio role or skill file a plugin ships (synced as `plugin-<id>-<name>`, ADR-0073)
+@fields
+  name: str — File name stem
+  contents: str — File contents
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 98
+
+---
+
+@type PluginDesc
+@kind struct
+@purpose Everything a plugin registers: the script [`ModuleDesc`] (types, components, processors) plus the Evolve extension...
+@fields
+  id: PluginId — The plugin id
+  evolve_api: Version — The Evolve API version the plugin was built against
+  module: ModuleDesc — Types, components and processors, in the script protocol's shape
+  resources: [TypeDesc] — Resource types
+  methods: [MethodDecl] — Engine API methods
+  importers: [ImporterDesc] — Asset importers
+  gen_providers: [GenDesc] — Gen content providers
+  studio_roles: [StudioFile] — Studio roles
+  studio_skills: [StudioFile] — Studio skills
+@methods new, to_json, from_json, validate, method_name, add_component, add_resource, add_system, add_method, add_importer, add_gen, add_studio, check_type
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 109
+
+---
+
+@fn PluginDesc.new
+@purpose An empty descriptor for `id`, built against this crate's [`EVOLVE_API_VERSION`]
+@sig (id: PluginId) -> PluginDesc
+@calls [PluginId.as_str]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 138
+
+---
+
+@fn PluginDesc.to_json
+@purpose The descriptor as JSON (the form that crosses the native ABI and WIT)
+@sig (self) -> str
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 157
+
+---
+
+@fn PluginDesc.from_json
+@purpose Parses and re-validates a descriptor from JSON
+@sig (text: str) -> PluginDesc ! RegisterError
+@calls [PluginDesc.validate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 162
+
+---
+
+@fn PluginDesc.validate
+@purpose Checks every item as the [`crate::Registrar`] did, so a descriptor from a guest is trusted no more than one built here
+@sig (self) -> None ! RegisterError
+@calls [PluginDesc.new, PluginDesc.check_type, PluginDesc.add_component, PluginDesc.add_resource, PluginDesc.add_system, PluginDesc.method_name, PluginDesc.add_method, PluginDesc.add_importer, PluginDesc.add_gen, PluginDesc.add_studio, concordia-script-protocol.ModuleDesc.validate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 174
+
+---
+
+@fn PluginDesc.method_name
+@purpose A method's wire name: `<id-last-segment>.<verb>`.
+@sig (self, verb: str) -> str
+@calls [PluginId.last_segment]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 222
+
+---
+
+@fn PluginDesc.add_component
+@sig (mut self, ty: TypeDesc) -> None ! RegisterError
+@calls [PluginDesc.check_type]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 226
+
+---
+
+@fn PluginDesc.add_resource
+@sig (mut self, ty: TypeDesc) -> None ! RegisterError
+@calls [PluginDesc.check_type]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 232
+
+---
+
+@fn PluginDesc.add_system
+@sig (mut self, p: ProcessorDesc) -> None ! RegisterError
+@calls [namespaced, PluginId.as_str, ordering, duplicate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 238
+
+---
+
+@fn PluginDesc.add_method
+@sig (mut self, desc: MethodDesc) -> str ! RegisterError
+@calls [verb, PluginDesc.method_name, non_empty, object_schema, duplicate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 250
+
+---
+
+@fn PluginDesc.add_importer
+@sig (mut self, desc: ImporterDesc) -> None ! RegisterError
+@calls [slug, extensions, duplicate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 266
+
+---
+
+@fn PluginDesc.add_gen
+@sig (mut self, desc: GenDesc) -> None ! RegisterError
+@calls [slug, extensions, object_schema, duplicate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 276
+
+---
+
+@fn PluginDesc.add_studio
+@sig (mut self, what: str, file: StudioFile) -> None ! RegisterError
+@calls [slug, non_empty, duplicate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 297
+
+---
+
+@fn PluginDesc.check_type
+@sig (self, what: str, ty: TypeDesc) -> None ! RegisterError
+@calls [namespaced, PluginId.as_str, duplicate]
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 315
+
+---
+
+@type RegisterError
+@kind enum
+@purpose A plugin registered something the API refuses; every variant names the item
+@variants
+  | Id(IdError) — The plugin id is malformed
+  | Namespace(what: str, name: str, expected: str) — A name lacks the plugin's namespace (decision D6)
+  | Invalid(what: str, name: str, reason: str) — A name or field is malformed
+  | Duplicate(what: str, name: str) — The plugin registered two items with one name
+  | Reserved(point: str) — A reserved extension point (decision D1)
+  | Protocol(ProtocolError) — The module description fails the script protocol's checks
+  | Failed(str) — The plugin's own `register` failed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-evolve-api/src/error.rs
+@source_line 12
+
+---
+
+@type PluginError
+@kind enum
+@purpose A plugin method call failed
+@variants
+  | MethodNotFound(plugin: str, method: str) — The plugin has no method by that name
+  | InvalidParams(str) — The params don't fit the method
+  | Failed(str) — The plugin failed
+  | Host(code: i64, message: str, data: Value) — A host call failed; the engine's JSON-RPC error, kept whole (e.g. −32020 `CapabilityDenied`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Error]
+@source_file crates/concordia-evolve-api/src/error.rs
+@source_line 64
+
+---
+
+@type MethodHandler
+@kind alias
+@purpose A plugin method's body: params in, result out, with the host to call back into
+@fields
+  (alias): dyn fn(Value, dyn HostApi) -> Result[Value, PluginError] + Send + Sync
+@source_file crates/concordia-evolve-api/src/host.rs
+@source_line 18
+
+---
+
+@type IdError
+@kind struct
+@purpose A malformed plugin id
+@fields
+  id: str — The rejected text
+  reason: str — What is wrong with it
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 12
+
+---
+
+@type PluginId
+@kind newtype
+@purpose A plugin id: at least two `.`-separated lowercase `[a-z0-9-]` segments, at most 64 characters
+@fields
+  0: str
+@methods new, as_str, last_segment, fmt, from_str, try_from
+@implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Display, FromStr, TryFrom[str]]
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 24
+
+---
+
+@fn PluginId.new
+@purpose Validates `text` as a plugin id
+@sig (text: str) -> PluginId ! IdError
+@calls [check]
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 28
+
+---
+
+@fn PluginId.as_str
+@purpose The id text
+@sig (self) -> str
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 37
+
+---
+
+@fn PluginId.last_segment
+@purpose The last segment (the prefix of the plugin's Engine API methods)
+@sig (self) -> str
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 42
+
+---
+
+@fn PluginId.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 72
+
+---
+
+@fn PluginId.from_str
+@sig (s: str) -> PluginId ! IdError
+@calls [PluginId.new]
+@trait_impl FromStr
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 80
+
+---
+
+@fn PluginId.try_from
+@sig (text: str) -> PluginId ! IdError
+@calls [PluginId.new]
+@trait_impl TryFrom[str]
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 88
+
+---
+
+@type Registrar
+@kind struct
+@purpose Collects what one plugin registers, checking every name as it arrives
+@fields
+  desc: PluginDesc
+  handlers: dict[str, MethodHandler]
+@methods fmt, new, load, id, desc, component, resource, system, method, importer, gen_provider, studio_role, studio_skill, editor_panel, render_pass, call
+@implements [Debug]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 15
+
+---
+
+@fn Registrar.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 21
+
+---
+
+@fn Registrar.new
+@purpose An empty registrar for plugin `id`
+@sig (id: PluginId) -> Registrar
+@calls [PluginDesc.new]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 31
+
+---
+
+@fn Registrar.load
+@purpose Runs `plugin`'s registration for `id` and checks the result as a script module
+@sig (id: PluginId, plugin: dyn Plugin) -> Registrar ! RegisterError
+@calls [Registrar.new, Plugin.register, concordia-script-protocol.ModuleDesc.validate]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 39
+
+---
+
+@fn Registrar.id
+@purpose The plugin id
+@sig (self) -> PluginId
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 47
+
+---
+
+@fn Registrar.desc
+@purpose What has been registered so far
+@sig (self) -> PluginDesc
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 52
+
+---
+
+@fn Registrar.component
+@purpose A component type, named `<plugin-id>.<Type>`.
+@sig (mut self, ty: TypeDesc) -> None ! RegisterError
+@calls [PluginDesc.add_component]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 57
+
+---
+
+@fn Registrar.resource
+@purpose A resource type, named `<plugin-id>.<Type>`.
+@sig (mut self, ty: TypeDesc) -> None ! RegisterError
+@calls [PluginDesc.add_resource]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 62
+
+---
+
+@fn Registrar.system
+@purpose A system: a processor named `<plugin-id>.<name>` in a `Phase`, ordered by namespaced `after`/`before` names
+@sig (mut self, processor: ProcessorDesc) -> None ! RegisterError
+@calls [PluginDesc.add_system]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 68
+
+---
+
+@fn Registrar.method
+@purpose An Engine API method `<id-last-segment>.<verb>` and its handler
+@sig (mut self, desc: MethodDesc, handler: fn(Value, dyn HostApi) -> Result[Value, PluginError] + Send + Sync) -> None ! RegisterError
+@calls [PluginDesc.add_method]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 73
+
+---
+
+@fn Registrar.importer
+@purpose An asset importer
+@sig (mut self, desc: ImporterDesc) -> None ! RegisterError
+@calls [PluginDesc.add_importer]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 84
+
+---
+
+@fn Registrar.gen_provider
+@purpose A gen content provider
+@sig (mut self, desc: GenDesc) -> None ! RegisterError
+@calls [PluginDesc.add_gen]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 89
+
+---
+
+@fn Registrar.studio_role
+@purpose A Studio role file (enabled only by an admin in `team.toml`, decision D5)
+@sig (mut self, name: str, contents: str) -> None ! RegisterError
+@calls [PluginDesc.add_studio, studio_file]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 94
+
+---
+
+@fn Registrar.studio_skill
+@purpose A Studio skill file
+@sig (mut self, name: str, contents: str) -> None ! RegisterError
+@calls [PluginDesc.add_studio, studio_file]
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 100
+
+---
+
+@fn Registrar.editor_panel
+@purpose Reserved (decision D1): editor panels wait for M18's shell; always refused
+@sig (mut self, name: str) -> None ! RegisterError
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 106
+
+---
+
+@fn Registrar.render_pass
+@purpose Reserved (decision D1): the render graph has no outside hook yet; always refused
+@sig (mut self, name: str) -> None ! RegisterError
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 114
+
+---
+
+@fn Registrar.call
+@purpose Calls the plugin's method `method` with `params` (an object)
+@sig (self, method: str, params: Value, host: dyn HostApi) -> Value ! PluginError
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 122
+
+---
+
+@trait HostApi
+@purpose The engine as a plugin method sees it; the native (6.3) and WASM (6.4) hosts and the engine integration (6.5b)...
+@requires
+  fn invoke(mut self, method: str, params: Value) -> Value ! PluginError
+  fn log(mut self, message: str) -> None
+@source_file crates/concordia-evolve-api/src/host.rs
+@source_line 10
+
+---
+
+@fn HostApi.invoke
+@purpose Calls Engine API `method` with `params`
+@sig (mut self, method: str, params: Value) -> Value ! PluginError
+@source_file crates/concordia-evolve-api/src/host.rs
+@source_line 12
+
+---
+
+@fn HostApi.log
+@purpose Logs one line from the plugin
+@sig (mut self, message: str) -> None
+@source_file crates/concordia-evolve-api/src/host.rs
+@source_line 14
+
+---
+
+@trait Plugin
+@purpose What a plugin adds to the engine: it registers everything through the [`Registrar`]
+@extends Send, Sync
+@requires
+  fn register(self, r: Registrar) -> None ! RegisterError
+@source_file crates/concordia-evolve-api/src/lib.rs
+@source_line 27
+
+---
+
+@fn Plugin.register
+@purpose Registers the plugin's components, systems, methods and other extension points
+@sig (self, r: Registrar) -> None ! RegisterError
+@source_file crates/concordia-evolve-api/src/lib.rs
+@source_line 29
+
+---
+
+@fn duplicate
+@sig (what: str, name: str) -> RegisterError
+@source_file crates/concordia-evolve-api/src/desc.rs
+@source_line 332
+
+---
+
+@fn check
+@sig (text: str) -> None ! str
+@source_file crates/concordia-evolve-api/src/id.rs
+@source_line 47
+
+---
+
+@fn invalid
+@sig (what: str, name: str, reason: str) -> RegisterError
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 5
+
+---
+
+@fn namespaced
+@purpose `name` is `<plugin-id>.<Item>`, the item one `[A-Za-z_][A-Za-z0-9_]*` segment (decision D6)
+@sig (what: str, name: str, id: str) -> None ! RegisterError
+@calls [is_identifier, invalid]
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 14
+
+---
+
+@fn verb
+@purpose A method verb: `[a-z][a-z0-9_]*`
+@sig (verb: str) -> None ! RegisterError
+@calls [invalid]
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 34
+
+---
+
+@fn ordering
+@purpose An ordering reference: a namespaced processor name (`<namespace>.<name>`).
+@sig (system: str, other: str) -> None ! RegisterError
+@calls [invalid]
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 48
+
+---
+
+@fn slug
+@purpose A lowercase slug: `[a-z0-9][a-z0-9._-]*` (importer, gen provider and Studio file names)
+@sig (what: str, name: str) -> None ! RegisterError
+@calls [invalid]
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 66
+
+---
+
+@fn extensions
+@purpose File extensions: at least one, each lowercase `[a-z0-9]+` without the dot
+@sig (what: str, name: str, exts: [str]) -> None ! RegisterError
+@calls [invalid]
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 83
+
+---
+
+@fn object_schema
+@purpose A JSON Schema MCP accepts for tool input or output: an object with `"type": "object"`
+@sig (what: str, name: str, field: str, schema: Value) -> None ! RegisterError
+@calls [invalid]
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 108
+
+---
+
+@fn non_empty
+@purpose Non-blank text
+@sig (what: str, name: str, field: str, text: str) -> None ! RegisterError
+@calls [invalid]
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 125
+
+---
+
+@fn is_identifier
+@sig (text: str) -> bool
+@source_file crates/concordia-evolve-api/src/names.rs
+@source_line 137
+
+---
+
+@fn studio_file
+@sig (name: str, contents: str) -> StudioFile
+@source_file crates/concordia-evolve-api/src/registrar.rs
+@source_line 144

@@ -214,8 +214,9 @@ impl MethodRegistry {
     /// owners) when a static or dynamic method has its name or MCP tool name; malformed names
     /// and non-object schemas are `InvalidParams`.
     pub fn register_dyn(&self, owner: &str, mut info: DynMethodInfo) -> Result<(), ApiError> {
-        let _ = (owner, &mut info);
-        Err(ApiError::new(ApiErrorKind::Internal, "not implemented"))
+        crate::dyn_method::validate(owner, &info)?;
+        owner.clone_into(&mut info.owner);
+        self.dynamic.insert(info, |tool| self.static_by_tool(tool))
     }
 
     /// Removes every dynamic method `owner` registered, returning their names in order.

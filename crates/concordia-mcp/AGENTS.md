@@ -6,11 +6,12 @@ The MCP server (`concordia-mcp`, also `concordia mcp`): a thin rmcp adapter that
 ## Public entry points
 - `run(Args)`: logging to stderr, then serve MCP on stdio (shared by both binaries)
 - `ConcordiaServer::start(Options)` (attaches to the project's live engine or hosts and publishes one, ADR-0082) and its rmcp `ServerHandler` impl (in-process tests serve it over a duplex pipe)
-- `Options` (incl. `modules`, and `base`: the project's `EngineConfig` from `Project::engine_config`, which the other fields refine), `Args`, `StartError`
+- `Options` (incl. `modules`, `plugins` (the project has `[plugins]`: advertise `tools.listChanged`, ADR-0143), and `base`: the project's `EngineConfig` from `Project::engine_config`, which the other fields refine), `Args`, `StartError`
 
 ## Invariants
 - No hand-written schemas: tool `inputSchema`/`outputSchema` equal `params_schema`/`result_schema` byte for byte.
-- Tools map 1:1 to the engine's methods (`.` → `_`), minus `session.open`, including methods from `Options::modules` (ADR-0046).
+- Tools map 1:1 to the engine's methods (`.` → `_`), minus `session.open`, including methods from `Options::modules` (ADR-0046) and the connected engine's dynamic (plugin) methods (ADR-0143); `tools/list` and `tools/call` read the connection's registry.
+- `tools.listChanged` and `notifications/tools/list_changed` only with `Options::plugins`: `lib.rs` relays the registry generation (`MethodRegistry::subscribe`) into a server counter, `tools.rs` forwards it to each initialized client. Without `[plugins]` the `initialize` result and `tools/list` are pinned byte for byte (`plugin_tools::core_tool_list_is_unchanged_without_plugins`). An attached (remote) engine's dynamic tier is not seen yet (6.5b).
 - stdout is protocol-only; logs go to stderr.
 - rmcp is used only in `src/tools.rs` and `src/resources.rs`.
 - Engine errors are tool errors; unknown tools are protocol errors.
@@ -39,10 +40,10 @@ The MCP server (`concordia-mcp`, also `concordia mcp`): a thin rmcp adapter that
 - Don't add engine logic here; put it in `concordia-api`.
 
 ## References
-- Model Context Protocol specification (2025-11-25 and 2026-07-28); `rmcp` 3.11 documentation and source.
+- Model Context Protocol specification (2025-11-25 and 2026-07-28), including `notifications/tools/list_changed`; `rmcp` 3.11 documentation and source.
 
 ## Status
-M0 phase 0.7 complete; M3 phases 3.5 (Studio) and 3.5b (shared engine); M2 phase 2.8 (project `[sim]` settings reach the engine). M2 phase 2.7b.1: the role tests' manifests gain `[ui]`; `ui_ux_is_enabled_with_ui_tools_under_budget` and `server_holds_the_ui_designer_to_its_paths`. 2.7b.2: no change here; `ui.hit_test` is generated like every method and the agent guide names it. M3 phase 3.7a: `gen.run`'s `path` is held to the calling role's write paths (`server_rejects_generated_files_outside_the_role_paths`). 3.7c: a Blender `request.script` must be inside the role's write paths too (`check_script`), and the budget and shared-engine test projects enable `[gen]`. M5 5.1, 5.4b, 5.7, 5.13: `tests/import_tools.rs` (`import_*`, `import_licenses`) and `tests/translate_tools.rs` (`translate_*`); the tools come from `concordia-interchange` and `concordia-translate`.
+M0 phase 0.7 complete; M3 phases 3.5 (Studio) and 3.5b (shared engine); M2 phase 2.8 (project `[sim]` settings reach the engine). M2 phase 2.7b.1: the role tests' manifests gain `[ui]`; `ui_ux_is_enabled_with_ui_tools_under_budget` and `server_holds_the_ui_designer_to_its_paths`. 2.7b.2: no change here; `ui.hit_test` is generated like every method and the agent guide names it. M3 phase 3.7a: `gen.run`'s `path` is held to the calling role's write paths (`server_rejects_generated_files_outside_the_role_paths`). 3.7c: a Blender `request.script` must be inside the role's write paths too (`check_script`), and the budget and shared-engine test projects enable `[gen]`. M5 5.1, 5.4b, 5.7, 5.13: `tests/import_tools.rs` (`import_*`, `import_licenses`) and `tests/translate_tools.rs` (`translate_*`); the tools come from `concordia-interchange` and `concordia-translate`. M6 6.2b: plugin methods as live tools and `tools/list_changed` (`tests/plugin_tools.rs`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
