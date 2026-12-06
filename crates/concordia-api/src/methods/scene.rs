@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use concordia_command::{Actor, Author, CommandLog, History, Journal};
 use concordia_core::id::{IdSource, SceneId};
 use concordia_reflect::Reflect;
-use concordia_scene::{SceneMeta, load_into_world, read_scene, snapshot_world, write_scene};
+use concordia_scene::{SceneMeta, load_into_world, read_scene_with, snapshot_world, write_scene};
 use concordia_terra::World;
 use serde::{Deserialize, Serialize};
 
@@ -189,7 +189,8 @@ impl Method for SceneOpen {
             registry: &engine.registry,
             world: None,
         };
-        let doc = read_scene(&text, &engine.registry).map_err(|e| map::scene(e, &hints))?;
+        let doc = read_scene_with(&text, &engine.registry, &engine.scene_read_options())
+            .map_err(|e| map::scene(e, &hints))?;
         let mut world = World::new();
         load_into_world(&doc, &mut world, &engine.registry).map_err(|e| map::scene(e, &hints))?;
         let (journal, loaded) = open_journal(engine, doc.id)?;

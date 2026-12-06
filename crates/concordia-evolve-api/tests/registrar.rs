@@ -145,6 +145,66 @@ fn duplicate_names_within_a_plugin_are_errors() {
         .method(MethodDesc::new("ping", "Again."), |_, _| Ok(json!({})))
         .unwrap_err();
     assert!(err.to_string().contains("demo.ping"), "{err}");
+
+    // A resource first, then a component of the same name: resources share the type namespace.
+    let mut r = registrar();
+    r.resource(describe_type::<Gauge>()).unwrap();
+    let err = r.component(describe_type::<Gauge>()).unwrap_err();
+    assert!(
+        matches!(&err, RegisterError::Duplicate { what: "component", name } if name == "acme.demo.Gauge"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn a_gen_provider_with_a_bad_extension_is_refused() {
+    let gen_desc = |extensions: Vec<String>| concordia_evolve_api::GenDesc {
+        id: "acme.demo.noise".into(),
+        kind: "texture".into(),
+        extensions,
+        request_schema: json!({"type": "object"}),
+        procedural: true,
+    };
+    for bad in [vec![], vec!["PNG".to_owned()], vec![".png".to_owned()]] {
+        let err = registrar().gen_provider(gen_desc(bad.clone())).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                RegisterError::Invalid {
+                    what: "gen provider",
+                    ..
+                }
+            ),
+            "{bad:?}: {err:?}"
+        );
+    }
+    registrar()
+        .gen_provider(gen_desc(vec!["png".into()]))
+        .unwrap();
+}
+
+/// Registers a system that names one component twice, which only `ModuleDesc::validate` refuses.
+struct TwiceNamed;
+
+impl Plugin for TwiceNamed {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.component(describe_type::<Spin>())?;
+        r.system(
+            processor("acme.demo.spin", Phase::PostPhysics)
+                .reads::<Spin>()
+                .writes::<Spin>()
+                .build(),
+        )
+    }
+}
+
+#[test]
+fn load_refuses_a_module_the_protocol_refuses() {
+    let Err(err) = Registrar::load(id(), &TwiceNamed) else {
+        panic!("a system naming a component twice is refused")
+    };
+    assert!(matches!(err, RegisterError::Protocol(_)), "{err:?}");
+    assert!(err.to_string().contains("twice"), "{err}");
 }
 
 #[test]
@@ -221,8 +281,17 @@ fn methods_dispatch_through_the_host_api() {
 
     let err = r.call("demo.pong", &json!({}), &mut host).unwrap_err();
     assert!(matches!(err, PluginError::MethodNotFound { .. }), "{err:?}");
-    let err = r.call("demo.ping", &json!([1]), &mut host).unwrap_err();
-    assert!(matches!(err, PluginError::InvalidParams(_)), "{err:?}");
+
+    // Non-object params are refused before the handler runs.
+    for bad in [json!([1]), json!(null), json!(3), json!("n")] {
+        let err = r.call("demo.ping", &bad, &mut host).unwrap_err();
+        assert_eq!(
+            err,
+            PluginError::InvalidParams("demo.ping takes a JSON object".into()),
+            "{bad}"
+        );
+    }
+    assert_eq!(host.logs, ["ping"], "the handler never ran for bad params");
 }
 
 #[derive(Default)]
@@ -439,6 +508,11 @@ fn tampered_descriptors_are_refused() {
         (
             "gen provider with a non-object request schema",
             Box::new(|v| v["gen_providers"][0]["request_schema"] = json!({"type": "array"})),
+            "Invalid",
+        ),
+        (
+            "gen provider with an uppercase extension",
+            Box::new(|v| v["gen_providers"][0]["extensions"] = json!(["PNG"])),
             "Invalid",
         ),
         (

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use concordia_core::id::EntityId;
 use concordia_reflect::{TypeDesc, TypeRegistry, migrate};
 use concordia_terra::{
-    DynamicQuery, EcsError, World, component_from_json, register_dynamic_component,
+    DynamicQuery, EcsError, OpaqueTable, World, component_from_json, register_dynamic_component,
 };
 use serde_json::Value;
 
@@ -141,7 +141,43 @@ pub(crate) fn apply(
             before,
             after,
         } => file(docs, path, before.as_deref(), after.as_deref())?,
+        EditOp::Opaque {
+            id,
+            component,
+            value,
+        } => opaque(world, reg, *id, component, value.clone())?,
     })
+}
+
+/// Stores or clears an opaque value (ADR-0142); the inverse puts the previous one back.
+fn opaque(
+    world: &mut World,
+    reg: &TypeRegistry,
+    id: EntityId,
+    component: &str,
+    value: Option<Value>,
+) -> Result<Vec<EditOp>, EcsError> {
+    if !world.contains(id) {
+        return Err(EcsError::NoSuchEntity(id));
+    }
+    let registered = reg
+        .get_by_name(component)
+        .is_some_and(|r| r.data::<concordia_terra::ReflectComponent>().is_some());
+    if registered {
+        return Err(EcsError::Dynamic {
+            component: component.to_owned(),
+            message: format!("{component} is a registered component, not an opaque one"),
+        });
+    }
+    let previous = match value.is_none() && world.resource::<OpaqueTable>().is_none() {
+        true => None,
+        false => OpaqueTable::in_world(world).set(id, component, value),
+    };
+    Ok(vec![EditOp::Opaque {
+        id,
+        component: component.to_owned(),
+        value: previous,
+    }])
 }
 
 /// Replaces a file's bytes if it still hashes to `before`; `after` comes from the blob store.
@@ -313,7 +349,18 @@ fn despawn(world: &mut World, id: EntityId) -> Result<Vec<EditOp>, EcsError> {
         .map(|name| Ok((name.to_owned(), world.get_json(id, name)?)))
         .collect::<Result<BTreeMap<_, _>, EcsError>>()?;
     world.despawn(id)?;
-    Ok(vec![EditOp::Spawn { id, components }])
+    let opaque = world
+        .resource_mut::<OpaqueTable>()
+        .map(|t| t.take(id))
+        .unwrap_or_default();
+    let restore = opaque.into_iter().map(|(component, value)| EditOp::Opaque {
+        id,
+        component,
+        value: Some(value),
+    });
+    Ok(std::iter::once(EditOp::Spawn { id, components })
+        .chain(restore)
+        .collect())
 }
 
 fn set(

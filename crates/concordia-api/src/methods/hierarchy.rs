@@ -194,8 +194,11 @@ impl Method for EntityDuplicate {
         let world = &engine.scene()?.world;
         let ops = plan
             .iter()
-            .map(|old| copy_op(world, *old, &mapping, roots.contains(old)))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|old| copy_ops(world, *old, &mapping, roots.contains(old)))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .collect();
         engine.apply_edits(ctx, Self::NAME, ops)?;
         let ids = roots.iter().map(|r| mapping[&r.to_string()]).collect();
         Ok(DuplicatedEntities { ids })
@@ -368,7 +371,26 @@ fn strip_number(name: &str) -> &str {
     }
 }
 
-/// A spawn op copying `old` under its new id, references remapped; a copied root gets a unique name.
+/// The ops copying `old` under its new id (a spawn, then its opaque components), references
+/// remapped; a copied root gets a unique name.
+fn copy_ops(
+    world: &World,
+    old: EntityId,
+    mapping: &HashMap<String, EntityId>,
+    root: bool,
+) -> Result<Vec<EditOp>, ApiError> {
+    let new = mapping[&old.to_string()];
+    let mut ops = vec![copy_op(world, old, mapping, root)?];
+    for kept in concordia_scene::opaque_components(world, old)
+        .map_err(internal)?
+        .values()
+    {
+        ops.push(kept.remapped(mapping).store_op(new).map_err(internal)?);
+    }
+    Ok(ops)
+}
+
+/// A spawn op copying `old`'s registered components under its new id.
 fn copy_op(
     world: &World,
     old: EntityId,

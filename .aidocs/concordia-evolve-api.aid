@@ -638,7 +638,7 @@
   fn log(mut self, message: str) -> None
 @provided
   fn mutates(self, method: str) -> bool?
-@implementors [GuestHost]
+@implementors [GuestHost, NoHost]
 @source_file crates/concordia-evolve-api/src/host.rs
 @source_line 10
 
@@ -673,7 +673,7 @@
 @extends Send, Sync
 @requires
   fn register(self, r: Registrar) -> None ! RegisterError
-@implementors [HelloWasm, Probe]
+@implementors [HelloWasm, Nothing, Probe, Defaults]
 @source_file crates/concordia-evolve-api/src/lib.rs
 @source_line 31
 
@@ -694,7 +694,7 @@
   fn run(self, processor: str, ctx: RunCtx) -> None ! str
   fn import_asset(self, importer: str, source: ImportSource) -> ImportedAsset ! PluginError
   fn generate(self, provider: str, request: Value, seed: u64) -> bytes ! PluginError
-@implementors [HelloWasm, Probe]
+@implementors [HelloWasm, Probe, Defaults]
 @source_file crates/concordia-evolve-api/src/wasm.rs
 @source_line 25
 

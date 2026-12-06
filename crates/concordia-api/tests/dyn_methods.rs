@@ -5,7 +5,7 @@ mod common;
 use std::sync::Arc;
 
 use common::Harness;
-use concordia_api::{ApiErrorKind, DynMethodInfo};
+use concordia_api::{ApiErrorKind, Audience, DynMethodInfo};
 use serde_json::{Value, json};
 
 /// `<name>`: answers `{"n": n + 1}` and reports the actor it ran as.
@@ -267,4 +267,20 @@ fn non_object_params_to_a_dynamic_method_are_invalid() {
     }
     // Null params mean `{}`, as for static methods.
     assert_eq!(h.ok("demo.ping", Value::Null)["n"], 1);
+}
+
+#[test]
+fn an_editor_audience_dynamic_method_is_not_an_agent_tool() {
+    let h = Harness::new();
+    let methods = h.engine.methods();
+    let mut plumbing = ping("demo.plumb");
+    plumbing.audience = Audience::editor;
+    methods.register_dyn("acme.demo", plumbing).unwrap();
+    methods
+        .register_dyn("acme.demo", ping("demo.ping"))
+        .unwrap();
+    let plumb = methods.lookup("demo.plumb").unwrap();
+    assert_eq!(plumb.audience(), Audience::editor);
+    assert!(!plumb.is_agent_tool());
+    assert!(methods.lookup("demo.ping").unwrap().is_agent_tool());
 }

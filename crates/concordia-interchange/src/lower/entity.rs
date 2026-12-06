@@ -101,10 +101,7 @@ pub(crate) fn entities(
             unmapped,
             hoisted_from: n.hoisted_from.clone(),
         });
-        out.push(EntityDoc {
-            id,
-            components: components.into_iter().collect(),
-        });
+        out.push(EntityDoc::new(id, components.into_iter().collect()));
     }
     out.extend(script::autoload_entities(autoloads, &scripts, target, ctx));
     out
