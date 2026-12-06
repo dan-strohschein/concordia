@@ -2,7 +2,13 @@
 
 Each mutant is `{"name", "file", "old", "new", "args"}`: `old` must occur exactly once in `file`
 (repo-relative), and `args` are what follows `cargo nextest run` (a mutant is killed when those
-tests fail). Workers run in git worktrees of the committed HEAD under target/mutants/ (so the tree
+tests fail). Two optional fields serve code the tests reach only through a built artifact (e.g. a
+guest library): `"setup"`, a shell command run in the worker's worktree after the mutation is
+applied and before nextest (e.g. `just evolve-native-fixtures target/mutfx`), and `"env"`, a map
+added to the setup's and nextest's environment, where `$PWD` in a value is the worker's worktree
+(e.g. `{"CONCORDIA_NATIVE_FIXTURES_DIR": "$PWD/target/mutfx"}`). Setup output must stay inside the
+worker: a path under a worker's target/ that is linked to the shared target is refused. A failing
+setup kills the mutant only when the unmutated setup passes (checked once per selection). Workers run in git worktrees of the committed HEAD under target/mutants/ (so the tree
 must be clean), each with its own target folder; the main target's toolchains and fixtures are
 linked in; both are removed when the run ends, however it ends. A mutated file is restored, and its mtime refreshed, before the next mutant, so cargo
 never keeps a mutated build. Prints one line per mutant and writes target/mutants/results.json.
@@ -69,16 +75,61 @@ def cleanup(workers):
     subprocess.run(["git", "worktree", "prune"], cwd=ROOT, capture_output=True)
 
 
-def nextest(tree, target, jobs, args):
-    """Runs `cargo nextest run args` in `tree`: (exit code or None on timeout, output)."""
-    env = dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_JOBS=str(jobs),
-               CONCORDIA_REQUIRE_GPU=os.environ.get("CONCORDIA_REQUIRE_GPU", "1"))
+def mutant_env(tree, m):
+    """`m`'s extra environment, with `$PWD` (or `${PWD}`) in a value meaning the worker's tree."""
+    return {k: str(v).replace("${PWD}", tree).replace("$PWD", tree)
+            for k, v in m.get("env", {}).items()}
+
+
+def environment(tree, target, jobs, m):
+    """The environment for `m`'s setup and tests in `tree`."""
+    return dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_JOBS=str(jobs),
+                CONCORDIA_REQUIRE_GPU=os.environ.get("CONCORDIA_REQUIRE_GPU", "1"),
+                PWD=tree, **mutant_env(tree, m))
+
+
+def shared_outputs(tree, m):
+    """Paths in `m`'s env that lie under a target entry linked to the shared target."""
+    target = os.path.join(tree, "target") + os.sep
+    shared = []
+    for value in mutant_env(tree, m).values():
+        if value.startswith(target):
+            top = os.path.join(target, value[len(target):].split(os.sep)[0])
+            if os.path.islink(top):
+                shared.append(value)
+    return shared
+
+
+def setup(tree, target, jobs, m):
+    """Runs `m`'s setup command in `tree`, if it has one: True when it succeeds."""
+    if not m.get("setup"):
+        return True
     try:
-        r = subprocess.run(["cargo", "nextest", "run", *args, "--no-fail-fast"], cwd=tree,
-                           env=env, capture_output=True, text=True, timeout=3600)
+        r = subprocess.run(m["setup"], shell=True, cwd=tree, env=environment(tree, target, jobs, m),
+                           capture_output=True, text=True, timeout=3600)
+        return r.returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def nextest(tree, target, jobs, m):
+    """Runs `cargo nextest run <m's args>` in `tree`: (exit code or None on timeout, output)."""
+    try:
+        r = subprocess.run(["cargo", "nextest", "run", *m["args"], "--no-fail-fast"], cwd=tree,
+                           env=environment(tree, target, jobs, m), capture_output=True, text=True,
+                           timeout=3600)
         return r.returncode, r.stdout + r.stderr
     except subprocess.TimeoutExpired:
         return None, ""
+
+
+def baseline(tree, target, jobs, m):
+    """The unmutated verdict for `m`'s selection: None when it can run, else why not."""
+    if not setup(tree, target, jobs, m):
+        return "NOT RUN: its setup fails unmutated"
+    if nextest(tree, target, jobs, m)[0] != 0:
+        return "NOT RUN: its tests fail unmutated"
+    return None
 
 
 def run_mutant(tree, target, jobs, m):
@@ -87,7 +138,9 @@ def run_mutant(tree, target, jobs, m):
     text = open(path).read()
     open(path, "w").write(text.replace(m["old"], m["new"]))
     try:
-        code, out = nextest(tree, target, jobs, m["args"])
+        if not setup(tree, target, jobs, m):
+            return "killed (setup failed)"
+        code, out = nextest(tree, target, jobs, m)
         if code is None:
             return "killed (timeout)"
         if code == 0:
@@ -123,7 +176,7 @@ def main():
     for m in mutants:
         todo.put(m)
     results, lock = [], threading.Lock()
-    # Each distinct test selection runs once unmutated first: a failing baseline (a broken
+    # Each distinct selection (args, setup, env) runs once unmutated first: a failing baseline (a broken
     # setup, a missing fixture) would otherwise count every mutant as killed.
     baselines = {}
 
@@ -135,14 +188,18 @@ def main():
                 m = todo.get_nowait()
             except queue.Empty:
                 return
-            key = tuple(m["args"])
+            key = (tuple(m["args"]), m.get("setup"), json.dumps(m.get("env", {}), sort_keys=True))
+            shared = shared_outputs(tree, m)
             with lock:
-                baseline = baselines.get(key)
-            if baseline is None:
-                baseline = nextest(tree, target, jobs, m["args"])[0] == 0
+                known = key in baselines
+                refusal = baselines.get(key)
+            if shared:
+                refusal = f"NOT RUN: {', '.join(shared)} is linked to the shared target"
+            elif not known:
+                refusal = baseline(tree, target, jobs, m)
                 with lock:
-                    baselines[key] = baseline
-            verdict = run_mutant(tree, target, jobs, m) if baseline else "NOT RUN: its tests fail unmutated"
+                    baselines[key] = refusal
+            verdict = refusal or run_mutant(tree, target, jobs, m)
             with lock:
                 results.append({"name": m["name"], "verdict": verdict})
                 print(f"{m['name']}: {verdict}", flush=True)
