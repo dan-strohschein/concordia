@@ -2,8 +2,12 @@
 // editors open beside it, one tab per document.
 import { isGraph } from "../files/FileSystem";
 
+/** A dock that can also open as a full-size tab. */
+export type PanelKind = "activity" | "questions";
+
 /** What a tab shows. */
-export type WorkspaceTab = { kind: "scene" } | { kind: "graph"; path: string } | { kind: "board" };
+export type WorkspaceTab =
+  { kind: "scene" } | { kind: "graph"; path: string } | { kind: "board" } | { kind: PanelKind };
 
 /** The open tabs, in order, and which one shows. */
 export interface Workspace {
@@ -11,7 +15,7 @@ export interface Workspace {
   active: string;
 }
 
-/** A tab's stable id: `scene`, `board` or `graph:<path>`. */
+/** A tab's stable id: `scene`, `board`, `activity`, `questions` or `graph:<path>`. */
 export const tabId = (tab: WorkspaceTab): string => (tab.kind === "graph" ? `graph:${tab.path}` : tab.kind);
 
 export const INITIAL: Workspace = { tabs: [{ kind: "scene" }], active: "scene" };

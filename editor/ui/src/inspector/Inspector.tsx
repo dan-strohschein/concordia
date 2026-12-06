@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Coalescer } from "../engine/coalesce";
 
 import type { EditorSession } from "../engine/session";
+import { Icon } from "../icons/Icon";
+import "../ui/styles";
 import { AddComponent } from "./AddComponent";
 import { removeComponent } from "./components";
 import { ValueEditor } from "./fields";
@@ -73,22 +75,23 @@ function EntityInspector({ session, entity }: { session: EditorSession; entity: 
   return (
     <div style={{ padding: 4 }}>
       {error && (
-        <p role="alert" style={{ color: "#f88" }}>
+        <p role="alert" style={{ color: "var(--c-plasma)" }}>
           {error}
         </p>
       )}
       {sections.map((s) => (
         <details key={s.name} open role="group" aria-label={s.name} style={{ marginBottom: 6 }}>
-          <summary style={{ background: "#333", padding: "2px 6px", cursor: "pointer" }}>
+          <summary className="cn-section">
             <span>{s.name}</span>
             <button
               type="button"
               aria-label={`Remove ${s.name}`}
               title="Remove Component"
+              className="cn-iconbtn"
+              data-effect="edge"
               onClick={remove(s.name)}
-              style={{ float: "right" }}
             >
-              ×
+              <Icon name="close" size={12} />
             </button>
           </summary>
           <div style={{ padding: "4px 6px" }}>

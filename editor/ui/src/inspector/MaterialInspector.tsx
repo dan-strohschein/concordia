@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import { Icon } from "../icons/Icon";
 import { ValueEditor } from "./fields";
 import { widgetFor, type Widget } from "./widgets";
 
@@ -61,16 +62,18 @@ export function MaterialInspector({ session, path }: { session: EditorSession; p
   };
   return (
     <div style={{ padding: 4 }}>
-      <div style={{ background: "#333", padding: "2px 6px", display: "flex", gap: 6 }}>
-        <span aria-hidden>🎨</span>
+      <div className="cn-section">
+        <Icon name="material" kind="material" size={14} />
         <span style={{ flex: 1 }}>{path}</span>
         {draft !== undefined && <button onClick={revert}>Revert</button>}
       </div>
       {loaded.migrated && (
-        <p style={{ opacity: 0.7, margin: "4px 6px" }}>An M1 material: saving rewrites it as a layered material.</p>
+        <p style={{ color: "var(--c-mute)", margin: "4px 6px" }}>
+          An M1 material: saving rewrites it as a layered material.
+        </p>
       )}
       {error !== undefined && (
-        <p role="alert" style={{ color: "#f88", margin: "4px 6px" }}>
+        <p role="alert" style={{ color: "var(--c-plasma)", margin: "4px 6px" }}>
           {error}
         </p>
       )}

@@ -7,8 +7,10 @@ export interface ColourLiteral {
 }
 
 // `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` standing alone (not an id like `#dead-beef` or an
-// entity like `&#123;`), or an `rgb()`/`rgba()`/`hsl()`/`hsla()` call.
-const LITERAL = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?)\([^)]*\)/g;
+// entity like `&#123;`), or an `rgb()`/`rgba()`/`hsl()`/`hsla()` call (unless it is built from data:
+// `rgb(${…})`).
+const LITERAL =
+  /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?)\((?!\$\{)[^)]*\)/g;
 
 /** Every colour literal in `source`, in order. */
 export function colourLiterals(source: string): ColourLiteral[] {

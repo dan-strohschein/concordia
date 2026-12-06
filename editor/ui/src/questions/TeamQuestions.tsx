@@ -4,27 +4,22 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { Badge } from "../ui/Badge";
+import { Button } from "../ui/Button";
+import { DockHeader } from "../ui/DockHeader";
+import { IconButton } from "../ui/IconButton";
 import { ANSWER_LIMIT, answerQuestion, escalated, pinned, type Question, roleOf, type TeamState } from "./questions";
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString();
-const title: React.CSSProperties = { padding: "3px 8px", background: "#2d2d2d", fontWeight: 600 };
-const badgeStyle: React.CSSProperties = {
-  marginLeft: 6,
-  padding: "0 6px",
-  borderRadius: 8,
-  background: "#c0392b",
-  color: "#fff",
-  fontSize: 11,
-};
 
 /** The count of escalated questions (nothing when there are none). */
 export function EscalationBadge({ team }: { team: TeamState }) {
   const count = team.teamMode ? escalated(team.questions).length : 0;
   if (count === 0) return null;
   return (
-    <span aria-label={`${count} escalated question${count === 1 ? "" : "s"}`} style={badgeStyle}>
+    <Badge colour="var(--c-amber)" label={`${count} escalated question${count === 1 ? "" : "s"}`}>
       {count}
-    </span>
+    </Badge>
   );
 }
 
@@ -35,10 +30,12 @@ interface DeskProps {
   shown: boolean;
   /** Shows the dock. */
   onReveal: () => void;
+  /** Opens Team Questions as a full-size workspace tab; no button without it. */
+  onOpenTab?: (() => void) | undefined;
 }
 
 /** The escalation banner and, when shown, the dock; nothing outside team mode. */
-export function TeamDesk({ session, team, shown, onReveal }: DeskProps) {
+export function TeamDesk({ session, team, shown, onReveal, onOpenTab }: DeskProps) {
   const waiting = escalated(team.questions);
   const [focus, setFocus] = useState<string>();
   const seen = useRef<Set<string> | undefined>(undefined);
@@ -60,11 +57,13 @@ export function TeamDesk({ session, team, shown, onReveal }: DeskProps) {
     <>
       {waiting.length > 0 && <Banner first={waiting[0]} count={waiting.length} onAnswer={answer} />}
       {shown && (
-        <section style={{ background: "#232323", overflow: "auto", minHeight: 0 }} aria-label="Team Questions dock">
-          <div style={title}>
-            Team Questions
+        <section className="cn-dock" style={{ overflow: "auto" }} aria-label="Team Questions dock">
+          <DockHeader title="Team Questions" icon="question">
             <EscalationBadge team={team} />
-          </div>
+            {onOpenTab !== undefined && (
+              <IconButton icon="popout" label="Open Team Questions as a tab" onClick={onOpenTab} />
+            )}
+          </DockHeader>
           <Threads session={session} team={team} focus={focus} />
         </section>
       )}
@@ -103,23 +102,32 @@ function Banner({
         alignItems: "center",
         justifyContent: "center",
         padding: "6px 16px",
-        background: "#8e5a00",
-        color: "#fff",
-        font: "13px system-ui",
+        background: "color-mix(in srgb, var(--c-amber) 22%, var(--c-hull))",
+        borderBottom: "1px solid var(--c-amber)",
+        color: "var(--c-starlight)",
       }}
     >
       <span>
         The producer needs you: {first.id} {first.text}
         {count > 1 && ` (+${count - 1} more)`}
       </span>
-      <button type="button" onClick={() => onAnswer(first.id)}>
+      <Button variant="primary" onClick={() => onAnswer(first.id)}>
         Answer
-      </button>
+      </Button>
     </div>
   );
 }
 
-function Threads({ session, team, focus }: { session: EditorSession; team: TeamState; focus: string | undefined }) {
+/** The question threads with their filters: the dock's body, and the whole Team Questions tab. */
+export function Threads({
+  session,
+  team,
+  focus,
+}: {
+  session: EditorSession;
+  team: TeamState;
+  focus: string | undefined;
+}) {
   const [status, setStatus] = useState<string>("");
   const [role, setRole] = useState<string>("");
   const roles = [...new Set(team.questions.flatMap((q) => [roleOf(q.from), q.to]))].sort();
@@ -176,30 +184,21 @@ function Thread({ session, question: q, focused, onAnswered }: ThreadProps) {
   }, [focused]);
   const escalatedNow = q.status === "escalated";
   return (
-    <li
-      ref={item}
-      data-question={q.id}
-      style={{
-        padding: "4px 6px",
-        margin: "2px 0",
-        borderLeft: `3px solid ${escalatedNow ? "#e67e22" : q.status === "open" ? "#3498db" : "#555"}`,
-      }}
-    >
+    <li ref={item} data-question={q.id} className="cn-thread" data-status={q.status}>
       <div>
         <strong>{q.id}</strong> {q.from} → {q.to}
-        {q.task !== null && <span style={{ opacity: 0.7 }}> · {q.task}</span>}{" "}
-        <span style={{ opacity: 0.5 }}>{time(q.asked_ms)}</span>
+        {q.task !== null && <span className="cn-actor"> · {q.task}</span>}{" "}
+        <span className="cn-time">{time(q.asked_ms)}</span>
       </div>
       <div style={{ margin: "2px 0" }}>{q.text}</div>
       {q.escalation && (
-        <div style={{ color: "#e6a04a" }}>
-          escalated by {q.escalation.by}: {q.escalation.reason}{" "}
-          <span style={{ opacity: 0.5 }}>{time(q.escalation.ms)}</span>
+        <div style={{ color: "var(--c-amber)" }}>
+          escalated by {q.escalation.by}: {q.escalation.reason} <span className="cn-time">{time(q.escalation.ms)}</span>
         </div>
       )}
       {q.answer && (
-        <div style={{ color: "#9fd49f" }}>
-          {q.answer.by}: {q.answer.text} <span style={{ opacity: 0.5 }}>{time(q.answer.ms)}</span>
+        <div style={{ color: "var(--c-pulse)" }}>
+          {q.answer.by}: {q.answer.text} <span className="cn-time">{time(q.answer.ms)}</span>
         </div>
       )}
       {escalatedNow && <AnswerBox session={session} id={q.id} box={box} onAnswered={onAnswered} />}
@@ -229,6 +228,7 @@ function AnswerBox({ session, id, box, onAnswered }: AnswerBoxProps) {
     <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 4 }}>
       <textarea
         ref={box}
+        className="cn-field"
         data-answer-box=""
         aria-label={`Answer ${id}`}
         maxLength={ANSWER_LIMIT}
@@ -237,13 +237,13 @@ function AnswerBox({ session, id, box, onAnswered }: AnswerBoxProps) {
         onChange={(e) => setText(e.target.value.slice(0, ANSWER_LIMIT))}
       />
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <button type="button" disabled={text.trim() === ""} onClick={() => void send()}>
+        <Button variant="primary" disabled={text.trim() === ""} onClick={() => void send()}>
           Answer
-        </button>
-        <span style={{ opacity: 0.6 }}>
+        </Button>
+        <span className="cn-time">
           {text.length}/{ANSWER_LIMIT}
         </span>
-        {error && <span style={{ color: "#f88" }}>{error}</span>}
+        {error && <span style={{ color: "var(--c-plasma)" }}>{error}</span>}
       </div>
     </div>
   );

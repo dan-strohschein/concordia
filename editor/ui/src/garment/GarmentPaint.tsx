@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import "../ui/styles";
 import {
   FALLOFFS,
   MAPS,
@@ -137,7 +138,7 @@ function PaintControls({
   const unit = legend?.unit ?? "";
   return (
     <section aria-label="Garment paint" style={{ paddingBottom: 6 }}>
-      <div style={{ padding: "3px 8px", background: "#2d2d2d", fontWeight: 600 }}>Garment paint</div>
+      <h3 className="cn-section">Garment paint</h3>
       <div style={row}>
         <span style={name}>Garment</span>
         <select aria-label="Garment" value={entity} onChange={(e) => setEntity(e.target.value)}>
@@ -198,7 +199,7 @@ function PaintControls({
         </button>
       </div>
       {error !== undefined && (
-        <p role="alert" style={{ color: "#e88", padding: "0 8px" }}>
+        <p role="alert" style={{ color: "var(--c-plasma)", padding: "0 8px" }}>
           {error}
         </p>
       )}

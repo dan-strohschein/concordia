@@ -1,6 +1,7 @@
 // Property editors for each widget kind (Godot-style rows: label left, editor right). Every editor
 // calls `onCommit` once per gesture (Enter, blur, toggle or pick); typing alone commits nothing.
 import { DraftField } from "../ui/Field";
+import { axis } from "../theme/tokens";
 import { eulerToQuat, hexToLinear, linearToHex, quatToEuler } from "./math";
 import { defaultValue, variantValue, type Field, type Variant, type Widget } from "./widgets";
 
@@ -12,7 +13,8 @@ interface EditorProps {
 }
 
 const AXES = ["x", "y", "z"] as const;
-const AXIS_COLORS = ["#e05050", "#60c060", "#5080e0"];
+/** Each axis field's edge: the theme's X, Y and Z colours. */
+const AXIS_COLOURS = AXES.map((a) => `var(--c-${axis[a]})`);
 
 const parseNumber =
   (widget: Extract<Widget, { kind: "number" }>) =>
@@ -40,7 +42,7 @@ function Vector(props: { label: string; values: number[]; onCommit: (values: num
           label={`${props.label} ${axis}`}
           shown={formatNumber(props.values[i] ?? 0)}
           parse={anyNumber}
-          style={{ borderLeft: `2px solid ${AXIS_COLORS[i]}` }}
+          style={{ borderLeft: `2px solid ${AXIS_COLOURS[i]}` }}
           onCommit={(n) => props.onCommit(props.values.map((v, j) => (j === i ? (n as number) : v)))}
         />
       ))}
@@ -196,7 +198,7 @@ function MapEditor(props: { label: string; value: unknown; widget: Widget; onCom
           key={key}
           role="group"
           aria-label={key}
-          style={{ borderLeft: "2px solid #555", margin: "4px 0", paddingLeft: 6 }}
+          style={{ borderLeft: "2px solid var(--c-rim)", margin: "4px 0", paddingLeft: 6 }}
         >
           <div style={{ display: "flex", gap: 4 }}>
             <DraftField

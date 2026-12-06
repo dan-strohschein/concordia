@@ -97,3 +97,10 @@ test("an entity without a mesh shows no panel", async () => {
   await act(async () => {});
   expect(screen.queryByRole("region", { name: "Fracture" })).toBeNull();
 });
+
+// M18 18.8: the panel's title is a section strip, like the Inspector's component headers.
+test("the_fracture_title_is_a_section_strip", async () => {
+  await setup();
+  const region = screen.getByRole("region", { name: "Fracture" });
+  expect(region.querySelector(".cn-section")?.textContent).toBe("Fracture");
+});

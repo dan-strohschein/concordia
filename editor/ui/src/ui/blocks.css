@@ -230,3 +230,83 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* A section strip inside a dock: Inspector components, Fracture, Garment paint (M18 18.8). */
+.cn-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 3px var(--space-2);
+  background: var(--c-deck);
+  border-left: 2px solid color-mix(in srgb, var(--c-ion) 55%, var(--c-rim));
+  color: var(--c-starlight);
+  font: 600 var(--size-base) var(--font-ui);
+  cursor: default;
+}
+summary.cn-section {
+  cursor: pointer;
+}
+summary.cn-section > span {
+  flex: 1;
+}
+.cn-section .cn-iconbtn {
+  padding: 1px;
+}
+
+/* Native controls inside a dock that are not building blocks yet: the field and button look. */
+.cn-dock select,
+.cn-dock input:not([type="checkbox"], [type="radio"], [type="range"], [class]),
+.cn-dock textarea:not([class]) {
+  padding: 1px var(--space-1);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  background: var(--c-void);
+  color: var(--c-starlight);
+  font: var(--size-xs) var(--font-ui);
+}
+.cn-dock select:focus-visible,
+.cn-dock input:focus-visible,
+.cn-dock textarea:focus-visible {
+  outline: none;
+  border-color: var(--c-ion);
+}
+.cn-dock button:not([class]) {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  background: var(--c-deck);
+  color: var(--c-starlight);
+  font: var(--size-xs) var(--font-ui);
+  cursor: pointer;
+}
+.cn-dock button:not([class]):hover {
+  border-color: var(--c-ion);
+}
+.cn-dock button:not([class]):disabled {
+  color: var(--c-faint);
+  border-color: var(--c-rim);
+  cursor: default;
+}
+.cn-dock input[type="checkbox"],
+.cn-dock input[type="radio"],
+.cn-dock input[type="range"] {
+  accent-color: var(--c-ion);
+}
+
+/* A Team Questions thread: its edge says its status. */
+.cn-thread {
+  margin: 2px 0;
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--c-rim);
+  background: color-mix(in srgb, var(--c-deck) 60%, transparent);
+}
+.cn-thread[data-status="escalated"] {
+  border-left-color: var(--c-amber);
+}
+.cn-thread[data-status="open"] {
+  border-left-color: var(--c-ion);
+}
+.cn-time {
+  color: var(--c-mute);
+}

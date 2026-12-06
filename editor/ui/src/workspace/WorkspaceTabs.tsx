@@ -23,14 +23,19 @@ interface Props {
 /** `graphs/rockslide.graph.ron` → `rockslide.graph`. */
 const graphName = (path: string) => (path.split("/").pop() ?? path).replace(/\.ron$/, "");
 
+/** The tabs that are always the same: their name and icon. */
+const FIXED: Record<"board" | "activity" | "questions", [string, IconName]> = {
+  board: ["Task board", "board"],
+  activity: ["Agent Activity", "agent"],
+  questions: ["Team Questions", "question"],
+};
+
 function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
-  const [label, icon, closable]: [string, IconName, boolean] =
-    tab.kind === "scene"
-      ? [sceneName, "scene", false]
-      : tab.kind === "graph"
-        ? [graphName(tab.path), "graph", true]
-        : ["Task board", "board", true];
-  return { id: tabId(tab), label, icon, closable };
+  const id = tabId(tab);
+  if (tab.kind === "scene") return { id, label: sceneName, icon: "scene", closable: false };
+  if (tab.kind === "graph") return { id, label: graphName(tab.path), icon: "graph", closable: true };
+  const [label, icon] = FIXED[tab.kind];
+  return { id, label, icon, closable: true };
 }
 
 /** The strip above the workspace's tab bodies. */

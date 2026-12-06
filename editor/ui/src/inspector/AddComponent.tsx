@@ -28,7 +28,7 @@ export function AddComponent({ session, entity, present, onError }: Props) {
         Add Component
       </button>
       {rows && (
-        <div style={{ border: "1px solid #444", padding: 4, marginTop: 4 }}>
+        <div style={{ border: "1px solid var(--c-rim)", padding: 4, marginTop: 4 }}>
           <input
             type="search"
             aria-label="Search components"
