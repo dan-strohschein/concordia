@@ -769,6 +769,7 @@ dependencies = [
  "concordia-physics",
  "concordia-platform",
  "concordia-plugin-obj",
+ "concordia-plugin-sfx",
  "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
