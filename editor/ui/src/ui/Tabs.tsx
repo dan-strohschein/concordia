@@ -80,7 +80,7 @@ export function Tabs({ label, tabs, active, onActivate, onClose, onMove }: Props
           >
             {tab.icon !== undefined && <Icon name={tab.icon} size={14} />}
             {tab.label}
-            {tab.agent === true && <span data-presence="" title="An agent is working here" />}
+            {tab.agent === true && <span data-presence="" aria-hidden title="An agent is working here" />}
           </button>
           {tab.closable === true && onClose !== undefined && (
             <button

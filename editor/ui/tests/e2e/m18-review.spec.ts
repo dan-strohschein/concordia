@@ -32,3 +32,22 @@ test("review_18_5b_tab_extras", async ({ page, engine }) => {
   await page.getByRole("menuitem", { name: "Studio" }).click();
   await review(page, "18.5b", "studio-menu");
 });
+
+test("review_18_6_left_docks", async ({ page, engine }) => {
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const tree = page.getByRole("tree", { name: "Scene" });
+  await tree.getByText("Pyramid 0.1", { exact: true }).click();
+  const ids = await engine.idsByName();
+  await engine.agent.call("component.patch", {
+    entity: ids["Dropped 1"],
+    component: "Transform",
+    patch: { translation: [0, 3, 0] },
+  });
+  await expect(tree.locator("[data-presence]").first()).toBeVisible({ timeout: 15_000 });
+  const steel = page.getByRole("treeitem", { name: "brushed_steel.material.ron" });
+  await steel.getByText("brushed_steel.material.ron").click();
+  await expect(steel.locator("[data-selected='true']")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inspector dock" }).getByText("Loading…")).toBeHidden();
+  await page.mouse.move(700, 850);
+  await review(page, "18.6", "left-docks");
+});

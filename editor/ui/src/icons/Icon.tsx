@@ -18,6 +18,12 @@ import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 import { StopIcon } from "@phosphor-icons/react/dist/csr/Stop";
+import { PackageIcon } from "@phosphor-icons/react/dist/csr/Package";
+import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
+import { SwatchesIcon } from "@phosphor-icons/react/dist/csr/Swatches";
+import { FileIcon } from "@phosphor-icons/react/dist/csr/File";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
@@ -28,15 +34,21 @@ const GLYPHS = {
   agent: SparkleIcon,
   approve: CheckIcon,
   board: KanbanIcon,
+  caretDown: CaretDownIcon,
+  caretRight: CaretRightIcon,
   close: XIcon,
   entity: CubeIcon,
+  file: FileIcon,
   folder: FolderIcon,
   graph: GraphIcon,
+  image: ImageIcon,
   inspect: MagnifyingGlassIcon,
   light: SunIcon,
+  lut: SwatchesIcon,
   material: PaletteIcon,
   pause: PauseIcon,
   play: PlayIcon,
+  prefab: PackageIcon,
   question: ChatCircleIcon,
   redo: ArrowClockwiseIcon,
   scene: StackIcon,
@@ -69,5 +81,5 @@ export function Icon({ name, agent = false, size = 16, label }: Props) {
   const Glyph = GLYPHS[name];
   if (Glyph === undefined) return null;
   const a11y = label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label };
-  return <Glyph size={size} weight={agent ? "duotone" : "light"} {...a11y} />;
+  return <Glyph size={size} weight={agent ? "duotone" : "light"} data-icon={name} {...a11y} />;
 }

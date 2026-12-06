@@ -4,6 +4,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { Icon } from "../icons/Icon";
+import "../ui/styles";
+import { agentEntities } from "../workspace/presence";
+import { useFading } from "../workspace/useFading";
 import { deleteEntity, duplicateEntity } from "./actions";
 import { EntityMenu, type MenuTarget } from "./EntityMenu";
 import { flatten, rowWindow, scrollToShow, type FlatRow } from "./rows";
@@ -91,6 +95,20 @@ function useScrollWindow(count: number) {
   return { box, onScroll, range };
 }
 
+/** Entities an agent edited in the last few seconds (they show the agent dot). */
+function useAgentTouched(session: EditorSession): ReadonlySet<string> {
+  const { ids, mark } = useFading();
+  useEffect(
+    () =>
+      session.onEvent((e) => {
+        const touched = agentEntities(e);
+        if (touched.length > 0) mark(...touched);
+      }),
+    [session, mark],
+  );
+  return ids;
+}
+
 export function Outliner({ session, selected, onSelect }: Props) {
   const roots = useEntityTree(session);
   const flat = useMemo(() => flatten(roots), [roots]);
@@ -105,6 +123,7 @@ export function Outliner({ session, selected, onSelect }: Props) {
     if (top !== undefined) scrollTop(element, top);
   }, [box, flat, selected]);
   const [renaming, setRenaming] = useState<string>();
+  const touched = useAgentTouched(session);
   const [menu, setMenu] = useState<MenuTarget>();
   const select = (work: Promise<string | undefined>) => void work.then(onSelect, (e: unknown) => console.warn(e));
 
@@ -132,15 +151,12 @@ export function Outliner({ session, selected, onSelect }: Props) {
           onSelect(node.id);
           setMenu({ id: node.id, x: e.clientX, y: e.clientY });
         }}
-        style={{
-          height: ROW_HEIGHT,
-          lineHeight: `${ROW_HEIGHT}px`,
-          paddingLeft: 6 + depth * 14,
-          background: node.id === selected ? "#3d5a80" : undefined,
-          cursor: "default",
-          whiteSpace: "nowrap",
-        }}
+        className="cn-row"
+        data-effect="lock"
+        data-selected={node.id === selected}
+        style={{ height: ROW_HEIGHT, paddingLeft: 6 + depth * 14 }}
       >
+        <Icon name="entity" size={14} agent={touched.has(node.id)} />
         {renaming === node.id ? (
           <input
             autoFocus
@@ -153,8 +169,9 @@ export function Outliner({ session, selected, onSelect }: Props) {
             }}
           />
         ) : (
-          node.label
+          <span className="cn-row-label">{node.label}</span>
         )}
+        {touched.has(node.id) && <span data-presence="" aria-hidden title="An agent edited this recently" />}
       </div>
     </li>
   );
