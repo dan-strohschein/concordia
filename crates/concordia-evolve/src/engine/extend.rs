@@ -72,6 +72,13 @@ fn version_of(plugin: &Version, item: u32) -> u32 {
     u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 
+/// A gen provider's version: the one it declares, else its plugin's semver major, so a rebuild
+/// of the same declared version keeps `inputs_hash` (and `gen.restore`) stable.
+fn provider_version(desc: &GenDesc, plugin: &Version) -> u32 {
+    desc.version
+        .unwrap_or_else(|| u32::try_from(plugin.major).unwrap_or(u32::MAX))
+}
+
 /// `text` with a `'static` lifetime, leaked once per distinct value (importer names and
 /// extensions are few, and the `Importer` trait asks for `'static`).
 fn intern(text: &str) -> &'static str {
@@ -225,7 +232,7 @@ impl PluginProvider {
         Ok(Self {
             desc: desc.clone(),
             kind,
-            version: version_of(version, 0),
+            version: provider_version(desc, version),
             calls: Arc::clone(calls),
         })
     }
@@ -268,7 +275,7 @@ impl ContentProvider for PluginProvider {
             .map_err(|e| gen_error(&e))?;
         Ok(Generated {
             bytes: file.bytes,
-            info: json!({}),
+            info: file.info,
             settings: None,
             inputs: Vec::new(),
         })
@@ -295,6 +302,28 @@ mod tests {
         for bad in ["Texture", "", "_", "texture_", "nope", "anim-graph"] {
             assert_eq!(asset_kind(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn provider_versions_are_declared_or_the_plugin_major() {
+        let mut desc = GenDesc {
+            id: "acme.x.noise".into(),
+            kind: "texture".into(),
+            extensions: vec!["png".into()],
+            request_schema: json!({}),
+            procedural: true,
+            version: Some(7),
+        };
+        let v = |text: &str| Version::parse(text).unwrap();
+        assert_eq!(provider_version(&desc, &v("2.3.4")), 7);
+        desc.version = None;
+        assert_eq!(provider_version(&desc, &v("2.3.4")), 2);
+        assert_eq!(
+            provider_version(&desc, &v("2.9.0")),
+            2,
+            "minor builds keep it"
+        );
+        assert_eq!(provider_version(&desc, &v("4294967296.0.0")), u32::MAX);
     }
 
     #[test]
