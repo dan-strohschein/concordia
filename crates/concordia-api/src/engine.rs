@@ -12,7 +12,7 @@ use concordia_core::id::{DeterministicIdGen, IdError, IdSource, SessionId, Syste
 use concordia_core::jobs::JobSystem;
 use concordia_core::log::{LogConfig, LogRing};
 use concordia_core::time::TickRate;
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use concordia_reflect::TypeRegistry;
 use concordia_scene::{ReadOptions, SceneMeta};
 use concordia_terra::{SimLoop, World};
@@ -142,6 +142,11 @@ pub struct Engine {
     pub(crate) play: Option<Play>,
     pub(crate) ring: Arc<LogRing>,
     pub(crate) events: crate::events::EventHub,
+    /// Known plugins that are not loaded: their components read as opaque even when a type of
+    /// that name is registered (types cannot be unregistered, ADR-0142).
+    pub(crate) inactive_plugins: BTreeSet<PluginId>,
+    /// The method-registry generation last announced on the `methods` topic.
+    pub(crate) methods_published: u64,
 }
 
 impl std::fmt::Debug for Engine {
@@ -173,7 +178,7 @@ impl Engine {
             .log_ring
             .clone()
             .unwrap_or_else(|| Arc::new(LogRing::new(LogConfig::DEFAULT_RING_CAPACITY)));
-        Ok(Self {
+        let mut engine = Self {
             config,
             registry,
             modules,
@@ -186,7 +191,14 @@ impl Engine {
             play: None,
             ring,
             events: crate::events::EventHub::default(),
-        })
+            inactive_plugins: BTreeSet::new(),
+            methods_published: 0,
+        };
+        for module in engine.modules.clone() {
+            module.started(&mut engine);
+        }
+        engine.methods_published = engine.methods.generation();
+        Ok(engine)
     }
 
     /// Every module's debug layers, sorted.
@@ -226,6 +238,18 @@ impl Engine {
     /// How this engine reads scenes and prefabs: with the project's known plugin ids.
     pub fn scene_read_options(&self) -> ReadOptions {
         ReadOptions::new(self.config.known_plugins.iter().cloned())
+            .with_inactive(self.inactive_plugins.iter().cloned())
+    }
+
+    /// Marks the known plugins that are not loaded now: the next `scene.open` keeps their
+    /// components opaque even if their types are still registered (a plugin disabled live).
+    pub fn set_inactive_plugins(&mut self, plugins: impl IntoIterator<Item = PluginId>) {
+        self.inactive_plugins = plugins.into_iter().collect();
+    }
+
+    /// The plugin ids the project knows (`[plugins]` and `evolve.lock`).
+    pub fn known_plugins(&self) -> &BTreeSet<PluginId> {
+        &self.config.known_plugins
     }
 
     /// Every method this engine serves (core and modules), sorted by name.
@@ -524,6 +548,7 @@ impl Engine {
         if let Ok(value) = &result {
             crate::events::publish_after(self, method, &before, value);
         }
+        crate::events::publish_methods(self);
         result
     }
 
@@ -560,6 +585,7 @@ impl Engine {
         for module in self.modules.clone() {
             module.poll(self);
         }
+        crate::events::publish_methods(self);
     }
 
     /// Runs every module's [`EngineModule::after_sim`] hook (after a real-time advance or a

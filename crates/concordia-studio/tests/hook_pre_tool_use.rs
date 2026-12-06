@@ -187,6 +187,46 @@ fn bash_command_not_in_the_allowlist_is_denied_for_a_scoped_role() {
 }
 
 #[test]
+fn agents_cannot_run_plugin_approve_grant_or_revoke() {
+    let dir = project();
+    let policy = concordia_studio::Policy::load(dir.path()).unwrap();
+    let commands = [
+        "concordia plugin approve acme.hello",
+        "concordia plugin grant acme.hello fs.read=assets/",
+        "concordia plugin revoke acme.hello api.mutate",
+        "cd game && ./target/debug/concordia plugin approve acme.hello",
+        "cargo run -p concordia-cli -- plugin grant acme.hello api.read",
+        "echo $(concordia  plugin\trevoke acme.hello net)",
+    ];
+    for role in policy.roles.keys().map(String::as_str).chain([""]) {
+        for command in commands {
+            let agent = (!role.is_empty()).then_some(role);
+            let input = pre(agent, "Bash", json!({"command": command}));
+            let (verdict, reason, _) = decision(&run(dir.path(), PreToolUse, &input));
+            assert_eq!(verdict, "deny", "{role:?} ran {command:?}");
+            if policy.roles.get(role).is_some_and(|r| r.bash.is_some()) {
+                assert!(reason.contains("humans only"), "{role}: {reason}");
+            }
+        }
+    }
+    let mut lenient = policy.clone();
+    for role in lenient.roles.values_mut() {
+        role.bash = Some(vec!["*".to_owned()]);
+    }
+    for (role, command) in lenient.roles.keys().zip(commands.iter().cycle()) {
+        assert!(
+            matches!(lenient.bash(Some(role), command), concordia_studio::Decision::Deny(_)),
+            "even an allow-all shell can't run {command:?}"
+        );
+        assert_eq!(
+            lenient.bash(Some(role), "concordia plugin list"),
+            concordia_studio::Decision::Allow,
+            "reading plugin state stays allowed"
+        );
+    }
+}
+
+#[test]
 fn a_stale_policy_denies_with_a_sync_hint() {
     let dir = project();
     let role = dir.path().join("studio/agents/writer.md");

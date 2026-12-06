@@ -86,3 +86,14 @@ fn files_a_disabled_module_imports_name_that_module() {
         "ungated extensions keep the plain error"
     );
 }
+
+#[test]
+fn unregistered_importer_no_longer_claims_its_extension() {
+    let mut p = Project::new();
+    p.png("a.png", 8, 0);
+    let name = p.db.importer_name(Path::new("a.png")).unwrap();
+    assert!(p.db.unregister(name), "the PNG importer was registered");
+    assert!(!p.db.unregister(name), "only once");
+    assert!(p.db.importer_name(Path::new("a.png")).is_none());
+    assert!(p.db.import(Path::new("a.png")).is_err());
+}

@@ -718,7 +718,7 @@ dependencies = [
  "base64 0.22.1",
  "concordia-command",
  "concordia-core",
- "concordia-evolve",
+ "concordia-evolve-api",
  "concordia-reflect",
  "concordia-scene",
  "concordia-terra",
@@ -1030,16 +1030,24 @@ name = "concordia-evolve"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-api",
  "concordia-command",
  "concordia-core",
  "concordia-evolve-api",
+ "concordia-reflect",
+ "concordia-script",
+ "concordia-script-guest",
+ "concordia-studio",
+ "concordia-terra",
  "proptest",
  "semver",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "toml",
  "toml_edit",
+ "tracing",
 ]
 
 [[package]]
@@ -1700,7 +1708,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-command",
  "concordia-core",
- "concordia-evolve",
+ "concordia-evolve-api",
  "concordia-reflect",
  "concordia-terra",
  "insta",

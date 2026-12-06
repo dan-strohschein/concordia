@@ -398,3 +398,66 @@ fn a_hex_role_color_is_written_as_the_nearest_claude_code_color() {
     let agent = read(dir.path(), ".claude/agents/writer.md");
     assert!(agent.contains("\ncolor: orange\n"), "{agent}");
 }
+
+/// What plugin `acme.hello` offers: a `greeter` role naming its tools, and a `greeting` skill.
+fn hello_offer(tools: &[&str]) -> concordia_studio::PluginOffer {
+    let role = format!(
+        "---\nrole: greeter\ndisplay_name: Greeter\ndescription: Greets new players with the hello plugin's tools.\nmcp_tools: {tools:?}\nskills: [plugin-acme-hello-greeting]\n---\n# Greeter\nGreet.\n"
+    );
+    let skill = "---\nname: plugin-acme-hello-greeting\ndescription: How to greet.\n---\n# Greeting\nWave.\n";
+    concordia_studio::PluginOffer {
+        id: "acme.hello".into(),
+        roles: [("greeter".to_owned(), role)].into(),
+        skills: [("greeting".to_owned(), skill.to_owned())].into(),
+        tools: vec!["hello_greet".into()],
+    }
+}
+
+fn sync_with(root: &Path, offers: &[concordia_studio::PluginOffer]) -> concordia_studio::Roster {
+    let catalog = common::catalog();
+    let roster =
+        concordia_studio::Roster::load_with(&root.join("studio"), &catalog, offers).unwrap();
+    concordia_studio::sync(root, Path::new("studio"), &roster, &catalog, SyncOptions::default())
+        .unwrap();
+    roster
+}
+
+#[test]
+fn plugin_roles_sync_only_when_listed() {
+    let dir = project();
+    let root = dir.path();
+    let offers = [hello_offer(&["hello_greet", "entity_get"])];
+    let roster = sync_with(root, &offers);
+    assert!(roster.role("plugin-acme-hello-greeter").is_none(), "not listed: not synced");
+    assert!(!root.join(".claude/agents/plugin-acme-hello-greeter.md").exists());
+    assert!(
+        roster.roles().iter().all(|r| !r.mcp_tools.contains(&"hello_greet".to_owned())),
+        "plugin tools never join a default role"
+    );
+
+    let team = root.join("studio/team.toml");
+    let listed = read(root, "studio/team.toml")
+        + "\n[plugins.\"acme.hello\"]\nroles = [\"greeter\"]\nskills = [\"greeting\"]\n";
+    std::fs::write(&team, listed).unwrap();
+    let roster = sync_with(root, &offers);
+    let greeter = roster.role("plugin-acme-hello-greeter").expect("listed: synced");
+    assert_eq!(greeter.mcp_tools, ["entity_get", "hello_greet"]);
+    let agent = read(root, ".claude/agents/plugin-acme-hello-greeter.md");
+    assert_eq!(
+        tools(&agent).iter().filter(|t| t.starts_with("mcp__concordia__")).count(),
+        2,
+        "{agent}"
+    );
+    assert!(read(root, ".claude/skills/plugin-acme-hello-greeting/SKILL.md").contains("Wave."));
+    let policy: Value = serde_json::from_str(&read(root, ".claude/concordia/policy.json")).unwrap();
+    assert!(policy["roles"]["plugin-acme-hello-greeter"]["tools"].is_array(), "{policy}");
+
+    let disabled = sync_with(root, &[]);
+    assert!(disabled.role("plugin-acme-hello-greeter").is_none(), "a disabled plugin's role goes");
+    assert!(!root.join(".claude/agents/plugin-acme-hello-greeter.md").exists());
+
+    let patterned = [hello_offer(&["hello_*"])];
+    let err = concordia_studio::Roster::load_with(&root.join("studio"), &common::catalog(), &patterned)
+        .unwrap_err();
+    assert!(err.to_string().contains("explicitly"), "{err}");
+}

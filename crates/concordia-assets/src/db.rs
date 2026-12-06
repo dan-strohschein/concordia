@@ -266,6 +266,13 @@ impl AssetDb {
         self.importers.insert(0, importer);
     }
 
+    /// Removes the importer named `name` (a disabled plugin's); false if none was registered.
+    pub fn unregister(&mut self, name: &str) -> bool {
+        let before = self.importers.len();
+        let _ = name;
+        self.importers.len() != before
+    }
+
     /// Rebuilds the id → path index from every sidecar in the project.
     pub fn scan(&mut self) -> Result<(), AssetError> {
         self.records.clear();

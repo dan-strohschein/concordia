@@ -49,6 +49,10 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         Vec::new()
     }
 
+    /// Called once on the engine thread when the engine is built (every module's types, methods
+    /// and state exist), e.g. to load plugins into the registries.
+    fn started(&self, _engine: &mut crate::Engine) {}
+
     /// Called on the engine thread after the play simulation advanced at least one tick (in real
     /// time, or by `sim.step`).
     fn after_sim(&self, _engine: &mut crate::Engine) {}

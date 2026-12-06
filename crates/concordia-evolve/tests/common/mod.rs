@@ -1,0 +1,119 @@
+//! A project with one plugin (`acme.hello`) and an engine with the plugins module, for the
+//! engine-integration tests (M6 6.5b).
+#![allow(dead_code, missing_docs)]
+
+pub mod host;
+
+use std::num::NonZeroUsize;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use concordia_api::{ApiError, Engine, EngineConfig};
+use concordia_core::id::SessionId;
+use concordia_evolve::{PluginId, PluginsModule};
+use serde_json::{Value, json};
+
+pub const ID: &str = "acme.hello";
+pub const COMPONENT: &str = "acme.hello.Greeter";
+
+pub const TOML: &str = "[project]\nname = \"p\"\n\n# Plugins this project may load.\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n";
+
+const MANIFEST: &str = r#"[plugin]
+id = "acme.hello"
+version = "1.0.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Greets."
+
+[[module]]
+kind = "native"
+path = "build/hello"
+targets = ["runtime", "editor"]
+"#;
+
+pub fn write(root: &Path, rel: &str, text: &str) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A project listing `acme.hello` (disabled) in `[plugins]`.
+pub fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "concordia.toml", TOML);
+    write(dir.path(), "plugins/hello/evolve.toml", MANIFEST);
+    dir
+}
+
+pub struct Rig {
+    pub dir: tempfile::TempDir,
+    pub engine: Engine,
+    pub session: SessionId,
+    pub events: Arc<Mutex<Vec<Value>>>,
+}
+
+pub fn config(root: &Path, threads: usize) -> EngineConfig {
+    let mut config = EngineConfig::new(root);
+    config.deterministic_ids = Some(7);
+    config.threads = NonZeroUsize::new(threads).unwrap();
+    config.journal.sync = false;
+    config.known_plugins = [PluginId::new(ID).unwrap()].into_iter().collect();
+    config.modules = vec![Arc::new(
+        PluginsModule::new(root).with_host(Arc::new(host::LinkedHost::hello())),
+    )];
+    config
+}
+
+impl Rig {
+    /// The engine on `dir`, a session as `agent:test` collecting pushed events, and a scene.
+    pub fn new(dir: tempfile::TempDir) -> Self {
+        Self::with_threads(dir, 1)
+    }
+
+    pub fn with_threads(dir: tempfile::TempDir, threads: usize) -> Self {
+        let mut engine = Engine::new(config(dir.path(), threads)).unwrap();
+        let session = engine.open_session();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        engine.set_event_sink(session, Box::new(move |e| sink.lock().unwrap().push(e)));
+        let mut rig = Self {
+            dir,
+            engine,
+            session,
+            events,
+        };
+        rig.ok(
+            "session.open",
+            json!({"client": "test", "actor": "agent:test"}),
+        );
+        rig
+    }
+
+    /// [`Rig::new`] with `scenes/test.scene.ron` created and open.
+    pub fn ready(dir: tempfile::TempDir) -> Self {
+        let mut rig = Self::new(dir);
+        rig.ok(
+            "scene.new",
+            json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+        );
+        rig
+    }
+
+    pub fn call(&mut self, method: &str, params: Value) -> Result<Value, ApiError> {
+        self.engine.call(self.session, method, params)
+    }
+
+    pub fn ok(&mut self, method: &str, params: Value) -> Value {
+        self.call(method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
+    }
+
+    pub fn toml(&self) -> String {
+        std::fs::read_to_string(self.dir.path().join("concordia.toml")).unwrap()
+    }
+
+    pub fn has_method(&self, name: &str) -> bool {
+        self.engine.methods().lookup(name).is_some()
+    }
+}

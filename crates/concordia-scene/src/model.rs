@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::{EntityId, PrefabId, SceneId};
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use concordia_reflect::DynReflect;
 use serde::{Deserialize, Serialize};
 

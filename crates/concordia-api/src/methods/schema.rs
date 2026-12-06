@@ -59,6 +59,17 @@ impl Method for SchemaGet {
     }
 }
 
+/// Every dynamic (plugin) method's description, in name order: what an attached client mirrors.
+pub(crate) fn dynamic_descriptions(engine: &Engine) -> Vec<Value> {
+    engine
+        .methods
+        .all()
+        .iter()
+        .filter(|m| matches!(m, AnyMethod::Dynamic(_)))
+        .map(describe)
+        .collect()
+}
+
 /// A method's description; a dynamic method also names its owner.
 fn describe(method: &AnyMethod) -> Value {
     let mut out = json!({

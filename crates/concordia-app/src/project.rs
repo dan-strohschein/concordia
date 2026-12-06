@@ -597,7 +597,16 @@ impl Project {
             // Last, so script components may refer to every other module's types.
             modules.push(Arc::new(ScriptsModule::new(self.scripts_config(scripts))));
         }
+        if self.manifest.plugins.is_some() {
+            // After every module, so plugin types may refer to any engine type (ADR-0143).
+            modules.push(Arc::new(self.plugins_module()));
+        }
         Ok(modules)
+    }
+
+    /// The `[plugins]` module with this build's plugin hosts.
+    fn plugins_module(&self) -> concordia_evolve::PluginsModule {
+        concordia_evolve::PluginsModule::new(&self.root)
     }
 
     /// `[audio]`'s settings for `playback` (none without the section): the voice pool, the bus

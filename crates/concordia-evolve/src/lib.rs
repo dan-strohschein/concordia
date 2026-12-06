@@ -1,7 +1,9 @@
 //! Evolve's pure plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution,
-//! `evolve.lock` and licences (M6 6.1, ADR-0011, ADR-0141). Nothing here loads code.
+//! `evolve.lock` and licences (M6 6.1, ADR-0011, ADR-0141), all pure; and the engine side
+//! ([`PluginsModule`], M6 6.5b), which loads plugins through the hosts' [`PluginHost`]s.
 
 mod capability;
+mod engine;
 mod hash;
 mod license;
 mod lock;
@@ -15,6 +17,13 @@ mod time;
 pub use capability::{
     ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope, grant_line,
     parse_grant,
+};
+pub use engine::{
+    LoadedPlugin, MissingPlugin, PluginCheckMethod, PluginCheckParams, PluginCheckResult,
+    PluginDisable, PluginEnable, PluginHost, PluginList, PluginListParams, PluginListResult,
+    PluginProblem, PluginReload, PluginReloadParams, PluginReloadResult, PluginSpec,
+    PluginStatus, PluginToggleParams, PluginToggleResult, PluginsModule, ReloadCtx,
+    TOOL_TOKEN_BUDGET, tool_tokens,
 };
 pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
 pub use hash::{ContentHash, HashError, content_hash};
