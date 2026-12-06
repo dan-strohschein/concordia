@@ -1,0 +1,3382 @@
+{
+  "commit": "b92b5296",
+  "initialize": {
+    "capabilities": {
+      "resources": {},
+      "tools": {}
+    },
+    "instructions": "Concordia game engine, headless. Start with scene_new or scene_open, discover component shapes with schema_get, edit with entity_spawn / component_set / component_patch, group edits in txn_begin..txn_commit, undo with txn_undo, save with scene_save. Read concordia://docs/agent-guide for the full workflow and error codes.",
+    "protocolVersion": "2025-11-25",
+    "serverInfo": {
+      "name": "concordia",
+      "version": null
+    }
+  },
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Add a component with its default value (see the `components` list of schema.get for what is addable).\n\nExample arguments: {\"component\":\"\",\"entity\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`component.add` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "component": {
+            "description": "Component name, e.g. \"PointLight\".",
+            "type": "string"
+          },
+          "entity": {
+            "description": "The entity (it must not have the component yet).\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "component"
+        ],
+        "title": "ComponentAddParams",
+        "type": "object",
+        "x-concordia-type": "ComponentAddParams"
+      },
+      "name": "component_add",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "A component value.",
+        "properties": {
+          "value": {
+            "description": "The value.\n\nAny JSON value."
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "ValueResult",
+        "type": "object",
+        "x-concordia-type": "ValueResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one component value as JSON.\n\nExample arguments: {\"component\":\"\",\"entity\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$defs": {
+          "WorldSel": {
+            "description": "Which world: the scene being edited or the running simulation.",
+            "oneOf": [
+              {
+                "const": "edit",
+                "description": "The scene being edited (default)."
+              },
+              {
+                "const": "play",
+                "description": "The running simulation (exists after sim.play or sim.step)."
+              }
+            ],
+            "title": "WorldSel",
+            "x-concordia-type": "WorldSel"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`component.get` params.",
+        "properties": {
+          "component": {
+            "description": "Component name, e.g. \"Transform\".",
+            "type": "string"
+          },
+          "entity": {
+            "description": "The entity.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WorldSel"
+              }
+            ],
+            "description": "\"edit\" (default) or \"play\"."
+          }
+        },
+        "required": [
+          "entity",
+          "component"
+        ],
+        "title": "ComponentGetParams",
+        "type": "object",
+        "x-concordia-type": "ComponentGetParams"
+      },
+      "name": "component_get",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "A component value.",
+        "properties": {
+          "value": {
+            "description": "The value.\n\nAny JSON value."
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "ValueResult",
+        "type": "object",
+        "x-concordia-type": "ValueResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Change some fields of a component with an RFC 7396 merge patch, e.g. {\"scale\": [2, 2, 2]}. With world \"play\", patches the running simulation (not undoable; the next tick sees it).\n\nExample arguments: {\"component\":\"\",\"entity\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$defs": {
+          "WorldSel": {
+            "description": "Which world: the scene being edited or the running simulation.",
+            "oneOf": [
+              {
+                "const": "edit",
+                "description": "The scene being edited (default)."
+              },
+              {
+                "const": "play",
+                "description": "The running simulation (exists after sim.play or sim.step)."
+              }
+            ],
+            "title": "WorldSel",
+            "x-concordia-type": "WorldSel"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`component.patch` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "component": {
+            "description": "Component name (the entity must have it).",
+            "type": "string"
+          },
+          "entity": {
+            "description": "The entity.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "patch": {
+            "description": "Merge patch: objects merge, null deletes a field, anything else replaces.\n\nAny JSON value."
+          },
+          "world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WorldSel"
+              }
+            ],
+            "description": "\"edit\" (default, journaled) or \"play\" (the running simulation, not journaled)."
+          }
+        },
+        "required": [
+          "entity",
+          "component",
+          "patch"
+        ],
+        "title": "ComponentPatchParams",
+        "type": "object",
+        "x-concordia-type": "ComponentPatchParams"
+      },
+      "name": "component_patch",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "A component value.",
+        "properties": {
+          "value": {
+            "description": "The value.\n\nAny JSON value."
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "ValueResult",
+        "type": "object",
+        "x-concordia-type": "ValueResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Remove a component from an entity (undoable).\n\nExample arguments: {\"component\":\"\",\"entity\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`component.remove` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "component": {
+            "description": "Component name.",
+            "type": "string"
+          },
+          "entity": {
+            "description": "The entity.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "component"
+        ],
+        "title": "ComponentRemoveParams",
+        "type": "object",
+        "x-concordia-type": "ComponentRemoveParams"
+      },
+      "name": "component_remove",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`component.remove` result.",
+        "properties": {
+          "previous": {
+            "description": "The removed value.\n\nAny JSON value."
+          }
+        },
+        "required": [
+          "previous"
+        ],
+        "title": "RemoveResult",
+        "type": "object",
+        "x-concordia-type": "RemoveResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Insert or replace a component (the whole value; use component.patch to change some fields). With world \"play\", writes the running simulation (not undoable; the next tick sees it).\n\nExample arguments: {\"component\":\"\",\"entity\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$defs": {
+          "WorldSel": {
+            "description": "Which world: the scene being edited or the running simulation.",
+            "oneOf": [
+              {
+                "const": "edit",
+                "description": "The scene being edited (default)."
+              },
+              {
+                "const": "play",
+                "description": "The running simulation (exists after sim.play or sim.step)."
+              }
+            ],
+            "title": "WorldSel",
+            "x-concordia-type": "WorldSel"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`component.set` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "component": {
+            "description": "Component name.",
+            "type": "string"
+          },
+          "entity": {
+            "description": "The entity.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "value": {
+            "description": "The complete new value (see concordia://schema/component/{name}).\n\nAny JSON value."
+          },
+          "world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WorldSel"
+              }
+            ],
+            "description": "\"edit\" (default, journaled) or \"play\" (the running simulation, not journaled)."
+          }
+        },
+        "required": [
+          "entity",
+          "component",
+          "value"
+        ],
+        "title": "ComponentSetParams",
+        "type": "object",
+        "x-concordia-type": "ComponentSetParams"
+      },
+      "name": "component_set",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`component.set` result.",
+        "properties": {
+          "previous": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Any JSON value."
+              }
+            ],
+            "description": "The value before, if the entity had the component."
+          }
+        },
+        "title": "SetResult",
+        "type": "object",
+        "x-concordia-type": "SetResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Spawn a ready-made entity (see entity.templates), optionally named, parented and placed; sibling names are kept unique (\"Cube 2\").\n\nExample arguments: {\"template\":\"\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.create` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Entity name (default: the template's); made unique among its siblings."
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Entity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+                "format": "uuid",
+                "type": "string"
+              }
+            ],
+            "description": "Parent entity (default: none, a top-level entity)."
+          },
+          "template": {
+            "description": "Template name from entity.templates, e.g. \"Point Light\".",
+            "type": "string"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              }
+            ],
+            "description": "Local translation (default: the template's, usually the origin)."
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "title": "EntityCreateParams",
+        "type": "object",
+        "x-concordia-type": "EntityCreateParams"
+      },
+      "name": "entity_create",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "The new entity.",
+        "properties": {
+          "id": {
+            "description": "Its id.\n\nStable entity id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "CreatedEntity",
+        "type": "object",
+        "x-concordia-type": "CreatedEntity"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Delete an entity and all its components (undoable).\n\nExample arguments: {\"id\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.despawn` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "id": {
+            "description": "The entity.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "recursive": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "Also remove all its descendants, in the same undo step (default false: children become top-level)."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "EntityDespawnParams",
+        "type": "object",
+        "x-concordia-type": "EntityDespawnParams"
+      },
+      "name": "entity_despawn",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "No params or no result.",
+        "properties": {},
+        "title": "Empty",
+        "type": "object",
+        "x-concordia-type": "Empty"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Copy entities with all their descendants (new ids; references inside the copies point at the copies) as one undo step. Copies sit beside their originals with unique names (\"Crate 2\").\n\nExample arguments: {\"ids\":[]}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.duplicate` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "ids": {
+            "description": "Entities to copy; one that is a descendant of another listed entity is copied with it.",
+            "items": {
+              "description": "Entity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "EntityDuplicateParams",
+        "type": "object",
+        "x-concordia-type": "EntityDuplicateParams"
+      },
+      "name": "entity_duplicate",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.duplicate` result.",
+        "properties": {
+          "ids": {
+            "description": "The copies' root ids, in the order given.",
+            "items": {
+              "description": "Stable entity id (UUID string).",
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "DuplicatedEntities",
+        "type": "object",
+        "x-concordia-type": "DuplicatedEntities"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read an entity's components.\n\nExample arguments: {\"id\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$defs": {
+          "WorldSel": {
+            "description": "Which world: the scene being edited or the running simulation.",
+            "oneOf": [
+              {
+                "const": "edit",
+                "description": "The scene being edited (default)."
+              },
+              {
+                "const": "play",
+                "description": "The running simulation (exists after sim.play or sim.step)."
+              }
+            ],
+            "title": "WorldSel",
+            "x-concordia-type": "WorldSel"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.get` params.",
+        "properties": {
+          "id": {
+            "description": "The entity.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WorldSel"
+              }
+            ],
+            "description": "\"edit\" (default) or \"play\"."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "EntityGetParams",
+        "type": "object",
+        "x-concordia-type": "EntityGetParams"
+      },
+      "name": "entity_get",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.get` result.",
+        "properties": {
+          "components": {
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "Component values by name.",
+            "type": "object"
+          },
+          "id": {
+            "description": "The entity.\n\nStable entity id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "components"
+        ],
+        "title": "EntityGetResult",
+        "type": "object",
+        "x-concordia-type": "EntityGetResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Move an entity under a new parent (null: top level). By default its world position, rotation and scale stay the same; a move that would make an entity its own ancestor is rejected.\n\nExample arguments: {\"id\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.reparent` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "id": {
+            "description": "The entity to move.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "keep_world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "Keep the world transform (default true); false keeps the local transform instead."
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Entity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+                "format": "uuid",
+                "type": "string"
+              }
+            ],
+            "description": "The new parent, or null for top level."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "EntityReparentParams",
+        "type": "object",
+        "x-concordia-type": "EntityReparentParams"
+      },
+      "name": "entity_reparent",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "No params or no result.",
+        "properties": {},
+        "title": "Empty",
+        "type": "object",
+        "x-concordia-type": "Empty"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create an entity with components (values as JSON; see concordia://schema/component/{name}).\n\nExample arguments: {\"components\":{}}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.spawn` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "components": {
+            "additionalProperties": {
+              "description": "Any JSON value."
+            },
+            "description": "Component values by name, e.g. {\"Name\": \"Player\", \"Transform\": {...}}.",
+            "type": "object"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Stable entity id (UUID string).",
+                "format": "uuid",
+                "type": "string"
+              }
+            ],
+            "description": "Use this id instead of a fresh one."
+          }
+        },
+        "required": [
+          "components"
+        ],
+        "title": "EntitySpawnParams",
+        "type": "object",
+        "x-concordia-type": "EntitySpawnParams"
+      },
+      "name": "entity_spawn",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.spawn` result.",
+        "properties": {
+          "id": {
+            "description": "The entity's id.\n\nStable entity id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "EntitySpawnResult",
+        "type": "object",
+        "x-concordia-type": "EntitySpawnResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the ready-made entities (templates) that entity.create can spawn, with what each is for and its components.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "No params or no result.",
+        "properties": {},
+        "title": "Empty",
+        "type": "object",
+        "x-concordia-type": "Empty"
+      },
+      "name": "entity_templates",
+      "outputSchema": {
+        "$defs": {
+          "TemplateSummary": {
+            "additionalProperties": false,
+            "description": "One template, as listed.",
+            "properties": {
+              "components": {
+                "description": "The components it starts with (from its traits and component values).",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "description": {
+                "description": "What it is for.",
+                "type": "string"
+              },
+              "name": {
+                "description": "Name to pass to entity.create or terra.spawn_batch.",
+                "type": "string"
+              },
+              "problem": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Why it can't be spawned, if it can't (e.g. two traits add one component)."
+              },
+              "traits": {
+                "description": "The traits it composes, by name.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "traits",
+              "components"
+            ],
+            "title": "TemplateSummary",
+            "type": "object",
+            "x-concordia-type": "TemplateSummary"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`entity.templates` result.",
+        "properties": {
+          "templates": {
+            "description": "Templates sorted by name: module built-ins and the project's templates/**/*.template.ron.",
+            "items": {
+              "$ref": "#/$defs/TemplateSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates"
+        ],
+        "title": "EntityTemplatesResult",
+        "type": "object",
+        "x-concordia-type": "EntityTemplatesResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read recent engine log records (stderr logs are also kept in memory for this).\n\nExample arguments: {}",
+      "inputSchema": {
+        "$defs": {
+          "Level": {
+            "description": "Minimum level.",
+            "oneOf": [
+              {
+                "const": "trace",
+                "description": "Everything."
+              },
+              {
+                "const": "debug",
+                "description": "Debug and above."
+              },
+              {
+                "const": "info",
+                "description": "Info and above."
+              },
+              {
+                "const": "warn",
+                "description": "Warnings and errors."
+              },
+              {
+                "const": "error",
+                "description": "Errors only."
+              }
+            ],
+            "title": "Level",
+            "x-concordia-type": "Level"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`log.tail` params.",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/Level"
+              }
+            ],
+            "description": "Minimum level (default trace)."
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "description": "Maximum records (default 100).",
+            "maximum": 10000.0,
+            "minimum": 1.0
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "description": "Only records after this sequence number (use `next` from the last call)."
+          }
+        },
+        "title": "LogTailParams",
+        "type": "object",
+        "x-concordia-type": "LogTailParams"
+      },
+      "name": "log_tail",
+      "outputSchema": {
+        "$defs": {
+          "LogRow": {
+            "additionalProperties": false,
+            "description": "One log record.",
+            "properties": {
+              "fields": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Structured fields.",
+                "type": "object"
+              },
+              "level": {
+                "description": "\"trace\" … \"error\".",
+                "type": "string"
+              },
+              "message": {
+                "description": "Message.",
+                "type": "string"
+              },
+              "seq": {
+                "description": "Sequence number.",
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "target": {
+                "description": "Event target (module).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "seq",
+              "level",
+              "target",
+              "message",
+              "fields"
+            ],
+            "title": "LogRow",
+            "type": "object",
+            "x-concordia-type": "LogRow"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`log.tail` result.",
+        "properties": {
+          "next": {
+            "description": "Pass as `since` to continue.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "records": {
+            "description": "Records, oldest first.",
+            "items": {
+              "$ref": "#/$defs/LogRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "records",
+          "next"
+        ],
+        "title": "LogTailResult",
+        "type": "object",
+        "x-concordia-type": "LogTailResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Find entities by components and field conditions; rows are sorted by id and paged with a cursor.\n\nExample arguments: {\"with\":[]}",
+      "inputSchema": {
+        "$defs": {
+          "CmpOp": {
+            "description": "Comparison operator.",
+            "oneOf": [
+              {
+                "const": "eq",
+                "description": "Equal (any JSON value)."
+              },
+              {
+                "const": "ne",
+                "description": "Not equal."
+              },
+              {
+                "const": "lt",
+                "description": "Less than (numbers or strings)."
+              },
+              {
+                "const": "le",
+                "description": "Less than or equal."
+              },
+              {
+                "const": "gt",
+                "description": "Greater than."
+              },
+              {
+                "const": "ge",
+                "description": "Greater than or equal."
+              },
+              {
+                "const": "contains",
+                "description": "Substring of a string, or element of an array."
+              }
+            ],
+            "title": "CmpOp",
+            "x-concordia-type": "CmpOp"
+          },
+          "Condition": {
+            "additionalProperties": false,
+            "description": "A field condition.",
+            "properties": {
+              "op": {
+                "$ref": "#/$defs/CmpOp",
+                "description": "Operator."
+              },
+              "path": {
+                "description": "Component name then JSON Pointer, e.g. \"Transform/translation/0\" or \"Name\".",
+                "type": "string"
+              },
+              "value": {
+                "description": "Value to compare with.\n\nAny JSON value."
+              }
+            },
+            "required": [
+              "path",
+              "op",
+              "value"
+            ],
+            "title": "Condition",
+            "type": "object",
+            "x-concordia-type": "Condition"
+          },
+          "WorldSel": {
+            "description": "Which world: the scene being edited or the running simulation.",
+            "oneOf": [
+              {
+                "const": "edit",
+                "description": "The scene being edited (default)."
+              },
+              {
+                "const": "play",
+                "description": "The running simulation (exists after sim.play or sim.step)."
+              }
+            ],
+            "title": "WorldSel",
+            "x-concordia-type": "WorldSel"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`query.run` params.",
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "`next_cursor` from the previous page."
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "description": "Maximum rows (1 to 1000, default 100).",
+            "maximum": 1000.0,
+            "minimum": 1.0
+          },
+          "select": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "Components to return per row (default: all)."
+          },
+          "where": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "$ref": "#/$defs/Condition"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "Conditions that must all hold (entities missing the field do not match)."
+          },
+          "with": {
+            "description": "Components every match has.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "without": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "Components no match has."
+          },
+          "world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WorldSel"
+              }
+            ],
+            "description": "\"edit\" (default) or \"play\"."
+          }
+        },
+        "required": [
+          "with"
+        ],
+        "title": "QueryRunParams",
+        "type": "object",
+        "x-concordia-type": "QueryRunParams"
+      },
+      "name": "query_run",
+      "outputSchema": {
+        "$defs": {
+          "Row": {
+            "additionalProperties": false,
+            "description": "One result row.",
+            "properties": {
+              "components": {
+                "additionalProperties": {
+                  "description": "Any JSON value."
+                },
+                "description": "Selected component values.",
+                "type": "object"
+              },
+              "id": {
+                "description": "Entity id.\n\nStable entity id (UUID string).",
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "components"
+            ],
+            "title": "Row",
+            "type": "object",
+            "x-concordia-type": "Row"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`query.run` result.",
+        "properties": {
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Pass as `cursor` to get the next page; absent on the last page."
+          },
+          "rows": {
+            "description": "Matching rows, sorted by id.",
+            "items": {
+              "$ref": "#/$defs/Row"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "QueryRunResult",
+        "type": "object",
+        "x-concordia-type": "QueryRunResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Describe the open scene.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "No params or no result.",
+        "properties": {},
+        "title": "Empty",
+        "type": "object",
+        "x-concordia-type": "Empty"
+      },
+      "name": "scene_info",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.info` result.",
+        "properties": {
+          "components_in_use": {
+            "description": "Component names used by at least one entity, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dirty": {
+            "description": "True if there are unsaved changes.",
+            "type": "boolean"
+          },
+          "entity_count": {
+            "description": "Number of entities.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Display name.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Project-relative path.",
+            "type": "string"
+          },
+          "scene_id": {
+            "description": "Scene id.\n\nStable scene id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id",
+          "name",
+          "path",
+          "dirty",
+          "entity_count",
+          "components_in_use"
+        ],
+        "title": "SceneInfoResult",
+        "type": "object",
+        "x-concordia-type": "SceneInfoResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Create a new empty scene at a project-relative path (written on scene.save).\n\nExample arguments: {\"name\":\"\",\"path\":\"\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.new` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "discard": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "Throw away unsaved changes in the currently open scene."
+          },
+          "name": {
+            "description": "Display name.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Project-relative path ending in `.scene.ron`, e.g. `scenes/arena.scene.ron`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name"
+        ],
+        "title": "SceneNewParams",
+        "type": "object",
+        "x-concordia-type": "SceneNewParams"
+      },
+      "name": "scene_new",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.new` result.",
+        "properties": {
+          "path": {
+            "description": "Its path.",
+            "type": "string"
+          },
+          "scene_id": {
+            "description": "The new scene's id.\n\nStable scene id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id",
+          "path"
+        ],
+        "title": "SceneNewResult",
+        "type": "object",
+        "x-concordia-type": "SceneNewResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Open a scene file; its undo history is restored if the journal matches the file.\n\nExample arguments: {\"path\":\"\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.open` params.",
+        "properties": {
+          "discard": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "Throw away unsaved changes in the currently open scene."
+          },
+          "path": {
+            "description": "Project-relative path to a `.scene.ron` file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "SceneOpenParams",
+        "type": "object",
+        "x-concordia-type": "SceneOpenParams"
+      },
+      "name": "scene_open",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.open` result.",
+        "properties": {
+          "entity_count": {
+            "description": "Number of entities.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "history": {
+            "description": "\"restored\", \"stale\" (file changed outside the engine; undo unavailable) or \"none\".",
+            "type": "string"
+          },
+          "scene_id": {
+            "description": "Scene id.\n\nStable scene id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id",
+          "entity_count",
+          "history"
+        ],
+        "title": "SceneOpenResult",
+        "type": "object",
+        "x-concordia-type": "SceneOpenResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Write the open scene in canonical form (to its path, or to a new path).\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.save` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor recorded in the journal (defaults to the session's, else system:engine)."
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Save to this project-relative path instead (becomes the scene's path)."
+          }
+        },
+        "title": "SceneSaveParams",
+        "type": "object",
+        "x-concordia-type": "SceneSaveParams"
+      },
+      "name": "scene_save",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.save` result.",
+        "properties": {
+          "bytes": {
+            "description": "Bytes written.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hash": {
+            "description": "World hash at save.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path written.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "bytes",
+          "hash"
+        ],
+        "title": "SceneSaveResult",
+        "type": "object",
+        "x-concordia-type": "SceneSaveResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "The open scene as canonical RON, exactly as `scene.save` would write it, without saving.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "No params or no result.",
+        "properties": {},
+        "title": "Empty",
+        "type": "object",
+        "x-concordia-type": "Empty"
+      },
+      "name": "scene_text",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`scene.text` result.",
+        "properties": {
+          "path": {
+            "description": "Project-relative path of the open scene.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The scene file's text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "text"
+        ],
+        "title": "SceneTextResult",
+        "type": "object",
+        "x-concordia-type": "SceneTextResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Get the JSON Schema of a component, type or method; with no name, the index of all types and methods.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`schema.get` params.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "A type name (e.g. \"Transform\") or method name (e.g. \"entity.spawn\")."
+          }
+        },
+        "title": "SchemaGetParams",
+        "type": "object",
+        "x-concordia-type": "SchemaGetParams"
+      },
+      "name": "schema_get",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`schema.get` result.",
+        "properties": {
+          "schema": {
+            "description": "The schema, method description or index.\n\nAny JSON value."
+          }
+        },
+        "required": [
+          "schema"
+        ],
+        "title": "SchemaGetResult",
+        "type": "object",
+        "x-concordia-type": "SchemaGetResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Pause the play world (keeps it for reads and sim.step).\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.pause` / `sim.stop` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Who is asking (attribution in the log only)."
+          }
+        },
+        "title": "SimControlParams",
+        "type": "object",
+        "x-concordia-type": "SimControlParams"
+      },
+      "name": "sim_pause",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.play` / `sim.pause` / `sim.stop` result.",
+        "properties": {
+          "state": {
+            "description": "\"playing\", \"paused\" or \"stopped\".",
+            "type": "string"
+          },
+          "tick": {
+            "description": "Ticks simulated in the play world.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "tick"
+        ],
+        "title": "SimState",
+        "type": "object",
+        "x-concordia-type": "SimState"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Run the simulation in real time on a play world cloned from the edit world (the scene is never changed).\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.play` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Who is asking (attribution in the log only; the scene is never changed)."
+          },
+          "rate_hz": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "description": "Fixed tick rate (default 60).",
+            "maximum": 1000.0,
+            "minimum": 1.0
+          }
+        },
+        "title": "SimPlayParams",
+        "type": "object",
+        "x-concordia-type": "SimPlayParams"
+      },
+      "name": "sim_play",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.play` / `sim.pause` / `sim.stop` result.",
+        "properties": {
+          "state": {
+            "description": "\"playing\", \"paused\" or \"stopped\".",
+            "type": "string"
+          },
+          "tick": {
+            "description": "Ticks simulated in the play world.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "tick"
+        ],
+        "title": "SimState",
+        "type": "object",
+        "x-concordia-type": "SimState"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Advance the play world by exactly N fixed ticks (creating it, paused, if needed) and return its state hash.\n\nExample arguments: {\"ticks\":0}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.step` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Who is asking (attribution in the log only; the scene is never changed)."
+          },
+          "ticks": {
+            "description": "Ticks to simulate.",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticks"
+        ],
+        "title": "SimStepParams",
+        "type": "object",
+        "x-concordia-type": "SimStepParams"
+      },
+      "name": "sim_step",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.step` result.",
+        "properties": {
+          "tick": {
+            "description": "Ticks simulated so far.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "world_hash": {
+            "description": "Play world state hash (identical across thread counts).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tick",
+          "world_hash"
+        ],
+        "title": "SimStepResult",
+        "type": "object",
+        "x-concordia-type": "SimStepResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Discard the play world.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.pause` / `sim.stop` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Who is asking (attribution in the log only)."
+          }
+        },
+        "title": "SimControlParams",
+        "type": "object",
+        "x-concordia-type": "SimControlParams"
+      },
+      "name": "sim_stop",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`sim.play` / `sim.pause` / `sim.stop` result.",
+        "properties": {
+          "state": {
+            "description": "\"playing\", \"paused\" or \"stopped\".",
+            "type": "string"
+          },
+          "tick": {
+            "description": "Ticks simulated in the play world.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "tick"
+        ],
+        "title": "SimState",
+        "type": "object",
+        "x-concordia-type": "SimState"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Despawn play-world entities by id, or every entity with the given components.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.despawn_batch` params.",
+        "properties": {
+          "entities": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "description": "Stable entity id (UUID string).",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "Entity ids."
+          },
+          "with": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "Components every despawned entity has."
+          }
+        },
+        "title": "DespawnBatchParams",
+        "type": "object",
+        "x-concordia-type": "DespawnBatchParams"
+      },
+      "name": "terra_despawn_batch",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.despawn_batch` result.",
+        "properties": {
+          "count": {
+            "description": "Despawned.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "DespawnBatchResult",
+        "type": "object",
+        "x-concordia-type": "DespawnBatchResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "How Terra stores one entity: archetype, chunk, component storage kinds, pending signals.\n\nExample arguments: {\"entity\":\"01900000-0000-7000-8000-000000000000\"}",
+      "inputSchema": {
+        "$defs": {
+          "WorldSel": {
+            "description": "Which world: the scene being edited or the running simulation.",
+            "oneOf": [
+              {
+                "const": "edit",
+                "description": "The scene being edited (default)."
+              },
+              {
+                "const": "play",
+                "description": "The running simulation (exists after sim.play or sim.step)."
+              }
+            ],
+            "title": "WorldSel",
+            "x-concordia-type": "WorldSel"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.inspect` params.",
+        "properties": {
+          "entity": {
+            "description": "The entity.\n\nStable entity id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WorldSel"
+              }
+            ],
+            "description": "\"edit\" (default) or \"play\"."
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "title": "InspectParams",
+        "type": "object",
+        "x-concordia-type": "InspectParams"
+      },
+      "name": "terra_inspect",
+      "outputSchema": {
+        "$defs": {
+          "ComponentStorage": {
+            "additionalProperties": false,
+            "description": "One component's storage.",
+            "properties": {
+              "name": {
+                "description": "Component.",
+                "type": "string"
+              },
+              "storage": {
+                "description": "dense, shared or tag.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "storage"
+            ],
+            "title": "ComponentStorage",
+            "type": "object",
+            "x-concordia-type": "ComponentStorage"
+          },
+          "PendingSignal": {
+            "additionalProperties": false,
+            "description": "One pending signal type.",
+            "properties": {
+              "count": {
+                "description": "Pending count.",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "description": "Signal type.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "count"
+            ],
+            "title": "PendingSignal",
+            "type": "object",
+            "x-concordia-type": "PendingSignal"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.inspect` result.",
+        "properties": {
+          "archetype": {
+            "description": "Archetype index.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "chunk": {
+            "description": "Chunk index.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "components": {
+            "description": "By name.",
+            "items": {
+              "$ref": "#/$defs/ComponentStorage"
+            },
+            "type": "array"
+          },
+          "pending_signals": {
+            "description": "Delivered next tick.",
+            "items": {
+              "$ref": "#/$defs/PendingSignal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "archetype",
+          "chunk",
+          "components",
+          "pending_signals"
+        ],
+        "title": "InspectResult",
+        "type": "object",
+        "x-concordia-type": "InspectResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Spawn many entities from a template into the play world (never journaled), placed with a seeded distribution.\n\nExample arguments: {\"count\":0,\"template\":\"\"}",
+      "inputSchema": {
+        "$defs": {
+          "Distribution": {
+            "description": "How a spawner arranges its entities around its transform.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "description": "A square grid on the XZ plane, `spacing` meters apart, centered.",
+                "properties": {
+                  "Grid": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "spacing": {
+                        "description": "Meters between neighbors.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "spacing"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "Grid"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Uniformly in a box of these half extents.",
+                "properties": {
+                  "Box": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "half_extents": {
+                        "description": "Half size on each axis, in meters.\n\n3D vector as [x, y, z].",
+                        "items": {
+                          "type": "number"
+                        },
+                        "maxItems": 3,
+                        "minItems": 3,
+                        "type": "array",
+                        "x-concordia-widget": "vec3"
+                      }
+                    },
+                    "required": [
+                      "half_extents"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "Box"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Uniformly in a disc of this radius on the XZ plane.",
+                "properties": {
+                  "Disc": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "radius": {
+                        "description": "Radius in meters.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "radius"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "Disc"
+                ],
+                "type": "object"
+              }
+            ],
+            "title": "Distribution",
+            "x-concordia-type": "Distribution"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.spawn_batch` params.",
+        "properties": {
+          "count": {
+            "description": "1 to 1,000,000.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "distribution": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/Distribution"
+              }
+            ],
+            "description": "Default: a 1 m grid."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              }
+            ],
+            "description": "Center (default origin)."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "description": "Default 0."
+          },
+          "template": {
+            "description": "Template name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template",
+          "count"
+        ],
+        "title": "SpawnBatchParams",
+        "type": "object",
+        "x-concordia-type": "SpawnBatchParams"
+      },
+      "name": "terra_spawn_batch",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.spawn_batch` result.",
+        "properties": {
+          "count": {
+            "description": "Spawned.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "entities": {
+            "description": "The first 1,000 ids.",
+            "items": {
+              "description": "Stable entity id (UUID string).",
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "entities"
+        ],
+        "title": "SpawnBatchResult",
+        "type": "object",
+        "x-concordia-type": "SpawnBatchResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Terra storage counts, skipped commands, and the play schedule's phases and waves.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$defs": {
+          "WorldSel": {
+            "description": "Which world: the scene being edited or the running simulation.",
+            "oneOf": [
+              {
+                "const": "edit",
+                "description": "The scene being edited (default)."
+              },
+              {
+                "const": "play",
+                "description": "The running simulation (exists after sim.play or sim.step)."
+              }
+            ],
+            "title": "WorldSel",
+            "x-concordia-type": "WorldSel"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.stats` params.",
+        "properties": {
+          "world": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WorldSel"
+              }
+            ],
+            "description": "\"edit\" (default) or \"play\"."
+          }
+        },
+        "title": "StatsParams",
+        "type": "object",
+        "x-concordia-type": "StatsParams"
+      },
+      "name": "terra_stats",
+      "outputSchema": {
+        "$defs": {
+          "LodBuckets": {
+            "additionalProperties": false,
+            "description": "Simulation LOD counts.",
+            "properties": {
+              "due": {
+                "description": "Of those, due this tick.",
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "levels": {
+                "description": "Entities with a `SimLod` at levels 0–3.",
+                "items": {
+                  "maximum": 18446744073709551615,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "viewers": {
+                "description": "Entities with `LodViewer`.",
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "viewers",
+              "levels",
+              "due"
+            ],
+            "title": "LodBuckets",
+            "type": "object",
+            "x-concordia-type": "LodBuckets"
+          },
+          "PhaseStats": {
+            "additionalProperties": false,
+            "description": "One phase of the play schedule.",
+            "properties": {
+              "phase": {
+                "description": "e.g. \"PostPhysics\".",
+                "type": "string"
+              },
+              "waves": {
+                "description": "In order; a wave's names run in parallel.",
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "phase",
+              "waves"
+            ],
+            "title": "PhaseStats",
+            "type": "object",
+            "x-concordia-type": "PhaseStats"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`terra.stats` result.",
+        "properties": {
+          "archetypes": {
+            "description": "Archetypes.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "columns": {
+            "description": "Columns.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "entities": {
+            "description": "Entities.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lod": {
+            "$ref": "#/$defs/LodBuckets",
+            "description": "Simulation LOD."
+          },
+          "phases": {
+            "description": "Play schedule (empty for edit).",
+            "items": {
+              "$ref": "#/$defs/PhaseStats"
+            },
+            "type": "array"
+          },
+          "shared_values": {
+            "description": "Shared and tag values.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped_commands": {
+            "description": "Commands whose target was gone.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entities",
+          "archetypes",
+          "columns",
+          "shared_values",
+          "skipped_commands",
+          "phases",
+          "lod"
+        ],
+        "title": "StatsResult",
+        "type": "object",
+        "x-concordia-type": "StatsResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Roll back and close this session's open transaction.\n\nExample arguments: {\"txn\":\"\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.commit` / `txn.abort` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "txn": {
+            "description": "The id from txn.begin.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "txn"
+        ],
+        "title": "TxnRefParams",
+        "type": "object",
+        "x-concordia-type": "TxnRefParams"
+      },
+      "name": "txn_abort",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.commit` / `txn.abort` result.",
+        "properties": {
+          "ops": {
+            "description": "Number of ops in the transaction.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ops"
+        ],
+        "title": "OpsResult",
+        "type": "object",
+        "x-concordia-type": "OpsResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Start a transaction: later mutating calls from this session join it until txn.commit or txn.abort.\n\nExample arguments: {\"label\":\"\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.begin` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "label": {
+            "description": "What the transaction does, e.g. \"build arena\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "TxnBeginParams",
+        "type": "object",
+        "x-concordia-type": "TxnBeginParams"
+      },
+      "name": "txn_begin",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.begin` result.",
+        "properties": {
+          "txn": {
+            "description": "Pass this to txn.commit or txn.abort.\n\nTransaction id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "txn"
+        ],
+        "title": "TxnBeginResult",
+        "type": "object",
+        "x-concordia-type": "TxnBeginResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Commit this session's open transaction (one undo step).\n\nExample arguments: {\"txn\":\"\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.commit` / `txn.abort` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "txn": {
+            "description": "The id from txn.begin.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "txn"
+        ],
+        "title": "TxnRefParams",
+        "type": "object",
+        "x-concordia-type": "TxnRefParams"
+      },
+      "name": "txn_commit",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.commit` / `txn.abort` result.",
+        "properties": {
+          "ops": {
+            "description": "Number of ops in the transaction.",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ops"
+        ],
+        "title": "OpsResult",
+        "type": "object",
+        "x-concordia-type": "OpsResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List recent history events (commit, undo, redo, abort, save), oldest first.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.history` params.",
+        "properties": {
+          "limit": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "description": "Maximum entries (default 50).",
+            "maximum": 10000.0,
+            "minimum": 1.0
+          }
+        },
+        "title": "TxnHistoryParams",
+        "type": "object",
+        "x-concordia-type": "TxnHistoryParams"
+      },
+      "name": "txn_history",
+      "outputSchema": {
+        "$defs": {
+          "HistoryRow": {
+            "additionalProperties": false,
+            "description": "One history event.",
+            "properties": {
+              "actor": {
+                "description": "Who.\n\nWho makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              },
+              "entities": {
+                "description": "Entities the transaction touched (commit, undo, redo).",
+                "items": {
+                  "description": "Stable entity id (UUID string).",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "description": "\"commit\", \"undo\", \"redo\", \"abort\" or \"save\".",
+                "type": "string"
+              },
+              "label": {
+                "description": "Transaction label (or saved path).",
+                "type": "string"
+              },
+              "ops": {
+                "description": "Op count (commit).",
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Abort reason."
+              },
+              "seq": {
+                "description": "Sequence number.",
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "description": "Transaction id (UUID string).",
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                ],
+                "description": "The target transaction (undo, redo)."
+              },
+              "time_ms": {
+                "description": "When, in milliseconds since the Unix epoch.",
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "txn": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "description": "Transaction id (UUID string).",
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                ],
+                "description": "The transaction (commit, abort)."
+              },
+              "undone": {
+                "description": "For a commit: whether it is currently undone.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "seq",
+              "kind",
+              "actor",
+              "label",
+              "ops",
+              "time_ms",
+              "entities",
+              "undone"
+            ],
+            "title": "HistoryRow",
+            "type": "object",
+            "x-concordia-type": "HistoryRow"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.history` result.",
+        "properties": {
+          "entries": {
+            "description": "Events, oldest first.",
+            "items": {
+              "$ref": "#/$defs/HistoryRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "TxnHistoryResult",
+        "type": "object",
+        "x-concordia-type": "TxnHistoryResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Redo the latest undone transaction, attributed to the caller.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.undo` / `txn.redo` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          }
+        },
+        "title": "ActorOnly",
+        "type": "object",
+        "x-concordia-type": "ActorOnly"
+      },
+      "name": "txn_redo",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.undo` / `txn.redo` result.",
+        "properties": {
+          "by": {
+            "description": "Who undid or redid it.\n\nWho makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+            "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+            "type": "string"
+          },
+          "label": {
+            "description": "Its label.",
+            "type": "string"
+          },
+          "txn": {
+            "description": "The transaction undone or redone.\n\nTransaction id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "txn",
+          "label",
+          "by"
+        ],
+        "title": "UndoResult",
+        "type": "object",
+        "x-concordia-type": "UndoResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Undo the latest committed transaction (any session's), attributed to the caller.\n\nExample arguments: {}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.undo` / `txn.redo` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          }
+        },
+        "title": "ActorOnly",
+        "type": "object",
+        "x-concordia-type": "ActorOnly"
+      },
+      "name": "txn_undo",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.undo` / `txn.redo` result.",
+        "properties": {
+          "by": {
+            "description": "Who undid or redid it.\n\nWho makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+            "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+            "type": "string"
+          },
+          "label": {
+            "description": "Its label.",
+            "type": "string"
+          },
+          "txn": {
+            "description": "The transaction undone or redone.\n\nTransaction id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "txn",
+          "label",
+          "by"
+        ],
+        "title": "UndoResult",
+        "type": "object",
+        "x-concordia-type": "UndoResult"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Undo every transaction back to and including `txn` (from txn.history), each attributed to the caller.\n\nExample arguments: {\"txn\":\"\"}",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.undo_to` params.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+                "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+                "type": "string"
+              }
+            ],
+            "description": "Actor (defaults to the session's)."
+          },
+          "txn": {
+            "description": "The oldest transaction to undo (a commit's `txn` from txn.history).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "txn"
+        ],
+        "title": "TxnUndoToParams",
+        "type": "object",
+        "x-concordia-type": "TxnUndoToParams"
+      },
+      "name": "txn_undo_to",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "`txn.undo_to` result.",
+        "properties": {
+          "by": {
+            "description": "Who undid them.\n\nWho makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+            "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+            "type": "string"
+          },
+          "undone": {
+            "description": "The transactions undone, latest first (txn.redo replays them oldest first).",
+            "items": {
+              "description": "Transaction id (UUID string).",
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "undone",
+          "by"
+        ],
+        "title": "UndoToResult",
+        "type": "object",
+        "x-concordia-type": "UndoToResult"
+      }
+    }
+  ],
+  "schema_index": {
+    "schema": {
+      "components": [
+        {
+          "addable": true,
+          "category": "LOD",
+          "description": "Where simulation LOD levels start and how often each level ticks; shared per archetype.",
+          "name": "LodProfile"
+        },
+        {
+          "addable": true,
+          "category": "LOD",
+          "description": "Marks an entity that simulation LOD is measured from (the player, a scene's camera rig).",
+          "name": "LodViewer"
+        },
+        {
+          "addable": true,
+          "category": "Core",
+          "description": "Human-readable entity name. Not required to be unique.",
+          "name": "Name"
+        },
+        {
+          "addable": false,
+          "category": "Core",
+          "description": "Hierarchy link to the parent entity's stable id.",
+          "name": "Parent"
+        },
+        {
+          "addable": false,
+          "category": "LOD",
+          "description": "An entity's simulation LOD this tick (hashed; written only by `terra.lod`).",
+          "name": "SimLod"
+        },
+        {
+          "addable": false,
+          "category": "Simulation",
+          "description": "Places `count` entities of `template` when play starts (the edit world keeps only this).",
+          "name": "Spawner"
+        },
+        {
+          "addable": true,
+          "category": "Core",
+          "description": "Words that label an entity for selectors (e.g. the playtest assertions' `tag(\"player\")`).",
+          "name": "Tags"
+        },
+        {
+          "addable": true,
+          "category": "Core",
+          "description": "Local transform relative to `Parent` (or to the world if there is no parent).",
+          "name": "Transform"
+        },
+        {
+          "addable": true,
+          "category": "Core",
+          "description": "Velocity integrated into `Transform` by `integrate_velocity` every fixed tick.",
+          "name": "Velocity"
+        }
+      ],
+      "methods": [
+        "component.add",
+        "component.get",
+        "component.patch",
+        "component.remove",
+        "component.set",
+        "entity.create",
+        "entity.despawn",
+        "entity.duplicate",
+        "entity.get",
+        "entity.reparent",
+        "entity.spawn",
+        "entity.templates",
+        "events.subscribe",
+        "events.unsubscribe",
+        "log.tail",
+        "query.run",
+        "resource.read",
+        "scene.info",
+        "scene.new",
+        "scene.open",
+        "scene.save",
+        "scene.text",
+        "schema.get",
+        "session.open",
+        "sim.pause",
+        "sim.play",
+        "sim.step",
+        "sim.stop",
+        "terra.despawn_batch",
+        "terra.inspect",
+        "terra.spawn_batch",
+        "terra.stats",
+        "txn.abort",
+        "txn.begin",
+        "txn.commit",
+        "txn.history",
+        "txn.redo",
+        "txn.undo",
+        "txn.undo_to"
+      ],
+      "title": "Concordia type index",
+      "types": [
+        {
+          "description": "How a spawner arranges its entities around its transform.",
+          "kind": "enum",
+          "name": "Distribution"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "kind": "primitive",
+          "name": "EntityId"
+        },
+        {
+          "description": "Trait: ticks less often far from every `LodViewer` (adds a shared `LodProfile`).",
+          "kind": "struct",
+          "name": "Lod"
+        },
+        {
+          "category": "LOD",
+          "description": "Where simulation LOD levels start and how often each level ticks; shared per archetype.",
+          "kind": "struct",
+          "name": "LodProfile"
+        },
+        {
+          "category": "LOD",
+          "description": "Marks an entity that simulation LOD is measured from (the player, a scene's camera rig).",
+          "kind": "struct",
+          "name": "LodViewer"
+        },
+        {
+          "description": "Trait: moves at a constant velocity (adds `Transform` and `Velocity`).",
+          "kind": "struct",
+          "name": "Movement"
+        },
+        {
+          "category": "Core",
+          "description": "Human-readable entity name. Not required to be unique.",
+          "kind": "struct",
+          "name": "Name"
+        },
+        {
+          "category": "Core",
+          "description": "Hierarchy link to the parent entity's stable id.",
+          "kind": "struct",
+          "name": "Parent"
+        },
+        {
+          "description": "Rotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+          "kind": "array",
+          "name": "Quat"
+        },
+        {
+          "category": "LOD",
+          "description": "An entity's simulation LOD this tick (hashed; written only by `terra.lod`).",
+          "kind": "struct",
+          "name": "SimLod"
+        },
+        {
+          "category": "Simulation",
+          "description": "Places `count` entities of `template` when play starts (the edit world keeps only this).",
+          "kind": "struct",
+          "name": "Spawner"
+        },
+        {
+          "description": "",
+          "kind": "primitive",
+          "name": "String"
+        },
+        {
+          "category": "Core",
+          "description": "Words that label an entity for selectors (e.g. the playtest assertions' `tag(\"player\")`).",
+          "kind": "struct",
+          "name": "Tags"
+        },
+        {
+          "category": "Core",
+          "description": "Local transform relative to `Parent` (or to the world if there is no parent).",
+          "kind": "struct",
+          "name": "Transform"
+        },
+        {
+          "description": "3D vector as [x, y, z].",
+          "kind": "array",
+          "name": "Vec3"
+        },
+        {
+          "category": "Core",
+          "description": "Velocity integrated into `Transform` by `integrate_velocity` every fixed tick.",
+          "kind": "struct",
+          "name": "Velocity"
+        },
+        {
+          "description": "",
+          "kind": "primitive",
+          "name": "bool"
+        },
+        {
+          "description": "",
+          "kind": "primitive",
+          "name": "f32"
+        },
+        {
+          "description": "",
+          "kind": "primitive",
+          "name": "f64"
+        },
+        {
+          "description": "",
+          "kind": "primitive",
+          "name": "u32"
+        },
+        {
+          "description": "",
+          "kind": "primitive",
+          "name": "u64"
+        },
+        {
+          "description": "",
+          "kind": "primitive",
+          "name": "u8"
+        }
+      ]
+    }
+  },
+  "scenes": {
+    "examples/m0-sandbox/scenes/main.scene.ron": {
+      "blake3": "d49beb6106c0bdd08db8d1a0a2713cff5348628792960ad566c1e15c9ef4648a",
+      "bytes": 193
+    },
+    "examples/m1-physics-stack/scenes/stack.scene.ron": {
+      "blake3": "c2432c9e6c09f746ebea2226ef94500c6bd26ec89843e70fe4ad89b7a06460f0",
+      "bytes": 39275
+    },
+    "examples/m10-shadows/scenes/glass_hall.scene.ron": {
+      "blake3": "fc0be7bc1968a0ce7096fefd3d0b591ef8db65c9d6d2aeeebc87caf522ed9b2b",
+      "bytes": 20771
+    },
+    "examples/m10-shadows/scenes/lantern_hall.scene.ron": {
+      "blake3": "b3708d42df4db7d936b091d85b60f0647b679c473c3320440b7d93b5c2164728",
+      "bytes": 1367717
+    },
+    "examples/m10-shadows/scenes/rubble.scene.ron": {
+      "blake3": "73dfd3dbd9ec29f1d482cf5187fd65b3a5d54dcf3474cdd0aa12c0df4751bd26",
+      "bytes": 23329
+    },
+    "examples/m10-shadows/scenes/spell_arena.scene.ron": {
+      "blake3": "7f9815fdaa2aa5b7cfca7ec0ad48f02f4014a995f2406539da8c67b6c60f854b",
+      "bytes": 98047
+    },
+    "examples/m11-sparx/scenes/brazier_hall.scene.ron": {
+      "blake3": "e9a7bcf158f67dca6b73839f94a652e9cd2f17b1eb86a33d63b2aebecf2ad147",
+      "bytes": 173091
+    },
+    "examples/m11-sparx/scenes/campfire.scene.ron": {
+      "blake3": "96cc718287b409c0b073aa6e7e1f087b6fe136d54907428a01cbf92887f2a5af",
+      "bytes": 8455
+    },
+    "examples/m11-sparx/scenes/comet_trail.scene.ron": {
+      "blake3": "75f3d6b97856d153765920168499165b0ad309dfe63c2ddc6d742fe5b3fdfa27",
+      "bytes": 5584
+    },
+    "examples/m11-sparx/scenes/glass_and_fog.scene.ron": {
+      "blake3": "4d23246f49f0cf784bb818ee865b126e97cd7cdb54490a3f3e5f7a64e8c6f9a3",
+      "bytes": 13619
+    },
+    "examples/m11-sparx/scenes/million_motes.scene.ron": {
+      "blake3": "bf8e656cfcd5dba325f2fd5d74b7d42dbd7e5971aa72b47d0bb8092f263eb305",
+      "bytes": 5542
+    },
+    "examples/m11-sparx/scenes/shard_burst.scene.ron": {
+      "error": "SceneParse"
+    },
+    "examples/m11-sparx/scenes/spark_fountain.scene.ron": {
+      "blake3": "74e60daef2baf0f79f50d8e6d06893aa764ab72a37519ea5323562a7cf83db67",
+      "bytes": 9598
+    },
+    "examples/m12-rig/scenes/crane.scene.ron": {
+      "blake3": "af6a378dc94843daa99d28b6c6031f883c6118ca3cfe3ca1bd3ab4729b4df4a3",
+      "bytes": 9111
+    },
+    "examples/m12-rig/scenes/crowd.scene.ron": {
+      "blake3": "85c933c02e254a647f10e30ffef7ca1693d26fbccbc933bbcaff7fcd7db9fe87",
+      "bytes": 1304603
+    },
+    "examples/m12-rig/scenes/mannequin.scene.ron": {
+      "blake3": "64c57348b7189b32ab5af61563b8ecc4c8a5e916831432b9accccde99a2a8c66",
+      "bytes": 17218
+    },
+    "examples/m12-rig/scenes/reed.scene.ron": {
+      "blake3": "aa2d316902a65b2719efdcba9f987bb9842bd38a299da6373df2975dd633edf8",
+      "bytes": 12302
+    },
+    "examples/m12-rig/scenes/strider.scene.ron": {
+      "blake3": "2c03b5fe8543faafc7a49b2de13e03f12ef06085417b22daa1d8c2297c602f94",
+      "bytes": 18607
+    },
+    "examples/m2-lamplight/scenes/harbour_watch.scene.ron": {
+      "error": "SceneParse"
+    },
+    "examples/m2-lamplight/scenes/town.scene.ron": {
+      "error": "SceneParse"
+    },
+    "examples/m2-scripting/scenes/main.scene.ron": {
+      "blake3": "482334faf7e441e5fc6654ca9b0de1362af4f19fe92e13512710b938b92af5f6",
+      "bytes": 805
+    },
+    "examples/m4-canyon/scenes/canyon.scene.ron": {
+      "blake3": "54b380fd627a570cace4201864b05d8595067a51373373691bfa5066fb50dbde",
+      "bytes": 228556
+    },
+    "examples/m4-lighting/scenes/cornell_spell.scene.ron": {
+      "blake3": "e84c0b9095ed58d5c4b0efe32cc7ee093cb520fcb9e8fb5cf648fcc4974a5845",
+      "bytes": 10053
+    },
+    "examples/m4-lighting/scenes/iso_arena.scene.ron": {
+      "blake3": "03e74339805a1a33f0ae32ac558ebeaab21b2c5058a9a052c2b3c9ad31d799ca",
+      "bytes": 39236
+    },
+    "examples/m4-lighting/scenes/point_seams.scene.ron": {
+      "blake3": "124797da86bcf999857c11d402414c2f38ed9e74a487907709681cfcc2993640",
+      "bytes": 10548
+    },
+    "examples/m4-lighting/scenes/spell_arena_256.scene.ron": {
+      "blake3": "582c68d5f4b4b0f697e4d18a6e7942dab6434f10f1e65093650c973044a5adbf",
+      "bytes": 174665
+    },
+    "examples/m4-lighting/scenes/spell_arena_direct.scene.ron": {
+      "blake3": "7566c9dad3aab73f14c1c0af7c74c5eae34481bfb4415b57f524cf4b09ec68ce",
+      "bytes": 23342
+    },
+    "examples/m4-lighting/scenes/spell_arena_soft.scene.ron": {
+      "blake3": "d154b6c30f10fd91030b46d6317a29a1fb829d5899fe932db3e29c7dc6e823d2",
+      "bytes": 23340
+    },
+    "examples/m4-lighting/scenes/sun_courtyard.scene.ron": {
+      "blake3": "cdc2f97b24ed3c9738867fa709d71780055d3976bed49fc7c1626d7b32a14da1",
+      "bytes": 37425
+    },
+    "examples/m4-lighting/scenes/sun_courtyard_soft.scene.ron": {
+      "blake3": "5670e24467e38539588ea04651a5576ff1a447e26ce19772f12e665d1f934d94",
+      "bytes": 37433
+    },
+    "examples/m8-quarry/scenes/quarry.scene.ron": {
+      "blake3": "cca5f54d590f6e6e9a3a67bea3daf8e8ff405f5efb0fd34381122bf142399601",
+      "bytes": 24507
+    },
+    "examples/m9-photon/scenes/atrium.scene.ron": {
+      "blake3": "03b69ada3fa634fae834b8002dcde7358b001c73aec470e93a879d3d4e69d4fa",
+      "bytes": 14421
+    },
+    "examples/m9-photon/scenes/dark_room.scene.ron": {
+      "blake3": "1c5e89af58d29f1620492e5a2c1c47a36f5d1abf5a01ea7fcf516a53136e3a8e",
+      "bytes": 11447
+    },
+    "examples/m9-photon/scenes/door.scene.ron": {
+      "blake3": "3cbd974caf28fe776cb229b577ba662226e0525ae96e879d6b1552c69dd0ffbf",
+      "bytes": 12391
+    },
+    "examples/m9-photon/scenes/fog_hall.scene.ron": {
+      "blake3": "8054bb0022ef11cb03d298f5d4412485a1784a3da5334c2d42779c309498b614",
+      "bytes": 18953
+    },
+    "examples/m9-photon/scenes/gallery.scene.ron": {
+      "blake3": "df2e3a2e102dbc86d3ca5dbad327ad5cc6dd1a0526d6e64595cf91763e224f80",
+      "bytes": 13488
+    },
+    "examples/unreal-sample-port/scenes/door.scene.ron": {
+      "blake3": "f72bdf15342df527feda95b5fe79b6bf0c811314542f32afd9d13eb596720e8b",
+      "bytes": 2691
+    }
+  }
+}

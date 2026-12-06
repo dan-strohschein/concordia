@@ -65,7 +65,48 @@ pub(super) struct Deliberate {
 }
 
 /// M6's deliberate changes, in merge order.
-pub(super) const DELIBERATE: &[Deliberate] = &[];
+pub(super) const DELIBERATE: &[Deliberate] = &[Deliberate {
+    what: "the `plugin` actor kind: every actor `pattern` and its doc line gain `plugin`",
+    pr: "#422 (6.2a)",
+    apply: plugin_actor_kind,
+}];
+
+/// 6.2a: `ActorKind::Plugin` joins the actor grammar wherever a schema states it.
+fn plugin_actor_kind(pins: &mut Pins) {
+    let swaps = [
+        (
+            "^(human|agent|system|tool|script):",
+            "^(human|agent|system|tool|script|plugin):",
+        ),
+        (
+            "<human|agent|system|tool|script>:",
+            "<human|agent|system|tool|script|plugin>:",
+        ),
+    ];
+    for value in pins
+        .tools
+        .iter_mut()
+        .chain([&mut pins.schema_index, &mut pins.initialize])
+    {
+        for (old, new) in swaps {
+            replace_in_strings(value, old, new);
+        }
+    }
+}
+
+/// Replaces `old` with `new` in every string inside `value`.
+fn replace_in_strings(value: &mut Value, old: &str, new: &str) {
+    match value {
+        Value::String(s) if s.contains(old) => *s = s.replace(old, new),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|v| replace_in_strings(v, old, new)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|v| replace_in_strings(v, old, new)),
+        _ => {}
+    }
+}
 
 /// The pre-M6 pins with every deliberate change applied.
 pub(super) fn apply_deliberate(mut pins: Pins) -> Pins {
@@ -240,10 +281,16 @@ pub(super) fn assert_same(expected: &Pins, now: &Pins) {
     let mut scene = Vec::new();
     diffs("scenes", &scenes(expected), &scenes(now), &mut scene);
     problems.extend(scene);
+    let applied: Vec<String> = DELIBERATE
+        .iter()
+        .map(|d| format!("- {} ({})", d.what, d.pr))
+        .collect();
     assert!(
         problems.is_empty(),
-        "{} differences from the pre-M6 pins (plus M6's deliberate changes):\n{}",
+        "{} differences from the pre-M6 pins, after M6's deliberate changes:\n{}\n\n{}\n\nA \
+         difference no PR made on purpose is a regression; never re-capture the pins to hide it.",
         problems.len(),
+        applied.join("\n"),
         problems.join("\n")
     );
 }
