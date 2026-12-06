@@ -3278,7 +3278,8 @@
       "bytes": 5542
     },
     "examples/m11-sparx/scenes/shard_burst.scene.ron": {
-      "error": "SceneParse"
+      "blake3": "cab0fae826c06a3a5acdd6498a9e8232155292697174f8c946871fec01088c7f",
+      "bytes": 7288
     },
     "examples/m11-sparx/scenes/spark_fountain.scene.ron": {
       "blake3": "74e60daef2baf0f79f50d8e6d06893aa764ab72a37519ea5323562a7cf83db67",
@@ -3305,10 +3306,12 @@
       "bytes": 18607
     },
     "examples/m2-lamplight/scenes/harbour_watch.scene.ron": {
-      "error": "SceneParse"
+      "blake3": "9dc6a4992194b24309e20dd9cd0eab65b2a84e671180194c4fa4eae82498ed06",
+      "bytes": 1001734
     },
     "examples/m2-lamplight/scenes/town.scene.ron": {
-      "error": "SceneParse"
+      "blake3": "791f86b29a8151751782575db687ddde0b3b6641080962b83f31fe78495903ed",
+      "bytes": 999719
     },
     "examples/m2-scripting/scenes/main.scene.ron": {
       "blake3": "482334faf7e441e5fc6654ca9b0de1362af4f19fe92e13512710b938b92af5f6",

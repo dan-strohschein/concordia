@@ -203,6 +203,7 @@ async fn scenes(bin: &Path, root: &Path, scratch: &Path) -> BTreeMap<String, Val
         let copy = scratch.join(project.to_str().unwrap().replace('/', "_"));
         let skip = [".concordia", "build", "target"];
         concordia_tests::copy_project_skipping(&root.join(&project), &copy, &skip).unwrap();
+        install_modules(&copy);
         let client = spawn(bin, &copy).await;
         for scene in scenes {
             let key = project.join(&scene).to_str().unwrap().to_owned();
@@ -211,6 +212,40 @@ async fn scenes(bin: &Path, root: &Path, scratch: &Path) -> BTreeMap<String, Val
         client.shutdown().await;
     }
     pins
+}
+
+/// Puts the project's built script modules (`[[scripts.module]]` paths under `build/`, which git
+/// ignores) in place from the shared fixtures (`just wasm`, `just native-fixtures`), so its
+/// scenes open with their module components registered.
+fn install_modules(project: &Path) {
+    let manifest = std::fs::read_to_string(project.join("concordia.toml")).unwrap();
+    let manifest: toml::Table = toml::from_str(&manifest).unwrap();
+    let modules = manifest
+        .get("scripts")
+        .and_then(|s| s.get("module"))
+        .and_then(|m| m.as_array());
+    for module in modules.into_iter().flatten() {
+        let (Some(kind), Some(path)) = (module["kind"].as_str(), module["path"].as_str()) else {
+            continue;
+        };
+        let Some(name) = path.strip_prefix("build/") else {
+            continue;
+        };
+        let (built, file) = match kind {
+            "wasm" => {
+                let stem = name.trim_end_matches(".wasm");
+                (concordia_tests::wasm_fixture_path(stem), name.to_owned())
+            }
+            "native" => {
+                let file = format!("{name}.{}", std::env::consts::DLL_EXTENSION);
+                (concordia_tests::native_fixture_path(name), file)
+            }
+            _ => continue,
+        };
+        let built = built.unwrap_or_else(|e| panic!("{}: {e}", project.display()));
+        std::fs::create_dir_all(project.join("build")).unwrap();
+        std::fs::copy(built, project.join("build").join(file)).unwrap();
+    }
 }
 
 /// `scene`'s canonical text, hashed, or why it doesn't open.
