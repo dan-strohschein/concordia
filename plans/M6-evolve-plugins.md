@@ -282,7 +282,26 @@ _(pending)_
 _(pending)_
 
 #### 6.5b
-_(pending)_
+**Built (2026-12-06):** plugins in the running engine (ADR-0143's lifecycle part).
+- **`concordia-evolve`:** `PluginsModule` (`src/engine/`), added by `concordia-app` last when `concordia.toml` has `[plugins]`; the `PluginHost` trait (`kind`, `load`, `reload`) and `LoadedPlugin`, which hosts implement; `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.reload` and `plugin.check` (`missing`: a non-loaded plugin's components in the open scene, by plugin, with entity counts; `ToolSize` warns when a method's tool definition is over 2,000 tokens, D5). No method approves, grants or revokes.
+- **`concordia-api`:** `EngineModule::started`; `Engine::set_inactive_plugins`/`known_plugins`; the `methods` event topic; `RemoteEngine` mirrors the host's dynamic tier (`transport/mirror.rs`). `component.get` and the write guard treat an inactive plugin's components as opaque.
+- **`concordia-scene`:** `ReadOptions::with_inactive`/`is_inactive`, `format_with_options`. **`concordia-cli`:** `concordia fmt` reads with the project's known plugins. **`concordia-assets`:** `AssetDb::unregister`. **`concordia-gen`:** `ProviderRegistry::without`.
+- **`concordia-studio`:** `team.toml [plugins."<id>"] roles/skills`, `PluginOffer`, `Roster::load_with`; the hook denies `concordia plugin approve|grant|revoke` for every role and the main session. **`concordia-mcp`:** the role gate adds synced `plugin-*` roles from `policy.json`.
+- **Tests:** `cargo nextest run -p concordia-evolve --test engine`; `-p concordia-mcp --test integration -E 'test(attached_mcp_sees_plugin_tools_and_list_changed)'`; `-p concordia-app --test integration -E 'test(project_without_plugins_has_no_plugins_module)'`; `-p concordia-cli --test cli_fmt -E 'test(fmt_keeps_opaque_components_byte_identical)'`; `-p concordia-studio --test hook_pre_tool_use --test sync_behavior -E 'test(/agents_cannot_run_plugin|plugin_roles_sync_only_when_listed/)'`; `-p concordia-assets --test sidecar -E 'test(unregistered_importer)'`; `-p concordia-gen --lib -E 'test(without_removes)'`; `-p concordia-api --lib -E 'test(mirror_replaces)'`.
+
+**Decisions:**
+- **`PluginsModule` lives in `concordia-evolve`,** next to the project model it reads; hosts plug in through `PluginHost`, so evolve stays free of dylib and wasmtime code.
+- **`concordia-api` and `concordia-scene` take `PluginId` from `concordia-evolve-api`,** not `concordia-evolve`, which now depends on `concordia-api` (a cycle otherwise). 6.3 makes the same change.
+- **A new `EngineModule::started` hook** loads enabled plugins once the engine is built: loading needs the method registry and other modules' state, which `register_types` and `methods` can't reach.
+- **Enable loads first, then writes `enabled = true`** (one undoable `Document` edit through `Engine::write_text`, so it needs an open scene); a failed load writes nothing. Undo and redo reach the module through `documents_changed` on `concordia.toml`, which reconciles the loaded set with the file.
+- **Inactive plugins:** registered types can't be unregistered, so a disabled or failed plugin is marked inactive (`Engine::set_inactive_plugins`): the next `scene.open` reads its components opaque, and `component.get` and the write guard treat them as opaque too. 6.5a's tests pass unchanged.
+- **Enable and disable dirty the open scene,** because the toml edit is in the scene's command log (as after `graph.apply`). This is harmless: saving changes no byte (`saving_after_plugin_enable_or_disable_leaves_the_scene_bytes_unchanged`). The editor's save prompt on that flag is a known UX gap for M7.
+- **`plugin.check` reports missing plugins itself** (`missing`) rather than changing `scene.info`'s schema.
+- **Tool size is the tool definition's JSON length / 4,** the estimate `role_tool_budget.rs` uses.
+- **Attached clients follow a `methods` event topic** (the generation and every dynamic method's `schema.get` description) instead of polling; `RemoteEngine` replaces its dynamic tier only when the set changed, so MCP sends one `tools/list_changed` per real change. The new topic changes the `events.subscribe` schema (snapshot and editor schemas regenerated).
+- **Plugin roles** are named `plugin-<id with dots as dashes>-<role>` (a valid `RoleId`), sync only when the plugin is loaded and `team.toml` lists them, name every tool explicitly, and resolve against the base catalog plus the plugin's tools. `concordia mcp` rebuilds its policy from the engine, which has no plugin roles, so it adds the synced `plugin-*` roles from `policy.json` when its source hash matches.
+- **The hook's deny rule over-matches on purpose:** any command with the words `plugin` then `approve|grant|revoke` is denied (quoting and separators included), even inside an `echo`; a human runs those.
+- Unreal enables plugins per project and needs an editor restart; Godot toggles editor plugins live; Bevy builds its plugin set at startup. We enable live, undoably, with opaque data in between.
 
 #### 6.6b
 _(pending)_
