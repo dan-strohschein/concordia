@@ -675,3 +675,54 @@ fn methods_events_follow_only_real_changes() {
     rig.ok("plugin.list", json!({}));
     assert_eq!(methods_events(&rig), 1, "one event per change");
 }
+
+#[test]
+fn an_undeclared_provider_version_survives_a_minor_update() {
+    let host = common::host::LinkedHost::default()
+        .link(ID, || Box::new(common::host::HelloUndeclared))
+        .reloading(ID, || Box::new(common::host::HelloUndeclared));
+    let setup = Setup {
+        host: Arc::new(host),
+        ..Setup::default()
+    };
+    let mut rig = Rig::build(project(), setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    enable(&mut rig);
+    let version = |rig: &mut Rig| -> Value {
+        let list = rig.ok("gen.list", json!({}));
+        let provider = list["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == PROVIDER)
+            .cloned();
+        provider.expect("listed")["version"].clone()
+    };
+    assert_eq!(version(&mut rig), json!(1), "the plugin's major (1.0.0)");
+    let run = json!({"provider": PROVIDER, "request": {"words": 2}, "seed": 4, "path": "assets/kept.greet"});
+    rig.ok("gen.run", run);
+
+    // A rebuild at 1.4.0: same major, so the recipe still matches.
+    let manifest = rig.dir.path().join("plugins/hello/evolve.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        text.replace("version = \"1.0.0\"", "version = \"1.4.0\""),
+    )
+    .unwrap();
+    rig.ok("plugin.reload", json!({"id": ID}));
+    assert_eq!(version(&mut rig), json!(1));
+    let path = rig.dir.path().join("assets/kept.greet");
+    let made = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let restored = rig.ok("gen.restore", json!({}));
+    assert_eq!(
+        restored["restored"],
+        json!(["assets/kept.greet"]),
+        "{restored}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), made);
+}

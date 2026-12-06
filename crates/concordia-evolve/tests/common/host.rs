@@ -39,41 +39,56 @@ pub struct Hello;
 
 impl Plugin for Hello {
     fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
-        r.component(concordia_script_guest::describe_type::<Greeter>())?;
-        r.importer(ImporterDesc {
-            name: super::IMPORTER.into(),
-            version: 1,
-            extensions: vec!["greet".into()],
-        })?;
-        r.gen_provider(GenDesc {
-            id: super::PROVIDER.into(),
-            kind: "texture".into(),
-            extensions: vec!["greet".into()],
-            request_schema: json!({
-                "type": "object",
-                "properties": {"words": {"type": "integer", "minimum": 1}},
-                "additionalProperties": false
-            }),
-            procedural: true,
-            version: Some(super::PROVIDER_VERSION),
-        })?;
-        r.studio_role("greeter", GREETER_ROLE)?;
-        r.method(
-            MethodDesc::new("greet", "Spawn a greeter named `name`.")
-                .mutating()
-                .params::<GreetParams>(),
-            |params, host| {
-                let name = params["name"].as_str().unwrap_or("greeter");
-                host.invoke(
-                    "entity.spawn",
-                    json!({"components": {
-                        "Name": name,
-                        "acme.hello.Greeter": {"greeting": "hello", "count": 0},
-                    }}),
-                )
-            },
-        )
+        register_hello(r, Some(super::PROVIDER_VERSION))
     }
+}
+
+/// `acme.hello` with no declared provider version (it follows the plugin's major).
+#[derive(Default)]
+pub struct HelloUndeclared;
+
+impl Plugin for HelloUndeclared {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        register_hello(r, None)
+    }
+}
+
+/// `acme.hello`'s registration, its provider declaring `version`.
+fn register_hello(r: &mut Registrar, version: Option<u32>) -> Result<(), RegisterError> {
+    r.component(concordia_script_guest::describe_type::<Greeter>())?;
+    r.importer(ImporterDesc {
+        name: super::IMPORTER.into(),
+        version: 1,
+        extensions: vec!["greet".into()],
+    })?;
+    r.gen_provider(GenDesc {
+        id: super::PROVIDER.into(),
+        kind: "texture".into(),
+        extensions: vec!["greet".into()],
+        request_schema: json!({
+            "type": "object",
+            "properties": {"words": {"type": "integer", "minimum": 1}},
+            "additionalProperties": false
+        }),
+        procedural: true,
+        version,
+    })?;
+    r.studio_role("greeter", GREETER_ROLE)?;
+    r.method(
+        MethodDesc::new("greet", "Spawn a greeter named `name`.")
+            .mutating()
+            .params::<GreetParams>(),
+        |params, host| {
+            let name = params["name"].as_str().unwrap_or("greeter");
+            host.invoke(
+                "entity.spawn",
+                json!({"components": {
+                    "Name": name,
+                    "acme.hello.Greeter": {"greeting": "hello", "count": 0},
+                }}),
+            )
+        },
+    )
 }
 
 /// `acme.hello` after a reload that dropped its importer and gen provider.

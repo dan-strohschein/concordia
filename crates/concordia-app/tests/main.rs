@@ -10,6 +10,7 @@ mod nav;
 mod nav_guest;
 mod opaque;
 mod player;
+mod plugins;
 mod prefab;
 mod project;
 mod replay_ab;

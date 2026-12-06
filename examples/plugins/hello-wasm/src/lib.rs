@@ -1,6 +1,7 @@
 //! `concordia.hello-wasm`, Evolve's sample WASM plugin (M6 6.4): a counter component and the
 //! system that advances it, a method that spawns a counter through the Engine API, and a seeded
-//! noise provider. The same code builds natively (its tests) and for `wasm32-wasip2`.
+//! noise provider. The same code builds natively (its tests) and for `wasm32-wasip2`. The `v2`
+//! feature adds the read-only method `hello-wasm.wave`, for hot-reload tests.
 
 use concordia_evolve_api::wasm::{RunCtx, SimRng, WasmPlugin, describe_type, processor};
 use concordia_evolve_api::{
@@ -65,6 +66,12 @@ impl Plugin for HelloWasm {
             .result::<SpawnCounterResult>(),
             spawn_counter,
         )?;
+        if cfg!(feature = "v2") {
+            r.method(
+                MethodDesc::new("wave", "Waves (the v2 build only; read-only)."),
+                |_, _| Ok(json!({"waved": true})),
+            )?;
+        }
         r.gen_provider(GenDesc {
             id: NOISE.into(),
             kind: "sfx".into(),
