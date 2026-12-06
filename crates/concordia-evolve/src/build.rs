@@ -253,4 +253,38 @@ mod tests {
         let err = plan_native_build(&plugin(dir.path(), module), dir.path()).unwrap_err();
         assert!(matches!(err, BuildError::Package { .. }), "{err}");
     }
+
+    #[test]
+    fn process_modules_have_no_cargo_build() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("Cargo.toml"),
+            "[package]\nname = \"acme-demo\"\n",
+        )
+        .unwrap();
+        let module = "[[module]]\nkind = \"process\"\npath = \"bin/gen\"\ntargets = [\"tool\"]\n";
+        let err =
+            plan_build(&plugin(dir.path(), module), ModuleKind::Process, dir.path()).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                BuildError::NoModule {
+                    kind: "native or wasm",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+        let err = build_plugin(&plugin(dir.path(), module), dir.path()).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                BuildError::NoModule {
+                    kind: "native or wasm",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+    }
 }

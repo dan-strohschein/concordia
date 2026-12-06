@@ -1882,3 +1882,91 @@ fn two_modules_of_one_kind_build_their_crate_once() {
     );
     assert_eq!(std::fs::read(base.join("base.wasm")).unwrap(), b"\0asm");
 }
+
+/// A process module is not built: only the WASM module runs cargo, once.
+#[cfg(unix)]
+#[test]
+fn plugin_build_skips_process_modules() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    let mixed = BASE.replace(
+        "[capabilities]",
+        "[[module]]\nkind = \"process\"\npath = \"bin/gen\"\ntargets = [\"tool\"]\n\n[capabilities]",
+    );
+    let base = fx.plugin("plugins/base", &mixed);
+    write(
+        &base,
+        "Cargo.toml",
+        "[package]\nname = \"base-plugin\"\nversion = \"1.3.0\"\n",
+    );
+    ok(&fx.cli(&["add", "plugins/base"]));
+    let runs = fx.dir.path().join("runs");
+    write(
+        fx.dir.path(),
+        "counting-cargo",
+        &format!(
+            "#!/bin/sh\necho \"$@\" >> \"{runs}\"\nwhile [ \"$1\" != --target-dir ]; do shift; done\nmkdir -p \"$2/wasm32-wasip2/release\"\nprintf '\\0asm' > \"$2/wasm32-wasip2/release/base_plugin.wasm\"\n",
+            runs = runs.display()
+        ),
+    );
+    let cargo = fx.dir.path().join("counting-cargo");
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let output = concordia()
+        .args(["plugin", "build", "acme.base"])
+        .current_dir(fx.root())
+        .env("CARGO", &cargo)
+        .output()
+        .expect("concordia runs");
+    let printed = ok(&output);
+    let lines = std::fs::read_to_string(&runs).unwrap();
+    assert_eq!(
+        lines.lines().count(),
+        1,
+        "only the wasm module builds: {lines}"
+    );
+    assert!(lines.contains("--target wasm32-wasip2"), "{lines}");
+    assert!(!printed.contains("(process)"), "{printed}");
+    assert!(
+        !base.join("bin/gen").exists(),
+        "nothing placed for the process module"
+    );
+}
+
+/// `--engine` wins over `$CONCORDIA_ENGINE_SRC`.
+#[test]
+fn plugin_new_engine_flag_beats_the_environment() {
+    let fx = Fixture::new();
+    let engine = engine_root();
+    // A second valid checkout: only the SDK manifest is checked.
+    let other = fx.dir.path().join("other-engine");
+    write(
+        &other,
+        "crates/concordia-evolve-api/Cargo.toml",
+        "[package]\n",
+    );
+    let output = concordia()
+        .args([
+            "plugin",
+            "new",
+            "acme.flagged",
+            "--kind",
+            "native",
+            "--engine",
+        ])
+        .arg(&engine)
+        .current_dir(fx.root())
+        .env("CONCORDIA_ENGINE_SRC", &other)
+        .output()
+        .expect("concordia runs");
+    ok(&output);
+    let dir = fx.root().join("plugins/acme.flagged");
+    let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    let flag_sdk =
+        concordia_evolve::project_relative(&dir, &engine.join("crates/concordia-evolve-api"))
+            .unwrap();
+    let env_sdk =
+        concordia_evolve::project_relative(&dir, &other.join("crates/concordia-evolve-api"))
+            .unwrap();
+    assert!(cargo.contains(&format!("path = \"{flag_sdk}\"")), "{cargo}");
+    assert!(!cargo.contains(&env_sdk), "{cargo}");
+}
