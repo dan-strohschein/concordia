@@ -1022,6 +1022,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-evolve"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-command",
+ "concordia-core",
+ "proptest",
+ "semver",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "concordia-fracture"
 version = "0.0.0"
 dependencies = [

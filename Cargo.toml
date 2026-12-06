@@ -39,6 +39,7 @@ concordia-ai = { path = "crates/concordia-ai" }
 concordia-graph = { path = "crates/concordia-graph" }
 concordia-graph-script = { path = "crates/concordia-graph-script" }
 concordia-core = { path = "crates/concordia-core" }
+concordia-evolve = { path = "crates/concordia-evolve" }
 concordia-import-fbx = { path = "crates/concordia-import-fbx" }
 concordia-import-gltf = { path = "crates/concordia-import-gltf" }
 concordia-import-godot = { path = "crates/concordia-import-godot" }
@@ -124,6 +125,7 @@ ryu = "1"
 rand_chacha = "0.10"
 rand_core = "0.10"
 rayon = "1.12"
+semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 strsim = "0.11"
 thiserror = "2"
