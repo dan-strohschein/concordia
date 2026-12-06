@@ -23,7 +23,7 @@ pub struct AddReport {
     pub source: PluginSource,
     /// Whether it replaced an entry for the same id.
     pub replaced: bool,
-    /// Whether its current content is approved (native modules need it).
+    /// Whether its current content is approved (native and process modules need it).
     pub verdict: Verdict,
 }
 

@@ -86,7 +86,12 @@ fn legacy_gen_plugin_entries_still_work_and_hint_at_evolve() {
     };
     let hint = config.legacy_hint().expect("a hint");
     assert!(!hint.contains('\n'), "one line: {hint}");
-    for part in ["[[gen.plugin]]", "echo", "kind = \"process\"", "evolve.toml"] {
+    for part in [
+        "[[gen.plugin]]",
+        "echo",
+        "kind = \"process\"",
+        "evolve.toml",
+    ] {
         assert!(hint.contains(part), "{part:?} in {hint}");
     }
     assert_eq!(GenConfig::default().legacy_hint(), None);

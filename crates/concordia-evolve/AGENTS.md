@@ -4,13 +4,14 @@
 Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `concordia.toml [plugins]`, resolve plugins (engine and Evolve API ranges, dependency versions, load order), read and write `evolve.lock` (content hashes, grants, approvals), and check licences. Since 6.6a it also holds the project operations behind `concordia plugin` (`PluginProject`: add, remove, list, check, approve, grant, revoke). Since 6.3 it also holds the **native plugin host** (`src/native/`): it loads approved plugin libraries over the script hosts (`NativeBackend`, `ScriptHost`) and bridges their methods into the engine's dynamic tier, with no loader or `unsafe` of its own. Nothing else loads a library, a component or a process.
 
 ## Public entry points
-- `PluginManifest::parse` (`PluginInfo`, `ModuleDecl`, `ModuleKind`, `Target`, `Provides`), `ManifestError`, `PluginId` (re-exported from `concordia-evolve-api`, with `IdError` and `RESERVED_BACKLOG_ROW`)
+- `PluginManifest::parse` (`PluginInfo`, `ModuleDecl` (with `process: Option<ProcessDecl { launcher, args, timeout_s, generator: Option<GenDecl { id, kind, extensions }> }>`), `ModuleKind`, `Target`, `Provides`), `ManifestError`, `PluginId` (re-exported from `concordia-evolve-api`, with `IdError` and `RESERVED_BACKLOG_ROW`)
 - `PluginsSection` (`PluginEntry`, `PluginSource`, `GitRev`): the `[plugins]` table that `concordia-app`'s `Manifest` holds
 - `resolve`, `check_compat`, `Environment` (`current()`), `Resolution`, `ResolveError`, `EVOLVE_API_VERSION` (defined in `concordia-evolve-api`, re-exported here)
 - `Lockfile` (`parse`, `to_text`, `upsert`, `insert`, `verdict`), `LockEntry`, `Approval`, `Verdict`, `approve`, `grant`
 - `content_hash` (`ContentHash`), `Capabilities`, `Capability` (`covers(declared, granted)`: scope-aware), `Scope`
 - `Policy` (`new`, `none`, `from_lock`; `check_api(method, mutates)`, `check_importer`, `check_net`, `dirs(FsRead|FsWrite)`, which re-validates each item and returns `CapabilityError` for a bad one), `Denial` (`grant_line`; into `PluginError::CapabilityDenied`), `glob_matches`, `ASSET_IMPORT_METHOD`: the runtime policy hosts check (M6 6.4, ADR-0141)
 - `check_license`, `LicenseExpr`, `ALLOWED_LICENSES`
+- **Process modules (6.7b):** `process_providers(&PluginDir, &Lockfile)` → `concordia_gen::PluginProvider`s (the `[[gen.plugin]]` runner, `owned_by` the plugin), after the same approval gate as native
 - **Native host (6.3):** `NativeHost` (`new(copy_dir)`, `link(id, Box<dyn Plugin>)`, `load(&PluginDir, &Lockfile, &mut TypeRegistry, HostConfig)`, `load_linked`, `reload(.., &mut World, &MethodRegistry)`, `loaded_libraries`), `NativePlugin` (`id`, `desc`, `host`, `call`, `register_methods`, `unload`), `PluginDir` (`open`, `id`), `HostError` (`to_api_error`), `PluginCaller`, `EngineHost`; `plan_native_build`, `build_native_plugin`, `NativeBuild`, `BuildError` (the body of `concordia plugin build`)
 - 6.6a, the project side: `PluginProject` (`open`, `save`, `path_source`, `add` → `AddReport`, `remove`, `approve`, `grant`, `revoke`, `list` → `PluginRow`/`ApprovalState`, `plugin_dir`), `check_project(root, only, extra)` → `Problem` (`Severity`, `ProblemKind`), the `PluginCheck` hook (`CheckedPlugin`), `ProjectError`, `read_manifest`, `plugins_section`/`with_plugin`/`without_plugin` (format-preserving `[plugins]` edits), `project_relative`, `git_checkout_dir`, `parse_grant`, `grant_line`, `Scope::union`/`without`/`cli_text`, `rfc3339_utc`
 
@@ -29,6 +30,15 @@ description = "Says hello."
 kind = "native"              # native | wasm | process
 path = "native"              # plugin-relative, stays inside the plugin
 targets = ["runtime", "editor"] # runtime | editor | tool (Unreal's Runtime, Editor, Program)
+
+[[module]]
+kind = "process"             # an out-of-process gen provider (M6 6.7b)
+path = "bin/gen.py"          # the script or executable; not inside target/ or .git/ (the hash must cover it)
+targets = ["tool"]
+launcher = ["python3", "-I"] # optional; process modules only (as are args, timeout_s and gen)
+args = []
+timeout_s = 300
+gen = { id = "acme-images", kind = "texture", extensions = ["png"] }
 
 [dependencies]
 "acme.base" = "^1.2"
@@ -91,13 +101,15 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - `add` approves and grants nothing. A re-add keeps grants, and the approval stays tied to the hash it approved. `approve` approves the content on disk now (re-locking a changed hash first). Grants add up (`Scope::union`) and never exceed the declaration; `revoke` cannot take items out of a `true` grant.
 - Git sources are cloned with `git clone -- <url>` (a URL starting with `-` is refused) into `.concordia/evolve/git/<rev>` and checked out detached at the pinned revision, which is verified.
 - `check_project` gives every problem a suggestion; errors come first per plugin. Later steps add checks by implementing `PluginCheck` (6.5b: tool-size warnings, D5) rather than editing `check.rs`.
+- `src/process.rs` maps process modules onto `concordia-gen`'s runner (a dependency since 6.7b); it starts nothing itself.
 - Only `src/native/` uses the engine (`concordia-api`'s method registry, `concordia-script`, `concordia-script-native`, `concordia-terra`), and only when called.
 - **The approval gate comes first:** `NativeHost::load` and `reload` hash the directory and need `Verdict::Approved` before anything else (compat, source check, copy, load). Then the library is copied (`NativeBackend::stage`), the copy's `library_hash` must be the approval's `library_hash` (`Lockfile::library_verdict`), and that copy is what loads (`load_staged`): bytes loaded = bytes approved, even if the module path is in `target/`, which the content hash skips. a refusal is `HostError::NotApproved` → `NotPermitted` with `concordia plugin approve <id>`, and nothing is opened or registered. Linked plugins are not gated (compiled in).
 - **A plugin library must speak V2** and describe the manifest's id; its `PluginDesc` is re-validated (`from_json`).
+- **Process modules need approval too (6.7b, D3):** `process_providers` runs `require_approval` first, so an unapproved or changed plugin runs no program (`HostError::NotApproved`). `list` and `check` count native and process modules as needing approval. `launcher`, `args`, `timeout_s` and `gen` are refused on other kinds, and `gen` is checked by the `Registrar`'s own rules. The lock's module rows omit them when empty, so native and WASM rows are unchanged.
 - **Methods** join the dynamic tier owned by the plugin id; their calls run with an `EngineHost` that sets `actor = plugin:<id>` on mutating Engine API calls. A refused registration leaves none behind. A reload swaps the build behind the registered closures and re-registers only when the method declarations changed (one `tools/list_changed`).
 
 ## How to test
-`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license --test project`. The operations end to end: `cargo nextest run -p concordia-cli --test plugin_cli`. The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. The policy's unit tests are in `src/policy.rs`; its host-side behaviour is `concordia-script-wasm`'s `tests/plugin.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring. The native host: `just native-fixtures`, then `cargo nextest run -p concordia-evolve --test native_host` (load and unload, approval and tampering, hot reload, static against dylib hashes at 1 and 8 threads, panics in describe/run/call, the dynamic tier).
+`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license --test project --test process` (`process` needs `python3`). The operations end to end: `cargo nextest run -p concordia-cli --test plugin_cli`. The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. The policy's unit tests are in `src/policy.rs`; its host-side behaviour is `concordia-script-wasm`'s `tests/plugin.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring. The native host: `just native-fixtures`, then `cargo nextest run -p concordia-evolve --test native_host` (load and unload, approval and tampering, hot reload, static against dylib hashes at 1 and 8 threads, panics in describe/run/call, the dynamic tier).
 
 ## Common tasks
 - **Add a capability:** a `Capability` variant (name, `grantable`, `check_item`), its field in `Capabilities` (with a `scope_fn!` deserializer), and `get`/`set`; document it above and in ADR-0141.
@@ -122,7 +134,7 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - Unreal Engine's public plugin documentation (`.uplugin` descriptors, module types Runtime/Editor/Program, per-project enablement, plugin dependencies), concepts only, clean room. By design we differ: semver ranges, a content-hash approval step, capabilities and WASM plugins (ADR-0141). Godot's GDExtension `.gdextension` file and Bevy's `Plugin` trait have no lockfile or approval.
 
 ## Status
-M6 6.1 (2026-12-05): the pure model. M6 6.6a (2026-12-06): `PluginProject` and `check_project` behind `concordia plugin`. 6.2b (2026-12-06) moved `EVOLVE_API_VERSION`, `PluginId` and `RESERVED_BACKLOG_ROW` to `concordia-evolve-api` (re-exported; `api_version_mismatch_fails_before_load` in `tests/resolve.rs`); 6.6a adds the CLI over `approve`/`grant`; 6.4 (2026-12-06) added `Policy` and scope-aware grant coverage; 6.3 (2026-12-06) added the native host; 6.5b loads from `[plugins]`.
+M6 6.1 (2026-12-05): the pure model. M6 6.6a (2026-12-06): `PluginProject` and `check_project` behind `concordia plugin`. 6.2b (2026-12-06) moved `EVOLVE_API_VERSION`, `PluginId` and `RESERVED_BACKLOG_ROW` to `concordia-evolve-api` (re-exported; `api_version_mismatch_fails_before_load` in `tests/resolve.rs`); 6.6a adds the CLI over `approve`/`grant`; 6.4 (2026-12-06) added `Policy` and scope-aware grant coverage; 6.3 (2026-12-06) added the native host; 6.5b loads from `[plugins]`; 6.7b (2026-12-06) added process modules.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

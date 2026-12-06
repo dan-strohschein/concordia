@@ -403,7 +403,10 @@ gen = { id = "echo", kind = "texture", extensions = ["txt"] }
 #[test]
 fn process_module_declares_its_launcher_and_gen_provider() {
     let manifest = PluginManifest::parse(PROCESS).unwrap();
-    let process = manifest.modules[0].process.as_ref().expect("process fields");
+    let process = manifest.modules[0]
+        .process
+        .as_ref()
+        .expect("process fields");
     assert_eq!(process.launcher, ["python3", "-I"]);
     assert_eq!(process.args, ["--quiet"]);
     assert_eq!(process.timeout_s.map(|t| t.get()), Some(30));
@@ -430,10 +433,18 @@ fn process_module_fields_are_validated() {
         ("id = \"echo\"", "id = \"Echo\"", "echo"),
         ("kind = \"texture\"", "kind = \"Texture\"", "kind"),
         ("extensions = [\"txt\"]", "extensions = []", "extensions"),
-        ("extensions = [\"txt\"]", "extensions = [\".txt\"]", "extension"),
+        (
+            "extensions = [\"txt\"]",
+            "extensions = [\".txt\"]",
+            "extension",
+        ),
         ("path = \"bin/echo.py\"", "path = \"target/echo\"", "target"),
         ("path = \"bin/echo.py\"", "path = \"bin/.git/echo\"", ".git"),
-        ("launcher = [\"python3\", \"-I\"]", "launcher = [\"\"]", "launcher"),
+        (
+            "launcher = [\"python3\", \"-I\"]",
+            "launcher = [\"\"]",
+            "launcher",
+        ),
     ] {
         let text = PROCESS.replace(from, to);
         assert_ne!(text, PROCESS, "{from}");

@@ -58,13 +58,7 @@ fn lock(dir: &Path, approved: bool) -> Lockfile {
         Default::default(),
     ));
     if approved {
-        approve(
-            &mut lock,
-            opened.id(),
-            "human:ada",
-            "2026-12-06T00:00:00Z",
-        )
-        .unwrap();
+        approve(&mut lock, opened.id(), "human:ada", "2026-12-06T00:00:00Z").unwrap();
     }
     lock
 }
@@ -90,7 +84,11 @@ fn process_module_runs_through_the_gen_plugin_runner() {
     assert!(!echo.procedural());
     let project = tempfile::tempdir().unwrap();
     let out = echo
-        .generate(&json!({"text": "hello"}), 9, &GenContext::new(project.path()))
+        .generate(
+            &json!({"text": "hello"}),
+            9,
+            &GenContext::new(project.path()),
+        )
         .unwrap();
     assert_eq!(out.bytes, b"hello");
     assert_eq!(out.info, json!({"bytes": 5, "seed": 9}));
@@ -121,7 +119,8 @@ fn unapproved_process_module_is_not_run() {
         assert!(matches!(err, HostError::NotApproved { .. }), "{err}");
         let api = err.to_api_error();
         assert!(
-            api.data.suggestions
+            api.data
+                .suggestions
                 .iter()
                 .any(|s| s == &format!("concordia plugin approve {ID}")),
             "{api:?}"
