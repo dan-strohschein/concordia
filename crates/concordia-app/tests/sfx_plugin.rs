@@ -267,3 +267,96 @@ fn mixed_kind_plugin_is_refused_not_partly_loaded() {
     }
     assert!(!provider_ids(&mut rig).contains(&"echo".to_owned()));
 }
+
+const SFX_PLUGIN: &str = "concordia.sfx";
+
+/// Every Sfx preset at two seeds, plus a tuned request.
+fn sfx_requests() -> Vec<(Value, u64)> {
+    let presets = ["pickup", "hit", "jump", "explosion", "ui_click"];
+    let mut requests: Vec<(Value, u64)> = presets
+        .iter()
+        .flat_map(|p| [(json!({"preset": p}), 3), (json!({"preset": p}), 7)])
+        .collect();
+    requests.push((
+        json!({"preset": "jump", "pitch_sweep": 1.4, "duration_ms": 400}),
+        5,
+    ));
+    requests
+}
+
+/// What `gen.run` made for each request: the bytes, the info and the provenance.
+fn generate_all(rig: &mut Rig) -> Vec<(Vec<u8>, Value, (String, u32, u64, String))> {
+    sfx_requests()
+        .into_iter()
+        .enumerate()
+        .map(|(i, (request, seed))| {
+            let path = format!("assets/sfx/s{i}.wav");
+            let out = rig.ok(
+                "gen.run",
+                json!({"provider": "sfx", "request": request, "seed": seed, "path": path}),
+            );
+            let sidecar = Sidecar::read(&Sidecar::path_for(&rig.dir.path().join(&path))).unwrap();
+            let p = sidecar.provenance.expect("provenance");
+            (
+                rig.bytes(&path),
+                out["info"].clone(),
+                (p.provider, p.provider_version, p.seed, p.inputs_hash),
+            )
+        })
+        .collect()
+}
+
+/// `concordia.sfx`'s `plugin.list` row.
+fn sfx_row(rig: &mut Rig) -> Value {
+    let list = rig.ok("plugin.list", json!({}));
+    list["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == SFX_PLUGIN)
+        .cloned()
+        .unwrap_or_else(|| panic!("{list}"))
+}
+
+/// With the first-party plugins enabled (as `concordia new` makes a project), the `sfx` provider
+/// is the plugin's, and every preset gives the same bytes, info and provenance as before M6;
+/// disabling the plugin falls back to the built-in, unchanged.
+#[test]
+fn sfx_suite_passes_unchanged_with_the_sfx_plugin_enabled() {
+    let reference = generate_all(&mut Rig::new(project("")));
+    let dir = project("");
+    concordia_app::enable_first_party(dir.path(), "2026-12-06T00:00:00Z").unwrap();
+    let mut rig = Rig::new(dir);
+    let row = sfx_row(&mut rig);
+    assert_eq!(row["loaded"], true, "{row}");
+    assert_eq!(row["approval"], "approved", "{row}");
+    let check = rig.ok("plugin.check", json!({}));
+    assert!(
+        !check.to_string().contains(SFX_PLUGIN),
+        "no problems: {check}"
+    );
+    let ids = provider_ids(&mut rig);
+    assert_eq!(
+        ids.iter().filter(|id| *id == "sfx").count(),
+        1,
+        "the plugin's in place of the built-in: {ids:?}"
+    );
+    let enabled = generate_all(&mut rig);
+    assert_eq!(
+        blake3::hash(&enabled[6].0).to_hex().to_string(),
+        EXPLOSION_SEED_3,
+        "the explosion at seed 3 from before M6"
+    );
+    assert_eq!(
+        enabled, reference,
+        "byte for byte, with the same provenance"
+    );
+
+    rig.ok("plugin.disable", json!({"id": SFX_PLUGIN}));
+    assert_eq!(sfx_row(&mut rig)["loaded"], false);
+    assert!(
+        provider_ids(&mut rig).contains(&"sfx".to_owned()),
+        "the built-in is back"
+    );
+    assert_eq!(generate_all(&mut rig), reference, "the built-in, unchanged");
+}
