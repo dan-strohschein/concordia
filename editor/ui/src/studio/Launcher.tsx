@@ -74,7 +74,7 @@ function ShellLauncher({ shell, budgetUsd }: { shell: LauncherShell; budgetUsd: 
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {found && <Login found={found} />}
       {error && (
-        <p role="alert" style={{ color: "#f88", margin: 0 }}>
+        <p role="alert" style={{ color: "var(--c-plasma)", margin: 0 }}>
           {error}
         </p>
       )}
@@ -112,7 +112,7 @@ function ShellLauncher({ shell, budgetUsd }: { shell: LauncherShell; budgetUsd: 
 function Login({ found }: { found: Detection }) {
   if (found.claude === null) {
     return (
-      <p role="alert" style={{ color: "#f88", margin: 0 }}>
+      <p role="alert" style={{ color: "var(--c-plasma)", margin: 0 }}>
         {found.install_hint ?? "Claude Code is not installed"}
       </p>
     );

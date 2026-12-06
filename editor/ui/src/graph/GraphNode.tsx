@@ -4,6 +4,8 @@ import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { createContext, useContext, useState } from "react";
 
 import { RoleBadge } from "../studio/RoleBadge";
+import { Icon } from "../icons/Icon";
+import "../ui/styles";
 import { handle, literalText, parseLiteral, takesConstant, type GraphEdit, type NodeData, type PinDef } from "./model";
 
 /** What a node can do: the panel applies its edits. */
@@ -22,7 +24,7 @@ function ErrorMark({ node, pin, messages }: { node: string; pin: string; message
     <span
       data-testid={`pin-error-${node}-${pin}`}
       title={messages.join("\n")}
-      style={{ color: "#e5484d", marginLeft: 4 }}
+      style={{ color: "var(--c-plasma)", marginLeft: 4 }}
     >
       ●
     </span>
@@ -68,19 +70,11 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
       data-testid={`graph-node-${id}`}
       aria-invalid={invalid}
       title={def?.docs}
-      style={{
-        minWidth: 180,
-        background: "var(--panel, #1e1e22)",
-        color: "var(--text, #ddd)",
-        border: `2px solid ${invalid ? "#e5484d" : data.executed ? "#3dd68c" : "#555"}`,
-        borderRadius: 6,
-        boxShadow: data.executed ? "0 0 8px #3dd68c" : undefined,
-      }}
+      className="cn-graph-node"
+      data-state={invalid ? "invalid" : data.executed ? "ran" : "idle"}
     >
-      <div
-        style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 8px", borderBottom: "1px solid #444" }}
-      >
-        <strong style={{ fontSize: 12, flex: 1 }}>{data.op}</strong>
+      <div className="cn-graph-node-title">
+        <strong style={{ flex: "1 0 auto" }}>{data.op}</strong>
         <ErrorMark node={id} pin="" messages={data.problems[""] ?? (def === undefined ? ["unknown op"] : undefined)} />
         {data.author !== undefined && (
           <span data-testid={`author-${id}`} style={{ fontSize: 10 }}>
@@ -89,11 +83,11 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
         )}
         <button
           aria-label={`delete ${id}`}
-          className="nodrag"
+          className="nodrag cn-iconbtn"
+          data-effect="edge"
           onClick={() => apply([{ RemoveNode: { id } }])}
-          style={{ fontSize: 10 }}
         >
-          ✕
+          <Icon name="close" size={10} />
         </button>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between" }}>

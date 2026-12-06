@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import "../ui/styles";
 import { RoleBadge } from "./RoleBadge";
 import { moveTask, roleColors, STATUSES, type StudioState, type TaskStatus, type TaskView } from "./studio";
 
@@ -45,7 +46,7 @@ export function TaskBoard({ session, studio }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4, height: "100%" }}>
       {error && (
-        <p role="alert" style={{ color: "#f88", margin: 0 }}>
+        <p role="alert" style={{ color: "var(--c-plasma)", margin: 0 }}>
           {error}
         </p>
       )}
@@ -68,9 +69,9 @@ export function TaskBoard({ session, studio }: Props) {
               e.preventDefault();
               drop(status);
             }}
-            style={{ flex: 1, minWidth: 0, background: "#1e1e1e", padding: 4, overflow: "auto" }}
+            className="cn-column"
           >
-            <div style={{ fontWeight: 600, opacity: 0.8 }}>{LABELS[status]}</div>
+            <h3>{LABELS[status]}</h3>
             <ul aria-label={status} style={{ listStyle: "none", margin: 0, padding: 0, minHeight: 40 }}>
               {studio.tasks
                 .filter((t) => t.status === status)
@@ -95,18 +96,13 @@ function Card({ task, color, onDragStart }: { task: TaskView; color: string | un
         e.dataTransfer?.setData("text/plain", task.id);
         onDragStart();
       }}
-      style={{
-        margin: "4px 0",
-        padding: 4,
-        background: "#2b2b2b",
-        borderLeft: `3px solid ${color ?? "#666"}`,
-        cursor: "grab",
-      }}
+      className="cn-card"
+      style={{ "--card-edge": color ?? "var(--c-rim)" } as React.CSSProperties}
     >
       <div>
         <strong>{task.id}</strong> {task.title}
       </div>
-      <div style={{ opacity: 0.75 }}>
+      <div className="cn-muted">
         {task.role}
         {task.assignee !== null && (
           <>
