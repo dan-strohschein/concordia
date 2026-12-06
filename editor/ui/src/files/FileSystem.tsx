@@ -5,6 +5,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { Icon, type IconName } from "../icons/Icon";
+import type { KindName } from "../theme/tokens";
+import { Button } from "../ui/Button";
+import "../ui/styles";
 import { isRigFile } from "../inspector/RigFileInspector";
 import { importFile } from "./place";
 import { baseName, buildTree, type FolderNode, type ProjectFile } from "./tree";
@@ -12,14 +16,25 @@ import { baseName, buildTree, type FolderNode, type ProjectFile } from "./tree";
 /** The drag-and-drop type carrying a `ProjectFile` as JSON. */
 export const FILE_DRAG_TYPE = "application/x-concordia-file";
 
-const ICONS: Record<ProjectFile["kind"], string> = {
-  scene: "🎬",
-  prefab: "📦",
-  model: "🧊",
-  image: "🖼",
-  material: "🎨",
-  lut: "🌈",
-  other: "📄",
+/** Each file kind's colour (`--k-*`). */
+const KINDS: Record<ProjectFile["kind"], KindName> = {
+  scene: "scene",
+  prefab: "prefab",
+  model: "model",
+  image: "image",
+  material: "material",
+  lut: "lut",
+  other: "file",
+};
+
+const ICONS: Record<ProjectFile["kind"], IconName> = {
+  scene: "scene",
+  prefab: "prefab",
+  model: "entity",
+  image: "image",
+  material: "material",
+  lut: "lut",
+  other: "file",
 };
 
 /** Graphs are `.graph.ron` files (the engine lists them as other files). */
@@ -59,8 +74,8 @@ export function FileSystem({ session, onOpenScene, onOpenGraph, onSelectFile, se
   }, [session, refresh]);
   const onImport = (file: ProjectFile) =>
     void importFile(session, file.path).then(refresh, (e: unknown) => setError(String(e)));
-  if (error !== undefined) return <p style={{ padding: 8, color: "#e88" }}>{error}</p>;
-  if (root === undefined) return <p style={{ padding: 8, opacity: 0.5 }}>Loading…</p>;
+  if (error !== undefined) return <p style={{ padding: 8, color: "var(--c-plasma)" }}>{error}</p>;
+  if (root === undefined) return <p style={{ padding: 8, color: "var(--c-mute)" }}>Loading…</p>;
   return (
     <ul role="tree" aria-label="Project files" style={{ listStyle: "none", margin: 0, padding: "2px 4px" }}>
       <Folder
@@ -89,8 +104,10 @@ function Folder({ node, depth, ...rest }: RowProps & { node: FolderNode }) {
   const [open, setOpen] = useState(true);
   return (
     <li role="treeitem" aria-expanded={open}>
-      <div style={{ paddingLeft: depth * 12, cursor: "default" }} onClick={() => setOpen(!open)}>
-        {open ? "▾" : "▸"} 📁 <span>{node.name}</span>
+      <div className="cn-row" data-effect="lock" style={{ paddingLeft: depth * 12 }} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "caretDown" : "caretRight"} size={12} />
+        <Icon name="folder" kind="folder" size={14} />
+        <span className="cn-row-label">{node.name}</span>
       </div>
       {open && (
         <ul role="group" style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -131,21 +148,21 @@ function File({
           if (file.kind === "scene") onOpenScene(file.path);
           else if (isGraph(file.path)) onOpenGraph?.(file.path);
         }}
-        style={{
-          paddingLeft: depth * 12 + 12,
-          display: "flex",
-          gap: 6,
-          alignItems: "center",
-          cursor: "default",
-          background: isSelected ? "#2f4a6a" : undefined,
-        }}
+        className="cn-row"
+        data-effect="lock"
+        data-selected={isSelected}
+        style={{ paddingLeft: depth * 12 + 12 }}
       >
-        <span aria-hidden>{isGraph(file.path) ? "🕸" : ICONS[file.kind]}</span>
-        <span style={{ flex: 1 }}>{name}</span>
+        <Icon
+          name={isGraph(file.path) ? "graph" : ICONS[file.kind]}
+          kind={isGraph(file.path) ? "graph" : KINDS[file.kind]}
+          size={14}
+        />
+        <span className="cn-row-label">{name}</span>
         {file.importer !== null && file.asset === null && (
-          <button aria-label={`Import ${name}`} style={{ fontSize: 11 }} onClick={() => onImport(file)}>
+          <Button aria-label={`Import ${name}`} onClick={() => onImport(file)}>
             Import
-          </button>
+          </Button>
         )}
       </div>
     </li>

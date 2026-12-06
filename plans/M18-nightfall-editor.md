@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3 (#413), 18.4 (#414) and 18.5 (approved 2026-12-05) in review · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 blessed; its two requested changes shown for a final look · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -197,6 +197,14 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 
 ### 18.5b Tab extras (screenshots approved by the author, 2026-12-05)
 - The items 18.3 deferred: `Tabs` takes `onMove` (closable tabs drag to reorder, or move with Ctrl+Shift+Left/Right; the scene stays first), `WorkspaceTabs` has a "+" button ("Open an editor") listing the openable editors, and team projects get a Studio menu with Task board. Tests: `ui.test.tsx::tabs_move_by_drag_and_by_keyboard`, `workspace.test.tsx::the_plus_menu_opens_editors_and_tabs_reorder`; 228 pass, 11 todo.
+
+
+### 18.6 Left docks (blessed by the author 2026-12-05, with two changes)
+- Outliner and FileSystem rows share a `cn-row` block (lock on hover; selection is an ion bar with a faint ion wash). Phosphor icons replace the emoji (new glyphs: prefab, image, lut, file, caret right and down); `Icon` now tags its output with `data-icon`. FileSystem's Import is a `Button`.
+- Agent dots on entities: `useFading` (the fade timer, pulled out of `usePresence`, which now uses it) plus `agentEntities` mark each entity an agent's edit touched; its row shows the dot for 8 s. The dot is `aria-hidden`, in `Tabs` too: Playwright counted its `title` in the row's accessible name, which broke `files.spec.ts` lookups by exact name once agent-made entities carried the dot.
+- `files` and `outliner` colour checks are on. Tests: 6 new (`left-docks.test.tsx`, `presence.test.ts::only_an_agents_edit_names_entities_for_the_dots`); 235 pass, 9 todo. Letting anyone's edit light the dot failed both dot tests. Local e2e: `files.spec.ts`, `scene-tree.spec.ts` and the studio board spec pass.
+- **The author's changes:** (1) coloured icons: a `kind` token family (`--k-*`: folder, scene, model, material, image, graph, prefab, lut, file), kept apart from the crew and signal colours and at least 3:1 on void, hull and deck (`theme.test.ts::kind_colours_stand_out_on_every_dock_surface`, `::kind_colours_are_not_the_crew_or_signal_colours`); `Icon` takes `kind` and draws tinted icons at the regular weight so the colour reads. (2) Dock headers, left and right, are a raised strip: deck with a faint ion wash, an ion icon and an ion underline (`ui.test.tsx::dock_headers_sit_on_the_deck_surface`). ADR-0380 is amended. 239 pass, 9 todo.
+- Not changed (pre-existing): choosing a file in FileSystem leaves the Outliner's entity selection highlighted, though the Inspector shows the file.
 
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.

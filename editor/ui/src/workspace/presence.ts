@@ -38,3 +38,9 @@ export const boardBusy = (tasks: readonly Task[]): boolean => workingAgents(task
 export function editsScene(event: { topic: string; entities?: unknown }): boolean {
   return Array.isArray(event.entities) && event.entities.length > 0;
 }
+
+/** The entity ids an agent's edit event touched (none for anyone else's). */
+export function agentEntities(event: { topic: string; actor?: unknown; entities?: unknown }): string[] {
+  if (!isAgentEdit(event) || !Array.isArray(event.entities)) return [];
+  return event.entities.filter((e): e is string => typeof e === "string");
+}

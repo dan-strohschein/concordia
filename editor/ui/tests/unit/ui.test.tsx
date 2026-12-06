@@ -208,3 +208,10 @@ test("tabs_move_by_drag_and_by_keyboard", () => {
   render(<Tabs label="Other" tabs={tabs} active="b" onActivate={() => {}} />);
   expect(screen.getAllByRole("tab", { name: "B" })[1]?.getAttribute("draggable")).toBe("false");
 });
+
+// M18 18.6b: dock headers are a raised strip, so each dock reads as a titled panel.
+test("dock_headers_sit_on_the_deck_surface", () => {
+  const css = readFileSync(join(__dirname, "../../src/ui/blocks.css"), "utf8");
+  const rule = css.slice(css.indexOf(".cn-dock-header {"), css.indexOf("}", css.indexOf(".cn-dock-header {")));
+  expect(rule).toMatch(/background: .*var\(--c-deck\)/);
+});
