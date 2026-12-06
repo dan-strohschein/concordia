@@ -47,12 +47,26 @@ impl Engine {
             Ok(parts) => parts,
             Err(e) => return Some(error_response(&id.unwrap_or(Value::Null), &e)),
         };
-        let outcome = self.call(session, &method, params);
+        let outcome = refuse_plugin_actor(params.get("actor"))
+            .and_then(|()| self.call(session, &method, params));
         let id = id?;
         Some(match outcome {
             Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
             Err(e) => error_response(&id, &e),
         })
+    }
+}
+
+/// Refuses a client-sent `plugin:*` actor: only the in-process plugin host records plugin actors.
+pub fn refuse_plugin_actor(actor: Option<&Value>) -> Result<(), ApiError> {
+    match actor.and_then(Value::as_str) {
+        Some(text) if text.starts_with("plugin:") => Err(ApiError::new(
+            ApiErrorKind::ActorMalformed,
+            format!("{text} is a plugin actor; only the plugin host may act as a plugin"),
+        )
+        .suggest(["omit \"actor\" to use the session's actor, or pass agent:<role>".to_owned()])
+        .at("/actor")),
+        _ => Ok(()),
     }
 }
 

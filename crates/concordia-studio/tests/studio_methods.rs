@@ -286,3 +286,34 @@ fn doctor_reports_machine_checks_and_sync_freshness() {
     );
     assert_eq!(report["ok"], false);
 }
+
+#[test]
+fn activity_role_filter_never_matches_a_plugin_actor() {
+    let mut fx = Fixture::new();
+    let id = fx.create("one");
+    fx.ok(
+        "task.comment",
+        json!({"id": id, "text": "from a plugin", "actor": "plugin:level-designer"}),
+    );
+    fx.ok(
+        "task.comment",
+        json!({"id": id, "text": "from the role", "actor": "agent:level-designer#1"}),
+    );
+    let actors = |fx: &mut Fixture, filter: Value| -> Vec<String> {
+        fx.ok("studio.activity", filter)["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["actor"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    // A role names agent:<role> instances only; a plugin with the same name is not that role.
+    assert_eq!(
+        actors(&mut fx, json!({"role": "level-designer"})),
+        ["agent:level-designer#1"]
+    );
+    assert_eq!(
+        actors(&mut fx, json!({"actor": "plugin:level-designer"})),
+        ["plugin:level-designer"]
+    );
+}

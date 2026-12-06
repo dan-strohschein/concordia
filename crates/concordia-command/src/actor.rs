@@ -8,7 +8,7 @@ use concordia_core::id::SessionId;
 
 /// JSON Schema pattern for actor strings (instances above `u32::MAX` are rejected by the parser only).
 pub const ACTOR_PATTERN: &str =
-    "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$";
+    "^(human|agent|system|tool|script|plugin):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$";
 
 const GRAMMAR_HINT: &str = "expected <kind>:<name>[#n], e.g. agent:claude-code";
 const MAX_NAME: usize = 64;
@@ -26,15 +26,18 @@ pub enum ActorKind {
     Tool,
     /// Gameplay script code.
     Script,
+    /// An Evolve plugin, named by its id (`plugin:acme.hello`); only the plugin host records it.
+    Plugin,
 }
 
 impl ActorKind {
-    const ALL: [(Self, &'static str); 5] = [
+    const ALL: [(Self, &'static str); 6] = [
         (Self::Human, "human"),
         (Self::Agent, "agent"),
         (Self::System, "system"),
         (Self::Tool, "tool"),
         (Self::Script, "script"),
+        (Self::Plugin, "plugin"),
     ];
 
     /// The grammar keyword.
@@ -106,6 +109,11 @@ impl Actor {
     pub fn is_human(&self) -> bool {
         self.kind == ActorKind::Human
     }
+
+    /// True for `plugin:*` actors.
+    pub fn is_plugin(&self) -> bool {
+        self.kind == ActorKind::Plugin
+    }
 }
 
 impl fmt::Display for Actor {
@@ -126,7 +134,10 @@ impl FromStr for Actor {
             .split_once(':')
             .ok_or_else(|| malformed(s, GRAMMAR_HINT))?;
         let kind = ActorKind::parse(kind).ok_or_else(|| {
-            malformed(s, "kind must be one of human, agent, system, tool, script")
+            malformed(
+                s,
+                "kind must be one of human, agent, system, tool, script, plugin",
+            )
         })?;
         let (name, instance) =
             match rest.split_once('#') {
@@ -196,7 +207,7 @@ impl concordia_reflect::Reflect for Actor {
         use concordia_reflect::{Primitive, Shape, TypeInfo};
         static INFO: std::sync::OnceLock<TypeInfo> = std::sync::OnceLock::new();
         INFO.get_or_init(|| {
-            let docs = "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.";
+            let docs = "Who makes a change: <human|agent|system|tool|script|plugin>:<name>[#n], e.g. agent:claude-code.";
             TypeInfo::named("Actor", "concordia_command::Actor", docs, Shape::Primitive(Primitive::Pattern(ACTOR_PATTERN)))
         })
     }

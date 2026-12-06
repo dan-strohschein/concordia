@@ -316,3 +316,19 @@ fn the_assignee_cannot_review_its_own_task() {
         json!({"id": id, "actor": "agent:qa-playtester#2"}),
     );
 }
+
+#[test]
+fn plugin_actor_cannot_approve_a_task() {
+    let mut fx = Fixture::new();
+    let id = fx.create("Build the arena");
+    fx.submit(&id, "agent:level-designer#1");
+    // A plugin named like the gate's role is still not that role, nor a human.
+    for actor in ["plugin:qa-playtester", "plugin:acme.hello"] {
+        let err = fx
+            .call("task.approve", json!({"id": id, "actor": actor}))
+            .unwrap_err();
+        assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{actor}: {err:?}");
+    }
+    let task = fx.ok("task.get", json!({"id": id}));
+    assert_eq!(task["task"]["status"], "in_review", "{task}");
+}
