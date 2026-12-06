@@ -223,9 +223,10 @@ fn hash(value: &impl Serialize) -> String {
         .to_string()
 }
 
-/// Hashes of the served `tools/list` and `initialize` (minus the engine version), pinned
-/// before M6 6.2b on origin/main 5269a73c.
-const CORE_TOOLS_HASH: &str = "5523957cc5230a10b55e431dbe45fa698a1bfbcc0d34c1dc888884149d139473";
+/// Hashes of the served `tools/list` and `initialize` (minus the engine version). Pinned from the
+/// unchanged adapter before M6 6.2b, then re-pinned after merging 6.2a (#422), whose `plugin:<id>`
+/// actor docs changed every mutating tool's `actor` description; `initialize` kept its hash.
+const CORE_TOOLS_HASH: &str = "7a4bb13d39783aa432f89dc8a2b6c4a30a938b1da8ec8f9cc91029bbb531f67f";
 const CORE_INFO_HASH: &str = "c5cd6677c34e8bed43db475f12e04f30b7067211b3078fedad994f2c372287d4";
 
 #[tokio::test]
