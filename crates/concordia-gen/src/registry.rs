@@ -43,6 +43,13 @@ impl ProviderRegistry {
         self
     }
 
+    /// Removes this provider instance (a linked plugin's); unchanged when it isn't registered.
+    #[must_use]
+    pub fn without_instance(mut self, provider: &Arc<dyn ContentProvider>) -> Self {
+        self.providers.retain(|p| !Arc::ptr_eq(p, provider));
+        self
+    }
+
     /// The provider `id`.
     pub fn get(&self, id: &str) -> Option<&Arc<dyn ContentProvider>> {
         self.providers.iter().find(|p| p.id() == id)
@@ -64,6 +71,19 @@ mod tests {
         assert!(registry.get("sfx").is_none());
         assert!(registry.get("mesh").is_some());
         let registry = registry.without("nope");
+        let ids: Vec<&str> = registry.iter().map(|p| p.id()).collect();
+        assert_eq!(ids, ["mesh", "music", "texture"]);
+    }
+
+    #[test]
+    fn without_instance_removes_only_that_provider() {
+        let shadow: Arc<dyn ContentProvider> = Arc::new(crate::sfx::SfxProvider);
+        let registry = ProviderRegistry::procedural().with(Arc::clone(&shadow));
+        let other: Arc<dyn ContentProvider> = Arc::new(crate::sfx::SfxProvider);
+        let kept = registry.clone().without_instance(&other);
+        assert!(Arc::ptr_eq(kept.get("sfx").unwrap(), &shadow));
+        let registry = registry.without_instance(&shadow);
+        assert!(registry.get("sfx").is_none());
         let ids: Vec<&str> = registry.iter().map(|p| p.id()).collect();
         assert_eq!(ids, ["mesh", "music", "texture"]);
     }

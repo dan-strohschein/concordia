@@ -6,7 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use concordia_api::{ApiError, MethodRegistry};
+use concordia_assets::Importer;
 use concordia_evolve_api::{GeneratedFile, ImportedAsset, PluginDesc, PluginError};
+use concordia_gen::ContentProvider;
 use concordia_reflect::TypeRegistry;
 use concordia_script::ScriptHost;
 use concordia_terra::World;
@@ -81,6 +83,17 @@ pub trait LoadedPlugin: Send + Sync {
     /// when it has neither.
     fn extensions(&self) -> Option<Arc<dyn PluginCalls>> {
         None
+    }
+
+    /// Its in-process importers (a linked plugin's), registered as they are, ahead of the
+    /// built-in ones (6.7a).
+    fn importers(&self) -> &[Arc<dyn Importer>] {
+        &[]
+    }
+
+    /// Its in-process gen providers (a linked plugin's), registered as they are (6.7a).
+    fn providers(&self) -> &[Arc<dyn ContentProvider>] {
+        &[]
     }
 }
 

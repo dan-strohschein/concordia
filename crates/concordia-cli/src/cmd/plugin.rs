@@ -9,7 +9,7 @@ use concordia_command::{Actor, ActorKind};
 use concordia_evolve::{
     AddReport, ApprovalState, Capability, GitRev, ModuleKind, NewPlugin, PluginCheck, PluginDir,
     PluginId, PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict,
-    check_project, grant_line, parse_grant, rfc3339_utc,
+    check_project_with, grant_line, parse_grant, rfc3339_utc,
 };
 use serde_json::json;
 
@@ -162,11 +162,19 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
 }
 
 /// Opens the project, applies `change`, saves, and prints its message.
+/// The project at `root`, as this engine (with its first-party plugins) sees it.
+fn open(root: &Path) -> Result<PluginProject, Failure> {
+    let first_party = concordia_app::first_party().map_err(fail)?;
+    Ok(PluginProject::open(root)
+        .map_err(fail)?
+        .with_first_party(first_party))
+}
+
 fn edit(
     root: &Path,
     change: impl FnOnce(&mut PluginProject) -> Result<String, Failure>,
 ) -> Result<(), Failure> {
-    let mut project = PluginProject::open(root).map_err(fail)?;
+    let mut project = open(root)?;
     let message = change(&mut project)?;
     project.save().map_err(fail)?;
     println!("{message}");
@@ -243,7 +251,7 @@ fn wasm_capabilities(report: &AddReport) -> Vec<String> {
 }
 
 fn list(root: &Path, as_json: bool) -> Result<(), Failure> {
-    let rows = PluginProject::open(root).map_err(fail)?.list();
+    let rows = open(root)?.list();
     if as_json {
         return print_json(&json!({ "plugins": rows }));
     }
@@ -306,7 +314,8 @@ fn check(root: &Path, id: Option<&str>, as_json: bool) -> Result<(), Failure> {
     let only = id.map(plugin_id).transpose()?;
     let extra = extra_checks();
     let extra: Vec<&dyn PluginCheck> = extra.iter().map(Box::as_ref).collect();
-    let problems = check_project(root, only.as_ref(), &extra).map_err(fail)?;
+    let first_party = concordia_app::first_party().map_err(fail)?;
+    let problems = check_project_with(root, only.as_ref(), &extra, &first_party).map_err(fail)?;
     let errors = problems
         .iter()
         .filter(|p| p.severity == Severity::Error)
@@ -522,7 +531,8 @@ fn slug(raw: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
-fn unix_now() -> u64 {
+/// Seconds since the Unix epoch (approval times).
+pub(crate) fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())

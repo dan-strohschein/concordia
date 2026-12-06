@@ -1304,6 +1304,33 @@ fn approve_records_the_built_library_hash() {
     );
 }
 
+#[test]
+fn forged_engine_approval_lists_as_unapproved() {
+    let fx = Fixture::new();
+    let hello = {
+        fx.plugin("plugins/base", BASE);
+        fx.plugin("plugins/hello", HELLO)
+    };
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["add", "plugins/hello"]));
+    let hash = content_hash(&hello).unwrap();
+    let forged = format!(
+        "{}approved = {{ at = \"2026-12-06T12:00:00Z\", by = \"{}\", hash = \"{hash}\" }}\n",
+        fx.lock_text(),
+        concordia_evolve::FIRST_PARTY_APPROVER
+    );
+    std::fs::write(fx.root().join("evolve.lock"), forged).unwrap();
+    let rows: Value = serde_json::from_str(&ok(&fx.cli(&["list", "--json"]))).unwrap();
+    let row = rows["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "acme.hello")
+        .unwrap();
+    assert_eq!(row["approval"], "needs_approval", "{row}");
+    assert_eq!(row["reason"], "not_first_party", "{row}");
+}
+
 // ---- M6 6.6b: `plugin new`, `plugin package`, and `plugin build` for WASM modules ----
 
 /// The engine checkout these tests run in (the generated plugins' path dependencies).

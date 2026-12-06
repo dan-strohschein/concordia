@@ -156,6 +156,14 @@ impl ContentHasher {
     }
 }
 
+/// The [`content_hash`] of a folder holding only `evolve.toml` with `text` (a first-party
+/// plugin's folder as `concordia new` writes it).
+pub fn manifest_folder_hash(text: &str) -> ContentHash {
+    let mut hasher = ContentHasher::new();
+    hasher.add(crate::project::EVOLVE_TOML, text.as_bytes());
+    hasher.finish()
+}
+
 /// Hashes one built library file: its bytes, length-prefixed, under a domain tag of its own (so
 /// it never equals a content hash). The approval records it, because the module path may lie in
 /// `target/`, which [`content_hash`] skips.

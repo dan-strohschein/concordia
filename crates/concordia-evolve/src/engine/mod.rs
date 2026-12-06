@@ -16,6 +16,8 @@ use concordia_api::{ApiError, ApiErrorKind, EngineModule, MethodInfo, PlaySetup}
 use concordia_command::DocumentChange;
 use concordia_script::{ScriptHost, schedule_hosts};
 
+use crate::FirstParty;
+
 pub use check::{TOOL_TOKEN_BUDGET, tool_tokens};
 pub use host::{LoadedPlugin, PluginCalls, PluginHost, PluginSpec, ReloadCtx};
 pub use methods::{
@@ -54,6 +56,7 @@ impl PluginsModule {
                 loaded: std::collections::BTreeMap::new(),
                 failed: std::collections::BTreeMap::new(),
                 deferred: false,
+                first_party: FirstParty::default(),
             }))),
         }
     }
@@ -62,6 +65,14 @@ impl PluginsModule {
     #[must_use]
     pub fn with_host(self, host: Arc<dyn PluginHost>) -> Self {
         self.handle.lock().hosts.push(host);
+        self
+    }
+
+    /// Accepts engine approvals for `first_party`'s plugins at their pinned hashes (6.7a) in
+    /// `plugin.list` and `plugin.check`.
+    #[must_use]
+    pub fn with_first_party(self, first_party: FirstParty) -> Self {
+        self.handle.lock().first_party = first_party;
         self
     }
 }

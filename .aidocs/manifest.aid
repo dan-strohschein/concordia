@@ -311,6 +311,12 @@
 
 ---
 
+@package concordia-plugin-obj
+@aid_file concordia-plugin-obj.aid
+@layer skeleton
+
+---
+
 @package concordia-input
 @aid_file concordia-input.aid
 @layer skeleton

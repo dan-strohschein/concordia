@@ -10,7 +10,9 @@ mod path;
 
 use std::path::{Path, PathBuf};
 
-pub use check::{CheckedPlugin, PluginCheck, Problem, ProblemKind, Severity, check_project};
+pub use check::{
+    CheckedPlugin, PluginCheck, Problem, ProblemKind, Severity, check_project, check_project_with,
+};
 pub use edit::{plugins_section, with_plugin, without_plugin};
 pub use git::git_checkout_dir;
 pub use list::{ApprovalState, PluginRow};
@@ -156,6 +158,7 @@ pub struct PluginProject {
     toml: String,
     plugins: PluginsSection,
     lock: Lockfile,
+    first_party: crate::FirstParty,
 }
 
 impl PluginProject {
@@ -172,7 +175,15 @@ impl PluginProject {
             toml,
             plugins,
             lock,
+            first_party: crate::FirstParty::default(),
         })
+    }
+
+    /// The project as an engine linking `first_party` sees it: their engine approvals count.
+    #[must_use]
+    pub fn with_first_party(mut self, first_party: crate::FirstParty) -> Self {
+        self.first_party = first_party;
+        self
     }
 
     /// The project root.

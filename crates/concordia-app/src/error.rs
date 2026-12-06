@@ -27,6 +27,9 @@ pub enum AppError {
     /// `CONCORDIA_BACKEND` names no backend.
     #[error("{0}")]
     Backend(#[from] concordia_rhi_select::SelectError),
+    /// The first-party plugins could not be linked (an engine bug).
+    #[error(transparent)]
+    FirstParty(#[from] crate::FirstPartyError),
     /// The engine could not start.
     #[error("engine: {0}")]
     Engine(#[from] ApiError),

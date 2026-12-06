@@ -12,6 +12,15 @@
 
 ---
 
+@const FIRST_PARTY_APPROVER
+@purpose Who approves a first-party plugin: the engine binary that links its code, not a human
+@type str
+@value "engine:first-party"
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 9
+
+---
+
 @const WASM_TARGET
 @purpose The WASM plugin target (the `concordia:evolve` world is a WASI 0.2 component)
 @type str
@@ -398,6 +407,44 @@
 
 ---
 
+@type FirstParty
+@kind newtype
+@purpose The first-party plugins an engine links, by id, with their pinned folder hashes
+@fields
+  0: dict[PluginId, ContentHash]
+@methods with, pinned, vouches_for
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 13
+
+---
+
+@fn FirstParty.with
+@purpose Adds the plugin whose `evolve.toml` is `manifest`, pinned to its folder hash
+@sig (self, manifest: str) -> FirstParty ! ManifestError
+@calls [PluginManifest.parse, manifest_folder_hash]
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 17
+
+---
+
+@fn FirstParty.pinned
+@purpose `id`'s pinned hash, if `id` is first-party
+@sig (self, id: PluginId) -> ContentHash?
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 24
+
+---
+
+@fn FirstParty.vouches_for
+@purpose Whether an engine approval of `id` at `hash` is valid: `id` is first-party and `hash` is its pinned hash
+@sig (self, id: PluginId, hash: ContentHash) -> bool
+@calls [FirstParty.pinned]
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 30
+
+---
+
 @type ContentHash
 @kind newtype
 @purpose A content hash, written `blake3:<64 hex>`
@@ -643,16 +690,16 @@
 
 @type Approval
 @kind struct
-@purpose A human's approval of one exact content hash
+@purpose A human's approval of one exact content hash (or, for a first-party plugin linked into the engine,...
 @fields
   hash: ContentHash — The approved hash
-  by: str — Who approved it (`human:<name>`)
+  by: str — Who approved it (`human:<name>`, or `engine:first-party`)
   at: str — When, in RFC 3339 UTC (`2026-12-05T12:00:00Z`)
   library_hash: ContentHash? — The approved native library's [`crate::library_hash`], when one was built: a native plugin loads only a copy with...
 @methods try_from
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawApproval]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -661,7 +708,7 @@
 @calls [check_human, check_timestamp]
 @trait_impl TryFrom[RawApproval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -675,7 +722,7 @@
 @methods from
 @implements [Serialize, Deserialize, From[Approval]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -683,7 +730,7 @@
 @sig (a: Approval) -> RawApproval
 @trait_impl From[Approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 61
+@source_line 66
 
 ---
 
@@ -704,7 +751,7 @@
 @methods new, with_license_override
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 74
+@source_line 79
 
 ---
 
@@ -712,7 +759,7 @@
 @purpose A fresh, unapproved entry with no grants
 @sig (manifest: PluginManifest, source: PluginSource, hash: ContentHash, dependencies: dict[PluginId, Version]) -> LockEntry
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 104
+@source_line 109
 
 ---
 
@@ -720,7 +767,7 @@
 @purpose Records the project's licence override reason
 @sig (self, reason: impl Into[str]) -> LockEntry
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 125
+@source_line 130
 
 ---
 
@@ -732,7 +779,7 @@
   | NeedsApproval(reason: ApprovalReason) — It must be (re-)approved before a native module loads
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 133
+@source_line 138
 
 ---
 
@@ -744,10 +791,11 @@
   | NotApproved — It is locked but was never approved
   | HashChanged(approved: ContentHash, current: ContentHash) — Its content changed since the approval
   | LibraryNotApproved — The approval records no native library (it was approved before one was built)
+  | NotFirstParty — An `engine:first-party` approval of a plugin that isn't one of the engine's first-party plugins at its pinned hash
   | LibraryChanged(approved: ContentHash, current: ContentHash) — The native library isn't the one approved
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 145
+@source_line 150
 
 ---
 
@@ -761,6 +809,7 @@
   | Duplicate(id: PluginId) — The same id twice
   | NotLocked(id: PluginId) — The plugin is not locked
   | NotHuman(by: str) — Approval by someone other than a human
+  | NotFirstParty(id: PluginId) — An engine approval of a plugin the engine doesn't link at that hash
   | Timestamp(at: str) — A malformed approval time
   | NotGrantable(capability: Capability) — `net`, which no one may grant in M6
   | NotDeclared(id: PluginId, capability: Capability) — A capability the manifest does not declare
@@ -769,7 +818,7 @@
 @methods from
 @implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 170
+@source_line 178
 
 ---
 
@@ -777,7 +826,7 @@
 @sig (problem: Problem) -> LockError
 @trait_impl From[Problem]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 265
+@source_line 282
 
 ---
 
@@ -786,10 +835,10 @@
 @purpose The whole lockfile: entries by id
 @fields
   entries: dict[PluginId, LockEntry]
-@methods parse, to_text, get, entries, insert, upsert, remove, verdict, library_verdict, entry_mut
+@methods parse, to_text, get, entries, insert, upsert, remove, verdict, verdict_with, library_verdict, entry_mut
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 292
+@source_line 309
 
 ---
 
@@ -798,7 +847,7 @@
 @sig (text: str) -> Lockfile ! LockError
 @calls [LockError.from, classify]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 306
+@source_line 323
 
 ---
 
@@ -807,7 +856,7 @@
 @sig (self) -> str
 @calls [concordia-evolve/lock.lock_text]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 322
+@source_line 339
 
 ---
 
@@ -815,7 +864,7 @@
 @purpose `id`'s entry
 @sig (self, id: PluginId) -> LockEntry?
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 327
+@source_line 344
 
 ---
 
@@ -823,7 +872,7 @@
 @purpose Every entry, sorted by id
 @sig (self) -> impl Iterator[Item=LockEntry]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 332
+@source_line 349
 
 ---
 
@@ -831,7 +880,7 @@
 @purpose Inserts `entry`, replacing any entry for its id wholesale
 @sig (mut self, entry: LockEntry) -> None
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 337
+@source_line 354
 
 ---
 
@@ -840,7 +889,7 @@
 @sig (mut self, entry: LockEntry) -> None
 @calls [Lockfile.insert]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 343
+@source_line 360
 
 ---
 
@@ -848,30 +897,41 @@
 @purpose Removes `id`'s entry
 @sig (mut self, id: PluginId) -> LockEntry?
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 352
+@source_line 369
 
 ---
 
 @fn Lockfile.verdict
-@purpose Whether `id`'s `current` content hash is approved
+@purpose Whether `id`'s `current` content hash is approved by a human (an engine approval never counts here: see...
 @sig (self, id: PluginId, current: ContentHash) -> Verdict
+@calls [Lockfile.verdict_with]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 357
+@source_line 375
+
+---
+
+@fn Lockfile.verdict_with
+@purpose [`Lockfile::verdict`], where an `engine:first-party` approval counts only for a plugin in `first_party` at its...
+@sig (self, id: PluginId, current: ContentHash, first_party: FirstParty) -> Verdict
+@calls [FirstParty.vouches_for]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 381
 
 ---
 
 @fn Lockfile.library_verdict
-@purpose Whether `current`, the hash of the native library about to load, is the one approved
+@purpose Whether `current`, the hash of the native library about to load, is the one a human approved (an engine approval...
 @sig (self, id: PluginId, current: ContentHash) -> Verdict
+@calls [is_engine]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 373
+@source_line 409
 
 ---
 
 @fn Lockfile.entry_mut
 @sig (mut self, id: PluginId) -> LockEntry ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 389
+@source_line 428
 
 ---
 
@@ -882,7 +942,7 @@
   plugin: [LockEntry]
 @implements [Deserialize]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 298
+@source_line 315
 
 ---
 
@@ -1660,6 +1720,15 @@
 
 ---
 
+@fn manifest_folder_hash
+@purpose The [`content_hash`] of a folder holding only `evolve.toml` with `text` (a first-party plugin's folder as `concordia...
+@sig (text: str) -> ContentHash
+@calls [ContentHasher.new, ContentHasher.add, ContentHasher.finish]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 120
+
+---
+
 @fn content_files
 @purpose The `/`-separated relative paths of the files [`content_hash`] covers, sorted
 @sig (dir: Path) -> [str] ! HashError
@@ -1728,7 +1797,7 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str) -> None ! LockError
 @calls [record_approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 398
+@source_line 437
 
 ---
 
@@ -1737,7 +1806,16 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str, library: ContentHash) -> None ! LockError
 @calls [record_approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 404
+@source_line 443
+
+---
+
+@fn approve_first_party
+@purpose Records the engine's approval ([`crate::FIRST_PARTY_APPROVER`]) of first-party plugin `id` at `at`, refused unless...
+@sig (lock: Lockfile, id: PluginId, at: str, first_party: FirstParty) -> None ! LockError
+@calls [check_timestamp, Lockfile.entry_mut, FirstParty.vouches_for]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 455
 
 ---
 
@@ -1745,7 +1823,7 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str, library_hash: ContentHash?) -> None ! LockError
 @calls [check_human, check_timestamp, Lockfile.entry_mut]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 414
+@source_line 475
 
 ---
 
@@ -1754,7 +1832,15 @@
 @sig (lock: Lockfile, manifest: PluginManifest, capability: Capability, scope: Scope) -> None ! LockError
 @calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capability.covers, Capabilities.set]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 434
+@source_line 495
+
+---
+
+@fn is_engine
+@purpose Whether `approval` is the engine's (a first-party plugin's)
+@sig (approval: Approval?) -> bool
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 527
 
 ---
 
@@ -1762,7 +1848,7 @@
 @purpose `human:<name>`, with a non-empty lowercase actor name
 @sig (by: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 466
+@source_line 532
 
 ---
 
@@ -1770,7 +1856,7 @@
 @purpose `YYYY-MM-DDTHH:MM:SSZ`
 @sig (at: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 476
+@source_line 542
 
 ---
 
