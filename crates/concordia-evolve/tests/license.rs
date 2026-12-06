@@ -74,3 +74,24 @@ fn license_allow_list_matches_deny_toml() {
         .collect();
     assert_eq!(ALLOWED_LICENSES, allow.as_slice());
 }
+
+#[test]
+fn keywords_in_identifier_position_are_syntax_errors() {
+    use concordia_evolve::LicenseError;
+    for keyword in ["AND", "OR", "WITH"] {
+        for text in [
+            keyword.to_owned(),
+            format!("({keyword})"),
+            format!("MIT OR {keyword}"),
+            format!("MIT AND {keyword}"),
+            format!("MIT WITH {keyword}"),
+            format!("{keyword} OR MIT"),
+        ] {
+            let err = text.parse::<LicenseExpr>().unwrap_err();
+            assert!(
+                matches!(err, LicenseError::Parse { .. }),
+                "{text:?}: {err:?}"
+            );
+        }
+    }
+}
