@@ -20,15 +20,9 @@ pub struct ImportSource<'a> {
     pub settings: &'a Value,
 }
 
-/// A WASM plugin: its registration ([`Plugin`]) plus the bodies WASM runs. Every method has an
+/// A WASM plugin: its registration and systems ([`Plugin`]) plus the bodies only WASM runs. Every method has an
 /// `unsupported` default, so an author writes only what the plugin provides.
 pub trait WasmPlugin: Plugin + Default {
-    /// Runs system `processor` once for this tick (as a gameplay module's `run`).
-    fn run(&self, processor: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
-        let _ = (processor, ctx);
-        Err(PluginError::unsupported("run").to_string())
-    }
-
     /// Imports one source file with importer `importer`.
     fn import_asset(
         &self,

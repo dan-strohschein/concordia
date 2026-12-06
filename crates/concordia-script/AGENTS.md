@@ -7,9 +7,9 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - `ScriptBackend` (`name`, `load(&ModuleSource)`), `ScriptModule` (`describe`, `run(&self, ..) -> RunReport`, `stats`), `ModuleSource` (`File`, `Bytes`, `Linked`), `ModuleStats`
 - `ScriptHost` (`load`, `processors(&registry, &templates)`, `set_templates`, `enable_all`, `emit_logs`, `faults`, `logs`, `is_disabled`, `stats`, `reload(module, &mut registry, &mut world)` → `ReloadReport` of `TypeMigration`s), `HostConfig` (`session_seed`), `FaultReport`, `LogLine`, `Templates`
 - `ScriptProcessor` (a Terra `Processor`), `register_module`, `changed_types`, `processor_seed`
-- `TestBackend` (`link::<M: Module>()`)
+- `TestBackend` (`link::<M: Module>()`, `link_value(name, Arc<dyn LinkedModule>)`), `LinkedModule` (a module value: `describe`, `run`; M6 6.3's static plugin path)
 - `ScriptError`, `ScriptFault` (`Trap`, `OutOfFuel`, `Returned`, `Protocol`)
-- Feature `conformance`: `conformance_suite!(loader)`, `conformance::{Rig, run_all, PROCESSORS, SESSION_SEED, mover_template}`
+- Feature `conformance`: `conformance_suite!(loader)`, `conformance::{Rig, run_all, PROCESSORS, SESSION_SEED, mover_template}` (`Rig::with_loaded` takes a host loaded elsewhere, e.g. by the plugin host)
 - Protocol types re-exported from `concordia-script-protocol` (`protocol`, `Batch`, `RunOutput`, ...)
 
 ## Invariants

@@ -1,0 +1,13 @@
+# A test plugin whose system and method panic (M6 6.3 containment tests).
+[plugin]
+id = "acme.faults"
+version = "0.1.0"
+concordia = ">=0.0.0, <0.1"
+evolve_api = "^0.1"
+license = "MIT OR Apache-2.0"
+description = "Panics on purpose, to show the host contains it."
+
+[[module]]
+kind = "native"
+path = "build/fault_plugin"
+targets = ["runtime"]

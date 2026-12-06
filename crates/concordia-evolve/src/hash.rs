@@ -116,6 +116,21 @@ pub fn content_hash(dir: &Path) -> Result<ContentHash, HashError> {
     Ok(ContentHash(*hasher.finalize().as_bytes()))
 }
 
+/// Hashes one built library file: its bytes, length-prefixed, under a domain tag of its own (so
+/// it never equals a content hash). The approval records it, because the module path may lie in
+/// `target/`, which [`content_hash`] skips.
+pub fn library_hash(path: &Path) -> Result<ContentHash, HashError> {
+    let bytes = std::fs::read(path).map_err(|source| HashError::Io {
+        path: path.to_owned(),
+        source,
+    })?;
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"concordia-evolve library v1\0");
+    hasher.update(&(bytes.len() as u64).to_le_bytes());
+    hasher.update(&bytes);
+    Ok(ContentHash(*hasher.finalize().as_bytes()))
+}
+
 /// Appends the `/`-separated relative paths of the files under `dir/prefix`.
 fn collect(root: &Path, prefix: &str, out: &mut Vec<String>) -> Result<(), HashError> {
     let dir = root.join(prefix);

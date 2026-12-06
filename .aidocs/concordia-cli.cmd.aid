@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Subcommands
-@depends [concordia-api, concordia-api/transport, concordia-app, concordia-assets, concordia-cli, concordia-command, concordia-core, concordia-evolve, concordia-evolve/project, concordia-input, concordia-interchange, concordia-perf, concordia-platform, concordia-reflect, concordia-render, concordia-render-types, concordia-replay, concordia-rhi-metal, concordia-rhi-select, concordia-scene, concordia-studio]
+@depends [concordia-api, concordia-api/transport, concordia-app, concordia-assets, concordia-cli, concordia-command, concordia-core, concordia-evolve, concordia-evolve-api, concordia-evolve/native, concordia-evolve/project, concordia-input, concordia-interchange, concordia-perf, concordia-platform, concordia-reflect, concordia-render, concordia-render-types, concordia-replay, concordia-rhi-metal, concordia-rhi-select, concordia-scene, concordia-studio]
 @env
   CLAUDE_PROJECT_DIR: str — read by hook
   USER: str — read by approver
@@ -425,6 +425,7 @@
   | Remove(id: str) — Remove a plugin from concordia.toml and evolve.lock (its files stay); refused while others depend on it
   | List(json: bool) — List the project's plugins: version, source, enabled, approval and grants
   | Check(id: str?, json: bool) — Check manifests, names, licences, grants and the lock; exits 1 on errors
+  | Build(id: str, target_dir: PathBuf?) — Build a plugin's native module (`cargo build --features dylib`) into its manifest's module path; approve it again...
   | Approve(id: str) — Approve a plugin's current content (its native modules load only then)
   | Grant(id: str, capability: str) — Grant a WASM plugin a capability: `<capability>[=<item>,…]` (default: what it declares)
   | Revoke(id: str, capability: str) — Take back a capability, or some of its items: `<capability>[=<item>,…]`
@@ -1237,7 +1238,7 @@
 @fn camera_entity
 @purpose A camera named "Camera" at [`CAMERA_EYE`] looking at the origin, with `Camera::default()`
 @sig () -> EntityDoc ! dyn Error
-@calls [concordia-render-types.Camera.default]
+@calls [concordia-render-types.Camera.default, concordia-scene.EntityDoc.new]
 @source_file crates/concordia-cli/src/cmd/new.rs
 @source_line 223
 
@@ -1248,7 +1249,7 @@
 @sig () -> str ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 252
+@source_line 249
 
 ---
 
@@ -1256,7 +1257,7 @@
 @sig (path: Path, text: str) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 263
+@source_line 260
 
 ---
 
@@ -1295,9 +1296,9 @@
 
 @fn plugin::run
 @sig (args: Args) -> None ! Failure
-@calls [add, edit, plugin_id, list, check, approve, concordia-evolve.parse_grant]
+@calls [add, edit, plugin_id, list, check, build, approve, concordia-evolve.parse_grant]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 80
+@source_line 88
 
 ---
 
@@ -1306,7 +1307,7 @@
 @sig (root: Path, change: fn(PluginProject) -> Result[str, Failure]) -> None ! Failure
 @calls [concordia-evolve/project.PluginProject.open]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 114
+@source_line 123
 
 ---
 
@@ -1314,7 +1315,7 @@
 @sig (root: Path, source: str, rev: str?, license_override: str?) -> None ! Failure
 @calls [edit, concordia-evolve.GitRev.new, describe_add]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 125
+@source_line 134
 
 ---
 
@@ -1323,7 +1324,7 @@
 @sig (report: AddReport) -> str
 @calls [source_text, wasm_capabilities]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 145
+@source_line 154
 
 ---
 
@@ -1332,7 +1333,7 @@
 @sig (report: AddReport) -> [str]
 @calls [concordia-evolve.Capabilities.is_empty, concordia-evolve.Capabilities.get, concordia-evolve.grant_line]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 170
+@source_line 179
 
 ---
 
@@ -1340,7 +1341,7 @@
 @sig (root: Path, as_json: bool) -> None ! Failure
 @calls [concordia-evolve/project.PluginProject.open, print_json, row_text]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 194
+@source_line 203
 
 ---
 
@@ -1348,14 +1349,14 @@
 @sig (row: PluginRow) -> str
 @calls [concordia-evolve.Scope.cli_text, source_text]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 210
+@source_line 219
 
 ---
 
 @fn source_text
 @sig (source: PluginSource) -> str
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 242
+@source_line 251
 
 ---
 
@@ -1363,7 +1364,7 @@
 @purpose Checks added by later steps; 6.5b adds the D5 tool-size warning here, once methods load
 @sig () -> [dyn PluginCheck]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 250
+@source_line 259
 
 ---
 
@@ -1371,14 +1372,23 @@
 @sig (root: Path, id: str?, as_json: bool) -> None ! Failure
 @calls [extra_checks, concordia-evolve/project.check_project, print_json, print_problems]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 254
+@source_line 263
 
 ---
 
 @fn print_problems
 @sig (problems: [Problem], errors: usize) -> None
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 277
+@source_line 286
+
+---
+
+@fn build
+@purpose Builds `id`'s native module where its manifest says; the new library needs a new approval
+@sig (root: Path, id: str, target_dir: Path?) -> None ! Failure
+@calls [plugin_id, concordia-evolve/project.PluginProject.open, concordia-evolve/native.PluginDir.open, concordia-evolve.build_native_plugin]
+@source_file crates/concordia-cli/src/cmd/plugin.rs
+@source_line 309
 
 ---
 
@@ -1386,7 +1396,7 @@
 @sig (root: Path, id: str) -> None ! Failure
 @calls [approver, concordia-evolve.rfc3339_utc, unix_now, edit, plugin_id]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 299
+@source_line 327
 
 ---
 
@@ -1395,14 +1405,14 @@
 @sig (root: Path) -> str ! Failure
 @calls [git_user_name, slug, concordia-command.Actor.new, concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 311
+@source_line 347
 
 ---
 
 @fn git_user_name
 @sig (root: Path) -> str?
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 325
+@source_line 361
 
 ---
 
@@ -1410,22 +1420,22 @@
 @purpose Lowercase ASCII letters and digits, with every other run of characters as one `-`
 @sig (raw: str) -> str
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 337
+@source_line 373
 
 ---
 
 @fn unix_now
 @sig () -> u64
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 350
+@source_line 386
 
 ---
 
 @fn plugin_id
 @sig (text: str) -> PluginId ! Failure
-@calls [concordia-evolve.PluginId.new]
+@calls [concordia-evolve-api.PluginId.new]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 356
+@source_line 392
 
 ---
 
@@ -1433,7 +1443,7 @@
 @sig (value: Value) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 360
+@source_line 396
 
 ---
 
@@ -1441,7 +1451,7 @@
 @sig (error: impl Display) -> Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 367
+@source_line 403
 
 ---
 

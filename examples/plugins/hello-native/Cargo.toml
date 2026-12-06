@@ -1,0 +1,28 @@
+[package]
+name = "hello-native"
+description = "Evolve's example native plugin: a Greeter component, a counting system and a greet method."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# Export the plugin's native C ABI (`concordia_module_v2`) from the cdylib (`concordia plugin build`).
+dylib = []
+# A second build that counts by two and adds `hello-native.wave`, for hot-reload tests.
+v2 = []
+
+[dependencies]
+concordia-evolve-api.workspace = true
+concordia-reflect.workspace = true
+concordia-script-guest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -8,7 +8,6 @@
 @global_state
   RUNS: AtomicU32 — static
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -16,7 +15,7 @@
 @type AtomicU32
 @value AtomicU32::new(0)
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 137
+@source_line 138
 
 ---
 
@@ -29,7 +28,7 @@
   z: f32 — Z (the `layout2` build only)
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -41,7 +40,7 @@
   y: f32 — Y (not in the `layout2` build)
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 35
+@source_line 36
 
 ---
 
@@ -52,7 +51,7 @@
   n: u32 — Unused payload
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -63,7 +62,7 @@
   by: str — The processor's letter
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -72,7 +71,7 @@
 @purpose Makes `conf.fault` trap
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 62
+@source_line 63
 
 ---
 
@@ -83,7 +82,7 @@
   iterations: u64 — Loop iterations
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -95,7 +94,7 @@
   output: u32 — Output bits
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 75
+@source_line 76
 
 ---
 
@@ -108,7 +107,7 @@
   random: u64 — `get-random-u64`
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 85
+@source_line 86
 
 ---
 
@@ -119,7 +118,7 @@
   runs: u32 — Runs seen
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 97
+@source_line 98
 
 ---
 
@@ -130,7 +129,7 @@
   template: str — Template name
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 105
+@source_line 106
 
 ---
 
@@ -141,7 +140,7 @@
   amount: u32 — Any number
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 113
+@source_line 114
 
 ---
 
@@ -152,7 +151,7 @@
   amount: u32 — The ping's amount plus one
 @implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 121
+@source_line 122
 
 ---
 
@@ -163,7 +162,7 @@
   values: dict[str, f32] — Values by name
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 129
+@source_line 130
 
 ---
 
@@ -173,7 +172,7 @@
 @methods describe, run
 @implements [Module]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 135
+@source_line 136
 
 ---
 
@@ -182,7 +181,7 @@
 @calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.with, concordia-script-guest.ProcessorBuilder.after, concordia-script-guest.ProcessorBuilder.receives]
 @trait_impl Module
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 140
+@source_line 141
 
 ---
 
@@ -191,7 +190,7 @@
 @calls [integrate, mark, pong, fault, spawner, burn, nan, wasi, statics, tune]
 @trait_impl Module
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 205
+@source_line 206
 
 ---
 
@@ -199,7 +198,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 223
+@source_line 224
 
 ---
 
@@ -207,7 +206,7 @@
 @sig (ctx: RunCtx, by: str) -> None ! str
 @calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.insert]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 238
+@source_line 239
 
 ---
 
@@ -215,7 +214,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.signal]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 246
+@source_line 247
 
 ---
 
@@ -223,7 +222,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.log]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 258
+@source_line 259
 
 ---
 
@@ -231,7 +230,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.spawn_template, concordia-script-guest.RunCtx.despawn]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 266
+@source_line 267
 
 ---
 
@@ -239,7 +238,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.log]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 275
+@source_line 276
 
 ---
 
@@ -247,7 +246,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 289
+@source_line 290
 
 ---
 
@@ -255,14 +254,14 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [wasi_probe, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.tick, concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 297
+@source_line 298
 
 ---
 
 @fn wasi_probe
 @sig () -> WasiProbe
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 307
+@source_line 308
 
 ---
 
@@ -270,7 +269,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 324
+@source_line 325
 
 ---
 
@@ -279,4 +278,4 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/conformance-guest/src/lib.rs
-@source_line 331
+@source_line 332

@@ -58,7 +58,10 @@ pub enum RegisterError {
     Failed(String),
 }
 
-/// A plugin method call failed.
+/// A plugin method call failed. Its JSON (the form that crosses the WIT world and the native ABI)
+/// is an object with a `kind`: `method_not_found {plugin, method}`, `invalid_params {message}`,
+/// `failed {message}`, `panicked {message}`, `unsupported {export}`,
+/// `capability_denied {plugin, capability, scope}` or `host {code, message, data}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, thiserror::Error)]
 #[serde(into = "Wire", from = "Wire")]
 pub enum PluginError {
@@ -76,6 +79,12 @@ pub enum PluginError {
     /// The plugin failed.
     #[error("{0}")]
     Failed(String),
+    /// The plugin panicked; the panic was contained at the ABI and the call applied nothing.
+    #[error("the plugin panicked: {message}")]
+    Panicked {
+        /// The panic message.
+        message: String,
+    },
     /// The plugin does not provide this export (a WASM plugin's unwritten extension point).
     #[error("unsupported: this plugin does not provide {export}")]
     Unsupported {
@@ -151,6 +160,9 @@ enum Wire {
     Failed {
         message: String,
     },
+    Panicked {
+        message: String,
+    },
     Unsupported {
         export: String,
     },
@@ -174,6 +186,7 @@ impl From<PluginError> for Wire {
             }
             PluginError::InvalidParams(message) => Self::InvalidParams { message },
             PluginError::Failed(message) => Self::Failed { message },
+            PluginError::Panicked { message } => Self::Panicked { message },
             PluginError::Unsupported { export } => Self::Unsupported { export },
             PluginError::CapabilityDenied {
                 plugin,
@@ -203,6 +216,7 @@ impl From<Wire> for PluginError {
             Wire::MethodNotFound { plugin, method } => Self::MethodNotFound { plugin, method },
             Wire::InvalidParams { message } => Self::InvalidParams(message),
             Wire::Failed { message } => Self::Failed(message),
+            Wire::Panicked { message } => Self::Panicked { message },
             Wire::Unsupported { export } => Self::Unsupported { export },
             Wire::CapabilityDenied {
                 plugin,
@@ -231,7 +245,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_error_roundtrips_through_json() {
+    fn every_error_roundtrips_through_json_with_its_kind() {
         let all = [
             PluginError::MethodNotFound {
                 plugin: "a.b".into(),
@@ -239,6 +253,9 @@ mod tests {
             },
             PluginError::InvalidParams("bad".into()),
             PluginError::Failed("boom".into()),
+            PluginError::Panicked {
+                message: "oops".into(),
+            },
             PluginError::unsupported("generate"),
             PluginError::CapabilityDenied {
                 plugin: "a.b".into(),
@@ -251,7 +268,19 @@ mod tests {
                 data: serde_json::json!({"k": 1}),
             },
         ];
-        for e in all {
+        let kinds = [
+            "method_not_found",
+            "invalid_params",
+            "failed",
+            "panicked",
+            "unsupported",
+            "capability_denied",
+            "host",
+        ];
+        assert_eq!(all.len(), kinds.len());
+        for (e, kind) in all.into_iter().zip(kinds) {
+            let value: serde_json::Value = serde_json::from_str(&e.to_json()).unwrap();
+            assert_eq!(value["kind"], kind, "{value}");
             assert_eq!(PluginError::from_json(&e.to_json()), e, "{}", e.to_json());
         }
         assert_eq!(

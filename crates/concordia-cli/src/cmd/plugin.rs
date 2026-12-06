@@ -1,14 +1,14 @@
-//! `concordia plugin add|remove|list|check|approve|grant|revoke`: parses and prints; the work is
-//! `concordia-evolve`'s `PluginProject` (M6 6.6a). Approval and grants are human acts and exist
+//! `concordia plugin add|remove|list|check|approve|grant|revoke|build`: parses and prints; the work
+//! is `concordia-evolve`'s `PluginProject` (M6 6.6a) and `build_native_plugin` (6.3). Approval and grants are human acts and exist
 //! only here: no Engine API method or MCP tool calls them (D3).
 
 use std::path::{Path, PathBuf};
 
 use concordia_command::{Actor, ActorKind};
 use concordia_evolve::{
-    AddReport, ApprovalState, Capability, GitRev, ModuleKind, PluginCheck, PluginId, PluginProject,
-    PluginRow, PluginSource, Problem, Scope, Severity, Verdict, check_project, grant_line,
-    parse_grant, rfc3339_utc,
+    AddReport, ApprovalState, Capability, GitRev, ModuleKind, PluginCheck, PluginDir, PluginId,
+    PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict, check_project,
+    grant_line, parse_grant, rfc3339_utc,
 };
 use serde_json::json;
 
@@ -56,6 +56,14 @@ enum PluginCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Build a plugin's native module (`cargo build --features dylib`) into its manifest's module path; approve it again afterwards.
+    Build {
+        /// Plugin id.
+        id: String,
+        /// Cargo's output folder (default: the plugin's `target/`, which the content hash skips).
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+    },
     /// Approve a plugin's current content (its native modules load only then). Human only; the approver is your git user.name, else $USER.
     Approve {
         /// Plugin id.
@@ -92,6 +100,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
         }),
         PluginCommand::List { json } => list(root, *json),
         PluginCommand::Check { id, json } => check(root, id.as_deref(), *json),
+        PluginCommand::Build { id, target_dir } => build(root, id, target_dir.as_deref()),
         PluginCommand::Approve { id } => approve(root, id),
         PluginCommand::Grant { id, capability } => edit(root, |p| {
             let id = plugin_id(id)?;
@@ -296,13 +305,40 @@ fn print_problems(problems: &[Problem], errors: usize) {
     }
 }
 
+/// Builds `id`'s native module where its manifest says; the new library needs a new approval.
+fn build(root: &Path, id: &str, target_dir: Option<&Path>) -> Result<(), Failure> {
+    let id = plugin_id(id)?;
+    let dir = PluginProject::open(root)
+        .and_then(|p| p.dir_of(&id))
+        .map_err(fail)?;
+    let dir = std::path::absolute(&dir).map_err(fail)?;
+    let plugin = PluginDir::open(&dir).map_err(fail)?;
+    let target = target_dir.map_or_else(|| dir.join("target"), Path::to_path_buf);
+    let library = concordia_evolve::build_native_plugin(&plugin, &target).map_err(fail)?;
+    println!(
+        "built {id}: {}
+its content hash changed; review it, then run
+  concordia plugin approve {id}",
+        library.display()
+    );
+    Ok(())
+}
+
 fn approve(root: &Path, id: &str) -> Result<(), Failure> {
     let by = approver(root)?;
     let at = rfc3339_utc(unix_now());
     edit(root, |project| {
         let id = plugin_id(id)?;
         let hash = project.approve(&id, &by, &at).map_err(fail)?;
-        Ok(format!("approved {id} as {by}: {hash}"))
+        let library = project
+            .lock()
+            .get(&id)
+            .and_then(|e| e.approved.as_ref())
+            .and_then(|a| a.library_hash.as_ref());
+        Ok(match library {
+            Some(library) => format!("approved {id} as {by}: {hash}, library {library}"),
+            None => format!("approved {id} as {by}: {hash}"),
+        })
     })
 }
 

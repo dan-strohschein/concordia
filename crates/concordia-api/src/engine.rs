@@ -12,7 +12,7 @@ use concordia_core::id::{DeterministicIdGen, IdError, IdSource, SessionId, Syste
 use concordia_core::jobs::JobSystem;
 use concordia_core::log::{LogConfig, LogRing};
 use concordia_core::time::TickRate;
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use concordia_reflect::TypeRegistry;
 use concordia_scene::{ReadOptions, SceneMeta};
 use concordia_terra::{SimLoop, World};

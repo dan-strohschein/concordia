@@ -1,6 +1,6 @@
 //! Opaque components in component methods (ADR-0142): read-only, shown with `opaque: true`.
 
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use serde_json::{Value, json};
 
 use super::{EntityRef, WorldSel, resolve, world_of};

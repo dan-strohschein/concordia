@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use concordia_core::id::EntityId;
 use concordia_core::suggest::did_you_mean;
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use concordia_reflect::{DynReflect, ReflectError, TypeRegistration, TypeRegistry};
 use concordia_terra::ReflectComponent;
 

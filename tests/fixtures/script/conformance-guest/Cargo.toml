@@ -18,6 +18,8 @@ v2 = []
 layout2 = []
 # Export the native module C ABI (ADR-0061) from the cdylib.
 dylib = []
+# With `dylib`, also export the V2 table (M6 6.3), so the conformance suite runs through it.
+abi_v2 = ["dylib"]
 
 [dependencies]
 concordia-reflect.workspace = true

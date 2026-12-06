@@ -1,0 +1,116 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module hello-native
+@lang rust
+@version 0.0.0
+@purpose Evolve's example native plugin (M6 6.3): the component `concordia.hello-native.Greeter`, the system...
+@depends [concordia-evolve-api, concordia-script-guest]
+@aid_version 0.2
+
+---
+
+@const ID
+@purpose The plugin's id (its `evolve.toml`'s).
+@type str
+@value "concordia.hello-native"
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 19
+
+---
+
+@const COUNT
+@purpose The counting system
+@type str
+@value "concordia.hello-native.count"
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 21
+
+---
+
+@const STEP
+@purpose How much `count` adds per tick
+@type u32
+@value if cfg!(feature = "v2") { 2 } else { 1 }
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 52
+
+---
+
+@type Greeter
+@kind struct
+@purpose Something that greets, and how many ticks it has been greeting
+@fields
+  greeting: str — What it says
+  count: u32 — Ticks counted by `concordia.hello-native.count`.
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 26
+
+---
+
+@type GreetParams
+@kind struct
+@purpose `hello-native.greet` params
+@fields
+  name: str — Who to greet
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 36
+
+---
+
+@type GreetResult
+@kind struct
+@purpose `hello-native.greet` result
+@fields
+  entity: str — The spawned entity's id
+  greeting: str — Its greeting
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 44
+
+---
+
+@type HelloNative
+@kind struct
+@purpose The plugin
+@methods register, run
+@implements [Debug, Default, Plugin]
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 56
+
+---
+
+@fn HelloNative.register
+@sig (self, r: Registrar) -> None ! RegisterError
+@calls [concordia-evolve-api.Registrar.component, concordia-script-guest.describe_type, concordia-evolve-api.Registrar.system, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-evolve-api.Registrar.method, concordia-evolve-api.MethodDesc.new, concordia-evolve-api.MethodDesc.mutating, concordia-evolve-api.MethodDesc.params, concordia-evolve-api.MethodDesc.result]
+@trait_impl Plugin
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 59
+
+---
+
+@fn HelloNative.run
+@sig (self, system: str, ctx: RunCtx) -> None ! str
+@calls [count]
+@trait_impl Plugin
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 85
+
+---
+
+@fn count
+@purpose Adds [`STEP`] to every greeter's count
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 94
+
+---
+
+@fn greet
+@purpose Spawns a greeter for `params.name` through the host (`entity.spawn`, as `plugin:<id>`)
+@sig (params: Value, host: dyn HostApi) -> Value ! PluginError
+@calls [concordia-evolve-api.HostApi.invoke, concordia-evolve-api.HostApi.log]
+@source_file examples/plugins/hello-native/src/lib.rs
+@source_line 103

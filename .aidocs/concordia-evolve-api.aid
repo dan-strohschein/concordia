@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Evolve's extension-point API (M6 6.2b, ADR-0140): the [`Plugin`] trait, the [`Registrar`] that builds a...
-@depends [concordia-reflect, concordia-script-protocol]
+@depends [concordia-evolve/native, concordia-reflect, concordia-script-abi, concordia-script-guest, concordia-script-protocol]
 @aid_version 0.2
 
 ---
@@ -23,7 +23,7 @@
 @type Version
 @value semver::Version::new(0, 1, 0)
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 25
+@source_line 34
 
 ---
 
@@ -32,7 +32,7 @@
 @type str
 @value "Evolve editor panels and render passes"
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 28
+@source_line 37
 
 ---
 
@@ -266,6 +266,76 @@
 
 ---
 
+@type Adapter
+@kind newtype
+@purpose `E`'s plugin as a V2 entry
+@generic_params E
+@fields
+  0: PhantomData[E]
+@methods describe, run, call
+@implements [EntryV2]
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 24
+
+---
+
+@fn Adapter.describe
+@sig () -> str ! str
+@calls [registrar, Registrar.desc, PluginDesc.to_json]
+@trait_impl EntryV2
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 38
+
+---
+
+@fn Adapter.run
+@sig (call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+@calls [run_plugin]
+@trait_impl EntryV2
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 42
+
+---
+
+@fn Adapter.call
+@sig (method: str, params: bytes, host: HostCalls) -> bytes ! bytes
+@calls [registrar, error_json]
+@trait_impl EntryV2
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 47
+
+---
+
+@type GuestHost
+@kind struct
+@purpose [`HostApi`] over the host's callback table
+@fields
+  calls: HostCalls
+@methods invoke, log
+@implements [HostApi]
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 60
+
+---
+
+@fn GuestHost.invoke
+@sig (mut self, method: str, params: Value) -> Value ! PluginError
+@calls [concordia-script-abi.HostCalls.invoke, PluginError.from_json]
+@trait_impl HostApi
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 65
+
+---
+
+@fn GuestHost.log
+@sig (mut self, message: str) -> None
+@calls [concordia-script-abi.HostCalls.log]
+@trait_impl HostApi
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 73
+
+---
+
 @type RegisterError
 @kind enum
 @purpose A plugin registered something the API refuses; every variant names the item
@@ -290,13 +360,14 @@
   | MethodNotFound(plugin: str, method: str) — The plugin has no method by that name
   | InvalidParams(str) — The params don't fit the method
   | Failed(str) — The plugin failed
+  | Panicked(message: str) — The plugin panicked; the panic was contained at the ABI and the call applied nothing
   | Unsupported(export: str) — The plugin does not provide this export (a WASM plugin's unwritten extension point)
   | CapabilityDenied(plugin: str, capability: str, scope: str?) — The host refused a call the plugin's grants don't cover (the engine maps it to `ApiError::capability_denied`, −32020)
   | Host(code: i64, message: str, data: Value) — A host call failed; the engine's JSON-RPC error, kept whole (e.g. −32020 `CapabilityDenied`)
 @methods from, unsupported, to_json, from_json
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Error, From[Denial], From[Wire]]
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 64
+@source_line 67
 
 ---
 
@@ -304,7 +375,7 @@
 @purpose The `unsupported` answer for `export`
 @sig (export: str) -> PluginError
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 114
+@source_line 123
 
 ---
 
@@ -312,7 +383,7 @@
 @purpose The error as JSON (how it crosses the WIT world and the native ABI)
 @sig (self) -> str
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 121
+@source_line 130
 
 ---
 
@@ -320,7 +391,7 @@
 @purpose Parses an error that crossed as JSON; text that isn't one is kept as `Failed`
 @sig (text: str) -> PluginError
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 126
+@source_line 135
 
 ---
 
@@ -328,7 +399,7 @@
 @sig (w: Wire) -> PluginError
 @trait_impl From[Wire]
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 201
+@source_line 214
 
 ---
 
@@ -339,13 +410,14 @@
   | MethodNotFound(plugin: str, method: str)
   | InvalidParams(message: str)
   | Failed(message: str)
+  | Panicked(message: str)
   | Unsupported(export: str)
   | CapabilityDenied(plugin: str, capability: str, scope: str?)
   | Host(code: i64, message: str, data: Value)
 @methods from
 @implements [Serialize, Deserialize, From[PluginError]]
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 143
+@source_line 152
 
 ---
 
@@ -353,7 +425,7 @@
 @sig (e: PluginError) -> Wire
 @trait_impl From[PluginError]
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 170
+@source_line 182
 
 ---
 
@@ -473,8 +545,8 @@
 @fields
   desc: PluginDesc
   handlers: dict[str, MethodHandler]
-@methods fmt, new, load, id, desc, component, resource, system, method, importer, gen_provider, studio_role, studio_skill, editor_panel, render_pass, call
-@implements [Debug]
+@methods call, fmt, new, load, id, desc, component, resource, system, method, importer, gen_provider, studio_role, studio_skill, editor_panel, render_pass
+@implements [PluginCaller, Debug]
 @source_file crates/concordia-evolve-api/src/registrar.rs
 @source_line 15
 
@@ -631,6 +703,13 @@
 
 ---
 
+@trait Export
+@purpose What `export_plugin!(T, id)` exports: the plugin type and its id
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 16
+
+---
+
 @trait HostApi
 @purpose The engine as a plugin method sees it; the native (6.3) and WASM (6.4) hosts and the engine integration (6.5b)...
 @requires
@@ -638,7 +717,7 @@
   fn log(mut self, message: str) -> None
 @provided
   fn mutates(self, method: str) -> bool?
-@implementors [GuestHost, NoHost]
+@implementors [EngineHost, GuestHost, NoHost]
 @source_file crates/concordia-evolve-api/src/host.rs
 @source_line 10
 
@@ -669,13 +748,15 @@
 ---
 
 @trait Plugin
-@purpose What a plugin adds to the engine: it registers everything through the [`Registrar`]
+@purpose What a plugin adds to the engine: it registers everything through the [`Registrar`], and runs its systems' bodies
 @extends Send, Sync
 @requires
   fn register(self, r: Registrar) -> None ! RegisterError
-@implementors [HelloWasm, Nothing, Probe, Defaults]
+@provided
+  fn run(self, system: str, ctx: RunCtx) -> None ! str
+@implementors [HelloNative, HelloWasm, Nothing, Probe, Defaults, Faults]
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 31
+@source_line 41
 
 ---
 
@@ -683,15 +764,23 @@
 @purpose Registers the plugin's components, systems, methods and other extension points
 @sig (self, r: Registrar) -> None ! RegisterError
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 33
+@source_line 43
+
+---
+
+@fn Plugin.run
+@purpose Runs system `system` once for this tick (as a script `Module::run`; no state survives between runs)
+@sig (self, system: str, ctx: RunCtx) -> None ! str
+@calls [PluginError.unsupported]
+@source_file crates/concordia-evolve-api/src/lib.rs
+@source_line 47
 
 ---
 
 @trait WasmPlugin
-@purpose A WASM plugin: its registration ([`Plugin`]) plus the bodies WASM runs
+@purpose A WASM plugin: its registration and systems ([`Plugin`]) plus the bodies only WASM runs
 @extends Plugin, Default
 @provided
-  fn run(self, processor: str, ctx: RunCtx) -> None ! str
   fn import_asset(self, importer: str, source: ImportSource) -> ImportedAsset ! PluginError
   fn generate(self, provider: str, request: Value, seed: u64) -> bytes ! PluginError
 @implementors [HelloWasm, Probe, Defaults]
@@ -700,21 +789,12 @@
 
 ---
 
-@fn WasmPlugin.run
-@purpose Runs system `processor` once for this tick (as a gameplay module's `run`)
-@sig (self, processor: str, ctx: RunCtx) -> None ! str
-@calls [PluginError.unsupported]
-@source_file crates/concordia-evolve-api/src/wasm.rs
-@source_line 27
-
----
-
 @fn WasmPlugin.import_asset
 @purpose Imports one source file with importer `importer`
 @sig (self, importer: str, source: ImportSource) -> ImportedAsset ! PluginError
 @calls [PluginError.unsupported]
 @source_file crates/concordia-evolve-api/src/wasm.rs
-@source_line 33
+@source_line 27
 
 ---
 
@@ -723,7 +803,7 @@
 @sig (self, provider: str, request: Value, seed: u64) -> bytes ! PluginError
 @calls [PluginError.unsupported]
 @source_file crates/concordia-evolve-api/src/wasm.rs
-@source_line 44
+@source_line 38
 
 ---
 
@@ -734,11 +814,29 @@
 
 ---
 
+@fn registrar
+@purpose The plugin registered under its id
+@sig [E: Export]() -> Registrar ! str
+@calls [PluginId.new, Registrar.load]
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 27
+
+---
+
+@fn error_json
+@purpose An error as the JSON the host reads back
+@sig (error: PluginError) -> bytes
+@calls [PluginError.to_json]
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 33
+
+---
+
 @fn grant
 @purpose `capability` or `capability=scope`, as `concordia plugin grant` takes it
 @sig (capability: str, scope: str?) -> str
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 132
+@source_line 141
 
 ---
 
@@ -830,3 +928,12 @@
 @sig (name: str, contents: str) -> StudioFile
 @source_file crates/concordia-evolve-api/src/registrar.rs
 @source_line 144
+
+---
+
+@fn run_plugin
+@purpose Runs `plugin`'s system `system` on `batch` (as `run_module` does for a script module); log lines go to `log`
+@sig (plugin: dyn Plugin, system: str, tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunOutput ! str
+@calls [concordia-script-guest.RunCtx.new, Plugin.run, concordia-script-guest.RunCtx.finish]
+@source_file crates/concordia-evolve-api/src/run.rs
+@source_line 10

@@ -1,0 +1,19 @@
+# Evolve's example native plugin (M6 6.3). `concordia plugin build` builds the library into
+# build/ (git-ignored); `concordia plugin approve concordia.hello-native` approves its hash.
+[plugin]
+id = "concordia.hello-native"
+version = "0.1.0"
+concordia = ">=0.0.0, <0.1"
+evolve_api = "^0.1"
+license = "MIT OR Apache-2.0"
+description = "Greets: a Greeter component, a system that counts, and a method that spawns one."
+
+[[module]]
+kind = "native"
+path = "build/hello_native"
+targets = ["runtime", "editor"]
+
+[provides]
+components = ["concordia.hello-native.Greeter"]
+systems = ["concordia.hello-native.count"]
+methods = ["hello-native.greet"]

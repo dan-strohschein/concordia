@@ -71,12 +71,7 @@ impl Plugin for Probe {
         )?;
         r.method(open(MethodDesc::new("stdin", "Reads all of stdin.")), stdin)
     }
-}
 
-/// Loop iterations the `burn` probe spends per batch row and per delivered `Poke`.
-const BURN_PER_ROW: u64 = 100_000;
-
-impl WasmPlugin for Probe {
     fn run(&self, processor: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
         match processor {
             "concordia.probe.burn" => {
@@ -95,6 +90,11 @@ impl WasmPlugin for Probe {
         }
     }
 }
+
+/// Loop iterations the `burn` probe spends per batch row and per delivered `Poke`.
+const BURN_PER_ROW: u64 = 100_000;
+
+impl WasmPlugin for Probe {}
 
 /// The SDK's defaults, so other processors answer exactly as a plugin without `run` would.
 #[derive(Debug, Default)]

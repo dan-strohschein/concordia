@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use common::Harness;
 use concordia_api::ApiErrorKind;
-use concordia_evolve::PluginId;
+use concordia_evolve_api::PluginId;
 use concordia_scene::{instantiate_prefab, read_prefab_with};
 use serde_json::json;
 
