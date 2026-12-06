@@ -379,16 +379,20 @@ _(pending)_
   - `ModuleDecl.process: Option<ProcessDecl { launcher, args, timeout_s, generator: GenDecl { id, kind, extensions } }>`. The fields are process-only and refused on other kinds; `gen` in TOML.
   - `process_providers(&PluginDir, &Lockfile)` runs the native approval gate, then maps each module to `concordia_gen::PluginProvider`.
   - `plugin list` and `plugin check` count process modules as needing approval.
+  - `ProcessHost` (`src/engine/process.rs`), the `PluginHost` for `process` modules, added by `Project::plugins_module`. Its providers reach `gen` through 6.5b's `PluginCalls` forwarding (`GeneratedFile` carries the runner's `info`; the version is the plugin's semver major). Every run re-checks the approval, and `plugin.reload` re-approves and swaps the commands.
 - **`concordia-gen`:** `PluginProvider::owned_by(plugin)`, so errors name the plugin. `GenConfig::legacy_hint`, which `GenModule::new` logs once.
 - **`crates/concordia-plugin-sfx`:** `SfxPlugin` registers a `GenDesc` read from `SfxProvider`. `MANIFEST` is its `evolve.toml`; `export_plugin!(SfxPlugin, "concordia.sfx")`.
 - **Tests:**
   - `cargo nextest run -p concordia-evolve --test process --test manifest -p concordia-gen --test plugin`: `process_module_runs_through_the_gen_plugin_runner`, `process_module_failure_is_reported_with_the_plugin_id`, `unapproved_process_module_is_not_run`, `changed_process_executable_needs_reapproval`, `process_module_lock_row_roundtrips`, `process_module_declares_its_launcher_and_gen_provider`, `process_module_fields_are_validated` and `legacy_gen_plugin_entries_still_work_and_hint_at_evolve`. They need `python3`.
   - `cargo nextest run -p concordia-cli --test plugin_cli -E 'test(process_plugins_need_approval_like_native_ones)'`.
   - `cargo nextest run -p concordia-plugin-sfx`.
+  - `cargo nextest run -p concordia-app --test integration -E 'test(/sfx_plugin::/)'`: `project_without_plugins_generates_sfx_byte_identically` (pins the pre-M6 BLAKE3 of an explosion at seed 3, provenance version 1 and no plugins module), `enabled_process_plugin_serves_gen_run`, `unapproved_process_plugin_is_not_loaded_in_the_engine` and `process_script_changed_after_load_is_refused_until_reapproved`. They need `python3`.
 
 **Decisions:**
 - **One runner.** A process module is mapped onto `concordia-gen`'s existing `[[gen.plugin]]` runner (`PluginConfig` → `PluginProvider`, `process::run`). The command is `launcher… <plugin dir>/<path> args…`. Why: the brief forbids a second runner, and the protocol (JSON on stdin, a file at `out`, `info` on stdout, process-group kill on timeout) is already tested.
-- **`process_providers` returns `ContentProvider`s, not `PluginCalls`.** Why: `PluginCalls::generate` carries bytes only and has no project path; the runner needs `GenContext` (scratch under `.concordia/gen`) and returns `info`. The engine registers them exactly as linked plugins' `providers`.
+- **Process plugins reach the engine through 6.5b's seam:** `ProcessHost` is a `PluginHost`, and its `LoadedPlugin::extensions` is a `PluginCalls`. That wraps the runner with the project root (for `GenContext`) and returns `GeneratedFile { bytes, info }`. Why: no second registration path. The provider version is the plugin's semver major (`GenDesc.version: None`), so it moves only with a breaking plugin release.
+- **The approval is re-checked on every run, not only at load.** Why: the process runs whatever is on disk at that moment, unlike a native library, which is copied at load. Hashing the plugin folder per `gen.run` is cheap next to starting a process.
+- **A process plugin's reload may not change its providers** (`NotPermitted`: disable and enable it). Why: 6.5b registers providers at load. A reload swaps the approved commands behind the same ids.
 - **Process modules need human approval (D3, the lead's decision).** A process runs code with the user's privileges, and a git plugin could ship any executable. The native gate (`require_approval`) runs first, and the refusal is the native one (`NotPermitted` plus `concordia plugin approve <id>`). The lock records the module row (`launcher`, `args`, `timeout_s`, `gen`; omitted when empty, so native and WASM rows are unchanged) plus the usual `hash` and `approved`. There is no separate executable hash: the module path may not lie in `target/` or `.git/` (refused at parse), so the content hash always covers it. A system `launcher` (`python3`) is trusted as the user's own tool and isn't hashed. ADR-0141, "Process modules".
 - **Legacy `[[gen.plugin]]` stays unapproved and unchanged.** Why: the user wrote the command into their own `concordia.toml`, which is the trust decision. It logs one `tracing::warn` line from `GenModule::new` pointing at `[[module]] kind = "process"`.
 - **`gen` is required on a process module in M6.** A process module is a gen provider here, and one without `gen` would run nothing silently. It is refused at parse with the `gen = { id, kind, extensions }` line to add. `ProcessDecl.generator` is a `GenDecl`, not an `Option`. The 6.1 test manifest's bare process module gained a `gen` table deliberately for this. A later non-gen use would add its own field.
@@ -398,7 +402,7 @@ _(pending)_
 - **The descriptor is read from `SfxProvider`** (id, kind, extensions, schema, procedural), so the two can't drift.
 - **Matching other engines:** Unreal has no out-of-process plugin module type, so a process module is closest to an Unreal Program module that the editor runs (by design). Godot and Bevy have no equivalent.
 
-**Known gaps:** none yet; the end-to-end tests follow the 6.5b and 6.7a merges.
+**Known gaps:** a plugin whose modules mix kinds loads through the host of its first module only (6.5b's `host_for`); M6's process plugins are process-only. The Sfx end-to-end tests follow the 6.7a merge.
 
 #### 6.8 gate
 _(pending)_

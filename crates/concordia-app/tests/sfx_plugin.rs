@@ -102,7 +102,11 @@ fn project_without_plugins_generates_sfx_byte_identically() {
     .unwrap();
     let provenance = sidecar.provenance.expect("provenance");
     assert_eq!(
-        (provenance.provider.as_str(), provenance.provider_version, provenance.seed),
+        (
+            provenance.provider.as_str(),
+            provenance.provider_version,
+            provenance.seed
+        ),
         ("sfx", 1, 3)
     );
     assert_eq!(
@@ -131,7 +135,7 @@ kind = "process"
 path = "bin/echo_plugin.py"
 targets = ["tool", "editor"]
 launcher = ["python3", "-I"]
-gen = { id = "echo", kind = "texture", extensions = ["txt"] }
+gen = { id = "echo", kind = "texture", extensions = ["ron"] }
 "#;
 
 /// A project listing the echo process plugin, enabled, approved when `approved`.
@@ -177,12 +181,15 @@ fn provider_ids(rig: &mut Rig) -> Vec<String> {
 fn enabled_process_plugin_serves_gen_run() {
     let mut rig = Rig::new(echo_project(true));
     assert!(provider_ids(&mut rig).contains(&"echo".to_owned()));
+    // The file must import, so the echo writes a material.
+    let material =
+        "(\n    base_color: (0.78, 0.76, 0.72, 1.0),\n    metallic: 0.0,\n    roughness: 0.9,\n)\n";
     let out = rig.ok(
         "gen.run",
-        json!({"provider": "echo", "request": {"text": "hello"}, "seed": 9, "path": "assets/echo.txt"}),
+        json!({"provider": "echo", "request": {"text": material}, "seed": 9, "path": "assets/echo.material.ron"}),
     );
-    assert_eq!(rig.bytes("assets/echo.txt"), b"hello");
-    assert_eq!(out["info"], json!({"bytes": 5, "seed": 9}));
+    assert_eq!(rig.bytes("assets/echo.material.ron"), material.as_bytes());
+    assert_eq!(out["info"], json!({"bytes": material.len(), "seed": 9}));
     rig.ok("plugin.disable", json!({"id": ECHO_ID}));
     assert!(!provider_ids(&mut rig).contains(&"echo".to_owned()));
 }
@@ -210,12 +217,12 @@ fn process_script_changed_after_load_is_refused_until_reapproved() {
     let err = rig
         .call(
             "gen.run",
-            json!({"provider": "echo", "request": {"text": "x"}, "path": "assets/x.txt"}),
+            json!({"provider": "echo", "request": {"text": "x"}, "path": "assets/x.material.ron"}),
         )
         .unwrap_err();
     assert!(
         err.message.contains(ECHO_ID) && err.message.contains("approve"),
         "{err:?}"
     );
-    assert!(!rig.dir.path().join("assets/x.txt").exists());
+    assert!(!rig.dir.path().join("assets/x.material.ron").exists());
 }

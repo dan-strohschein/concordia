@@ -7,6 +7,7 @@ mod extend;
 mod host;
 mod methods;
 mod native;
+mod process;
 mod state;
 
 use std::path::Path;
@@ -23,6 +24,7 @@ pub use methods::{
     PluginEnable, PluginList, PluginListParams, PluginListResult, PluginProblem, PluginReload,
     PluginReloadParams, PluginReloadResult, PluginStatus, PluginToggleParams, PluginToggleResult,
 };
+pub use process::ProcessHost;
 
 use state::{PROJECT_FILE, Plugins, PluginsHandle};
 
