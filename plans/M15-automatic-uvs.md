@@ -1,5 +1,5 @@
 # M15: Automatic UV generation
-Status: **In progress (wave 1)**. 15.0 approved 2026-12-05; the spike is done and the author chose our own Rust unwrapper (R3). 15.0a, 15.2a and 15.4a are merged · Depends on: M5 (5.0's UV sets and the `uv` and `texel_density` view modes; the importers), M3 (`concordia-gen`) · Runs before M14, which stays the last milestone · Detail level: **Refined; the [Refinement](#refinement-150-approved-2026-12-05) section wins over the outline below** · Estimated effort: about 4 weeks (3–6) with xatlas, about 6 (5–8) with our own; the spike decides
+Status: **Done (2026-12-05)**. Every step merged (#395–#408, #412; plans #394, #398); our own Rust unwrapper (R3, ADR-0320); `just check full` run once on main; gate green on Linux/Vulkan (strict validation); known gaps → M7 7.0m; Mac checks on the pre-release list; see the [Close-out](#close-out-lead-2026-12-05) · Depends on: M5 (5.0's UV sets and the `uv` and `texel_density` view modes; the importers), M3 (`concordia-gen`) · Runs before M14, which stays the last milestone · Detail level: **Refined; the [Refinement](#refinement-150-approved-2026-12-05) section wins over the outline below**
 
 > Added on 2026-11-28 by the author's decision, while placing UV work across the plans: materials use UVs fully in M5 5.0, fractured pieces keep their source's UVs in M8 8.15, and generating UVs for meshes that have none (or need unique ones) is this milestone.
 
@@ -441,6 +441,16 @@ Decisions:
 - **Item 4 runs through the real Studio hook** (`studio_gate::agent_call`), as the M3s gates do, so the role's scope is enforced as Claude Code would see it; the scene is opened by the level designer (the modeler has no `scene_open`). The mesh hash is read from the DDC by a second `AssetDb` on the project, after checking the sidecar is untouched.
 - **Item 2 holds the rock to R4's surface-nets L∞ bar (3.0); item 3 holds both meshes to 2.0** as the brief asks (both pass).
 - **Goldens are 640×480 in the `uv1` view through the gate's `assert_goldens`**, framed from the meshes' bounds (the Fox static, in its bind pose); the suite's tolerances are M5's view defaults.
+
+#### Close-out (lead, 2026-12-05)
+- **Steps:** 15.0 (#394, the spike, R3 decided in #398), 15.0a #395, 15.1a #399, 15.1b #400, 15.1c #403, 15.1d #404, 15.2a #397, 15.2b #402, 15.2c #407, 15.3 #406, 15.4a #396, 15.4b #401, 15.4c #405, 15.4d #408, 15.5 #412. One PR each, against main, squash-merged; mutants run on every step before its merge (all killed, or argued equivalent in the step's entry).
+- **`just check full`** (main ff6b5c12, sccache off, Vulkan strict): build, deny, doc, lint, fixtures and the Tauri and UI builds pass; 5,413 of 5,415 workspace tests. The two misses: `repo_hygiene::every_crate_has_agents_md_and_readme` (`concordia-uv-metrics` had no `tests/`; fixed in #412 with `tests/public_api.rs`) and `concordia-render`'s `queued_viewport_frames_coalesce_to_the_newest_view` (timing-sensitive under full-suite load, as recorded in M4; passed alone). The 27 editor e2e timeouts are M7 7.0j.
+- **Gate:** `just gate-tests M15` 14 of 14 on main c50c4eb6 (Linux, Vulkan, strict validation): the six `m15_uvs` items, the unwrapper's determinism, pinned hash, bars, packing and chart-count tests, and 15.2b's default byte-identity and thread-count pins.
+- **Goldens:** `m15_uvs/{rock_uv1,fox_uv1}` (15.5) and `render/view_mode_uv1` (15.4a), Vulkan captures on the RTX 3090, approved by the author; the Metal re-bless and the ARM hash check are on the pre-release list.
+- **Quality (release, all 13 corpus meshes):** 0 flips and 0 overlaps; L2 ≤ 1.030; L∞ ≤ 2.00 (`gen_sdf_rock` exactly at the bar); utilisation 0.669–1.000 on every mesh but `one_triangle` (0.255, a single chart); chart counts within 1.5× xatlas (`canyon_tile` 42, exactly at the bar); bit-identical at 1, 2 and 8 threads.
+- **Speed (reported, not asserted; RTX 3090 box, 24 threads, release, idle, median of 5):** `canyon_tile` 0.36 s per 100k triangles; `flight_helmet` 1.03 s and `gen_sdf_rock` 1.58 s, over the 1 s line; packing costs about 75 ms per mesh whatever its size. All three → M7 7.0m.
+- **ADRs:** 0320 and 0321 accepted; 0322 withdrawn (xatlas not chosen).
+- **Known gaps → M7 7.0m:** the speed misses above and the packing floor; Godot `generate_lods` never written to sidecars; `gen.run` importing twice; the canyon example's `uv1` unreviewed; parallel solves within one chart (a follow-up).
 
 ## References (clean room)
 - Lévy et al., *Least Squares Conformal Maps for Automatic Texture Atlas Generation* (SIGGRAPH 2002); Sheffer et al., *ABF++* (2005); Sander et al., *Multi-Chart Geometry Images* (2003).

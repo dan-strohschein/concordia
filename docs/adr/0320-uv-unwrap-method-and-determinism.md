@@ -1,5 +1,5 @@
 # ADR-0320: Automatic UV generation: the method and the determinism contract
-- Status: Proposed (M15 15.1a, 2026-12-05; accepted at the M15 gate)
+- Status: Accepted (M15 gate, 2026-12-05; proposed in 15.1a)
 - Date: 2026-12-05
 - Builds on: M5 5.0 (UV sets), M4 4.2 (meshlets and the build cache), ADR-0180 (native libraries without threads)
 
