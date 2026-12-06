@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use concordia_api::{Engine, SessionId};
+use concordia_api::Engine;
 use concordia_app::Project;
 use concordia_assets::{AssetDb, AssetKind, AssetRef, Sidecar};
-use concordia_core::id::SystemIdGen;
+use concordia_core::id::{SessionId, SystemIdGen};
 use concordia_import_obj::ObjImporter;
 use serde_json::{Value, json};
 
