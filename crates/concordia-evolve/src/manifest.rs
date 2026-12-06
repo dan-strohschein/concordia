@@ -90,7 +90,7 @@ pub struct ModuleDecl {
 }
 
 /// What a `process` module runs (M6 6.7b): `launcher… <path> args…`, as `[[gen.plugin]]` does.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessDecl {
     /// The program that runs `path` (e.g. `["python3", "-I"]`); empty runs `path` itself.
     pub launcher: Vec<String>,
@@ -98,8 +98,8 @@ pub struct ProcessDecl {
     pub args: Vec<String>,
     /// Seconds before it is stopped (default 300).
     pub timeout_s: Option<std::num::NonZeroU32>,
-    /// The gen provider it serves (`gen = { id, kind, extensions }`).
-    pub generator: Option<GenDecl>,
+    /// The gen provider it serves (`gen = { id, kind, extensions }`; required in M6).
+    pub generator: GenDecl,
 }
 
 /// A process module's gen provider.
@@ -156,11 +156,18 @@ impl RawModule {
                     .ok_or_else(|| "module `timeout_s` must be at least 1".to_owned())
             })
             .transpose()?;
+        let generator = self.generator.clone().ok_or_else(|| {
+            format!(
+                "process module {:?} needs `gen = {{ id = \"<provider>\", kind = \"<mesh|texture|sfx|music|blender>\", \
+                 extensions = [\"<ext>\"] }}`: in M6 a process module is a gen provider",
+                self.path
+            )
+        })?;
         Ok(Some(ProcessDecl {
             launcher: self.launcher.clone(),
             args: self.args.clone(),
             timeout_s,
-            generator: self.generator.clone(),
+            generator,
         }))
     }
 }
@@ -205,15 +212,23 @@ impl TryFrom<RawModule> for ModuleDecl {
 
 impl From<ModuleDecl> for RawModule {
     fn from(module: ModuleDecl) -> Self {
-        let process = module.process.unwrap_or_default();
+        let (launcher, args, timeout_s, generator) = match module.process {
+            Some(p) => (
+                p.launcher,
+                p.args,
+                p.timeout_s.map(std::num::NonZeroU32::get),
+                Some(p.generator),
+            ),
+            None => (Vec::new(), Vec::new(), None, None),
+        };
         Self {
             kind: module.kind,
             path: module.path,
             targets: module.targets,
-            launcher: process.launcher,
-            args: process.args,
-            timeout_s: process.timeout_s.map(std::num::NonZeroU32::get),
-            generator: process.generator,
+            launcher,
+            args,
+            timeout_s,
+            generator,
         }
     }
 }
@@ -364,10 +379,10 @@ impl PluginManifest {
     /// Checks each process module's `gen` with the registrar's own rules (one definition).
     fn validate_generators(&self) -> Result<(), String> {
         let mut registrar = concordia_evolve_api::Registrar::new(self.plugin.id.clone());
-        let generators = self.modules.iter().filter_map(|m| {
-            let generator = m.process.as_ref()?.generator.as_ref()?;
-            Some((m, generator))
-        });
+        let generators = self
+            .modules
+            .iter()
+            .filter_map(|m| Some((m, &m.process.as_ref()?.generator)));
         for (module, generator) in generators {
             registrar
                 .gen_provider(generator.desc())

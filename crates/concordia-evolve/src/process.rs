@@ -17,11 +17,8 @@ pub fn process_providers(
         .manifest
         .modules
         .iter()
-        .filter_map(|module| {
-            let process = module.process.as_ref()?;
-            Some((module, process, process.generator.as_ref()?))
-        })
-        .map(|(module, process, generator)| provider(plugin, module, process, generator))
+        .filter_map(|module| Some((module, module.process.as_ref()?)))
+        .map(|(module, process)| provider(plugin, module, process))
         .collect()
 }
 
@@ -30,8 +27,8 @@ fn provider(
     plugin: &PluginDir,
     module: &ModuleDecl,
     process: &ProcessDecl,
-    generator: &GenDecl,
 ) -> Result<PluginProvider, HostError> {
+    let generator = &process.generator;
     let config = PluginConfig {
         id: generator.id.clone(),
         kind: gen_kind(plugin, generator)?,

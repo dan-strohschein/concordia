@@ -411,7 +411,7 @@ fn process_module_declares_its_launcher_and_gen_provider() {
     assert_eq!(process.launcher, ["python3", "-I"]);
     assert_eq!(process.args, ["--quiet"]);
     assert_eq!(process.timeout_s.map(|t| t.get()), Some(30));
-    let generator = process.generator.as_ref().expect("gen");
+    let generator = &process.generator;
     assert_eq!(
         (generator.id.as_str(), generator.kind.as_str()),
         ("echo", "texture")
@@ -421,10 +421,7 @@ fn process_module_declares_its_launcher_and_gen_provider() {
     let good = PluginManifest::parse(GOOD).unwrap();
     let process = good.modules[2].process.as_ref().expect("process fields");
     assert!(process.launcher.is_empty() && process.args.is_empty() && process.timeout_s.is_none());
-    assert_eq!(
-        process.generator.as_ref().map(|g| g.id.as_str()),
-        Some("acme-gen")
-    );
+    assert_eq!(process.generator.id, "acme-gen");
     assert!(good.modules[0].process.is_none(), "native has none");
 }
 
