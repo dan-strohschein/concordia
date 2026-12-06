@@ -1,7 +1,7 @@
 # concordia-evolve: agent guide
 
 ## Purpose
-Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `concordia.toml [plugins]`, resolve plugins (engine and Evolve API ranges, dependency versions, load order), read and write `evolve.lock` (content hashes, grants, approvals), and check licences. It never loads a library, a component or a process.
+Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `concordia.toml [plugins]`, resolve plugins (engine and Evolve API ranges, dependency versions, load order), read and write `evolve.lock` (content hashes, grants, approvals), and check licences. Since 6.6a it also holds the project operations behind `concordia plugin` (`PluginProject`: add, remove, list, check, approve, grant, revoke). It never loads a library, a component or a process.
 
 ## Public entry points
 - `PluginManifest::parse` (`PluginInfo`, `ModuleDecl`, `ModuleKind`, `Target`, `Provides`), `ManifestError`, `PluginId`
@@ -10,6 +10,7 @@ Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `conco
 - `Lockfile` (`parse`, `to_text`, `upsert`, `insert`, `verdict`), `LockEntry`, `Approval`, `Verdict`, `approve`, `grant`
 - `content_hash` (`ContentHash`), `Capabilities`, `Capability`, `Scope`
 - `check_license`, `LicenseExpr`, `ALLOWED_LICENSES`
+- 6.6a, the project side: `PluginProject` (`open`, `save`, `path_source`, `add` → `AddReport`, `remove`, `approve`, `grant`, `revoke`, `list` → `PluginRow`/`ApprovalState`, `plugin_dir`), `check_project(root, only, extra)` → `Problem` (`Severity`, `ProblemKind`), the `PluginCheck` hook (`CheckedPlugin`), `ProjectError`, `read_manifest`, `plugins_section`/`with_plugin`/`without_plugin` (format-preserving `[plugins]` edits), `project_relative`, `git_checkout_dir`, `parse_grant`, `grant_line`, `Scope::union`/`without`/`cli_text`, `rfc3339_utc`
 
 ## The three formats
 ### `evolve.toml` (one per plugin; Unreal's `.uplugin`)
@@ -81,10 +82,15 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - `Verdict::Approved` only when a `human:` approval names exactly the current hash and the lock entry's hash is the current hash. `upsert` keeps an entry's grants and approval; the approval stays tied to the hash it approved.
 - Grants never exceed the manifest's declaration; `net` is never grantable.
 - `ALLOWED_LICENSES` equals `deny.toml`'s `[licenses] allow` (tested).
-- Pure: no wasmtime, no dylibs, no engine types; only `serde`, `toml`, `semver`, `blake3`, `thiserror` and `concordia-core` (for `did_you_mean`).
+- Pure: no wasmtime, no dylibs, no engine types; only `serde`, `toml`, `toml_edit`, `semver`, `blake3`, `thiserror` and `concordia-core` (for `did_you_mean`). Its only I/O is reading plugin folders, writing `concordia.toml`/`evolve.lock`, and running the `git` command for git sources.
+- `[plugins]` edits go through `toml_edit`: comments, spacing and key order survive; a replaced entry keeps its trailing comment; a new `[plugins]` goes at the end, after the file's trailing comments; removing the last entry removes the table and gives its leading comments back. `without_plugin(with_plugin(t)) == t`.
+- Operations change memory only; `PluginProject::save` writes `concordia.toml` (only when changed) and the canonical lock. A failed operation writes nothing.
+- `add` approves and grants nothing. A re-add keeps grants, and the approval stays tied to the hash it approved. `approve` approves the content on disk now (re-locking a changed hash first). Grants add up (`Scope::union`) and never exceed the declaration; `revoke` cannot take items out of a `true` grant.
+- Git sources are cloned with `git clone -- <url>` (a URL starting with `-` is refused) into `.concordia/evolve/git/<rev>` and checked out detached at the pinned revision, which is verified.
+- `check_project` gives every problem a suggestion; errors come first per plugin. Later steps add checks by implementing `PluginCheck` (6.5b: tool-size warnings, D5) rather than editing `check.rs`.
 
 ## How to test
-`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license`. The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring.
+`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license --test project`. The operations end to end: `cargo nextest run -p concordia-cli --test plugin_cli`. The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring.
 
 ## Common tasks
 - **Add a capability:** a `Capability` variant (name, `grantable`, `check_item`), its field in `Capabilities` (with a `scope_fn!` deserializer), and `get`/`set`; document it above and in ADR-0141.
@@ -94,17 +100,19 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 ## Don'ts
 - Don't load code or touch the engine here; hosts and `PluginsModule` do that.
 - Don't write `evolve.lock` with `toml::to_string`; only `Lockfile::to_text` is canonical.
-- Don't let MCP or an agent call `approve`: approval is a human act from the CLI (`by` must be `human:<name>`).
+- Don't let MCP or an agent call `approve`, `grant` or `revoke`: they are human acts from the CLI (`by` must be `human:<name>`). No Engine API method wraps `PluginProject::approve`/`grant`/`revoke` (tested by `approve_is_refused_over_mcp`).
+- Don't edit `concordia.toml` with `toml::to_string`; use `with_plugin`/`without_plugin`.
 
 ## References
 - SemVer 2.0.0 (semver.org) and the `semver` crate's Cargo range syntax (MIT/Apache-2.0).
 - TOML 1.0 (toml.io) for the lock writer's escaping and key rules.
 - BLAKE3 (the BLAKE3 paper and the `blake3` crate, CC0/Apache-2.0).
 - SPDX License Expressions (spdx.github.io/spdx-spec, Annex D) for `OR`/`AND`/`WITH`.
+- `toml_edit` documentation (MIT/Apache-2.0) for format-preserving edits; Howard Hinnant's public-domain `civil_from_days` algorithm ("chrono-Compatible Low-Level Date Algorithms") for `rfc3339_utc`; the git documentation (`git clone`, `git checkout --detach`).
 - Unreal Engine's public plugin documentation (`.uplugin` descriptors, module types Runtime/Editor/Program, per-project enablement, plugin dependencies), concepts only, clean room. By design we differ: semver ranges, a content-hash approval step, capabilities and WASM plugins (ADR-0141). Godot's GDExtension `.gdextension` file and Bevy's `Plugin` trait have no lockfile or approval.
 
 ## Status
-M6 6.1 (2026-12-05): the pure model. 6.2b moves `EVOLVE_API_VERSION` to `concordia-evolve-api`; 6.6a adds the CLI over `approve`/`grant`; 6.5b loads from `[plugins]`.
+M6 6.1 (2026-12-05): the pure model. M6 6.6a (2026-12-06): `PluginProject` and `check_project` behind `concordia plugin`. 6.2b moves `EVOLVE_API_VERSION` to `concordia-evolve-api`; 6.6a adds the CLI over `approve`/`grant`; 6.5b loads from `[plugins]`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
