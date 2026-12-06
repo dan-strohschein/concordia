@@ -37,7 +37,7 @@ struct GreetResult {
     scene: String,
 }
 
-/// The test plugin `acme.demo`: one method, `demo.greet`.
+/// The test plugin `acme.demo`: `demo.greet` (read-only) and `demo.rename` (mutating).
 struct Demo;
 
 impl Plugin for Demo {
@@ -52,7 +52,9 @@ impl Plugin for Demo {
                 "greeting": format!("hello, {name}"),
                 "scene": scene["name"].as_str().unwrap_or_default(),
             }))
-        })
+        })?;
+        let rename = MethodDesc::new("rename", "Renames the demo (changes nothing).").mutating();
+        r.method(rename, |_, _| Ok(json!({"renamed": true})))
     }
 }
 
@@ -154,7 +156,7 @@ impl Method for Disable {
 
 /// Stands in for 6.5b's `plugin.enable|disable`.
 #[derive(Debug)]
-struct TestPlug;
+pub(crate) struct TestPlug;
 
 impl EngineModule for TestPlug {
     fn name(&self) -> &'static str {
@@ -326,7 +328,7 @@ async fn removing_an_owner_removes_its_tools() {
     let disabled = call(&client, "testplug_disable", json!({})).await;
     assert_eq!(
         disabled.structured_content,
-        Some(json!({"methods": ["demo.greet"]}))
+        Some(json!({"methods": ["demo.greet", "demo.rename"]}))
     );
     changed(&mut rx).await;
     assert!(!tool_names(&client).await.contains(&"demo_greet".to_owned()));
