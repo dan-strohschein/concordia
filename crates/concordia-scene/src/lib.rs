@@ -21,6 +21,7 @@ mod convert;
 mod document;
 mod error;
 mod model;
+mod opaque;
 mod prefab;
 mod read;
 mod syntax;
@@ -30,9 +31,14 @@ mod write;
 
 pub use document::{document_json, read_document, write_document, write_document_with};
 pub use error::SceneError;
-pub use model::{EntityDoc, FORMAT_VERSION, PrefabDoc, SceneDoc, SceneMeta, TemplateDoc};
+pub use model::{
+    EntityDoc, FORMAT_VERSION, OpaqueBody, OpaqueComponent, OpaqueValue, PrefabDoc, SceneDoc,
+    SceneMeta, TemplateDoc,
+};
 pub use prefab::{instantiate_prefab, remap};
-pub use read::{read_components, read_prefab, read_scene};
+pub use read::{
+    ReadOptions, read_components, read_prefab, read_prefab_with, read_scene, read_scene_with,
+};
 pub use template::{read_template, write_template};
-pub use world::{load_into_world, snapshot_world};
+pub use world::{load_into_world, opaque_components, snapshot_world};
 pub use write::{format, format_with, write_prefab, write_scene};

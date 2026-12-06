@@ -9,7 +9,8 @@ use serde_json::Value;
 use crate::error::SceneError;
 use crate::model::PrefabDoc;
 
-/// Spawn ops for a fresh copy of `prefab` (root first), with every reference to a prefab entity remapped.
+/// Spawn ops for a fresh copy of `prefab` (root first), then its opaque components' ops, with
+/// every reference to a prefab entity remapped.
 pub fn instantiate_prefab(
     prefab: &PrefabDoc,
     ids: &mut impl IdSource,
@@ -20,7 +21,7 @@ pub fn instantiate_prefab(
         .iter()
         .map(|e| Ok((e.id.to_string(), ids.next_id()?)))
         .collect::<Result<_, SceneError>>()?;
-    let ops = order
+    let mut ops = order
         .iter()
         .map(|entity| {
             let components = entity
@@ -34,6 +35,12 @@ pub fn instantiate_prefab(
             })
         })
         .collect::<Result<Vec<_>, SceneError>>()?;
+    for entity in &order {
+        let id = mapping[&entity.id.to_string()];
+        for kept in entity.opaque.values() {
+            ops.push(kept.remapped(&mapping).store_op(id)?);
+        }
+    }
     Ok((mapping[&prefab.root.to_string()], ops))
 }
 

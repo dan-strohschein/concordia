@@ -102,13 +102,22 @@ fn write_entities(out: &mut String, entities: &[EntityDoc]) -> Result<(), SceneE
 }
 
 fn write_components(out: &mut String, entity: &EntityDoc) -> Result<(), SceneError> {
-    if entity.components.is_empty() {
+    if entity.components.is_empty() && entity.opaque.is_empty() {
         out.push_str("            components: {},\n");
         return Ok(());
     }
-    out.push_str("            components: {\n");
+    let mut rendered = std::collections::BTreeMap::new();
     for (name, value) in &entity.components {
-        let text = component(entity.id, name, value.as_ref())?;
+        rendered.insert(name, component(entity.id, name, value.as_ref())?);
+    }
+    for (name, kept) in &entity.opaque {
+        debug_assert!(!rendered.contains_key(name), "{name} is typed and opaque");
+        rendered
+            .entry(name)
+            .or_insert_with(|| kept.value().render(4));
+    }
+    out.push_str("            components: {\n");
+    for (name, text) in rendered {
         out.push_str(&format!("                {}: {text},\n", quote(name)));
     }
     out.push_str("            },\n");

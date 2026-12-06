@@ -13,6 +13,7 @@ png = "0.18.1"
 base64.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
+concordia-evolve.workspace = true
 concordia-terra.workspace = true
 concordia-terra-sim.workspace = true
 concordia-reflect.workspace = true

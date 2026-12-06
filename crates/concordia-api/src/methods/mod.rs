@@ -5,6 +5,7 @@ mod entity;
 mod events;
 mod hierarchy;
 mod log;
+mod opaque;
 mod query;
 mod resource;
 mod scene;

@@ -7,8 +7,11 @@ use std::collections::BTreeMap;
 use common::{Gadget, Inner, Mode, registry};
 use concordia_core::id::{DeterministicIdGen, IdSource};
 use concordia_core::math::{Quat, Vec2, Vec3};
+use concordia_evolve::PluginId;
 use concordia_scene::builtin::{Name, Transform};
-use concordia_scene::{SceneMeta, read_scene, snapshot_world, write_scene};
+use concordia_scene::{
+    ReadOptions, SceneMeta, read_scene, read_scene_with, snapshot_world, write_scene,
+};
 use concordia_terra::World;
 use proptest::prelude::*;
 
@@ -159,4 +162,38 @@ fn deeply_nested_input_is_an_error_not_a_stack_overflow() {
         "]".repeat(100_000)
     );
     assert!(read_scene(&text, &registry()).is_err());
+}
+
+/// `text` with each top-level component key in `names` renamed `acme.test.<Name>`.
+fn as_plugin_components(text: &str, names: &[&str]) -> String {
+    let mut out = String::with_capacity(text.len() + 64);
+    for line in text.split_inclusive('\n') {
+        let renamed = names.iter().find_map(|n| {
+            line.strip_prefix(&format!("                \"{n}\": "))
+                .map(|rest| format!("                \"acme.test.{n}\": {rest}"))
+        });
+        out.push_str(renamed.as_deref().unwrap_or(line));
+    }
+    out
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Ported from spike S2 (M6 6.0b): arbitrary canonical scenes, with some or all components
+    /// belonging to a missing plugin, are re-emitted byte for byte.
+    #[test]
+    fn opaque_values_roundtrip(specs in prop::collection::vec(spec(), 0..20), seed in any::<u64>(), all in any::<bool>()) {
+        let (world, meta) = build(&specs, seed);
+        let text = write_scene(&snapshot_world(&meta, &world).unwrap()).unwrap();
+        let names: &[&str] = if all { &["Gadget", "Name", "Transform"] } else { &["Transform"] };
+        let plugin_text = as_plugin_components(&text, names);
+        let options = ReadOptions::new([PluginId::new("acme.test").unwrap()]);
+        let doc = read_scene_with(&plugin_text, &registry(), &options)
+            .map_err(|e| TestCaseError::fail(format!("{e}\n{plugin_text}")))?;
+        prop_assert_eq!(write_scene(&doc).unwrap(), plugin_text.clone());
+        let mut loaded = World::new();
+        concordia_scene::load_into_world(&doc, &mut loaded, &registry()).unwrap();
+        prop_assert_eq!(write_scene(&snapshot_world(&meta, &loaded).unwrap()).unwrap(), plugin_text);
+    }
 }

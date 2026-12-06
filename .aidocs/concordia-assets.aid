@@ -5707,3 +5707,12 @@
 @source_line 142
 
 ---
+
+---
+
+@fn prefab_doc_with
+@purpose [`prefab_doc`], keeping the components of `options`' known plugins opaque (ADR-0142)
+@sig (reference: AssetRef, kind: AssetKind, bytes: bytes, registry: TypeRegistry, options: ReadOptions) -> PrefabDoc ! AssetError
+@calls [concordia-scene.read_prefab_with]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 995

@@ -718,6 +718,7 @@ dependencies = [
  "base64 0.22.1",
  "concordia-command",
  "concordia-core",
+ "concordia-evolve",
  "concordia-reflect",
  "concordia-scene",
  "concordia-terra",
@@ -1681,6 +1682,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-command",
  "concordia-core",
+ "concordia-evolve",
  "concordia-reflect",
  "concordia-terra",
  "insta",

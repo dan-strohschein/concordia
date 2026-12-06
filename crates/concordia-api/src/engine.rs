@@ -12,8 +12,9 @@ use concordia_core::id::{DeterministicIdGen, IdError, IdSource, SessionId, Syste
 use concordia_core::jobs::JobSystem;
 use concordia_core::log::{LogConfig, LogRing};
 use concordia_core::time::TickRate;
+use concordia_evolve::PluginId;
 use concordia_reflect::TypeRegistry;
-use concordia_scene::SceneMeta;
+use concordia_scene::{ReadOptions, SceneMeta};
 use concordia_terra::{SimLoop, World};
 use serde_json::Value;
 
@@ -43,6 +44,9 @@ pub struct EngineConfig {
     pub log_ring: Option<Arc<LogRing>>,
     /// Modules added after the core module, in order (ADR-0046).
     pub modules: Vec<Arc<dyn EngineModule>>,
+    /// Plugin ids the project knows (`[plugins]` and `evolve.lock`): their unregistered
+    /// components open as opaque (ADR-0142).
+    pub known_plugins: BTreeSet<PluginId>,
 }
 
 impl EngineConfig {
@@ -58,6 +62,7 @@ impl EngineConfig {
             sim_seed: 0,
             log_ring: None,
             modules: Vec::new(),
+            known_plugins: BTreeSet::new(),
         }
     }
 }
@@ -216,6 +221,11 @@ impl Engine {
     /// The type registry.
     pub fn registry(&self) -> &TypeRegistry {
         &self.registry
+    }
+
+    /// How this engine reads scenes and prefabs: with the project's known plugin ids.
+    pub fn scene_read_options(&self) -> ReadOptions {
+        ReadOptions::new(self.config.known_plugins.iter().cloned())
     }
 
     /// Every method this engine serves (core and modules), sorted by name.

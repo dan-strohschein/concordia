@@ -7,7 +7,7 @@ use concordia_terra::{EcsError, World};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{EntityRef, WorldSel, edit, require_component, resolve, world_of};
+use super::{EntityRef, WorldSel, edit, opaque, require_component, resolve, world_of};
 use crate::engine::Engine;
 use crate::error::{ApiError, ApiErrorKind};
 use crate::map;
@@ -134,7 +134,10 @@ impl Method for ComponentGet {
         _: &CallCtx,
         p: ComponentGetParams,
     ) -> Result<ValueResult, ApiError> {
-        require_component(engine, &p.component)?;
+        if let Err(unknown) = require_component(engine, &p.component) {
+            let kept = opaque::view(engine, p.world, &p.entity, &p.component)?;
+            return kept.map(|value| ValueResult { value }).ok_or(unknown);
+        }
         let world = world_of(engine, p.world)?;
         let id = resolve(world, &p.entity)?;
         Ok(ValueResult {
@@ -154,6 +157,7 @@ impl Method for ComponentAdd {
         ctx: &CallCtx,
         p: ComponentAddParams,
     ) -> Result<ValueResult, ApiError> {
+        opaque::refuse_write(engine, &p.component)?;
         require_component(engine, &p.component)?;
         let value = default_of(engine, &p.component)?;
         let world = &engine.scene()?.world;
@@ -184,6 +188,7 @@ impl Method for ComponentSet {
         ctx: &CallCtx,
         p: ComponentSetParams,
     ) -> Result<SetResult, ApiError> {
+        opaque::refuse_write(engine, &p.component)?;
         require_component(engine, &p.component)?;
         if p.world == Some(WorldSel::play) {
             let previous = write_play(engine, ctx, Self::NAME, &p.entity, &p.component, |_| {
@@ -215,6 +220,7 @@ impl Method for ComponentPatch {
         ctx: &CallCtx,
         p: ComponentPatchParams,
     ) -> Result<ValueResult, ApiError> {
+        opaque::refuse_write(engine, &p.component)?;
         require_component(engine, &p.component)?;
         if p.world == Some(WorldSel::play) {
             let patch = |old: Option<Value>| {
@@ -256,6 +262,7 @@ impl Method for ComponentRemove {
         ctx: &CallCtx,
         p: ComponentRemoveParams,
     ) -> Result<RemoveResult, ApiError> {
+        opaque::refuse_write(engine, &p.component)?;
         require_component(engine, &p.component)?;
         let world = &engine.scene()?.world;
         let id = resolve(world, &p.entity)?;

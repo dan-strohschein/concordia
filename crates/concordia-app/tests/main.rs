@@ -8,6 +8,7 @@ mod input_guest;
 mod keyframe;
 mod nav;
 mod nav_guest;
+mod opaque;
 mod player;
 mod prefab;
 mod project;

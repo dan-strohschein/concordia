@@ -30,6 +30,7 @@ mod replay;
 mod txn;
 
 pub use actor::{ACTOR_PATTERN, Actor, ActorError, ActorKind, Author};
+pub use concordia_terra::OpaqueTable;
 pub use documents::{
     Documents, MemoryDocuments, ProjectDocuments, bytes_hash, check_document_path, text_hash,
 };

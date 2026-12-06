@@ -20,6 +20,8 @@
 - Simulation LOD (2.4b.1, ADR-0076): `LodViewer` (tag), `LodProfile` (shared: `distances`, `rates`, `hysteresis`; `new`, `validate`, `rate`, `level`), `SimLod` (hashed: `level`, `due`, `elapsed`, `last_time`), `lod_system(position)` (`terra.lod`, `LOD`; an exclusive system, first in `PrePhysics`) with `LodPosition`, `lod_phase`, `is_due`, `lod_stats` → `LodStats`, `register_lod`; `ProcessorDecl::lod` / `is_lod`, `ViewQuery::{for_each_due, par_for_each_due, par_for_each_deferred_due}` → `Due { dt, dt_exact, level }`
 - Introspection (2.0c): `World::entity_storage` (`EntityStorage`: archetype, chunk, storage kinds, pending signals), `Schedule::waves` / `observers`, `SimLoop::schedule`, `ReflectComponent::register_shared` (type-erased shared registration for templates)
 
+- Opaque components (M6 6.5a, ADR-0142): `OpaqueTable` (`in_world`, `of`, `get`, `set`, `take`, `iter`), a world resource of a missing plugin's component values as JSON; `state_hash`/`state_digest` include it (`@opaque`) only when it is non-empty.
+
 ## Invariants
 - No `unsafe` in this crate. Columns are `Vec<T>` behind the `Column` trait; keep it that way unless an ADR says otherwise.
 - Every column of an archetype has exactly as many rows as its id list; each entity's recorded location matches its row (`World::validate_storage`).

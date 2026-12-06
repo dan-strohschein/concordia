@@ -222,6 +222,9 @@ pub(crate) fn scene(e: SceneError, hints: &Hints<'_>) -> ApiError {
         SceneError::NonFinite { pointer, .. } => {
             ApiError::new(ApiErrorKind::ValueInvalid, message).at(pointer)
         }
+        SceneError::InvalidOpaque { component, .. } => {
+            ApiError::new(ApiErrorKind::ValueInvalid, message).with("component", json!(component))
+        }
         SceneError::World(e) => ecs(e, hints),
         other => crate::engine::internal(other),
     }

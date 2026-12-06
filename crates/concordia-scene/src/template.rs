@@ -8,7 +8,7 @@ use concordia_reflect::{DynReflect, TypeRegistry};
 
 use crate::error::SceneError;
 use crate::model::{FORMAT_VERSION, TemplateDoc};
-use crate::read::{Fields, component_value, components, parse_error, syntax};
+use crate::read::{Fields, ReadOptions, component_value, components, parse_error, syntax};
 use crate::syntax::{Kind, Node, parse};
 use crate::write::{header, named_values, quote};
 
@@ -22,7 +22,7 @@ pub fn read_template(text: &str, registry: &TypeRegistry) -> Result<TemplateDoc,
         format: fields.format()?,
         description: fields.string("description")?,
         traits: typed_values(fields.get("traits")?, registry)?,
-        components: components(fields.get("components")?, registry)?,
+        components: components(fields.get("components")?, registry, &ReadOptions::default())?.0,
     })
 }
 
