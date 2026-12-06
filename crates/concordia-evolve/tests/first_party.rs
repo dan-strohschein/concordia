@@ -5,7 +5,8 @@ use std::path::Path;
 
 use concordia_evolve::{
     ApprovalReason, FIRST_PARTY_APPROVER, FirstParty, LockError, Lockfile, PluginId, PluginProject,
-    ProblemKind, Severity, Verdict, approve, check_project_with, content_hash,
+    ProblemKind, Severity, Verdict, approve, approve_first_party, check_project_with, content_hash,
+    manifest_folder_hash,
 };
 
 const MANIFEST: &str = r#"[plugin]
@@ -226,4 +227,59 @@ fn an_engine_approval_never_covers_a_library() {
         Lockfile::parse(&forged).is_err(),
         "no library hash on an engine approval"
     );
+}
+
+#[test]
+fn non_human_approvers_are_rejected() {
+    let dir = project("concordia.thing");
+    add(dir.path(), "concordia.thing", first_party())
+        .save()
+        .unwrap();
+    let hash = content_hash(&dir.path().join("plugins/concordia.thing")).unwrap();
+    let base = std::fs::read_to_string(dir.path().join("evolve.lock")).unwrap();
+    for by in ["bob", "human:"] {
+        let forged =
+            format!("{base}approved = {{ hash = \"{hash}\", by = \"{by}\", at = \"{AT}\" }}\n");
+        let err = Lockfile::parse(&forged).expect_err(by).to_string();
+        assert!(err.contains("only a human"), "{by}: {err}");
+    }
+}
+
+#[test]
+fn approve_first_party_checks_the_time_and_the_lock() {
+    let dir = project("concordia.thing");
+    let mut project = add(dir.path(), "concordia.thing", first_party());
+    assert!(matches!(
+        project.approve_first_party(&id("concordia.thing"), "yesterday"),
+        Err(concordia_evolve::ProjectError::Lock(
+            LockError::Timestamp { .. }
+        ))
+    ));
+    let mut empty = Lockfile::default();
+    assert!(matches!(
+        approve_first_party(&mut empty, &id("concordia.thing"), AT, &first_party()),
+        Err(LockError::NotLocked { .. })
+    ));
+    // Listed in [plugins] is checked first: an unlisted id names the project, not the lock.
+    assert!(matches!(
+        project.approve_first_party(&id("concordia.other"), AT),
+        Err(concordia_evolve::ProjectError::NotInProject { .. })
+    ));
+}
+
+#[test]
+fn manifest_folder_hash_value_is_pinned() {
+    let hash = manifest_folder_hash("[plugin]\n");
+    assert_eq!(
+        hash.to_string(),
+        "blake3:cae8866ef59c2c4eb2c6ccca4cc7ae56450b36bde0ff5863281256ee5708e803"
+    );
+    // The content-hash layout of a folder holding only evolve.toml, built by hand.
+    let mut input = b"concordia-evolve content v1\0".to_vec();
+    let (path, bytes) = ("evolve.toml", &b"[plugin]\n"[..]);
+    input.extend((path.len() as u64).to_le_bytes());
+    input.extend(path.as_bytes());
+    input.extend((bytes.len() as u64).to_le_bytes());
+    input.extend(bytes);
+    assert_eq!(hash.as_bytes(), blake3::hash(&input).as_bytes());
 }
