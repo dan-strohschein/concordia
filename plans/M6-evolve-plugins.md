@@ -346,7 +346,30 @@ _(pending)_
 _(pending)_
 
 #### 6.7b
-_(pending)_
+**Built (2026-12-06):** the `process` module kind (out-of-process gen providers, approved like native modules) and the Sfx provider as the first-party `concordia.sfx` plugin.
+- **`concordia-evolve`:**
+  - `ModuleDecl.process: Option<ProcessDecl { launcher, args, timeout_s, generator: Option<GenDecl { id, kind, extensions }> }>`. The fields are process-only and refused on other kinds; `gen` in TOML.
+  - `process_providers(&PluginDir, &Lockfile)` runs the native approval gate, then maps each module to `concordia_gen::PluginProvider`.
+  - `plugin list` and `plugin check` count process modules as needing approval.
+- **`concordia-gen`:** `PluginProvider::owned_by(plugin)`, so errors name the plugin. `GenConfig::legacy_hint`, which `GenModule::new` logs once.
+- **`crates/concordia-plugin-sfx`:** `SfxPlugin` registers a `GenDesc` read from `SfxProvider`. `MANIFEST` is its `evolve.toml`; `export_plugin!(SfxPlugin, "concordia.sfx")`.
+- **Tests:**
+  - `cargo nextest run -p concordia-evolve --test process --test manifest -p concordia-gen --test plugin`: `process_module_runs_through_the_gen_plugin_runner`, `process_module_failure_is_reported_with_the_plugin_id`, `unapproved_process_module_is_not_run`, `changed_process_executable_needs_reapproval`, `process_module_lock_row_roundtrips`, `process_module_declares_its_launcher_and_gen_provider`, `process_module_fields_are_validated` and `legacy_gen_plugin_entries_still_work_and_hint_at_evolve`. They need `python3`.
+  - `cargo nextest run -p concordia-cli --test plugin_cli -E 'test(process_plugins_need_approval_like_native_ones)'`.
+  - `cargo nextest run -p concordia-plugin-sfx`.
+
+**Decisions:**
+- **One runner.** A process module is mapped onto `concordia-gen`'s existing `[[gen.plugin]]` runner (`PluginConfig` → `PluginProvider`, `process::run`). The command is `launcher… <plugin dir>/<path> args…`. Why: the brief forbids a second runner, and the protocol (JSON on stdin, a file at `out`, `info` on stdout, process-group kill on timeout) is already tested.
+- **`process_providers` returns `ContentProvider`s, not `PluginCalls`.** Why: `PluginCalls::generate` carries bytes only and has no project path; the runner needs `GenContext` (scratch under `.concordia/gen`) and returns `info`. The engine registers them exactly as linked plugins' `providers`.
+- **Process modules need human approval (D3, the lead's decision).** A process runs code with the user's privileges, and a git plugin could ship any executable. The native gate (`require_approval`) runs first, and the refusal is the native one (`NotPermitted` plus `concordia plugin approve <id>`). The lock records the module row (`launcher`, `args`, `timeout_s`, `gen`; omitted when empty, so native and WASM rows are unchanged) plus the usual `hash` and `approved`. There is no separate executable hash: the module path may not lie in `target/` or `.git/` (refused at parse), so the content hash always covers it. A system `launcher` (`python3`) is trusted as the user's own tool and isn't hashed. ADR-0141, "Process modules".
+- **Legacy `[[gen.plugin]]` stays unapproved and unchanged.** Why: the user wrote the command into their own `concordia.toml`, which is the trust decision. It logs one `tracing::warn` line from `GenModule::new` pointing at `[[module]] kind = "process"`.
+- **`gen` is validated by `Registrar::gen_provider`** (one definition of the id, kind and extension rules). The kind is mapped to `GenKind` when providers are built, with an error naming the plugin, because the manifest model has no `GenKind`.
+- **Errors name the plugin:** `plugin <id> (gen provider <provider>) exited with <code>: <stderr tail>`. Legacy messages keep `plugin <provider>`.
+- **Sfx runs in-process through 6.7a's `LinkedPlugin.providers`, not `PluginCalls`.** Why: through `PluginCalls` the provider version became a hash of the plugin version, and `info` was lost. That breaks `gen.restore` of earlier files and the suite's `info.frames` check. The plugin hands the engine `SfxProvider` itself, so bytes, `info`, seed, procedural flag, version and provenance are the built-in's.
+- **The descriptor is read from `SfxProvider`** (id, kind, extensions, schema, procedural), so the two can't drift.
+- **Matching other engines:** Unreal has no out-of-process plugin module type, so a process module is closest to an Unreal Program module that the editor runs (by design). Godot and Bevy have no equivalent.
+
+**Known gaps:** none yet; the end-to-end tests follow the 6.5b and 6.7a merges.
 
 #### 6.8 gate
 _(pending)_

@@ -1522,6 +1522,7 @@ dependencies = [
  "concordia-evolve",
  "concordia-evolve-api",
  "concordia-gen",
+ "serde_json",
 ]
 
 [[package]]
