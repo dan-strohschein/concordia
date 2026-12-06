@@ -716,6 +716,7 @@ dependencies = [
  "concordia-import-gltf",
  "concordia-import-godot",
  "concordia-import-model",
+ "concordia-import-obj",
  "concordia-import-unreal",
  "concordia-input",
  "concordia-interchange",
@@ -766,6 +767,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-scene",
  "concordia-terra",
+ "concordia-uv-metrics",
  "half",
  "ignore",
  "image",
@@ -1007,7 +1009,6 @@ dependencies = [
  "concordia-import-model",
  "concordia-scene",
  "serde_json",
- "tracing",
  "ufbx-sys",
 ]
 
@@ -1057,8 +1058,23 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-unwrap",
  "serde",
  "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "concordia-import-obj"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-core",
+ "concordia-import-model",
+ "concordia-scene",
+ "serde_json",
+ "tobj",
+ "tracing",
 ]
 
 [[package]]
@@ -1641,6 +1657,24 @@ dependencies = [
  "taffy",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "concordia-unwrap"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-uv-metrics",
+ "libm",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "concordia-uv-metrics"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -6866,6 +6900,12 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
+name = "tobj"
+version = "4.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6eb8e04167c1c0c76b5de63226fd733485ad63ef71e40de31e16272f47b099e2"
 
 [[package]]
 name = "tokio"

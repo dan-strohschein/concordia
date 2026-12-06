@@ -36,6 +36,8 @@ async function openGraph(page: Page, engine: Engine) {
   const files = page.getByRole("tree", { name: "Project files" });
   await expect(files).toBeVisible();
   await files.getByText("agent.graph.ron", { exact: true }).dblclick();
+  // Graphs open as workspace tabs beside the scene (ADR-0381).
+  await expect(page.getByRole("tab", { name: "agent.graph", selected: true })).toBeVisible();
   await expect(page.getByTestId(`graph-node-${id(3)}`)).toBeVisible();
 }
 

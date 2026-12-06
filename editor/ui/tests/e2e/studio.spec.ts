@@ -14,6 +14,9 @@ const stamp = (role: string, agent: string) => ({ _studio: { role, agent, tool_u
 
 test("studio_panel_reflects_task_updates_made_over_mcp_within_one_second", async ({ page, engine }) => {
   await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  // The board is a workspace tab (ADR-0381): the Studio panel opens it.
+  await page.getByRole("region", { name: "Studio panel" }).getByRole("button", { name: "Task board" }).click();
+  await expect(page.getByRole("tab", { name: "Task board", selected: true })).toBeVisible();
   const board = page.getByRole("region", { name: "Task board" });
   await expect(board).toBeVisible();
 

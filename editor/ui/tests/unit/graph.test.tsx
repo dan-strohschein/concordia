@@ -249,3 +249,35 @@ test("graph_panel_constants_follow_the_graph_when_it_changes_underneath", async 
   });
   expect((screen.getByLabelText(`${id(2)} b`) as HTMLInputElement).value).toBe("0.75");
 });
+
+// M18 18.3 (ADR-0381): the graph's workspace tab shows agent presence when an agent's edit changed
+// this graph; an edit event doesn't name its file, so the panel compares what it reads.
+test("graph_panel_reports_an_agent_edit_that_changed_it", async () => {
+  let b = 0.01;
+  const engine = engineWith(() => {
+    const changed = structuredClone(graph);
+    const node = changed.nodes[id(2)];
+    if (node) node.inputs["b"] = { Value: { Float: b } };
+    return { text: "Graph(...)", graph: changed, diagnostics: [], authors: {} };
+  });
+  const session = await EditorSession.open(new EngineClient(engine));
+  const onAgentEdit = vi.fn();
+  render(<GraphPanel session={session} path={PATH} onAgentEdit={onAgentEdit} />);
+  await screen.findByLabelText(`${id(2)} b`);
+  const edit = async (actor: string) =>
+    act(async () => {
+      engine.event({ topic: "edit", method: "graph.apply", actor });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  // An agent edit of another graph: this one reads the same, so no presence.
+  await edit("agent:gameplay-programmer");
+  expect(onAgentEdit).not.toHaveBeenCalled();
+  // A human edit that changes it: no presence either.
+  b = 0.5;
+  await edit("human:local");
+  expect(onAgentEdit).not.toHaveBeenCalled();
+  // An agent edit that changes it.
+  b = 0.75;
+  await edit("agent:gameplay-programmer");
+  expect(onAgentEdit).toHaveBeenCalledOnce();
+});

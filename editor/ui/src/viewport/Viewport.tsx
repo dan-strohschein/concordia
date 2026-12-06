@@ -13,7 +13,7 @@ import type { ProjectFile } from "../files/tree";
 import { FrameQueue } from "./frameQueue";
 import { GizmoDrag } from "./gizmoDrag";
 import { inputTags } from "./latency";
-import { isNative, onNativeView, pageGrabsGizmo, reportSlot, slotSize } from "./native";
+import { isNative, onNativeView, pageGrabsGizmo, reportSlot, setSlotVisible, slotSize } from "./native";
 import { type NavParams, useNavigate } from "./navigate";
 import type { Pointer, PointerTool } from "./pointer";
 import { RenderStatsReadout } from "./RenderStatsReadout";
@@ -47,6 +47,8 @@ interface Props {
   layers?: readonly string[];
   /** A tool that takes the left button instead of picking. */
   pointerTool?: PointerTool | undefined;
+  /** False while another workspace tab shows (ADR-0381): nothing is drawn and the native view hides. */
+  active?: boolean;
 }
 
 /** Renders the latest view: streamed `capture.screenshot` in a browser, `viewport.present` into the
@@ -93,6 +95,9 @@ function useStreamedView(session: EditorSession, world: "edit" | "play", viewMod
   return { src, status, request };
 }
 
+/** No panel layers: one array, so the overlays effect doesn't re-run every render. */
+const NO_LAYERS: readonly string[] = [];
+
 /** One viewport frame to draw. */
 interface Frame {
   view: View;
@@ -102,7 +107,17 @@ interface Frame {
   viewMode: ViewModeId;
 }
 
-export function Viewport({ session, world, selected, onSelect, grid, onToggleGrid, layers = [], pointerTool }: Props) {
+export function Viewport({
+  session,
+  world,
+  selected,
+  onSelect,
+  grid,
+  onToggleGrid,
+  layers = NO_LAYERS,
+  pointerTool,
+  active = true,
+}: Props) {
   const native = isNative();
   const [tool, setTool] = useState<Tool>("select");
   const [viewMode, setViewMode] = useState<ViewModeId>("lit");
@@ -117,10 +132,10 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
   const gizmo = useMemo(() => new GizmoDrag(session, EDITOR_ACTOR), [session]);
   const { src, status, request } = useStreamedView(session, world, viewMode);
   const navigate = useNavigate(session, setView);
-  const latest = useRef({ view, size });
+  const latest = useRef({ view, size, active });
   useEffect(() => {
-    latest.current = { view, size };
-  }, [view, size]);
+    latest.current = { view, size, active };
+  }, [view, size, active]);
 
   useEffect(() => navigate({}), [navigate]);
   useEffect(() => (native ? onNativeView(setView) : undefined), [native]);
@@ -129,7 +144,8 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
       const box = entry?.contentRect;
-      if (box) setSize(slotSize(box));
+      // A hidden tab measures 0 × 0; keep the last real size for when it shows again.
+      if (box && box.width > 0 && box.height > 0) setSize(slotSize(box));
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -137,11 +153,11 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
   // Redraw on resize, world changes and, in a browser, camera moves. Natively the engine redraws
   // camera moves itself (`viewport.navigate`).
   const redraw = useCallback(() => {
-    const { view: v, size: s } = latest.current;
-    if (v) request(v, s.width, s.height);
+    const { view: v, size: s, active: shown } = latest.current;
+    if (v && shown) request(v, s.width, s.height);
   }, [request]);
   const hasView = view !== undefined;
-  useEffect(redraw, [redraw, size, hasView]);
+  useEffect(redraw, [redraw, size, hasView, active]);
   useEffect(() => {
     if (!native) redraw();
   }, [native, redraw, view]);
@@ -164,9 +180,13 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
   }, [session, selected, mode, grid, viewMode, debug, native, redraw]);
   // In the native shell: keep the Metal view on the slot (while playing, the engine redraws it each tick).
   useEffect(() => {
-    if (!native || !slot.current) return;
+    if (!native || !slot.current || !active) return;
     void reportSlot(slot.current);
-  }, [native, size]);
+  }, [native, size, active]);
+  // While another tab shows, the native view hides and stops taking input (ADR-0381).
+  useEffect(() => {
+    if (native) void setSlotVisible(active);
+  }, [native, active]);
 
   const focusSelection = useCallback(async () => {
     if (selected === undefined) return;

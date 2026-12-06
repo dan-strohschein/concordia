@@ -14,6 +14,7 @@ const AREAS: Record<string, boolean> = {
   ui: true,
   bench: true,
   engine: true,
+  workspace: true,
   "main.tsx": false,
   activity: false,
   files: false,

@@ -2,7 +2,8 @@
 // Scene + FileSystem docks on the left, the viewport in the center, the Inspector on the right and
 // the Output panel at the bottom, plus the Agent Activity dock under the Inspector. Under the
 // Inspector, the Fracture panel shows for a selected mesh and Garment paint for a wearer. In Agent Studio
-// projects the bottom panel also has a Studio tab (ADR-0083). Shortcuts follow Godot.
+// projects the bottom panel also has a Studio tab (ADR-0083). The center is a tabbed workspace
+// (ADR-0381): the scene, then graphs and the task board as tabs. Shortcuts follow Godot.
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Activity } from "../activity/Activity";
@@ -16,15 +17,17 @@ import { Inspector } from "../inspector/Inspector";
 import { Outliner } from "../outliner/Outliner";
 import { EscalationBadge, TeamDesk } from "../questions/TeamQuestions";
 import { useTeamQuestions } from "../questions/questions";
-import { GraphPanel } from "../graph/GraphPanel";
 import { Output } from "../output/Output";
 import { StudioPanel } from "../studio/StudioPanel";
-import { agentRole, roleColors, useStudio } from "../studio/studio";
+import { useStudio } from "../studio/studio";
 import { isNative } from "../viewport/native";
 import { Viewport } from "../viewport/Viewport";
 import { ALL_DOCKS, DOCKS, TEAM_DOCKS, visibleDocks, windowGrid, type DockSet } from "./docks";
 import { MenuBar, type Menu } from "./MenuBar";
 import { useSceneMenu } from "./useSceneMenu";
+import { INITIAL, openTab, type WorkspaceTab } from "../workspace/tabs";
+import { usePresence } from "../workspace/usePresence";
+import { Workspace } from "../workspace/Workspace";
 
 const dock: React.CSSProperties = { background: "#232323", overflow: "auto", minHeight: 0 };
 const title: React.CSSProperties = { padding: "3px 8px", background: "#2d2d2d", fontWeight: 600 };
@@ -51,18 +54,17 @@ export function Editor({ session }: { session: EditorSession }) {
   const team = useTeamQuestions(session);
   const studio = useStudio(session);
   const teamMode = studio.teamMode || team.teamMode;
-  const [bottom, setBottom] = useState<"Output" | "Graph" | "Studio">("Studio");
-  const [graphPath, setGraphPath] = useState<string>();
-  const openGraph = useCallback((path: string) => {
-    setGraphPath(path);
-    setBottom("Graph");
-  }, []);
+  const [bottom, setBottom] = useState<"Output" | "Studio">("Studio");
+  const [workspace, setWorkspace] = useState(INITIAL);
+  const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), []);
+  const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
+  const presence = usePresence(session, studio.tasks);
   const revealQuestions = useCallback(() => setShown((s) => ({ ...s, "Team Questions": true })), []);
   const visible = visibleDocks(shown, teamMode);
 
-  const bottomTabs = (["Output", "Graph", "Studio"] as const).filter((d) => visible[d]);
+  const bottomTabs = (["Output", "Studio"] as const).filter((d) => visible[d]);
   const bottomTab = bottomTabs.includes(bottom) ? bottom : bottomTabs[0];
-  const layout = windowGrid(visible, bottomTab === "Graph");
+  const layout = windowGrid(visible);
   const act = (method: string, params: Record<string, unknown> = {}) =>
     void session.call(method, { ...params, actor: EDITOR_ACTOR });
   useEffect(() => {
@@ -177,15 +179,27 @@ export function Editor({ session }: { session: EditorSession }) {
         )}
       </div>
       <main style={{ minHeight: 0 }}>
-        <Viewport
+        <Workspace
           session={session}
-          world={world}
-          selected={selected}
-          onSelect={selectEntity}
-          grid={grid}
-          onToggleGrid={() => setGrid((g) => !g)}
-          layers={panelLayers}
-          pointerTool={paintTool}
+          workspace={workspace}
+          onChange={setWorkspace}
+          sceneName={scene.name ?? "Scene"}
+          studio={studio}
+          agents={presence.agents}
+          mark={presence.mark}
+          scene={(active) => (
+            <Viewport
+              session={session}
+              world={world}
+              selected={selected}
+              onSelect={selectEntity}
+              grid={grid}
+              onToggleGrid={() => setGrid((g) => !g)}
+              layers={panelLayers}
+              pointerTool={paintTool}
+              active={active}
+            />
+          )}
         />
       </main>
       <div style={{ display: "grid", gridAutoRows: "minmax(0, 1fr)", minHeight: 0 }}>
@@ -247,19 +261,9 @@ export function Editor({ session }: { session: EditorSession }) {
                 <Output session={session} />
               </section>
             )}
-            {bottomTab === "Graph" &&
-              (graphPath === undefined ? (
-                <p style={{ padding: 8, opacity: 0.6 }}>Double-click a .graph.ron in FileSystem to open it here.</p>
-              ) : (
-                <section aria-label="Graph panel" style={{ height: "100%" }}>
-                  <GraphPanel
-                    session={session}
-                    path={graphPath}
-                    roleColor={(actor) => roleColors(studio.roles)[agentRole(actor) ?? ""]}
-                  />
-                </section>
-              ))}
-            {bottomTab === "Studio" && <StudioPanel session={session} studio={studio} />}
+            {bottomTab === "Studio" && (
+              <StudioPanel session={session} studio={studio} onOpenBoard={() => open({ kind: "board" })} />
+            )}
           </div>
         </footer>
       )}

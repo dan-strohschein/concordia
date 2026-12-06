@@ -6,6 +6,7 @@ import { Activity } from "../../src/activity/Activity";
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
 import { StudioPanel } from "../../src/studio/StudioPanel";
+import { TaskBoard } from "../../src/studio/TaskBoard";
 import { type StudioState, type TaskView, useStudio } from "../../src/studio/studio";
 import { FakeEngine, type Handler, RpcFailure } from "./support/engine";
 
@@ -92,9 +93,15 @@ const settle = () =>
     await new Promise((r) => setTimeout(r, 0));
   });
 
+// The task board is a workspace tab beside the Studio panel (ADR-0381, M18 18.3); the editor shows both.
 function Panel({ session }: { session: EditorSession }) {
   const studioState = useStudio(session);
-  return <StudioPanel session={session} studio={studioState} />;
+  return (
+    <>
+      <TaskBoard session={session} studio={studioState} />
+      <StudioPanel session={session} studio={studioState} onOpenBoard={() => {}} />
+    </>
+  );
 }
 
 async function mountPanel(engine: FakeEngine) {
@@ -384,4 +391,19 @@ test("command_log_has_no_studio_parts_outside_team_mode", async () => {
   expect(rows()).toHaveLength(2);
   expect(screen.queryByRole("combobox", { name: "Role" })).toBeNull();
   expect(engine.called("studio.activity")).toEqual([]);
+});
+
+test("the_studio_panel_opens_the_board_as_a_tab", async () => {
+  const { engine } = studio([task("T-0001", "todo")]);
+  const session = await EditorSession.open(new EngineClient(engine));
+  const open = vi.fn();
+  function Only() {
+    const studioState = useStudio(session);
+    return <StudioPanel session={session} studio={studioState} onOpenBoard={open} />;
+  }
+  render(<Only />);
+  await settle();
+  expect(screen.queryByRole("tab", { name: "Board" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Task board" }));
+  expect(open).toHaveBeenCalledOnce();
 });
