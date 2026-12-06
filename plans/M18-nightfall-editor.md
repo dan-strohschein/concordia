@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3 (#413) and 18.4 in review · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3 (#413), 18.4 (#414) and 18.5 (approved 2026-12-05) in review · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -186,6 +186,13 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - `Button`, `IconButton` and `Tabs` play hover and click through `CueContext`; with ticks off by default the player drops them.
 - The `sound` area's colour-literal check is on. Tests: 13 new in `sound.test.tsx`; 220 pass, 13 todo. Dropping the commit rate limit failed both rate tests; letting ticks through failed `interface_ticks_are_off_by_default`.
 - Still to do: the author listens in the shell and approves the levels.
+
+
+### 18.5 Window frame (screenshots approved by the author, 2026-12-05)
+- `shell/TitleBar.tsx` (mark, menus, scene file, "N agents working" chip from `workingAgents`, the escalated-question count as a `Badge`, errors), `shell/RunToolbar.tsx` (icon buttons keeping their titles; `data-state="playing"` with the pulse-green Play and the `cn-live` strip), `shell/shell.css`. Dock titles are `DockHeader`s; the bottom panel uses `Tabs`; `EngineLost` and `main.tsx` use theme colours. The `shell` and `main.tsx` colour checks are on. `useSceneMenu` now also gives the scene's file name.
+- Review images: `tests/e2e/m18-review.spec.ts` (only with `M18_REVIEW=1`) writes `target/m18/18.5/{editing,playing,editor-menu}.png`; posted on the theme lab canvas.
+- **Finding, e2e fixture:** the first `capture.screenshot` (renderer pipelines) took 25 s in a debug build on the M3 Pro, past the client's 10 s timeout, so every local e2e test failed in setup (on `main` too). The fixture's warm-up now uses its own client with a 120 s timeout.
+- **Finding, pre-existing:** `studio.spec.ts::approve_in_panel_moves_task_to_done_and_logs_human_actor` fails locally on `main` as on this branch: the engine's host exits during the approval and the page shows the engine-lost banner. Not caused by M18; to be looked at separately.
 
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.

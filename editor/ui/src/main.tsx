@@ -38,12 +38,12 @@ function App() {
   }, [session, url]);
   if (url === undefined) {
     return (
-      <p style={{ color: "#f88", padding: 16, font: "13px system-ui" }}>
+      <p style={{ color: "var(--c-plasma)", padding: 16 }}>
         No engine to connect to: open the editor from the native shell, or pass ?engine=ws://…
       </p>
     );
   }
-  if (error) return <p style={{ color: "#f88", padding: 16, font: "13px system-ui" }}>{error}</p>;
+  if (error) return <p style={{ color: "var(--c-plasma)", padding: 16 }}>{error}</p>;
   if (!session) return <p style={{ padding: 16, font: "13px system-ui" }}>Connecting…</p>;
   return (
     <>

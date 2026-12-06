@@ -15,7 +15,8 @@ import { GarmentPaint } from "../garment/GarmentPaint";
 import type { PaintBrush } from "../garment/stroke";
 import { Inspector } from "../inspector/Inspector";
 import { Outliner } from "../outliner/Outliner";
-import { EscalationBadge, TeamDesk } from "../questions/TeamQuestions";
+import { escalated } from "../questions/questions";
+import { TeamDesk } from "../questions/TeamQuestions";
 import { useTeamQuestions } from "../questions/questions";
 import { Output } from "../output/Output";
 import { CueContext } from "../sound/context";
@@ -23,17 +24,20 @@ import { soundMenuItems } from "../sound/menu";
 import { useSound } from "../sound/useSound";
 import { StudioPanel } from "../studio/StudioPanel";
 import { useStudio } from "../studio/studio";
+import { DockHeader } from "../ui/DockHeader";
+import { Tabs } from "../ui/Tabs";
 import { isNative } from "../viewport/native";
 import { Viewport } from "../viewport/Viewport";
 import { ALL_DOCKS, DOCKS, TEAM_DOCKS, visibleDocks, windowGrid, type DockSet } from "./docks";
-import { MenuBar, type Menu } from "./MenuBar";
+import type { Menu } from "./MenuBar";
+import { RunToolbar, type RunMethod } from "./RunToolbar";
+import "./shell.css";
+import { TitleBar } from "./TitleBar";
 import { useSceneMenu } from "./useSceneMenu";
 import { INITIAL, openTab, type WorkspaceTab } from "../workspace/tabs";
 import { usePresence } from "../workspace/usePresence";
+import { workingAgents } from "../workspace/presence";
 import { Workspace } from "../workspace/Workspace";
-
-const dock: React.CSSProperties = { background: "#232323", overflow: "auto", minHeight: 0 };
-const title: React.CSSProperties = { padding: "3px 8px", background: "#2d2d2d", fontWeight: 600 };
 
 export function Editor({ session }: { session: EditorSession }) {
   const [selected, setSelected] = useState<string>();
@@ -102,8 +106,9 @@ export function Editor({ session }: { session: EditorSession }) {
       { label: "Grid", checked: grid, run: () => setGrid((g) => !g) },
     ],
   };
-  const run = (method: string, next: "edit" | "play", params: Record<string, unknown> = {}) => {
-    void session.call(method, params).then(() => setWorld(next));
+  const runCommand = (method: RunMethod) => {
+    const params = method === "sim.step" ? { ticks: 1 } : {};
+    void session.call(method, params).then(() => setWorld(method === "sim.stop" ? "edit" : "play"));
   };
   return (
     <CueContext.Provider value={sound.cue}>
@@ -113,68 +118,41 @@ export function Editor({ session }: { session: EditorSession }) {
           gridTemplateRows: layout.rows,
           gridTemplateColumns: layout.columns,
           height: "100vh",
-          background: isNative() ? "transparent" : "#1b1b1b",
-          color: "#ddd",
+          background: isNative() ? "transparent" : "var(--c-void)",
+          color: "var(--c-starlight)",
           font: "var(--size-base) var(--font-ui)",
         }}
       >
-        <header
-          style={{
-            gridColumn: "1 / 4",
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            padding: "0 8px",
-            background: "#2a2a2a",
-          }}
+        <TitleBar
+          menus={[
+            scene.menu,
+            editMenu,
+            viewMenu,
+            ...["Project", "Debug"].map((label) => ({ label, items: [] })),
+            { label: "Editor", items: soundMenuItems(sound.settings, sound.setSettings) },
+            { label: "Help", items: [] },
+          ]}
+          sceneFile={scene.file}
+          agents={studio.teamMode ? workingAgents(studio.tasks) : 0}
+          questions={team.teamMode ? escalated(team.questions).length : 0}
+          error={scene.error}
         >
-          <MenuBar
-            menus={[
-              scene.menu,
-              editMenu,
-              viewMenu,
-              ...["Project", "Debug"].map((label) => ({ label, items: [] })),
-              { label: "Editor", items: soundMenuItems(sound.settings, sound.setSettings) },
-              { label: "Help", items: [] },
-            ]}
-          />
-          <span style={{ flex: 1, textAlign: "center", fontWeight: 600 }}>
-            3D
-            <EscalationBadge team={team} />
-          </span>
-          {scene.error !== undefined && (
-            <span role="alert" style={{ color: "#e88", maxWidth: 400, overflow: "hidden", textOverflow: "ellipsis" }}>
-              {scene.error}
-            </span>
-          )}
-          <div role="toolbar" aria-label="Run" style={{ display: "flex", gap: 4 }}>
-            <button title="Play" onClick={() => run("sim.play", "play")}>
-              ▶
-            </button>
-            <button title="Pause" onClick={() => run("sim.pause", "play")}>
-              ⏸
-            </button>
-            <button title="Step 1 tick" onClick={() => run("sim.step", "play", { ticks: 1 })}>
-              ⏭
-            </button>
-            <button title="Stop" onClick={() => run("sim.stop", "edit")}>
-              ■
-            </button>
-          </div>
-        </header>
+          <RunToolbar playing={world === "play"} onRun={runCommand} />
+        </TitleBar>
         <div style={{ display: "grid", gridAutoRows: "minmax(0, 1fr)", minHeight: 0 }}>
           {shown.Scene && (
             <section
-              style={{ ...dock, display: "flex", flexDirection: "column", overflow: "hidden" }}
+              className="cn-dock"
+              style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
               aria-label="Scene dock"
             >
-              <div style={title}>Scene</div>
+              <DockHeader title="Scene" icon="scene" />
               <Outliner session={session} selected={selected} onSelect={selectEntity} />
             </section>
           )}
           {shown.FileSystem && (
-            <section style={{ ...dock, borderTop: "1px solid #111" }} aria-label="FileSystem dock">
-              <div style={title}>FileSystem</div>
+            <section className="cn-dock" aria-label="FileSystem dock">
+              <DockHeader title="FileSystem" icon="folder" />
               <FileSystem
                 session={session}
                 onOpenScene={scene.openScene}
@@ -211,8 +189,8 @@ export function Editor({ session }: { session: EditorSession }) {
         </main>
         <div style={{ display: "grid", gridAutoRows: "minmax(0, 1fr)", minHeight: 0 }}>
           {shown.Inspector && (
-            <section style={dock} aria-label="Inspector dock">
-              <div style={title}>Inspector</div>
+            <section className="cn-dock" aria-label="Inspector dock">
+              <DockHeader title="Inspector" icon="inspect" />
               <Inspector session={session} entity={selected} file={file} />
               {file === undefined && (
                 <>
@@ -223,8 +201,8 @@ export function Editor({ session }: { session: EditorSession }) {
             </section>
           )}
           {shown["Agent Activity"] && (
-            <section style={{ ...dock, borderTop: "1px solid #111" }} aria-label="Agent Activity dock">
-              <div style={title}>Agent Activity</div>
+            <section className="cn-dock" aria-label="Agent Activity dock">
+              <DockHeader title="Agent Activity" icon="agent" />
               <Activity session={session} onSelect={selectEntity} studio={studio} />
             </section>
           )}
@@ -232,36 +210,21 @@ export function Editor({ session }: { session: EditorSession }) {
         </div>
         {bottomTab !== undefined && (
           <footer
+            className="cn-dock"
             style={{
               gridColumn: "1 / 4",
-              ...dock,
-              borderTop: "1px solid #111",
+              borderTop: "1px solid var(--c-rim)",
               display: "flex",
               flexDirection: "column",
             }}
             aria-label="Bottom panel"
           >
-            <div role="tablist" aria-label="Bottom panel" style={{ ...title, display: "flex", gap: 12 }}>
-              {bottomTabs.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  role="tab"
-                  aria-selected={d === bottomTab}
-                  onClick={() => setBottom(d)}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "inherit",
-                    font: "inherit",
-                    opacity: d === bottomTab ? 1 : 0.55,
-                    padding: 0,
-                  }}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              label="Bottom panel"
+              tabs={bottomTabs.map((d) => ({ id: d, label: d, icon: d === "Studio" ? "agent" : "view" }))}
+              active={bottomTab}
+              onActivate={(id) => setBottom(id as "Output" | "Studio")}
+            />
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
               {bottomTab === "Output" && (
                 <section aria-label="Output panel">

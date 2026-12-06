@@ -21,10 +21,18 @@ export function isAgentEdit(event: { topic: string; actor?: unknown }): boolean 
   return event.topic === "edit" && typeof event.actor === "string" && agentRole(event.actor) !== undefined;
 }
 
-/** Whether an agent is working a task now (the board tab's dot). */
-export function boardBusy(tasks: readonly { status: string; assignee: string | null }[]): boolean {
-  return tasks.some((t) => t.status === "in_progress" && t.assignee !== null && agentRole(t.assignee) !== undefined);
+type Task = { status: string; assignee: string | null };
+
+/** How many agents are working a task now (each counted once). */
+export function workingAgents(tasks: readonly Task[]): number {
+  const agents = tasks
+    .filter((t) => t.status === "in_progress" && t.assignee !== null && agentRole(t.assignee) !== undefined)
+    .map((t) => t.assignee);
+  return new Set(agents).size;
 }
+
+/** Whether an agent is working a task now (the board tab's dot). */
+export const boardBusy = (tasks: readonly Task[]): boolean => workingAgents(tasks) > 0;
 
 /** Whether an edit event changed scene entities (the scene tab's dot). */
 export function editsScene(event: { topic: string; entities?: unknown }): boolean {

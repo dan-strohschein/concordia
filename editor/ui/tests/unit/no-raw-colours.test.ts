@@ -16,7 +16,7 @@ const AREAS: Record<string, boolean> = {
   engine: true,
   workspace: true,
   sound: true,
-  "main.tsx": false,
+  "main.tsx": true,
   activity: false,
   files: false,
   fracture: false,
@@ -26,7 +26,7 @@ const AREAS: Record<string, boolean> = {
   outliner: false,
   output: false,
   questions: false,
-  shell: false,
+  shell: true,
   studio: false,
   viewport: false,
 };
