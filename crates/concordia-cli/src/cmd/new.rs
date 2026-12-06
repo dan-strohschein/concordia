@@ -54,6 +54,11 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
                 .map_err(|e| Failure::usage(format!("{}: {e}", dir.display())))?;
         }
     }
+    if features.modules {
+        let at = concordia_evolve::rfc3339_utc(super::plugin::unix_now());
+        concordia_app::enable_first_party(&args.dir, &at)
+            .map_err(|e| Failure::usage(e.to_string()))?;
+    }
     write(
         ".gitignore",
         ".concordia/\n.claude/settings.local.json\n".to_owned(),

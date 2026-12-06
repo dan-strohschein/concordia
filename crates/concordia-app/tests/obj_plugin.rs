@@ -25,8 +25,8 @@ fn copy_fixtures(root: &Path) {
     for name in ["groups.obj", "groups.mtl", "checker.png", "missing_mtl.obj"] {
         std::fs::copy(fixtures().join(name), root.join(name)).unwrap();
     }
-    let rock = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../concordia-unwrap/tests/corpus/rock.obj");
+    let rock =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../concordia-unwrap/tests/corpus/rock.obj");
     std::fs::copy(rock, root.join("rock.obj")).unwrap();
 }
 
@@ -96,13 +96,19 @@ fn project_without_plugins_imports_obj_as_before() {
     copy_fixtures(dir.path());
     let mut engine = engine(dir.path());
     assert!(
-        !engine.methods().all_names().iter().any(|m| m.starts_with("plugin.")),
+        !engine
+            .methods()
+            .all_names()
+            .iter()
+            .any(|m| m.starts_with("plugin.")),
         "no plugins module without [plugins]"
     );
     let imported = import_all(db(&mut engine), dir.path());
-    assert!(imported
-        .artifacts
-        .contains_key(&("groups.obj".into(), "material/Red".into())));
+    assert!(
+        imported
+            .artifacts
+            .contains_key(&("groups.obj".into(), "material/Red".into()))
+    );
     assert!(
         imported.notes["rock.obj"].iter().any(|n| n.contains("uv")),
         "{:?}",
@@ -111,5 +117,9 @@ fn project_without_plugins_imports_obj_as_before() {
     for sidecar in imported.sidecars.values() {
         assert!(sidecar.contains("importer: \"obj\""), "{sidecar}");
     }
-    assert_eq!(imported, reference_import(dir.path()), "byte for byte as before");
+    assert_eq!(
+        imported,
+        reference_import(dir.path()),
+        "byte for byte as before"
+    );
 }

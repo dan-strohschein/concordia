@@ -108,12 +108,25 @@ pub fn content_hash(dir: &Path) -> Result<ContentHash, HashError> {
     let mut files = Vec::new();
     collect(dir, "", &mut files)?;
     files.sort();
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(b"concordia-evolve content v1\0");
+    let mut hasher = content_hasher();
     for rel in &files {
         hash_file(&mut hasher, dir, rel)?;
     }
     Ok(ContentHash(*hasher.finalize().as_bytes()))
+}
+
+/// The [`content_hash`] of a folder holding only `evolve.toml` with `text` (a first-party
+/// plugin's folder as `concordia new` writes it).
+pub fn manifest_folder_hash(text: &str) -> ContentHash {
+    let mut hasher = content_hasher();
+    hash_entry(&mut hasher, crate::project::EVOLVE_TOML, text.as_bytes());
+    ContentHash(*hasher.finalize().as_bytes())
+}
+
+fn content_hasher() -> blake3::Hasher {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"concordia-evolve content v1\0");
+    hasher
 }
 
 /// Hashes one built library file: its bytes, length-prefixed, under a domain tag of its own (so
@@ -171,9 +184,14 @@ fn hash_file(hasher: &mut blake3::Hasher, root: &Path, rel: &str) -> Result<(), 
     std::fs::File::open(&path)
         .and_then(|mut f| f.read_to_end(&mut bytes))
         .map_err(|source| HashError::Io { path, source })?;
+    hash_entry(hasher, rel, &bytes);
+    Ok(())
+}
+
+/// One file: its relative path and bytes, each length-prefixed.
+fn hash_entry(hasher: &mut blake3::Hasher, rel: &str, bytes: &[u8]) {
     hasher.update(&(rel.len() as u64).to_le_bytes());
     hasher.update(rel.as_bytes());
     hasher.update(&(bytes.len() as u64).to_le_bytes());
-    hasher.update(&bytes);
-    Ok(())
+    hasher.update(bytes);
 }

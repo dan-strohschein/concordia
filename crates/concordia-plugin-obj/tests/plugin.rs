@@ -41,7 +41,11 @@ fn obj_plugin_is_statically_linked_and_needs_no_dylib() {
     let [importer] = loaded.importers() else {
         panic!("one in-process importer: {:?}", loaded.importers().len());
     };
-    assert_eq!(importer.name(), ObjImporter.name(), "the importer's own name");
+    assert_eq!(
+        importer.name(),
+        ObjImporter.name(),
+        "the importer's own name"
+    );
     assert_eq!(importer.version(), ObjImporter.version());
     assert_eq!(importer.extensions(), ObjImporter.extensions());
     assert_eq!(importer.default_settings(), ObjImporter.default_settings());
@@ -50,16 +54,22 @@ fn obj_plugin_is_statically_linked_and_needs_no_dylib() {
 
 #[test]
 fn each_link_is_its_own_importer_instance() {
-    let [a] = &linked().importers[..] else { panic!() };
-    let [b] = &linked().importers[..] else { panic!() };
-    assert!(!Arc::ptr_eq(a, b), "one instance per link, removable by identity");
+    let [a] = &linked().importers[..] else {
+        panic!()
+    };
+    let [b] = &linked().importers[..] else {
+        panic!()
+    };
+    assert!(
+        !Arc::ptr_eq(a, b),
+        "one instance per link, removable by identity"
+    );
 }
 
 #[test]
 fn manifest_is_the_crates_evolve_toml_and_matches_registration() {
     let on_disk =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("evolve.toml"))
-            .unwrap();
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("evolve.toml")).unwrap();
     assert_eq!(MANIFEST, on_disk);
     let manifest = PluginManifest::parse(MANIFEST).unwrap();
     assert_eq!(manifest.plugin.id, id());

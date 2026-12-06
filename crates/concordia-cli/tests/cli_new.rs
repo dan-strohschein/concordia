@@ -343,7 +343,9 @@ fn new_project_camera_looks_at_the_scene() {
 }
 
 /// The `concordia.obj` lock entry of the project at `root`, and its plugin folder's hash now.
-fn obj_lock(root: &std::path::Path) -> (concordia_evolve::LockEntry, concordia_evolve::ContentHash) {
+fn obj_lock(
+    root: &std::path::Path,
+) -> (concordia_evolve::LockEntry, concordia_evolve::ContentHash) {
     let lock = std::fs::read_to_string(root.join(concordia_evolve::EVOLVE_LOCK)).unwrap();
     let lock = concordia_evolve::Lockfile::parse(&lock).unwrap();
     let id = concordia_evolve::PluginId::new("concordia.obj").unwrap();
@@ -368,7 +370,8 @@ fn concordia_new_enables_the_obj_plugin_with_a_pinned_hash() {
         concordia_evolve::PluginSource::Path("plugins/concordia.obj".into())
     );
     let shipped = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../concordia-plugin-obj/evolve.toml"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../concordia-plugin-obj/evolve.toml"),
     )
     .unwrap();
     assert_eq!(
@@ -393,8 +396,16 @@ fn concordia_new_enables_the_obj_plugin_with_a_pinned_hash() {
 
     assert!(run(&["new", "m", "--minimal"], dir.path()).status.success());
     let minimal = std::fs::read_to_string(dir.path().join("m/concordia.toml")).unwrap();
-    assert!(!minimal.contains("[plugins]"), "no assets, no OBJ plugin:\n{minimal}");
-    assert!(!dir.path().join("m").join(concordia_evolve::EVOLVE_LOCK).exists());
+    assert!(
+        !minimal.contains("[plugins]"),
+        "no assets, no OBJ plugin:\n{minimal}"
+    );
+    assert!(
+        !dir.path()
+            .join("m")
+            .join(concordia_evolve::EVOLVE_LOCK)
+            .exists()
+    );
 }
 
 #[test]
@@ -404,7 +415,11 @@ fn concordia_new_records_first_party_approval_as_engine() {
     let root = dir.path().join("g");
     let (locked, hash) = obj_lock(&root);
     let approval = locked.approved.as_ref().expect("approved at creation");
-    assert_eq!(approval.by, concordia_evolve::FIRST_PARTY_APPROVER, "the engine, not a human");
+    assert_eq!(
+        approval.by,
+        concordia_evolve::FIRST_PARTY_APPROVER,
+        "the engine, not a human"
+    );
     assert_eq!(approval.hash, hash);
     assert_eq!(approval.library_hash, None, "linked: there is no library");
     let list = run(&["plugin", "list", "--json"], &root);

@@ -767,6 +767,7 @@ dependencies = [
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",
+ "concordia-plugin-obj",
  "concordia-reflect",
  "concordia-render",
  "concordia-render-types",

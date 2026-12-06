@@ -32,8 +32,8 @@ pub use caller::PluginCaller;
 pub use methods::EngineHost;
 
 use caller::{CallerSlot, DylibCaller};
-use linked::StaticModule;
 pub use linked::LinkedPlugin;
+use linked::StaticModule;
 
 /// A plugin's directory and its parsed `evolve.toml`.
 #[derive(Debug, Clone)]

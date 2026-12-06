@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use concordia_evolve::{
-    ApprovalReason, FIRST_PARTY_APPROVER, FirstParty, LockError, Lockfile, PluginId,
-    PluginProject, ProblemKind, Severity, Verdict, approve, check_project_with, content_hash,
+    ApprovalReason, FIRST_PARTY_APPROVER, FirstParty, LockError, Lockfile, PluginId, PluginProject,
+    ProblemKind, Severity, Verdict, approve, check_project_with, content_hash,
 };
 
 const MANIFEST: &str = r#"[plugin]
@@ -31,7 +31,11 @@ fn id(text: &str) -> PluginId {
 /// A project listing `name`'s manifest (with id `plugin`) at `plugins/<plugin>`.
 fn project(plugin: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("concordia.toml"), "[project]\nname = \"g\"\n").unwrap();
+    std::fs::write(
+        dir.path().join("concordia.toml"),
+        "[project]\nname = \"g\"\n",
+    )
+    .unwrap();
     let folder = dir.path().join("plugins").join(plugin);
     std::fs::create_dir_all(&folder).unwrap();
     let text = MANIFEST.replace("concordia.thing", plugin);
@@ -40,9 +44,7 @@ fn project(plugin: &str) -> tempfile::TempDir {
 }
 
 fn first_party() -> FirstParty {
-    FirstParty::default()
-        .with(MANIFEST)
-        .unwrap()
+    FirstParty::default().with(MANIFEST).unwrap()
 }
 
 fn add(root: &Path, plugin: &str, first: FirstParty) -> PluginProject {
@@ -99,7 +101,9 @@ fn engine_approval_is_refused_for_non_first_party_ids() {
     let mut project = add(dir.path(), "acme.thing", first_party());
     assert!(matches!(
         project.approve_first_party(&id("acme.thing"), AT),
-        Err(concordia_evolve::ProjectError::Lock(LockError::NotFirstParty { .. }))
+        Err(concordia_evolve::ProjectError::Lock(
+            LockError::NotFirstParty { .. }
+        ))
     ));
     project.save().unwrap();
     let hash = content_hash(&dir.path().join("plugins/acme.thing")).unwrap();
@@ -113,8 +117,15 @@ fn engine_approval_is_refused_for_non_first_party_ids() {
     let refused = Verdict::NeedsApproval {
         reason: ApprovalReason::NotFirstParty,
     };
-    assert_eq!(lock.verdict_with(&id("acme.thing"), &hash, &first_party()), refused);
-    assert_eq!(lock.verdict(&id("acme.thing"), &hash), refused, "no set: never");
+    assert_eq!(
+        lock.verdict_with(&id("acme.thing"), &hash, &first_party()),
+        refused
+    );
+    assert_eq!(
+        lock.verdict(&id("acme.thing"), &hash),
+        refused,
+        "no set: never"
+    );
     let problems = check_project_with(dir.path(), None, &[], &first_party()).unwrap();
     assert!(
         problems
@@ -135,8 +146,8 @@ fn engine_approval_needs_the_pinned_hash() {
         .unwrap();
     project.save().unwrap();
     std::fs::write(folder.join("extra.txt"), "edited").unwrap();
-    let lock = Lockfile::parse(&std::fs::read_to_string(dir.path().join("evolve.lock")).unwrap())
-        .unwrap();
+    let lock =
+        Lockfile::parse(&std::fs::read_to_string(dir.path().join("evolve.lock")).unwrap()).unwrap();
     let now = content_hash(&folder).unwrap();
     assert!(matches!(
         lock.verdict_with(&id("concordia.thing"), &now, &first_party()),
@@ -144,23 +155,31 @@ fn engine_approval_needs_the_pinned_hash() {
     ));
     // Re-locking the edited folder can't be engine-approved: it isn't the pinned hash.
     let mut project = add(dir.path(), "concordia.thing", first_party());
-    assert!(project
-        .approve_first_party(&id("concordia.thing"), AT)
-        .is_err());
+    assert!(
+        project
+            .approve_first_party(&id("concordia.thing"), AT)
+            .is_err()
+    );
 }
 
 #[test]
 fn humans_cannot_write_the_engine_approver() {
     let mut lock = Lockfile::default();
     let err = approve(&mut lock, &id("concordia.thing"), FIRST_PARTY_APPROVER, AT).unwrap_err();
-    assert!(matches!(err, LockError::NotHuman { .. } | LockError::NotLocked { .. }));
+    assert!(matches!(
+        err,
+        LockError::NotHuman { .. } | LockError::NotLocked { .. }
+    ));
     let dir = project("concordia.thing");
     let mut project = add(dir.path(), "concordia.thing", first_party());
     let err = project
         .approve(&id("concordia.thing"), FIRST_PARTY_APPROVER, AT)
         .unwrap_err();
     assert!(
-        matches!(err, concordia_evolve::ProjectError::Lock(LockError::NotHuman { .. })),
+        matches!(
+            err,
+            concordia_evolve::ProjectError::Lock(LockError::NotHuman { .. })
+        ),
         "{err:?}"
     );
 }
@@ -175,7 +194,8 @@ fn other_engine_actors_do_not_parse_as_approvers() {
     let hash = content_hash(&dir.path().join("plugins/concordia.thing")).unwrap();
     let base = std::fs::read_to_string(dir.path().join("evolve.lock")).unwrap();
     for by in ["engine:other", "engine:", "agent:first-party"] {
-        let forged = format!("{base}approved = {{ hash = \"{hash}\", by = \"{by}\", at = \"{AT}\" }}\n");
+        let forged =
+            format!("{base}approved = {{ hash = \"{hash}\", by = \"{by}\", at = \"{AT}\" }}\n");
         assert!(Lockfile::parse(&forged).is_err(), "{by} must not parse");
     }
 }
@@ -202,5 +222,8 @@ fn an_engine_approval_never_covers_a_library() {
         &format!("by = \"{FIRST_PARTY_APPROVER}\", library_hash = \"{library}\""),
     );
     assert_ne!(forged, text);
-    assert!(Lockfile::parse(&forged).is_err(), "no library hash on an engine approval");
+    assert!(
+        Lockfile::parse(&forged).is_err(),
+        "no library hash on an engine approval"
+    );
 }
