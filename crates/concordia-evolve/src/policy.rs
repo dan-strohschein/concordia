@@ -1,0 +1,285 @@
+//! The runtime capability policy a host checks a plugin's calls against (decision D2, ADR-0141):
+//! scoped grants from `evolve.lock`, nothing by default, and never `net` in M6.
+
+use concordia_evolve_api::{PluginError, PluginId};
+
+use crate::{Capabilities, Capability, CapabilityError, LockEntry, Scope};
+
+/// The Engine API method `assets.import` also covers (besides the plugin's own importers).
+pub const ASSET_IMPORT_METHOD: &str = "asset.import";
+
+/// A refused call: the capability and the scope item the plugin would need.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Denial {
+    /// The plugin.
+    pub plugin: PluginId,
+    /// The capability it lacks.
+    pub capability: Capability,
+    /// What it asked for within that capability (a method or importer), if scoped.
+    pub scope: Option<String>,
+}
+
+impl Denial {
+    /// The `concordia plugin grant` line that would allow the call.
+    pub fn grant_line(&self) -> String {
+        let scope = match &self.scope {
+            Some(item) => Scope::Only(vec![item.clone()]),
+            None => Scope::All,
+        };
+        crate::grant_line(&self.plugin, self.capability, &scope)
+    }
+}
+
+impl From<Denial> for PluginError {
+    fn from(d: Denial) -> Self {
+        PluginError::CapabilityDenied {
+            plugin: d.plugin.to_string(),
+            capability: d.capability.as_str().to_owned(),
+            scope: d.scope,
+        }
+    }
+}
+
+/// One plugin's grants, ready to check calls against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Policy {
+    plugin: PluginId,
+    grants: Capabilities,
+}
+
+impl Policy {
+    /// `grants` for `plugin`; a `net` grant is dropped (it is never grantable in M6).
+    pub fn new(plugin: PluginId, mut grants: Capabilities) -> Self {
+        grants.set(Capability::Net, None);
+        Self { plugin, grants }
+    }
+
+    /// Nothing granted (the default for a plugin without a lock entry).
+    pub fn none(plugin: PluginId) -> Self {
+        Self::new(plugin, Capabilities::default())
+    }
+
+    /// The grants a lock entry records.
+    pub fn from_lock(entry: &LockEntry) -> Self {
+        Self::new(entry.id.clone(), entry.grants.clone())
+    }
+
+    /// The plugin.
+    pub fn plugin(&self) -> &PluginId {
+        &self.plugin
+    }
+
+    /// Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`,
+    /// other mutating methods a matching `api.mutate` glob, read-only ones `api.read`.
+    pub fn check_api(&self, method: &str, mutates: bool) -> Result<(), Denial> {
+        if method == ASSET_IMPORT_METHOD {
+            return match self.grants.get(Capability::AssetsImport) {
+                Some(_) => Ok(()),
+                None => Err(self.deny(Capability::AssetsImport, None)),
+            };
+        }
+        let capability = if mutates {
+            Capability::ApiMutate
+        } else {
+            Capability::ApiRead
+        };
+        self.check_item(capability, method, glob_matches)
+    }
+
+    /// Whether the plugin may serve as importer `importer` (`assets.import`).
+    pub fn check_importer(&self, importer: &str) -> Result<(), Denial> {
+        self.check_item(Capability::AssetsImport, importer, |item, name| {
+            item == name
+        })
+    }
+
+    /// Network access: always denied in M6.
+    pub fn check_net(&self) -> Result<(), Denial> {
+        Err(self.deny(Capability::Net, None))
+    }
+
+    /// The project-relative directories `capability` (`fs.read` or `fs.write`) grants; `""` is
+    /// the whole project (`true`). A trailing `/**` means the directory and everything below.
+    /// Every item is validated again here (a hand-edited lock is not trusted): `..`, absolute
+    /// paths and a `*` anywhere but a trailing `/**` are refused.
+    pub fn dirs(&self, capability: Capability) -> Result<Vec<String>, CapabilityError> {
+        debug_assert!(matches!(
+            capability,
+            Capability::FsRead | Capability::FsWrite
+        ));
+        match self.grants.get(capability) {
+            None => Ok(Vec::new()),
+            Some(Scope::All) => Ok(vec![String::new()]),
+            Some(scope @ Scope::Only(items)) => {
+                capability.check_scope(scope)?;
+                Ok(items.iter().map(|i| dir_of(i).to_owned()).collect())
+            }
+        }
+    }
+
+    fn check_item(
+        &self,
+        capability: Capability,
+        item: &str,
+        matches: impl Fn(&str, &str) -> bool,
+    ) -> Result<(), Denial> {
+        let allowed = match self.grants.get(capability) {
+            None => false,
+            Some(Scope::All) => true,
+            Some(Scope::Only(patterns)) => patterns.iter().any(|p| matches(p, item)),
+        };
+        if allowed {
+            Ok(())
+        } else {
+            Err(self.deny(capability, Some(item.to_owned())))
+        }
+    }
+
+    fn deny(&self, capability: Capability, scope: Option<String>) -> Denial {
+        Denial {
+            plugin: self.plugin.clone(),
+            capability,
+            scope,
+        }
+    }
+}
+
+/// The directory a `fs.*` scope item names (`a/b/**` is `a/b`).
+fn dir_of(item: &str) -> &str {
+    item.strip_suffix("/**").unwrap_or(item)
+}
+
+/// Whether method glob `pattern` matches `name`; `*` matches any run of characters.
+pub fn glob_matches(pattern: &str, name: &str) -> bool {
+    let (p, s) = (pattern.as_bytes(), name.as_bytes());
+    let (mut pi, mut si) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while si < s.len() {
+        if pi < p.len() && p[pi] == b'*' {
+            star = Some((pi, si));
+            pi += 1;
+        } else if pi < p.len() && p[pi] == s[si] {
+            pi += 1;
+            si += 1;
+        } else if let Some((sp, ss)) = star {
+            pi = sp + 1;
+            si = ss + 1;
+            star = Some((sp, ss + 1));
+        } else {
+            return false;
+        }
+    }
+    p[pi..].iter().all(|&c| c == b'*')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn globs_match_runs_of_characters() {
+        assert!(glob_matches("entity.*", "entity.spawn"));
+        assert!(glob_matches("*", "scene.info"));
+        assert!(glob_matches("entity.get", "entity.get"));
+        assert!(glob_matches("*.get", "component.get"));
+        assert!(glob_matches("a*b*c", "axxbyyc"));
+        assert!(!glob_matches("entity.*", "entityx"));
+        assert!(!glob_matches("entity.get", "entity.get_all"));
+        assert!(!glob_matches("scene.*", "entity.spawn"));
+        assert!(!glob_matches("a*b*c", "axxbyy"));
+    }
+
+    fn policy(toml_items: &[(Capability, &str)]) -> Policy {
+        let mut grants = Capabilities::default();
+        for (capability, item) in toml_items {
+            grants.set(*capability, Some(Scope::Only(vec![(*item).to_owned()])));
+        }
+        Policy::new(PluginId::new("acme.p").unwrap(), grants)
+    }
+
+    #[test]
+    fn dirs_revalidate_a_hand_edited_lock() {
+        for bad in ["../x", "/etc", "assets/../../x", "a/*/b", "*", "a\\b"] {
+            for capability in [Capability::FsRead, Capability::FsWrite] {
+                let err = policy(&[(capability, bad)]).dirs(capability).unwrap_err();
+                assert!(
+                    err.to_string().contains(capability.as_str()),
+                    "{bad}: {err}"
+                );
+            }
+        }
+        let ok = policy(&[(Capability::FsRead, "assets/hello/**")]);
+        assert_eq!(ok.dirs(Capability::FsRead).unwrap(), ["assets/hello"]);
+        let mut all = Capabilities::default();
+        all.set(Capability::FsWrite, Some(Scope::All));
+        let all = Policy::new(PluginId::new("acme.p").unwrap(), all);
+        assert_eq!(
+            all.dirs(Capability::FsWrite).unwrap(),
+            [""],
+            "the whole project"
+        );
+        assert!(all.dirs(Capability::FsRead).unwrap().is_empty());
+    }
+
+    #[test]
+    fn importers_match_by_exact_name() {
+        let p = policy(&[(Capability::AssetsImport, "obj")]);
+        assert!(p.check_importer("obj").is_ok());
+        for other in ["gltf", "obj2", "ob", "*"] {
+            let d = p.check_importer(other).unwrap_err();
+            assert_eq!(d.scope.as_deref(), Some(other));
+            assert_eq!(
+                d.grant_line(),
+                format!("concordia plugin grant acme.p assets.import={other}")
+            );
+        }
+        assert!(
+            Policy::none(PluginId::new("acme.p").unwrap())
+                .check_importer("obj")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn multi_glob_method_grants_allow_each_glob() {
+        let mut grants = Capabilities::default();
+        grants.set(
+            Capability::ApiRead,
+            Some(Scope::Only(vec!["scene.*".into(), "entity.get".into()])),
+        );
+        let p = Policy::new(PluginId::new("acme.p").unwrap(), grants);
+        for ok in ["scene.info", "scene.text", "entity.get"] {
+            assert!(p.check_api(ok, false).is_ok(), "{ok}");
+        }
+        for (no, mutates, cap) in [
+            ("entity.list", false, Capability::ApiRead),
+            ("entity.get", true, Capability::ApiMutate),
+        ] {
+            let d = p.check_api(no, mutates).unwrap_err();
+            assert_eq!((d.capability, d.scope.as_deref()), (cap, Some(no)));
+        }
+    }
+
+    #[test]
+    fn a_denial_suggests_the_exact_grant_line_the_error_carries() {
+        let p = policy(&[(Capability::ApiRead, "scene.*")]);
+        let scoped = p.check_api("entity.spawn", true).unwrap_err();
+        assert_eq!(
+            scoped.grant_line(),
+            "concordia plugin grant acme.p api.mutate=entity.spawn"
+        );
+        let whole = p.check_net().unwrap_err();
+        assert_eq!(whole.grant_line(), "concordia plugin grant acme.p net");
+        for denial in [scoped, whole] {
+            let line = denial.grant_line();
+            let error = PluginError::from(denial).to_string();
+            assert!(error.ends_with(&format!("run: {line}")), "{error}");
+        }
+    }
+
+    #[test]
+    fn dirs_strip_the_trailing_double_star() {
+        assert_eq!(dir_of("assets/hello/**"), "assets/hello");
+        assert_eq!(dir_of("assets/hello"), "assets/hello");
+    }
+}

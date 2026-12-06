@@ -71,6 +71,23 @@ impl Capability {
         }
     }
 
+    /// Whether `declared` reaches every item of `granted`: a method glob covers what it matches
+    /// (`entity.*` covers `entity.spawn`), a directory covers itself and everything below, and a
+    /// name covers only itself.
+    pub fn covers(self, declared: &Scope, granted: &Scope) -> bool {
+        let (Scope::Only(mine), Scope::Only(theirs)) = (declared, granted) else {
+            return declared.covers(granted);
+        };
+        let item_covers = |d: &String, g: &String| match self {
+            Capability::ApiRead | Capability::ApiMutate => crate::policy::glob_matches(d, g),
+            Capability::FsRead | Capability::FsWrite => dir_covers(d, g),
+            Capability::AssetsImport | Capability::Net => d == g,
+        };
+        theirs
+            .iter()
+            .all(|g| mine.iter().any(|d| item_covers(d, g)))
+    }
+
     /// Checks a whole scope for this capability.
     pub fn check_scope(self, scope: &Scope) -> Result<(), CapabilityError> {
         let Scope::Only(items) = scope else {
@@ -407,18 +424,33 @@ impl Capabilities {
     }
 }
 
-/// A project-relative directory: `/`-separated, no `.`/`..`, not absolute.
+/// A project-relative directory: `/`-separated, no `.`/`..`, not absolute; `*` only as a
+/// trailing `/**` (the directory and everything below, which is what a WASI preopen grants).
 fn check_relative_dir(item: &str) -> Result<(), &'static str> {
     if item.contains('\\') || item.contains(':') {
         return Err("use '/' separators and a project-relative path");
     }
-    if item
+    let dir = item.strip_suffix("/**").unwrap_or(item);
+    if dir
         .split('/')
         .any(|c| c.is_empty() || c == "." || c == "..")
     {
         return Err("must be a project-relative directory without empty, '.' or '..' parts");
     }
+    if dir.contains('*') {
+        return Err("a directory takes '*' only as a trailing \"/**\"");
+    }
     Ok(())
+}
+
+/// Whether directory scope `declared` contains `granted` (itself or a subdirectory).
+fn dir_covers(declared: &str, granted: &str) -> bool {
+    let declared = declared.strip_suffix("/**").unwrap_or(declared);
+    let granted = granted.strip_suffix("/**").unwrap_or(granted);
+    granted == declared
+        || granted
+            .strip_prefix(declared)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// A method glob: lowercase letters, digits, `.`, `_`, `-` and `*`.

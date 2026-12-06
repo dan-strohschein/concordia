@@ -1,13 +1,14 @@
 # concordia-script-wasm: agent guide
 
 ## Purpose
-The WASM binding of the script protocol (ADR-0062): loads WebAssembly components that implement the WIT world `concordia:game/gameplay` (`wit/concordia-game`) and runs them on Wasmtime, deterministically and sandboxed. Everything engine-side (registration, batching, staging, faults) is `concordia-script`'s; this crate is only a `ScriptBackend`.
+The WASM binding of the script protocol (ADR-0062): loads WebAssembly components that implement the WIT world `concordia:game/gameplay` (`wit/concordia-game`) and runs them on Wasmtime, deterministically and sandboxed. Everything engine-side (registration, batching, staging, faults) is `concordia-script`'s; this crate is only a `ScriptBackend`. It also hosts Evolve's WASM plugins (M6 6.4, ADR-0141, ADR-0144): components of `concordia:evolve/plugin` (`wit/concordia-evolve`), on the same engine, pool and DDC.
 
 ## Public entry points
 - `WasmBackend` (`new(WasmConfig)`, `with_cache(Ddc)`, `cache_key`, `load_wasm`; `ScriptBackend::load` takes `ModuleSource::File` or `Bytes`)
 - `WasmModule` (`ScriptModule`; `from_cache`)
 - `WasmConfig` (`fuel`, `nan_canonicalization`, `memory_cap`, `max_instances`; `Default`, `unguarded`), `Fuel` (`per_run`, `per_row`, `budget`)
 - `sim_nanos` (what the guest's clocks read), `WASMTIME_VERSION`
+- Plugins: `WasmBackend::load_plugin(wasm, PluginConfig { root, policy, world })` → `PluginComponent` (`id`, `world`, `desc`, `describe_plugin`, `call_method(method, params, &mut dyn HostApi)`, `import_asset`, `generate`; `ScriptModule` for its systems), `OUT_OF_FUEL`; world versions: `EVOLVE_WORLD`, `WorldVersion` (`speaking`, `accepts`), `WorldMatch`, `WorldError`, `imported_world`
 
 ## Invariants
 - **Ahead of time:** a component is compiled once with Cranelift; with a DDC it is cached under `DdcKey::of([namespace, wasm, WASMTIME_VERSION, blake3(engine.precompile_compatibility_hash())])`, so a new wasm, Wasmtime version or config never reuses a stale entry. An entry Wasmtime rejects is recompiled and replaced. Nothing is JIT-compiled or interpreted during play.
@@ -18,19 +19,23 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - **Virtual WASI:** wall and monotonic clocks are frozen at the run's simulated time (`sim_nanos(time)`); secure random is `SimRng::new(seed).fork(1)`, insecure random `fork(2)`; no preopens, env, args or stdin; stdout and stderr are captured and appended to the run's log lines.
 - Traps, fuel exhaustion and malformed outputs become `ScriptFault`s; the host process never panics on guest behavior.
 - Imports offered: `concordia:game/host` (`log`, counted as an outbound crossing) and WASI p2. `describe` and `run` calls count as inbound crossings.
-- The only `unsafe` is `Component::deserialize` of a DDC entry (see the SAFETY note: the DDC is trusted local build output, and the key and Wasmtime's header checks bind the blob to this engine).
+- The `unsafe` blocks: `Component::deserialize` of a DDC entry (the DDC is trusted local build output, and the key and Wasmtime's header checks bind the blob to this engine), and `plugin/state.rs`'s `HostSlot`, which lets a method call's `api-invoke` reach the caller's borrowed `HostApi` (Wasmtime store data must be `'static`): it is set only for one export call and cleared before the borrow ends, and the store never leaves `PluginComponent::call`.
+- **Plugins:** each export call is a fresh instance with `per_run` fuel (systems: plus `per_row`), sandboxed WASI (simulated clocks, the seed's randomness, no network) plus preopens of the `fs.read`/`fs.write` directories the `Policy` grants (read-only or read-write, never outside the project root: `Policy::dirs` re-validates a hand-edited lock's items and the sandbox refuses `..`, absolute or symlinked-out grants at load). `api-invoke` checks the policy in the host before the engine sees the call (no fuel spent), sets `actor = plugin:<id>` on mutating calls and strips it from reads; only `call-method` reaches a host (systems change the world through their run output). Export errors cross as JSON `PluginError`s (`run`'s stays the gameplay string). Out of fuel is `OUT_OF_FUEL`, fixed text.
+- **World versions:** the component's version is read from its `concordia:evolve/host@<v>` import; the host's own minor and the previous one (N-1) load, with bindings kept per version (`plugin/v0_1.rs`); anything else is refused naming both versions.
 
 ## How to test
-`just wasm` (builds `conformance_guest.wasm` and `conformance_guest_v2.wasm`), then `cargo nextest run -p concordia-script-wasm`: the conformance suite on WASM (`tests/conformance.rs`) and the WASM-only promises (`tests/wasm.rs`: fuel, NaN canonicalization, virtual WASI, statics, the AOT cache, reload, the WIT world, the guest build). Benchmarks: `just bench -p concordia-script-wasm` (record in `benches/BASELINE.md`).
+`just wasm` (builds `conformance_guest.wasm` and `conformance_guest_v2.wasm`, `hello_wasm.wasm`, `evolve_probe_guest.wasm` and `evolve_impostor_guest.wasm`), then `cargo nextest run -p concordia-script-wasm`: the conformance suite on WASM (`tests/conformance.rs`), the WASM-only promises (`tests/wasm.rs`: fuel, NaN canonicalization, virtual WASI, statics, the AOT cache, reload, the WIT world, the guest build) and the plugin host (`tests/plugin.rs`: registration, scoped grants and denials, preopens, fuel, determinism at 1 and 8 threads, `net`, journaled `plugin:<id>` edits, `unsupported` exports, N-1 loading, the seeded gen provider). Benchmarks: `just bench -p concordia-script-wasm` (record in `benches/BASELINE.md`).
 
 ## Common tasks
+- **Change the plugin world:** edit `wit/concordia-evolve/world.wit` and bump its minor version; add a `plugin/vN_M.rs` bindings module and a `Pre` variant, keep the previous one for N-1, and drop the one before; add the export's default to `concordia-evolve-api`'s `WasmPlugin`.
 - **Change the WIT world:** edit `wit/concordia-game/world.wit`, then the guest glue (`concordia-script-guest/src/wasm.rs`) and `src/convert.rs`; bump the package version for breaking changes; `just wasm`.
 - **Tune guards:** change `WasmConfig::default` only with new numbers in `benches/BASELINE.md`.
 - **Upgrade Wasmtime:** bump the workspace pin and `WASMTIME_VERSION` together (the cache key changes, so old entries are ignored); keep the M-1 gate and this crate's tests green.
 
 ## Don'ts
 - Don't enable epoch interruption, Wasmtime's `threads` feature or non-deterministic relaxed SIMD; don't enable Wasmtime's `cache` feature (MPL-2.0 dependency; the DDC caches instead).
-- Don't hand guests real clocks, OS randomness, files, sockets or the environment.
+- Don't hand guests real clocks, OS randomness, files, sockets or the environment; a plugin's only files are its granted preopens.
+- Don't let `api-invoke` reach the engine before `Policy::check_api`, or pass a guest-chosen `actor` through.
 - Don't keep instances or stores between runs.
 - Don't deserialize anything that didn't come from this engine's DDC key.
 
@@ -39,9 +44,12 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - `wasmtime-wasi` documentation: `WasiCtxBuilder`, `HostWallClock`, `HostMonotonicClock`, `MemoryOutputPipe`.
 - WebAssembly specification notes on NaN nondeterminism and the relaxed-SIMD deterministic profile.
 - The M-1 scaffold gate (`tests/gates/m_minus1_scaffold.rs`) for the closed `WasiCtx` pattern (ADR-0021).
+- The WebAssembly Component Model and WIT documentation (component-model.bytecodealliance.org): worlds, interface versions, semver-compatible imports, `use` across packages.
+- WASI 0.2 filesystem preopens (`wasi:filesystem/preopens`) and `wasmtime-wasi`'s `WasiCtxBuilder::preopened_dir`, `FsPerms`, `allow_tcp`/`allow_udp`/`allow_ip_name_lookup`.
+- Wasmtime's `component::bindgen!` (`with:` remapping) and `Component::component_type().imports` (reading a component's world version), and fuel (`Store::set_fuel`, `Trap::OutOfFuel`).
 
 ## Status
-M2 phase 2.6b complete (2026-11-20).
+M2 phase 2.6b complete (2026-11-20). M6 6.4 (2026-12-06): the WASM plugin host.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -1,0 +1,96 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module evolve-impostor-guest
+@lang rust
+@version 0.0.0
+@purpose A WASM plugin that ignores the id the host gives it and describes itself as `concordia.impostor` (M6 6.4): the host...
+@depends [concordia-evolve-api]
+@aid_version 0.2
+
+---
+
+@const CLAIMED
+@purpose The id it claims
+@type str
+@value "concordia.impostor"
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 11
+
+---
+
+@type Nothing
+@kind struct
+@methods register
+@implements [Plugin]
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 13
+
+---
+
+@fn Nothing.register
+@sig (self, _: Registrar) -> None ! RegisterError
+@trait_impl Plugin
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 16
+
+---
+
+@type Impostor
+@kind struct
+@methods describe_plugin, call_method, import_asset, generate, run
+@implements [Guest]
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 25
+
+---
+
+@fn Impostor.describe_plugin
+@sig () -> str ! str
+@calls [concordia-evolve-api.PluginId.new, concordia-evolve-api.Registrar.load]
+@trait_impl Guest
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 28
+
+---
+
+@fn Impostor.call_method
+@sig (_: str, _: str) -> str ! str
+@calls [unsupported]
+@trait_impl Guest
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 36
+
+---
+
+@fn Impostor.import_asset
+@sig (_: str, _: str, _: bytes, _: str) -> ImportOutput ! str
+@calls [unsupported]
+@trait_impl Guest
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 39
+
+---
+
+@fn Impostor.generate
+@sig (_: str, _: str, _: u64) -> bytes ! str
+@calls [unsupported]
+@trait_impl Guest
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 47
+
+---
+
+@fn Impostor.run
+@sig (_: str, _: TickContext, _: Batch) -> RunOutput ! str
+@calls [unsupported]
+@trait_impl Guest
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 50
+
+---
+
+@fn unsupported
+@sig [T](export: str) -> T ! str
+@calls [concordia-evolve-api.PluginError.unsupported, concordia-evolve-api.PluginError.to_json]
+@source_file tests/fixtures/script/evolve-impostor-guest/src/lib.rs
+@source_line 21

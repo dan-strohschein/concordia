@@ -1,0 +1,124 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-evolve-api/wasm
+@lang rust
+@version 0.0.0
+@purpose The WASM guest SDK (M6 6.4, ADR-0144): what a WASM plugin adds beyond [`Plugin::register`]
+@depends [concordia-evolve-api, concordia-script-guest]
+@aid_version 0.2
+
+---
+
+@type GuestHost
+@kind struct
+@purpose The engine as a WASM plugin's method sees it: `api-invoke` and `log`
+@methods invoke, log
+@implements [HostApi]
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 32
+
+---
+
+@fn GuestHost.invoke
+@sig (mut self, method: str, params: Value) -> Value ! PluginError
+@calls [concordia-evolve-api.PluginError.from_json]
+@trait_impl HostApi
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 35
+
+---
+
+@fn GuestHost.log
+@sig (mut self, message: str) -> None
+@trait_impl HostApi
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 42
+
+---
+
+@type Systems
+@kind newtype
+@purpose A plugin's systems as a gameplay [`Module`], so `run` reuses the SDK's batch handling
+@generic_params P
+@fields
+  0: PhantomData[P]
+@methods describe, run
+@implements [Module]
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 134
+
+---
+
+@fn Systems.describe
+@sig () -> ModuleDesc
+@calls [load]
+@trait_impl Module
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 137
+
+---
+
+@fn Systems.run
+@sig (processor: str, ctx: RunCtx) -> None ! str
+@trait_impl Module
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 143
+
+---
+
+@fn load
+@purpose The plugin and its registration, under the id the host loaded it as
+@sig [P: WasmPlugin]() -> (P, Registrar) ! PluginError
+@calls [concordia-evolve-api.PluginId.new, concordia-evolve-api.Registrar.load]
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 48
+
+---
+
+@fn describe_plugin
+@purpose `describe-plugin`
+@sig [P: WasmPlugin]() -> str ! str
+@calls [load]
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 56
+
+---
+
+@fn call_method
+@purpose `call-method`
+@sig [P: WasmPlugin](method: str, params: str) -> str ! str
+@calls [load, concordia-evolve-api.PluginError.unsupported, concordia-evolve-api.PluginError.to_json]
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 63
+
+---
+
+@fn import_asset
+@purpose `import-asset`
+@sig [P: WasmPlugin](importer: str, path: str, bytes: bytes, settings: str) -> ImportOutput ! str
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 77
+
+---
+
+@fn generate
+@purpose `generate`
+@sig [P: WasmPlugin](provider: str, request: str, seed: u64) -> bytes ! str
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 97
+
+---
+
+@fn run
+@purpose `run`, through the gameplay SDK's conversions
+@sig [P: WasmPlugin](processor: str, ctx: TickContext, batch: Batch) -> RunOutput ! str
+@calls [concordia-script-guest.run]
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 110
+
+---
+
+@fn import_output
+@sig (asset: ImportedAsset) -> ImportOutput
+@source_file crates/concordia-evolve-api/src/wasm/guest.rs
+@source_line 118
