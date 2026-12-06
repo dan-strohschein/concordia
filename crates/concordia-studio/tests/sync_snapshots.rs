@@ -184,3 +184,61 @@ fn studio_sync_emits_the_port_gdscript_skill() {
     let agent = read(dir.path(), ".claude/agents/gameplay-programmer.md");
     assert!(agent.contains("concordia-port-gdscript"), "{agent}");
 }
+
+/// M6 6.6b: the "write a plugin" skill is generated as written, the gameplay programmer preloads
+/// it and may run the steps it drives, and nothing lets an agent approve, grant or revoke.
+#[test]
+fn write_a_plugin_skill_syncs_and_never_approves() {
+    let dir = project();
+    write(dir.path());
+    let skill = read(dir.path(), ".claude/skills/concordia-write-plugin/SKILL.md");
+    insta::assert_snapshot!("skill_write_plugin", skill);
+    let agent = read(dir.path(), ".claude/agents/gameplay-programmer.md");
+    assert!(agent.contains("concordia-write-plugin"), "{agent}");
+
+    // The trust steps appear only in the hand-off to a human, which says never to run them.
+    let (steps, handoff) = skill
+        .split_once("## Hand off to a human")
+        .expect("a hand-off section");
+    for verb in ["approve", "grant", "revoke"] {
+        assert!(
+            !steps.contains(&format!("plugin {verb}")),
+            "the agent's steps never run `plugin {verb}`"
+        );
+    }
+    assert!(handoff.contains("concordia plugin approve"), "{handoff}");
+    assert!(handoff.contains("concordia plugin grant"), "{handoff}");
+    assert!(handoff.contains("Never run"), "{handoff}");
+    for step in ["plugin new", "plugin check", "plugin build", "plugin add"] {
+        assert!(steps.contains(step), "drives `{step}`");
+    }
+
+    let policy = concordia_studio::Policy::load(dir.path()).unwrap();
+    let role = Some("gameplay-programmer");
+    for command in [
+        "concordia plugin new acme.spinner --kind native",
+        "concordia plugin check acme.spinner",
+        "concordia plugin build acme.spinner",
+        "concordia plugin add plugins/acme.spinner",
+        "concordia plugin package plugins/acme.spinner",
+    ] {
+        assert_eq!(
+            policy.bash(role, command),
+            concordia_studio::Decision::Allow,
+            "{command}"
+        );
+    }
+    for command in [
+        "concordia plugin approve acme.spinner",
+        "concordia plugin grant acme.ticker api.mutate",
+        "concordia plugin revoke acme.ticker api.mutate",
+    ] {
+        assert!(
+            matches!(
+                policy.bash(role, command),
+                concordia_studio::Decision::Deny(_)
+            ),
+            "{command}"
+        );
+    }
+}

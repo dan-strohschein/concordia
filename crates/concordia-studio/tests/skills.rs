@@ -9,8 +9,9 @@ use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, i
 /// The eight built-in skills the plan names (3.6), plus team comms (3.6b), animation (M2 2.4.5)
 /// navigation (M2 2.5a), sound design and music (M2 2.7a.2), the sample tour (M3 3.9a), and
 /// destruction and garments (M8 8.10b), tuning GI (M9 9.9b), authoring effects (M11 11.12), and
-/// rigging and keyframing (M12 12.14), porting GDScript (M5 5.7), and tuning post (M16 16.7b).
-const PLANNED: [&str; 28] = [
+/// rigging and keyframing (M12 12.14), porting GDScript (M5 5.7), tuning post (M16 16.7b), and
+/// writing a plugin (M6 6.6b).
+const PLANNED: [&str; 29] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
@@ -39,6 +40,7 @@ const PLANNED: [&str; 28] = [
     "concordia-tune-post",
     "concordia-ui",
     "concordia-write-playtest",
+    "concordia-write-plugin",
 ];
 
 fn skills() -> Vec<SkillFile> {
