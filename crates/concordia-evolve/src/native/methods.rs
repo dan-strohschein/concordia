@@ -119,3 +119,54 @@ fn kind_of(code: i64) -> ApiErrorKind {
         .find(|k| i64::from(k.code()) == code)
         .unwrap_or(ApiErrorKind::ScriptFailed)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_codes_keep_their_kind_and_unknown_ones_are_script_failed() {
+        let not_permitted = i64::from(ApiErrorKind::NotPermitted.code());
+        assert_eq!(kind_of(not_permitted), ApiErrorKind::NotPermitted);
+        assert_eq!(kind_of(-1), ApiErrorKind::ScriptFailed);
+        assert_eq!(kind_of(i64::MAX), ApiErrorKind::ScriptFailed);
+    }
+
+    #[test]
+    fn plugin_errors_map_to_api_kinds() {
+        let missing = PluginError::MethodNotFound {
+            plugin: "acme.x".into(),
+            method: "x.nope".into(),
+        };
+        let cases = [
+            (missing, ApiErrorKind::MethodNotFound),
+            (
+                PluginError::InvalidParams("n".into()),
+                ApiErrorKind::InvalidParams,
+            ),
+            (PluginError::Failed("f".into()), ApiErrorKind::ScriptFailed),
+            (
+                PluginError::Panicked {
+                    message: "p".into(),
+                },
+                ApiErrorKind::ScriptFailed,
+            ),
+        ];
+        for (error, kind) in cases {
+            let api = api_error("x.do", error.clone());
+            assert_eq!(api.kind, kind, "{error:?}");
+            assert!(api.message.starts_with("x.do: "), "{}", api.message);
+        }
+        let host = PluginError::Host {
+            code: i64::from(ApiErrorKind::NotPermitted.code()),
+            message: "no".into(),
+            data: serde_json::json!({"suggestions": ["concordia plugin grant acme.x fs.read"]}),
+        };
+        let api = api_error("x.do", host);
+        assert_eq!(api.kind, ApiErrorKind::NotPermitted);
+        assert_eq!(
+            api.data.suggestions,
+            ["concordia plugin grant acme.x fs.read"]
+        );
+    }
+}

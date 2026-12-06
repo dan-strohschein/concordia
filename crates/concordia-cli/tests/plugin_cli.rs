@@ -1144,6 +1144,120 @@ fn plugin_build_runs_cargo_with_dylib_and_places_the_library_at_the_module_path(
         refused.contains("declares no native [[module]]"),
         "{refused}"
     );
-    let unknown = fails(&fx.cli(&["build", "acme.nope"]));
-    assert!(unknown.contains("acme.nope"), "{unknown}");
+    let unknown = fails(&fx.cli(&["build", "zz.qq"]));
+    assert_eq!(
+        unknown,
+        "concordia: zz.qq is not a plugin of this project\n"
+    );
+}
+
+/// The hello plugin with a `Cargo.toml`, added, and a stand-in cargo; returns its folder.
+#[cfg(unix)]
+fn buildable(fx: &Fixture) -> PathBuf {
+    fx.plugin("plugins/base", BASE);
+    let hello = fx.plugin("plugins/hello", HELLO);
+    write(
+        &hello,
+        "Cargo.toml",
+        "[package]\nname = \"hello-plugin\"\nversion = \"0.2.1\"\n",
+    );
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["add", "plugins/hello"]));
+    hello
+}
+
+#[cfg(unix)]
+fn build_with(fx: &Fixture, cargo: &Path, extra: &[&str]) -> Output {
+    concordia()
+        .args(["plugin", "build", "acme.hello"])
+        .args(extra)
+        .current_dir(fx.root())
+        .env("CARGO", cargo)
+        .output()
+        .expect("concordia runs")
+}
+
+#[cfg(unix)]
+#[test]
+fn plugin_build_defaults_cargo_output_to_the_plugins_target_folder() {
+    let fx = Fixture::new();
+    let hello = buildable(&fx);
+    let cargo = fake_cargo(fx.dir.path());
+    ok(&build_with(&fx, &cargo, &[]));
+    let args = std::fs::read_to_string(fx.dir.path().join("cargo-args")).unwrap();
+    assert_eq!(
+        args.trim_end(),
+        format!(
+            "build -p hello-plugin --features dylib --target-dir {}",
+            hello.join("target").display()
+        )
+    );
+    assert!(hello.join("target/debug").is_dir());
+}
+
+#[cfg(unix)]
+#[test]
+fn plugin_build_reports_a_failing_cargo() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    let hello = buildable(&fx);
+    write(
+        fx.dir.path(),
+        "failing-cargo",
+        "#!/bin/sh\necho 'error[E0425]: cannot find value `oops`' >&2\nexit 101\n",
+    );
+    let cargo = fx.dir.path().join("failing-cargo");
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let output = build_with(&fx, &cargo, &[]);
+    let text = fails(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("error[E0425]: cannot find value `oops`"),
+        "cargo's own message: {text}"
+    );
+    assert!(
+        text.contains("concordia: cargo build failed for hello-plugin"),
+        "{text}"
+    );
+    assert!(
+        !hello
+            .join(format!("native.{}", std::env::consts::DLL_EXTENSION))
+            .exists(),
+        "nothing is placed"
+    );
+}
+
+#[test]
+fn approve_records_the_built_library_hash() {
+    let fx = Fixture::new();
+    fx.plugin("plugins/base", BASE);
+    let hello = fx.plugin("plugins/hello", HELLO);
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["add", "plugins/hello"]));
+    ok(&fx.cli(&["approve", "acme.hello"]));
+    let approval = fx
+        .lock()
+        .get(&id("acme.hello"))
+        .unwrap()
+        .approved
+        .clone()
+        .unwrap();
+    assert_eq!(approval.library_hash, None, "nothing built yet");
+
+    let library = hello.join(format!("native.{}", std::env::consts::DLL_EXTENSION));
+    std::fs::write(&library, b"\x7fELF built").unwrap();
+    let printed = ok(&fx.cli(&["approve", "acme.hello"]));
+    let approval = fx
+        .lock()
+        .get(&id("acme.hello"))
+        .unwrap()
+        .approved
+        .clone()
+        .unwrap();
+    let expected = concordia_evolve::library_hash(&library).unwrap();
+    assert_eq!(approval.library_hash, Some(expected.clone()));
+    assert!(
+        printed.contains(&format!("library {expected}")),
+        "{printed}"
+    );
 }

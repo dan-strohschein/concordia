@@ -6,13 +6,15 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use concordia_api::{ApiErrorKind, Engine, EngineConfig};
 use concordia_core::id::SessionId;
 use concordia_evolve::{
-    HostError, LockEntry, Lockfile, NativeHost, NativePlugin, PluginDir, PluginId, PluginSource,
-    approve, content_hash,
+    ApprovalReason, EngineHost, HostError, LoadStage, LockEntry, Lockfile, NativeHost,
+    NativePlugin, PluginDir, PluginId, PluginSource, approve, approve_with_library, content_hash,
+    library_hash,
 };
 use concordia_evolve_api::{HostApi, PluginError};
 use concordia_reflect::TypeRegistry;
@@ -80,11 +82,58 @@ fn relock(lock: &mut Lockfile, dir: &Path) {
     ));
 }
 
-/// Locks and approves `dir` as `human:ada`.
+/// Locks and approves `dir` as `human:ada`: its content hash, and its built library's hash when
+/// it has one (as `concordia plugin approve` does).
 fn approve_dir(lock: &mut Lockfile, dir: &Path) {
     relock(lock, dir);
-    let id = PluginDir::open(dir).unwrap().manifest.plugin.id;
-    approve(lock, &id, "human:ada", "2026-12-06T00:00:00Z").unwrap();
+    let plugin = PluginDir::open(dir).unwrap();
+    let id = plugin.id().clone();
+    let (by, at) = ("human:ada", "2026-12-06T00:00:00Z");
+    match plugin.library() {
+        Ok(library) if library.exists() => {
+            approve_with_library(lock, &id, by, at, library_hash(&library).unwrap()).unwrap();
+        }
+        _ => approve(lock, &id, by, at).unwrap(),
+    }
+}
+
+/// Rewrites `dir`'s manifest with `edit`.
+fn edit_manifest(dir: &Path, edit: impl Fn(String) -> String) {
+    let path = dir.join("evolve.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let edited = edit(text.clone());
+    assert_ne!(edited, text, "the edit applies");
+    std::fs::write(path, edited).unwrap();
+}
+
+/// Loads `dir` with an approval of its current content, expecting a refusal.
+fn refused(dir: &Path) -> HostError {
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let mut registry = registry();
+    let err = host
+        .load(
+            &PluginDir::open(dir).unwrap(),
+            &approved(dir),
+            &mut registry,
+            config(),
+        )
+        .expect_err("refused");
+    assert_eq!(host.loaded_libraries(), 0, "{err}: nothing was loaded");
+    assert!(
+        registry.get_by_name(GREETER).is_none(),
+        "{err}: nothing registered"
+    );
+    err
+}
+
+fn method_names(plugin: &NativePlugin) -> Vec<&str> {
+    plugin
+        .desc()
+        .methods
+        .iter()
+        .map(|m| m.name.as_str())
+        .collect()
 }
 
 fn approved(dir: &Path) -> Lockfile {
@@ -505,4 +554,500 @@ fn plugin_methods_register_in_the_dynamic_tier() {
         .call(session, "hello-native.greet", json!({"name": ""}))
         .unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{err:?}");
+}
+
+#[test]
+fn lock_with_matching_hash_but_no_approval_is_refused() {
+    let dir = hello_dir("hello_native");
+    let mut lock = Lockfile::default();
+    relock(&mut lock, dir.path());
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let err = host
+        .load(
+            &PluginDir::open(dir.path()).unwrap(),
+            &lock,
+            &mut registry(),
+            config(),
+        )
+        .expect_err("refused");
+    assert!(
+        matches!(
+            &err,
+            HostError::NotApproved {
+                reason: ApprovalReason::NotApproved,
+                ..
+            }
+        ),
+        "{err}"
+    );
+    assert_eq!(host.loaded_libraries(), 0);
+}
+
+/// A plugin whose module path is inside `target/`, which the content hash skips: only the
+/// approval's library hash covers the binary.
+fn hello_in_target() -> TempDir {
+    let dir = hello_dir("hello_native");
+    edit_manifest(dir.path(), |t| {
+        t.replace(
+            "path = \"build/hello_native\"",
+            "path = \"target/hello_native\"",
+        )
+    });
+    let to = dir
+        .path()
+        .join("target/hello_native")
+        .with_extension(std::env::consts::DLL_EXTENSION);
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    std::fs::copy(fixture("hello_native"), to).unwrap();
+    dir
+}
+
+#[test]
+fn tampering_with_the_library_alone_is_refused() {
+    let dir = hello_in_target();
+    let mut lock = approved(dir.path());
+    let plugin = PluginDir::open(dir.path()).unwrap();
+    let library = plugin.library().unwrap();
+    let before = content_hash(dir.path()).unwrap();
+    std::fs::copy(fixture("hello_native_v2"), &library).unwrap();
+    assert_eq!(
+        content_hash(dir.path()).unwrap(),
+        before,
+        "the content hash doesn't see target/"
+    );
+
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let err = host
+        .load(&plugin, &lock, &mut registry(), config())
+        .expect_err("the swapped library is refused");
+    assert!(
+        matches!(
+            &err,
+            HostError::NotApproved {
+                reason: ApprovalReason::LibraryChanged { .. },
+                ..
+            }
+        ),
+        "{err}"
+    );
+    assert!(err.to_string().contains("library"), "{err}");
+    assert_eq!(err.to_api_error().kind, ApiErrorKind::NotPermitted);
+    assert_eq!(host.loaded_libraries(), 0);
+    assert_eq!(
+        std::fs::read_dir(copies.path()).map_or(0, Iterator::count),
+        0,
+        "the refused copy is removed"
+    );
+
+    // An approval without a library hash (taken before the library was built) is refused too.
+    let id = plugin.id().clone();
+    let mut bare = Lockfile::default();
+    relock(&mut bare, dir.path());
+    approve(&mut bare, &id, "human:ada", "2026-12-06T00:00:00Z").unwrap();
+    let err = host
+        .load(&plugin, &bare, &mut registry(), config())
+        .expect_err("no library approved");
+    assert!(
+        matches!(
+            &err,
+            HostError::NotApproved {
+                reason: ApprovalReason::LibraryNotApproved,
+                ..
+            }
+        ),
+        "{err}"
+    );
+
+    approve_dir(&mut lock, dir.path());
+    let loaded = load(&host, dir.path(), &lock, &mut registry());
+    assert_eq!(
+        method_names(&loaded),
+        ["hello-native.greet", "hello-native.wave"]
+    );
+}
+
+/// Swaps `library` for the v2 build when the host reaches `at`.
+fn swap_at(at: LoadStage, library: PathBuf) -> impl Fn(LoadStage) + Send + Sync + 'static {
+    move |stage| {
+        if stage == at {
+            std::fs::copy(fixture("hello_native_v2"), &library).unwrap();
+        }
+    }
+}
+
+#[test]
+fn bytes_loaded_are_the_bytes_approved() {
+    for at in [LoadStage::Hashed, LoadStage::Copied] {
+        let dir = hello_in_target();
+        let lock = approved(dir.path());
+        let plugin = PluginDir::open(dir.path()).unwrap();
+        let copies = tempfile::tempdir().unwrap();
+        let host = NativeHost::new(copies.path()).on_stage(swap_at(at, plugin.library().unwrap()));
+        match host.load(&plugin, &lock, &mut registry(), config()) {
+            // Swapped before the copy: the copy isn't the approved library, so it is refused.
+            Err(err) => {
+                assert_eq!(at, LoadStage::Hashed, "{err}");
+                assert!(
+                    matches!(
+                        &err,
+                        HostError::NotApproved {
+                            reason: ApprovalReason::LibraryChanged { .. },
+                            ..
+                        }
+                    ),
+                    "{err}"
+                );
+                assert_eq!(host.loaded_libraries(), 0);
+            }
+            // Swapped after the copy: the approved copy loads, never the swapped file.
+            Ok(loaded) => {
+                assert_eq!(at, LoadStage::Copied);
+                assert_eq!(
+                    method_names(&loaded),
+                    ["hello-native.greet"],
+                    "v1, as approved"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn reload_from_another_plugins_directory_is_refused() {
+    let hello = hello_dir("hello_native");
+    let faults = faults_dir("fault_plugin");
+    let mut lock = approved(hello.path());
+    approve_dir(&mut lock, faults.path());
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let mut rig_registry = registry();
+    let mut plugin = load(&host, hello.path(), &lock, &mut rig_registry);
+    let mut rig = Rig::with_loaded(plugin.host().clone(), rig_registry, 1, &[], |_| {});
+    let (engine, _session, _project) = engine();
+    let err = host
+        .reload(
+            &mut plugin,
+            &PluginDir::open(faults.path()).unwrap(),
+            &lock,
+            &mut rig.registry,
+            &mut rig.world,
+            engine.methods(),
+        )
+        .expect_err("another plugin's build is refused");
+    assert!(matches!(&err, HostError::Descriptor { .. }), "{err}");
+    assert!(err.to_string().contains("acme.faults"), "{err}");
+    assert_eq!(plugin.id().as_str(), HELLO);
+    assert_eq!(
+        host.loaded_libraries(),
+        1,
+        "the other library was not opened"
+    );
+}
+
+#[test]
+fn failed_reload_rolls_back_and_the_old_methods_keep_working() {
+    let dir = faults_dir("fault_plugin");
+    let mut lock = approved(dir.path());
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let mut rig_registry = registry();
+    let mut plugin = load(&host, dir.path(), &lock, &mut rig_registry);
+    let (mut engine, session, _project) = engine();
+    plugin.register_methods(engine.methods()).unwrap();
+    let mut rig = Rig::with_loaded(plugin.host().clone(), rig_registry, 1, &[], |_| {});
+    let marker = rig.spawn(&[("acme.faults.Marker", json!({"n": 7}))]);
+    let hash = rig.hash();
+    let generation = engine.methods().generation();
+
+    install(dir.path(), "fault_plugin_marker_text", "fault_plugin");
+    approve_dir(&mut lock, dir.path());
+    let err = host
+        .reload(
+            &mut plugin,
+            &PluginDir::open(dir.path()).unwrap(),
+            &lock,
+            &mut rig.registry,
+            &mut rig.world,
+            engine.methods(),
+        )
+        .expect_err("stored markers can't become text");
+    assert!(
+        matches!(
+            &err,
+            HostError::Script {
+                source: concordia_script::ScriptError::Migration { .. },
+                ..
+            }
+        ),
+        "{err}"
+    );
+    assert!(err.to_string().contains("acme.faults.Marker"), "{err}");
+    assert_eq!(rig.hash(), hash, "the world is unchanged");
+    assert_eq!(rig.get(marker, "acme.faults.Marker"), Some(json!({"n": 7})));
+    assert_eq!(
+        engine.methods().generation(),
+        generation,
+        "methods untouched"
+    );
+    assert_eq!(
+        engine.call(session, "faults.ping", json!({})).unwrap(),
+        json!({"pong": true}),
+        "the old build still answers"
+    );
+    assert_eq!(
+        plugin.call("faults.ping", &json!({}), &mut NoHost).unwrap(),
+        json!({"pong": true})
+    );
+}
+
+#[test]
+fn reload_swaps_the_caller_and_leaves_unchanged_methods_alone() {
+    let dir = hello_dir("hello_native");
+    let mut lock = approved(dir.path());
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let mut rig_registry = registry();
+    let mut plugin = load(&host, dir.path(), &lock, &mut rig_registry);
+    let (mut engine, session, _project) = engine();
+    plugin.register_methods(engine.methods()).unwrap();
+    let mut rig = Rig::with_loaded(plugin.host().clone(), rig_registry, 1, &[], |_| {});
+    let source = PluginDir::open(dir.path()).unwrap();
+
+    // The same build again: no method changes, so the registry is left alone.
+    let generation = engine.methods().generation();
+    let greet = engine.methods().get_dyn("hello-native.greet").unwrap();
+    host.reload(
+        &mut plugin,
+        &source,
+        &lock,
+        &mut rig.registry,
+        &mut rig.world,
+        engine.methods(),
+    )
+    .unwrap();
+    assert_eq!(
+        engine.methods().generation(),
+        generation,
+        "no tools/list_changed"
+    );
+    assert!(
+        Arc::ptr_eq(
+            &greet,
+            &engine.methods().get_dyn("hello-native.greet").unwrap()
+        ),
+        "the registered method is the same entry"
+    );
+
+    // v2: the new method answers through the swapped caller.
+    install(dir.path(), "hello_native_v2", "hello_native");
+    approve_dir(&mut lock, dir.path());
+    let source = PluginDir::open(dir.path()).unwrap();
+    host.reload(
+        &mut plugin,
+        &source,
+        &lock,
+        &mut rig.registry,
+        &mut rig.world,
+        engine.methods(),
+    )
+    .unwrap();
+    assert_eq!(
+        engine
+            .call(session, "hello-native.wave", json!({}))
+            .unwrap(),
+        json!({"waved": true})
+    );
+    assert_eq!(
+        plugin
+            .call("hello-native.wave", &json!({}), &mut NoHost)
+            .unwrap(),
+        json!({"waved": true})
+    );
+}
+
+#[test]
+fn version_ranges_that_exclude_this_engine_are_refused() {
+    let dir = hello_dir("hello_native");
+    edit_manifest(dir.path(), |t| {
+        t.replace("concordia = \">=0.0.0, <0.1\"", "concordia = \">=9.0.0\"")
+    });
+    let err = refused(dir.path());
+    assert!(matches!(&err, HostError::Compat(_)), "{err}");
+}
+
+#[test]
+fn plugin_source_with_hidden_state_is_refused() {
+    let dir = hello_dir("hello_native");
+    let lib = dir.path().join("src/lib.rs");
+    let mut text = std::fs::read_to_string(&lib).unwrap();
+    text.push_str("\nstatic mut HIDDEN: u32 = 0;\n");
+    std::fs::write(&lib, text).unwrap();
+    let err = refused(dir.path());
+    assert!(matches!(&err, HostError::SourceCheck { .. }), "{err}");
+    assert!(err.to_string().contains("HIDDEN"), "{err}");
+}
+
+#[test]
+fn plugin_without_a_native_module_is_refused() {
+    let dir = hello_dir("hello_native");
+    edit_manifest(dir.path(), |t| {
+        t.replace("kind = \"native\"", "kind = \"wasm\"")
+    });
+    let err = refused(dir.path());
+    assert!(
+        matches!(&err, HostError::NoNativeModule(id) if id.as_str() == HELLO),
+        "{err}"
+    );
+}
+
+#[test]
+fn library_describing_another_plugin_is_refused() {
+    let dir = hello_dir("fault_plugin");
+    let err = refused(dir.path());
+    assert!(matches!(&err, HostError::Descriptor { .. }), "{err}");
+    assert!(
+        err.to_string()
+            .contains("the library describes plugin acme.faults, not concordia.hello-native"),
+        "{err}"
+    );
+}
+
+#[test]
+fn v1_only_library_is_refused() {
+    let dir = hello_dir("conformance_guest");
+    let err = refused(dir.path());
+    assert!(matches!(&err, HostError::Descriptor { .. }), "{err}");
+    assert!(err.to_string().contains("V1"), "{err}");
+}
+
+/// A host that records calls and answers `entity.spawn` with `answer`.
+struct Scripted {
+    answer: fn() -> Result<Value, PluginError>,
+    logs: Vec<String>,
+}
+
+impl HostApi for Scripted {
+    fn invoke(&mut self, method: &str, _: Value) -> Result<Value, PluginError> {
+        assert_eq!(method, "entity.spawn");
+        (self.answer)()
+    }
+
+    fn log(&mut self, line: &str) {
+        self.logs.push(line.to_owned());
+    }
+}
+
+#[test]
+fn the_bridge_passes_host_errors_and_logs_and_contains_host_panics() {
+    let dir = hello_dir("hello_native");
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let plugin = load(&host, dir.path(), &approved(dir.path()), &mut registry());
+    let greet = |answer| {
+        let mut host = Scripted {
+            answer,
+            logs: Vec::new(),
+        };
+        let result = plugin.call("hello-native.greet", &json!({"name": "Ada"}), &mut host);
+        (result, host.logs)
+    };
+
+    let (result, logs) = greet(|| Ok(json!({"id": "e1"})));
+    assert_eq!(
+        result.unwrap(),
+        json!({"entity": "e1", "greeting": "hello, Ada"})
+    );
+    assert_eq!(logs, ["hello, Ada"], "the plugin's log reached the host");
+
+    fn denied() -> PluginError {
+        PluginError::Host {
+            code: -32016,
+            message: "not permitted".into(),
+            data: json!({"suggestions": ["ask a human"]}),
+        }
+    }
+    let (result, logs) = greet(|| Err(denied()));
+    assert_eq!(
+        result.unwrap_err(),
+        denied(),
+        "the host's error comes back whole"
+    );
+    assert!(logs.is_empty());
+
+    let (result, _) = greet(|| panic!("host exploded"));
+    assert_eq!(
+        result.unwrap_err(),
+        PluginError::Failed("the host panicked".into()),
+        "a host panic is contained at the ABI"
+    );
+}
+
+/// Collects formatted tracing output.
+#[derive(Clone, Default)]
+struct Sink(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Sink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn engine_host_forwards_plugin_logs_to_tracing() {
+    let (mut engine, session, _project) = engine();
+    let sink = Sink::default();
+    let writer = sink.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .finish();
+    tracing::subscriber::with_default(subscriber, || {
+        EngineHost::new(&mut engine, session, HELLO).log("hello from the plugin");
+    });
+    let text = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        text.contains("concordia::plugin")
+            && text.contains("plugin:concordia.hello-native")
+            && text.contains("hello from the plugin"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_refused_method_registration_leaves_none_behind() {
+    let dir = hello_dir("hello_native_v2");
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let plugin = load(&host, dir.path(), &approved(dir.path()), &mut registry());
+    let (engine, _session, _project) = engine();
+    let mut other = concordia_api::DynMethodInfo::new(
+        "hello-native.wave",
+        "Someone else's wave.",
+        Arc::new(|_: &mut Engine, _: &concordia_api::CallCtx, _: Value| Ok(json!({}))),
+    );
+    other.params_schema = json!({"type": "object"});
+    other.result_schema = json!({"type": "object"});
+    engine.methods().register_dyn("acme.other", other).unwrap();
+
+    let err = plugin
+        .register_methods(engine.methods())
+        .expect_err("wave is taken");
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    assert!(err.message.contains("acme.other"), "{}", err.message);
+    assert!(
+        engine.methods().get_dyn("hello-native.greet").is_none(),
+        "greet was rolled back"
+    );
+    assert_eq!(
+        engine.methods().get_dyn("hello-native.wave").unwrap().owner,
+        "acme.other",
+        "the other plugin's method is untouched"
+    );
 }

@@ -16,6 +16,8 @@ crate-type = ["rlib", "cdylib"]
 dylib = []
 # Panic while registering, so `describe` fails.
 describe_panic = []
+# `Marker.n` as text, for a reload whose migration fails.
+marker_text = []
 
 [dependencies]
 concordia-evolve-api.workspace = true

@@ -218,6 +218,8 @@ native-fixtures:
     cp {{native_dir}}/debug/{{dll_prefix}}hello_native.{{dll_ext}} {{native_dir}}/out/hello_native.{{dll_ext}}
     cargo build -p fault-plugin --features dylib,describe_panic --target-dir {{native_dir}}
     cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin_describe_panic.{{dll_ext}}
+    cargo build -p fault-plugin --features dylib,marker_text --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin_marker_text.{{dll_ext}}
     cargo build -p fault-plugin --features dylib --target-dir {{native_dir}}
     cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin.{{dll_ext}}
 
