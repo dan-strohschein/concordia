@@ -833,6 +833,20 @@ fn plugin_systems_fault_cleanly_and_cannot_invoke() {
             .is_ok()
     );
 
+    // Delivered signals count as rows too: 64 pokes to no matched entity.
+    let mut pokes = rows(0);
+    pokes.signals.push(concordia_script_protocol::SignalColumn {
+        name: "concordia.probe.Poke".into(),
+        targets: rows(64).ids,
+        data: Vec::new(),
+    });
+    let starved = none_per_row
+        .run("concordia.probe.burn", &tick, &pokes)
+        .result;
+    assert_eq!(starved, Err(ScriptFault::OutOfFuel(OUT_OF_FUEL.into())));
+    let fed = per_row.run("concordia.probe.burn", &tick, &pokes).result;
+    assert!(fed.is_ok(), "{fed:?}");
+
     // Systems change the world through their output, never through api-invoke.
     let invoke = plugin.run("concordia.probe.invoke", &tick, &rows(1)).result;
     assert!(
