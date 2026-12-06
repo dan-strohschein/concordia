@@ -1197,6 +1197,36 @@ fn plugin_build_defaults_cargo_output_to_the_plugins_target_folder() {
 
 #[cfg(unix)]
 #[test]
+fn plugin_build_uses_the_explicit_target_dir() {
+    let fx = Fixture::new();
+    let hello = buildable(&fx);
+    let cargo = fake_cargo(fx.dir.path());
+    let chosen = fx.dir.path().join("chosen-target");
+    ok(&build_with(
+        &fx,
+        &cargo,
+        &["--target-dir", chosen.to_str().unwrap()],
+    ));
+    let args = std::fs::read_to_string(fx.dir.path().join("cargo-args")).unwrap();
+    assert_eq!(
+        args.trim_end(),
+        format!(
+            "build -p hello-plugin --features dylib --target-dir {}",
+            chosen.display()
+        )
+    );
+    assert!(
+        chosen.join("debug").is_dir(),
+        "cargo wrote into the chosen folder"
+    );
+    assert!(
+        !hello.join("target").exists(),
+        "not into the plugin's target/"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn plugin_build_reports_a_failing_cargo() {
     use std::os::unix::fs::PermissionsExt;
     let fx = Fixture::new();

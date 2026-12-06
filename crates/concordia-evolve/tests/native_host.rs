@@ -1052,3 +1052,40 @@ fn a_refused_method_registration_leaves_none_behind() {
         "the other plugin's method is untouched"
     );
 }
+
+#[test]
+fn reloading_an_unregistered_plugin_registers_nothing() {
+    let dir = hello_dir("hello_native");
+    let mut lock = approved(dir.path());
+    let copies = tempfile::tempdir().unwrap();
+    let host = NativeHost::new(copies.path());
+    let mut rig_registry = registry();
+    let mut plugin = load(&host, dir.path(), &lock, &mut rig_registry);
+    let mut rig = Rig::with_loaded(plugin.host().clone(), rig_registry, 1, &[], |_| {});
+    let (engine, _session, _project) = engine();
+    let generation = engine.methods().generation();
+
+    // v2 changes the methods, but they were never registered: the reload must not add them.
+    install(dir.path(), "hello_native_v2", "hello_native");
+    approve_dir(&mut lock, dir.path());
+    host.reload(
+        &mut plugin,
+        &PluginDir::open(dir.path()).unwrap(),
+        &lock,
+        &mut rig.registry,
+        &mut rig.world,
+        engine.methods(),
+    )
+    .unwrap();
+    assert_eq!(
+        method_names(&plugin),
+        ["hello-native.greet", "hello-native.wave"]
+    );
+    assert_eq!(
+        engine.methods().generation(),
+        generation,
+        "the registry is unchanged"
+    );
+    assert!(engine.methods().get_dyn("hello-native.greet").is_none());
+    assert!(engine.methods().get_dyn("hello-native.wave").is_none());
+}

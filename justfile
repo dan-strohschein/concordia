@@ -223,6 +223,26 @@ native-fixtures:
     cargo build -p fault-plugin --features dylib --target-dir {{native_dir}}
     cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin.{{dll_ext}}
 
+# The native guests the M6 6.3 tests load (`concordia-script-abi`/`-native` V2, `concordia-evolve`'s
+# native host), built from the current sources into `out`; run the tests with
+# CONCORDIA_NATIVE_FIXTURES_DIR=<out>. For mutation runs of guest-side code: the shared fixtures
+# stay untouched.
+evolve-native-fixtures out:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="$(realpath -m '{{out}}')"; target="$out/build"; mkdir -p "$out"
+    build() {
+        cargo build -q -p "$1" --features "$2" --target-dir "$target"
+        cp "$target/debug/{{dll_prefix}}$3.{{dll_ext}}" "$out/$4.{{dll_ext}}"
+    }
+    build conformance-guest dylib conformance_guest conformance_guest
+    build conformance-guest abi_v2 conformance_guest conformance_guest_abi2
+    build hello-native dylib,v2 hello_native hello_native_v2
+    build hello-native dylib hello_native hello_native
+    build fault-plugin dylib,describe_panic fault_plugin fault_plugin_describe_panic
+    build fault-plugin dylib,marker_text fault_plugin fault_plugin_marker_text
+    build fault-plugin dylib fault_plugin fault_plugin
+
 # All tests and doc tests
 test: wasm native-fixtures
     cargo nextest run --workspace --no-tests=fail
