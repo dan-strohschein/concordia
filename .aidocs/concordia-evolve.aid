@@ -958,6 +958,7 @@
 @fn Denial.grant_line
 @purpose The `concordia plugin grant` line that would allow the call
 @sig (self) -> str
+@calls [grant_line]
 @source_file crates/concordia-evolve/src/policy.rs
 @source_line 24
 
@@ -972,7 +973,7 @@
 @methods new, none, from_lock, plugin, check_api, check_importer, check_net, dirs, check_item, deny
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 47
+@source_line 45
 
 ---
 
@@ -981,7 +982,7 @@
 @sig (plugin: PluginId, grants: Capabilities) -> Policy
 @calls [Capabilities.set]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 54
+@source_line 52
 
 ---
 
@@ -990,7 +991,7 @@
 @sig (plugin: PluginId) -> Policy
 @calls [Policy.new]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 60
+@source_line 58
 
 ---
 
@@ -999,7 +1000,7 @@
 @sig (entry: LockEntry) -> Policy
 @calls [Policy.new]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 65
+@source_line 63
 
 ---
 
@@ -1007,7 +1008,7 @@
 @purpose The plugin
 @sig (self) -> PluginId
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 70
+@source_line 68
 
 ---
 
@@ -1016,7 +1017,7 @@
 @sig (self, method: str, mutates: bool) -> None ! Denial
 @calls [Capabilities.get, Policy.deny, Policy.check_item]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 76
+@source_line 74
 
 ---
 
@@ -1025,7 +1026,7 @@
 @sig (self, importer: str) -> None ! Denial
 @calls [Policy.check_item]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 92
+@source_line 90
 
 ---
 
@@ -1034,7 +1035,7 @@
 @sig (self) -> None ! Denial
 @calls [Policy.deny]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 99
+@source_line 97
 
 ---
 
@@ -1043,7 +1044,7 @@
 @sig (self, capability: Capability) -> [str] ! CapabilityError
 @calls [Capabilities.get, Capability.check_scope, dir_of]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 107
+@source_line 105
 
 ---
 
@@ -1051,14 +1052,14 @@
 @sig (self, capability: Capability, item: str, matches: fn(str, str) -> bool) -> None ! Denial
 @calls [Capabilities.get, Policy.deny]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 122
+@source_line 120
 
 ---
 
 @fn Policy.deny
 @sig (self, capability: Capability, scope: str?) -> Denial
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 140
+@source_line 138
 
 ---
 
@@ -1369,7 +1370,7 @@
 @calls [Capability.as_str]
 @trait_impl From[Denial]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 36
+@source_line 34
 
 ---
 
@@ -1553,7 +1554,7 @@
 @purpose The directory a `fs.*` scope item names (`a/b/**` is `a/b`)
 @sig (item: str) -> str
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 150
+@source_line 148
 
 ---
 
@@ -1561,7 +1562,7 @@
 @purpose Whether method glob `pattern` matches `name`; `*` matches any run of characters
 @sig (pattern: str, name: str) -> bool
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 155
+@source_line 153
 
 ---
 

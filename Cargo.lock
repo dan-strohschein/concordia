@@ -2764,6 +2764,8 @@ name = "evolve-probe-guest"
 version = "0.0.0"
 dependencies = [
  "concordia-evolve-api",
+ "concordia-reflect",
+ "serde",
  "serde_json",
 ]
 

@@ -13,6 +13,8 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 concordia-evolve-api = { workspace = true, features = ["wasm"] }
+concordia-reflect.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]

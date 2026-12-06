@@ -68,6 +68,10 @@ fn closed(time: f64, seed: u64) -> (WasiCtxBuilder, MemoryOutputPipe, MemoryOutp
         .insecure_random_seed(u128::from(seed))
         .stdout(stdout.clone())
         .stderr(stderr.clone())
+        // Two locks on purpose: wasmtime-wasi 51 refuses TCP/UDP when they're not allowed, and
+        // every bind/connect/send address also goes through this deny-all check, so either alone
+        // keeps the guest off the network (flipping one is an equivalent mutant).
+        .socket_addr_check(|_, _| Box::pin(async { false }))
         .allow_tcp(false)
         .allow_udp(false)
         .allow_ip_name_lookup(false);

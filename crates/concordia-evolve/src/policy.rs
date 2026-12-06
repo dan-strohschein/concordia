@@ -22,13 +22,11 @@ pub struct Denial {
 impl Denial {
     /// The `concordia plugin grant` line that would allow the call.
     pub fn grant_line(&self) -> String {
-        match &self.scope {
-            Some(scope) => format!(
-                "concordia plugin grant {} {}={scope}",
-                self.plugin, self.capability
-            ),
-            None => format!("concordia plugin grant {} {}", self.plugin, self.capability),
-        }
+        let scope = match &self.scope {
+            Some(item) => Scope::Only(vec![item.clone()]),
+            None => Scope::All,
+        };
+        crate::grant_line(&self.plugin, self.capability, &scope)
     }
 }
 
@@ -259,6 +257,23 @@ mod tests {
         ] {
             let d = p.check_api(no, mutates).unwrap_err();
             assert_eq!((d.capability, d.scope.as_deref()), (cap, Some(no)));
+        }
+    }
+
+    #[test]
+    fn a_denial_suggests_the_exact_grant_line_the_error_carries() {
+        let p = policy(&[(Capability::ApiRead, "scene.*")]);
+        let scoped = p.check_api("entity.spawn", true).unwrap_err();
+        assert_eq!(
+            scoped.grant_line(),
+            "concordia plugin grant acme.p api.mutate=entity.spawn"
+        );
+        let whole = p.check_net().unwrap_err();
+        assert_eq!(whole.grant_line(), "concordia plugin grant acme.p net");
+        for denial in [scoped, whole] {
+            let line = denial.grant_line();
+            let error = PluginError::from(denial).to_string();
+            assert!(error.ends_with(&format!("run: {line}")), "{error}");
         }
     }
 

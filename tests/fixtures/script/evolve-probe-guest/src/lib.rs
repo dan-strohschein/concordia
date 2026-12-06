@@ -8,7 +8,14 @@ use concordia_evolve_api::wasm::{RunCtx, WasmPlugin};
 use concordia_evolve_api::{
     HostApi, MethodDesc, Plugin, PluginError, RegisterError, Registrar, export_plugin,
 };
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+/// A payload-free signal; `burn` also spends fuel per delivered one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "concordia.probe.Poke", default)]
+pub struct Poke {}
 
 /// The plugin.
 #[derive(Debug, Default)]
@@ -66,15 +73,16 @@ impl Plugin for Probe {
     }
 }
 
-/// Fuel the `burn` probe spends per batch row: loop iterations.
+/// Loop iterations the `burn` probe spends per batch row and per delivered `Poke`.
 const BURN_PER_ROW: u64 = 100_000;
 
 impl WasmPlugin for Probe {
     fn run(&self, processor: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
         match processor {
             "concordia.probe.burn" => {
+                let rows = ctx.ids().len() + ctx.signals::<Poke>()?.len();
                 let mut n: u64 = 0;
-                for _ in 0..ctx.ids().len() as u64 * BURN_PER_ROW {
+                for _ in 0..rows as u64 * BURN_PER_ROW {
                     n = std::hint::black_box(n.wrapping_add(1));
                 }
                 Ok(())
