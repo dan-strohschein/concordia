@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
-import { Viewport } from "../../src/viewport/Viewport";
+import { EDITOR_VIEW_HISTORY, Viewport } from "../../src/viewport/Viewport";
 import { Workspace } from "../../src/workspace/Workspace";
 import { WorkspaceTabs } from "../../src/workspace/WorkspaceTabs";
 import { PRESENCE_MS } from "../../src/workspace/presence";
@@ -213,4 +213,16 @@ test("graph_and_board_tabs_are_themed_panels", async () => {
   // The graph tab is hidden (the board shows), so it isn't a region to queries: find it by label.
   expect(document.querySelector("section[aria-label='Graph panel']")?.classList.contains("cn-dock")).toBe(true);
   expect(screen.getByRole("region", { name: "Task board" }).closest(".cn-dock")).not.toBeNull();
+});
+
+// The browser stream continues its own view's temporal history: one frame building on the last
+// (~60 ms) instead of settling a fresh jitter cycle per picture (~470 ms; 2026-12-06).
+test("the_streamed_picture_continues_the_editor_views_history", async () => {
+  const { engine: e } = await mount(true);
+  await waitFor(() => expect(e.called("capture.screenshot").length).toBeGreaterThan(0));
+  for (const params of e.called("capture.screenshot")) {
+    expect(params.history).toEqual(expect.any(Number));
+    expect(params.history).toBe(EDITOR_VIEW_HISTORY);
+    expect(params.temporal_frames).toBeUndefined();
+  }
 });
