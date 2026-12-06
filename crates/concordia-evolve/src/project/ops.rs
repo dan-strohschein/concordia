@@ -11,7 +11,8 @@ use super::{PluginProject, ProjectError, git, project_relative, read_manifest};
 use crate::{
     Capability, ContentHash, Environment, LicenseVerdict, LockEntry, LockError, ModuleKind,
     PluginEntry, PluginId, PluginManifest, PluginSource, Resolution, Scope, Verdict, approve,
-    approve_with_library, check_license, content_hash, grant, library_hash, resolve,
+    approve_first_party, approve_with_library, check_license, content_hash, grant, library_hash,
+    resolve,
 };
 
 /// What `add` did.
@@ -75,7 +76,7 @@ impl PluginProject {
         self.lock.upsert(locked);
         self.relock_dependents(&id, &resolution);
         Ok(AddReport {
-            verdict: self.lock.verdict(&id, &hash),
+            verdict: self.lock.verdict_with(&id, &hash, &self.first_party),
             manifest,
             source,
             replaced,
@@ -132,6 +133,14 @@ impl PluginProject {
             None => approve(&mut self.lock, id, by, at)?,
         }
         Ok(current)
+    }
+
+    /// Records the engine's approval of first-party plugin `id` (`engine:first-party`, at `at`):
+    /// refused unless it is linked into this engine and locked at its pinned hash.
+    pub fn approve_first_party(&mut self, id: &PluginId, at: &str) -> Result<(), ProjectError> {
+        self.entry(id)?;
+        approve_first_party(&mut self.lock, id, at, &self.first_party)?;
+        Ok(())
     }
 
     /// Grants `id` `capability`, adding `scope` (default: everything it declares) to what it

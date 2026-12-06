@@ -21,6 +21,8 @@ const GREETER: &str = "concordia.hello-native.Greeter";
 const TALLY: &str = "acme.tally";
 const CLASH: &str = "acme.clash";
 const OTHER_CLASH: &str = "other.clash";
+/// A linked plugin with in-process importer and gen provider bodies (6.7a's seam).
+const INPROC: &str = "acme.inproc";
 
 /// A project listing the example native plugin and the test plugins, all disabled.
 fn project() -> tempfile::TempDir {
@@ -33,7 +35,7 @@ fn project() -> tempfile::TempDir {
         "plugins/hello-native/evolve.toml",
         include_str!("../../../examples/plugins/hello-native/evolve.toml"),
     );
-    for id in [TALLY, CLASH, OTHER_CLASH] {
+    for id in [TALLY, CLASH, OTHER_CLASH, INPROC] {
         toml += &format!("\"{id}\" = {{ path = \"plugins/{id}\", enabled = false }}\n");
         let manifest = format!(
             "[plugin]\nid = \"{id}\"\nversion = \"1.0.0\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"A test plugin.\"\n\n[[module]]\nkind = \"native\"\npath = \"build/test\"\ntargets = [\"runtime\", \"editor\"]\n"
@@ -267,4 +269,113 @@ fn plugin_methods_keep_their_declared_mutability() {
     assert!(mutates(&rig, "hello-native.greet"));
     assert!(!mutates(&rig, "tally.peek"));
     assert_eq!(rig.ok("tally.peek", json!({})), json!("peek"));
+}
+
+/// An importer for `.stubx` files that is never called here.
+struct StubImporter;
+
+impl concordia_assets::Importer for StubImporter {
+    fn name(&self) -> &'static str {
+        "stubx"
+    }
+
+    fn version(&self) -> u32 {
+        1
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["stubx"]
+    }
+
+    fn default_settings(&self) -> Value {
+        json!({})
+    }
+
+    fn import(
+        &self,
+        _input: concordia_assets::ImportInput<'_>,
+    ) -> Result<concordia_assets::ImportOutput, concordia_assets::AssetError> {
+        unreachable!("never imported here")
+    }
+}
+
+/// A gen provider with the built-in `sfx` id, which it shadows while loaded.
+struct ShadowSfx;
+
+impl concordia_gen::ContentProvider for ShadowSfx {
+    fn id(&self) -> &str {
+        "sfx"
+    }
+
+    fn kind(&self) -> concordia_gen::GenKind {
+        concordia_gen::GenKind::sfx
+    }
+
+    fn version(&self) -> u32 {
+        1
+    }
+
+    fn extensions(&self) -> Vec<&str> {
+        vec!["wav"]
+    }
+
+    fn request_schema(&self) -> Value {
+        json!({"type": "object"})
+    }
+
+    fn generate(
+        &self,
+        _request: &Value,
+        _seed: u64,
+        _ctx: &concordia_gen::GenContext<'_>,
+    ) -> Result<concordia_gen::Generated, concordia_gen::GenError> {
+        unreachable!("never generated here")
+    }
+}
+
+fn importers(rig: &Rig) -> Vec<Arc<dyn concordia_assets::Importer>> {
+    let db = rig.engine.state::<concordia_assets::AssetDb>().unwrap();
+    db.importers().to_vec()
+}
+
+fn sfx(rig: &Rig) -> Arc<dyn concordia_gen::ContentProvider> {
+    let registry = rig
+        .engine
+        .state::<concordia_gen::ProviderRegistry>()
+        .unwrap();
+    Arc::clone(registry.get("sfx").unwrap())
+}
+
+#[test]
+fn linked_importers_and_providers_register_first_and_leave_by_instance() {
+    let importer: Arc<dyn concordia_assets::Importer> = Arc::new(StubImporter);
+    let provider: Arc<dyn concordia_gen::ContentProvider> = Arc::new(ShadowSfx);
+    let linked = concordia_evolve::LinkedPlugin {
+        importers: vec![Arc::clone(&importer)],
+        providers: vec![Arc::clone(&provider)],
+        ..concordia_evolve::LinkedPlugin::new(Box::new(Methods(&[])))
+    };
+    let mut rig =
+        rig_with(|copies| NativeHost::new(copies).link(PluginId::new(INPROC).unwrap(), linked));
+    let before = importers(&rig);
+    let built_in = sfx(&rig);
+    assert!(!Arc::ptr_eq(&built_in, &provider));
+
+    rig.ok("plugin.enable", json!({"id": INPROC}));
+    let during = importers(&rig);
+    assert!(
+        Arc::ptr_eq(&during[0], &importer),
+        "the plugin's instance, first"
+    );
+    assert_eq!(during.len(), before.len() + 1);
+    assert!(
+        Arc::ptr_eq(&sfx(&rig), &provider),
+        "the plugin's provider serves sfx"
+    );
+
+    rig.ok("plugin.disable", json!({"id": INPROC}));
+    let after = importers(&rig);
+    assert!(!after.iter().any(|i| Arc::ptr_eq(i, &importer)));
+    assert_eq!(after.len(), before.len());
+    assert!(Arc::ptr_eq(&sfx(&rig), &built_in), "the built-in is back");
 }

@@ -365,6 +365,15 @@
 
 ---
 
+@fn PluginsModule.with_first_party
+@purpose Accepts engine approvals for `first_party`'s plugins at their pinned hashes (6.7a) in `plugin.list` and `plugin.check`
+@sig (self, first_party: FirstParty) -> PluginsModule
+@calls [PluginsHandle.lock]
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 74
+
+---
+
 @fn PluginsModule.name
 @sig (self) -> str
 @trait_impl EngineModule
@@ -562,6 +571,8 @@
   fn as_any_mut(mut self) -> dyn Any
   fn extensions(self) -> dyn PluginCalls?
   fn script_host(self) -> ScriptHost?
+  fn importers(self) -> [Arc[dyn Importer]]
+  fn providers(self) -> [Arc[dyn ContentProvider]]
 @source_file crates/concordia-evolve/src/engine/host.rs
 @source_line 62
 

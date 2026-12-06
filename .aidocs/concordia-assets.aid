@@ -5725,3 +5725,19 @@
 @calls [Importer.name]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 270
+
+---
+
+@fn AssetDb.unregister_instance
+@purpose Removes this importer instance (a linked plugin's), leaving any it shadowed; false if it isn't registered
+@sig (mut self, importer: Arc[dyn Importer]) -> bool
+@source_file crates/concordia-assets/src/db.rs
+@source_line 277
+
+---
+
+@fn AssetDb.importers
+@purpose The registered importers, the one that wins for a shared extension first
+@sig (self) -> [Arc[dyn Importer]]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 284

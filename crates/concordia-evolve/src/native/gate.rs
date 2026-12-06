@@ -50,6 +50,9 @@ pub(super) fn describe(reason: &ApprovalReason) -> String {
         ApprovalReason::HashChanged { approved, current } => {
             format!("its content changed since it was approved ({approved} -> {current})")
         }
+        ApprovalReason::NotFirstParty => {
+            "its engine approval is not for a first-party plugin of this engine".to_owned()
+        }
         ApprovalReason::LibraryNotApproved => {
             "its approval covers no built library (build it, then approve again)".to_owned()
         }

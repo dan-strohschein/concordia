@@ -30,6 +30,7 @@ concordia-audio = { path = "crates/concordia-audio" }
 concordia-mcp = { path = "crates/concordia-mcp" }
 concordia-physics = { path = "crates/concordia-physics" }
 concordia-platform = { path = "crates/concordia-platform" }
+concordia-plugin-obj = { path = "crates/concordia-plugin-obj" }
 concordia-command = { path = "crates/concordia-command" }
 concordia-gen = { path = "crates/concordia-gen" }
 concordia-bvh = { path = "crates/concordia-bvh" }
@@ -105,6 +106,8 @@ proptest = "1.12"
 clap = { version = "4.6", features = ["derive"] }
 quote = "1"
 syn = { version = "3", features = ["full"] }
+# Reproducible plugin packages (M6 6.6b); no xattr support needed.
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
 trybuild = "1"
 libm = "0.2.16"

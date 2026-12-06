@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use concordia_api::{ApiError, ApiErrorKind, MethodRegistry};
-use concordia_evolve_api::{HostApi, Plugin, PluginDesc, PluginError};
+use concordia_assets::Importer;
+use concordia_evolve_api::{HostApi, PluginDesc, PluginError};
+use concordia_gen::ContentProvider;
 use concordia_reflect::TypeRegistry;
 use concordia_script::{
     HostConfig, ModuleSource, ReloadReport, ScriptBackend, ScriptError, ScriptHost, ScriptModule,
@@ -31,7 +33,8 @@ pub use caller::PluginCaller;
 pub use methods::{EngineHost, register_plugin_methods};
 
 use caller::{CallerSlot, DylibCaller};
-use linked::LinkedPlugin;
+pub use linked::LinkedPlugin;
+use linked::StaticModule;
 
 /// A plugin's directory and its parsed `evolve.toml`.
 #[derive(Debug, Clone)]
@@ -191,7 +194,7 @@ type StageHook = Box<dyn Fn(LoadStage) + Send + Sync>;
 /// Loads native plugins: dylibs (approved by hash) and plugins linked into the binary.
 pub struct NativeHost {
     backend: NativeBackend,
-    linked: std::collections::BTreeMap<PluginId, Arc<LinkedPlugin>>,
+    linked: std::collections::BTreeMap<PluginId, Arc<StaticModule>>,
     on_stage: Option<StageHook>,
 }
 
@@ -222,20 +225,16 @@ impl NativeHost {
         self
     }
 
-    /// Links `plugin` into the binary under `id` (the shipping build's static path, through
+    /// Links `plugin` (a `Box<dyn Plugin>` or a [`LinkedPlugin`] with in-process importers and
+    /// providers) into the binary under `id` (the shipping build's static path, through
     /// `ModuleSource::Linked`). Linked code was approved when it was built in, so it is not
     /// gated again.
     #[must_use]
-    pub fn link(mut self, id: PluginId, plugin: Box<dyn Plugin>) -> Self {
-        let linked = Arc::new(LinkedPlugin::new(id.clone(), plugin));
+    pub fn link(mut self, id: PluginId, plugin: impl Into<LinkedPlugin>) -> Self {
+        let linked = Arc::new(StaticModule::new(id.clone(), plugin.into()));
         self.backend = self.backend.link_value(id.as_str(), linked.clone());
         self.linked.insert(id, linked);
         self
-    }
-
-    /// Whether a plugin is linked under `id`.
-    pub(crate) fn is_linked(&self, id: &PluginId) -> bool {
-        self.linked.contains_key(id)
     }
 
     /// Loads `plugin`'s native module if `lock` approves its current content hash: checks the
@@ -251,6 +250,11 @@ impl NativeHost {
         let desc = describe(plugin.id(), &module)?;
         let host = script_host(plugin.id(), module.clone(), registry, config)?;
         Ok(NativePlugin::new(desc, host, Arc::new(DylibCaller(module))))
+    }
+
+    /// Whether a plugin is linked under `id`.
+    pub fn is_linked(&self, id: &PluginId) -> bool {
+        self.linked.contains_key(id)
     }
 
     /// Loads the plugin linked under `id`.
@@ -274,7 +278,10 @@ impl NativeHost {
             .map_err(|source| script_error(id, source))?;
         let desc = registrar.desc().clone();
         let host = script_host(id, module, registry, config)?;
-        Ok(NativePlugin::new(desc, host, Arc::new(registrar)))
+        let mut plugin = NativePlugin::new(desc, host, Arc::new(registrar));
+        plugin.importers = linked.importers().to_vec();
+        plugin.providers = linked.providers().to_vec();
+        Ok(plugin)
     }
 
     /// Swaps in `plugin`'s current build between ticks (approved again: a rebuild changes the
@@ -398,6 +405,8 @@ pub struct NativePlugin {
     desc: PluginDesc,
     host: ScriptHost,
     caller: CallerSlot,
+    importers: Vec<Arc<dyn Importer>>,
+    providers: Vec<Arc<dyn ContentProvider>>,
 }
 
 impl std::fmt::Debug for NativePlugin {
@@ -414,7 +423,19 @@ impl NativePlugin {
             desc,
             host,
             caller: Arc::new(RwLock::new(caller)),
+            importers: Vec::new(),
+            providers: Vec::new(),
         }
+    }
+
+    /// Its in-process importers (a linked plugin's; a dylib has none).
+    pub fn importers(&self) -> &[Arc<dyn Importer>] {
+        &self.importers
+    }
+
+    /// Its in-process gen providers (a linked plugin's; a dylib has none).
+    pub fn providers(&self) -> &[Arc<dyn ContentProvider>] {
+        &self.providers
     }
 
     /// Its id.

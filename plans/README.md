@@ -188,6 +188,7 @@ examples/             # small sample projects used by tests and docs
 | `concordia-ai-llm-local` | opt-in example local-LLM provider; not a default workspace member | M4 |
 | `concordia-evolve` | Evolve plugin system: manifests, resolution, lockfile, trust, orchestration over the native and WASM hosts | M6 |
 | `concordia-evolve-api` | stable extension-point API that native plugins link (WIT package `concordia:evolve` for WASM plugins) | M6 |
+| `concordia-plugin-obj` | the first-party `concordia.obj` plugin: `concordia-import-obj`'s OBJ importer, linked into the engine and enabled by `concordia new` | M6 (6.7a) |
 | `concordia-plugin-sfx` | the first-party `concordia.sfx` plugin: `concordia-gen`'s Sfx provider registered through Evolve and linked into the engine (D4); `concordia new` enables it | M6 (6.7b) |
 | `concordia-terra-sim` | Terra templates, traits and spawners (2.0c, ADR-0070); LOD and representation (2.4b). Processing phases and signals live in `concordia-terra` (2.0, 2.0b) | M2 (moved from M7, ADR-0067) |
 | `concordia-terra-crowd` | Terra crowds and traffic over `concordia-nav`: `CrowdState`, the `CrowdGrid` snapshot, the `crowd.*` chain (DetourCrowd's steps; surface and physics agents), the `Crowd` trait and the `crowd` debug layer (2.5c.1, ADR-0077); sampled avoidance, the local wall boundary, the LOD opt-in and the `crowd_10k` bench (2.5c.2); lane traffic: lanes and junctions as entities, the IDM, junction grants, braking for people, the `Traffic` trait and the `lanes` layer (2.5d, ADR-0079) | M2 (scale and AI-driven behavior in M7) |

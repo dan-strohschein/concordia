@@ -1,14 +1,15 @@
-//! `concordia plugin add|remove|list|check|approve|grant|revoke|build`: parses and prints; the work
-//! is `concordia-evolve`'s `PluginProject` (M6 6.6a) and `build_native_plugin` (6.3). Approval and grants are human acts and exist
-//! only here: no Engine API method or MCP tool calls them (D3).
+//! `concordia plugin new|add|remove|list|check|build|package|approve|grant|revoke`: parses and
+//! prints; the work is `concordia-evolve`'s `PluginProject` (M6 6.6a), `build_plugin` (6.3, 6.6b),
+//! `new_plugin` and `package_plugin` (6.6b). Approval and grants are human acts and exist only
+//! here: no Engine API method or MCP tool calls them (D3).
 
 use std::path::{Path, PathBuf};
 
 use concordia_command::{Actor, ActorKind};
 use concordia_evolve::{
-    AddReport, ApprovalState, Capability, GitRev, ModuleKind, PluginCheck, PluginDir, PluginId,
-    PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict, check_project,
-    grant_line, parse_grant, rfc3339_utc,
+    AddReport, ApprovalState, Capability, GitRev, ModuleKind, NewPlugin, PluginCheck, PluginDir,
+    PluginId, PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict,
+    check_project_with, grant_line, parse_grant, rfc3339_utc,
 };
 use serde_json::json;
 
@@ -24,8 +25,31 @@ pub(crate) struct Args {
     command: PluginCommand,
 }
 
+/// The plugin kinds `concordia plugin new` has a template for.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum TemplateKind {
+    /// A trusted native library (loads once a human approves it).
+    Native,
+    /// A sandboxed WebAssembly component (gets capabilities a human grants).
+    Wasm,
+}
+
 #[derive(Debug, clap::Subcommand)]
 enum PluginCommand {
+    /// Generate a plugin from the template: evolve.toml, Cargo.toml, src/lib.rs, tests and AGENTS.md.
+    New {
+        /// Plugin id, `vendor.name`.
+        id: String,
+        /// The kind of module.
+        #[arg(long, value_enum)]
+        kind: TemplateKind,
+        /// Where to write it (default: `<project>/plugins/<id>`); must be absent or empty.
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Concordia's source checkout, for its path dependencies (default: $CONCORDIA_ENGINE_SRC, else the checkout this binary was built from).
+        #[arg(long)]
+        engine: Option<PathBuf>,
+    },
     /// Add a plugin from a folder, or a git repository at a pinned revision; locks it with nothing approved or granted.
     Add {
         /// The plugin folder, or a git URL with --rev.
@@ -56,13 +80,24 @@ enum PluginCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Build a plugin's native module (`cargo build --features dylib`) into its manifest's module path; approve it again afterwards.
+    /// Build a plugin's modules into its manifest's module paths: native with `--features dylib`, WASM for `wasm32-wasip2` in release.
     Build {
         /// Plugin id.
         id: String,
         /// Cargo's output folder (default: the plugin's `target/`, which the content hash skips).
         #[arg(long)]
         target_dir: Option<PathBuf>,
+    },
+    /// Package a plugin folder as a reproducible archive (ustar, fixed metadata) and print its content hash.
+    Package {
+        /// The plugin folder.
+        dir: PathBuf,
+        /// The archive to write (default: `<dir>/target/package/<id>-<version>.tar`).
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Print JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Approve a plugin's current content (its native modules load only then). Human only; the approver is your git user.name, else $USER.
     Approve {
@@ -88,6 +123,13 @@ enum PluginCommand {
 pub(crate) fn run(args: &Args) -> Result<(), Failure> {
     let root = args.project.as_path();
     match &args.command {
+        PluginCommand::New {
+            id,
+            kind,
+            dir,
+            engine,
+        } => new(root, id, *kind, dir.as_deref(), engine.as_deref()),
+        PluginCommand::Package { dir, out, json } => package(dir, out.as_deref(), *json),
         PluginCommand::Add {
             source,
             rev,
@@ -120,11 +162,19 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
 }
 
 /// Opens the project, applies `change`, saves, and prints its message.
+/// The project at `root`, as this engine (with its first-party plugins) sees it.
+fn open(root: &Path) -> Result<PluginProject, Failure> {
+    let first_party = concordia_app::first_party().map_err(fail)?;
+    Ok(PluginProject::open(root)
+        .map_err(fail)?
+        .with_first_party(first_party))
+}
+
 fn edit(
     root: &Path,
     change: impl FnOnce(&mut PluginProject) -> Result<String, Failure>,
 ) -> Result<(), Failure> {
-    let mut project = PluginProject::open(root).map_err(fail)?;
+    let mut project = open(root)?;
     let message = change(&mut project)?;
     project.save().map_err(fail)?;
     println!("{message}");
@@ -201,7 +251,7 @@ fn wasm_capabilities(report: &AddReport) -> Vec<String> {
 }
 
 fn list(root: &Path, as_json: bool) -> Result<(), Failure> {
-    let rows = PluginProject::open(root).map_err(fail)?.list();
+    let rows = open(root)?.list();
     if as_json {
         return print_json(&json!({ "plugins": rows }));
     }
@@ -264,7 +314,8 @@ fn check(root: &Path, id: Option<&str>, as_json: bool) -> Result<(), Failure> {
     let only = id.map(plugin_id).transpose()?;
     let extra = extra_checks();
     let extra: Vec<&dyn PluginCheck> = extra.iter().map(Box::as_ref).collect();
-    let problems = check_project(root, only.as_ref(), &extra).map_err(fail)?;
+    let first_party = concordia_app::first_party().map_err(fail)?;
+    let problems = check_project_with(root, only.as_ref(), &extra, &first_party).map_err(fail)?;
     let errors = problems
         .iter()
         .filter(|p| p.severity == Severity::Error)
@@ -305,21 +356,118 @@ fn print_problems(problems: &[Problem], errors: usize) {
     }
 }
 
-/// Builds `id`'s native module where its manifest says; the new library needs a new approval.
+/// Builds `id`'s modules where its manifest says; the new files change its content hash.
 fn build(root: &Path, id: &str, target_dir: Option<&Path>) -> Result<(), Failure> {
     let id = plugin_id(id)?;
-    let dir = PluginProject::open(root)
-        .and_then(|p| p.dir_of(&id))
-        .map_err(fail)?;
+    let project = PluginProject::open(root).map_err(fail)?;
+    let dir = project.dir_of(&id).map_err(fail)?;
     let dir = std::path::absolute(&dir).map_err(fail)?;
     let plugin = PluginDir::open(&dir).map_err(fail)?;
     let target = target_dir.map_or_else(|| dir.join("target"), Path::to_path_buf);
-    let library = concordia_evolve::build_native_plugin(&plugin, &target).map_err(fail)?;
+    let built = concordia_evolve::build_plugin(&plugin, &target).map_err(fail)?;
+    for (kind, file) in &built {
+        println!("built {id} ({}): {}", kind_name(*kind), file.display());
+    }
+    if built.iter().any(|(kind, _)| *kind == ModuleKind::Native) {
+        println!("its content hash changed; review it, then run\n  concordia plugin approve {id}");
+    } else {
+        let source = project
+            .plugins()
+            .get(&id)
+            .map_or_else(|| "<its folder>".to_owned(), |e| source_text(&e.source));
+        println!(
+            "its content hash changed; re-lock it (grants are kept) with\n  concordia plugin add {source}"
+        );
+    }
+    Ok(())
+}
+
+fn kind_name(kind: ModuleKind) -> &'static str {
+    match kind {
+        ModuleKind::Native => "native",
+        ModuleKind::Wasm => "wasm",
+        ModuleKind::Process => "process",
+    }
+}
+
+/// `concordia plugin new`: validates the id, then writes the template.
+fn new(
+    root: &Path,
+    id: &str,
+    kind: TemplateKind,
+    dir: Option<&Path>,
+    engine: Option<&Path>,
+) -> Result<(), Failure> {
+    let id = concordia_evolve::parse_new_id(id).map_err(fail)?;
+    let dir = dir.map_or_else(|| root.join("plugins").join(id.as_str()), Path::to_path_buf);
+    let engine = engine_checkout(engine)?;
+    let kind = match kind {
+        TemplateKind::Native => ModuleKind::Native,
+        TemplateKind::Wasm => ModuleKind::Wasm,
+    };
+    concordia_evolve::new_plugin(NewPlugin {
+        id: &id,
+        kind,
+        dir: &dir,
+        engine: &engine,
+    })
+    .map_err(fail)?;
+    let shown = concordia_evolve::project_relative(
+        &std::path::absolute(root).map_err(fail)?,
+        &std::path::absolute(&dir).map_err(fail)?,
+    )
+    .unwrap_or_else(|_| dir.display().to_string());
     println!(
-        "built {id}: {}
-its content hash changed; review it, then run
-  concordia plugin approve {id}",
-        library.display()
+        "created {id} ({}) in {shown}\nnext: read its AGENTS.md, run `cargo test` there, then\n  concordia plugin check {id}   (after `concordia plugin add {shown}`)\n  concordia plugin build {id}",
+        kind_name(kind)
+    );
+    Ok(())
+}
+
+/// The engine checkout for path dependencies: the flag, `$CONCORDIA_ENGINE_SRC`, or the
+/// checkout this binary was built from.
+fn engine_checkout(flag: Option<&Path>) -> Result<PathBuf, Failure> {
+    if let Some(path) = flag {
+        return Ok(path.to_path_buf());
+    }
+    if let Some(path) = std::env::var_os("CONCORDIA_ENGINE_SRC") {
+        return Ok(PathBuf::from(path));
+    }
+    let built_from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::path::absolute(built_from).map_err(fail)
+}
+
+/// `concordia plugin package`: writes the archive and prints its content hash.
+fn package(dir: &Path, out: Option<&Path>, as_json: bool) -> Result<(), Failure> {
+    let dir = std::path::absolute(dir).map_err(fail)?;
+    let package = concordia_evolve::package_plugin(&dir).map_err(fail)?;
+    let out = match out {
+        Some(out) => std::path::absolute(out).map_err(fail)?,
+        None => concordia_evolve::default_package_path(&dir, &package),
+    };
+    if concordia_evolve::inside_content(&dir, &out) {
+        return Err(Failure::usage(format!(
+            "{} is inside the plugin, so writing it would change the content it archives; write it under target/ or outside the plugin",
+            out.display()
+        )));
+    }
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent).map_err(fail)?;
+    }
+    std::fs::write(&out, &package.bytes).map_err(fail)?;
+    if as_json {
+        return print_json(&json!({
+            "path": out,
+            "hash": package.hash,
+            "files": package.files,
+        }));
+    }
+    println!(
+        "packaged {} ({} files) into {}\ncontent hash {} (what `concordia plugin approve` records)",
+        package.name,
+        package.files.len(),
+        out.display(),
+        package.hash
     );
     Ok(())
 }
@@ -383,7 +531,8 @@ fn slug(raw: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
-fn unix_now() -> u64 {
+/// Seconds since the Unix epoch (approval times).
+pub(crate) fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())

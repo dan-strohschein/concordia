@@ -97,3 +97,25 @@ fn unregistered_importer_no_longer_claims_its_extension() {
     assert!(p.db.importer_name(Path::new("a.png")).is_none());
     assert!(p.db.import(Path::new("a.png")).is_err());
 }
+
+#[test]
+fn unregistering_an_instance_leaves_the_importer_it_shadowed() {
+    let mut p = Project::new();
+    p.png("a.png", 8, 0);
+    let built_in = std::sync::Arc::clone(&p.db.importers()[0]);
+    let shadow: std::sync::Arc<dyn concordia_assets::Importer> =
+        std::sync::Arc::new(concordia_assets::ImageImporter);
+    p.db.register(std::sync::Arc::clone(&shadow));
+    assert!(
+        std::sync::Arc::ptr_eq(&p.db.importers()[0], &shadow),
+        "first wins"
+    );
+    assert!(p.db.unregister_instance(&shadow));
+    assert!(!p.db.unregister_instance(&shadow), "only once");
+    assert!(std::sync::Arc::ptr_eq(&p.db.importers()[0], &built_in));
+    assert_eq!(
+        p.db.importer_name(Path::new("a.png")),
+        Some(built_in.name())
+    );
+    p.db.import(Path::new("a.png")).unwrap();
+}

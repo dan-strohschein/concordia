@@ -5,6 +5,7 @@
 
 mod clipboard;
 mod error;
+mod first_party;
 mod manifest;
 mod player;
 mod project;
@@ -12,6 +13,10 @@ mod shared;
 
 pub use clipboard::{Clipboard, OsClipboard};
 pub use error::AppError;
+pub use first_party::{
+    FirstPartyError, FirstPartyPlugin, enable_first_party, first_party, first_party_plugins,
+    link_first_party,
+};
 pub use manifest::{
     AnimSection, AssetsSection, AudioBackendChoice, AudioSection, InputSection, JournalSection,
     Manifest, NavSection, PhysicsSection, ProjectSection, RenderSection, SceneSection,

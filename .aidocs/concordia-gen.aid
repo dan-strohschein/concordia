@@ -1033,6 +1033,14 @@
 
 ---
 
+@fn ProviderRegistry.without_instance
+@purpose Removes this provider instance (a linked plugin's); unchanged when it isn't registered
+@sig (self, provider: Arc[dyn ContentProvider]) -> ProviderRegistry
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 48
+
+---
+
 @fn ProviderRegistry.get
 @purpose The provider `id`
 @sig (self, id: str) -> Arc[dyn ContentProvider]?

@@ -17,13 +17,14 @@ use crate::{
 /// The lock format version this crate reads and writes.
 pub const LOCK_FORMAT: u32 = 1;
 
-/// A human's approval of one exact content hash.
+/// A human's approval of one exact content hash (or, for a first-party plugin linked into the
+/// engine, [`crate::FIRST_PARTY_APPROVER`]'s).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawApproval", into = "RawApproval")]
 pub struct Approval {
     /// The approved hash.
     pub hash: ContentHash,
-    /// Who approved it (`human:<name>`).
+    /// Who approved it (`human:<name>`, or `engine:first-party`).
     pub by: String,
     /// When, in RFC 3339 UTC (`2026-12-05T12:00:00Z`).
     pub at: String,
@@ -46,7 +47,11 @@ impl TryFrom<RawApproval> for Approval {
     type Error = LockError;
 
     fn try_from(raw: RawApproval) -> Result<Self, LockError> {
-        check_human(&raw.by)?;
+        if raw.by != crate::FIRST_PARTY_APPROVER {
+            check_human(&raw.by)?;
+        } else if raw.library_hash.is_some() {
+            return Err(LockError::NotHuman { by: raw.by });
+        }
         check_timestamp(&raw.at)?;
         Ok(Self {
             hash: raw.hash,
@@ -156,6 +161,9 @@ pub enum ApprovalReason {
     },
     /// The approval records no native library (it was approved before one was built).
     LibraryNotApproved,
+    /// An `engine:first-party` approval of a plugin that isn't one of the engine's first-party
+    /// plugins at its pinned hash.
+    NotFirstParty,
     /// The native library isn't the one approved.
     LibraryChanged {
         /// The approved library hash.
@@ -219,6 +227,15 @@ pub enum LockError {
     NotHuman {
         /// The actor text.
         by: String,
+    },
+    /// An engine approval of a plugin the engine doesn't link at that hash.
+    #[error(
+        "{id} is not a first-party plugin of this engine at its pinned hash; review it, then run \
+         `concordia plugin approve {id}`"
+    )]
+    NotFirstParty {
+        /// The plugin.
+        id: PluginId,
     },
     /// A malformed approval time.
     #[error("approval time `at` = {at:?} must be RFC 3339 UTC, e.g. 2026-12-05T12:00:00Z")]
@@ -353,14 +370,31 @@ impl Lockfile {
         self.entries.remove(id)
     }
 
-    /// Whether `id`'s `current` content hash is approved.
+    /// Whether `id`'s `current` content hash is approved by a human (an engine approval never
+    /// counts here: see [`Lockfile::verdict_with`]).
     pub fn verdict(&self, id: &PluginId, current: &ContentHash) -> Verdict {
+        self.verdict_with(id, current, &crate::FirstParty::default())
+    }
+
+    /// [`Lockfile::verdict`], where an `engine:first-party` approval counts only for a plugin in
+    /// `first_party` at its pinned hash.
+    pub fn verdict_with(
+        &self,
+        id: &PluginId,
+        current: &ContentHash,
+        first_party: &crate::FirstParty,
+    ) -> Verdict {
         let needs = |reason| Verdict::NeedsApproval { reason };
         let Some(entry) = self.entries.get(id) else {
             return needs(ApprovalReason::NotLocked);
         };
         match &entry.approved {
             None => needs(ApprovalReason::NotApproved),
+            Some(a)
+                if a.by == crate::FIRST_PARTY_APPROVER && !first_party.vouches_for(id, &a.hash) =>
+            {
+                needs(ApprovalReason::NotFirstParty)
+            }
             Some(a) if a.hash == *current && entry.hash == *current => Verdict::Approved,
             Some(a) => needs(ApprovalReason::HashChanged {
                 approved: a.hash.clone(),
@@ -369,7 +403,8 @@ impl Lockfile {
         }
     }
 
-    /// Whether `current`, the hash of the native library about to load, is the one approved.
+    /// Whether `current`, the hash of the native library about to load, is the one a human
+    /// approved (an engine approval covers linked code only, never a library).
     pub fn library_verdict(&self, id: &PluginId, current: &ContentHash) -> Verdict {
         let needs = |reason| Verdict::NeedsApproval { reason };
         let Some(entry) = self.entries.get(id) else {
@@ -377,6 +412,9 @@ impl Lockfile {
         };
         match entry.approved.as_ref().map(|a| &a.library_hash) {
             None => needs(ApprovalReason::NotApproved),
+            Some(_) if is_engine(entry.approved.as_ref()) => {
+                needs(ApprovalReason::LibraryNotApproved)
+            }
             Some(None) => needs(ApprovalReason::LibraryNotApproved),
             Some(Some(approved)) if approved == current => Verdict::Approved,
             Some(Some(approved)) => needs(ApprovalReason::LibraryChanged {
@@ -409,6 +447,28 @@ pub fn approve_with_library(
     library: ContentHash,
 ) -> Result<(), LockError> {
     record_approval(lock, id, by, at, Some(library))
+}
+
+/// Records the engine's approval ([`crate::FIRST_PARTY_APPROVER`]) of first-party plugin `id`
+/// at `at`, refused unless `first_party` pins `id` at exactly its locked hash.
+pub fn approve_first_party(
+    lock: &mut Lockfile,
+    id: &PluginId,
+    at: &str,
+    first_party: &crate::FirstParty,
+) -> Result<(), LockError> {
+    check_timestamp(at)?;
+    let entry = lock.entry_mut(id)?;
+    if !first_party.vouches_for(id, &entry.hash) {
+        return Err(LockError::NotFirstParty { id: id.clone() });
+    }
+    entry.approved = Some(Approval {
+        hash: entry.hash.clone(),
+        by: crate::FIRST_PARTY_APPROVER.to_owned(),
+        at: at.to_owned(),
+        library_hash: None,
+    });
+    Ok(())
 }
 
 fn record_approval(
@@ -460,6 +520,11 @@ pub fn grant(
     }
     entry.grants.set(capability, Some(scope));
     Ok(())
+}
+
+/// Whether `approval` is the engine's (a first-party plugin's).
+fn is_engine(approval: Option<&Approval>) -> bool {
+    approval.is_some_and(|a| a.by == crate::FIRST_PARTY_APPROVER)
 }
 
 /// `human:<name>`, with a non-empty lowercase actor name.

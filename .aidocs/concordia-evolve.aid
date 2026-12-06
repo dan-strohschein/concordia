@@ -4,11 +4,29 @@
 @lang rust
 @version 0.0.0
 @purpose Evolve's plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution, `evolve.lock` and licences (M6 6.1,...
-@depends [concordia-core, concordia-evolve/lock, concordia-evolve/native]
+@depends [concordia-core, concordia-evolve-api, concordia-evolve/lock, concordia-evolve/native, concordia-evolve/project]
 @env
-  CARGO: str — read by plan_native_build
-  CARGO_PKG_VERSION: str — read by Environment.current
+  CARGO: str — read by plan_build
+  CARGO_PKG_VERSION: str — read by Environment.current, variables
 @aid_version 0.2
+
+---
+
+@const FIRST_PARTY_APPROVER
+@purpose Who approves a first-party plugin: the engine binary that links its code, not a human
+@type str
+@value "engine:first-party"
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 9
+
+---
+
+@const WASM_TARGET
+@purpose The WASM plugin target (the `concordia:evolve` world is a WASI 0.2 component)
+@type str
+@value "wasm32-wasip2"
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 11
 
 ---
 
@@ -64,6 +82,23 @@
 
 ---
 
+@const FILES
+@purpose The template's files: where each goes, and its text
+@type [(str, str); 7]
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 10
+
+---
+
+@const SDK_MANIFEST
+@purpose The engine crate a plugin's path dependencies must find in the engine checkout
+@type str
+@value "crates/concordia-evolve-api/Cargo.toml"
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 42
+
+---
+
 @const SECS_PER_DAY
 @type u64
 @value 86_400
@@ -74,29 +109,30 @@
 
 @type BuildError
 @kind enum
-@purpose Why a native plugin build failed
+@purpose Why a plugin build failed
 @variants
-  | NoNativeModule(str) — The manifest declares no native module
+  | NoModule(id: str, kind: str) — The manifest declares no module of the kind asked for
   | Package(path: PathBuf, reason: str) — The plugin's `Cargo.toml` is missing or has no `[package] name`
   | Io(io.Error) — Running cargo or copying the library failed
   | Cargo(package: str, status: ExitStatus) — Cargo reported an error
 @implements [Debug, Error]
 @source_file crates/concordia-evolve/src/build.rs
-@source_line 11
+@source_line 15
 
 ---
 
-@type NativeBuild
+@type ModuleBuild
 @kind struct
-@purpose What one build does: the crate, the cargo command and where the library goes
+@purpose What one module build does: the crate, the cargo command and where the output goes
 @fields
+  kind: ModuleKind — The module kind built
   package: str — The plugin crate's package name
-  command: Command — `cargo build -p <package> --features dylib --target-dir <target_dir>`
-  built: PathBuf — The cdylib cargo writes
+  command: Command — The `cargo build` command
+  built: PathBuf — The file cargo writes
   dest: PathBuf — Where the manifest's module path says it goes
 @implements [Debug]
 @source_file crates/concordia-evolve/src/build.rs
-@source_line 38
+@source_line 47
 
 ---
 
@@ -371,6 +407,44 @@
 
 ---
 
+@type FirstParty
+@kind newtype
+@purpose The first-party plugins an engine links, by id, with their pinned folder hashes
+@fields
+  0: dict[PluginId, ContentHash]
+@methods with, pinned, vouches_for
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 13
+
+---
+
+@fn FirstParty.with
+@purpose Adds the plugin whose `evolve.toml` is `manifest`, pinned to its folder hash
+@sig (self, manifest: str) -> FirstParty ! ManifestError
+@calls [PluginManifest.parse, manifest_folder_hash]
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 17
+
+---
+
+@fn FirstParty.pinned
+@purpose `id`'s pinned hash, if `id` is first-party
+@sig (self, id: PluginId) -> ContentHash?
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 24
+
+---
+
+@fn FirstParty.vouches_for
+@purpose Whether an engine approval of `id` at `hash` is valid: `id` is first-party and `hash` is its pinned hash
+@sig (self, id: PluginId, hash: ContentHash) -> bool
+@calls [FirstParty.pinned]
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 30
+
+---
+
 @type ContentHash
 @kind newtype
 @purpose A content hash, written `blake3:<64 hex>`
@@ -434,6 +508,41 @@
 @implements [Debug, Error]
 @source_file crates/concordia-evolve/src/hash.rs
 @source_line 76
+
+---
+
+@type ContentHasher
+@kind newtype
+@purpose The content hash, fed one file at a time in [`content_files`] order (shared by [`content_hash`] and packaging, so...
+@fields
+  0: Hasher
+@methods new, add, finish
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 135
+
+---
+
+@fn ContentHasher.new
+@purpose A hasher with the content domain tag
+@sig () -> ContentHasher
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 139
+
+---
+
+@fn ContentHasher.add
+@purpose Adds one file: its relative path and bytes, each length-prefixed
+@sig (mut self, rel: str, bytes: bytes) -> None
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 146
+
+---
+
+@fn ContentHasher.finish
+@purpose The hash
+@sig (self) -> ContentHash
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 154
 
 ---
 
@@ -581,16 +690,16 @@
 
 @type Approval
 @kind struct
-@purpose A human's approval of one exact content hash
+@purpose A human's approval of one exact content hash (or, for a first-party plugin linked into the engine,...
 @fields
   hash: ContentHash — The approved hash
-  by: str — Who approved it (`human:<name>`)
+  by: str — Who approved it (`human:<name>`, or `engine:first-party`)
   at: str — When, in RFC 3339 UTC (`2026-12-05T12:00:00Z`)
   library_hash: ContentHash? — The approved native library's [`crate::library_hash`], when one was built: a native plugin loads only a copy with...
 @methods try_from
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawApproval]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -599,7 +708,7 @@
 @calls [check_human, check_timestamp]
 @trait_impl TryFrom[RawApproval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -613,7 +722,7 @@
 @methods from
 @implements [Serialize, Deserialize, From[Approval]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -621,7 +730,7 @@
 @sig (a: Approval) -> RawApproval
 @trait_impl From[Approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 61
+@source_line 66
 
 ---
 
@@ -642,7 +751,7 @@
 @methods new, with_license_override
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 74
+@source_line 79
 
 ---
 
@@ -650,7 +759,7 @@
 @purpose A fresh, unapproved entry with no grants
 @sig (manifest: PluginManifest, source: PluginSource, hash: ContentHash, dependencies: dict[PluginId, Version]) -> LockEntry
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 104
+@source_line 109
 
 ---
 
@@ -658,7 +767,7 @@
 @purpose Records the project's licence override reason
 @sig (self, reason: impl Into[str]) -> LockEntry
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 125
+@source_line 130
 
 ---
 
@@ -670,7 +779,7 @@
   | NeedsApproval(reason: ApprovalReason) — It must be (re-)approved before a native module loads
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 133
+@source_line 138
 
 ---
 
@@ -682,10 +791,11 @@
   | NotApproved — It is locked but was never approved
   | HashChanged(approved: ContentHash, current: ContentHash) — Its content changed since the approval
   | LibraryNotApproved — The approval records no native library (it was approved before one was built)
+  | NotFirstParty — An `engine:first-party` approval of a plugin that isn't one of the engine's first-party plugins at its pinned hash
   | LibraryChanged(approved: ContentHash, current: ContentHash) — The native library isn't the one approved
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 145
+@source_line 150
 
 ---
 
@@ -699,6 +809,7 @@
   | Duplicate(id: PluginId) — The same id twice
   | NotLocked(id: PluginId) — The plugin is not locked
   | NotHuman(by: str) — Approval by someone other than a human
+  | NotFirstParty(id: PluginId) — An engine approval of a plugin the engine doesn't link at that hash
   | Timestamp(at: str) — A malformed approval time
   | NotGrantable(capability: Capability) — `net`, which no one may grant in M6
   | NotDeclared(id: PluginId, capability: Capability) — A capability the manifest does not declare
@@ -707,7 +818,7 @@
 @methods from
 @implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 170
+@source_line 178
 
 ---
 
@@ -715,7 +826,7 @@
 @sig (problem: Problem) -> LockError
 @trait_impl From[Problem]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 265
+@source_line 282
 
 ---
 
@@ -724,10 +835,10 @@
 @purpose The whole lockfile: entries by id
 @fields
   entries: dict[PluginId, LockEntry]
-@methods parse, to_text, get, entries, insert, upsert, remove, verdict, library_verdict, entry_mut
+@methods parse, to_text, get, entries, insert, upsert, remove, verdict, verdict_with, library_verdict, entry_mut
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 292
+@source_line 309
 
 ---
 
@@ -736,7 +847,7 @@
 @sig (text: str) -> Lockfile ! LockError
 @calls [LockError.from, classify]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 306
+@source_line 323
 
 ---
 
@@ -745,7 +856,7 @@
 @sig (self) -> str
 @calls [concordia-evolve/lock.lock_text]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 322
+@source_line 339
 
 ---
 
@@ -753,7 +864,7 @@
 @purpose `id`'s entry
 @sig (self, id: PluginId) -> LockEntry?
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 327
+@source_line 344
 
 ---
 
@@ -761,7 +872,7 @@
 @purpose Every entry, sorted by id
 @sig (self) -> impl Iterator[Item=LockEntry]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 332
+@source_line 349
 
 ---
 
@@ -769,7 +880,7 @@
 @purpose Inserts `entry`, replacing any entry for its id wholesale
 @sig (mut self, entry: LockEntry) -> None
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 337
+@source_line 354
 
 ---
 
@@ -778,7 +889,7 @@
 @sig (mut self, entry: LockEntry) -> None
 @calls [Lockfile.insert]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 343
+@source_line 360
 
 ---
 
@@ -786,30 +897,41 @@
 @purpose Removes `id`'s entry
 @sig (mut self, id: PluginId) -> LockEntry?
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 352
+@source_line 369
 
 ---
 
 @fn Lockfile.verdict
-@purpose Whether `id`'s `current` content hash is approved
+@purpose Whether `id`'s `current` content hash is approved by a human (an engine approval never counts here: see...
 @sig (self, id: PluginId, current: ContentHash) -> Verdict
+@calls [Lockfile.verdict_with]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 357
+@source_line 375
+
+---
+
+@fn Lockfile.verdict_with
+@purpose [`Lockfile::verdict`], where an `engine:first-party` approval counts only for a plugin in `first_party` at its...
+@sig (self, id: PluginId, current: ContentHash, first_party: FirstParty) -> Verdict
+@calls [FirstParty.vouches_for]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 381
 
 ---
 
 @fn Lockfile.library_verdict
-@purpose Whether `current`, the hash of the native library about to load, is the one approved
+@purpose Whether `current`, the hash of the native library about to load, is the one a human approved (an engine approval...
 @sig (self, id: PluginId, current: ContentHash) -> Verdict
+@calls [is_engine]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 373
+@source_line 409
 
 ---
 
 @fn Lockfile.entry_mut
 @sig (mut self, id: PluginId) -> LockEntry ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 389
+@source_line 428
 
 ---
 
@@ -820,7 +942,7 @@
   plugin: [LockEntry]
 @implements [Deserialize]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 298
+@source_line 315
 
 ---
 
@@ -1081,6 +1203,33 @@
 
 ---
 
+@type PackageError
+@kind enum
+@purpose Why a plugin could not be packaged
+@variants
+  | Manifest(ProjectError) — The folder has no readable `evolve.toml`.
+  | Hash(HashError) — Collecting or reading its files failed (symlinks and non-UTF-8 names are refused)
+  | Archive(path: str, source: io.Error) — Writing an archive entry failed (e.g. a path the format can't hold)
+@implements [Debug, Error]
+@source_file crates/concordia-evolve/src/package.rs
+@source_line 16
+
+---
+
+@type Package
+@kind struct
+@purpose A packaged plugin
+@fields
+  name: str — `<id>-<version>`: the archive's top folder, and its default file stem
+  bytes: bytes — The archive
+  hash: ContentHash — The content hash of what it holds (what `approve` records)
+  files: [str] — The plugin-relative paths it holds, sorted
+@implements [Debug, Clone]
+@source_file crates/concordia-evolve/src/package.rs
+@source_line 35
+
+---
+
 @type Denial
 @kind struct
 @purpose A refused call: the capability and the scope item the plugin would need
@@ -1316,6 +1465,36 @@
 
 ---
 
+@type ScaffoldError
+@kind enum
+@purpose Why `concordia plugin new` refused
+@variants
+  | Id(error: IdError, suggestion: str) — The id is not `vendor.name`.
+  | CrateName(id: PluginId) — The id starts with a digit, which its crate name can't
+  | Kind(ModuleKind) — A kind there is no template for
+  | NotEmpty(dir: PathBuf) — The target folder already holds files
+  | Engine(path: PathBuf) — The engine checkout lacks the plugin SDK
+  | Io(path: PathBuf, source: io.Error) — Writing a file failed
+@implements [Debug, Error]
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 46
+
+---
+
+@type NewPlugin
+@kind struct
+@purpose What `concordia plugin new` generates
+@fields
+  id: PluginId — The plugin's id
+  kind: ModuleKind — `Native` or `Wasm`
+  dir: Path — The folder to write (created; must be absent or empty)
+  engine: Path — The Concordia source checkout its path dependencies point at
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 92
+
+---
+
 @type PluginsSection
 @kind alias
 @purpose `[plugins]`: plugin id to entry, sorted by id
@@ -1516,19 +1695,36 @@
 
 @fn plan_native_build
 @purpose Plans the build of `plugin`'s native module, with cargo's output in `target_dir`
-@sig (plugin: PluginDir, target_dir: Path) -> NativeBuild ! BuildError
-@calls [package_name, concordia-evolve/native.library_path]
+@sig (plugin: PluginDir, target_dir: Path) -> ModuleBuild ! BuildError
+@calls [plan_build]
 @source_file crates/concordia-evolve/src/build.rs
-@source_line 50
+@source_line 61
 
 ---
 
-@fn build_native_plugin
-@purpose Builds `plugin`'s native module and copies the library to its module path
-@sig (plugin: PluginDir, target_dir: Path) -> PathBuf ! BuildError
-@calls [plan_native_build]
+@fn plan_build
+@purpose Plans the build of `plugin`'s module of `kind` (native or WASM), with cargo's output in `target_dir`
+@sig (plugin: PluginDir, kind: ModuleKind, target_dir: Path) -> ModuleBuild ! BuildError
+@calls [package_name, concordia-evolve/native.library_path]
 @source_file crates/concordia-evolve/src/build.rs
-@source_line 87
+@source_line 67
+
+---
+
+@fn build_plugin
+@purpose Builds every native and WASM module of `plugin` and copies each to its module path; returns what was built, in...
+@sig (plugin: PluginDir, target_dir: Path) -> [(ModuleKind, PathBuf)] ! BuildError
+@calls [run, plan_build]
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 131
+
+---
+
+@fn run
+@purpose Runs one planned build and places its output
+@sig (build: ModuleBuild) -> PathBuf ! BuildError
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 156
 
 ---
 
@@ -1536,7 +1732,7 @@
 @purpose `[package] name` of the crate at `manifest`
 @sig (manifest: Path) -> str ! BuildError
 @source_file crates/concordia-evolve/src/build.rs
-@source_line 104
+@source_line 172
 
 ---
 
@@ -1608,9 +1804,35 @@
 @fn content_hash
 @purpose Hashes every file under `dir` (skipping [`EXCLUDED_DIRS`]): for each file in sorted `/`-separated relative path...
 @sig (dir: Path) -> ContentHash ! HashError
-@calls [collect, hash_file]
+@calls [ContentHasher.new, content_files, ContentHasher.add, read_content_file, ContentHasher.finish]
 @source_file crates/concordia-evolve/src/hash.rs
 @source_line 107
+
+---
+
+@fn manifest_folder_hash
+@purpose The [`content_hash`] of a folder holding only `evolve.toml` with `text` (a first-party plugin's folder as `concordia...
+@sig (text: str) -> ContentHash
+@calls [ContentHasher.new, ContentHasher.add, ContentHasher.finish]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 120
+
+---
+
+@fn content_files
+@purpose The `/`-separated relative paths of the files [`content_hash`] covers, sorted
+@sig (dir: Path) -> [str] ! HashError
+@calls [collect]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 116
+
+---
+
+@fn read_content_file
+@purpose The bytes of `root/rel`
+@sig (root: Path, rel: str) -> bytes ! HashError
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 124
 
 ---
 
@@ -1618,7 +1840,7 @@
 @purpose Hashes one built library file: its bytes, length-prefixed, under a domain tag of its own (so it never equals a...
 @sig (path: Path) -> ContentHash ! HashError
 @source_file crates/concordia-evolve/src/hash.rs
-@source_line 122
+@source_line 162
 
 ---
 
@@ -1626,14 +1848,7 @@
 @purpose Appends the `/`-separated relative paths of the files under `dir/prefix`
 @sig (root: Path, prefix: str, out: [str]) -> None ! HashError
 @source_file crates/concordia-evolve/src/hash.rs
-@source_line 135
-
----
-
-@fn hash_file
-@sig (hasher: Hasher, root: Path, rel: str) -> None ! HashError
-@source_file crates/concordia-evolve/src/hash.rs
-@source_line 168
+@source_line 175
 
 ---
 
@@ -1672,7 +1887,7 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str) -> None ! LockError
 @calls [record_approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 398
+@source_line 437
 
 ---
 
@@ -1681,7 +1896,16 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str, library: ContentHash) -> None ! LockError
 @calls [record_approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 404
+@source_line 443
+
+---
+
+@fn approve_first_party
+@purpose Records the engine's approval ([`crate::FIRST_PARTY_APPROVER`]) of first-party plugin `id` at `at`, refused unless...
+@sig (lock: Lockfile, id: PluginId, at: str, first_party: FirstParty) -> None ! LockError
+@calls [check_timestamp, Lockfile.entry_mut, FirstParty.vouches_for]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 455
 
 ---
 
@@ -1689,7 +1913,7 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str, library_hash: ContentHash?) -> None ! LockError
 @calls [check_human, check_timestamp, Lockfile.entry_mut]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 414
+@source_line 475
 
 ---
 
@@ -1698,7 +1922,15 @@
 @sig (lock: Lockfile, manifest: PluginManifest, capability: Capability, scope: Scope) -> None ! LockError
 @calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capability.covers, Capabilities.set]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 434
+@source_line 495
+
+---
+
+@fn is_engine
+@purpose Whether `approval` is the engine's (a first-party plugin's)
+@sig (approval: Approval?) -> bool
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 527
 
 ---
 
@@ -1706,7 +1938,7 @@
 @purpose `human:<name>`, with a non-empty lowercase actor name
 @sig (by: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 466
+@source_line 532
 
 ---
 
@@ -1714,7 +1946,7 @@
 @purpose `YYYY-MM-DDTHH:MM:SSZ`
 @sig (at: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 476
+@source_line 542
 
 ---
 
@@ -1738,6 +1970,39 @@
 @sig (text: str) -> None ! ManifestError
 @source_file crates/concordia-evolve/src/manifest.rs
 @source_line 283
+
+---
+
+@fn package_plugin
+@purpose Packages the plugin in `dir` (skipping `target/` and `.git/`, as the content hash does)
+@sig (dir: Path) -> Package ! PackageError
+@calls [concordia-evolve/project.read_manifest, content_files, ContentHasher.new, read_content_file, ContentHasher.add, append_entry, ContentHasher.finish]
+@source_file crates/concordia-evolve/src/package.rs
+@source_line 47
+
+---
+
+@fn inside_content
+@purpose Is `out` somewhere the content hash covers in `dir` (so writing it would change the content)?
+@sig (dir: Path, out: Path) -> bool
+@source_file crates/concordia-evolve/src/package.rs
+@source_line 79
+
+---
+
+@fn default_package_path
+@purpose Where the archive goes by default: `<dir>/target/package/<name>.tar` (outside the content)
+@sig (dir: Path, package: Package) -> PathBuf
+@source_file crates/concordia-evolve/src/package.rs
+@source_line 93
+
+---
+
+@fn append_entry
+@purpose Appends one regular file with fixed metadata
+@sig (archive: Builder[bytes], path: str, content: bytes) -> None ! io.Error
+@source_file crates/concordia-evolve/src/package.rs
+@source_line 100
 
 ---
 
@@ -1827,6 +2092,138 @@
 @sig (cycle: [PluginId]) -> [PluginId]
 @source_file crates/concordia-evolve/src/resolve.rs
 @source_line 315
+
+---
+
+@fn parse_new_id
+@purpose Validates `text` as a plugin id, suggesting a valid one when it isn't
+@sig (text: str) -> PluginId ! ScaffoldError
+@calls [concordia-evolve-api.PluginId.new, suggest_id]
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 104
+
+---
+
+@fn suggest_id
+@purpose A valid id close to `text`: lowercased, other characters as `-`, and a `<vendor>.` prefix when it has one segment
+@sig (text: str) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 117
+
+---
+
+@fn slug_segment
+@purpose Lowercase ASCII letters and digits, with every other run as one `-`, trimmed of `-`
+@sig (text: str) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 131
+
+---
+
+@fn new_plugin
+@purpose Writes a new plugin from the template; returns the files written, relative to its folder
+@sig (spec: NewPlugin) -> [str] ! ScaffoldError
+@calls [ensure_empty, variables, write, render]
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 144
+
+---
+
+@fn ensure_empty
+@purpose Refuses a folder that holds anything; an absent folder is fine
+@sig (dir: Path) -> None ! ScaffoldError
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 162
+
+---
+
+@fn write
+@sig (path: Path, text: str) -> None ! ScaffoldError
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 179
+
+---
+
+@fn render
+@purpose Fills every `{{name}}` in `template`
+@sig (template: str, vars: [(str, str)]) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 191
+
+---
+
+@fn variables
+@purpose The template's placeholders for `spec`
+@sig (spec: NewPlugin) -> [(str, str)] ! ScaffoldError
+@calls [concordia-evolve-api.PluginId.as_str, concordia-evolve-api.PluginId.last_segment, type_name, engine_path, features, api_features, capabilities, wasm_impl, build_hint, trust_hint, capability_task]
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 202
+
+---
+
+@fn type_name
+@purpose The plugin type's name: the id's segments in PascalCase (`acme.my-tool` → `AcmeMyTool`)
+@sig (id: str) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 235
+
+---
+
+@fn engine_path
+@purpose The engine checkout as the plugin's `Cargo.toml` names it: relative when it can be
+@sig (dir: Path, engine: Path) -> str ! ScaffoldError
+@calls [concordia-evolve/project.project_relative]
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 248
+
+---
+
+@fn features
+@sig (wasm: bool) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 260
+
+---
+
+@fn api_features
+@sig (wasm: bool) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 268
+
+---
+
+@fn capabilities
+@sig (wasm: bool) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 272
+
+---
+
+@fn wasm_impl
+@sig (wasm: bool, ty: str) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 280
+
+---
+
+@fn build_hint
+@sig (wasm: bool, id: str) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 290
+
+---
+
+@fn trust_hint
+@sig (wasm: bool, id: str) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 302
+
+---
+
+@fn capability_task
+@sig (wasm: bool) -> str
+@source_file crates/concordia-evolve/src/scaffold.rs
+@source_line 314
 
 ---
 

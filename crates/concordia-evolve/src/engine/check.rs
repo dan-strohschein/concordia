@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::state::{PluginsHandle, project_error};
-use crate::{CheckedPlugin, PluginCheck, PluginId, Problem, ProblemKind, Severity, check_project};
+use crate::{
+    CheckedPlugin, PluginCheck, PluginId, Problem, ProblemKind, Severity, check_project_with,
+};
 
 /// A tool definition over this many tokens draws a warning (decision D5).
 pub const TOOL_TOKEN_BUDGET: usize = 2_000;
@@ -63,7 +65,8 @@ pub(crate) fn run(engine: &Engine, only: Option<&PluginId>) -> Result<PluginChec
             .map(|(id, l)| (id.clone(), l.plugin.desc().methods.clone()))
             .collect(),
     };
-    let problems = check_project(&plugins.root, only, &[&sizes]).map_err(project_error)?;
+    let problems = check_project_with(&plugins.root, only, &[&sizes], &plugins.first_party)
+        .map_err(project_error)?;
     let loaded: BTreeSet<&PluginId> = plugins.loaded.keys().collect();
     let missing = missing_plugins(engine, &loaded)
         .into_iter()

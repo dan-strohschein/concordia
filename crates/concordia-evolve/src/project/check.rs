@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::list::needs_approval;
 use super::{PluginProject, ProjectError, read_manifest};
+use crate::FirstParty;
 use crate::{
     Capability, Environment, LockEntry, ModuleKind, PluginEntry, PluginId, PluginManifest,
     PluginSource, ResolveError, Verdict, check_license, content_hash, resolve,
@@ -102,8 +103,18 @@ pub fn check_project(
     only: Option<&PluginId>,
     extra: &[&dyn PluginCheck],
 ) -> Result<Vec<Problem>, ProjectError> {
+    check_project_with(root, only, extra, &FirstParty::default())
+}
+
+/// [`check_project`] for an engine linking `first_party` (their engine approvals count).
+pub fn check_project_with(
+    root: &Path,
+    only: Option<&PluginId>,
+    extra: &[&dyn PluginCheck],
+    first_party: &FirstParty,
+) -> Result<Vec<Problem>, ProjectError> {
     let project = match PluginProject::open(root) {
-        Ok(project) => project,
+        Ok(project) => project.with_first_party(first_party.clone()),
         Err(e @ (ProjectError::NotAProject { .. } | ProjectError::Io { .. })) => return Err(e),
         Err(e) => return Ok(vec![project_problem(&e)]),
     };
@@ -254,7 +265,7 @@ impl PluginProject {
                 "its files changed since it was locked (the content hash differs)".into(),
             ));
         } else if needs_approval(&manifest.modules)
-            && self.lock.verdict(id, &current) != Verdict::Approved
+            && self.lock.verdict_with(id, &current, &self.first_party) != Verdict::Approved
         {
             problems.push(Problem::error(
                 ProblemKind::Lock,
