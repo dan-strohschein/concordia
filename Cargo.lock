@@ -767,6 +767,7 @@ dependencies = [
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",
+ "concordia-plugin-obj",
  "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
@@ -1031,9 +1032,11 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "concordia-api",
+ "concordia-assets",
  "concordia-command",
  "concordia-core",
  "concordia-evolve-api",
+ "concordia-gen",
  "concordia-reflect",
  "concordia-script",
  "concordia-script-native",
@@ -1512,6 +1515,19 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "winit",
+]
+
+[[package]]
+name = "concordia-plugin-obj"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-evolve",
+ "concordia-evolve-api",
+ "concordia-import-obj",
+ "concordia-reflect",
+ "concordia-script",
+ "tempfile",
 ]
 
 [[package]]

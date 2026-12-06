@@ -65,7 +65,9 @@ impl PluginProject {
                     None => (ApprovalState::Unknown, None),
                     Some(m) if !has_native(&m) => (ApprovalState::NotRequired, None),
                     Some(_) => match content_hash(&dir) {
-                        Ok(hash) => approval_state(&self.lock.verdict(id, &hash)),
+                        Ok(hash) => {
+                            approval_state(&self.lock.verdict_with(id, &hash, &self.first_party))
+                        }
                         Err(_) => (ApprovalState::Unknown, None),
                     },
                 };
@@ -102,6 +104,7 @@ fn approval_state(verdict: &Verdict) -> (ApprovalState, Option<&'static str>) {
                 ApprovalReason::NotApproved => "not_approved",
                 ApprovalReason::HashChanged { .. } => "hash_changed",
                 ApprovalReason::LibraryNotApproved => "library_not_approved",
+                ApprovalReason::NotFirstParty => "not_first_party",
                 ApprovalReason::LibraryChanged { .. } => "library_changed",
             }),
         ),

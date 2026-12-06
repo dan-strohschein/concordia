@@ -163,6 +163,17 @@ A panic in `register`, a system or a method never crosses the ABI: a load fails 
 ### Shipping
 A shipping build links enabled native plugins statically (`NativeHost::link(id, plugin())`, the `ModuleSource::Linked` path). The same code runs either way, so static and dylib builds give identical world hashes.
 
+## First-party plugins (M6 6.7a)
+The engine links some of its own features as plugins, and `concordia new` enables them:
+
+| Plugin | What it adds | Crate |
+|---|---|---|
+| `concordia.obj` | the Wavefront OBJ importer (`.obj` with `.mtl` materials and textures) | `concordia-plugin-obj` (wraps `concordia-import-obj`) |
+
+- **In a new project** each one has its manifest in `plugins/<id>/evolve.toml`, a `[plugins]` entry and a lock entry approved by `engine:first-party`. The engine binary contains the code, so there is no library to build or approve. `concordia plugin list` shows them as approved, and `check` accepts them while the folder holds the engine's own manifest. If you edit the folder, it no longer matches the pinned hash and is reported as unapproved. Restore its `evolve.toml`, or review the change and approve it yourself with `concordia plugin approve <id>`.
+- **Turning one off:** `concordia plugin remove concordia.obj`, or `enabled = false` in its `[plugins]` entry. OBJ files still import, through the engine's built-in OBJ importer. With the plugin on, its importer is used instead. Both are the same importer with the same name and version, so sidecars (`importer: "obj"`), import keys and provenance (ADR-0122) don't change, and nothing re-imports when you toggle it.
+- **Projects without `[plugins]`** (made before M6, or with `--minimal`) use the built-in importers exactly as before.
+
 ## Differences from other engines
 - **Unreal:** a plugin is trusted code with a `.uplugin` descriptor and module types; Evolve's `evolve.toml` plays that role and a native module is a plugin module. Sandboxed WASM plugins, capabilities and grants have no Unreal counterpart, and native code needs an approval of its hash (by design, ADR-0141); plugins enable live.
 - **Godot:** GDExtension is native and trusted; EditorPlugin is editor-only. Neither is sandboxed.
