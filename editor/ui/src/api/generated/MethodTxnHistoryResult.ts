@@ -16,7 +16,7 @@ export interface HistoryRow {
   /**
    * Who.
    *
-   * Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.
+   * Who makes a change: <human|agent|system|tool|script|plugin>:<name>[#n], e.g. agent:claude-code.
    */
   actor: string;
   /**

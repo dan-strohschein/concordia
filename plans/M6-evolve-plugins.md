@@ -1,5 +1,5 @@
 # M6: Evolve (plugin system)
-Status: Refined (6.0 approved 2026-12-05); wave 0 starting · Depends on: M0 (reflection, command log, Engine API, MCP), M2 (tier-1 native hot-reload host `concordia-script-native`, WASM component host `concordia-script-wasm`, importer framework); can run in parallel with M3 · Detail level: **Refined (6.0)** · Estimated effort: ~7 weeks (range 5–10; was ~10), author plus agents
+Status: In progress, wave 1 (6.0 approved 2026-12-05; wave 0 done: spikes S1 and S2 decided, 6.1 #421, 6.2a #422; wave 1: 6.2b, 6.5a, 6.6a) · Depends on: M0 (reflection, command log, Engine API, MCP), M2 (tier-1 native hot-reload host `concordia-script-native`, WASM component host `concordia-script-wasm`, importer framework); can run in parallel with M3 · Detail level: **Refined (6.0)** · Estimated effort: ~7 weeks (range 5–10; was ~10), author plus agents
 
 > **From M5's refinement (2026-12-03):** M5's importers keep unmapped source components out of scenes, in an `import-provenance.ron` sidecar (ADR-0122), and leave unknown-component preservation in scenes to M6. They are built on today's `Importer` trait and methods, so M6's `Registrar::importer` can wrap them without changing their tests. A GDExtension on the reference port's path is stubbed in Rust by M5; native plugins are M6's.
 
@@ -120,10 +120,39 @@ About **7 weeks** (range 5–10) of author-plus-agents effort, against the outli
 
 ### As built
 #### 6.0a spike S1 (WIT shape, capability granularity)
-_(pending)_
+Branch `m6/6.0a-spike-wit` (b38dcde8; throwaway, kept on the remote as evidence). Built on wasmtime =51.0.1, wit-bindgen 0.63 and `wasm32-wasip2`, release, with the host on `concordia_script_wasm::engine_config`. Load average was about 10 on 24 cores; medians of 3 runs.
+
+| Measure | A (one world, SDK defaults) | B (core + `include` worlds) |
+|---|---|---|
+| Guest lines the author writes | 48 | 69 (1.44× A) |
+| `.wasm` size (bytes) | 99,427 | 99,365 |
+| Instantiate + describe, median of 50 (µs) | 10.95 | 11.22 (1.02× A) |
+| Host binding lines | 52 | 87 |
+
+The gated `api-invoke` (ns per call, median of 10⁵ calls; fuel was 321 per call in every case, because the gate runs in the host):
+
+| Gate | Allowed | Denied |
+|---|---|---|
+| None | 167.9 | — |
+| Boolean | 174.7 | 231.2 |
+| 5 method globs | 253.6 | 302.2 |
+
+**Decisions:**
+- **Shape A** (the author's decision, 2026-12-05). B's guest code is 1.44× A's, so it fails the ≤ 1.2× rule. A's risk is versioning: a component built against an older world fails at load with `no export … found`. The fix is that **the host also loads the previous minor world version (N-1)**, recorded in ADR-0144 and built in 6.4.
+- **Scoped grants** (method globs and directory scopes). They cost +79 ns per call over boolean grants, under the ≤ 1 µs bar (ADR-0141). A denial names the exact grant, e.g. `concordia plugin grant hello.wasm api.mutate=entity.spawn`.
+- **For 6.4:** fully qualify world names (`concordia:evolve/plugin@0.1.0`). Map `concordia:game` to `concordia_script_guest::wasm::bindings` with `with:`, so its types aren't generated twice. The host's denial message allocation is not metered by fuel.
 
 #### 6.0b spike S2 (opaque round trip)
-_(pending)_
+Branch `m6/6.0b-spike-opaque` (0257f39a; throwaway, kept on the remote as evidence).
+
+| | Files | Canonical today | Method 1 (generic re-emit) byte-identical | Method 2 (span slicing) byte-identical |
+|---|---|---|---|---|
+| Every tracked `.scene.ron`/`.prefab.ron` | 43 | 29 | 42/43, **29/29 canonical** | 42/43, **29/29 canonical** |
+| Proptest, arbitrary canonical scenes | 5,000 | 5,000 | 5,000 | 5,000 |
+
+- **The one miss (both methods)** is `noncanonical.scene.ron`, whose hand comment is replaced by the regenerated header. ADR-0009 documents this, and `fmt` does the same. There were no float, field-order, enum, map or string differences.
+- **Method 2's parse cost:** lantern_hall (1.37 MB, release, median of 20 over 3 alternating rounds) goes from 7.5 to 8.6 ms, about +13%.
+- **Decision: method 1**, by the approved rule (100% of canonical files). It needs no parser change, and the opaque value stays a tree, so id remapping works on it as it does on JSON. 6.5a builds it (ADR-0142).
 
 #### 6.1
 **Built (2026-12-05):** the new crate `concordia-evolve`, the pure plugin model, with no loading, no dylibs and no wasmtime.
@@ -151,7 +180,21 @@ _(pending)_
 **Known gaps:** none.
 
 #### 6.2a
-_(pending)_
+The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
+- `ActorKind::Plugin` (`plugin`), in `ACTOR_PATTERN`, the parser's kind hint, `Display`/serde and the reflected docs; `Actor::is_plugin`. Plugin ids already fit the name grammar (`[a-z0-9][a-z0-9._-]{0,63}`).
+- `ApiErrorKind::CapabilityDenied` (−32020) and `ApiError::capability_denied(plugin, capability, scope)`: `data {kind, plugin, capability, scope?, suggestions: ["concordia plugin grant <id> <capability>[=<scope>]", …]}`.
+- `concordia_api::refuse_plugin_actor` guards the wire (`Engine::handle_jsonrpc`, so stdio and WebSocket, `session.open` included) and MCP (`tools.rs`, beside `reject_human`; `concordia mcp --actor plugin:…` fails to start with `StartError::PluginActor`).
+- Deliberate snapshot changes (only the actor `pattern` and docs gain `plugin`): 8 insta snapshots (studio method schemas, anim `key_set`/`key_delete` params, rig method schemas, input inject, scripting graph tools, render capture, the M1 MCP screenshot gate) and the regenerated `editor/ui` types (`MethodTxn{History,Undo,UndoTo,Redo}Result.ts`) and `rig.apply.params.schema.json` fixture.
+- Studio needed no code change: gates, the director check, question addressees and the role filter compare `ActorKind::Agent` or `is_human`, so a plugin actor never approves; `plugin_actor_cannot_approve_a_task` pins it.
+
+**Decisions**
+- **Plugin actors are refused from clients at the transport, not in `Engine::call`.** Why: an agent must not impersonate a plugin, but the plugin host is in-process Rust and records `plugin:<id>` through `Engine::call` (as `api.mutate` grants will) or `CommandLog` (as `script.reload` does); the wire entry point is the one place every remote client passes.
+- **The refusal is `ActorMalformed` (−32004) at `/actor`, like `reject_human`.** Why: the same class of mistake (an actor this channel may not use), so clients already handle it; `NotPermitted` is for Studio gates and scopes.
+- **The check is one shared function in `concordia-api`, used by the wire and by MCP.** Why: no duplicate functionality; the MCP check sits beside `reject_human` as the brief asks, and calls it.
+- **The check is a `plugin:` prefix match on the raw string,** as `reject_human` does. Why: a malformed `plugin:X` is refused either way, and parsing first would make the error depend on the name.
+- **`capability_denied` takes plain strings for capability and scope.** Why: the capability vocabulary is 6.4's (the WASM policy); this step only fixes the error's shape. With no scope the suggestion is `concordia plugin grant <id> <capability>` (6.6a owns the CLI grammar).
+- **`CapabilityDenied`'s default suggestion stays after the exact grant line.** Why: `ApiError::suggest` puts specific suggestions first, as every kind does; the grant line is `suggestions[0]`.
+- **By design, against other engines:** Unreal attributes edits to the user, not a plugin, and has no plugin actor; Godot and Bevy have no attribution. The `plugin:<id>` actor is our deliberate difference (ADR-0011, rule: every mutation is attributed).
 
 #### 6.2b
 _(pending)_

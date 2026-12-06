@@ -8,7 +8,7 @@ The single path for mutating an edit world. Every change is an `EditOp` (data, n
 - `EditOp` (`Spawn`, `Despawn`, `SetComponent`, `RemoveComponent`, `MigrateType`, `Document`, `File`, `Opaque`) and `AppliedOp`
 - Opaque components (M6 6.5a, ADR-0142): `EditOp::Opaque { id, component, value }` stores or clears a missing plugin's component in the world's `OpaqueTable` (re-exported from Terra); it is refused for a missing entity or a registered component, and `Despawn`'s inverse restores the entity's opaque entries.
 - Applying, undoing, redoing and replaying take `&mut TypeRegistry` (2.6d): a `MigrateType` op registers the script type's new version, converts every stored value through reflect `migrate`, and its inverse (remove the component, return to the previous version, set every previous value) restores the exact previous version and values
-- `Actor` (`<human|agent|system|tool|script>:<name>[#n]`, reflected as a string with `ACTOR_PATTERN`) and `Author` (actor + session)
+- `Actor` (`<human|agent|system|tool|script|plugin>:<name>[#n]`, reflected as a string with `ACTOR_PATTERN`) and `Author` (actor + session). `plugin:<id>` names an Evolve plugin by its id (`plugin:acme.hello`); the grammar is the same for every kind (M6 6.2a, ADR-0011)
 - `Journal` (`open`, `load`, `append`), `JournalEntry`, `Event`, `replay_journal`
 - `CommandError`, `History`, `HistoryEntry`
 
@@ -18,6 +18,7 @@ The single path for mutating an edit world. Every change is an `EditOp` (data, n
 - A failing op rolls back its whole transaction. In an explicit transaction this records an `abort` with reason `op_failed`; an implicit single-op transaction that fails records nothing.
 - A commit, undo or redo is journaled before it counts: if the journal write fails, the world is rolled back.
 - Empty commits are not recorded.
+- `plugin:<id>` actors are recorded only by the plugin host (in-process `Engine::call` or `CommandLog`); the Engine API wire (`Engine::handle_jsonrpc`) and MCP refuse them from clients with `ActorMalformed`, so no client can impersonate a plugin.
 - Undo and redo are rejected while a transaction is open; any actor may undo, and the undo is attributed to that actor. `undo_to` is a run of ordinary undos (one journal entry each).
 - `HistoryEntry` carries the journal time and the entities a commit touched (undo/redo rows copy their target's); nothing new is journaled for them.
 - The journal is append-only JSONL with `v: 1`; `seq` increases by 1 across restarts; `ts_ms` is audit-only and never read by replay.

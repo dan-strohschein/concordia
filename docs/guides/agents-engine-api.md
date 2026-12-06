@@ -154,7 +154,7 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 - Translate units with the `translate.*` methods (skill `concordia-port-gdscript`, guide `docs/guides/porting-from-godot.md`): `translate.list` → `translate.inspect` → `translate.map` → `translate.scaffold` → translate → `translate.verify` → `translate.mark`. `translate.oracle` records Godot's own results. None needs an API key.
 
 ## Rules
-- Every mutating call needs an actor: `"actor": "agent:<role>"` or the session default. Grammar: `<human|agent|system|tool|script>:<name>[#n]`, lowercase names.
+- Every mutating call needs an actor: `"actor": "agent:<role>"` or the session default. Grammar: `<human|agent|system|tool|script|plugin>:<name>[#n]`, lowercase names. `plugin:<id>` (e.g. `plugin:acme.hello`) is recorded only by the plugin host; a client that sends it (over MCP or the wire, in `actor` or `session.open`) gets `ActorMalformed`.
 - Entity ids are UUID strings. If you pass a name instead, the error tells you the matching id.
 - Component values are JSON in serde's shape: structs are objects, glam vectors are arrays (`Vec3` = `[x, y, z]`, `Quat` = `[x, y, z, w]`), enums are `"Variant"` or `{"Variant": payload}`.
 - While your transaction is open, other sessions' edits fail with `TxnConflict`. Open transactions abort after 120 s or when the session closes.
@@ -305,6 +305,7 @@ Errors are JSON-RPC errors whose `data` says what to do next (ADR-0031): `kind`,
 | −32017 | `EngineExited` | the shared engine's host (editor or another server) exited; call again to reconnect, then `scene_open` your scene (unsaved edits are gone) |
 | −32018 | `ScriptFailed` | fix the module the message names, rebuild it, then `script.reload` |
 | −32019 | `ReplayMismatch` | open the scene and build the replay was recorded with (see `mismatches`), or pass `"force": true` |
+| −32020 | `CapabilityDenied` | a plugin used a capability it was not granted (`plugin`, `capability`, `scope`); a human runs the `concordia plugin grant <id> <capability>=<scope>` line in `suggestions`, then retries |
 | −32602 | `InvalidParams` | match `expected` at `pointer` |
 | `import.scan` | | `{format, source, dest}` → what a source project holds, counted by type with how each maps (projects with `[assets]`; writes nothing) |
 | `import.run` | yes | `{format, source, dest, actor?, scan_fab_cache?, fab_cache?}` → `{files_written, summary, entries, report, provenance, license_report, licenses}` (imports a whole Godot, Unreal or interchange project under `dest`; scripts become units in `port/units/`; writes `license-report.ron`/`.md` and never waits on them) |

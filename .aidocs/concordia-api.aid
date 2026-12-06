@@ -1117,6 +1117,7 @@
   | EngineExited — The shared engine this client was attached to has exited (ADR-0082)
   | ScriptFailed — A gameplay script module failed to load, reload or migrate (ADR-0061)
   | ReplayMismatch — A replay was recorded with a different build, scene, seed or input map (ADR-0072)
+  | CapabilityDenied — A plugin used a capability it was not granted (ADR-0141)
 @methods code, from_name, name, default_message, default_suggestion
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
 @source_file crates/concordia-api/src/error.rs
@@ -1195,7 +1196,7 @@
   kind: ApiErrorKind — The kind
   message: str — Human- and agent-readable message
   data: ErrorData — Structured details (boxed to keep `Result<_, ApiError>` small)
-@methods new, from_kind, code, suggest, see, at, with, to_jsonrpc, from_jsonrpc, set_data_field
+@methods new, capability_denied, from_kind, code, suggest, see, at, with, to_jsonrpc, from_jsonrpc, set_data_field
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-api/src/error.rs
 @source_line 272
@@ -2545,6 +2546,24 @@
 @calls [EngineModule.resources, check_resource, EngineModule.name, internal]
 @source_file crates/concordia-api/src/resource.rs
 @source_line 70
+
+---
+
+@fn ApiError.capability_denied
+@purpose −32020: `plugin` used `capability` (optionally on `scope`) without a grant; suggests the exact grant line
+@sig (plugin: str, capability: str, scope: str?) -> ApiError
+@calls [ApiError.new, ApiError.suggest, ApiError.with]
+@source_file crates/concordia-api/src/error.rs
+@source_line 309
+
+---
+
+@fn refuse_plugin_actor
+@purpose Refuses a client-sent `plugin:*` actor: only the in-process plugin host records plugin actors
+@sig (actor: Value?) -> None ! ApiError
+@calls [ApiError.new, ApiError.suggest, ApiError.at]
+@source_file crates/concordia-api/src/rpc.rs
+@source_line 61
 
 ---
 

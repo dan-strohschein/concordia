@@ -87,6 +87,11 @@ pub enum StartError {
         "{0} is a human actor; MCP clients act as agent:<role>, e.g. --actor agent:claude-code"
     )]
     HumanActor(Actor),
+    /// `plugin:*` actors are recorded only by the plugin host, never by an MCP client.
+    #[error(
+        "{0} is a plugin actor; only the plugin host acts as a plugin. MCP clients act as agent:<role>, e.g. --actor agent:claude-code"
+    )]
+    PluginActor(Actor),
     /// The engine rejected the configuration or the startup scene.
     #[error("engine: {0}")]
     Engine(#[from] ApiError),
@@ -132,6 +137,9 @@ impl ConcordiaServer {
     pub async fn start(options: Options) -> Result<Self, StartError> {
         if options.actor.is_human() {
             return Err(StartError::HumanActor(options.actor));
+        }
+        if options.actor.is_plugin() {
+            return Err(StartError::PluginActor(options.actor));
         }
         let methods = MethodRegistry::with_core(&options.modules)?;
         let connection = connect(&options).await?;

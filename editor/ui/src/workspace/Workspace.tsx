@@ -55,13 +55,17 @@ export function Workspace(props: Props) {
             );
           if (tab.kind === "graph")
             return (
-              <section key={id} aria-label="Graph panel" style={body(shown)}>
+              <section key={id} aria-label="Graph panel" className="cn-dock" style={body(shown)}>
                 <GraphPanel session={session} path={tab.path} roleColor={roleColor} onAgentEdit={() => mark(id)} />
               </section>
             );
           return (
             shown && (
-              <div key={id} style={{ height: "100%", overflow: "auto" }}>
+              <div
+                key={id}
+                className={tab.kind === "board" ? "cn-dock" : undefined}
+                style={{ height: "100%", overflow: "auto", padding: tab.kind === "board" ? 8 : 0 }}
+              >
                 {tab.kind === "board" ? <TaskBoard session={session} studio={studio} /> : panel(tab.kind)}
               </div>
             )

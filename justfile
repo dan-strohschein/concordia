@@ -233,6 +233,7 @@ gate milestone: ci
 # M16: each effect's CPU-reference, off-is-bit-for-bit, energy, flicker and convergence tests
 # and the post defaults, items 1-5; `concordia new`'s defaults, item 6; 16.7c's importer
 # mappings, item 7; M9's quality, fallback and fog-hall gates on their pinned scenes, item 8).
+# M18 is editor-only: its gate is `just editor-gate` (the editor suite and tests/e2e/m18.spec.ts).
 # M15: the unwrapper's determinism (1, 2 and 8 threads; its pinned Linux hashes), R4's bars and
 # chart counts over the corpus, and 15.2b's byte-identity pins and thread-count check at import
 # (items 1 and 5).
@@ -240,6 +241,7 @@ gate milestone: ci
 # a new gate file (M5's `m5_godot_playable`, 5.8) needs only its `mod` line in `integration/main.rs`.
 gate-tests milestone:
     prefix=$(echo "{{milestone}}" | tr '[:upper:]' '[:lower:]' | sed 's/-/_minus/'); \
+    if [ "$prefix" = "m18" ]; then just editor-gate; exit $?; fi; \
     if ! ls tests/gates/${prefix}_*.rs >/dev/null 2>&1; then \
         echo "No gate tests for {{milestone}} yet (expected tests/gates/${prefix}_*.rs); they are written when the milestone's gate is built." >&2; \
         exit 1; \
@@ -371,6 +373,12 @@ editor-test: need-pnpm
     cd editor/ui && pnpm install --frozen-lockfile --ignore-scripts && pnpm lint && pnpm test
     cargo build -q -p concordia-cli
     cd editor/ui && pnpm e2e
+
+# M18's gate (an editor-only milestone): the whole editor suite (lint with the licence check, unit
+# tests including every colour-literal and WCAG check, every e2e spec), then the gate spec on its own.
+editor-gate: need-pnpm
+    just editor-test
+    cd editor/ui && pnpm exec playwright test tests/e2e/m18.spec.ts
 
 # Editor UI dev server (pass ?engine=ws://127.0.0.1:<port>/?token=<token> from `concordia headless --ws`).
 editor-dev: need-pnpm
