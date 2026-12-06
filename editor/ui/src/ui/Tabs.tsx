@@ -1,4 +1,5 @@
 // A tab strip: click or arrow keys activate a tab; closable tabs have their own close button.
+import { useCue } from "../sound/context";
 import { useRef } from "react";
 
 import { Icon, type IconName } from "../icons/Icon";
@@ -24,6 +25,7 @@ interface Props {
 
 /** The tab strip (the panels themselves are the caller's). */
 export function Tabs({ label, tabs, active, onActivate, onClose }: Props) {
+  const cue = useCue();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const step = (from: number, by: number) => {
     const next = tabs[(from + by + tabs.length) % tabs.length];
@@ -45,7 +47,11 @@ export function Tabs({ label, tabs, active, onActivate, onClose }: Props) {
             aria-selected={tab.id === active}
             tabIndex={tab.id === active ? 0 : -1}
             data-effect="lock"
-            onClick={() => onActivate(tab.id)}
+            onPointerEnter={() => cue("hover")}
+            onClick={() => {
+              cue("click");
+              onActivate(tab.id);
+            }}
             onKeyDown={(e) => {
               if (e.key === "ArrowRight") step(i, 1);
               if (e.key === "ArrowLeft") step(i, -1);
@@ -61,7 +67,10 @@ export function Tabs({ label, tabs, active, onActivate, onClose }: Props) {
               className="cn-tab-close"
               aria-label={`Close ${tab.label}`}
               data-effect="edge"
-              onClick={() => onClose(tab.id)}
+              onClick={() => {
+                cue("click");
+                onClose(tab.id);
+              }}
             >
               <Icon name="close" size={12} />
             </button>
