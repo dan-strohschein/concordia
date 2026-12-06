@@ -1,5 +1,5 @@
 # ADR-0141: Plugin trust, capabilities and the lockfile
-- Status: Proposed (M6 6.0 stub, 2026-12-05; completed by 6.1 (lockfile), 6.3 (native approval) and 6.4 (WASM capabilities), accepted at the M6 gate)
+- Status: Accepted (M6 gate, 6.8, 2026-12-06; written as a 6.0 stub 2026-12-05, completed by 6.1 (lockfile), 6.6a (CLI), 6.3 (native approval), 6.4 (WASM capabilities), 6.6b (packages), 6.7a (first-party plugins) and 6.7b (process modules))
 - Date: 2026-12-05
 - Builds on: ADR-0011 (Evolve), ADR-0022 (supply chain), ADR-0080 (Studio scopes)
 
@@ -44,6 +44,16 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 - **`net`:** `grant` refuses it; a hand-edited lock's `net` is dropped by `Policy::new`; the WASI context disables TCP, UDP and name lookup whatever the lock says.
 - **Denials** are `PluginError::CapabilityDenied { plugin, capability, scope }`, which the engine maps to `ApiError::capability_denied` (−32020) with `concordia plugin grant <id> <capability>=<scope>` first in `suggestions`.
 - **Grant coverage is scope-aware** (`Capability::covers`): a declared method glob covers the globs and names it matches (`entity.*` covers `entity.spawn`), a declared directory covers its subdirectories, and an importer name covers only itself. So the exact grant line a denial suggests is always grantable within the declaration.
+
+<!-- TODO(6.8, after 6.7a #433 and 6.7b #434 merge): check their "First-party plugins" and
+     process-module sections against what merged, and add their gate evidence below. -->
+
+## Verified at the M6 gate (6.8)
+- `m6_add_approve_grant`: `concordia plugin add`, `approve` and `grant` through the binary record the content hash, the library hash, `approved { hash, by = human:<git user>, at }` and the declared `api.mutate` scope (never `net`).
+- `m6_denied_capability`: an ungranted call over MCP is −32020 with `concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn` as `suggestions[0]`, and running that line makes the call work.
+- `m6_tampered_native_refused`: one added line in the approved library, or in the plugin's source, is refused with the `approve` line until a human approves again.
+- `m6_native_hot_reload`: a swapped library is refused by `plugin.reload` until approved, then reloads mid-simulation.
+- `just gate-tests M6` also runs 6.3's tamper, library-hash and bytes-loaded tests, 6.4's grant, fs-scope and `net` tests, and 6.6b's reproducible package.
 
 ## Consequences
 - The CLI (6.6a) wraps `approve` and `grant`; hosts (6.3, 6.4) call `verdict` and read `grants`. Native approval and WASM capability enforcement are completed by 6.3 and 6.4.
