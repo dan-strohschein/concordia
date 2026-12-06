@@ -105,15 +105,55 @@ pub enum HashError {
 /// Hashes every file under `dir` (skipping [`EXCLUDED_DIRS`]): for each file in sorted
 /// `/`-separated relative path order, its path and bytes, each length-prefixed.
 pub fn content_hash(dir: &Path) -> Result<ContentHash, HashError> {
+    let mut hasher = ContentHasher::new();
+    for rel in &content_files(dir)? {
+        hasher.add(rel, &read_content_file(dir, rel)?);
+    }
+    Ok(hasher.finish())
+}
+
+/// The `/`-separated relative paths of the files [`content_hash`] covers, sorted.
+pub(crate) fn content_files(dir: &Path) -> Result<Vec<String>, HashError> {
     let mut files = Vec::new();
     collect(dir, "", &mut files)?;
     files.sort();
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(b"concordia-evolve content v1\0");
-    for rel in &files {
-        hash_file(&mut hasher, dir, rel)?;
+    Ok(files)
+}
+
+/// The bytes of `root/rel`.
+pub(crate) fn read_content_file(root: &Path, rel: &str) -> Result<Vec<u8>, HashError> {
+    let path = root.join(rel);
+    let mut bytes = Vec::new();
+    std::fs::File::open(&path)
+        .and_then(|mut f| f.read_to_end(&mut bytes))
+        .map_err(|source| HashError::Io { path, source })?;
+    Ok(bytes)
+}
+
+/// The content hash, fed one file at a time in [`content_files`] order (shared by
+/// [`content_hash`] and packaging, so both hash the same way).
+pub(crate) struct ContentHasher(blake3::Hasher);
+
+impl ContentHasher {
+    /// A hasher with the content domain tag.
+    pub(crate) fn new() -> Self {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(b"concordia-evolve content v1\0");
+        Self(hasher)
     }
-    Ok(ContentHash(*hasher.finalize().as_bytes()))
+
+    /// Adds one file: its relative path and bytes, each length-prefixed.
+    pub(crate) fn add(&mut self, rel: &str, bytes: &[u8]) {
+        self.0.update(&(rel.len() as u64).to_le_bytes());
+        self.0.update(rel.as_bytes());
+        self.0.update(&(bytes.len() as u64).to_le_bytes());
+        self.0.update(bytes);
+    }
+
+    /// The hash.
+    pub(crate) fn finish(self) -> ContentHash {
+        ContentHash(*self.0.finalize().as_bytes())
+    }
 }
 
 /// Hashes one built library file: its bytes, length-prefixed, under a domain tag of its own (so
@@ -162,18 +202,5 @@ fn collect(root: &Path, prefix: &str, out: &mut Vec<String>) -> Result<(), HashE
             out.push(rel);
         }
     }
-    Ok(())
-}
-
-fn hash_file(hasher: &mut blake3::Hasher, root: &Path, rel: &str) -> Result<(), HashError> {
-    let path = root.join(rel);
-    let mut bytes = Vec::new();
-    std::fs::File::open(&path)
-        .and_then(|mut f| f.read_to_end(&mut bytes))
-        .map_err(|source| HashError::Io { path, source })?;
-    hasher.update(&(rel.len() as u64).to_le_bytes());
-    hasher.update(rel.as_bytes());
-    hasher.update(&(bytes.len() as u64).to_le_bytes());
-    hasher.update(&bytes);
     Ok(())
 }

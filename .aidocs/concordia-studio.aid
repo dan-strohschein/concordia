@@ -30,7 +30,7 @@
 
 @const SKILLS
 @purpose Engine skills of the default roster: (name, `SKILL.md`), sorted by name
-@type [(str, str); 28]
+@type [(str, str); 29]
 @source_file crates/concordia-studio/src/defaults.rs
 @source_line 39
 
@@ -40,7 +40,7 @@
 @type str
 @value include_str!("../roster/team.toml")
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 154
+@source_line 158
 
 ---
 
@@ -249,7 +249,7 @@
   skills: [(str, str)] — Engine skills: (name, `SKILL.md` text), sorted by name
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 158
+@source_line 162
 
 ---
 
@@ -2374,7 +2374,7 @@
 @purpose The default team: 12 roles (all enabled since M11 11.12) and its engine skills
 @sig () -> DefaultRoster
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 168
+@source_line 172
 
 ---
 
@@ -2383,7 +2383,7 @@
 @sig (root: Path, dir: Path) -> [PathBuf] ! StudioError
 @calls [StudioError.invalid, default_roster, StudioError.io]
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 177
+@source_line 181
 
 ---
 
