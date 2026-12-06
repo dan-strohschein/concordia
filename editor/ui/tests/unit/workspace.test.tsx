@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
 import { Viewport } from "../../src/viewport/Viewport";
+import { Workspace } from "../../src/workspace/Workspace";
 import { WorkspaceTabs } from "../../src/workspace/WorkspaceTabs";
 import { PRESENCE_MS } from "../../src/workspace/presence";
 import { INITIAL, openTab } from "../../src/workspace/tabs";
@@ -165,4 +166,28 @@ test("the_plus_menu_opens_editors_and_tabs_reorder", () => {
     shiftKey: true,
   });
   expect(move).toHaveBeenCalledWith("board", 1);
+});
+
+// M18 18.8: the agent docks open as full-size tabs, named like their docks and closable.
+test("agent_dock_tabs_are_named_like_their_docks_and_show_their_panel", async () => {
+  const session = await EditorSession.open(new EngineClient(engine()));
+  const w = openTab(openTab(INITIAL, { kind: "questions" }), { kind: "activity" });
+  render(
+    <Workspace
+      session={session}
+      workspace={w}
+      onChange={() => {}}
+      sceneName="quarry_ridge"
+      studio={{ teamMode: true, roles: [], tasks: [] } as never}
+      agents={new Set()}
+      mark={() => {}}
+      scene={() => <p>scene</p>}
+      panel={(kind) => <p>{`${kind} panel`}</p>}
+      openable={[]}
+    />,
+  );
+  expect(screen.getByRole("tab", { name: "Agent Activity" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("button", { name: "Close Team Questions" })).toBeTruthy();
+  expect(screen.getByText("activity panel")).toBeTruthy();
+  expect(screen.queryByText("questions panel")).toBeNull();
 });

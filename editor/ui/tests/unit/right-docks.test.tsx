@@ -1,6 +1,7 @@
 // The right docks in Nightfall (M18 18.8): axis-coloured fields, component sections as strips, Team
 // Questions as a proper dock, and native controls themed inside every dock.
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -49,9 +50,9 @@ const question = (id: string, status: Question["status"]): Question => ({
   ...(status === "escalated" ? { escalation: { by: "agent:director#1", reason: "design call", ms: T0 } } : {}),
 });
 
-function Desk({ session }: { session: EditorSession }) {
+function Desk({ session, onOpenTab }: { session: EditorSession; onOpenTab?: () => void }) {
   const team = useTeamQuestions(session);
-  return <TeamDesk session={session} team={team} shown onReveal={() => {}} />;
+  return <TeamDesk session={session} team={team} shown onReveal={() => {}} onOpenTab={onOpenTab} />;
 }
 
 test("team_questions_is_a_dock_with_a_header_and_status_marked_threads", async () => {
@@ -80,4 +81,22 @@ test("native_controls_inside_a_dock_take_the_field_and_button_look", () => {
   expect(css).toMatch(/\.cn-dock select/);
   expect(css).toMatch(/\.cn-dock button:not\(\[class\]\)/);
   expect(css).toMatch(/accent-color: var\(--c-ion\)/);
+});
+
+// At the author's request: the dock's header opens it as a full-size tab.
+test("team_questions_opens_as_a_tab_from_its_header", async () => {
+  const engine = new FakeEngine({
+    "session.open": () => ({}),
+    "events.subscribe": () => ({}),
+    "studio.questions": () => ({ questions: [], next: 1 }),
+  });
+  const session = await EditorSession.open(new EngineClient(engine));
+  const openTab = vi.fn();
+  render(<Desk session={session} onOpenTab={openTab} />);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  const header = screen.getByRole("region", { name: "Team Questions dock" }).querySelector(".cn-dock-header");
+  fireEvent.click(within(header as HTMLElement).getByRole("button", { name: "Open Team Questions as a tab" }));
+  expect(openTab).toHaveBeenCalledOnce();
 });

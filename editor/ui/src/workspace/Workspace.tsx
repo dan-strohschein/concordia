@@ -1,4 +1,5 @@
-// The tabbed workspace (ADR-0381): the scene viewport first, then open graphs and the task board.
+// The tabbed workspace (ADR-0381): the scene viewport first, then open graphs, the task board and the
+// agent docks (Agent Activity, Team Questions) at full size.
 // Graph tabs stay mounted while hidden so each keeps its place and still notices agent edits.
 import type { ReactNode } from "react";
 
@@ -6,7 +7,7 @@ import type { EditorSession } from "../engine/session";
 import { GraphPanel } from "../graph/GraphPanel";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
 import { TaskBoard } from "../studio/TaskBoard";
-import { activateTab, closeTab, moveTab, tabId, type Workspace as State } from "./tabs";
+import { activateTab, closeTab, moveTab, type PanelKind, tabId, type Workspace as State } from "./tabs";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
 interface Props {
@@ -20,13 +21,16 @@ interface Props {
   mark: (id: string) => void;
   /** The scene viewport, told whether its tab shows. */
   scene: (active: boolean) => ReactNode;
+  /** A dock's full-size view (Agent Activity, Team Questions), shown in its tab. */
+  panel: (kind: PanelKind) => ReactNode;
   /** Editors the "+" menu can open. */
   openable: readonly { label: string; run: () => void }[];
 }
 
 const body = (shown: boolean): React.CSSProperties => ({ height: "100%", display: shown ? "block" : "none" });
 
-export function Workspace({ session, workspace, onChange, sceneName, studio, agents, mark, scene, openable }: Props) {
+export function Workspace(props: Props) {
+  const { session, workspace, onChange, sceneName, studio, agents, mark, scene, panel, openable } = props;
   const roleColor = (actor: string) => roleColors(studio.roles)[agentRole(actor) ?? ""];
   return (
     <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", height: "100%", minHeight: 0 }}>
@@ -58,7 +62,7 @@ export function Workspace({ session, workspace, onChange, sceneName, studio, age
           return (
             shown && (
               <div key={id} style={{ height: "100%", overflow: "auto" }}>
-                <TaskBoard session={session} studio={studio} />
+                {tab.kind === "board" ? <TaskBoard session={session} studio={studio} /> : panel(tab.kind)}
               </div>
             )
           );

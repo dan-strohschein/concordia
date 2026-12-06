@@ -42,6 +42,40 @@ test("agent_edits_show_in_activity_and_undo_to_here_restores_the_scene", async (
   await expect(rows.filter({ hasText: "agent move 1" }).getByRole("button", { name: "Undo to here" })).toBeDisabled();
 });
 
+// M18 18.8, at the author's request: the dock opens as a full-size tab that works like the dock.
+test("agent_activity_opens_as_a_tab_and_undoes_from_there", async ({ page, engine }) => {
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const ground = (await engine.idsByName())["Ground"];
+  const early = await engine.agent.call<{ txn: string }>("txn.begin", { label: "agent before the tab" });
+  await engine.agent.call("component.patch", {
+    entity: ground,
+    component: "Transform",
+    patch: { translation: [2, 0, 0] },
+  });
+  await engine.agent.call("txn.commit", { txn: early.txn });
+  await expect(
+    page.getByRole("region", { name: "Agent Activity dock" }).getByText("agent before the tab"),
+  ).toBeVisible();
+  await page
+    .getByRole("region", { name: "Agent Activity dock" })
+    .getByRole("button", { name: "Open Agent Activity as a tab" })
+    .click();
+  await expect(page.getByRole("tab", { name: "Agent Activity" })).toHaveAttribute("aria-selected", "true");
+  const tab = page.getByRole("region", { name: "Agent Activity tab" });
+  // What happened before the tab opened is there too.
+  await expect(tab.getByText("agent before the tab")).toBeVisible();
+  const id = (await engine.idsByName())["Ground"];
+  const { txn } = await engine.agent.call<{ txn: string }>("txn.begin", { label: "agent nudge" });
+  await engine.agent.call("component.patch", { entity: id, component: "Transform", patch: { translation: [9, 0, 0] } });
+  await engine.agent.call("txn.commit", { txn });
+  const row = tab.getByRole("listitem").filter({ hasText: "agent nudge" });
+  await expect(row).toContainText("agent:test");
+  await row.getByRole("button", { name: "Undo to here" }).click();
+  await expect(row.getByRole("button", { name: "Undo to here" })).toBeDisabled();
+  await page.getByRole("button", { name: "Close Agent Activity" }).click();
+  await expect(page.getByRole("img", { name: "Viewport" })).toBeVisible();
+});
+
 test("edit_menu_undoes_and_view_menu_toggles_a_dock", async ({ page, engine }) => {
   await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
   const id = (await engine.idsByName())["Ground"];

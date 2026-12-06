@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 merged (#419); 18.8 awaiting screenshot approval · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 merged (#419); 18.8 approved (with the agent docks as tabs) · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -217,12 +217,13 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - **Pre-existing, not from M18:** `editor.spec.ts::agent_edit_appears_live_in_inspector` (500 ms budget) fails locally on `main` and on the commit before 18.6 too; the Inspector still shows the old value. Logged with the slow first frame for a separate look.
 
 
-### 18.8 Right docks (screenshots awaiting the author's approval)
+### 18.8 Right docks (approved by the author 2026-12-05, with one addition)
 - Inspector: vector fields take the theme's axis colours (`axis` tokens: plasma, pulse, cobalt); component sections open on a `cn-section` strip (ion edge) with a themed remove `IconButton` look; material and rig file headers use icons (new glyph: rig) instead of emoji. Fracture and Garment paint titles are `cn-section` strips.
 - Team Questions is a `cn-dock` with `DockHeader` and an amber `Badge` count; threads carry `data-status` (amber escalated, ion open); Answer is a primary `Button`; the banner is amber on the hull.
 - One baseline in `blocks.css` themes native controls inside any dock (select, unclassed inputs and buttons, textarea; ion `accent-color` for checks, radios and sliders), so panels not yet built from blocks still match.
 - The colour-literal finder no longer flags a colour built from data (`rgb(${…})`, the engine legend's colours in the garment brush): `no-raw-colours.test.ts::colour_literals_ignore_colours_built_from_data`.
 - `activity`, `fracture`, `garment`, `inspector` and `questions` colour checks are on. Tests: 7 new (`right-docks.test.tsx`, the two section-strip tests, the literal test); 259 pass, 3 todo (18.9's areas). Reversing the axis colours fails the axis test. Local e2e: questions, inspector, material, fracture and activity specs pass.
+- **The author's addition: agent docks as tabs.** `WorkspaceTab` gains `activity` and `questions` (`PanelKind`); `Workspace` renders them through a `panel(kind)` prop (the Editor passes `Activity` and the exported `Threads`). A pop-out `IconButton` (new glyph: popout) in each dock's header opens its tab, as do the "+" and Studio menus (Agent Activity always, Team Questions in team mode). The dock stays. ADR-0381 is amended. Tests: `tabs.test.ts::activity_and_questions_open_as_one_tab_each`, `workspace.test.tsx::agent_dock_tabs_are_named_like_their_docks_and_show_their_panel`, `right-docks.test.tsx::team_questions_opens_as_a_tab_from_its_header`, and e2e `activity.spec.ts::agent_activity_opens_as_a_tab_and_undoes_from_there` (an edit from before the tab opened is listed; Undo to here works from the tab). 262 pass.
 - **Pre-existing, not from M18:** `garment-paint.spec.ts::paint_max_distance_and_play_the_painted_region_stays_skinned` fails locally on `main` too: after Play the cloth moves ~0.001 m in 20 s (needs 0.01), with frames at 500–1000 ms CPU. Logged with the slow-engine issues.
 
 ## References (clean room)

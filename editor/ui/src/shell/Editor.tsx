@@ -16,7 +16,7 @@ import type { PaintBrush } from "../garment/stroke";
 import { Inspector } from "../inspector/Inspector";
 import { Outliner } from "../outliner/Outliner";
 import { escalated } from "../questions/questions";
-import { TeamDesk } from "../questions/TeamQuestions";
+import { TeamDesk, Threads } from "../questions/TeamQuestions";
 import { useTeamQuestions } from "../questions/questions";
 import { Output } from "../output/Output";
 import { CueContext } from "../sound/context";
@@ -25,6 +25,7 @@ import { useSound } from "../sound/useSound";
 import { StudioPanel } from "../studio/StudioPanel";
 import { useStudio } from "../studio/studio";
 import { DockHeader } from "../ui/DockHeader";
+import { IconButton } from "../ui/IconButton";
 import { Tabs } from "../ui/Tabs";
 import { isNative } from "../viewport/native";
 import { Viewport } from "../viewport/Viewport";
@@ -67,7 +68,11 @@ export function Editor({ session }: { session: EditorSession }) {
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), []);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
   const presence = usePresence(session, studio.tasks);
-  const openable = studio.teamMode ? [{ label: "Task board", run: () => open({ kind: "board" }) }] : [];
+  const openable = [
+    ...(studio.teamMode ? [{ label: "Task board", run: () => open({ kind: "board" }) }] : []),
+    { label: "Agent Activity", run: () => open({ kind: "activity" }) },
+    ...(teamMode ? [{ label: "Team Questions", run: () => open({ kind: "questions" }) }] : []),
+  ];
   const sound = useSound(session);
   const revealQuestions = useCallback(() => setShown((s) => ({ ...s, "Team Questions": true })), []);
   const visible = visibleDocks(shown, teamMode);
@@ -176,6 +181,17 @@ export function Editor({ session }: { session: EditorSession }) {
             agents={presence.agents}
             mark={presence.mark}
             openable={openable}
+            panel={(kind) =>
+              kind === "activity" ? (
+                <section aria-label="Agent Activity tab" className="cn-dock" style={{ height: "100%" }}>
+                  <Activity session={session} onSelect={selectEntity} studio={studio} />
+                </section>
+              ) : (
+                <section aria-label="Team Questions tab" className="cn-dock" style={{ height: "100%" }}>
+                  <Threads session={session} team={team} focus={undefined} />
+                </section>
+              )
+            }
             scene={(active) => (
               <Viewport
                 session={session}
@@ -206,11 +222,23 @@ export function Editor({ session }: { session: EditorSession }) {
           )}
           {shown["Agent Activity"] && (
             <section className="cn-dock" aria-label="Agent Activity dock">
-              <DockHeader title="Agent Activity" icon="agent" />
+              <DockHeader title="Agent Activity" icon="agent">
+                <IconButton
+                  icon="popout"
+                  label="Open Agent Activity as a tab"
+                  onClick={() => open({ kind: "activity" })}
+                />
+              </DockHeader>
               <Activity session={session} onSelect={selectEntity} studio={studio} />
             </section>
           )}
-          <TeamDesk session={session} team={team} shown={shown["Team Questions"]} onReveal={revealQuestions} />
+          <TeamDesk
+            session={session}
+            team={team}
+            shown={shown["Team Questions"]}
+            onReveal={revealQuestions}
+            onOpenTab={() => open({ kind: "questions" })}
+          />
         </div>
         {bottomTab !== undefined && (
           <footer

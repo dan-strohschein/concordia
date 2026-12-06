@@ -7,6 +7,7 @@ import type { EditorSession } from "../engine/session";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { DockHeader } from "../ui/DockHeader";
+import { IconButton } from "../ui/IconButton";
 import { ANSWER_LIMIT, answerQuestion, escalated, pinned, type Question, roleOf, type TeamState } from "./questions";
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString();
@@ -29,10 +30,12 @@ interface DeskProps {
   shown: boolean;
   /** Shows the dock. */
   onReveal: () => void;
+  /** Opens Team Questions as a full-size workspace tab; no button without it. */
+  onOpenTab?: (() => void) | undefined;
 }
 
 /** The escalation banner and, when shown, the dock; nothing outside team mode. */
-export function TeamDesk({ session, team, shown, onReveal }: DeskProps) {
+export function TeamDesk({ session, team, shown, onReveal, onOpenTab }: DeskProps) {
   const waiting = escalated(team.questions);
   const [focus, setFocus] = useState<string>();
   const seen = useRef<Set<string> | undefined>(undefined);
@@ -57,6 +60,9 @@ export function TeamDesk({ session, team, shown, onReveal }: DeskProps) {
         <section className="cn-dock" style={{ overflow: "auto" }} aria-label="Team Questions dock">
           <DockHeader title="Team Questions" icon="question">
             <EscalationBadge team={team} />
+            {onOpenTab !== undefined && (
+              <IconButton icon="popout" label="Open Team Questions as a tab" onClick={onOpenTab} />
+            )}
           </DockHeader>
           <Threads session={session} team={team} focus={focus} />
         </section>
@@ -112,7 +118,16 @@ function Banner({
   );
 }
 
-function Threads({ session, team, focus }: { session: EditorSession; team: TeamState; focus: string | undefined }) {
+/** The question threads with their filters: the dock's body, and the whole Team Questions tab. */
+export function Threads({
+  session,
+  team,
+  focus,
+}: {
+  session: EditorSession;
+  team: TeamState;
+  focus: string | undefined;
+}) {
   const [status, setStatus] = useState<string>("");
   const [role, setRole] = useState<string>("");
   const roles = [...new Set(team.questions.flatMap((q) => [roleOf(q.from), q.to]))].sort();

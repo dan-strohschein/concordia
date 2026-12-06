@@ -107,4 +107,13 @@ test("review_18_8_right_docks", async ({ page, engine }) => {
   await expect(page.getByLabel("1 escalated question").first()).toBeVisible({ timeout: 15_000 });
   await page.mouse.move(700, 850);
   await review(page, "18.8", "right-docks");
+  await page.getByRole("button", { name: "Open Team Questions as a tab" }).click();
+  await expect(page.getByRole("region", { name: "Team Questions tab" })).toBeVisible();
+  await page.mouse.move(700, 850);
+  await review(page, "18.8", "questions-tab");
+  await page.getByRole("button", { name: "Open Agent Activity as a tab" }).click();
+  const activityTab = page.getByRole("region", { name: "Agent Activity tab" });
+  await expect(activityTab.getByRole("listitem").filter({ hasText: "agent:test" }).first()).toBeVisible();
+  await page.mouse.move(700, 850);
+  await review(page, "18.8", "activity-tab");
 });

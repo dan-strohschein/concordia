@@ -63,3 +63,13 @@ test("reorder_keeps_the_scene_first", () => {
   expect(moveTab(w, "scene", 2)).toBe(w);
   expect(moveTab(w, "board", 99).tabs.map(tabId)).toEqual(["scene", "graph:a.graph.ron", "board"]);
 });
+
+// M18 18.8, at the author's request: Agent Activity and Team Questions open as full-size tabs.
+test("activity_and_questions_open_as_one_tab_each", () => {
+  let w = openTab(INITIAL, { kind: "activity" });
+  w = openTab(w, { kind: "questions" });
+  w = openTab(w, { kind: "activity" });
+  expect(w.tabs.map(tabId)).toEqual(["scene", "activity", "questions"]);
+  expect(w.active).toBe("activity");
+  expect(closeTab(w, "questions").tabs.map(tabId)).toEqual(["scene", "activity"]);
+});
