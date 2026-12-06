@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 blessed; its two requested changes shown for a final look · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 awaiting screenshot approval · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -205,6 +205,15 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - `files` and `outliner` colour checks are on. Tests: 6 new (`left-docks.test.tsx`, `presence.test.ts::only_an_agents_edit_names_entities_for_the_dots`); 235 pass, 9 todo. Letting anyone's edit light the dot failed both dot tests. Local e2e: `files.spec.ts`, `scene-tree.spec.ts` and the studio board spec pass.
 - **The author's changes:** (1) coloured icons: a `kind` token family (`--k-*`: folder, scene, model, material, image, graph, prefab, lut, file), kept apart from the crew and signal colours and at least 3:1 on void, hull and deck (`theme.test.ts::kind_colours_stand_out_on_every_dock_surface`, `::kind_colours_are_not_the_crew_or_signal_colours`); `Icon` takes `kind` and draws tinted icons at the regular weight so the colour reads. (2) Dock headers, left and right, are a raised strip: deck with a faint ion wash, an ion icon and an ion underline (`ui.test.tsx::dock_headers_sit_on_the_deck_surface`). ADR-0380 is amended. 239 pass, 9 todo.
 - Not changed (pre-existing): choosing a file in FileSystem leaves the Outliner's entity selection highlighted, though the Inspector shows the file.
+
+
+### 18.7 Viewport overlays (screenshots awaiting the author's approval)
+- The toolbar: the four tools are one `role="group"` ("Tools") of `Button`s with new icons (select, move, rotate, scale) and their key in the tooltip; the pressed one is ion with an underline. `RenderStatsReadout` is monospace and trims with an ellipsis.
+- The View `<select>` became `ViewMenu` (its own file): a themed `MenuList` ("Viewport view") with ticks on grid, orthographic, the display mode and each debug layer; it scrolls past 70vh (40 display modes). `viewport-views.spec.ts` uses the menu.
+- `ViewportHud` (its own file): a corner chip naming the projection (pulse "Playing" chip while the simulation runs) and a violet chip per agent editing the scene, fading with `useFading`. **Diverged from the plan:** `edit` events carry entities, never a position, so the agent label is a corner chip naming the actor, not a cursor in the scene.
+- Found on the way: the window's centre column was `1fr` (min-content), so the wider toolbar pushed the right dock and the Stop/Step buttons off the window. It is now `minmax(0, 1fr)` (`docks.test.ts::the_centre_column_can_shrink_below_its_content`).
+- `viewport` colour checks are on. Tests: 6 new (`viewport-hud.test.tsx`, the column test); 245 pass, 8 todo. Letting a human's edit name itself in the HUD fails the HUD test. Local e2e: `viewport-views.spec.ts`, `editor.spec.ts` (gizmo, pick, orbit, step) and `activity.spec.ts` pass.
+- **Pre-existing, not from M18:** `editor.spec.ts::agent_edit_appears_live_in_inspector` (500 ms budget) fails locally on `main` and on the commit before 18.6 too; the Inspector still shows the old value. Logged with the slow first frame for a separate look.
 
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.

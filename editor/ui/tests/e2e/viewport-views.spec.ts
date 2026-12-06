@@ -8,7 +8,11 @@ test("view_mode_changes_the_picture_and_e_r_switch_the_gizmo", async ({ page, en
   await expect(image).toBeVisible({ timeout: 20_000 });
   const lit = await image.getAttribute("src");
 
-  await page.getByLabel("View", { exact: true }).selectOption("mode:wireframe");
+  await page.getByRole("button", { name: "View options" }).click();
+  await page
+    .getByRole("menu", { name: "Viewport view" })
+    .getByRole("menuitemcheckbox", { name: /Wireframe/ })
+    .click();
   await expect.poll(() => image.getAttribute("src")).not.toBe(lit);
   await expect(page.getByRole("status", { name: "Render stats" })).toContainText("draws");
 

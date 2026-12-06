@@ -51,3 +51,23 @@ test("review_18_6_left_docks", async ({ page, engine }) => {
   await page.mouse.move(700, 850);
   await review(page, "18.6", "left-docks");
 });
+
+test("review_18_7_viewport", async ({ page, engine }) => {
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  await expect(page.getByRole("img", { name: "Viewport" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("tree", { name: "Scene" }).getByText("Pyramid 0.1", { exact: true }).click();
+  await page.getByRole("group", { name: "Tools" }).getByRole("button", { name: "Move" }).click();
+  const ids = await engine.idsByName();
+  await engine.agent.call("component.patch", {
+    entity: ids["Dropped 1"],
+    component: "Transform",
+    patch: { translation: [0, 3, 0] },
+  });
+  await expect(page.getByText(/editing$/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("status", { name: "Render stats" })).toContainText("draws");
+  await page.mouse.move(700, 850);
+  await review(page, "18.7", "viewport-hud");
+  await page.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menu", { name: "Viewport view" }).getByRole("menuitemcheckbox", { name: /Lit/ }).hover();
+  await review(page, "18.7", "viewport");
+});

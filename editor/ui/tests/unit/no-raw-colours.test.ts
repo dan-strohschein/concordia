@@ -28,7 +28,7 @@ const AREAS: Record<string, boolean> = {
   questions: false,
   shell: true,
   studio: false,
-  viewport: false,
+  viewport: true,
 };
 
 /** Areas exempt for good: the theme owns the values; generated types are the engine's. */

@@ -29,5 +29,5 @@ export function windowGrid(visible: DockSet): { columns: string; rows: string } 
   const left = visible.Scene || visible.FileSystem ? "250px" : "0px";
   const right = visible.Inspector || visible["Agent Activity"] || visible["Team Questions"] ? "300px" : "0px";
   const bottom = visible.Studio ? "220px" : visible.Output ? "140px" : "0px";
-  return { columns: `${left} 1fr ${right}`, rows: `30px 1fr ${bottom}` };
+  return { columns: `${left} minmax(0, 1fr) ${right}`, rows: `30px 1fr ${bottom}` };
 }

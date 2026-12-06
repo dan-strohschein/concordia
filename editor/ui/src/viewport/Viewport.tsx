@@ -17,7 +17,20 @@ import { isNative, onNativeView, pageGrabsGizmo, reportSlot, setSlotVisible, slo
 import { type NavParams, useNavigate } from "./navigate";
 import type { Pointer, PointerTool } from "./pointer";
 import { RenderStatsReadout } from "./RenderStatsReadout";
-import { VIEW_MODES, gizmoMode, toolForKey, type Tool, type ViewModeId } from "./tools";
+import { gizmoMode, toolForKey, type Tool, type ViewModeId } from "./tools";
+import { ViewMenu } from "./ViewMenu";
+import { ViewportHud } from "./ViewportHud";
+import { Icon } from "../icons/Icon";
+import { Button } from "../ui/Button";
+import "./viewport.css";
+
+/** The tool group's buttons, in order, with their shortcut keys. */
+const TOOL_BUTTONS = [
+  { id: "select", label: "Select", key: "Q" },
+  { id: "move", label: "Move", key: "W" },
+  { id: "rotate", label: "Rotate", key: "E" },
+  { id: "scale", label: "Scale", key: "R" },
+] as const satisfies readonly { id: Tool; label: string; key: string }[];
 
 /** A mouse press in the viewport: where, which button, and whether it grabbed the gizmo. */
 interface Drag {
@@ -295,65 +308,27 @@ export function Viewport({
 
   return (
     <div style={{ display: "grid", gridTemplateRows: "28px 1fr", height: "100%", minHeight: 0 }}>
-      <div
-        role="toolbar"
-        aria-label="Viewport tools"
-        style={{ display: "flex", gap: 4, alignItems: "center", padding: "0 6px", background: "#262626" }}
-      >
-        <button aria-pressed={tool === "select"} onClick={() => setTool("select")} title="Select (Q)">
-          Select
-        </button>
-        <button aria-pressed={tool === "move"} onClick={() => setTool("move")} title="Move (W)">
-          Move
-        </button>
-        <button aria-pressed={tool === "rotate"} onClick={() => setTool("rotate")} title="Rotate (E)">
-          Rotate
-        </button>
-        <button aria-pressed={tool === "scale"} onClick={() => setTool("scale")} title="Scale (R)">
-          Scale
-        </button>
-        <span style={{ flex: 1 }} />
+      <div role="toolbar" aria-label="Viewport tools" className="cn-vp-toolbar">
+        <div role="group" aria-label="Tools" className="cn-segment">
+          {TOOL_BUTTONS.map(({ id, label, key }) => (
+            <Button key={id} aria-pressed={tool === id} title={`${label} (${key})`} onClick={() => setTool(id)}>
+              <Icon name={id} size={14} />
+              {label}
+            </Button>
+          ))}
+        </div>
         <RenderStatsReadout session={session} />
-        <select aria-label="View" value="" onChange={(e) => onViewMenu(e.target.value)}>
-          <option value="">View ▾</option>
-          <option value="grid">Toggle grid</option>
-          <option value="ortho">Toggle orthographic (Num 5)</option>
-          <option value="front">Front (Num 1)</option>
-          <option value="right">Right (Num 3)</option>
-          <option value="top">Top (Num 7)</option>
-          <option value="iso">Isometric</option>
-          <option value="focus">Focus selection (F)</option>
-          {available.length > 0 && (
-            <optgroup label="Debug layers">
-              {available.map((l) => (
-                <option key={l} value={`layer:${l}`}>
-                  {debug.includes(l) ? "✓ " : ""}
-                  {l}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          <optgroup label="Display">
-            {VIEW_MODES.map((m) => (
-              <option key={m.id} value={`mode:${m.id}`}>
-                {m.id === viewMode ? "✓ " : ""}
-                {m.label}
-              </option>
-            ))}
-          </optgroup>
-        </select>
+        <ViewMenu
+          state={{ grid, ortho: view !== undefined && "Orthographic" in view.projection, viewMode, available, debug }}
+          onChoose={onViewMenu}
+        />
       </div>
       <div
         ref={slot}
         id="viewport-slot"
         data-testid="viewport"
-        style={{
-          position: "relative",
-          minHeight: 0,
-          background: isNative() ? "transparent" : "#111",
-          overflow: "hidden",
-          userSelect: "none",
-        }}
+        className="cn-vp-slot"
+        data-native={isNative()}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
@@ -388,11 +363,8 @@ export function Viewport({
             style={{ width: "100%", height: "100%", display: "block", pointerEvents: "none" }}
           />
         )}
-        {status && <p style={{ position: "absolute", bottom: 4, left: 8, color: "#f88" }}>{status}</p>}
-        <span style={{ position: "absolute", top: 6, left: 8, opacity: 0.7 }}>
-          {world === "play" ? "Playing · " : ""}
-          {view && "Orthographic" in view.projection ? "Orthographic" : "Perspective"}
-        </span>
+        {status && <p className="cn-vp-status">{status}</p>}
+        <ViewportHud session={session} world={world} ortho={view !== undefined && "Orthographic" in view.projection} />
       </div>
     </div>
   );

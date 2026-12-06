@@ -21,3 +21,9 @@ test("the_bottom_panel_holds_output_and_the_studio_panel", () => {
 test("graphs_are_not_a_dock", () => {
   expect(Object.keys(ALL_DOCKS)).not.toContain("Graph");
 });
+
+// M18 18.7: the centre column may shrink below its content, so a wide viewport toolbar never pushes
+// the right dock (or the run buttons) off the window.
+test("the_centre_column_can_shrink_below_its_content", () => {
+  expect(windowGrid(visibleDocks(ALL_DOCKS, false)).columns.split(" ").slice(1, 3).join(" ")).toBe("minmax(0, 1fr)");
+});

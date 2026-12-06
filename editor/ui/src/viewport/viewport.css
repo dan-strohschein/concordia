@@ -1,0 +1,97 @@
+/* The viewport in Nightfall (M18 18.7): toolbar, tool group and the HUD labels over the picture. */
+.cn-vp-toolbar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 0 var(--space-2);
+  background: var(--c-hull);
+  border-bottom: 1px solid var(--c-rim);
+  min-width: 0;
+}
+.cn-segment {
+  display: flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  background: var(--c-void);
+}
+.cn-segment .cn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-color: transparent;
+}
+.cn-segment .cn-btn[aria-pressed="true"] {
+  color: var(--c-ion);
+  background: color-mix(in srgb, var(--c-ion) 14%, transparent);
+  box-shadow: inset 0 -2px var(--c-ion);
+}
+.cn-vp-stats {
+  font-family: var(--font-mono);
+  font-size: var(--size-xs);
+  color: var(--c-mute);
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+.cn-vp-toolbar > * {
+  flex-shrink: 0;
+}
+.cn-vp-toolbar > .cn-vp-stats {
+  flex-shrink: 1;
+}
+.cn-vp-slot {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  background: var(--c-void);
+}
+.cn-vp-slot[data-native="true"] {
+  background: transparent;
+}
+.cn-hud {
+  position: absolute;
+  top: var(--space-2);
+  display: flex;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.cn-hud-left {
+  left: var(--space-2);
+}
+.cn-hud-right {
+  right: var(--space-2);
+}
+.cn-hud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--size-xs);
+  color: var(--c-haze);
+  background: color-mix(in srgb, var(--c-void) 72%, transparent);
+  border: 1px solid var(--c-rim);
+  border-left: 2px solid var(--c-ion);
+  border-radius: var(--radius-sm);
+}
+.cn-hud-chip[data-state="playing"] {
+  color: var(--c-pulse);
+  border-left-color: var(--c-pulse);
+}
+.cn-hud-chip[data-agent="true"] {
+  color: var(--c-synapse);
+  border-left-color: var(--c-synapse);
+}
+.cn-vp-status {
+  position: absolute;
+  bottom: var(--space-1);
+  left: var(--space-2);
+  margin: 0;
+  color: var(--c-plasma);
+}

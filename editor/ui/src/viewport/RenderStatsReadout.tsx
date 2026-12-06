@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
 import { statsLine, type FrameStats } from "./tools";
+import "./viewport.css";
 
 const REFRESH_MS = 1000;
 
@@ -25,7 +26,7 @@ export function RenderStatsReadout({ session }: { session: EditorSession }) {
     };
   }, [session]);
   return (
-    <span role="status" aria-label="Render stats" style={{ fontSize: 11, opacity: 0.7, whiteSpace: "nowrap" }}>
+    <span role="status" aria-label="Render stats" className="cn-vp-stats">
       {line ?? ""}
     </span>
   );
