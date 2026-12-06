@@ -173,9 +173,15 @@ impl ConcordiaServer {
     }
 
     /// Every method the engine serves now, static and dynamic, in name order: the connected
-    /// engine's registry, or the static set while there is no connection.
-    pub(crate) async fn current_methods(&self) -> Vec<AnyMethod> {
-        let current = self.inner.connection.lock().await.clone();
+    /// engine's registry, or the static set when there is no connection or a reconnect holds it
+    /// (never waits: a new engine starts without dynamic methods anyway).
+    pub(crate) fn current_methods(&self) -> Vec<AnyMethod> {
+        let current = self
+            .inner
+            .connection
+            .try_lock()
+            .ok()
+            .and_then(|c| c.clone());
         match current {
             Some(connection) => connection.link().methods().all(),
             None => self.inner.methods.all(),
@@ -323,4 +329,29 @@ pub async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let server = ConcordiaServer::start(options).await?;
     tracing::info!(target: "concordia::mcp", "MCP server ready on stdio");
     tools::serve_stdio(server).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn listing_methods_never_waits_for_a_reconnect() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut options = Options::new(dir.path());
+        options.deterministic_ids = Some(7);
+        options.threads = NonZeroUsize::new(1);
+        let server = ConcordiaServer::start(options).await.unwrap();
+        let connected = server.current_methods();
+        // A reconnect holds the connection lock for as long as attaching or hosting takes.
+        let held = server.inner.connection.lock().await;
+        let during = server.current_methods();
+        drop(held);
+        let names = |m: &[AnyMethod]| m.iter().map(|m| m.name().to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            names(&during),
+            names(&connected),
+            "the static set, unchanged"
+        );
+    }
 }
