@@ -23,11 +23,12 @@ export function visibleDocks(shown: DockSet, teamMode: boolean): DockSet {
   return Object.fromEntries(DOCKS.map((d) => [d, shown[d] && (teamMode || !TEAM_DOCKS.includes(d))])) as DockSet;
 }
 
-/** The window's grid tracks: side columns and the bottom panel collapse when all their docks are hidden.
+/** The window's grid tracks: side columns and the bottom panel collapse when all their docks are hidden;
+ * the status bar is always the last row.
  * Graphs and the task board are workspace tabs (ADR-0381), so the bottom panel never grows for them. */
 export function windowGrid(visible: DockSet): { columns: string; rows: string } {
   const left = visible.Scene || visible.FileSystem ? "250px" : "0px";
   const right = visible.Inspector || visible["Agent Activity"] || visible["Team Questions"] ? "300px" : "0px";
   const bottom = visible.Studio ? "220px" : visible.Output ? "140px" : "0px";
-  return { columns: `${left} 1fr ${right}`, rows: `30px 1fr ${bottom}` };
+  return { columns: `${left} minmax(0, 1fr) ${right}`, rows: `30px 1fr ${bottom} 24px` };
 }

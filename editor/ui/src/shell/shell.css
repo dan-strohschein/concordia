@@ -107,3 +107,17 @@
     animation: none;
   }
 }
+
+/* The window's status bar (M18 18.7b): the render stats, and room for more. */
+.cn-statusbar {
+  grid-column: 1 / 4;
+  grid-row: 4;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  background: var(--c-hull);
+  border-top: 1px solid var(--c-rim);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--c-ion) 18%, transparent);
+}

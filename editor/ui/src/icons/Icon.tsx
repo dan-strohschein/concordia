@@ -24,6 +24,10 @@ import { SwatchesIcon } from "@phosphor-icons/react/dist/csr/Swatches";
 import { FileIcon } from "@phosphor-icons/react/dist/csr/File";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CursorIcon } from "@phosphor-icons/react/dist/csr/Cursor";
+import { ArrowsOutCardinalIcon } from "@phosphor-icons/react/dist/csr/ArrowsOutCardinal";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import { CornersOutIcon } from "@phosphor-icons/react/dist/csr/CornersOut";
 import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
@@ -48,12 +52,16 @@ const GLYPHS = {
   light: SunIcon,
   lut: SwatchesIcon,
   material: PaletteIcon,
+  move: ArrowsOutCardinalIcon,
   pause: PauseIcon,
   play: PlayIcon,
   prefab: PackageIcon,
   question: ChatCircleIcon,
   redo: ArrowClockwiseIcon,
+  rotate: ArrowsClockwiseIcon,
+  scale: CornersOutIcon,
   scene: StackIcon,
+  select: CursorIcon,
   settings: GearIcon,
   step: SkipForwardIcon,
   stop: StopIcon,

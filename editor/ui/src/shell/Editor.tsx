@@ -30,6 +30,7 @@ import { isNative } from "../viewport/native";
 import { Viewport } from "../viewport/Viewport";
 import { ALL_DOCKS, DOCKS, TEAM_DOCKS, visibleDocks, windowGrid, type DockSet } from "./docks";
 import type { Menu } from "./MenuBar";
+import { StatusBar } from "./StatusBar";
 import { RunToolbar, type RunMethod } from "./RunToolbar";
 import "./shell.css";
 import { TitleBar } from "./TitleBar";
@@ -240,6 +241,7 @@ export function Editor({ session }: { session: EditorSession }) {
             </div>
           </footer>
         )}
+        <StatusBar session={session} />
         {scene.dialogs}
       </div>
     </CueContext.Provider>

@@ -10,14 +10,21 @@ test("team_docks_are_hidden_outside_team_mode", () => {
 });
 
 // The board and graphs open as workspace tabs now (ADR-0381, M18 18.3), so the bottom panel no
-// longer grows for them: it is Output's height, a little taller for the Studio panel.
+// longer grows for them: it is Output's height, a little taller for the Studio panel. Under it, the
+// window's status bar (M18 18.7b).
 test("the_bottom_panel_holds_output_and_the_studio_panel", () => {
-  expect(windowGrid(visibleDocks(ALL_DOCKS, false)).rows).toBe("30px 1fr 140px");
-  expect(windowGrid(visibleDocks(ALL_DOCKS, true)).rows).toBe("30px 1fr 220px");
+  expect(windowGrid(visibleDocks(ALL_DOCKS, false)).rows).toBe("30px 1fr 140px 24px");
+  expect(windowGrid(visibleDocks(ALL_DOCKS, true)).rows).toBe("30px 1fr 220px 24px");
   const none = { ...ALL_DOCKS, Output: false, Studio: false };
-  expect(windowGrid(visibleDocks(none, true)).rows).toBe("30px 1fr 0px");
+  expect(windowGrid(visibleDocks(none, true)).rows).toBe("30px 1fr 0px 24px");
 });
 
 test("graphs_are_not_a_dock", () => {
   expect(Object.keys(ALL_DOCKS)).not.toContain("Graph");
+});
+
+// M18 18.7: the centre column may shrink below its content, so a wide viewport toolbar never pushes
+// the right dock (or the run buttons) off the window.
+test("the_centre_column_can_shrink_below_its_content", () => {
+  expect(windowGrid(visibleDocks(ALL_DOCKS, false)).columns.split(" ").slice(1, 3).join(" ")).toBe("minmax(0, 1fr)");
 });
