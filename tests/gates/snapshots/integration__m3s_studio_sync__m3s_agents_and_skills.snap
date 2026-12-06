@@ -94,3 +94,5 @@ expression: outline(&root)
   name: concordia-ui
 .claude/skills/concordia-write-playtest/SKILL.md
   name: concordia-write-playtest
+.claude/skills/concordia-write-plugin/SKILL.md
+  name: concordia-write-plugin
