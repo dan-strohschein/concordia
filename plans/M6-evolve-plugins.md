@@ -410,7 +410,7 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 - **The catalogue lives in `concordia-app`** (the composition root that already lists `model_importers()`), not in `concordia-evolve`, which plugin crates depend on (a cycle otherwise).
 - **Other engines:** Unreal ships OBJ import as an engine plugin (Interchange) enabled by default in new projects, which this matches. Godot's OBJ import is built in, with no plugin; Bevy's `bevy_obj` is a third-party `Plugin` added at compile time, which is our static link.
 
-**Known gaps:** none against the brief. **Deliberate snapshot changes:** every `concordia new` project now has `[plugins]`, `plugins/concordia.obj/evolve.toml` and `evolve.lock` (listed in the PR).
+**Known gaps:** none against the brief. **Deliberate snapshot changes:** none moved. Every `concordia new` project now has `[plugins]`, `plugins/concordia.obj/evolve.toml` and `evolve.lock`, and with 6.5b its plugins module, so `plugin.*` is in its method list. Even so, no pinned snapshot or tool list moved, and the tool budgets passed unchanged (`role_tool_budget`, `agent_surface`, `approve_is_refused_over_mcp`, the mcp `tools::`/`plugin_` tests, m3*/m3s* and m15_uvs).
 
 #### 6.7b
 _(pending)_
