@@ -63,6 +63,17 @@ pub enum ModuleKind {
     Process,
 }
 
+impl ModuleKind {
+    /// The kind as `evolve.toml` spells it (`native`, `wasm`, `process`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::Wasm => "wasm",
+            Self::Process => "process",
+        }
+    }
+}
+
 /// Where a module runs; Unreal's module types Runtime, Editor and Program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

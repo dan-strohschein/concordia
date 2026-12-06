@@ -168,6 +168,20 @@ debug = false
 [profile.dev.package.concordia-render]
 opt-level = 2
 
+# The GI probe volume's first bake (mesh SDFs, BVH queries, photon bounces) runs on the CPU inside
+# the first capture of a scene; at opt-level 1 it took ~17 s of the editor e2e's 21 s first frame.
+[profile.dev.package.concordia-sdf]
+opt-level = 2
+
+[profile.dev.package.concordia-bvh]
+opt-level = 2
+
+[profile.dev.package.concordia-material]
+opt-level = 2
+
+[profile.dev.package.concordia-photon]
+opt-level = 2
+
 # Terra's 100k-entity determinism tests (templates, LOD) run hundreds of ticks; unoptimized they
 # approach nextest's hang guard under a full parallel test run.
 # The reference path tracer's tests trace millions of paths (furnace, convergence).

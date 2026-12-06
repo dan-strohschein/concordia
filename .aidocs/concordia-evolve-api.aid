@@ -120,6 +120,7 @@
   extensions: [str] — File extensions it writes, without dots
   request_schema: Value — JSON Schema of its request
   procedural: bool — Whether it runs in-process from code
+  version: u32? — Its output version, bumped when output changes (`None`: the plugin's semver major)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-evolve-api/src/desc.rs
 @source_line 83
@@ -937,3 +938,15 @@
 @calls [concordia-script-guest.RunCtx.new, Plugin.run, concordia-script-guest.RunCtx.finish]
 @source_file crates/concordia-evolve-api/src/run.rs
 @source_line 10
+
+---
+
+@type GeneratedFile
+@kind struct
+@purpose A gen provider's result: the file and what the provider reports about it
+@fields
+  bytes: bytes — The file's bytes
+  info: Value — Provider metadata (`gen.run`'s `info`); `{}` when it reports none
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/import.rs
+@source_line 25

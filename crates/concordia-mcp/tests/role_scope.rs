@@ -1427,3 +1427,133 @@ async fn studio_gates_dynamic_plugin_tools_like_core_tools() {
     assert_ne!(greet.is_error, Some(true), "{}", text(&greet));
     assert_eq!(greet.structured_content.unwrap()["greeting"], "hello, Ada");
 }
+
+/// Synced `plugin-*` roles (6.5b): `studio sync` wrote them to `policy.json` from the loaded
+/// plugins; `concordia mcp` admits them only while that policy matches `studio/`, and takes no
+/// other role from the file.
+#[tokio::test]
+async fn synced_plugin_roles_are_admitted_only_from_a_current_policy() {
+    use concordia_studio::{POLICY_PATH, Roster, SyncOptions, ToolCatalog, sync};
+
+    let dir = tempfile::tempdir().unwrap();
+    let opts = studio_options(&dir, |t| t, |_| {});
+    let first = studio_client(opts.clone()).await;
+    let names: Vec<String> = first
+        .list_all_tools()
+        .await
+        .unwrap()
+        .iter()
+        .map(|t| t.name.to_string())
+        .collect();
+    let catalog = ToolCatalog::from_names(names);
+    let roster = Roster::load(&dir.path().join("studio"), &catalog).unwrap();
+    sync(
+        dir.path(),
+        Path::new("studio"),
+        &roster,
+        &catalog,
+        SyncOptions::default(),
+    )
+    .unwrap();
+    let path = dir.path().join(POLICY_PATH);
+    let mut policy: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let role = json!({"tools": ["entity_spawn"], "write": [], "bash": null, "count": 1});
+    policy["roles"]["plugin-acme-hello-greeter"] = role.clone();
+    policy["roles"]["rogue"] = role;
+    std::fs::write(&path, policy.to_string()).unwrap();
+
+    let spawn = json!({"components": {"Name": "Wall"}});
+    // A fresh server (its own policy cache) on the same engine and scene.
+    let client = connect_with(opts.clone(), ClientConfig::default()).await;
+    let greeter = call(
+        &client,
+        "entity_spawn",
+        with(spawn.clone(), "plugin-acme-hello-greeter", "p/1"),
+    )
+    .await;
+    assert_ne!(greeter.is_error, Some(true), "{}", text(&greeter));
+    let rogue = call(&client, "entity_spawn", with(spawn.clone(), "rogue", "r/1")).await;
+    assert_eq!(
+        rogue.is_error,
+        Some(true),
+        "only plugin-* roles come from the file"
+    );
+    assert!(
+        text(&rogue).contains("outside the Studio team"),
+        "{}",
+        text(&rogue)
+    );
+
+    policy["source_hash"] = json!("blake3:stale");
+    std::fs::write(&path, policy.to_string()).unwrap();
+    let client = connect_with(opts, ClientConfig::default()).await;
+    let stale = call(
+        &client,
+        "entity_spawn",
+        with(spawn, "plugin-acme-hello-greeter", "p/1"),
+    )
+    .await;
+    assert_eq!(
+        stale.is_error,
+        Some(true),
+        "a stale policy's plugin roles are ignored"
+    );
+    assert!(
+        text(&stale).contains("outside the Studio team"),
+        "{}",
+        text(&stale)
+    );
+}
+
+/// A synced `plugin-*` role never replaces a live role of the same name (here a project's own
+/// role that happens to start with `plugin-`).
+#[tokio::test]
+async fn synced_plugin_roles_never_replace_live_roles() {
+    use concordia_studio::{POLICY_PATH, Roster, SyncOptions, ToolCatalog, sync};
+
+    let dir = tempfile::tempdir().unwrap();
+    let local = |studio: &Path| {
+        let writer = std::fs::read_to_string(studio.join("agents/writer.md")).unwrap();
+        let role = writer
+            .replace("role: writer", "role: plugin-local")
+            .replace("color: yellow\n", "");
+        std::fs::write(studio.join("agents/plugin-local.md"), role).unwrap();
+    };
+    let opts = studio_options(&dir, |t| t, local);
+    let first = studio_client(opts.clone()).await;
+    let names: Vec<String> = first
+        .list_all_tools()
+        .await
+        .unwrap()
+        .iter()
+        .map(|t| t.name.to_string())
+        .collect();
+    let catalog = ToolCatalog::from_names(names);
+    let roster = Roster::load(&dir.path().join("studio"), &catalog).unwrap();
+    sync(
+        dir.path(),
+        Path::new("studio"),
+        &roster,
+        &catalog,
+        SyncOptions::default(),
+    )
+    .unwrap();
+    let path = dir.path().join(POLICY_PATH);
+    let mut policy: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(
+        policy["roles"]["plugin-local"].is_object(),
+        "synced: {policy}"
+    );
+    policy["roles"]["plugin-local"]["tools"] = json!(["entity_spawn"]);
+    std::fs::write(&path, policy.to_string()).unwrap();
+
+    let client = connect_with(opts, ClientConfig::default()).await;
+    let spawn = json!({"components": {"Name": "Wall"}});
+    let refused = call(&client, "entity_spawn", with(spawn, "plugin-local", "l/1")).await;
+    assert_eq!(refused.is_error, Some(true), "the live role wins");
+    assert!(
+        text(&refused).contains("role plugin-local may not call entity_spawn"),
+        "{}",
+        text(&refused)
+    );
+}

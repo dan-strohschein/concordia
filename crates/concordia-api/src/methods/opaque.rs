@@ -9,13 +9,19 @@ use crate::error::{ApiError, ApiErrorKind};
 
 /// Refuses a write to `component` when it belongs to a known plugin that is not loaded.
 pub(super) fn refuse_write(engine: &Engine, component: &str) -> Result<(), ApiError> {
-    if super::require_component(engine, component).is_ok() {
-        return Ok(());
-    }
-    match engine.scene_read_options().plugin_of(component) {
-        Some(plugin) => Err(missing_plugin(component, plugin)),
+    match unloaded_plugin(engine, component) {
+        Some(plugin) => Err(missing_plugin(component, &plugin)),
         None => Ok(()),
     }
+}
+
+/// The known plugin `component` belongs to when that plugin isn't loaded: its type is not
+/// registered, or the plugin is inactive (disabled or failed) though its type still is.
+pub(super) fn unloaded_plugin(engine: &Engine, component: &str) -> Option<PluginId> {
+    let options = engine.scene_read_options();
+    let plugin = options.plugin_of(component)?;
+    let registered = super::require_component(engine, component).is_ok();
+    (!registered || options.is_inactive(plugin)).then(|| plugin.clone())
 }
 
 /// `NotPermitted`, naming the plugin and how to enable it.

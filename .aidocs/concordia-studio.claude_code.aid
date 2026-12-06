@@ -6,7 +6,6 @@
 @purpose `studio sync`: compile the roster to Claude Code's native project files (M3 phase 3.4). Agent and skill files are...
 @depends [concordia-studio]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -439,7 +438,7 @@
 @fn owned_files
 @purpose Agent files for enabled roles and skill files from `<studio>/skills`
 @sig (root: Path, studio: Path, roster: Roster) -> [Desired] ! StudioError
-@calls [concordia-studio.Roster.roles, agent_file, concordia-studio.load_all, mark]
+@calls [concordia-studio.Roster.roles, agent_file, concordia-studio.load_all, mark, concordia-studio.Roster.plugin_skills]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
 @source_line 147
 
@@ -449,7 +448,7 @@
 @sig (root: Path, roster: Roster) -> [Desired] ! StudioError
 @calls [Json.parse, read_or_empty, merge_settings, Json.to_text, merge_mcp, merge]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 168
+@source_line 176
 
 ---
 
@@ -458,7 +457,7 @@
 @sig (root: Path, desired: [Desired]) -> [Desired] ! StudioError
 @calls [markdown_in, concordia-studio.skill::read_all, ownership]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 191
+@source_line 199
 
 ---
 
@@ -467,7 +466,7 @@
 @sig (root: Path, file: Desired, options: SyncOptions, report: SyncReport) -> None ! StudioError
 @calls [unified_diff, apply]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 213
+@source_line 221
 
 ---
 
@@ -475,14 +474,14 @@
 @sig (path: Path, action: SyncAction, content: str?) -> None ! StudioError
 @calls [write_atomic, concordia-studio.StudioError.io]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 248
+@source_line 256
 
 ---
 
 @fn unified_diff
 @sig (path: str, old: str, new: str) -> str
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 262
+@source_line 270
 
 ---
 
@@ -490,7 +489,7 @@
 @sig (dir: Path, relative: str) -> [str] ! StudioError
 @calls [sorted_entries]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 269
+@source_line 277
 
 ---
 
@@ -498,7 +497,7 @@
 @sig (dir: Path) -> [PathBuf] ! StudioError
 @calls [concordia-studio.StudioError.io]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 280
+@source_line 288
 
 ---
 
@@ -506,7 +505,7 @@
 @sig (path: Path) -> str ! StudioError
 @calls [concordia-studio.StudioError.io]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 291
+@source_line 299
 
 ---
 
@@ -514,7 +513,7 @@
 @sig (path: Path, text: str) -> None ! StudioError
 @calls [concordia-studio.StudioError.io]
 @source_file crates/concordia-studio/src/claude_code/mod.rs
-@source_line 299
+@source_line 307
 
 ---
 

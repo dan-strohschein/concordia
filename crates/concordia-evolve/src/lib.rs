@@ -1,9 +1,11 @@
 //! Evolve's plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution,
-//! `evolve.lock` and licences (M6 6.1, ADR-0011, ADR-0141), all pure; and the native plugin
-//! host ([`NativeHost`], M6 6.3), which loads approved plugin libraries over the script hosts.
+//! `evolve.lock` and licences (M6 6.1, ADR-0011, ADR-0141), all pure; the native plugin
+//! host ([`NativeHost`], M6 6.3), which loads approved plugin libraries over the script hosts;
+//! and the engine side ([`PluginsModule`], M6 6.5b), which loads plugins through [`PluginHost`]s.
 
 mod build;
 mod capability;
+mod engine;
 mod first_party;
 mod hash;
 mod license;
@@ -23,6 +25,13 @@ pub use capability::{
     parse_grant,
 };
 pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
+pub use engine::{
+    LoadedPlugin, MissingPlugin, PluginCalls, PluginCheckMethod, PluginCheckParams,
+    PluginCheckResult, PluginDisable, PluginEnable, PluginHost, PluginList, PluginListParams,
+    PluginListResult, PluginProblem, PluginReload, PluginReloadParams, PluginReloadResult,
+    PluginSpec, PluginStatus, PluginToggleParams, PluginToggleResult, PluginsModule, ReloadCtx,
+    TOOL_TOKEN_BUDGET, tool_tokens,
+};
 pub use first_party::{FIRST_PARTY_APPROVER, FirstParty};
 pub use hash::{ContentHash, HashError, content_hash, library_hash, manifest_folder_hash};
 pub use license::{ALLOWED_LICENSES, LicenseError, LicenseExpr, LicenseVerdict, check_license};
@@ -35,7 +44,7 @@ pub use manifest::{
 };
 pub use native::{
     EngineHost, HostError, LinkedPlugin, LoadStage, NativeHost, NativePlugin, PluginCaller,
-    PluginDir,
+    PluginDir, register_plugin_methods,
 };
 pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
 pub use project::{

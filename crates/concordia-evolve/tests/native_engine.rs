@@ -1,0 +1,270 @@
+//! M6 6.5b over 6.3's `NativeHost`: the example native plugin, linked into the test binary,
+//! enabled live, its method journaled as the plugin and its system run in play.
+
+mod common;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use common::{NATIVE_ID, Rig, Setup, write};
+use concordia_api::ApiErrorKind;
+use concordia_evolve::{NativeHost, PluginId};
+use concordia_evolve_api::{MethodDesc, Phase, Plugin, RegisterError, Registrar};
+use concordia_reflect::Reflect;
+use concordia_script_guest::{RunCtx, describe_type, processor};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+const GREETER: &str = "concordia.hello-native.Greeter";
+
+/// The test plugins linked beside the example: their ids.
+const TALLY: &str = "acme.tally";
+const CLASH: &str = "acme.clash";
+const OTHER_CLASH: &str = "other.clash";
+
+/// A project listing the example native plugin and the test plugins, all disabled.
+fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let mut toml = format!(
+        "[project]\nname = \"p\"\n\n[plugins]\n\"{NATIVE_ID}\" = {{ path = \"plugins/hello-native\", enabled = false }}\n"
+    );
+    write(
+        dir.path(),
+        "plugins/hello-native/evolve.toml",
+        include_str!("../../../examples/plugins/hello-native/evolve.toml"),
+    );
+    for id in [TALLY, CLASH, OTHER_CLASH] {
+        toml += &format!("\"{id}\" = {{ path = \"plugins/{id}\", enabled = false }}\n");
+        let manifest = format!(
+            "[plugin]\nid = \"{id}\"\nversion = \"1.0.0\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"A test plugin.\"\n\n[[module]]\nkind = \"native\"\npath = \"build/test\"\ntargets = [\"runtime\", \"editor\"]\n"
+        );
+        write(dir.path(), &format!("plugins/{id}/evolve.toml"), &manifest);
+    }
+    write(dir.path(), "concordia.toml", &toml);
+    dir
+}
+
+/// A counter `acme.tally.count` adds 10 to every tick.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "acme.tally.Tally", default)]
+struct Tally {
+    n: u32,
+}
+
+/// `acme.tally`: [`Tally`], its system, and a read-only method.
+struct TallyPlugin;
+
+impl Plugin for TallyPlugin {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.component(describe_type::<Tally>())?;
+        r.system(
+            processor("acme.tally.count", Phase::PostPhysics)
+                .writes::<Tally>()
+                .build(),
+        )?;
+        r.method(MethodDesc::new("peek", "Reads nothing."), |_, _| {
+            Ok(json!("peek"))
+        })
+    }
+
+    fn run(&self, _: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
+        let mut tallies: Vec<Tally> = ctx.read()?;
+        for t in &mut tallies {
+            t.n += 10;
+        }
+        ctx.write(&tallies)
+    }
+}
+
+/// A plugin with methods `clash.<verbs>`.
+struct Methods(&'static [&'static str]);
+
+impl Plugin for Methods {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        for verb in self.0 {
+            r.method(MethodDesc::new(verb, "A test method."), |_, _| {
+                Ok(json!(null))
+            })?;
+        }
+        Ok(())
+    }
+}
+
+/// An engine whose native host `make` builds (given its copy folder), with a scene open.
+fn rig_with(make: impl FnOnce(&Path) -> NativeHost) -> Rig {
+    let dir = project();
+    let host = make(&dir.path().join(".concordia/plugin-copies"));
+    let setup = Setup {
+        native: Some(Arc::new(host)),
+        ..Setup::default()
+    };
+    let mut rig = Rig::build(dir, setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    rig
+}
+
+/// The example plugin linked in, as a shipping build links first-party plugins.
+fn linked() -> Rig {
+    let id = |text: &str| PluginId::new(text).unwrap();
+    rig_with(|copies| {
+        NativeHost::new(copies)
+            .link(id(NATIVE_ID), hello_native::plugin())
+            .link(id(TALLY), Box::new(TallyPlugin))
+            .link(id(CLASH), Box::new(Methods(&["first", "second"])))
+            .link(id(OTHER_CLASH), Box::new(Methods(&["second"])))
+    })
+}
+
+fn greet(rig: &mut Rig, name: &str) -> String {
+    let out = rig.ok("hello-native.greet", json!({"name": name}));
+    out["entity"].as_str().unwrap().to_owned()
+}
+
+fn count(rig: &mut Rig, entity: &str, world: &str) -> u64 {
+    let greeter = rig.ok(
+        "component.get",
+        json!({"entity": entity, "component": GREETER, "world": world}),
+    );
+    greeter["value"]["count"].as_u64().unwrap()
+}
+
+#[test]
+fn linked_native_plugin_enables_live_and_its_calls_are_the_plugins() {
+    let mut rig = linked();
+    assert!(!rig.has_method("hello-native.greet"));
+    rig.ok("plugin.enable", json!({"id": NATIVE_ID}));
+    assert!(rig.has_method("hello-native.greet"));
+    let entity = greet(&mut rig, "Ada");
+    let history = rig.ok("txn.history", json!({}));
+    let last: Value = history["entries"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(last["actor"], format!("plugin:{NATIVE_ID}"), "{last}");
+    assert_eq!(count(&mut rig, &entity, "edit"), 0);
+}
+
+#[test]
+fn plugin_systems_run_in_play_and_leave_with_the_plugin() {
+    let mut rig = linked();
+    rig.ok("plugin.enable", json!({"id": NATIVE_ID}));
+    let entity = greet(&mut rig, "Ada");
+    rig.ok("sim.step", json!({"ticks": 3}));
+    let counted = count(&mut rig, &entity, "play");
+    assert!(counted > 0, "the plugin's system counted: {counted}");
+    assert_eq!(
+        count(&mut rig, &entity, "edit"),
+        0,
+        "the edit world is untouched"
+    );
+    rig.ok("sim.stop", json!({}));
+
+    rig.ok("plugin.disable", json!({"id": NATIVE_ID}));
+    rig.ok("sim.step", json!({"ticks": 3}));
+    assert_eq!(
+        count(&mut rig, &entity, "play"),
+        0,
+        "a disabled plugin's system is not in the next play"
+    );
+}
+
+#[test]
+fn reloading_a_linked_native_plugin_is_refused() {
+    let mut rig = linked();
+    rig.ok("plugin.enable", json!({"id": NATIVE_ID}));
+    let err = rig
+        .call("plugin.reload", json!({"id": NATIVE_ID}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    assert!(err.message.contains("linked"), "{}", err.message);
+    assert!(rig.has_method("hello-native.greet"), "it keeps running");
+}
+
+#[test]
+fn enabling_an_unapproved_native_plugin_is_refused_with_the_approve_line() {
+    let mut rig = rig_with(|copies| NativeHost::new(copies));
+    let err = rig
+        .call("plugin.enable", json!({"id": NATIVE_ID}))
+        .unwrap_err();
+    let approve = format!("concordia plugin approve {NATIVE_ID}");
+    assert!(
+        err.data.suggestions.iter().any(|s| s.contains(&approve)),
+        "{err:?}"
+    );
+    assert!(!rig.has_method("hello-native.greet"));
+    assert!(
+        rig.toml().contains("enabled = false"),
+        "nothing was written"
+    );
+}
+
+fn tally(rig: &mut Rig, entity: &str) -> u64 {
+    let got = rig.ok(
+        "component.get",
+        json!({"entity": entity, "component": "acme.tally.Tally", "world": "play"}),
+    );
+    got["value"]["n"].as_u64().unwrap()
+}
+
+#[test]
+fn two_plugins_systems_each_run_once_per_tick() {
+    let mut rig = linked();
+    rig.ok("plugin.enable", json!({"id": NATIVE_ID}));
+    rig.ok("plugin.enable", json!({"id": TALLY}));
+    let greeter = greet(&mut rig, "Ada");
+    let spawned = rig.ok(
+        "entity.spawn",
+        json!({"components": {"acme.tally.Tally": {"n": 0}}}),
+    );
+    let tallied = spawned["id"].as_str().unwrap().to_owned();
+    rig.ok("sim.step", json!({"ticks": 1}));
+    assert_eq!(
+        count(&mut rig, &greeter, "play"),
+        1,
+        "hello-native: one step"
+    );
+    assert_eq!(tally(&mut rig, &tallied), 10, "acme.tally: one step");
+    rig.ok("sim.step", json!({"ticks": 2}));
+    assert_eq!(count(&mut rig, &greeter, "play"), 3);
+    assert_eq!(tally(&mut rig, &tallied), 30);
+}
+
+#[test]
+fn a_refused_method_leaves_none_of_the_plugins_methods() {
+    let mut rig = linked();
+    rig.ok("plugin.enable", json!({"id": OTHER_CLASH}));
+    assert!(rig.has_method("clash.second"));
+    let err = rig.call("plugin.enable", json!({"id": CLASH})).unwrap_err();
+    assert!(err.message.contains("clash.second"), "{err:?}");
+    assert!(
+        !rig.has_method("clash.first"),
+        "its first method was rolled back"
+    );
+    assert!(
+        rig.has_method("clash.second"),
+        "the other plugin's method stays"
+    );
+    assert!(
+        rig.toml().contains(&format!(
+            "\"{CLASH}\" = {{ path = \"plugins/{CLASH}\", enabled = false }}"
+        )),
+        "nothing was written: {}",
+        rig.toml()
+    );
+}
+
+#[test]
+fn plugin_methods_keep_their_declared_mutability() {
+    let mut rig = linked();
+    rig.ok("plugin.enable", json!({"id": NATIVE_ID}));
+    rig.ok("plugin.enable", json!({"id": TALLY}));
+    let mutates = |rig: &Rig, name: &str| rig.engine.methods().lookup(name).unwrap().mutates();
+    assert!(mutates(&rig, "hello-native.greet"));
+    assert!(!mutates(&rig, "tally.peek"));
+    assert_eq!(rig.ok("tally.peek", json!({})), json!("peek"));
+}

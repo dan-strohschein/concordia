@@ -11,6 +11,7 @@ mod nav_guest;
 mod obj_plugin;
 mod opaque;
 mod player;
+mod plugins;
 mod prefab;
 mod project;
 mod replay_ab;

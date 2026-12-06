@@ -22,6 +22,10 @@ use crate::link::EngineLink;
 use crate::method::MethodRegistry;
 
 type Reply = oneshot::Sender<Result<Value, ApiError>>;
+/// Where a connection's pushed `events.event` params go.
+pub(super) type EventSender = mpsc::UnboundedSender<Value>;
+/// A connection's request queue.
+pub(super) type Requests = mpsc::UnboundedSender<(String, Value, Reply)>;
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
@@ -44,7 +48,7 @@ struct Inner {
 /// One WebSocket connection (one host session); its task ends when this is dropped.
 #[derive(Debug, Clone)]
 struct Connection {
-    requests: mpsc::UnboundedSender<(String, Value, Reply)>,
+    requests: Requests,
 }
 
 impl RemoteEngine {
@@ -55,7 +59,9 @@ impl RemoteEngine {
         methods: Arc<MethodRegistry>,
     ) -> Result<Self, ApiError> {
         let exited = Arc::new(AtomicBool::new(false));
-        let watch = open(info, &exited).await?;
+        let (events, changes) = mpsc::unbounded_channel();
+        let watch = open(info, &exited, Some(events)).await?;
+        super::mirror::follow(&watch.requests, Arc::clone(&methods), changes).await;
         Ok(Self {
             inner: Arc::new(Inner {
                 info: info.clone(),
@@ -117,7 +123,7 @@ impl RemoteEngine {
         if self.exited() {
             return Err(self.gone());
         }
-        let connection = open(&self.inner.info, &self.inner.exited).await?;
+        let connection = open(&self.inner.info, &self.inner.exited, None).await?;
         let session = SystemIdGen.next_id().map_err(internal)?;
         self.inner
             .sessions
@@ -165,8 +171,13 @@ fn exited_error(info: &ConnectionInfo) -> ApiError {
     .with("pid", json!(info.pid))
 }
 
-/// Opens one WebSocket connection and starts its task.
-async fn open(info: &ConnectionInfo, exited: &Arc<AtomicBool>) -> Result<Connection, ApiError> {
+/// Opens one WebSocket connection and starts its task; `events` receives the `params` of every
+/// `events.event` notification it gets.
+async fn open(
+    info: &ConnectionInfo,
+    exited: &Arc<AtomicBool>,
+    events: Option<EventSender>,
+) -> Result<Connection, ApiError> {
     let socket = match tokio_tungstenite::connect_async(info.connect_url()).await {
         Ok((socket, _)) => socket,
         Err(WsError::Http(response)) => {
@@ -181,7 +192,7 @@ async fn open(info: &ConnectionInfo, exited: &Arc<AtomicBool>) -> Result<Connect
         Err(e) => return Err(unreachable(info, &format!("does not answer ({e})"))),
     };
     let (requests, queue) = mpsc::unbounded_channel();
-    tokio::spawn(run(socket, queue, info.clone(), Arc::clone(exited)));
+    tokio::spawn(run(socket, queue, info.clone(), Arc::clone(exited), events));
     Ok(Connection { requests })
 }
 
@@ -198,6 +209,7 @@ async fn run(
     mut queue: mpsc::UnboundedReceiver<(String, Value, Reply)>,
     info: ConnectionInfo,
     exited: Arc<AtomicBool>,
+    events: Option<EventSender>,
 ) {
     let mut pending: HashMap<u64, Reply> = HashMap::new();
     let mut next_id = 0_u64;
@@ -216,7 +228,7 @@ async fn run(
                 }
             }
             message = socket.next() => match message {
-                Some(Ok(Message::Text(text))) => route(&text, &mut pending),
+                Some(Ok(Message::Text(text))) => route(&text, &mut pending, events.as_ref()),
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 Some(Ok(_)) => {}
             },
@@ -232,11 +244,18 @@ async fn run(
     }
 }
 
-/// Answers the pending request a response belongs to; notifications are ignored.
-fn route(text: &str, pending: &mut HashMap<u64, Reply>) {
+/// Answers the pending request a response belongs to; `events.event` notifications go to
+/// `events` (others are ignored).
+fn route(text: &str, pending: &mut HashMap<u64, Reply>, events: Option<&EventSender>) {
     let Ok(response) = serde_json::from_str::<Value>(text) else {
         return;
     };
+    if response["method"] == "events.event" {
+        if let Some(events) = events {
+            let _ = events.send(response["params"].clone());
+        }
+        return;
+    }
     let Some(reply) = response["id"].as_u64().and_then(|id| pending.remove(&id)) else {
         return;
     };

@@ -671,3 +671,22 @@
 @calls [concordia-script.ScriptHost.load, script_error]
 @source_file crates/concordia-evolve/src/native/mod.rs
 @source_line 393
+
+---
+
+@fn register_plugin_methods
+@purpose Registers `desc`'s methods in the dynamic tier, owned by its plugin id, each calling `caller` with an [`EngineHost`] (any host's plugins: a denial maps to −32020); if one is refused, none stay
+@sig (methods: MethodRegistry, desc: PluginDesc, caller: dyn PluginCaller) -> [str] ! ApiError
+@calls [register]
+@source_file crates/concordia-evolve/src/native/methods.rs
+@source_line 72
+
+---
+
+@fn EngineHost.mutates
+@purpose Whether `method` mutates, from the engine's registry (the WASM policy's question)
+@sig (self, method: str) -> bool?
+@calls [concordia-api.MethodRegistry.lookup]
+@trait_impl HostApi
+@source_file crates/concordia-evolve/src/native/methods.rs
+@source_line 64

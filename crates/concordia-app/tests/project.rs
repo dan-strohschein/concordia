@@ -1308,6 +1308,19 @@ fn project_without_plugins_section_is_unchanged() {
 }
 
 #[test]
+fn project_without_plugins_has_no_plugins_module() {
+    let names = |manifest: &str| -> Vec<String> {
+        let (_dir, project) = project_with(manifest);
+        let modules = project.unwrap().modules().unwrap();
+        modules.iter().map(|m| m.name().to_owned()).collect()
+    };
+    let without = names("[assets]\n");
+    assert!(!without.iter().any(|n| n == "plugins"), "{without:?}");
+    let with = names("[assets]\n\n[plugins]\n");
+    assert_eq!(with.last().map(String::as_str), Some("plugins"), "{with:?}");
+}
+
+#[test]
 fn plugins_section_parses_and_refuses_unpinned_git() {
     let (_dir, project) = project_with(
         "[plugins]\n\"acme.hello\" = { path = \"plugins/hello\" }\n\

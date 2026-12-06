@@ -9,7 +9,6 @@
   BLENDER_PATH: str — read by BlenderProvider.executable
   PATH: str — read by BlenderConfig.default_candidates
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -975,7 +974,7 @@
 @purpose Providers by id, in registration order
 @fields
   providers: [Arc[dyn ContentProvider]]
-@methods fmt, procedural, with, get, iter
+@methods fmt, procedural, with, without, get, iter
 @implements [Clone, Default, Debug]
 @source_file crates/concordia-gen/src/registry.rs
 @source_line 9
@@ -1008,12 +1007,21 @@
 
 ---
 
+@fn ProviderRegistry.without
+@purpose Removes provider `id` (a disabled plugin's); unchanged when it isn't registered
+@sig (self, id: str) -> ProviderRegistry
+@calls [ContentProvider.id]
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 41
+
+---
+
 @fn ProviderRegistry.get
 @purpose The provider `id`
 @sig (self, id: str) -> Arc[dyn ContentProvider]?
 @calls [ContentProvider.id]
 @source_file crates/concordia-gen/src/registry.rs
-@source_line 40
+@source_line 47
 
 ---
 
@@ -1021,7 +1029,7 @@
 @purpose Every provider
 @sig (self) -> impl Iterator[Item=Arc[dyn ContentProvider]]
 @source_file crates/concordia-gen/src/registry.rs
-@source_line 45
+@source_line 52
 
 ---
 

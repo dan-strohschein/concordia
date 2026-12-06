@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::error::SceneError;
 use crate::model::{EntityDoc, FORMAT_VERSION, PrefabDoc, SceneDoc};
-use crate::read::{read_prefab, read_scene};
+use crate::read::{ReadOptions, read_prefab_with, read_scene_with};
 
 const INDENT: &str = "    ";
 
@@ -52,6 +52,17 @@ pub fn format(text: &str, registry: &TypeRegistry) -> Result<String, SceneError>
 pub fn format_with(
     text: &str,
     registry: &TypeRegistry,
+    edit: impl FnMut(&mut EntityDoc),
+) -> Result<String, SceneError> {
+    format_with_options(text, registry, &ReadOptions::default(), edit)
+}
+
+/// As [`format_with`], reading with `options`: a known plugin's unregistered components are
+/// kept opaque and re-emitted byte for byte (ADR-0142).
+pub fn format_with_options(
+    text: &str,
+    registry: &TypeRegistry,
+    options: &ReadOptions,
     mut edit: impl FnMut(&mut EntityDoc),
 ) -> Result<String, SceneError> {
     if text
@@ -60,12 +71,12 @@ pub fn format_with(
     {
         return crate::template::write_template(&crate::template::read_template(text, registry)?);
     }
-    match read_scene(text, registry) {
+    match read_scene_with(text, registry, options) {
         Ok(mut doc) => {
             doc.entities.iter_mut().for_each(&mut edit);
             write_scene(&doc)
         }
-        Err(scene_err) => match read_prefab(text, registry) {
+        Err(scene_err) => match read_prefab_with(text, registry, options) {
             Ok(mut doc) => {
                 doc.entities.iter_mut().for_each(&mut edit);
                 write_prefab(&doc)

@@ -34,6 +34,9 @@ pub struct Team {
     /// `[paths]`.
     #[serde(default)]
     pub paths: TeamPaths,
+    /// `[plugins."<id>"]`: plugin roles and skills the admin enables (decision D5).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugins: BTreeMap<String, crate::plugin::PluginStudio>,
 }
 
 /// `[team]`.

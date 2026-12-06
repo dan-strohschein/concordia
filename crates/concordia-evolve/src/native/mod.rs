@@ -29,7 +29,7 @@ use crate::{
 use crate::{Lockfile, check_compat};
 
 pub use caller::PluginCaller;
-pub use methods::EngineHost;
+pub use methods::{EngineHost, register_plugin_methods};
 
 use caller::{CallerSlot, DylibCaller};
 pub use linked::LinkedPlugin;

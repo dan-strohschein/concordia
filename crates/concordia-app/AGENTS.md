@@ -15,6 +15,7 @@ The composition root: loads a project's `concordia.toml` and builds the engine m
 
 ## Invariants
 - Unknown manifest keys are errors; a missing `concordia.toml` means all defaults.
+- `[plugins]` adds `concordia-evolve`'s `PluginsModule` after every other module (M6 6.5b), with 6.3's `NativeHost` (library copies in `.concordia/plugins/native`) and `concordia-script-wasm`'s `WasmPluginHost` (precompiled into `.concordia/ddc`); without `[plugins]` there is no plugins module.
 - Paths in the manifest are project-relative and may not escape the project.
 - One engine per project: attach-or-host runs under `.concordia/engine.lock`; a stale `headless.json` (dead pid, refused token) is replaced; a live engine of another version is never attached; a host removes its file on drop only if the file still names it.
 - A module is included only if the manifest configures it (input needs `[input] map`; physics, assets and render need their sections), so M0 projects keep the M0 tool set.
