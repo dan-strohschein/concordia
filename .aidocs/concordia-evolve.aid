@@ -3,10 +3,9 @@
 @module concordia-evolve
 @lang rust
 @version 0.0.0
-@purpose Evolve's plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution, `evolve.lock` and licences (M6 6.1,...
-@depends [concordia-core, concordia-evolve/lock, concordia-evolve/native]
+@purpose Evolve's pure plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution, `evolve.lock` and licences (M6...
+@depends [concordia-core, concordia-evolve/lock]
 @env
-  CARGO: str — read by plan_native_build
   CARGO_PKG_VERSION: str — read by Environment.current
 @aid_version 0.2
 
@@ -29,6 +28,15 @@
 
 ---
 
+@const MAX_ID_LEN
+@purpose The longest id (the actor-name limit, ADR-0011)
+@type usize
+@value 64
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 7
+
+---
+
 @const ALLOWED_LICENSES
 @purpose The licences a plugin may use without an override: `deny.toml`'s `[licenses] allow` (a test keeps the two equal)
 @type [str]
@@ -46,40 +54,38 @@
 
 ---
 
+@const RESERVED_BACKLOG_ROW
+@purpose The backlog row that deferred editor panels and render passes (decision D1, ADR-0140)
+@type str
+@value "Evolve editor panels and render passes"
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 12
+
+---
+
 @const RESERVED_POINTS
 @purpose Extension points reserved for later milestones, refused in M6
 @type [str; 2]
 @value ["editor_panels", "render_passes"]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 14
+@source_line 15
 
 ---
 
-@type BuildError
-@kind enum
-@purpose Why a native plugin build failed
-@variants
-  | NoNativeModule(str) — The manifest declares no native module
-  | Package(path: PathBuf, reason: str) — The plugin's `Cargo.toml` is missing or has no `[package] name`
-  | Io(io.Error) — Running cargo or copying the library failed
-  | Cargo(package: str, status: ExitStatus) — Cargo reported an error
-@implements [Debug, Error]
-@source_file crates/concordia-evolve/src/build.rs
-@source_line 11
+@const EVOLVE_API_VERSION
+@purpose The Evolve extension-point API version (ADR-0140; 6.2b moves it to `concordia-evolve-api`)
+@type Version
+@value Version::new(0, 1, 0)
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 10
 
 ---
 
-@type NativeBuild
-@kind struct
-@purpose What one build does: the crate, the cargo command and where the library goes
-@fields
-  package: str — The plugin crate's package name
-  command: Command — `cargo build -p <package> --features dylib --target-dir <target_dir>`
-  built: PathBuf — The cdylib cargo writes
-  dest: PathBuf — Where the manifest's module path says it goes
-@implements [Debug]
-@source_file crates/concordia-evolve/src/build.rs
-@source_line 38
+@const SECS_PER_DAY
+@type u64
+@value 86_400
+@source_file crates/concordia-evolve/src/time.rs
+@source_line 3
 
 ---
 
@@ -93,10 +99,10 @@
   | ApiMutate — `api.mutate`: call mutating Engine API methods (as `plugin:<id>`)
   | AssetsImport — `assets.import`: register asset importers
   | Net — `net`: network access (declared only; never grantable in M6)
-@methods as_str, grantable, check_item, check_scope, fmt, from_str
+@methods as_str, grantable, normalize, check_item, check_scope, fmt, from_str
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Display, FromStr]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 11
+@source_line 12
 
 ---
 
@@ -104,7 +110,7 @@
 @purpose The dotted name, e.g. `fs.read`.
 @sig (self) -> str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -112,7 +118,15 @@
 @purpose Whether a user may grant it in this milestone (`net` may not)
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 50
+@source_line 51
+
+---
+
+@fn Capability.normalize
+@purpose One scope item as stored: a directory loses its trailing `/`
+@sig (self, item: str) -> str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 56
 
 ---
 
@@ -121,7 +135,7 @@
 @sig (self, item: str) -> None ! str
 @calls [check_relative_dir, check_glob, check_name]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 55
+@source_line 66
 
 ---
 
@@ -130,7 +144,7 @@
 @sig (self, scope: Scope) -> None ! CapabilityError
 @calls [Capability.check_item]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 64
+@source_line 75
 
 ---
 
@@ -139,7 +153,7 @@
 @calls [Capability.as_str]
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 87
+@source_line 98
 
 ---
 
@@ -148,7 +162,7 @@
 @calls [concordia-core.did_you_mean]
 @trait_impl FromStr
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 95
+@source_line 106
 
 ---
 
@@ -160,7 +174,7 @@
   | Invalid(capability: Capability, item: str, reason: str) — A scope item the capability cannot take
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 110
+@source_line 121
 
 ---
 
@@ -170,10 +184,10 @@
 @variants
   | All — Everything (`true`)
   | Only([str]) — Only these directories, method globs or names
-@methods covers, fmt, serialize
+@methods covers, union, without, cli_text, fmt, serialize
 @implements [Debug, Clone, PartialEq, Eq, Display, Serialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 136
+@source_line 147
 
 ---
 
@@ -181,7 +195,32 @@
 @purpose Whether `self` reaches at least as far as `other`
 @sig (self, other: Scope) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 145
+@source_line 156
+
+---
+
+@fn Scope.union
+@purpose Everything either scope reaches (lists are sorted and deduplicated)
+@sig (self, other: Scope) -> Scope
+@calls [sorted]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 167
+
+---
+
+@fn Scope.without
+@purpose `self` without `other`'s items; `None` when nothing is left
+@sig (self, other: Scope) -> Scope?
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 176
+
+---
+
+@fn Scope.cli_text
+@purpose The CLI spelling after `=`: `true`, or the items joined by commas
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 192
 
 ---
 
@@ -189,7 +228,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 155
+@source_line 243
 
 ---
 
@@ -197,7 +236,7 @@
 @sig [S: Serializer](self, s: S) -> Ok ! S.Error
 @trait_impl Serialize
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 164
+@source_line 252
 
 ---
 
@@ -209,7 +248,7 @@
   | List([str])
 @implements [Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 175
+@source_line 263
 
 ---
 
@@ -222,14 +261,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 218
+@source_line 306
 
 ---
 
 @fn FsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 273
+@source_line 361
 
 ---
 
@@ -242,14 +281,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 230
+@source_line 318
 
 ---
 
 @fn ApiCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 279
+@source_line 367
 
 ---
 
@@ -261,14 +300,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 245
+@source_line 333
 
 ---
 
 @fn AssetsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 285
+@source_line 373
 
 ---
 
@@ -283,7 +322,7 @@
 @methods get, set, is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 257
+@source_line 345
 
 ---
 
@@ -291,7 +330,7 @@
 @purpose The scope of `capability`, if any
 @sig (self, capability: Capability) -> Scope?
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 292
+@source_line 380
 
 ---
 
@@ -299,7 +338,7 @@
 @purpose Sets (or clears) the scope of `capability`
 @sig (mut self, capability: Capability, scope: Scope?) -> None
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 304
+@source_line 392
 
 ---
 
@@ -308,7 +347,7 @@
 @sig (self) -> bool
 @calls [Capabilities.get]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 317
+@source_line 405
 
 ---
 
@@ -375,6 +414,81 @@
 @implements [Debug, Error]
 @source_file crates/concordia-evolve/src/hash.rs
 @source_line 76
+
+---
+
+@type IdError
+@kind struct
+@purpose A malformed plugin id
+@fields
+  id: str — The rejected text
+  reason: str — What is wrong with it
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 12
+
+---
+
+@type PluginId
+@kind newtype
+@purpose A plugin id: at least two `.`-separated lowercase `[a-z0-9-]` segments, at most 64 characters
+@fields
+  0: str
+@methods new, as_str, last_segment, fmt, from_str, try_from
+@implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Display, FromStr, TryFrom[str]]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 24
+
+---
+
+@fn PluginId.new
+@purpose Validates `text` as a plugin id
+@sig (text: str) -> PluginId ! IdError
+@calls [check]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 28
+
+---
+
+@fn PluginId.as_str
+@purpose The id text
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 37
+
+---
+
+@fn PluginId.last_segment
+@purpose The last segment (the prefix of the plugin's Engine API methods)
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 42
+
+---
+
+@fn PluginId.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 72
+
+---
+
+@fn PluginId.from_str
+@sig (s: str) -> PluginId ! IdError
+@calls [PluginId.new]
+@trait_impl FromStr
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 80
+
+---
+
+@fn PluginId.try_from
+@sig (text: str) -> PluginId ! IdError
+@calls [PluginId.new]
+@trait_impl TryFrom[str]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 88
 
 ---
 
@@ -765,7 +879,7 @@
 @methods parse, validate
 @implements [Debug, Clone, PartialEq, Eq, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -774,14 +888,14 @@
 @sig (text: str) -> PluginManifest ! ManifestError
 @calls [refuse_reserved, ManifestError.from, classify, PluginManifest.validate]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 244
+@source_line 245
 
 ---
 
 @fn PluginManifest.validate
 @sig (self) -> None ! ManifestError
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 252
+@source_line 253
 
 ---
 
@@ -797,7 +911,7 @@
   description: str — One line on what it does
 @implements [Debug, Clone, PartialEq, Eq, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 39
+@source_line 40
 
 ---
 
@@ -810,7 +924,7 @@
   | Process — An out-of-process executable (e.g. a `concordia-gen` provider)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 57
+@source_line 58
 
 ---
 
@@ -823,7 +937,7 @@
   | Tool — In command-line tools (Unreal's Program)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 69
+@source_line 70
 
 ---
 
@@ -837,7 +951,7 @@
 @methods try_from
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawModule]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 81
+@source_line 82
 
 ---
 
@@ -846,7 +960,7 @@
 @calls [check_inside]
 @trait_impl TryFrom[RawModule]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 101
+@source_line 102
 
 ---
 
@@ -859,7 +973,7 @@
 @methods from
 @implements [Serialize, Deserialize, From[ModuleDecl]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 92
+@source_line 93
 
 ---
 
@@ -867,7 +981,7 @@
 @sig (module: ModuleDecl) -> RawModule
 @trait_impl From[ModuleDecl]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 121
+@source_line 122
 
 ---
 
@@ -885,7 +999,7 @@
   studio_skills: [str] — Studio skills
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 144
+@source_line 145
 
 ---
 
@@ -899,7 +1013,7 @@
 @methods from
 @implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 165
+@source_line 166
 
 ---
 
@@ -907,7 +1021,7 @@
 @sig (problem: Problem) -> ManifestError
 @trait_impl From[Problem]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 216
+@source_line 217
 
 ---
 
@@ -920,7 +1034,7 @@
 @methods new, current, engine, api
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 13
+@source_line 14
 
 ---
 
@@ -928,7 +1042,7 @@
 @purpose An explicit engine and Evolve API version
 @sig (engine: Version, api: Version) -> Environment
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -937,7 +1051,7 @@
 @sig () -> Environment
 @calls [Environment.new]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -945,7 +1059,7 @@
 @purpose The engine version
 @sig (self) -> Version
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 31
+@source_line 32
 
 ---
 
@@ -953,7 +1067,7 @@
 @purpose The Evolve API version
 @sig (self) -> Version
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 36
+@source_line 37
 
 ---
 
@@ -970,7 +1084,7 @@
   | Cycle(path: [PluginId]) — A dependency cycle, as a closed path
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 43
+@source_line 44
 
 ---
 
@@ -982,7 +1096,7 @@
   range: VersionReq — Its range
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 122
+@source_line 123
 
 ---
 
@@ -995,7 +1109,7 @@
 @methods order, dependencies
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 138
+@source_line 139
 
 ---
 
@@ -1003,7 +1117,7 @@
 @purpose Load order: dependencies first, ties broken by id
 @sig (self) -> [PluginId]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 145
+@source_line 146
 
 ---
 
@@ -1011,7 +1125,7 @@
 @purpose `id`'s dependencies with their resolved versions
 @sig (self, id: PluginId) -> dict[PluginId, Version]?
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 150
+@source_line 151
 
 ---
 
@@ -1020,7 +1134,7 @@
 @fields
   (alias): dict[PluginId, dict[PluginId, Version]]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 203
+@source_line 204
 
 ---
 
@@ -1213,29 +1327,28 @@
 
 ---
 
-@fn plan_native_build
-@purpose Plans the build of `plugin`'s native module, with cargo's output in `target_dir`
-@sig (plugin: PluginDir, target_dir: Path) -> NativeBuild ! BuildError
-@calls [package_name, concordia-evolve/native.library_path]
-@source_file crates/concordia-evolve/src/build.rs
-@source_line 50
+@fn sorted
+@sig (items: impl Iterator[Item=str]) -> Scope
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 200
 
 ---
 
-@fn build_native_plugin
-@purpose Builds `plugin`'s native module and copies the library to its module path
-@sig (plugin: PluginDir, target_dir: Path) -> PathBuf ! BuildError
-@calls [plan_native_build]
-@source_file crates/concordia-evolve/src/build.rs
-@source_line 85
+@fn parse_grant
+@purpose Parses a CLI grant argument, `<capability>[=<item>,<item>…]` (`=true` for everything); a directory's trailing `/` is...
+@sig (text: str) -> (Capability, Scope?) ! CapabilityError
+@calls [Capability.normalize, sorted, Capability.check_scope]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 212
 
 ---
 
-@fn package_name
-@purpose `[package] name` of the crate at `manifest`
-@sig (manifest: Path) -> str ! BuildError
-@source_file crates/concordia-evolve/src/build.rs
-@source_line 102
+@fn grant_line
+@purpose The `concordia plugin grant` line that grants `capability` with `scope` to `id`
+@sig (id: PluginId, capability: Capability, scope: Scope) -> str
+@calls [Scope.cli_text]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 232
 
 ---
 
@@ -1243,7 +1356,7 @@
 @sig [D: Deserializer](d: D, capability: Capability) -> Scope? ! D.Error
 @calls [Capability.check_scope]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 180
+@source_line 268
 
 ---
 
@@ -1251,7 +1364,7 @@
 @purpose A project-relative directory: `/`-separated, no `.`/`..`, not absolute
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 323
+@source_line 411
 
 ---
 
@@ -1259,7 +1372,7 @@
 @purpose A method glob: lowercase letters, digits, `.`, `_`, `-` and `*`
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 337
+@source_line 425
 
 ---
 
@@ -1267,7 +1380,7 @@
 @purpose A non-blank name without whitespace
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 346
+@source_line 434
 
 ---
 
@@ -1292,6 +1405,13 @@
 @sig (hasher: Hasher, root: Path, rel: str) -> None ! HashError
 @source_file crates/concordia-evolve/src/hash.rs
 @source_line 153
+
+---
+
+@fn check
+@sig (text: str) -> None ! str
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 47
 
 ---
 
@@ -1363,14 +1483,14 @@
 @purpose A plugin-relative path that stays inside the plugin
 @sig (path: str) -> None ! str
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 131
+@source_line 132
 
 ---
 
 @fn list
 @sig (names: [str]) -> str
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 204
+@source_line 205
 
 ---
 
@@ -1378,14 +1498,14 @@
 @purpose Refuses `[provides] editor_panels` and `render_passes` before anything else
 @sig (text: str) -> None ! ManifestError
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 272
+@source_line 273
 
 ---
 
 @fn arrows
 @sig (path: [PluginId]) -> str
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 129
+@source_line 130
 
 ---
 
@@ -1393,7 +1513,7 @@
 @purpose Checks `manifest`'s `concordia` and `evolve_api` ranges against `env`
 @sig (manifest: PluginManifest, env: Environment) -> None ! ResolveError
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 156
+@source_line 157
 
 ---
 
@@ -1402,14 +1522,14 @@
 @sig (manifests: [PluginManifest], env: Environment) -> Resolution ! ResolveError
 @calls [index, check_compat, dependency_versions, topological_order]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 176
+@source_line 177
 
 ---
 
 @fn index
 @sig (manifests: [PluginManifest]) -> dict[PluginId, PluginManifest] ! ResolveError
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 190
+@source_line 191
 
 ---
 
@@ -1418,7 +1538,7 @@
 @sig (by_id: dict[PluginId, PluginManifest]) -> DependencyVersions ! ResolveError
 @calls [check_requirers]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 206
+@source_line 207
 
 ---
 
@@ -1426,7 +1546,7 @@
 @purpose Fails if `found` misses a requirement, naming a satisfied requirer too when there is one
 @sig (dependency: PluginId, found: Version, reqs: [(PluginId, VersionReq)]) -> None ! ResolveError
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 231
+@source_line 232
 
 ---
 
@@ -1435,7 +1555,7 @@
 @sig (by_id: dict[PluginId, PluginManifest]) -> [PluginId] ! ResolveError
 @calls [find_cycle]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 262
+@source_line 263
 
 ---
 
@@ -1444,14 +1564,14 @@
 @sig (by_id: dict[PluginId, PluginManifest], stuck: set[PluginId]) -> [PluginId]
 @calls [closed_cycle]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 298
+@source_line 299
 
 ---
 
 @fn closed_cycle
 @sig (cycle: [PluginId]) -> [PluginId]
 @source_file crates/concordia-evolve/src/resolve.rs
-@source_line 315
+@source_line 316
 
 ---
 
@@ -1522,3 +1642,20 @@
 @sig (context: str?) -> str
 @source_file crates/concordia-evolve/src/suggest.rs
 @source_line 91
+
+---
+
+@fn rfc3339_utc
+@purpose Seconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SSZ`
+@sig (unix_secs: u64) -> str
+@calls [civil_from_days]
+@source_file crates/concordia-evolve/src/time.rs
+@source_line 6
+
+---
+
+@fn civil_from_days
+@purpose Days since 1970-01-01 to a proleptic Gregorian (year, month, day), after Howard Hinnant's public-domain...
+@sig (days: u64) -> (u64, u64, u64)
+@source_file crates/concordia-evolve/src/time.rs
+@source_line 19

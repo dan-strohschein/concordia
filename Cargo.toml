@@ -148,6 +148,7 @@ wasip2 = "2.0.1"
 wasmtime = { version = "=51.0.1", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "pooling-allocator", "parallel-compilation"] }
 wasmtime-wasi = "=51.0.1"
 toml = "1.2"
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 # GDScript front end (M5 5.7, ADR-0123): both MIT, from crates.io.
 tree-sitter = "0.25"
 tree-sitter-gdscript = "6.1"

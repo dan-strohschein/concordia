@@ -9,13 +9,16 @@ mod license;
 mod lock;
 mod manifest;
 mod native;
+mod project;
 mod resolve;
 mod source;
 mod suggest;
+mod time;
 
 pub use build::{BuildError, NativeBuild, build_native_plugin, plan_native_build};
 pub use capability::{
-    ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope,
+    ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope, grant_line,
+    parse_grant,
 };
 pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
 pub use hash::{ContentHash, HashError, content_hash};
@@ -25,7 +28,14 @@ pub use manifest::{
     ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, Provides, Target,
 };
 pub use native::{EngineHost, HostError, NativeHost, NativePlugin, PluginCaller, PluginDir};
+pub use project::{
+    AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
+    PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity, check_project,
+    git_checkout_dir, plugins_section, project_relative, read_manifest, with_plugin,
+    without_plugin,
+};
 pub use resolve::{
     EVOLVE_API_VERSION, Environment, Requirement, Resolution, ResolveError, check_compat, resolve,
 };
 pub use source::{GitRev, PluginEntry, PluginSource, PluginsSection, SourceError};
+pub use time::rfc3339_utc;

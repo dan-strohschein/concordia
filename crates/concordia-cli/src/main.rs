@@ -52,6 +52,8 @@ enum Command {
     Vfx(cmd::vfx::VfxArgs),
     /// Rigs: `rig validate` checks a .rig.ron rig without a GPU.
     Rig(cmd::rig::RigArgs),
+    /// Evolve plugins: `plugin add|remove|list|check|approve|grant|revoke` (approve and grant are human-only, CLI-only).
+    Plugin(cmd::plugin::Args),
     /// Port a Godot game's scripts: `translate list|inspect|map|scaffold|verify|mark|oracle [json]`.
     Translate(cmd::translate::Args),
 }
@@ -97,6 +99,7 @@ fn main() -> ExitCode {
         Command::Vfx(args) => cmd::vfx::run(&args),
         Command::Rig(args) => cmd::rig::run(&args),
         Command::Translate(args) => cmd::translate::run(&args),
+        Command::Plugin(args) => cmd::plugin::run(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
