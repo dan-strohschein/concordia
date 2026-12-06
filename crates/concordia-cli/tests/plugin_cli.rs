@@ -1313,10 +1313,32 @@ gen = { id = "echo", kind = "texture", extensions = ["txt"] }
 #[test]
 fn process_plugins_need_approval_like_native_ones() {
     let fx = Fixture::new();
+    fx.base_and_hello();
     let dir = fx.plugin("plugins/echo", PROCESS);
     write(&dir, "bin/echo.py", "print('{}')\n");
     ok(&fx.cli(&["add", "plugins/echo"]));
-    let row = |fx: &Fixture| fx.list_json()["plugins"][0].clone();
+    let rows = fx.list_json()["plugins"].clone();
+    let approval = |id: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()["approval"]
+            .clone()
+    };
+    assert_eq!(approval("acme.base"), "not_required", "WASM runs on grants");
+    assert_eq!(approval("acme.hello"), "needs_approval", "native-only");
+    assert_eq!(approval("acme.echo"), "needs_approval", "process-only");
+    ok(&fx.cli(&["approve", "acme.hello"]));
+    let row = |fx: &Fixture| {
+        fx.list_json()["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == "acme.echo")
+            .unwrap()
+            .clone()
+    };
     assert_eq!(row(&fx)["approval"], "needs_approval");
     let (passed, report) = fx.check_json(&[]);
     assert!(!passed, "{report:#}");

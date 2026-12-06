@@ -105,6 +105,27 @@ fn legacy_gen_plugin_entries_still_work_and_hint_at_evolve() {
     let module = tracing::subscriber::with_default(subscriber, || GenModule::new(&config));
     let logged = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
     assert_eq!(logged.matches(hint.as_str()).count(), 1, "{logged}");
+    assert_eq!(
+        logged.matches("WARN").count(),
+        1,
+        "exactly one warning: {logged}"
+    );
+    let two = GenConfig {
+        plugin: vec![
+            echo(),
+            PluginConfig {
+                id: "img".into(),
+                ..echo()
+            },
+        ],
+        ..GenConfig::default()
+    };
+    let both = two.legacy_hint().unwrap();
+    assert!(
+        both.contains("\"echo\"") && both.contains("\"img\""),
+        "{both}"
+    );
+    assert!(!both.contains('\n'), "one line: {both}");
 
     let dir = tempfile::tempdir().unwrap();
     let out = module

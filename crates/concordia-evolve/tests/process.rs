@@ -40,11 +40,28 @@ gen_providers = ["echo"]
 
 /// A plugin folder holding the echo process provider.
 fn plugin() -> TempDir {
+    plugin_with(MANIFEST, &[])
+}
+
+/// A plugin folder with `manifest`, the echo script and `files` (plugin-relative path, text).
+fn plugin_with(manifest: &str, files: &[(&str, &str)]) -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("bin")).unwrap();
     std::fs::copy(echo_script(), dir.path().join("bin/echo_plugin.py")).unwrap();
-    std::fs::write(dir.path().join("evolve.toml"), MANIFEST).unwrap();
+    std::fs::write(dir.path().join("evolve.toml"), manifest).unwrap();
+    for (rel, text) in files {
+        std::fs::write(dir.path().join(rel), text).unwrap();
+    }
     dir
+}
+
+/// Runs `provider` with `request` in a fresh project.
+fn run(
+    provider: &concordia_gen::PluginProvider,
+    request: serde_json::Value,
+) -> Result<concordia_gen::Generated, concordia_gen::GenError> {
+    let project = tempfile::tempdir().unwrap();
+    provider.generate(&request, 1, &GenContext::new(project.path()))
 }
 
 /// `dir` locked at its current hash, approved by a human when `approved`.
@@ -171,4 +188,78 @@ fn process_module_lock_row_roundtrips() {
         "{text}"
     );
     assert_eq!(Lockfile::parse(&text).unwrap().to_text(), text);
+}
+
+/// A process that outlives `timeout_s` is stopped, and the error names the plugin.
+#[test]
+fn process_module_timeout_names_the_plugin() {
+    let manifest = MANIFEST
+        .replace("bin/echo_plugin.py", "bin/sleep.py")
+        .replace("timeout_s = 30", "timeout_s = 1");
+    let dir = plugin_with(
+        &manifest,
+        &[("bin/sleep.py", "import time\ntime.sleep(30)\n")],
+    );
+    let providers = providers(dir.path(), &lock(dir.path(), true)).unwrap();
+    let started = std::time::Instant::now();
+    let err = run(&providers[0], json!({"text": "x"}))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "stopped early"
+    );
+    assert!(
+        err.contains(ID) && err.contains("timed out after 1 s"),
+        "{err}"
+    );
+}
+
+/// The command is `launcher…, <plugin>/<path>, args…`, in that order.
+#[test]
+fn process_module_command_is_launcher_then_path_then_args() {
+    // `python3 -I -c <code> <path> <args>`: Python sees `["-c", path, args…]`.
+    let code = "import json,sys; job=json.load(sys.stdin); open(job['out'],'w').write(json.dumps(sys.argv))";
+    let manifest = MANIFEST.replace(
+        r#"launcher = ["python3", "-I"]"#,
+        &format!("launcher = [\"python3\", \"-I\", \"-c\", {code:?}]\nargs = [\"--one\", \"two\"]"),
+    );
+    let dir = plugin_with(&manifest, &[]);
+    let providers = providers(dir.path(), &lock(dir.path(), true)).unwrap();
+    let out = run(&providers[0], json!({})).unwrap();
+    let argv: Vec<String> = serde_json::from_slice(&out.bytes).unwrap();
+    let path = dir.path().join("bin/echo_plugin.py");
+    assert_eq!(argv, ["-c", path.to_str().unwrap(), "--one", "two"]);
+}
+
+/// Each process module is its own provider.
+#[test]
+fn every_process_module_is_a_provider() {
+    let manifest = MANIFEST.replace(
+        "[provides]",
+        "[[module]]\nkind = \"process\"\npath = \"bin/echo_plugin.py\"\ntargets = [\"tool\"]\n\
+         launcher = [\"python3\", \"-I\"]\ngen = { id = \"echo-two\", kind = \"sfx\", extensions = [\"wav\"] }\n\n[provides]",
+    );
+    let dir = plugin_with(&manifest, &[]);
+    let providers = providers(dir.path(), &lock(dir.path(), true)).unwrap();
+    let ids: Vec<(&str, GenKind)> = providers.iter().map(|p| (p.id(), p.kind())).collect();
+    assert_eq!(
+        ids,
+        [("echo", GenKind::texture), ("echo-two", GenKind::sfx)]
+    );
+}
+
+/// A kind `concordia-gen` doesn't have is an error naming the plugin and provider, never a
+/// fallback kind.
+#[test]
+fn unknown_gen_kind_is_an_error() {
+    let manifest = MANIFEST.replace("kind = \"texture\"", "kind = \"hologram\"");
+    let dir = plugin_with(&manifest, &[]);
+    let err = providers(dir.path(), &lock(dir.path(), true)).unwrap_err();
+    assert!(matches!(err, HostError::Descriptor { .. }), "{err}");
+    let text = err.to_string();
+    assert!(
+        text.contains(ID) && text.contains("echo") && text.contains("hologram"),
+        "{text}"
+    );
 }

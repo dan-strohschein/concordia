@@ -43,6 +43,17 @@ fn sfx_manifest_is_the_crates_evolve_toml() {
     assert_eq!(PLUGIN_ID, "concordia.sfx");
     let kinds: Vec<ModuleKind> = manifest.modules.iter().map(|m| m.kind).collect();
     assert_eq!(kinds, [ModuleKind::Native]);
-    assert_eq!(manifest.provides.gen_providers, ["sfx"]);
+    assert_eq!(manifest.provides.gen_providers, [SfxProvider.id()]);
+    let registrar = Registrar::load(manifest.plugin.id.clone(), plugin().as_ref()).unwrap();
+    let ids: Vec<&str> = registrar
+        .desc()
+        .gen_providers
+        .iter()
+        .map(|g| g.id.as_str())
+        .collect();
+    assert_eq!(
+        manifest.provides.gen_providers, ids,
+        "[provides] names what it registers"
+    );
     assert_eq!(manifest.plugin.license.to_string(), "MIT OR Apache-2.0");
 }

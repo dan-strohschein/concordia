@@ -29,6 +29,7 @@ targets = ["runtime"]
 kind = "process"
 path = "bin/gen"
 targets = ["tool"]
+gen = { id = "acme-gen", kind = "texture", extensions = ["png"] }
 
 [dependencies]
 "acme.base" = "^1.2"
@@ -416,11 +417,49 @@ fn process_module_declares_its_launcher_and_gen_provider() {
         ("echo", "texture")
     );
     assert_eq!(generator.extensions, ["txt"]);
-    // Fields default when absent (the 6.1 manifest's bare process module still parses).
-    let bare = PluginManifest::parse(GOOD).unwrap();
-    let process = bare.modules[2].process.as_ref().expect("process fields");
-    assert!(process.launcher.is_empty() && process.generator.is_none());
-    assert!(bare.modules[0].process.is_none(), "native has none");
+    // The optional fields default when absent (GOOD's process module gives only `gen`).
+    let good = PluginManifest::parse(GOOD).unwrap();
+    let process = good.modules[2].process.as_ref().expect("process fields");
+    assert!(process.launcher.is_empty() && process.args.is_empty() && process.timeout_s.is_none());
+    assert_eq!(
+        process.generator.as_ref().map(|g| g.id.as_str()),
+        Some("acme-gen")
+    );
+    assert!(good.modules[0].process.is_none(), "native has none");
+}
+
+/// In M6 a process module is a gen provider, so one without `gen` is refused with the line to
+/// add (never accepted to run nothing).
+#[test]
+fn process_module_without_gen_is_refused_with_a_suggestion() {
+    let text = PROCESS.replace(
+        "gen = { id = \"echo\", kind = \"texture\", extensions = [\"txt\"] }\n",
+        "",
+    );
+    assert_ne!(text, PROCESS);
+    let err = PluginManifest::parse(&text).unwrap_err().to_string();
+    for part in [
+        "process module",
+        "gen = { id = ",
+        "kind = ",
+        "extensions = ",
+    ] {
+        assert!(err.contains(part), "{part:?} in {err}");
+    }
+}
+
+/// A module's process fields survive serialisation (the lock's module rows) and read back.
+#[test]
+fn process_module_fields_roundtrip_through_toml() {
+    let manifest = PluginManifest::parse(PROCESS).unwrap();
+    let module = &manifest.modules[0];
+    let text = toml::to_string(module).unwrap();
+    let back: concordia_evolve::ModuleDecl = toml::from_str(&text).unwrap();
+    assert_eq!(&back, module, "{text}");
+    assert!(
+        text.contains("timeout_s = 30") && text.contains("[gen]"),
+        "{text}"
+    );
 }
 
 /// Process fields are refused on other kinds, a bad provider is refused naming the field, and
@@ -440,6 +479,12 @@ fn process_module_fields_are_validated() {
         ),
         ("path = \"bin/echo.py\"", "path = \"target/echo\"", "target"),
         ("path = \"bin/echo.py\"", "path = \"bin/.git/echo\"", ".git"),
+        (
+            "path = \"bin/echo.py\"",
+            "path = \"bin/target/x\"",
+            "target",
+        ),
+        ("path = \"bin/echo.py\"", "path = \".git/x\"", ".git"),
         (
             "launcher = [\"python3\", \"-I\"]",
             "launcher = [\"\"]",
