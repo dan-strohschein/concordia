@@ -914,6 +914,7 @@
   kind: ModuleKind — `native`, `wasm` or `process`
   path: str — Plugin-relative path (`/` separators, inside the plugin)
   targets: [Target] — Where it runs: a non-empty set, in declaration order
+  process: ProcessDecl? — A process module's launcher, args, timeout and gen provider (`None` for other kinds)
 @methods try_from
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawModule]]
 @source_file crates/concordia-evolve/src/manifest.rs
@@ -927,6 +928,51 @@
 @trait_impl TryFrom[RawModule]
 @source_file crates/concordia-evolve/src/manifest.rs
 @source_line 112
+
+---
+
+@type ProcessDecl
+@kind struct
+@purpose What a `process` module runs (M6 6.7b): `launcher… <path> args…`, as `[[gen.plugin]]` does
+@fields
+  launcher: [str] — The program that runs `path` (e.g. `["python3", "-I"]`); empty runs `path` itself
+  args: [str] — Arguments after `path`
+  timeout_s: NonZeroU32? — Seconds before it is stopped (default 300)
+  generator: GenDecl — The gen provider it serves (`gen = { id, kind, extensions }`; required in M6)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 105
+
+---
+
+@type GenDecl
+@kind struct
+@purpose A process module's gen provider
+@fields
+  id: str — The provider id
+  kind: str — What it makes (a `GenKind` name, e.g. `texture`)
+  extensions: [str] — File extensions it writes, without dots
+@methods desc
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 119
+
+---
+
+@fn GenDecl.desc
+@purpose As the registrar's descriptor: out of process, its request defined by the program
+@sig (self) -> concordia_evolve_api.GenDesc
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 408
+
+---
+
+@fn process_providers
+@purpose The gen providers of `plugin`'s process modules, if `lock` approves its current content hash (which covers the executable or script each module runs)
+@sig (plugin: PluginDir, lock: Lockfile) -> [concordia_gen.PluginProvider] ! HostError
+@calls [concordia-evolve/native.require_approval, concordia-gen.PluginProvider.new, concordia-gen.PluginProvider.owned_by]
+@source_file crates/concordia-evolve/src/process.rs
+@source_line 11
 
 ---
 

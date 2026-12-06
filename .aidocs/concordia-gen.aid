@@ -447,9 +447,18 @@
 @fields
   blender: BlenderConfig? — `[gen.blender]`.
   plugin: [PluginConfig] — `[[gen.plugin]]`: out-of-process providers, loaded only when listed here
+@methods legacy_hint
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-gen/src/config.rs
 @source_line 12
+
+---
+
+@fn GenConfig.legacy_hint
+@purpose The one-line deprecation hint for `[[gen.plugin]]` entries (M6 6.7b), if there are any
+@sig (self) -> str?
+@source_file crates/concordia-gen/src/config.rs
+@source_line 21
 
 ---
 
@@ -846,6 +855,14 @@
 @sig (config: PluginConfig) -> PluginProvider
 @source_file crates/concordia-gen/src/plugin.rs
 @source_line 23
+
+---
+
+@fn PluginProvider.owned_by
+@purpose The same provider, run for Evolve plugin `plugin` (a process module); errors name it
+@sig (self, plugin: str) -> PluginProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 33
 
 ---
 
