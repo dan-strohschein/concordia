@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Coalescer } from "../engine/coalesce";
 import type { EditorSession } from "../engine/session";
+import "../ui/styles";
 
 interface LogRecord {
   seq: number;
@@ -39,11 +40,11 @@ export function Output({ session }: { session: EditorSession }) {
     <div
       role="log"
       aria-label="Output"
-      style={{ fontFamily: "monospace", fontSize: 12, overflow: "auto", height: "100%", padding: 4 }}
+      style={{ font: "var(--size-xs) var(--font-mono)", overflow: "auto", height: "100%", padding: 4 }}
     >
       {lines.map((l) => (
-        <div key={l.seq}>
-          <span style={{ opacity: 0.6 }}>{l.level}</span> {String(l.fields?.["actor"] ?? "")} {l.message}
+        <div key={l.seq} className="cn-log-line" data-level={l.level.toLowerCase()}>
+          <span className="cn-log-level">{l.level}</span> {String(l.fields?.["actor"] ?? "")} {l.message}
         </div>
       ))}
     </div>

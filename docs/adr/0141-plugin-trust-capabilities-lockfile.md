@@ -8,7 +8,8 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 
 ## Decision
 - **Native:** a plugin loads only when `evolve.lock` holds a human approval of its exact BLAKE3 content hash (directory files in sorted order, excluding `target/`). `concordia plugin approve` is CLI-only and refused over MCP. A changed hash means the plugin is not loaded until it is re-approved.
-- **WASM:** nothing is granted by default. The named, scoped grants are `fs.read`/`fs.write` (project-relative preopens), `api.read`, `api.mutate` (method globs, run as `plugin:<id>`) and `assets.import`. `net` is declared but cannot be granted in M6. A denial returns −32020 `CapabilityDenied`, with the grant line in `suggestions`. Fuel stops runaway plugins. Spike S1 sets the granularity.
+- **WASM:** nothing is granted by default. The named, scoped grants are `fs.read`/`fs.write` (project-relative preopens), `api.read`, `api.mutate` (method globs, run as `plugin:<id>`) and `assets.import`. `net` is declared but cannot be granted in M6. A denial returns −32020 `CapabilityDenied`, with the grant line in `suggestions`. Fuel stops runaway plugins.
+- **Granularity: scoped grants** (spike S1, 2026-12-05). `api.read` and `api.mutate` take method globs, and `fs.read` and `fs.write` take project-relative directory globs; `true` means every method or directory. A gated host call costs 174.7 ns with a boolean check and 253.6 ns with 5 globs: +79 ns, under the ≤ 1 µs bar. The gate runs in the host, so it costs no fuel (321 per call either way), and a guest that keeps retrying denied calls is still bounded by its fuel.
 - **`evolve.lock`** (canonical TOML) records id, version, source (a path, or git with a full revision), hash, `evolve_api`, the resolved dependencies, modules, grants and `approved { hash, by, at }`.
 - **Unreal has no approval step**, because its plugins are trusted code. This is a difference by design.
 

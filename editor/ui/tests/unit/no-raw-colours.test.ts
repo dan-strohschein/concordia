@@ -21,13 +21,13 @@ const AREAS: Record<string, boolean> = {
   files: true,
   fracture: true,
   garment: true,
-  graph: false,
+  graph: true,
   inspector: true,
   outliner: true,
-  output: false,
+  output: true,
   questions: true,
   shell: true,
-  studio: false,
+  studio: true,
   viewport: true,
 };
 
@@ -61,6 +61,11 @@ test("colour_literals_ignores_ids_and_anchors", () => {
 test("colour_literals_ignore_colours_built_from_data", () => {
   expect(colourLiterals('x = `rgb(${parts.join(" ")})`')).toEqual([]);
   expect(colourLiterals("x = `rgb(1 2 ${a})`").map((f) => f.text)).toEqual(["rgb(1 2 ${a})"]);
+});
+
+// M18 gate, item 1: every area's restyle has landed, so every check is on (no todo left).
+test("every_area_is_on", () => {
+  expect(Object.entries(AREAS).filter(([, on]) => !on)).toEqual([]);
 });
 
 test("every_area_is_listed", () => {

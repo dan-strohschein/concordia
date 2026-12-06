@@ -63,7 +63,7 @@ export function StudioStatus({ session, studio }: { session: EditorSession; stud
         {checks && (
           <ul aria-label="Doctor checks" style={{ margin: 0, paddingLeft: 16 }}>
             {checks.map((c) => (
-              <li key={c.id} style={{ color: c.status === "fail" ? "#f88" : undefined }}>
+              <li key={c.id} style={{ color: c.status === "fail" ? "var(--c-plasma)" : undefined }}>
                 {MARK[c.status]} {c.text}
               </li>
             ))}
@@ -71,7 +71,7 @@ export function StudioStatus({ session, studio }: { session: EditorSession; stud
         )}
       </section>
       {error && (
-        <p role="alert" style={{ color: "#f88" }}>
+        <p role="alert" style={{ color: "var(--c-plasma)" }}>
           {error}
         </p>
       )}
