@@ -1,0 +1,21 @@
+[package]
+name = "hello-wasm"
+description = "Evolve's sample WASM plugin: a component, a system, a method and a seeded gen provider."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+concordia-evolve-api = { workspace = true, features = ["wasm"] }
+concordia-reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -981,3 +981,32 @@
 @aid_file wanderers.aid
 @layer skeleton
 
+---
+
+@package concordia-evolve-api.wasm
+@aid_file concordia-evolve-api.wasm.aid
+@layer skeleton
+
+---
+
+@package concordia-script-wasm.plugin
+@aid_file concordia-script-wasm.plugin.aid
+@layer skeleton
+
+---
+
+@package evolve-probe-guest
+@aid_file evolve-probe-guest.aid
+@layer skeleton
+
+---
+
+@package hello-wasm
+@aid_file hello-wasm.aid
+@layer skeleton
+
+---
+
+@package evolve-impostor-guest
+@aid_file evolve-impostor-guest.aid
+@layer skeleton

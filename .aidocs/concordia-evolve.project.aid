@@ -491,7 +491,7 @@
 @fn capability_problems
 @purpose Grants against the manifest's declaration and module kinds
 @sig (id: PluginId, manifest: PluginManifest, locked: LockEntry) -> [Problem]
-@calls [concordia-evolve.Capabilities.get, concordia-evolve.Scope.covers, Problem.error, Problem.warning]
+@calls [concordia-evolve.Capabilities.get, Problem.error, Problem.warning]
 @source_file crates/concordia-evolve/src/project/check.rs
 @source_line 352
 

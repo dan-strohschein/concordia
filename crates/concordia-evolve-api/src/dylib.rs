@@ -31,7 +31,7 @@ fn registrar<E: Export>() -> Result<Registrar, String> {
 
 /// An error as the JSON the host reads back.
 fn error_json(error: &PluginError) -> Vec<u8> {
-    serde_json::to_vec(error).unwrap_or_default()
+    error.to_json().into_bytes()
 }
 
 impl<E: Export> EntryV2 for Adapter<E> {
@@ -66,9 +66,7 @@ impl HostApi for GuestHost<'_, '_> {
         match self.calls.invoke(method, params.to_string().as_bytes()) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .map_err(|e| PluginError::Failed(format!("{method}: unreadable result: {e}"))),
-            Err(bytes) => Err(serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-                PluginError::Failed(String::from_utf8_lossy(&bytes).into_owned())
-            })),
+            Err(bytes) => Err(PluginError::from_json(&String::from_utf8_lossy(&bytes))),
         }
     }
 

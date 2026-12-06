@@ -60,8 +60,7 @@ impl PluginCaller for DylibCaller {
 
 /// The guest's error JSON as a [`PluginError`] (a `panicked` kind included).
 fn guest_error(bytes: &[u8]) -> PluginError {
-    serde_json::from_slice(bytes)
-        .unwrap_or_else(|_| PluginError::Failed(String::from_utf8_lossy(bytes).into_owned()))
+    PluginError::from_json(&String::from_utf8_lossy(bytes))
 }
 
 /// [`CallHost`] (bytes) over a [`HostApi`] (values).
@@ -71,7 +70,7 @@ struct Bridge<'a> {
 
 impl CallHost for Bridge<'_> {
     fn invoke(&mut self, method: &str, params: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
-        let error = |e: &PluginError| serde_json::to_vec(e).unwrap_or_default();
+        let error = |e: &PluginError| e.to_json().into_bytes();
         let params: Value = serde_json::from_slice(params)
             .map_err(|e| error(&PluginError::InvalidParams(e.to_string())))?;
         match self.host.invoke(method, params) {

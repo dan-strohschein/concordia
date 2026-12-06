@@ -1,0 +1,49 @@
+/// Evolve's WASM plugin world (ADR-0144): one world exporting every extension point WASM may
+/// provide (shape A). The guest SDK (`concordia_evolve_api::export_plugin!`) answers
+/// `unsupported: this plugin does not provide <export>` for the ones an author doesn't write.
+///
+/// A minor version may add exports and imports; the host also loads components built against
+/// the previous minor version (N-1). Descriptors and method params cross as JSON, the same form
+/// the native ABI uses (`PluginDesc::to_json`); systems reuse `concordia:game`'s batch types.
+package concordia:evolve@0.1.0;
+
+/// What the host gives a plugin besides `concordia:game/host`'s `log`.
+interface host {
+    /// The id the host loaded this plugin as (`vendor.name`, from `evolve.toml`).
+    plugin-id: func() -> string;
+    /// Calls Engine API `method` with JSON `params`. Denied (a JSON `PluginError` of kind
+    /// `capability_denied`) unless the plugin holds a matching `api.read`, `api.mutate` or
+    /// `assets.import` grant; mutating calls run as `plugin:<id>`.
+    api-invoke: func(method: string, params: string) -> result<string, string>;
+}
+
+/// A WASM plugin.
+world plugin {
+    import concordia:game/host@0.1.0;
+    import host;
+    use concordia:game/types@0.1.0.{tick-context, batch, run-output};
+
+    /// One file an importer produced: its sub-path (`""` is the main asset), kind and bytes.
+    record artifact {
+        path: string,
+        kind: string,
+        bytes: list<u8>,
+    }
+
+    /// An import's result.
+    record import-output {
+        artifacts: list<artifact>,
+        notes: list<string>,
+    }
+
+    /// The plugin's `PluginDesc` as JSON (components, systems, methods, importers, providers).
+    export describe-plugin: func() -> result<string, string>;
+    /// Calls one of the plugin's Engine API methods; the error is a JSON `PluginError`.
+    export call-method: func(method: string, params: string) -> result<string, string>;
+    /// Imports one source file with one of the plugin's importers.
+    export import-asset: func(importer: string, path: string, bytes: list<u8>, settings: string) -> result<import-output, string>;
+    /// Generates one file with one of the plugin's gen providers; the same seed gives the same bytes.
+    export generate: func(provider: string, request: string, seed: u64) -> result<list<u8>, string>;
+    /// Runs one of the plugin's systems once for this tick (as `concordia:game/gameplay`'s `run`).
+    export run: func(processor: string, ctx: tick-context, batch: batch) -> result<run-output, string>;
+}

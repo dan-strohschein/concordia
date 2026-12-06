@@ -8,8 +8,11 @@ pub mod dylib;
 mod error;
 mod host;
 mod id;
+mod import;
 mod names;
 mod registrar;
+#[cfg(feature = "wasm")]
+pub mod wasm;
 
 pub use concordia_reflect::TypeDesc;
 pub use concordia_script_guest::RunCtx;
@@ -18,6 +21,7 @@ pub use desc::{GenDesc, ImporterDesc, MethodDecl, MethodDesc, PluginDesc, Studio
 pub use error::{PluginError, RegisterError};
 pub use host::{HostApi, MethodHandler};
 pub use id::{IdError, MAX_ID_LEN, PluginId};
+pub use import::{ImportedArtifact, ImportedAsset};
 pub use registrar::Registrar;
 pub use run::run_plugin;
 
@@ -39,16 +43,18 @@ pub trait Plugin: Send + Sync {
     fn register(&self, r: &mut Registrar) -> Result<(), RegisterError>;
 
     /// Runs system `system` once for this tick (as a script `Module::run`; no state survives
-    /// between runs). The default has no systems.
+    /// between runs). The default has no systems: `unsupported: this plugin does not provide run`.
     fn run(&self, system: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
-        let _ = ctx;
-        Err(format!("this plugin has no system {system}"))
+        let _ = (system, ctx);
+        Err(PluginError::unsupported("run").to_string())
     }
 }
 
 /// Exports `$plugin` (a `Default` [`Plugin`]) as the static-link entry `fn plugin()`. With the
 /// plugin's id, `export_plugin!(T, "vendor.name")` also emits `PLUGIN_ID` and, under the plugin
-/// crate's own `dylib` feature, the native C exports (`concordia_module_v2`, M6 6.3).
+/// crate's own `dylib` feature, the native C exports (`concordia_module_v2`, M6 6.3). On
+/// `wasm32` with the `wasm` feature it emits the `concordia:evolve/plugin` world's exports
+/// (`$plugin` is then a `wasm::WasmPlugin`).
 #[macro_export]
 macro_rules! export_plugin {
     ($plugin:ty) => {
@@ -57,6 +63,7 @@ macro_rules! export_plugin {
             ::std::boxed::Box::new(<$plugin as ::core::default::Default>::default())
         }
         $crate::__export_plugin_dylib_hook!($plugin);
+        $crate::__export_plugin_wasm_hook!($plugin);
     };
     ($plugin:ty, $id:literal) => {
         /// The plugin, for static linking (`ModuleSource::Linked`).
@@ -66,7 +73,27 @@ macro_rules! export_plugin {
         /// The plugin's id (its `evolve.toml`'s).
         pub const PLUGIN_ID: &str = $id;
         $crate::__export_plugin_dylib_hook!($plugin, $id);
+        $crate::__export_plugin_wasm_hook!($plugin);
     };
+}
+
+/// The hook for a plugin's WASM exports: the `concordia:evolve/plugin` world on `wasm32` with
+/// the `wasm` feature (M6 6.4).
+#[cfg(all(feature = "wasm", target_arch = "wasm32"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __export_plugin_wasm_hook {
+    ($plugin:ty) => {
+        $crate::__export_plugin_wasm!($plugin);
+    };
+}
+
+/// The hook for a plugin's WASM exports; nothing off `wasm32` or without the `wasm` feature.
+#[cfg(not(all(feature = "wasm", target_arch = "wasm32")))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __export_plugin_wasm_hook {
+    ($plugin:ty) => {};
 }
 
 /// A plugin's native dylib C exports (M6 6.3, `ModuleV2`), under the plugin crate's `dylib`

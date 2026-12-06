@@ -8,6 +8,11 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# The WASM guest SDK: `WasmPlugin` and, on wasm32, `export_plugin!`'s `concordia:evolve/plugin`
+# exports (M6 6.4, ADR-0144).
+wasm = ["dep:wit-bindgen"]
+
 [dependencies]
 concordia-reflect.workspace = true
 concordia-script-guest.workspace = true
@@ -16,6 +21,9 @@ semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = { workspace = true, optional = true }
 
 [dev-dependencies]
 concordia-script = { workspace = true, features = ["conformance"] }

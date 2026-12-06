@@ -1,1 +1,4 @@
-WIT packages for the WASM gameplay API (package `concordia:game@0.1.0`). Arrives in M2.
+WIT packages for Concordia's WebAssembly components.
+
+- `concordia-game/` (`concordia:game@0.1.0`, ADR-0062): the gameplay world `gameplay` (`describe`, `run` over wire-column batches). Hosted by `concordia-script-wasm`; guests use `concordia-script-guest`'s `export_module!`.
+- `concordia-evolve/` (`concordia:evolve@0.1.0`, ADR-0144): Evolve's plugin world `plugin` (`describe-plugin`, `call-method`, `import-asset`, `generate`, `run`; imports `concordia:game/host` and the gated `concordia:evolve/host`). It reuses `concordia:game`'s types, so bindings name both paths (game first) and the world in full, `concordia:evolve/plugin@0.1.0`. Hosted by `concordia-script-wasm`'s `WasmBackend::load_plugin`; guests use `concordia-evolve-api`'s `export_plugin!` with the `wasm` feature. The host also loads components built against the previous minor version (N-1).

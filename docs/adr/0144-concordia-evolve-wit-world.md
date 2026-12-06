@@ -12,8 +12,18 @@ WASM plugins need a world that offers the extension points WASM can safely provi
 - **Versioning (A's risk):** adding an export breaks components built against the older world (`no export … found`). So the host loads **the current and the previous minor world version (N-1)**. A minor version adds exports, a major version may remove them, and a component older than N-1 is refused with an error naming both versions.
 - World names are fully qualified. `concordia:game`'s types are mapped with `with:` to `concordia_script_guest::wasm::bindings`, never generated twice.
 
+### As built (6.4)
+- **The world** (`wit/concordia-evolve/world.wit`): `import concordia:game/host` (`log`) and `concordia:evolve/host` (`plugin-id`, `api-invoke(method, params) -> result<string, string>`); export `describe-plugin() -> result<string, string>`, `call-method(method, params)`, `import-asset(importer, path, bytes, settings) -> result<import-output, string>`, `generate(provider, request, seed) -> result<list<u8>, string>` and `run(processor, tick-context, batch) -> result<run-output, string>`, which reuses `concordia:game`'s types.
+- **Descriptors and params cross as JSON:** `describe-plugin` returns `PluginDesc::to_json`, the form the native ABI uses (ADR-0140), so one validator (`PluginDesc::from_json`) checks both hosts' plugins and the WIT stays small. Every export's error, except `run`'s (the gameplay contract), is a JSON `PluginError`, so `unsupported` and `capability_denied` stay typed across the boundary.
+- **The id comes from the host** (`plugin-id`, from `evolve.toml`), not the guest, and the guest SDK calls it in every export, so every component imports `concordia:evolve/host@<version>`.
+- **N-1 detection:** the host reads the component's world version from that import's name, then `WorldVersion::accepts` decides: the same minor is current, the previous minor (same major) loads, anything else is refused with an error naming the component's and the host's versions. **Bindings are kept per version** (`concordia-script-wasm/src/plugin/v0_1.rs`); when 0.2.0 ships, `v0_1` stays as the N-1 bindings beside `v0_2`, behind the same `PluginComponent` API. Today only 0.1.0 exists, so the tests prove the rule by pretending the host speaks 0.2.0 (0.1.0 loads as N-1) and 0.3.0 (0.1.0 is refused naming both).
+- **The guest SDK** is `concordia-evolve-api`'s `wasm` feature: the `WasmPlugin` trait (`import_asset`, `generate`, each defaulting to `unsupported`) beside `Plugin::register` and `Plugin::run` (the systems' bodies, shared with native plugins since the 6.3 merge; its default answers `unsupported` too), and `export_plugin!`, which on `wasm32` emits the world's exports. Its bindings map `concordia:game` with `with:` to `concordia_script_guest::wasm::bindings`; systems run through the gameplay SDK's `run` (one batch conversion).
+- **One engine:** plugins load through `WasmBackend::load_plugin`, on the same engine, pooling allocator, fuel settings and DDC cache as gameplay modules. Each export call is a fresh, fuelled instance.
+
 ## Consequences
-To be completed by 6.4.
+- Adding an extension point is a minor world bump: a new export in the WIT, a new `vN_M` bindings module, the old one kept for N-1, and a default in `WasmPlugin`.
+- A component two minors behind must be rebuilt; the error says against which version.
+- WASM plugin systems run on the existing script host and Terra schedule, so they keep the gameplay determinism rules (frozen clocks, `SimRng`, NaN canonicalisation, fuel per run).
 
 ## Alternatives considered
 - Shape B (a core world plus `include` worlds per extension point): rejected by S1's rule (guest code 1.44× A). Its strength, adding extensions without breaking old components, is covered by N-1 loading.

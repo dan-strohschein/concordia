@@ -765,7 +765,7 @@ With the repo-root `.mcp.json` registering `concordia` (via `tools/mcp/concordia
 ## Open questions
 
 1. Should journals be committed alongside scenes (review/attribution in git) or stay in gitignored `.concordia/`? M0: gitignored; revisit with Studio (M3).
-2. Preserve unknown components (from plugins not loaded) as opaque RON instead of erroring? M0 errors with a suggestion; likely needed by M2 importers.
+2. ~~Preserve unknown components (from plugins not loaded) as opaque RON instead of erroring?~~ **Resolved in M6 6.5a (#429, ADR-0142):** a component whose name starts with a known plugin id (`[plugins]` or `evolve.lock`) is kept as an opaque, read-only component and re-emitted byte for byte; any other unknown name is still an error with a suggestion.
 3. Preserve user comments in scene files? M0 drops them (documented); a lossless CST-based formatter could come later.
 4. Selective per-actor undo for multi-agent Studio sessions (M3).
 5. `concordia-mcp --connect ws://…` to attach to a running `concordia headless` (needed when the editor and an agent share one engine, M1).

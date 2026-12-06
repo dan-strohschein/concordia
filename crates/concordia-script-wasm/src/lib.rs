@@ -1,5 +1,6 @@
 //! The WASM script backend (ADR-0062): gameplay modules as WebAssembly components of the WIT
-//! world `concordia:game/gameplay`, on Wasmtime.
+//! world `concordia:game/gameplay`, on Wasmtime; and Evolve's WASM plugins, components of the world
+//! `concordia:evolve/plugin` (M6 6.4), on the same engine.
 //!
 //! - **Ahead of time:** components are compiled once and cached in the DDC, keyed by the wasm
 //!   hash, the Wasmtime version and the engine's compatibility hash; nothing is compiled or
@@ -12,6 +13,7 @@
 mod backend;
 mod config;
 mod convert;
+mod plugin;
 mod wasi;
 
 /// Host bindings of the WIT world `concordia:game/gameplay`.
@@ -22,4 +24,8 @@ mod bindings {
 
 pub use backend::{WASMTIME_VERSION, WasmBackend, WasmModule, engine_config};
 pub use config::{Fuel, WasmConfig};
+pub use plugin::{
+    EVOLVE_WORLD, OUT_OF_FUEL, PluginComponent, PluginConfig, WorldError, WorldMatch, WorldVersion,
+    imported_world,
+};
 pub use wasi::sim_nanos;

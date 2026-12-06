@@ -48,16 +48,16 @@
 @methods invoke, log
 @implements [CallHost]
 @source_file crates/concordia-evolve/src/native/caller.rs
-@source_line 68
+@source_line 67
 
 ---
 
 @fn Bridge.invoke
 @sig (mut self, method: str, params: bytes) -> bytes ! bytes
-@calls [concordia-evolve-api.HostApi.invoke]
+@calls [concordia-evolve-api.PluginError.to_json, concordia-evolve-api.HostApi.invoke]
 @trait_impl CallHost
 @source_file crates/concordia-evolve/src/native/caller.rs
-@source_line 73
+@source_line 72
 
 ---
 
@@ -66,7 +66,7 @@
 @calls [concordia-evolve-api.HostApi.log]
 @trait_impl CallHost
 @source_file crates/concordia-evolve/src/native/caller.rs
-@source_line 83
+@source_line 82
 
 ---
 
@@ -483,6 +483,7 @@
 @fn guest_error
 @purpose The guest's error JSON as a [`PluginError`] (a `panicked` kind included)
 @sig (bytes: bytes) -> PluginError
+@calls [concordia-evolve-api.PluginError.from_json]
 @source_file crates/concordia-evolve/src/native/caller.rs
 @source_line 62
 
@@ -533,9 +534,9 @@
 ---
 
 @fn api_error
-@purpose A plugin's error as the Engine API's: a host error is passed on whole
+@purpose A plugin's error as the Engine API's: a host error is passed on whole, a denial as −32020
 @sig (method: str, error: PluginError) -> ApiError
-@calls [concordia-api.ApiError.new, kind_of, concordia-api.ApiError.suggest]
+@calls [concordia-api.ApiError.new, kind_of, concordia-api.ApiError.suggest, concordia-api.ApiError.capability_denied]
 @source_file crates/concordia-evolve/src/native/methods.rs
 @source_line 100
 
@@ -545,7 +546,7 @@
 @purpose The kind for a JSON-RPC code (unknown codes are `ScriptFailed`)
 @sig (code: i64) -> ApiErrorKind
 @source_file crates/concordia-evolve/src/native/methods.rs
-@source_line 115
+@source_line 122
 
 ---
 

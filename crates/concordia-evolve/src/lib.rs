@@ -9,6 +9,7 @@ mod license;
 mod lock;
 mod manifest;
 mod native;
+mod policy;
 mod project;
 mod resolve;
 mod source;
@@ -33,6 +34,7 @@ pub use manifest::{
 pub use native::{
     EngineHost, HostError, LoadStage, NativeHost, NativePlugin, PluginCaller, PluginDir,
 };
+pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
 pub use project::{
     AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
     PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity, check_project,
