@@ -64,7 +64,8 @@ test("review_18_7_viewport", async ({ page, engine }) => {
     patch: { translation: [0, 3, 0] },
   });
   await expect(page.getByText(/editing$/)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("status", { name: "Render stats" })).toContainText("draws");
+  const bar = page.getByRole("contentinfo", { name: "Status bar" });
+  await expect(bar.getByRole("status", { name: "Render stats" })).toContainText("draws");
   await page.mouse.move(700, 850);
   await review(page, "18.7", "viewport-hud");
   await page.getByRole("button", { name: "View options" }).click();

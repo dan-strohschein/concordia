@@ -16,7 +16,6 @@ import { inputTags } from "./latency";
 import { isNative, onNativeView, pageGrabsGizmo, reportSlot, setSlotVisible, slotSize } from "./native";
 import { type NavParams, useNavigate } from "./navigate";
 import type { Pointer, PointerTool } from "./pointer";
-import { RenderStatsReadout } from "./RenderStatsReadout";
 import { gizmoMode, toolForKey, type Tool, type ViewModeId } from "./tools";
 import { ViewMenu } from "./ViewMenu";
 import { ViewportHud } from "./ViewportHud";
@@ -317,7 +316,7 @@ export function Viewport({
             </Button>
           ))}
         </div>
-        <RenderStatsReadout session={session} />
+        <span style={{ flex: 1 }} />
         <ViewMenu
           state={{ grid, ortho: view !== undefined && "Orthographic" in view.projection, viewMode, available, debug }}
           onChoose={onViewMenu}

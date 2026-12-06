@@ -1,5 +1,5 @@
 # M18: Nightfall, the editor's look and workspace
-Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 awaiting screenshot approval · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
+Status: **In progress**. 18.0 approved by the author 2026-12-05 (#409); 18.1 merged (#410); 18.2 merged (#411); 18.3–18.5b merged (#413–#416); 18.6 merged (#418); 18.7 approved (with the status bar) · Depends on: M1 (editor v1, ADR-0048/0049), M3 (Studio panel, Team Questions, Agent Activity), M4 (the Graph panel, 4.11), M8 (Fracture and Garment paint panels) · Detail level: **Refined (18.0, approved 2026-12-05); every step ready to execute** · Estimated effort: ~2–3 weeks (range 1.5–4), author plus agents
 
 > Added on 2026-12-05 by the author's decision. Runs before M14, which stays the last milestone. It is the "dedicated pass" that `docs/design/editor-ux.md` deferred the editor's look to.
 
@@ -207,12 +207,13 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - Not changed (pre-existing): choosing a file in FileSystem leaves the Outliner's entity selection highlighted, though the Inspector shows the file.
 
 
-### 18.7 Viewport overlays (screenshots awaiting the author's approval)
+### 18.7 Viewport overlays (approved by the author 2026-12-05, with one change)
 - The toolbar: the four tools are one `role="group"` ("Tools") of `Button`s with new icons (select, move, rotate, scale) and their key in the tooltip; the pressed one is ion with an underline. `RenderStatsReadout` is monospace and trims with an ellipsis.
 - The View `<select>` became `ViewMenu` (its own file): a themed `MenuList` ("Viewport view") with ticks on grid, orthographic, the display mode and each debug layer; it scrolls past 70vh (40 display modes). `viewport-views.spec.ts` uses the menu.
 - `ViewportHud` (its own file): a corner chip naming the projection (pulse "Playing" chip while the simulation runs) and a violet chip per agent editing the scene, fading with `useFading`. **Diverged from the plan:** `edit` events carry entities, never a position, so the agent label is a corner chip naming the actor, not a cursor in the scene.
 - Found on the way: the window's centre column was `1fr` (min-content), so the wider toolbar pushed the right dock and the Stop/Step buttons off the window. It is now `minmax(0, 1fr)` (`docks.test.ts::the_centre_column_can_shrink_below_its_content`).
 - `viewport` colour checks are on. Tests: 6 new (`viewport-hud.test.tsx`, the column test); 245 pass, 8 todo. Letting a human's edit name itself in the HUD fails the HUD test. Local e2e: `viewport-views.spec.ts`, `editor.spec.ts` (gizmo, pick, orbit, step) and `activity.spec.ts` pass.
+- **The author's change:** the render stats moved out of the viewport toolbar into a new window **status bar** (`shell/StatusBar.tsx`, a `footer` named "Status bar" across the window's last grid row, 24 px), to free the toolbar for tools. `windowGrid` gained the row; `docks.test.ts::the_bottom_panel_holds_output_and_the_studio_panel` was updated deliberately for it. New: `viewport-hud.test.tsx::render_stats_are_in_the_status_bar_not_the_viewport_toolbar`, `::the_status_bar_shows_the_last_frames_cost`; 247 pass.
 - **Pre-existing, not from M18:** `editor.spec.ts::agent_edit_appears_live_in_inspector` (500 ms budget) fails locally on `main` and on the commit before 18.6 too; the Inspector still shows the old value. Logged with the slow first frame for a separate look.
 
 ## References (clean room)

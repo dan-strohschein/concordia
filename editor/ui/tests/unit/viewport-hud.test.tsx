@@ -5,6 +5,7 @@ import { vi } from "vitest";
 
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
+import { StatusBar } from "../../src/shell/StatusBar";
 import { Viewport } from "../../src/viewport/Viewport";
 import { FakeEngine } from "./support/engine";
 
@@ -93,4 +94,27 @@ test("the_hud_names_the_agent_editing_the_scene_and_not_the_human", async () => 
   });
   const chip = screen.getByText(/agent:level-designer#2/).closest("[data-agent]");
   expect(chip?.getAttribute("data-agent")).toBe("true");
+});
+
+// M18 18.7b, at the author's request: the render stats live in the window's status bar, which frees
+// the viewport toolbar for tools.
+test("render_stats_are_in_the_status_bar_not_the_viewport_toolbar", async () => {
+  await mount();
+  expect(within(screen.getByRole("toolbar", { name: "Viewport tools" })).queryByRole("status")).toBeNull();
+});
+
+test("the_status_bar_shows_the_last_frames_cost", async () => {
+  const engine = new FakeEngine({
+    "session.open": () => ({}),
+    "events.subscribe": () => ({}),
+    "render.stats": () => ({
+      frame: { draws: 14, culled: 0, triangles: 168, cpu_ms: 2.5, gpu_ms: 1.25, memory_bytes: 1048576 },
+    }),
+  });
+  const session = await EditorSession.open(new EngineClient(engine));
+  render(<StatusBar session={session} />);
+  const bar = screen.getByRole("contentinfo", { name: "Status bar" });
+  await waitFor(() =>
+    expect(within(bar).getByRole("status", { name: "Render stats" }).textContent).toContain("14 draws"),
+  );
 });
