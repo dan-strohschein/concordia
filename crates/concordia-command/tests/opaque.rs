@@ -87,3 +87,28 @@ fn opaque_op_is_refused_for_a_missing_entity_or_a_registered_component() {
     assert!(matches!(typed, Err(CommandError::OpFailed { .. })), "{typed:?}");
     assert!(fx.world.resource::<OpaqueTable>().is_none());
 }
+
+#[test]
+fn empty_opaque_table_leaves_state_hash_unchanged() {
+    let mut fx = Fixture::new();
+    let a = fx.entity_id();
+    fx.one("agent:x", spawn(a, "A", 1.0));
+    let plain = fx.world.state_digest().unwrap();
+    fx.world.insert_resource(OpaqueTable::default());
+    assert_eq!(fx.world.state_digest().unwrap(), plain, "an empty table is not hashed");
+
+    fx.one("agent:x", opaque(a, "acme.hello.Spin", Some(json!("x"))));
+    let with = fx.world.state_digest().unwrap();
+    assert_ne!(with.world, plain.world, "opaque values feed the hash");
+    assert!(with.parts.contains_key("@opaque"), "{:?}", with.parts.keys());
+    fx.one("agent:x", opaque(a, "acme.hello.Spin", Some(json!("y"))));
+    assert_ne!(fx.hash(), with.world, "a changed opaque value changes the hash");
+    fx.log
+        .undo(&mut fx.world, &mut fx.reg, author("agent:x"))
+        .unwrap();
+    assert_eq!(fx.hash(), with.world);
+    fx.log
+        .undo(&mut fx.world, &mut fx.reg, author("agent:x"))
+        .unwrap();
+    assert_eq!(fx.world.state_digest().unwrap(), plain, "emptied again: as before");
+}

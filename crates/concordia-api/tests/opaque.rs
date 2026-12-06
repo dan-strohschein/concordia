@@ -235,3 +235,23 @@ fn opaque_component_survives_duplicate_and_prefab() {
         "the prefab's reference is remapped: {spinner}"
     );
 }
+
+#[test]
+fn opaque_components_are_not_writable_in_play() {
+    let mut h = opened();
+    h.ok("sim.play", json!({}));
+    let err = h.err(
+        "component.set",
+        json!({"entity": TURRET, "component": "acme.hello.Spinner", "value": {}, "world": "play"}),
+    );
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    let seen = h.ok(
+        "component.get",
+        json!({"entity": TURRET, "component": "acme.hello.Spinner", "world": "play"}),
+    )["value"]
+        .clone();
+    assert_eq!(seen["opaque"], json!(true), "{seen}");
+    h.ok("sim.step", json!({"ticks": 3}));
+    h.ok("sim.stop", json!({}));
+    assert_eq!(text(&mut h), SCENE, "play never touches the edit world's opaque values");
+}
