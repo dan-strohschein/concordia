@@ -59,9 +59,6 @@ pub(crate) fn listed(
     catalog: &ToolCatalog,
 ) -> Result<Listed, StudioError> {
     let mut out = Listed::default();
-    if true {
-        return Ok(out);
-    }
     for (id, wanted) in &team.plugins {
         let Some(offer) = offers.iter().find(|o| &o.id == id) else {
             continue;

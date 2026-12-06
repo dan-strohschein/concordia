@@ -70,9 +70,6 @@ async fn fetch(requests: &Requests, methods: &MethodRegistry) -> Result<Vec<Valu
 /// Makes the local dynamic tier hold exactly `descriptions` (`schema.get` method descriptions);
 /// unchanged sets leave it, and its generation, alone.
 pub(crate) fn mirror(methods: &MethodRegistry, descriptions: &[Value]) {
-    if true {
-        return;
-    }
     let mut wanted: Vec<DynMethodInfo> = descriptions.iter().filter_map(info).collect();
     wanted.sort_by(|a, b| a.name.cmp(&b.name));
     let current: Vec<Arc<DynMethodInfo>> = methods

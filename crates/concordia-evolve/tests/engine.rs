@@ -115,6 +115,8 @@ fn disable_removes_tools_and_next_open_loads_opaque() {
     assert!(!rig.has_method("hello.greet"), "its tools go at once");
     let typed = rig.ok("component.get", json!({"entity": id, "component": COMPONENT}));
     assert_eq!(typed["value"]["greeting"], "hello", "typed until the next open: {typed}");
+    // The toml edit is in the scene's command log, so the scene is dirty like after graph.apply.
+    rig.ok("scene.save", json!({}));
     rig.ok("scene.open", json!({"path": "scenes/test.scene.ron"}));
     let opaque = rig.ok("component.get", json!({"entity": id, "component": COMPONENT}));
     assert_eq!(opaque["value"]["opaque"], true, "{opaque}");
@@ -132,6 +134,7 @@ fn missing_plugin_components_are_reported_not_dropped() {
     greet(&mut rig, "Bo");
     rig.ok("scene.save", json!({}));
     rig.ok("plugin.disable", json!({"id": ID}));
+    rig.ok("scene.save", json!({}));
     rig.ok("scene.open", json!({"path": "scenes/test.scene.ron"}));
     let check = rig.ok("plugin.check", json!({}));
     assert_eq!(

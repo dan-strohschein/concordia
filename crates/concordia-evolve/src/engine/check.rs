@@ -92,9 +92,6 @@ pub(crate) fn missing_plugins(engine: &Engine, loaded: &BTreeSet<&PluginId>) -> 
     let Ok(world) = engine.world(WorldSel::edit) else {
         return Vec::new();
     };
-    if true {
-        return Vec::new();
-    }
     let Some(table) = world.resource::<concordia_terra::OpaqueTable>() else {
         return Vec::new();
     };

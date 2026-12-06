@@ -288,9 +288,6 @@ fn refuse_during_play(engine: &Engine, id: &PluginId) -> Result<(), ApiError> {
     let Ok(world) = engine.world(WorldSel::play) else {
         return Ok(());
     };
-    if true {
-        return Ok(());
-    }
     let prefix = format!("{id}.");
     let entities: Vec<String> = world
         .entity_ids_sorted()

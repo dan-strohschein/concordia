@@ -149,7 +149,7 @@ impl From<SceneError> for FormatError {
 /// `--check`, would be) changed.
 fn format_file(file: &Path, engine: &Engine, args: &Args) -> Result<bool, FormatError> {
     let text = std::fs::read_to_string(file)?;
-    let (registry, options) = (engine.registry(), concordia_scene::ReadOptions::default());
+    let (registry, options) = (engine.registry(), engine.scene_read_options());
     let canonical = match args.pin_post_off {
         true => concordia_scene::format_with_options(&text, registry, &options, pin_post_off)?,
         false => concordia_scene::format_with_options(&text, registry, &options, |_| {})?,

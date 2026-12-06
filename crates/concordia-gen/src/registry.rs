@@ -39,7 +39,7 @@ impl ProviderRegistry {
     /// Removes provider `id` (a disabled plugin's); unchanged when it isn't registered.
     #[must_use]
     pub fn without(mut self, id: &str) -> Self {
-        let _ = id;
+        self.providers.retain(|p| p.id() != id);
         self
     }
 

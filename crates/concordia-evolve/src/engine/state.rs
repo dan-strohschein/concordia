@@ -64,9 +64,6 @@ impl Plugins {
         project: &PluginProject,
         id: &PluginId,
     ) -> Result<(), ApiError> {
-        if true {
-            return Err(ApiError::new(ApiErrorKind::Internal, format!("{id}: not implemented")));
-        }
         let entry = entry(project.plugins(), id)?;
         let dir = project.plugin_dir(&entry.source);
         let manifest = read_manifest(&dir).map_err(project_error)?;

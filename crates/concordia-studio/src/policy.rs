@@ -223,7 +223,7 @@ impl Policy {
     /// May `role` run `command`? `concordia plugin approve|grant|revoke` never: approving and
     /// granting plugins is a human's decision (ADR-0141), whatever a role's allowlist says.
     pub fn bash(&self, role: Option<&str>, command: &str) -> Decision {
-        if let Some(verb) = human_only_plugin_verb(command).filter(|_| false) {
+        if let Some(verb) = human_only_plugin_verb(command) {
             return Decision::Deny(format!(
                 "`concordia plugin {verb}` is for humans only: approving and granting plugins \
                  is a human's decision (ADR-0141); ask a human to run it"

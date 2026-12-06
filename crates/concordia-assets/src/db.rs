@@ -269,7 +269,7 @@ impl AssetDb {
     /// Removes the importer named `name` (a disabled plugin's); false if none was registered.
     pub fn unregister(&mut self, name: &str) -> bool {
         let before = self.importers.len();
-        let _ = name;
+        self.importers.retain(|i| i.name() != name);
         self.importers.len() != before
     }
 
