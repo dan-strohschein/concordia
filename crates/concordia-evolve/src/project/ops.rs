@@ -73,7 +73,7 @@ impl PluginProject {
         self.toml = with_plugin(&self.toml, &id, &entry)?;
         self.plugins = plugins;
         self.lock.upsert(locked);
-        self.relock_dependencies(&resolution);
+        self.relock_dependents(&id, &resolution);
         Ok(AddReport {
             verdict: self.lock.verdict(&id, &hash),
             manifest,
@@ -205,11 +205,13 @@ impl PluginProject {
         Ok(resolve(&manifests, &Environment::current())?)
     }
 
-    /// Updates every locked plugin's resolved dependency versions (hashes are untouched).
-    fn relock_dependencies(&mut self, resolution: &Resolution) {
+    /// Updates the other locked plugins' resolved dependency versions after `added` changed
+    /// (hashes are untouched; `added` was just locked with its own).
+    fn relock_dependents(&mut self, added: &PluginId, resolution: &Resolution) {
         let updates: Vec<(LockEntry, BTreeMap<PluginId, Version>)> = self
             .lock
             .entries()
+            .filter(|e| e.id != *added)
             .filter_map(|e| Some((e.clone(), resolution.dependencies(&e.id)?.clone())))
             .collect();
         for (mut entry, dependencies) in updates {

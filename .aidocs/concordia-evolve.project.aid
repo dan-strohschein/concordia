@@ -126,7 +126,7 @@
   | Array(str, usize)
 @implements [Clone]
 @source_file crates/concordia-evolve/src/project/edit.rs
-@source_line 166
+@source_line 165
 
 ---
 
@@ -197,7 +197,7 @@
   toml: str
   plugins: PluginsSection
   lock: Lockfile
-@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, root, plugins, lock, save, plugin_dir, entry, not_in_project, path_source, add, remove, approve, grant, revoke, granted, resolve_section, relock_dependencies, dependents
+@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, root, plugins, lock, save, plugin_dir, entry, not_in_project, path_source, add, remove, approve, grant, revoke, granted, resolve_section, relock_dependents, dependents
 @implements [Debug, Clone]
 @source_file crates/concordia-evolve/src/project/mod.rs
 @source_line 154
@@ -329,7 +329,7 @@
 @fn PluginProject.add
 @purpose Adds (or re-adds) the plugin at `source`: fetches a git source, reads `evolve.toml`, checks its licence, resolves it...
 @sig (mut self, source: PluginSource, license_override: str?) -> AddReport ! ProjectError
-@calls [PluginProject.plugin_dir, fetch, read_manifest, concordia-evolve.check_license, concordia-evolve.PluginEntry.new, PluginProject.resolve_section, concordia-evolve.content_hash, concordia-evolve.Resolution.dependencies, concordia-evolve.LockEntry.new, with_plugin, concordia-evolve.Lockfile.upsert, PluginProject.relock_dependencies, concordia-evolve.Lockfile.verdict]
+@calls [PluginProject.plugin_dir, fetch, read_manifest, concordia-evolve.check_license, concordia-evolve.PluginEntry.new, PluginProject.resolve_section, concordia-evolve.content_hash, concordia-evolve.Resolution.dependencies, concordia-evolve.LockEntry.new, with_plugin, concordia-evolve.Lockfile.upsert, PluginProject.relock_dependents, concordia-evolve.Lockfile.verdict]
 @source_file crates/concordia-evolve/src/project/ops.rs
 @source_line 46
 
@@ -389,12 +389,12 @@
 
 ---
 
-@fn PluginProject.relock_dependencies
-@purpose Updates every locked plugin's resolved dependency versions (hashes are untouched)
-@sig (mut self, resolution: Resolution) -> None
+@fn PluginProject.relock_dependents
+@purpose Updates the other locked plugins' resolved dependency versions after `added` changed (hashes are untouched; `added`...
+@sig (mut self, added: PluginId, resolution: Resolution) -> None
 @calls [concordia-evolve.Lockfile.entries, concordia-evolve.Resolution.dependencies, concordia-evolve.Lockfile.insert]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 209
+@source_line 210
 
 ---
 
@@ -403,7 +403,7 @@
 @sig (self, id: PluginId) -> [PluginId]
 @calls [read_manifest, PluginProject.plugin_dir, concordia-evolve.Lockfile.get]
 @source_file crates/concordia-evolve/src/project/ops.rs
-@source_line 222
+@source_line 224
 
 ---
 
@@ -570,7 +570,7 @@
 @purpose Appends an empty `[name]` after everything, moving the document's trailing comments above it
 @sig (doc: DocumentMut, name: str) -> None
 @source_file crates/concordia-evolve/src/project/edit.rs
-@source_line 107
+@source_line 106
 
 ---
 
@@ -579,7 +579,7 @@
 @sig (doc: DocumentMut, name: str) -> None
 @calls [next_table]
 @source_file crates/concordia-evolve/src/project/edit.rs
-@source_line 117
+@source_line 116
 
 ---
 
@@ -588,7 +588,7 @@
 @sig (root: Table, position: isize?) -> Table?
 @calls [find_after]
 @source_file crates/concordia-evolve/src/project/edit.rs
-@source_line 153
+@source_line 152
 
 ---
 
@@ -596,7 +596,7 @@
 @purpose Records in `best` the path to the table with the smallest position above `after`
 @sig (table: Table, after: isize, path: [Step], best: (isize, [Step])?) -> None
 @source_file crates/concordia-evolve/src/project/edit.rs
-@source_line 172
+@source_line 171
 
 ---
 

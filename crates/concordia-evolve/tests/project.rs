@@ -142,3 +142,24 @@ fn parse_grant_drops_the_trailing_slash_for_fs_write_too() {
         "only directories lose it"
     );
 }
+
+#[test]
+fn plugins_edit_writes_exact_bytes() {
+    let plain = "[project]\nname = \"demo\"\n";
+    let entry = PluginEntry {
+        enabled: false,
+        ..PluginEntry::new(PluginSource::Path("plugins/hello".into()))
+    };
+    assert_eq!(
+        with_plugin(plain, &id("acme.hello"), &entry).unwrap(),
+        "[project]\nname = \"demo\"\n\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n",
+        "a blank line separates the new [plugins], and the inline table has canonical spacing"
+    );
+    assert_eq!(
+        with_plugin(TOML, &id("acme.hello"), &entry).unwrap(),
+        format!(
+            "{TOML}\n[plugins]\n\"acme.hello\" = {{ path = \"plugins/hello\", enabled = false }}\n"
+        ),
+        "trailing comments stay above the blank line"
+    );
+}

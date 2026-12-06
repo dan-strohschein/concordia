@@ -99,7 +99,6 @@ fn inline(entry: &PluginEntry) -> InlineTable {
     if let Some(reason) = &entry.license_override {
         table.insert("license_override", reason.as_str().into());
     }
-    table.fmt();
     table
 }
 

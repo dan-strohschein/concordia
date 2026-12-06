@@ -1021,3 +1021,62 @@ fn approval_time_is_now() {
         "{earliest} <= {at} <= {latest}"
     );
 }
+
+#[test]
+fn add_locks_the_resolved_dependency_versions() {
+    let fx = Fixture::new();
+    fx.base_and_hello();
+    let text = fx.lock_text();
+    assert!(
+        text.contains("dependencies = { \"acme.base\" = \"1.3.0\" }"),
+        "{text}"
+    );
+    let hello = fx.lock().get(&id("acme.hello")).cloned().unwrap();
+    assert_eq!(hello.dependencies.len(), 1);
+    assert_eq!(hello.dependencies[&id("acme.base")].to_string(), "1.3.0");
+}
+
+#[test]
+fn check_flags_a_hand_granted_net_and_exits_nonzero_on_one_error() {
+    let fx = Fixture::new();
+    fx.plugin("plugins/base", BASE);
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["check"]));
+    let lock = fx.lock_text();
+    let line = lock
+        .lines()
+        .find(|l| l.starts_with("grants = "))
+        .unwrap_or_else(|| panic!("no grants line: {lock}"));
+    write(
+        &fx.root(),
+        "evolve.lock",
+        &lock.replace(line, "grants = { net = true }"),
+    );
+    assert_eq!(
+        fx.lock()
+            .get(&id("acme.base"))
+            .unwrap()
+            .grants
+            .get(Capability::Net),
+        Some(&Scope::All)
+    );
+
+    let output = fx.cli(&["check"]);
+    assert_eq!(output.status.code(), Some(1), "one error is enough to fail");
+    let text = stdout(&output);
+    assert!(
+        text.contains("error[capability] acme.base: net is granted")
+            && text.contains("1 error(s), 0 warning(s)"),
+        "{text}"
+    );
+    let (passed, report) = fx.check_json(&[]);
+    assert!(!passed);
+    let net = problem(&report, "acme.base", "capability", "net is granted");
+    assert_eq!(net["severity"], "error");
+    assert!(
+        net["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("concordia plugin revoke acme.base net")
+    );
+}
