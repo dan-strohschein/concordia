@@ -51,6 +51,7 @@ The webview spans the window's content view including the area under the title b
 - **Ion cyan is the human, synapse violet is agents.** Don't use either for anything else. Axes are plasma (X), pulse (Y) and cobalt (Z).
 - **A new colour or text pairing goes in `tokens.ts`,** with its pair in `TEXT_PAIRS` or `DISTINCT_PAIRS` so the contrast tests cover it.
 - **Icons come through `src/icons/Icon.tsx`,** never `@phosphor-icons/react` directly. To add one, import its own module (`@phosphor-icons/react/dist/csr/<Name>`) into the wrapper's map. Pass `label` for an icon that means something on its own; pass `agent` for agent things (Duotone).
+- **Sound comes through `src/sound/`.** A new cue is tone data in `cues.ts`, played from `bindings.ts` for an engine event or through `useCue()` in a building block. No audio files, and nothing plays before the first user gesture.
 - **Drag-and-drop editors open as workspace tabs (ADR-0381),** not docks: add a `WorkspaceTab` kind in `src/workspace/tabs.ts` and its body in `Workspace.tsx`. The scene tab is always first; while another tab shows, `Viewport` gets `active={false}` and the native view hides (`slot_visible`).
 
 ## How to test

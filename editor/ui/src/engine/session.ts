@@ -1,5 +1,5 @@
 // The editor's Engine API session: every edit is an API call attributed to `human:local`.
-import type { EngineClient, EngineEvent } from "../api/client";
+import { JsonRpcError, type EngineClient, type EngineEvent } from "../api/client";
 
 /** The actor every editor edit is attributed to. */
 export const EDITOR_ACTOR = "human:local";
@@ -18,6 +18,7 @@ export interface Row {
 
 export class EditorSession {
   private readonly schemas = new Map<string, Promise<unknown>>();
+  private readonly refusals = new Set<() => void>();
 
   private constructor(readonly client: EngineClient) {}
 
@@ -77,12 +78,23 @@ export class EditorSession {
 
   /** Replaces a component value (one undo step). */
   setComponent(entity: string, component: string, value: unknown): Promise<unknown> {
-    return this.client.call("component.set", { entity, component, value, actor: EDITOR_ACTOR });
+    return this.call("component.set", { entity, component, value, actor: EDITOR_ACTOR });
   }
 
   /** Any API call (toolbar actions, sim control, capture). */
   call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    return this.client.call<T>(method, params);
+    const call = this.client.call<T>(method, params);
+    if (params["actor"] !== EDITOR_ACTOR) return call;
+    return call.catch((e: unknown) => {
+      if (e instanceof JsonRpcError) for (const listener of this.refusals) listener();
+      throw e;
+    });
+  }
+
+  /** Listens for the engine refusing a call the crew made (as `human:local`); returns the unsubscribe function. */
+  onRefused(listener: () => void): () => void {
+    this.refusals.add(listener);
+    return () => this.refusals.delete(listener);
   }
 
   /** Listens to every pushed event; returns the unsubscribe function. */

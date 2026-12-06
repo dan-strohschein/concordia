@@ -1,4 +1,5 @@
 // A button that is only an icon: its label is required, as its accessible name and tooltip.
+import { useCue } from "../sound/context";
 import { Icon, type IconName } from "../icons/Icon";
 import "./styles";
 
@@ -14,6 +15,7 @@ interface Props {
 
 /** An icon-only button with a required label. */
 export function IconButton({ icon, label, onClick, pressed, agent = false, disabled = false }: Props) {
+  const cue = useCue();
   return (
     <button
       type="button"
@@ -24,7 +26,11 @@ export function IconButton({ icon, label, onClick, pressed, agent = false, disab
       disabled={disabled}
       data-effect={agent ? "glow" : "edge"}
       data-agent={agent ? "true" : undefined}
-      onClick={onClick}
+      onPointerEnter={() => cue("hover")}
+      onClick={() => {
+        cue("click");
+        onClick();
+      }}
     >
       <Icon name={icon} agent={agent} />
     </button>

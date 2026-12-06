@@ -1,4 +1,5 @@
 // A text button: plain (ion edge), primary (adds the scan sweep) or danger; agent buttons glow violet.
+import { useCue } from "../sound/context";
 import { classes } from "./styles";
 
 type Native = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type">;
@@ -11,7 +12,16 @@ export interface ButtonProps extends Native {
 }
 
 /** The editor's button. */
-export function Button({ variant = "plain", agent = false, type = "button", className, ...rest }: ButtonProps) {
+export function Button({
+  variant = "plain",
+  agent = false,
+  type = "button",
+  className,
+  onClick,
+  onPointerEnter,
+  ...rest
+}: ButtonProps) {
+  const cue = useCue();
   const effect = agent ? "glow" : variant === "primary" ? "edge sweep" : "edge";
   return (
     <button
@@ -21,6 +31,14 @@ export function Button({ variant = "plain", agent = false, type = "button", clas
       data-variant={variant}
       data-effect={effect}
       data-agent={agent ? "true" : undefined}
+      onPointerEnter={(e) => {
+        cue("hover");
+        onPointerEnter?.(e);
+      }}
+      onClick={(e) => {
+        cue("click");
+        onClick?.(e);
+      }}
     />
   );
 }
