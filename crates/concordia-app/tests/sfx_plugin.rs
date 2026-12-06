@@ -284,8 +284,11 @@ fn sfx_requests() -> Vec<(Value, u64)> {
     requests
 }
 
-/// What `gen.run` made for each request: the bytes, the info and the provenance.
-fn generate_all(rig: &mut Rig) -> Vec<(Vec<u8>, Value, (String, u32, u64, String))> {
+/// One `gen.run`: the bytes, the info and the provenance (provider, version, seed, inputs hash).
+type Generated = (Vec<u8>, Value, (String, u32, u64, String));
+
+/// What `gen.run` made for each request.
+fn generate_all(rig: &mut Rig) -> Vec<Generated> {
     sfx_requests()
         .into_iter()
         .enumerate()
