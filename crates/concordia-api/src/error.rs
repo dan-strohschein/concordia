@@ -58,11 +58,13 @@ pub enum ApiErrorKind {
     ScriptFailed,
     /// A replay was recorded with a different build, scene, seed or input map (ADR-0072).
     ReplayMismatch,
+    /// A plugin used a capability it was not granted (ADR-0141).
+    CapabilityDenied,
 }
 
 impl ApiErrorKind {
     /// Every kind (for exhaustive tests and docs).
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -89,6 +91,7 @@ impl ApiErrorKind {
         Self::EngineExited,
         Self::ScriptFailed,
         Self::ReplayMismatch,
+        Self::CapabilityDenied,
     ];
 
     /// The JSON-RPC error code.
@@ -118,6 +121,7 @@ impl ApiErrorKind {
             Self::EngineExited => -32017,
             Self::ScriptFailed => -32018,
             Self::ReplayMismatch => -32019,
+            Self::CapabilityDenied => -32020,
         }
     }
 
@@ -155,6 +159,7 @@ impl ApiErrorKind {
             Self::EngineExited => "EngineExited",
             Self::ScriptFailed => "ScriptFailed",
             Self::ReplayMismatch => "ReplayMismatch",
+            Self::CapabilityDenied => "CapabilityDenied",
         }
     }
 
@@ -186,6 +191,7 @@ impl ApiErrorKind {
             Self::EngineExited => "the shared engine has exited",
             Self::ScriptFailed => "a script module failed",
             Self::ReplayMismatch => "the replay does not match this engine",
+            Self::CapabilityDenied => "the plugin was not granted that capability",
         }
     }
 
@@ -237,6 +243,9 @@ impl ApiErrorKind {
             }
             Self::ReplayMismatch => {
                 "open the scene and build the replay was recorded with (see data.mismatches), or pass \"force\": true to run it anyway"
+            }
+            Self::CapabilityDenied => {
+                "a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"
             }
         }
     }
@@ -294,6 +303,26 @@ impl ApiError {
                 extra: Map::new(),
             }),
         }
+    }
+
+    /// −32020: `plugin` used `capability` (optionally on `scope`) without a grant; suggests the exact grant line.
+    pub fn capability_denied(plugin: &str, capability: &str, scope: Option<&str>) -> Self {
+        debug_assert!(!plugin.is_empty() && !capability.is_empty());
+        let grant = match scope {
+            Some(scope) => format!("{capability}={scope}"),
+            None => capability.to_owned(),
+        };
+        let mut error = Self::new(
+            ApiErrorKind::CapabilityDenied,
+            format!("plugin {plugin} was not granted {grant}"),
+        )
+        .suggest([format!("concordia plugin grant {plugin} {grant}")])
+        .with("plugin", json!(plugin))
+        .with("capability", json!(capability));
+        if let Some(scope) = scope {
+            error = error.with("scope", json!(scope));
+        }
+        error
     }
 
     /// An error with the kind's default message.

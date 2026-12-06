@@ -407,3 +407,13 @@ test("the_studio_panel_opens_the_board_as_a_tab", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Task board" }));
   expect(open).toHaveBeenCalledOnce();
 });
+
+// M18 18.9: board columns and cards are themed; a card's edge is its role's roster colour.
+test("board_columns_and_cards_are_themed", async () => {
+  const { engine } = studio([task("T-0001", "todo")]);
+  await mountPanel(engine);
+  expect(column("todo").closest(".cn-column")).not.toBeNull();
+  const card = within(column("todo")).getByRole("listitem");
+  expect(card.classList.contains("cn-card")).toBe(true);
+  expect(card.style.getPropertyValue("--card-edge")).toMatch(/^#|var\(--c-rim\)/);
+});

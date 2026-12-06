@@ -72,7 +72,14 @@ Shown in a basic form until designed:
 - **Journal and crash recovery status** (Unreal-like "restore" prompts).
 
 ## Look and feel
-The dedicated pass is M18 (`plans/M18-nightfall-editor.md`), with the identity in ADR-0380 and the tabbed workspace in ADR-0381. Until each area's M18 step lands, that area keeps the old look: a dark neutral theme, system UI font, 13 px, compact rows, and simple glyphs.
+The editor's look is **Nightfall** (ADR-0380, shipped in M18), and its centre is a tabbed workspace (ADR-0381). The rules:
+- **Colour is meaning.** Ion cyan is the human (selection, focus, primary actions); synapse violet is agents (presence, edits, ownership). Pulse green is live and success, amber is attention (questions, escalations, warnings), plasma red is faults. X, Y and Z are plasma, pulse and cobalt. Icons of files and entities take a separate kind palette. Every colour comes from the theme's tokens, every text pairing meets WCAG AA, and signals differ in lightness, not only hue.
+- **Surfaces, darkest first:** void (the viewport and canvases), hull (docks), deck (raised strips, cards, headers), rim (edges). Dock headers are raised strips with an ion icon.
+- **Type:** Chakra Petch for display, Inter for the interface, JetBrains Mono for numbers and logs, 13 px base.
+- **Hover means one thing per effect:** an ion edge on controls, a target lock on selectable things, a scan sweep on primary actions, a violet glow on agent things. Focus is a solid ring. The only loop is the agent-presence pulse; all motion stops under reduced motion.
+- **Agents are visible where they work:** a pulsing dot on the tab, row or entity they touched, a title-bar chip while they work, a viewport label naming who is editing, and Agent Activity and Team Questions one click from a full-size tab.
+- **The window frame:** title bar with menus, scene file, agent chip and the run toolbar (green while playing); docks left and right; a bottom panel (Output, Studio); a status bar along the bottom with the render stats.
+- **Sound:** quiet synthesized cues for the crew (agent commits, escalations, play and stop, refusals), interface ticks off by default, all under the Editor menu.
 
 ### Tabbed viewport (ADR-0381)
 ```

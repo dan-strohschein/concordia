@@ -281,3 +281,17 @@ test("graph_panel_reports_an_agent_edit_that_changed_it", async () => {
   await edit("agent:gameplay-programmer");
   expect(onAgentEdit).toHaveBeenCalledOnce();
 });
+
+// M18 18.9: nodes say their state (invalid, ran) for the theme to colour, and sit on a themed canvas.
+test("graph_nodes_mark_their_state_and_the_canvas_is_themed", async () => {
+  const diagnostic = { code: "type_mismatch", node_id: id(3), pin: "cond", message: "bad", suggestion: null };
+  const session = await EditorSession.open(new EngineClient(engineWith(() => reading([diagnostic]))));
+  const { container } = render(<GraphPanel session={session} path={PATH} />);
+  const node = await screen.findByTestId(`graph-node-${id(3)}`);
+  expect(node.classList.contains("cn-graph-node")).toBe(true);
+  expect(node.getAttribute("data-state")).toBe("invalid");
+  expect(screen.getByTestId(`graph-node-${id(2)}`).getAttribute("data-state")).toBe("idle");
+  expect(container.querySelector(".cn-graph")).not.toBeNull();
+  const remove = screen.getByRole("button", { name: `delete ${id(3)}` });
+  expect(remove.querySelector("[data-icon='close']")).not.toBeNull();
+});

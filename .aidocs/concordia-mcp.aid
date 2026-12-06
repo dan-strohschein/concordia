@@ -116,6 +116,7 @@
 @purpose The server could not start
 @variants
   | HumanActor(Actor) — `human:*` actors may not act over MCP
+  | PluginActor(Actor) — `plugin:*` actors are recorded only by the plugin host, never by an MCP client
   | Engine(ApiError) — The engine rejected the configuration or the startup scene
   | Shared(AppError) — The project's shared engine could not be attached or hosted (ADR-0082)
 @implements [Debug, Error]
@@ -133,7 +134,7 @@
 @methods link, base
 @implements [Debug]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 104
+@source_line 109
 
 ---
 
@@ -141,14 +142,14 @@
 @sig (self) -> dyn EngineLink
 @calls [concordia-app.SharedEngine.link]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 110
+@source_line 115
 
 ---
 
 @fn Connection.base
 @sig (self) -> SessionId
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 114
+@source_line 119
 
 ---
 
@@ -160,16 +161,16 @@
 @methods start, module_resources, current_methods, tool_changes, follow_methods, studio, connection, forget_if_exited, invoke, dispatch, engine_call, scene_text, get_info, list_tools, on_initialized, call_tool, list_resources, list_resource_templates, read_resource
 @implements [Debug, Clone, ServerHandler]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 121
+@source_line 126
 
 ---
 
 @fn ConcordiaServer.start
 @purpose Attaches to the project's live engine or hosts one (publishing `.concordia/headless.json`), then opens a session...
 @sig async (options: Options) -> ConcordiaServer ! StartError
-@calls [concordia-command.Actor.is_human, concordia-api.MethodRegistry.with_core, connect, StudioGate.new, ConcordiaServer.follow_methods]
+@calls [concordia-command.Actor.is_human, concordia-command.Actor.is_plugin, concordia-api.MethodRegistry.with_core, connect, StudioGate.new, ConcordiaServer.follow_methods]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 138
+@source_line 143
 
 ---
 
@@ -178,7 +179,7 @@
 @sig (self) -> [ModuleResource]
 @calls [concordia-api.module_resources]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 163
+@source_line 171
 
 ---
 
@@ -187,7 +188,7 @@
 @sig async (self) -> [AnyMethod]
 @calls [concordia-api.MethodRegistry.all]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 169
+@source_line 177
 
 ---
 
@@ -195,7 +196,7 @@
 @purpose Ticks when the served method set changes; `None` without `[plugins]` (no `listChanged`)
 @sig (self) -> Receiver[u64]?
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 178
+@source_line 186
 
 ---
 
@@ -204,14 +205,14 @@
 @sig (self, connection: Connection) -> None
 @calls [Connection.link, concordia-api.EngineLink.methods, concordia-api.MethodRegistry.subscribe]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 187
+@source_line 195
 
 ---
 
 @fn ConcordiaServer.studio
 @sig (self) -> StudioGate?
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 200
+@source_line 208
 
 ---
 
@@ -220,7 +221,7 @@
 @sig async (self) -> Arc[Connection] ! ApiError
 @calls [connect, ConcordiaServer.follow_methods]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 205
+@source_line 213
 
 ---
 
@@ -229,13 +230,13 @@
 @sig async (self, connection: Arc[Connection], error: ApiError) -> None
 @calls [ConcordiaServer.studio, StudioGate.forget_sessions]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 229
+@source_line 237
 
 ---
 
 @fn ConcordiaServer.invoke
 @sig async (self, request: CallToolRequestParams) -> CallToolResult ! McpError
-@calls [ConcordiaServer.current_methods, tool_methods, concordia-core.did_you_mean, reject_human, tool_error, ConcordiaServer.connection, ConcordiaServer.dispatch, ConcordiaServer.forget_if_exited, tool_result]
+@calls [ConcordiaServer.current_methods, tool_methods, concordia-core.did_you_mean, reject_human, tool_error, concordia-api.refuse_plugin_actor, ConcordiaServer.connection, ConcordiaServer.dispatch, ConcordiaServer.forget_if_exited, tool_result]
 @source_file crates/concordia-mcp/src/tools.rs
 @source_line 155
 
@@ -246,7 +247,7 @@
 @sig async (self, connection: Connection, method: AnyMethod, arguments: JsonObject) -> Value ! ApiError
 @calls [Connection.link, ConcordiaServer.studio, StudioGate.admit, Connection.base, concordia-api.EngineLink.call, concordia-api.AnyMethod.name]
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 189
+@source_line 192
 
 ---
 
@@ -255,7 +256,7 @@
 @sig async (self, method: str, params: Value) -> Value ! ApiError
 @calls [ConcordiaServer.connection, Connection.link, concordia-api.EngineLink.call, Connection.base, ConcordiaServer.forget_if_exited]
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 208
+@source_line 211
 
 ---
 
@@ -264,7 +265,7 @@
 @sig async (self) -> str ! ApiError
 @calls [ConcordiaServer.engine_call]
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 221
+@source_line 224
 
 ---
 
@@ -273,7 +274,7 @@
 @calls [ConcordiaServer.tool_changes, concordia-core.version]
 @trait_impl ServerHandler
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 228
+@source_line 231
 
 ---
 
@@ -282,7 +283,7 @@
 @calls [ConcordiaServer.current_methods, tool_methods]
 @trait_impl ServerHandler
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 241
+@source_line 244
 
 ---
 
@@ -291,7 +292,7 @@
 @calls [ConcordiaServer.tool_changes, forward_tool_changes]
 @trait_impl ServerHandler
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 251
+@source_line 254
 
 ---
 
@@ -300,7 +301,7 @@
 @calls [ConcordiaServer.invoke]
 @trait_impl ServerHandler
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 257
+@source_line 260
 
 ---
 
@@ -309,7 +310,7 @@
 @calls [list]
 @trait_impl ServerHandler
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 265
+@source_line 268
 
 ---
 
@@ -318,7 +319,7 @@
 @calls [templates]
 @trait_impl ServerHandler
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 273
+@source_line 276
 
 ---
 
@@ -327,7 +328,7 @@
 @calls [read]
 @trait_impl ServerHandler
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 281
+@source_line 284
 
 ---
 
@@ -341,7 +342,7 @@
   tool_changes: Sender[u64] — Counts changes to the served method set (with `[plugins]` only; ADR-0143)
 @implements [Debug]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 126
+@source_line 131
 
 ---
 
@@ -356,7 +357,7 @@
   threads: NonZeroUsize? — Job system threads
 @implements [Debug, Clone, Args]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 272
+@source_line 280
 
 ---
 
@@ -478,7 +479,7 @@
 @sig async (options: Options) -> Connection ! StartError
 @calls [concordia-app.SharedEngine.attach_or_host, Options.engine_config, concordia-app.SharedEngine.link, concordia-api.EngineLink.open_session, concordia-api.EngineLink.call]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 244
+@source_line 252
 
 ---
 
@@ -486,7 +487,7 @@
 @sig (error: StartError) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 263
+@source_line 271
 
 ---
 
@@ -495,7 +496,7 @@
 @sig async (args: Args) -> None ! dyn Error + Send + Sync
 @calls [concordia-core.init, concordia-core.LogConfig.from_env, concordia-core.LogHandle.ring, concordia-app.Project.load, concordia-app.Project.with_file_watching, concordia-app.Project.engine_config, ConcordiaServer.start, serve_stdio]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 291
+@source_line 299
 
 ---
 
@@ -752,4 +753,4 @@
 @purpose Serves MCP on stdin/stdout until the client disconnects
 @sig async (server: ConcordiaServer) -> None ! dyn Error + Send + Sync
 @source_file crates/concordia-mcp/src/tools.rs
-@source_line 291
+@source_line 294

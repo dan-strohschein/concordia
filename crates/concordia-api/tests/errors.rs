@@ -212,3 +212,48 @@ fn replay_mismatch_has_its_own_code_and_a_force_hint() {
     assert!(err.data.suggestions[0].contains("force"), "{err:?}");
     assert!(ApiErrorKind::ALL.contains(&ApiErrorKind::ReplayMismatch));
 }
+
+#[test]
+fn capability_denied_has_code_32020_and_a_grant_suggestion() {
+    assert!(ApiErrorKind::ALL.contains(&ApiErrorKind::CapabilityDenied));
+    let err = ApiError::capability_denied("acme.hello", "fs.read", Some("assets/"));
+    assert_eq!((err.code(), err.data.kind), (-32020, "CapabilityDenied"));
+    assert_eq!(err.data.extra["plugin"], "acme.hello");
+    assert_eq!(err.data.extra["capability"], "fs.read");
+    assert_eq!(err.data.extra["scope"], "assets/");
+    assert_eq!(
+        err.data.suggestions[0],
+        "concordia plugin grant acme.hello fs.read=assets/"
+    );
+    assert!(
+        err.message.contains("acme.hello") && err.message.contains("fs.read=assets/"),
+        "{}",
+        err.message
+    );
+    let json = err.to_jsonrpc();
+    assert_eq!(json["code"], -32020);
+    assert_eq!(json["data"]["kind"], "CapabilityDenied");
+    assert_eq!(ApiError::from_jsonrpc(&json), err);
+
+    let unscoped = ApiError::capability_denied("acme.hello", "api.read", None);
+    assert!(unscoped.data.extra.get("scope").is_none(), "{unscoped:?}");
+    assert_eq!(
+        unscoped.data.suggestions[0],
+        "concordia plugin grant acme.hello api.read"
+    );
+}
+
+#[test]
+fn capability_denied_default_message_and_suggestion() {
+    let err = ApiError::from_kind(ApiErrorKind::CapabilityDenied);
+    assert_eq!(err.message, "the plugin was not granted that capability");
+    assert_eq!(
+        err.data.suggestions,
+        ["a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"]
+    );
+    let scoped = ApiError::capability_denied("acme.hello", "fs.read", Some("assets/"));
+    assert_eq!(
+        scoped.data.suggestions[1],
+        "a human grants it with concordia plugin grant <id> <capability>=<scope>, then retry"
+    );
+}

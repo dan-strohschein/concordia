@@ -216,6 +216,7 @@
   color: var(--c-haze);
   cursor: default;
   white-space: nowrap;
+  user-select: none;
 }
 .cn-row:hover {
   color: var(--c-starlight);

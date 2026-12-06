@@ -171,6 +171,9 @@ impl ConcordiaServer {
         if let Some(error) = reject_human(&arguments) {
             return Ok(tool_error(&error));
         }
+        if let Err(error) = concordia_api::refuse_plugin_actor(arguments.get("actor")) {
+            return Ok(tool_error(&error));
+        }
         let connection = match self.connection().await {
             Ok(connection) => connection,
             Err(error) => return Ok(tool_error(&error)),

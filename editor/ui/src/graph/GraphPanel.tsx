@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Coalescer } from "../engine/coalesce";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import "../ui/styles";
 import { isAgentEdit } from "../workspace/presence";
 import { GraphActionsContext, GraphNode } from "./GraphNode";
 import {
@@ -132,7 +133,7 @@ export function GraphPanel({
 
   return (
     <GraphActionsContext.Provider value={{ apply, roleColor }}>
-      <div style={{ display: "flex", flexDirection: "column", height: "100%" }} aria-label="Graph">
+      <div className="cn-graph" style={{ display: "flex", flexDirection: "column", height: "100%" }} aria-label="Graph">
         <div style={{ display: "flex", gap: 6, padding: 4, alignItems: "center", fontSize: 12 }}>
           <strong>{path}</strong>
           <span style={{ position: "relative" }}>
@@ -144,18 +145,7 @@ export function GraphPanel({
               onChange={(e) => setQuery(e.target.value)}
             />
             {matches.length > 0 && (
-              <ul
-                role="listbox"
-                aria-label="nodes"
-                style={{
-                  position: "absolute",
-                  zIndex: 10,
-                  margin: 0,
-                  padding: 2,
-                  listStyle: "none",
-                  background: "#222",
-                }}
-              >
+              <ul role="listbox" aria-label="nodes" className="cn-graph-options">
                 {matches.map((op) => (
                   <li
                     key={op}
@@ -166,7 +156,6 @@ export function GraphPanel({
                       apply([{ AddNode: { id: null, op, at: null } }]);
                       setQuery("");
                     }}
-                    style={{ cursor: "pointer", padding: "1px 4px" }}
                   >
                     {op}
                   </li>
@@ -192,7 +181,7 @@ export function GraphPanel({
           </button>
         </div>
         {(overall.length > 0 || error !== undefined) && (
-          <div role="alert" style={{ color: "#e5484d", padding: "0 4px", fontSize: 12 }}>
+          <div role="alert" style={{ color: "var(--c-plasma)", padding: "0 4px", fontSize: 12 }}>
             {error ?? overall.map((d) => d.message).join("; ")}
           </div>
         )}

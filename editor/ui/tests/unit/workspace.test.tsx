@@ -191,3 +191,26 @@ test("agent_dock_tabs_are_named_like_their_docks_and_show_their_panel", async ()
   expect(screen.getByText("activity panel")).toBeTruthy();
   expect(screen.queryByText("questions panel")).toBeNull();
 });
+
+// M18 18.9: editor tabs are panels too, so their native controls take the theme's look.
+test("graph_and_board_tabs_are_themed_panels", async () => {
+  const session = await EditorSession.open(new EngineClient(engine()));
+  const w = openTab(openTab(INITIAL, { kind: "graph", path: "a.graph.ron" }), { kind: "board" });
+  render(
+    <Workspace
+      session={session}
+      workspace={w}
+      onChange={() => {}}
+      sceneName="s"
+      studio={{ teamMode: true, roles: [], tasks: [] } as never}
+      agents={new Set()}
+      mark={() => {}}
+      scene={() => null}
+      panel={() => null}
+      openable={[]}
+    />,
+  );
+  // The graph tab is hidden (the board shows), so it isn't a region to queries: find it by label.
+  expect(document.querySelector("section[aria-label='Graph panel']")?.classList.contains("cn-dock")).toBe(true);
+  expect(screen.getByRole("region", { name: "Task board" }).closest(".cn-dock")).not.toBeNull();
+});
