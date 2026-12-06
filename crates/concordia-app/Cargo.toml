@@ -69,6 +69,7 @@ concordia-scene.workspace = true
 concordia-terra.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+blake3.workspace = true
 concordia-tests = { path = "../../tests" }
 concordia-script-guest.workspace = true
 tracing-subscriber.workspace = true
