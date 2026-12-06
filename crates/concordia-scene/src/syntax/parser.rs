@@ -11,6 +11,8 @@ const MAX_DEPTH: usize = 128;
 pub(crate) struct Node {
     pub(crate) kind: Kind,
     pub(crate) pos: Pos,
+    /// Byte offset just past the value's last token.
+    pub(crate) end: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +48,7 @@ pub(crate) fn parse(text: &str) -> Result<Node, SyntaxError> {
     let mut parser = Parser {
         toks: lex(text)?,
         at: 0,
+        last_end: 0,
     };
     let node = parser.value(0)?;
     match parser.peek() {
@@ -55,8 +58,9 @@ pub(crate) fn parse(text: &str) -> Result<Node, SyntaxError> {
 }
 
 struct Parser {
-    toks: Vec<(Tok, Pos)>,
+    toks: Vec<(Tok, Pos, usize)>,
     at: usize,
+    last_end: usize,
 }
 
 impl Parser {
@@ -73,9 +77,10 @@ impl Parser {
     }
 
     fn next(&mut self) -> (Tok, Pos) {
-        let item = self.toks[self.at.min(self.toks.len() - 1)].clone();
+        let (tok, pos, end) = self.toks[self.at.min(self.toks.len() - 1)].clone();
         self.at += 1;
-        item
+        self.last_end = end;
+        (tok, pos)
     }
 
     fn error(&self, message: impl Into<String>) -> SyntaxError {
@@ -129,7 +134,11 @@ impl Parser {
                 });
             }
         };
-        Ok(Node { kind, pos })
+        Ok(Node {
+            kind,
+            pos,
+            end: self.last_end,
+        })
     }
 
     /// After `(`: named fields or positional items, then `)`.

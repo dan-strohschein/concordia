@@ -5,11 +5,12 @@ mod parser;
 
 pub(crate) use parser::{Body, Field, Kind, Node, parse};
 
-/// 1-based line and column (in characters).
+/// 1-based line and column (in characters), and the 0-based byte offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Pos {
     pub(crate) line: usize,
     pub(crate) col: usize,
+    pub(crate) offset: usize,
 }
 
 /// A syntax error.

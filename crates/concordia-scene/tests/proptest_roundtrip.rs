@@ -160,3 +160,15 @@ fn deeply_nested_input_is_an_error_not_a_stack_overflow() {
     );
     assert!(read_scene(&text, &registry()).is_err());
 }
+
+proptest! {
+    /// Spike S2 (M6 6.0b, throwaway): both opaque methods reproduce arbitrary canonical scenes.
+    #[test]
+    fn spike_opaque_methods_reproduce_canonical_text(specs in prop::collection::vec(spec(), 0..20), seed in any::<u64>()) {
+        let (world, meta) = build(&specs, seed);
+        let text = write_scene(&snapshot_world(&meta, &world).unwrap()).unwrap();
+        for method in [concordia_scene::SpikeMethod::Reemit, concordia_scene::SpikeMethod::Slice] {
+            prop_assert_eq!(&concordia_scene::spike_roundtrip(&text, method).unwrap(), &text, "{:?}", method);
+        }
+    }
+}

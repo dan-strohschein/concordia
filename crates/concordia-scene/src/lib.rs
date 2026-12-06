@@ -23,6 +23,7 @@ mod error;
 mod model;
 mod prefab;
 mod read;
+mod spike_opaque;
 mod syntax;
 mod template;
 mod world;
@@ -33,6 +34,8 @@ pub use error::SceneError;
 pub use model::{EntityDoc, FORMAT_VERSION, PrefabDoc, SceneDoc, SceneMeta, TemplateDoc};
 pub use prefab::{instantiate_prefab, remap};
 pub use read::{read_components, read_prefab, read_scene};
+#[doc(hidden)]
+pub use spike_opaque::{SpikeMethod, spike_roundtrip};
 pub use template::{read_template, write_template};
 pub use world::{load_into_world, snapshot_world};
 pub use write::{format, format_with, write_prefab, write_scene};

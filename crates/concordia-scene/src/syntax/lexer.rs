@@ -14,11 +14,16 @@ pub(crate) enum Tok {
     Eof,
 }
 
-pub(crate) fn lex(text: &str) -> Result<Vec<(Tok, Pos)>, SyntaxError> {
+/// Tokens with their start position and end byte offset.
+pub(crate) fn lex(text: &str) -> Result<Vec<(Tok, Pos, usize)>, SyntaxError> {
     let mut lexer = Lexer {
         chars: text.chars().collect(),
         at: 0,
-        pos: Pos { line: 1, col: 1 },
+        pos: Pos {
+            line: 1,
+            col: 1,
+            offset: 0,
+        },
     };
     let mut out = Vec::new();
     loop {
@@ -26,7 +31,7 @@ pub(crate) fn lex(text: &str) -> Result<Vec<(Tok, Pos)>, SyntaxError> {
         let pos = lexer.pos;
         let tok = lexer.token()?;
         let done = tok == Tok::Eof;
-        out.push((tok, pos));
+        out.push((tok, pos, lexer.pos.offset));
         if done {
             return Ok(out);
         }
@@ -52,13 +57,12 @@ impl Lexer {
         let c = self.peek()?;
         self.at += 1;
         if c == '\n' {
-            self.pos = Pos {
-                line: self.pos.line + 1,
-                col: 1,
-            };
+            self.pos.line += 1;
+            self.pos.col = 1;
         } else {
             self.pos.col += 1;
         }
+        self.pos.offset += c.len_utf8();
         Some(c)
     }
 
