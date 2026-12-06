@@ -1,0 +1,716 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-evolve/engine
+@lang rust
+@version 0.0.0
+@purpose Plugins in the engine (M6 6.5b, ADR-0143): [`PluginsModule`] loads the enabled `[plugins]` through a [`PluginHost`]...
+@depends [concordia-api, concordia-evolve, concordia-evolve-api, concordia-evolve/project, concordia-scene, concordia-studio, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const TOOL_TOKEN_BUDGET
+@purpose A tool definition over this many tokens draws a warning (decision D5)
+@type usize
+@value 2_000
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 16
+
+---
+
+@const PROJECT_FILE
+@purpose `concordia.toml`, as `Engine::read_text`/`write_text` name it
+@type str
+@value "concordia.toml"
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 17
+
+---
+
+@const TOML
+@purpose Its extension
+@type str
+@value ".toml"
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 19
+
+---
+
+@type PluginProblem
+@kind struct
+@purpose One problem and how to fix it
+@fields
+  severity: str — "error" or "warning"
+  kind: str — What it is about: project, manifest, schema, license, capability, lock, resolution, tool_size
+  plugin: str? — The plugin, unless it concerns the project
+  message: str — What is wrong
+  suggestion: str — What to do
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 20
+
+---
+
+@type MissingPlugin
+@kind struct
+@purpose A plugin the open scene uses but this engine hasn't loaded: its components are kept opaque
+@fields
+  plugin: str — The plugin id
+  components: [str] — Its component names in the scene
+  entities: u32 — How many entities hold one of them
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 35
+
+---
+
+@type PluginCheckResult
+@kind struct
+@purpose `plugin.check` result
+@fields
+  ok: bool — True when there is no error (warnings and missing plugins allowed)
+  problems: [PluginProblem] — Problems, sorted by plugin, then severity and kind
+  missing: [MissingPlugin] — Plugins whose components the open scene keeps opaque, by id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 46
+
+---
+
+@type ToolSize
+@kind struct
+@purpose D5's warning: a plugin method whose MCP tool definition is over [`TOOL_TOKEN_BUDGET`]
+@fields
+  methods: dict[PluginId, [MethodDecl]]
+@methods check
+@implements [PluginCheck]
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 119
+
+---
+
+@fn ToolSize.check
+@sig (self, plugin: CheckedPlugin) -> [Problem]
+@calls [tool_tokens]
+@trait_impl PluginCheck
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 124
+
+---
+
+@type PluginSpec
+@kind struct
+@purpose One plugin as a host sees it before loading: its folder, manifest and the project's lock
+@fields
+  id: PluginId — The plugin id (the `[plugins]` key; the lock's authority)
+  dir: Path — The plugin folder
+  manifest: PluginManifest — Its parsed `evolve.toml`.
+  lock: Lockfile — The project's `evolve.lock` (approvals and grants)
+  root: Path — The project root
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 16
+
+---
+
+@type ReloadCtx
+@kind struct
+@purpose What a reload may touch: the registries and the play world, whose values migrate
+@fields
+  registry: TypeRegistry — The engine's type registry
+  play: World? — The play world, if one exists
+  methods: MethodRegistry — The engine's method registry (methods re-register when their declarations change)
+@implements [Debug]
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 31
+
+---
+
+@type PluginList
+@kind struct
+@purpose List the project's plugins (concordia.toml [plugins]): version, module kinds, whether each is enabled and loaded,...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 31
+
+---
+
+@fn PluginList.call
+@sig (engine: Engine, _: CallCtx, _: PluginListParams) -> PluginListResult ! ApiError
+@calls [PluginsHandle.of, PluginsHandle.lock, Plugins.project, concordia-evolve/project.PluginProject.list, concordia-evolve/project.PluginProject.plugin_dir, concordia-evolve/project.read_manifest, LoadedPlugin.desc, status]
+@trait_impl Method
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 84
+
+---
+
+@type PluginStatus
+@kind struct
+@purpose One plugin as `plugin.list` shows it
+@fields
+  id: str — The plugin id, e.g. "acme.hello".
+  version: str? — The locked version, else the manifest's
+  kinds: [str] — Its module kinds ("native", "wasm", "process")
+  enabled: bool — Whether concordia.toml enables it
+  loaded: bool — Whether it is loaded in this engine now
+  approval: str — Approval of its native code: "approved", "needs_approval", "not_required" or "unknown"
+  reason: str? — Why approval is needed, when it is
+  grants: dict[str, Value] — Granted capabilities by dotted name (WASM plugins)
+  error: str? — Why it failed to load, if it did
+  methods: [str] — Engine API methods it serves (MCP tools with `.` → `_`)
+  components: [str] — Component types it registers
+  systems: [str] — Systems it runs (from the next sim.play).
+  importers: [str] — Asset importers it adds
+  gen_providers: [str] — Gen content providers it adds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 35
+
+---
+
+@type PluginListParams
+@kind struct
+@purpose `plugin.list` params (none)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 69
+
+---
+
+@type PluginListResult
+@kind struct
+@purpose `plugin.list` result
+@fields
+  plugins: [PluginStatus] — The plugins, sorted by id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 73
+
+---
+
+@type PluginEnable
+@kind struct
+@purpose Enable a plugin listed in concordia.toml [plugins], live: it loads now, its methods become tools at once...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 152
+
+---
+
+@fn PluginEnable.call
+@sig (engine: Engine, ctx: CallCtx, p: PluginToggleParams) -> PluginToggleResult ! ApiError
+@calls [plugin_id, PluginsHandle.of, project_text, entry, section_of, PluginsHandle.lock, Plugins.project, Plugins.load, concordia-evolve/project.with_plugin, concordia-api.Engine.write_text, Plugins.unload, Plugins.mark_inactive, LoadedPlugin.desc]
+@trait_impl Method
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 185
+
+---
+
+@type PluginToggleParams
+@kind struct
+@purpose `plugin.enable` / `plugin.disable` params
+@fields
+  id: str — The plugin id, e.g. "acme.hello".
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 157
+
+---
+
+@type PluginToggleResult
+@kind struct
+@purpose `plugin.enable` / `plugin.disable` result
+@fields
+  id: str — The plugin id
+  enabled: bool — Whether concordia.toml now enables it
+  loaded: bool — Whether it is loaded now
+  changed: bool — False when it already was in that state (nothing written)
+  methods: [str] — The methods it added (enable) or that were removed (disable)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 166
+
+---
+
+@type PluginDisable
+@kind struct
+@purpose Disable a plugin: its methods and tools go at once (tools/list_changed); components already in the open scene stay...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 249
+
+---
+
+@fn PluginDisable.call
+@sig (engine: Engine, ctx: CallCtx, p: PluginToggleParams) -> PluginToggleResult ! ApiError
+@calls [plugin_id, PluginsHandle.of, project_text, entry, section_of, refuse_during_play, PluginsHandle.lock, LoadedPlugin.desc, concordia-evolve/project.with_plugin, concordia-api.Engine.write_text, Plugins.unload, Plugins.mark_inactive]
+@trait_impl Method
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 257
+
+---
+
+@type PluginReload
+@kind struct
+@purpose Hot-reload a loaded plugin's current build: its systems take the new code from the next tick, its component values...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 341
+
+---
+
+@fn PluginReload.call
+@sig (engine: Engine, _: CallCtx, p: PluginReloadParams) -> PluginReloadResult ! ApiError
+@calls [plugin_id, PluginsHandle.of, PluginsHandle.lock, Plugins.project, entry, concordia-evolve/project.PluginProject.plugins, concordia-evolve/project.PluginProject.plugin_dir, concordia-evolve/project.read_manifest, not_loaded, concordia-evolve/project.PluginProject.lock, concordia-api.Engine.methods, concordia-api.Engine.registry_and_play_mut]
+@trait_impl Method
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 368
+
+---
+
+@type PluginReloadParams
+@kind struct
+@purpose `plugin.reload` params
+@fields
+  id: str — The plugin id
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 346
+
+---
+
+@type PluginReloadResult
+@kind struct
+@purpose `plugin.reload` result
+@fields
+  id: str — The plugin id
+  methods: [str] — Its methods after the reload
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 355
+
+---
+
+@type PluginCheckMethod
+@kind struct
+@purpose Check the project's plugins: manifests, licences, evolve.lock and approval, grants, resolution, tool definitions...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 413
+
+---
+
+@fn PluginCheckMethod.call
+@sig (engine: Engine, _: CallCtx, p: PluginCheckParams) -> PluginCheckResult ! ApiError
+@calls [run]
+@trait_impl Method
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 431
+
+---
+
+@type PluginCheckParams
+@kind struct
+@purpose `plugin.check` params
+@fields
+  id: str? — Check only this plugin (all when absent)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 418
+
+---
+
+@type PluginsModule
+@kind struct
+@purpose The `[plugins]` engine module: present only when `concordia.toml` has `[plugins]`
+@fields
+  handle: PluginsHandle
+@methods fmt, new, with_host, name, methods, engine_state, started, documents_changed
+@implements [Debug, EngineModule]
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 27
+
+---
+
+@fn PluginsModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [PluginsHandle.lock]
+@trait_impl Debug
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 32
+
+---
+
+@fn PluginsModule.new
+@purpose The module for the project at `root`, with no hosts yet
+@sig (root: Path) -> PluginsModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 43
+
+---
+
+@fn PluginsModule.with_host
+@purpose Adds the host for its module kind (a later host for the same kind is not consulted)
+@sig (self, host: Arc[dyn PluginHost]) -> PluginsModule
+@calls [PluginsHandle.lock]
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 56
+
+---
+
+@fn PluginsModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 63
+
+---
+
+@fn PluginsModule.methods
+@sig (self) -> [MethodInfo]
+@calls [all]
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 67
+
+---
+
+@fn PluginsModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 71
+
+---
+
+@fn PluginsModule.started
+@purpose Loads every enabled plugin; one that fails is logged and listed, never fatal
+@sig (self, engine: Engine) -> None
+@calls [reconcile]
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 76
+
+---
+
+@fn PluginsModule.documents_changed
+@purpose An edit, undo or redo of `concordia.toml` loads or unloads plugins to match it
+@sig (self, engine: Engine, changes: [DocumentChange]) -> None
+@calls [reconcile]
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 81
+
+---
+
+@type Loaded
+@kind struct
+@purpose One loaded plugin and the host kind that loaded it
+@fields
+  plugin: dyn LoadedPlugin
+  host: Arc[dyn PluginHost]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 22
+
+---
+
+@type Plugins
+@kind struct
+@purpose The engine's plugins
+@fields
+  root: PathBuf
+  hosts: [Arc[dyn PluginHost]]
+  loaded: dict[PluginId, Loaded]
+  failed: dict[PluginId, str] — Enabled plugins that failed to load, with why (shown by `plugin.list`).
+@methods project, load, unload, host_for, reconcile, mark_inactive
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 28
+
+---
+
+@fn Plugins.project
+@purpose The project's `[plugins]` and `evolve.lock` as on disk
+@sig (self) -> PluginProject ! ApiError
+@calls [concordia-evolve/project.PluginProject.open]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 56
+
+---
+
+@fn Plugins.load
+@purpose Loads `id` (listed in `project`) and registers its types and methods; on an error nothing stays registered but its...
+@sig (mut self, engine: Engine, project: PluginProject, id: PluginId) -> None ! ApiError
+@calls [entry, concordia-evolve/project.PluginProject.plugins, concordia-evolve/project.PluginProject.plugin_dir, concordia-evolve/project.read_manifest, Plugins.host_for, concordia-evolve/project.PluginProject.lock, concordia-api.Engine.registry_and_play_mut, PluginHost.load, LoadedPlugin.desc, concordia-api.ApiError.new, LoadedPlugin.register_methods, concordia-api.Engine.methods, concordia-studio.offer_plugin, studio_offer]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 62
+
+---
+
+@fn Plugins.unload
+@purpose Removes `id`'s methods (its tools go at once); its types stay registered
+@sig (mut self, engine: Engine, id: PluginId) -> [str]
+@calls [concordia-studio.withdraw_plugin, concordia-evolve-api.PluginId.as_str, concordia-api.Engine.methods, concordia-api.MethodRegistry.remove_owner]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 95
+
+---
+
+@fn Plugins.host_for
+@purpose The host for `manifest`'s first module whose kind has one
+@sig (self, id: PluginId, manifest: PluginManifest) -> Arc[dyn PluginHost] ! ApiError
+@calls [PluginHost.kind, concordia-evolve.ModuleKind.as_str, concordia-api.ApiError.new]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 107
+
+---
+
+@fn Plugins.reconcile
+@purpose Makes the loaded set follow `section`: loads newly enabled plugins (a failure is kept in `failed`) and unloads...
+@sig (mut self, engine: Engine, project: PluginProject) -> None
+@calls [concordia-evolve/project.PluginProject.plugins, concordia-api.Engine.world, Plugins.unload, Plugins.load, Plugins.mark_inactive]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 132
+
+---
+
+@fn Plugins.mark_inactive
+@purpose Tells the engine which known plugins are not loaded (their components read as opaque)
+@sig (self, engine: Engine) -> None
+@calls [concordia-api.Engine.known_plugins, concordia-api.Engine.set_inactive_plugins]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 161
+
+---
+
+@type PluginsHandle
+@kind newtype
+@purpose The shared handle the module and its methods (through `Engine::state`) hold
+@fields
+  0: Arc[Mutex[Plugins]]
+@methods lock, of
+@implements [Clone]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 38
+
+---
+
+@fn PluginsHandle.lock
+@sig (self) -> MutexGuard[Plugins]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 41
+
+---
+
+@fn PluginsHandle.of
+@purpose The engine's handle (present whenever the plugins module is)
+@sig (engine: Engine) -> PluginsHandle ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.ApiError.new]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 46
+
+---
+
+@trait PluginHost
+@purpose Loads plugins whose modules are of one [`ModuleKind`]
+@extends Send, Sync, Debug
+@requires
+  fn kind(self) -> ModuleKind
+  fn load(self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
+  fn reload(self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 41
+
+---
+
+@fn PluginHost.kind
+@purpose The module kind this host loads
+@sig (self) -> ModuleKind
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 43
+
+---
+
+@fn PluginHost.load
+@purpose Loads `plugin` and registers its types in `registry`; nothing else is registered yet
+@sig (self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 46
+
+---
+
+@fn PluginHost.reload
+@purpose Swaps in `plugin`'s current build (hot reload); on an error the old build keeps running
+@sig (self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 53
+
+---
+
+@trait LoadedPlugin
+@purpose A plugin a host loaded
+@extends Send, Sync
+@requires
+  fn desc(self) -> PluginDesc
+  fn register_methods(self, methods: MethodRegistry) -> [str] ! ApiError
+  fn as_any_mut(mut self) -> dyn Any
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 62
+
+---
+
+@fn LoadedPlugin.desc
+@purpose Everything it registered
+@sig (self) -> PluginDesc
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 64
+
+---
+
+@fn LoadedPlugin.register_methods
+@purpose Registers its methods in the dynamic tier, owned by its id; on a refusal none stay
+@sig (self, methods: MethodRegistry) -> [str] ! ApiError
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 67
+
+---
+
+@fn LoadedPlugin.as_any_mut
+@purpose The plugin as `Any`, so its host can reach its own type on reload
+@sig (mut self) -> dyn Any
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 70
+
+---
+
+@fn run
+@purpose Runs every check (only `only`'s, when given)
+@sig (engine: Engine, only: PluginId?) -> PluginCheckResult ! ApiError
+@calls [PluginsHandle.of, PluginsHandle.lock, LoadedPlugin.desc, concordia-evolve/project.check_project, missing_plugins]
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 56
+
+---
+
+@fn problem
+@sig (p: Problem) -> PluginProblem
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 79
+
+---
+
+@fn missing_plugins
+@purpose Opaque components in the open scene's edit world whose plugin is not `loaded`
+@sig (engine: Engine, loaded: set[PluginId]) -> [MissingPlugin]
+@calls [concordia-api.Engine.world, concordia-terra.World.resource, concordia-api.Engine.scene_read_options, concordia-scene.ReadOptions.plugin_of]
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 91
+
+---
+
+@fn tool_tokens
+@purpose A method's MCP tool definition size in tokens, estimated as its JSON length / 4
+@sig (method: MethodDecl) -> usize
+@source_file crates/concordia-evolve/src/engine/check.rs
+@source_line 148
+
+---
+
+@fn all
+@purpose Every `plugin.*` method
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 19
+
+---
+
+@fn status
+@purpose One row of `plugin.list`.
+@sig (row: PluginRow, kinds: [str], desc: PluginDesc?, error: str?) -> PluginStatus
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 115
+
+---
+
+@fn refuse_during_play
+@purpose Refuses while a play world exists, naming the entities in it that hold `id`'s components
+@sig (engine: Engine, id: PluginId) -> None ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.entity_ids_sorted, concordia-terra.World.component_names, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-api.ApiError.with, concordia-evolve-api.PluginId.as_str, concordia-api.ApiError.suggest]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 306
+
+---
+
+@fn plugin_id
+@purpose Parses a plugin id param (`InvalidParams` at `/id`)
+@sig (text: str) -> PluginId ! ApiError
+@calls [concordia-evolve-api.PluginId.new, concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 442
+
+---
+
+@fn project_text
+@purpose The current `concordia.toml` text
+@sig (engine: Engine) -> str ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-api.ApiError.new]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 448
+
+---
+
+@fn not_loaded
+@sig (id: PluginId) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
+@source_file crates/concordia-evolve/src/engine/methods.rs
+@source_line 457
+
+---
+
+@fn reconcile
+@sig (handle: PluginsHandle, engine: Engine) -> None
+@calls [PluginsHandle.lock, Plugins.project, Plugins.reconcile]
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 88
+
+---
+
+@fn entry
+@purpose `id`'s `[plugins]` entry, or `InvalidParams` suggesting `concordia plugin add`
+@sig (section: PluginsSection, id: PluginId) -> PluginEntry ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 173
+
+---
+
+@fn section_of
+@purpose `[plugins]` of `text` (the current `concordia.toml`).
+@sig (text: str) -> PluginsSection ! ApiError
+@calls [concordia-evolve/project.plugins_section]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 192
+
+---
+
+@fn project_error
+@purpose A project error as the Engine API reports it
+@sig (error: ProjectError) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 197
+
+---
+
+@fn studio_offer
+@purpose What a plugin offers Agent Studio: its role and skill files and its tools (D5)
+@sig (desc: PluginDesc) -> PluginOffer
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 202

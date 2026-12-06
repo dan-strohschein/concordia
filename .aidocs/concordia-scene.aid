@@ -1320,3 +1320,28 @@
 @calls [concordia-terra.World.resource, OpaqueComponent.from_json]
 @source_file crates/concordia-scene/src/world.rs
 @source_line 59
+
+---
+
+@fn ReadOptions.with_inactive
+@purpose Marks known plugins that are not loaded (disabled live): their components stay opaque even when a type of that name...
+@sig (self, plugins: impl IntoIterator[Item=PluginId]) -> ReadOptions
+@source_file crates/concordia-scene/src/read.rs
+@source_line 36
+
+---
+
+@fn ReadOptions.is_inactive
+@purpose True when `plugin` is known but not loaded
+@sig (self, plugin: PluginId) -> bool
+@source_file crates/concordia-scene/src/read.rs
+@source_line 42
+
+---
+
+@fn format_with_options
+@purpose As [`format_with`], reading with `options`: a known plugin's unregistered components are kept opaque and re-emitted...
+@sig (text: str, registry: TypeRegistry, options: ReadOptions, edit: fn(EntityDoc) -> None) -> str ! SceneError
+@calls [write_template, read_template, read_scene_with, write_scene, read_prefab_with, write_prefab]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 62

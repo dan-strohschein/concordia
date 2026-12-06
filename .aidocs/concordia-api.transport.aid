@@ -6,7 +6,6 @@
 @purpose Transports: newline-delimited JSON over stdio, and WebSocket on localhost
 @depends [concordia-api, concordia-core]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -118,12 +117,32 @@
 
 ---
 
+@type EventSender
+@kind alias
+@purpose Where a connection's pushed `events.event` params go
+@fields
+  (alias): UnboundedSender[Value]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 26
+
+---
+
+@type Requests
+@kind alias
+@purpose A connection's request queue
+@fields
+  (alias): UnboundedSender[(str, Value, Reply)]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 28
+
+---
+
 @type Socket
 @kind alias
 @fields
   (alias): WebSocketStream[MaybeTlsStream[TcpStream]]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 25
+@source_line 29
 
 ---
 
@@ -135,16 +154,16 @@
 @methods connect, info, exited, gone, connection, request, new_session, methods, open_session, close_session, call
 @implements [Debug, Clone, EngineLink]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 30
+@source_line 34
 
 ---
 
 @fn RemoteEngine.connect
 @purpose Connects to the engine `info` describes; `methods` is the set it serves (built from the same project)
 @sig async (info: ConnectionInfo, methods: Arc[MethodRegistry]) -> RemoteEngine ! ApiError
-@calls [open]
+@calls [open, follow]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 53
+@source_line 57
 
 ---
 
@@ -152,7 +171,7 @@
 @purpose The connection file this engine was found through
 @sig (self) -> ConnectionInfo
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 71
+@source_line 77
 
 ---
 
@@ -160,7 +179,7 @@
 @purpose True once the host has gone away
 @sig (self) -> bool
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 76
+@source_line 82
 
 ---
 
@@ -168,7 +187,7 @@
 @sig (self) -> ApiError
 @calls [exited_error]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 80
+@source_line 86
 
 ---
 
@@ -176,7 +195,7 @@
 @sig (self, session: SessionId) -> Connection ! ApiError
 @calls [concordia-api.internal, concordia-api.ApiError.new]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 84
+@source_line 90
 
 ---
 
@@ -184,7 +203,7 @@
 @sig async (self, session: SessionId, method: str, params: Value) -> Value ! ApiError
 @calls [RemoteEngine.exited, RemoteEngine.gone, RemoteEngine.connection]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 98
+@source_line 104
 
 ---
 
@@ -192,7 +211,7 @@
 @sig async (self) -> SessionId ! ApiError
 @calls [RemoteEngine.exited, RemoteEngine.gone, open, concordia-api.internal]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 116
+@source_line 122
 
 ---
 
@@ -200,7 +219,7 @@
 @sig (self) -> MethodRegistry
 @trait_impl EngineLink
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 132
+@source_line 138
 
 ---
 
@@ -209,7 +228,7 @@
 @calls [RemoteEngine.new_session]
 @trait_impl EngineLink
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 136
+@source_line 142
 
 ---
 
@@ -217,7 +236,7 @@
 @sig (self, session: SessionId) -> None
 @trait_impl EngineLink
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 140
+@source_line 146
 
 ---
 
@@ -226,7 +245,7 @@
 @calls [RemoteEngine.request]
 @trait_impl EngineLink
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 146
+@source_line 152
 
 ---
 
@@ -240,7 +259,7 @@
   _watch: Connection — Held open so an idle client still notices the host's exit
 @implements [Debug]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 35
+@source_line 39
 
 ---
 
@@ -248,10 +267,10 @@
 @kind struct
 @purpose One WebSocket connection (one host session); its task ends when this is dropped
 @fields
-  requests: UnboundedSender[(str, Value, Reply)]
+  requests: Requests
 @implements [Debug, Clone]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 46
+@source_line 50
 
 ---
 
@@ -327,21 +346,74 @@
 
 ---
 
+@fn follow
+@purpose Subscribes to the host's `methods` topic, mirrors its plugin methods now, then keeps them in step with every...
+@sig async (requests: Requests, methods: Arc[MethodRegistry], events: UnboundedReceiver[Value]) -> None
+@calls [request, fetch, mirror]
+@source_file crates/concordia-api/src/transport/mirror.rs
+@source_line 17
+
+---
+
+@fn request
+@purpose One request on the connection behind `requests`
+@sig async (requests: Requests, method: str, params: Value) -> Value ! ApiError
+@calls [concordia-api.internal]
+@source_file crates/concordia-api/src/transport/mirror.rs
+@source_line 44
+
+---
+
+@fn fetch
+@purpose The host's plugin methods: every listed method the local static tier lacks, described by `schema.get` (only those...
+@sig async (requests: Requests, methods: MethodRegistry) -> [Value] ! ApiError
+@calls [request, concordia-api.MethodRegistry.get]
+@source_file crates/concordia-api/src/transport/mirror.rs
+@source_line 56
+
+---
+
+@fn mirror
+@purpose Makes the local dynamic tier hold exactly `descriptions` (`schema.get` method descriptions); unchanged sets leave...
+@sig (methods: MethodRegistry, descriptions: [Value]) -> None
+@calls [concordia-api.MethodRegistry.all, key, concordia-api.MethodRegistry.remove_owner, concordia-api.MethodRegistry.register_dyn]
+@source_file crates/concordia-api/src/transport/mirror.rs
+@source_line 77
+
+---
+
+@fn key
+@purpose What makes two mirrored methods the same
+@sig (m: DynMethodInfo) -> (str, str, bool, str, Value, Value)
+@source_file crates/concordia-api/src/transport/mirror.rs
+@source_line 107
+
+---
+
+@fn info
+@purpose A described method as a local entry whose body refuses to run: calls go to the host
+@sig (described: Value) -> DynMethodInfo?
+@calls [concordia-api.ApiError.new, concordia-api.DynMethodInfo.new]
+@source_file crates/concordia-api/src/transport/mirror.rs
+@source_line 119
+
+---
+
 @fn exited_error
 @purpose `EngineExited`, naming the host
 @sig (info: ConnectionInfo) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.with]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 157
+@source_line 163
 
 ---
 
 @fn open
-@purpose Opens one WebSocket connection and starts its task
-@sig async (info: ConnectionInfo, exited: Arc[AtomicBool]) -> Connection ! ApiError
+@purpose Opens one WebSocket connection and starts its task; `events` receives the `params` of every `events.event`...
+@sig async (info: ConnectionInfo, exited: Arc[AtomicBool], events: EventSender?) -> Connection ! ApiError
 @calls [ConnectionInfo.connect_url, unreachable, run]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 169
+@source_line 176
 
 ---
 
@@ -349,25 +421,25 @@
 @sig (info: ConnectionInfo, why: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 188
+@source_line 199
 
 ---
 
 @fn run
 @purpose Sends queued requests and routes replies by id until the queue closes or the host goes away
-@sig async (socket: Socket, queue: UnboundedReceiver[(str, Value, Reply)], info: ConnectionInfo, exited: Arc[AtomicBool]) -> None
+@sig async (socket: Socket, queue: UnboundedReceiver[(str, Value, Reply)], info: ConnectionInfo, exited: Arc[AtomicBool], events: EventSender?) -> None
 @calls [exited_error]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 196
+@source_line 207
 
 ---
 
 @fn route
-@purpose Answers the pending request a response belongs to; notifications are ignored
-@sig (text: str, pending: dict[u64, Reply]) -> None
+@purpose Answers the pending request a response belongs to; `events.event` notifications go to `events` (others are ignored)
+@sig (text: str, pending: dict[u64, Reply], events: EventSender?) -> None
 @calls [concordia-api.ApiError.from_jsonrpc]
 @source_file crates/concordia-api/src/transport/remote.rs
-@source_line 236
+@source_line 249
 
 ---
 

@@ -2573,3 +2573,36 @@
 @calls [concordia-scene.ReadOptions.new]
 @source_file crates/concordia-api/src/engine.rs
 @source_line 227
+
+---
+
+@fn Engine.set_inactive_plugins
+@purpose Marks the known plugins that are not loaded now: the next `scene.open` keeps their components opaque even if their...
+@sig (mut self, plugins: impl IntoIterator[Item=PluginId]) -> None
+@source_file crates/concordia-api/src/engine.rs
+@source_line 246
+
+---
+
+@fn Engine.known_plugins
+@purpose The plugin ids the project knows (`[plugins]` and `evolve.lock`).
+@sig (self) -> set[PluginId]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 251
+
+---
+
+@fn EngineModule.started
+@purpose Called once on the engine thread when the engine is built (every module's types, methods and state exist), e.g. to...
+@sig (self, _engine: Engine) -> None
+@source_file crates/concordia-api/src/module.rs
+@source_line 54
+
+---
+
+@fn publish_methods
+@purpose Publishes the `methods` event when the dynamic method tier changed since the last one
+@sig (engine: Engine) -> None
+@calls [MethodRegistry.generation, EventHub.wants, concordia-api/methods.dynamic_descriptions, EventHub.publish]
+@source_file crates/concordia-api/src/events.rs
+@source_line 90
