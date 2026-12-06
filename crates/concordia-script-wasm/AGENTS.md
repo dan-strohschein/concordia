@@ -8,7 +8,7 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - `WasmModule` (`ScriptModule`; `from_cache`)
 - `WasmConfig` (`fuel`, `nan_canonicalization`, `memory_cap`, `max_instances`; `Default`, `unguarded`), `Fuel` (`per_run`, `per_row`, `budget`)
 - `sim_nanos` (what the guest's clocks read), `WASMTIME_VERSION`
-- Plugins: `WasmBackend::load_plugin(wasm, PluginConfig { root, policy, world })` → `PluginComponent` (`id`, `world`, `desc`, `describe_plugin`, `call_method(method, params, &mut dyn HostApi)`, `import_asset`, `generate`; `ScriptModule` for its systems), `OUT_OF_FUEL`; world versions: `EVOLVE_WORLD`, `WorldVersion` (`speaking`, `accepts`), `WorldMatch`, `WorldError`, `imported_world`
+- Plugins: `WasmBackend::load_plugin(wasm, PluginConfig { root, policy, world })` → `PluginComponent` (`id`, `world`, `desc`, `describe_plugin`, `call_method(method, params, &mut dyn HostApi)`, `import_asset`, `generate`; `ScriptModule` for its systems), `OUT_OF_FUEL`; `WasmPluginHost::new(cache)`, the engine's `PluginHost` for `wasm` modules (M6 6.5b: grants from `evolve.lock`, methods through `concordia_evolve::register_plugin_methods`, importers and gen providers as `PluginCalls`, systems via `LoadedPlugin::script_host`); world versions: `EVOLVE_WORLD`, `WorldVersion` (`speaking`, `accepts`), `WorldMatch`, `WorldError`, `imported_world`
 
 ## Invariants
 - **Ahead of time:** a component is compiled once with Cranelift; with a DDC it is cached under `DdcKey::of([namespace, wasm, WASMTIME_VERSION, blake3(engine.precompile_compatibility_hash())])`, so a new wasm, Wasmtime version or config never reuses a stale entry. An entry Wasmtime rejects is recompiled and replaced. Nothing is JIT-compiled or interpreted during play.
@@ -24,7 +24,7 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - **World versions:** the component's version is read from its `concordia:evolve/host@<v>` import; the host's own minor and the previous one (N-1) load, with bindings kept per version (`plugin/v0_1.rs`); anything else is refused naming both versions.
 
 ## How to test
-`just wasm` (builds `conformance_guest.wasm` and `conformance_guest_v2.wasm`, `hello_wasm.wasm`, `evolve_probe_guest.wasm` and `evolve_impostor_guest.wasm`), then `cargo nextest run -p concordia-script-wasm`: the conformance suite on WASM (`tests/conformance.rs`), the WASM-only promises (`tests/wasm.rs`: fuel, NaN canonicalization, virtual WASI, statics, the AOT cache, reload, the WIT world, the guest build) and the plugin host (`tests/plugin.rs`: registration, scoped grants and denials, preopens, fuel, determinism at 1 and 8 threads, `net`, journaled `plugin:<id>` edits, `unsupported` exports, N-1 loading, the seeded gen provider). Benchmarks: `just bench -p concordia-script-wasm` (record in `benches/BASELINE.md`).
+`just wasm` (builds `conformance_guest.wasm` and `conformance_guest_v2.wasm`, `hello_wasm.wasm` and its `v2` build `hello_wasm_v2.wasm`, `evolve_probe_guest.wasm` and `evolve_impostor_guest.wasm`), then `cargo nextest run -p concordia-script-wasm`: the conformance suite on WASM (`tests/conformance.rs`), the WASM-only promises (`tests/wasm.rs`: fuel, NaN canonicalization, virtual WASI, statics, the AOT cache, reload, the WIT world, the guest build) and the plugin host (`tests/plugin.rs`: registration, scoped grants and denials, preopens, fuel, determinism at 1 and 8 threads, `net`, journaled `plugin:<id>` edits, `unsupported` exports, N-1 loading, the seeded gen provider), and plugins in an engine (`tests/engine_plugins.rs`: live enable, systems in play, hot reload to v2, the DDC cache, unknown methods gated as mutating, −32020 with the grant line, `api.read`-only reads, gen through `gen.run`). Benchmarks: `just bench -p concordia-script-wasm` (record in `benches/BASELINE.md`).
 
 ## Common tasks
 - **Change the plugin world:** edit `wit/concordia-evolve/world.wit` and bump its minor version; add a `plugin/vN_M.rs` bindings module and a `Pre` variant, keep the previous one for N-1, and drop the one before; add the export's default to `concordia-evolve-api`'s `WasmPlugin`.
@@ -49,7 +49,7 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - Wasmtime's `component::bindgen!` (`with:` remapping) and `Component::component_type().imports` (reading a component's world version), and fuel (`Store::set_fuel`, `Trap::OutOfFuel`).
 
 ## Status
-M2 phase 2.6b complete (2026-11-20). M6 6.4 (2026-12-06): the WASM plugin host.
+M2 phase 2.6b complete (2026-11-20). M6 6.4 (2026-12-06): the WASM plugin host. M6 6.5b (2026-12-06): `WasmPluginHost`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

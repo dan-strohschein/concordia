@@ -162,6 +162,14 @@ fn owned_files(root: &Path, studio: &Path, roster: &Roster) -> Result<Vec<Desire
             owned: true,
         });
     }
+    for (name, text) in roster.plugin_skills() {
+        let source = format!("plugin skill {name}");
+        files.push(Desired {
+            path: format!(".claude/skills/{name}/SKILL.md"),
+            content: Some(mark(text, &source)),
+            owned: true,
+        });
+    }
     Ok(files)
 }
 

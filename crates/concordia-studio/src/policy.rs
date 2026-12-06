@@ -220,8 +220,15 @@ impl Policy {
         }
     }
 
-    /// May `role` run `command`?
+    /// May `role` run `command`? `concordia plugin approve|grant|revoke` never: approving and
+    /// granting plugins is a human's decision (ADR-0141), whatever a role's allowlist says.
     pub fn bash(&self, role: Option<&str>, command: &str) -> Decision {
+        if let Some(verb) = human_only_plugin_verb(command) {
+            return Decision::Deny(format!(
+                "`concordia plugin {verb}` is for humans only: approving and granting plugins \
+                 is a human's decision (ADR-0141); ask a human to run it"
+            ));
+        }
         let Some((name, policy)) = role.and_then(|r| self.roles.get(r).map(|p| (r, p))) else {
             return Decision::Deny(
                 "agents outside the Studio team may not run shell commands".into(),
@@ -311,6 +318,22 @@ fn path_glob(pattern: &str) -> Option<GlobMatcher> {
         .build()
         .ok()
         .map(|g| g.compile_matcher())
+}
+
+/// The `concordia plugin` subcommands only a human may run.
+pub const HUMAN_ONLY_PLUGIN_VERBS: [&str; 3] = ["approve", "grant", "revoke"];
+
+/// The human-only verb `command` runs (`plugin approve|grant|revoke` anywhere in it, however
+/// the binary is reached: a path, `cargo run -- …`, after `&&` or in `$(…)`), if any.
+pub fn human_only_plugin_verb(command: &str) -> Option<&'static str> {
+    let words: Vec<&str> = command
+        .split(|c: char| c.is_whitespace() || ";&|()`$'\"<>{}".contains(c))
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.windows(2).find_map(|pair| match pair {
+        ["plugin", verb] => HUMAN_ONLY_PLUGIN_VERBS.into_iter().find(|v| v == verb),
+        _ => None,
+    })
 }
 
 /// Shell patterns: `*` matches anything, including spaces and slashes.

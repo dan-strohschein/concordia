@@ -6,6 +6,7 @@ use concordia_api::{ApiError, ApiErrorKind, Engine, EngineModule, MethodInfo, To
 
 use crate::error::StudioError;
 use crate::methods;
+use crate::plugin::PluginOffer;
 use crate::roster::Roster;
 use crate::scope::ToolCatalog;
 use crate::task::{BoardError, TaskBoard, TaskStore};
@@ -41,6 +42,7 @@ impl EngineModule for StudioModule {
             studio: self.root.join(&self.dir),
             dir: self.dir.clone(),
             board: TaskBoard::new(TaskStore::new(&self.root, &self.dir)),
+            plugins: std::collections::BTreeMap::new(),
         }))
     }
 }
@@ -51,6 +53,23 @@ pub(crate) struct StudioState {
     pub(crate) studio: PathBuf,
     pub(crate) dir: PathBuf,
     pub(crate) board: TaskBoard,
+    /// What loaded plugins offer the team, by plugin id (D5).
+    pub(crate) plugins: std::collections::BTreeMap<String, PluginOffer>,
+}
+
+/// Offers a loaded plugin's roles and skills to the team (no-op without `[studio]`); they join
+/// only where `team.toml` lists them.
+pub fn offer_plugin(engine: &mut Engine, offer: PluginOffer) {
+    if let Some(state) = engine.state_mut::<StudioState>() {
+        state.plugins.insert(offer.id.clone(), offer);
+    }
+}
+
+/// Withdraws plugin `id`'s offer (it was disabled).
+pub fn withdraw_plugin(engine: &mut Engine, id: &str) {
+    if let Some(state) = engine.state_mut::<StudioState>() {
+        state.plugins.remove(id);
+    }
 }
 
 pub(crate) fn state(engine: &mut Engine) -> Result<&mut StudioState, ApiError> {
@@ -64,6 +83,7 @@ pub(crate) fn roster(engine: &mut Engine) -> Result<Roster, ApiError> {
     let catalog = ToolCatalog::from_methods(engine.methods());
     let state = state(engine)?;
     let (studio, dir) = (state.studio.clone(), state.dir.clone());
+    let offers: Vec<PluginOffer> = state.plugins.values().cloned().collect();
     if !studio.join("team.toml").is_file() {
         return Err(ApiError::new(
             ApiErrorKind::SceneIo,
@@ -71,7 +91,7 @@ pub(crate) fn roster(engine: &mut Engine) -> Result<Roster, ApiError> {
         )
         .suggest(["run `concordia studio init` to add Agent Studio to the project".to_owned()]));
     }
-    Roster::load(&studio, &catalog).map_err(config_error)
+    Roster::load_with(&studio, &catalog, &offers).map_err(config_error)
 }
 
 /// Publishes journal entries written since the last call as `studio` events.

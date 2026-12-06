@@ -64,6 +64,10 @@ wasm:
     cargo build -p lamplight-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm
     # Evolve's sample WASM plugin (examples/plugins/hello-wasm, M6 6.4), the host's probe plugin, and an impostor it must refuse.
+    # Its v2 build first (adds `hello-wasm.wave`, for reload tests), then the real one.
+    cargo build -p hello-wasm --features v2 --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    cp {{wasm_dir}}/wasm32-wasip2/release/hello_wasm.wasm {{wasm_dir}}/wasm32-wasip2/release/hello_wasm_v2.wasm
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/hello_wasm_v2.wasm
     cargo build -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/hello_wasm.wasm
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/evolve_probe_guest.wasm

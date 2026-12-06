@@ -17,7 +17,7 @@
 @type [str; 2]
 @value [".scene.ron", ".prefab.ron"]
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 31
+@source_line 30
 
 ---
 
@@ -25,7 +25,7 @@
 @type str
 @value "concordia.toml"
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 32
+@source_line 31
 
 ---
 
@@ -235,7 +235,7 @@
   paths: [PathBuf] — Files or directories (default: the current directory)
 @implements [Debug, Args]
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 15
+@source_line 14
 
 ---
 
@@ -245,7 +245,7 @@
 @fields
   (alias): PathBuf?
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 35
+@source_line 34
 
 ---
 
@@ -254,16 +254,17 @@
 @purpose Engines by project root, built on first use (none: the core components only)
 @fields
   0: dict[ProjectRoot, Engine]
-@methods registry
+@methods engine
 @implements [Default]
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 49
+@source_line 48
 
 ---
 
-@fn Engines.registry
-@sig (mut self, root: ProjectRoot) -> TypeRegistry ! Failure
-@calls [project_engine, concordia-api.Engine.registry]
+@fn Engines.engine
+@purpose The project's engine: its registry and its read options (known plugin ids)
+@sig (mut self, root: ProjectRoot) -> Engine ! Failure
+@calls [project_engine]
 @source_file crates/concordia-cli/src/cmd/fmt.rs
 @source_line 52
 
@@ -992,7 +993,7 @@
 @purpose The nearest ancestor directory of `file` that holds a `concordia.toml`.
 @sig (file: Path) -> ProjectRoot
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 38
+@source_line 37
 
 ---
 
@@ -1013,11 +1014,11 @@
 ---
 
 @fn format_file
-@purpose Formats one file (pinning its cameras with `--pin-post-off`); returns whether it was (or, with `--check`, would be)...
-@sig (file: Path, registry: TypeRegistry, args: Args) -> bool ! FormatError
-@calls [concordia-scene.format_with, concordia-scene.format]
+@purpose Formats one file (pinning its cameras with `--pin-post-off`), keeping the components of the project's known plugins...
+@sig (file: Path, engine: Engine, args: Args) -> bool ! FormatError
+@calls [concordia-api.Engine.registry, concordia-api.Engine.scene_read_options, concordia-scene.format_with_options]
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 149
+@source_line 150
 
 ---
 
@@ -1026,7 +1027,7 @@
 @sig (entity: EntityDoc) -> None
 @calls [concordia-reflect.DynReflect.as_any_mut]
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 165
+@source_line 167
 
 ---
 
@@ -1034,7 +1035,7 @@
 @purpose Scene and prefab files under `path`, skipping hidden directories (such as `.concordia`) and `target`
 @sig (path: Path, out: [PathBuf]) -> None ! io.Error
 @source_file crates/concordia-cli/src/cmd/fmt.rs
-@source_line 176
+@source_line 178
 
 ---
 

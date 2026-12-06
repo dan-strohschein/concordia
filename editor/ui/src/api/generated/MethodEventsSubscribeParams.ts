@@ -3,7 +3,7 @@
 /**
  * What a session can subscribe to.
  */
-export type Topic = "edit" | "scene" | "sim" | "pending" | "log" | "studio" | "asset";
+export type Topic = "edit" | "scene" | "sim" | "pending" | "log" | "studio" | "asset" | "methods";
 
 /**
  * `events.subscribe` params.

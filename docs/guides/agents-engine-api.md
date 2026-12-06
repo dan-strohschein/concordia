@@ -149,6 +149,11 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 - **Check it:** `ui.inspect {"width": 1280, "height": 720}` (or `{"world": "play"}`, or `{"entity": id}` for one subtree) reports every node's `rect`, `content`, `clip`, `opacity`, resolved `style`, text `lines` and `state`, plus `problems` (components that failed their checks and drew with defaults). `ui.hit_test {"x": 640.0, "y": 360.0, "world": "play"}` names the node and widget under a point, the `part` (`Body`, `{"Row": i}`, `{"Tab": i}`, `{"Thumb": "Vertical"}`, …), the `path` from the root and the `cursor`; click it with `input.inject` (`PointerMove`, then a left `MouseButton` press and release). `capture.screenshot` draws the UI unless `"ui": false`; `"ui_scale": 2.0` draws it at high density; `{"debug": ["ui_bounds"]}` outlines every node.
 - In the Studio, the UI/UX designer (`concordia-ui`) builds and themes screens and checks them with `ui.inspect`, `ui.hit_test`, injected clicks and screenshots; QA clicks through menus the same way.
 
+## Plugins (M6, projects with `[plugins]`)
+- `plugin.list` shows each plugin, whether it is enabled and loaded, and what it adds. `plugin.enable {"id"}` loads one live (its methods become tools at once; `tools/list_changed` follows) and writes `concordia.toml` as one undo step; `plugin.disable {"id"}` removes its tools at once and is refused during play (`sim.stop` first). `plugin.reload {"id"}` hot-reloads it. `plugin.check {"id"?}` reports problems and the open scene's missing plugins (opaque components by plugin, with entity counts).
+- There is no tool to approve or grant a plugin: a human runs `concordia plugin approve|grant`.
+- A plugin's own methods are `<id-last-segment>.<verb>` (tool `hello_greet` for `hello.greet`); their edits are journaled as `plugin:<id>`.
+
 ## Porting a game (M5, projects with `[assets]`)
 - `import.run {"format": "godot", "source": "../game", "dest": "imported/game"}` imports a Godot project's scenes, materials, input and settings; each script becomes a translation unit in `port/units/`. `import.scan` previews it without writing.
 - Translate units with the `translate.*` methods (skill `concordia-port-gdscript`, guide `docs/guides/porting-from-godot.md`): `translate.list` → `translate.inspect` → `translate.map` → `translate.scaffold` → translate → `translate.verify` → `translate.mark`. `translate.oracle` records Godot's own results. None needs an API key.
@@ -220,6 +225,11 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `replay.run` | | `{path, mode?: verify\|resimulate, force?, actor?}` → `{ok, ticks, matched, divergence, mismatches, checkpoints, world_hash, elapsed_ms}` |
 | `script.reload` | | `{module?, actor?}` → `{modules: [{name, backend, version, migrated, edit_txn}]}` (projects with `[scripts]`; loads what is on disk, never builds) |
 | `physics.raycast` | | `{origin, direction, max_distance, layers?, world?}` → `{hit: {entity, point, normal, distance} \| null}` |
+| `plugin.list` | | `{}` → `{plugins: [{id, version?, kinds, enabled, loaded, approval, reason?, grants, error?, methods, components, systems, importers, gen_providers}]}` (`[plugins]` only) |
+| `plugin.enable` | yes | `{id}` → `{id, enabled, loaded, changed, methods}` (live; one undo step in `concordia.toml`) |
+| `plugin.disable` | yes | `{id}` → `{id, enabled, loaded, changed, methods}` (tools go at once; `NotPermitted` with `entities` during play) |
+| `plugin.reload` | yes | `{id}` → `{id, methods}` (hot reload) |
+| `plugin.check` | | `{id?}` → `{ok, problems: [{severity, kind, plugin?, message, suggestion}], missing: [{plugin, components, entities}]}` |
 | `nav.build` | | `{volume?, world?}` → `{navmeshes: [{volume, tiles, polygons, islands, min, max, cached, key}]}` (projects with `[nav]`; builds or loads each `NavMeshVolume`'s navmesh; none is `EntityNotFound`) |
 | `nav.path` | | `{from, to, volume?, world?}` → `{waypoints, partial, length}` (ends snapped to the navmesh; `partial`: the goal is unreachable and the path ends at the closest reachable point) |
 | `capture.screenshot` | | `{width?, height?, camera? \| view?, world?, overlays?, skeleton?, debug?, view_mode?, ui?, ui_scale?}` → `{image, width, height, sim_tick, frame}` (projects with `[render]`; `overlays: true` adds the editor overlays; `skeleton: true` draws every posed skeleton's bones in the play world; `debug` names debug layers to draw, e.g. `["navmesh"]` (an unknown name's error lists them); `view_mode`: `lit` (default), `unlit`, `wireframe`, `normals`, `albedo`, `roughness_metallic`, `overdraw`, `shadow_cascades`, `light_clusters`, for layered materials `closures`, `haze`, `fuzz`, `subsurface`, `thin_film`, and `lod` (simulation and representation LOD); with `[ui]` the in-game UI is drawn unless `ui: false`, at `ui_scale` pixels per UI pixel (0.25–8, default 1)) |
@@ -273,6 +283,7 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 - `pending`: one per call that changes the world inside an open transaction (`pending: true`, with `method`, `txn`, `label`, `actor` and that call's `entities`), and one when a transaction is aborted (`aborted: true` and its `entities`). Use it to show work in progress, such as a gizmo drag, before the commit;
 - `log`: `latest` (the newest log record's seq) after a call wrote log records; fetch them with `log.tail`;
 - `asset`: one per file `material.set` writes or `asset.import` imports, with its `path`, `id` and `actor` (the editor redraws and refreshes the Inspector);
+- `methods` (projects with `[plugins]`): the plugin methods changed (a plugin enabled, disabled or reloaded), with the `generation` and every plugin method's `schema.get` description in `dynamic`;
 - `studio` (projects with `[studio]`): one per new Studio journal entry (task changes, reviews, file edits, and `question_asked`, `question_answered` and `question_escalated`), with its `seq`, `ts_ms`, `actor`, `kind` and the kind's fields.
 
 Edits made by other clients arrive too, which is how the editor sees agents work. Over stdio or MCP, poll `log.tail` instead. If a client falls more than 1,024 events behind, newer events are dropped, so re-read state with `query.run`.

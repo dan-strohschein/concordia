@@ -170,7 +170,7 @@ impl EngineModule for TestPlug {
 
 /// A client that reports each `notifications/tools/list_changed`.
 #[derive(Clone)]
-struct Watcher(mpsc::UnboundedSender<()>);
+pub(crate) struct Watcher(mpsc::UnboundedSender<()>);
 
 impl ClientHandler for Watcher {
     async fn on_tool_list_changed(&self, _: NotificationContext<RoleClient>) {
@@ -178,16 +178,16 @@ impl ClientHandler for Watcher {
     }
 }
 
-type Client = RunningService<RoleClient, Watcher>;
+pub(crate) type Client = RunningService<RoleClient, Watcher>;
 
-fn plugin_options(dir: &tempfile::TempDir) -> Options {
+pub(crate) fn plugin_options(dir: &tempfile::TempDir) -> Options {
     let mut options = options(dir);
     options.modules = vec![Arc::new(TestPlug)];
     options.plugins = true;
     options
 }
 
-async fn connect_watching(options: Options) -> (Client, mpsc::UnboundedReceiver<()>) {
+pub(crate) async fn connect_watching(options: Options) -> (Client, mpsc::UnboundedReceiver<()>) {
     let server = ConcordiaServer::start(options)
         .await
         .expect("server starts");
@@ -202,14 +202,16 @@ async fn connect_watching(options: Options) -> (Client, mpsc::UnboundedReceiver<
     (client, rx)
 }
 
-async fn changed(rx: &mut mpsc::UnboundedReceiver<()>) {
+pub(crate) async fn changed(rx: &mut mpsc::UnboundedReceiver<()>) {
     tokio::time::timeout(Duration::from_secs(10), rx.recv())
         .await
         .expect("tools/list_changed within 10 s")
         .expect("watcher alive");
 }
 
-async fn tool_names<H: ClientHandler>(client: &RunningService<RoleClient, H>) -> Vec<String> {
+pub(crate) async fn tool_names<H: ClientHandler>(
+    client: &RunningService<RoleClient, H>,
+) -> Vec<String> {
     client
         .list_all_tools()
         .await
@@ -359,4 +361,77 @@ async fn removing_an_owner_removes_its_tools() {
         .await
         .expect_err("an unknown tool is a protocol error");
     assert!(err.to_string().contains("demo_greet"), "{err}");
+}
+
+/// A project listing `concordia.hello-wasm` (built by `just wasm`), disabled, served the way
+/// `concordia mcp` serves it (the app's plugin hosts).
+fn hello_wasm_options(dir: &tempfile::TempDir) -> Options {
+    let root = dir.path();
+    let plugin = root.join("plugins/hello-wasm");
+    std::fs::create_dir_all(plugin.join("build")).unwrap();
+    std::fs::write(
+        plugin.join("evolve.toml"),
+        include_str!("../../../examples/plugins/hello-wasm/evolve.toml"),
+    )
+    .unwrap();
+    let wasm = concordia_tests::wasm_fixture_path("hello_wasm").unwrap_or_else(|e| panic!("{e}"));
+    std::fs::copy(wasm, plugin.join("build/hello_wasm.wasm")).unwrap();
+    std::fs::write(
+        root.join("concordia.toml"),
+        "[plugins]\n\"concordia.hello-wasm\" = { path = \"plugins/hello-wasm\", enabled = false }\n",
+    )
+    .unwrap();
+    let base = concordia_app::Project::load(root)
+        .unwrap()
+        .engine_config()
+        .unwrap();
+    let mut opts = options(dir);
+    opts.modules = base.modules.clone();
+    opts.base = Some(base);
+    opts.plugins = true;
+    opts
+}
+
+#[tokio::test]
+async fn plugin_list_enable_disable_over_mcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let (client, mut rx) = connect_watching(hello_wasm_options(&dir)).await;
+    let opened = call(
+        &client,
+        "scene_new",
+        json!({"path": "scenes/a.scene.ron", "name": "Arena"}),
+    )
+    .await;
+    assert_ne!(opened.is_error, Some(true), "{}", text(&opened));
+    let tool = "hello-wasm_spawn_counter".to_owned();
+    assert!(!tool_names(&client).await.contains(&tool));
+
+    let listed = call(&client, "plugin_list", json!({})).await;
+    let listed = listed.structured_content.expect("structured");
+    let row = &listed["plugins"][0];
+    assert_eq!(row["id"], "concordia.hello-wasm", "{listed}");
+    assert_eq!(row["enabled"], false, "{listed}");
+    while rx.try_recv().is_ok() {}
+
+    let enabled = call(
+        &client,
+        "plugin_enable",
+        json!({"id": "concordia.hello-wasm"}),
+    )
+    .await;
+    assert_ne!(enabled.is_error, Some(true), "{}", text(&enabled));
+    changed(&mut rx).await;
+    assert!(tool_names(&client).await.contains(&tool));
+    let toml = std::fs::read_to_string(dir.path().join("concordia.toml")).unwrap();
+    assert!(!toml.contains("enabled = false"), "enabled: {toml}");
+
+    let disabled = call(
+        &client,
+        "plugin_disable",
+        json!({"id": "concordia.hello-wasm"}),
+    )
+    .await;
+    assert_ne!(disabled.is_error, Some(true), "{}", text(&disabled));
+    changed(&mut rx).await;
+    assert!(!tool_names(&client).await.contains(&tool));
 }

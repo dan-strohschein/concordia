@@ -216,3 +216,73 @@ fn fmt_pin_post_off_pins_a_prefabs_camera() {
     assert!(text.contains("mode: Manual"), "exposure pinned:\n{text}");
     assert!(text.contains("intensity: 0.0"), "bloom pinned:\n{text}");
 }
+
+/// A canonical scene holding a component of plugin `acme.hello`, which isn't loaded.
+const PLUGIN_SCENE: &str = r#"// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "0193a1c2-7e40-7000-8000-0000000000c0",
+    name: "Plugins",
+    entities: [
+        Entity(
+            id: "0193a1c2-7e40-7000-8000-0000000000c1",
+            components: {
+                "Name": "Turret",
+                "acme.hello.Spinner": (
+                    rate: 1.0e-7,
+                    target: None,
+                ),
+            },
+        ),
+    ],
+)
+"#;
+
+#[test]
+fn fmt_keeps_opaque_components_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("concordia.toml"),
+        "[project]\nname = \"p\"\n\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.path().join("scenes")).unwrap();
+    let scene = dir.path().join("scenes/p.scene.ron");
+    std::fs::write(&scene, PLUGIN_SCENE).unwrap();
+    let check = run(&["fmt", "--check"], dir.path());
+    assert!(
+        check.status.success(),
+        "{}{}",
+        stdout(&check),
+        stderr(&check)
+    );
+    let fix = run(&["fmt"], dir.path());
+    assert!(fix.status.success(), "{}", stderr(&fix));
+    assert_eq!(std::fs::read_to_string(&scene).unwrap(), PLUGIN_SCENE);
+}
+
+/// A prefab with plugin components (6.5a's fixture), read with the project's known plugins.
+const PLUGIN_PREFAB: &str =
+    include_str!("../../concordia-scene/tests/fixtures/opaque/plugins.prefab.ron");
+
+#[test]
+fn fmt_keeps_opaque_prefab_components_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("concordia.toml"),
+        "[project]\nname = \"p\"\n\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\", enabled = false }\n",
+    )
+    .unwrap();
+    let prefab = dir.path().join("kit.prefab.ron");
+    std::fs::write(&prefab, PLUGIN_PREFAB).unwrap();
+    let check = run(&["fmt", "--check", "kit.prefab.ron"], dir.path());
+    assert!(
+        check.status.success(),
+        "{}{}",
+        stdout(&check),
+        stderr(&check)
+    );
+    let fix = run(&["fmt", "kit.prefab.ron"], dir.path());
+    assert!(fix.status.success(), "{}", stderr(&fix));
+    assert_eq!(std::fs::read_to_string(&prefab).unwrap(), PLUGIN_PREFAB);
+}

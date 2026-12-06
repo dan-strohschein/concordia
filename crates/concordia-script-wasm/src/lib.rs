@@ -25,7 +25,7 @@ mod bindings {
 pub use backend::{WASMTIME_VERSION, WasmBackend, WasmModule, engine_config};
 pub use config::{Fuel, WasmConfig};
 pub use plugin::{
-    EVOLVE_WORLD, OUT_OF_FUEL, PluginComponent, PluginConfig, WorldError, WorldMatch, WorldVersion,
-    imported_world,
+    EVOLVE_WORLD, OUT_OF_FUEL, PluginComponent, PluginConfig, WasmPluginHost, WorldError,
+    WorldMatch, WorldVersion, imported_world,
 };
 pub use wasi::sim_nanos;
