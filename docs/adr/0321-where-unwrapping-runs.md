@@ -1,5 +1,5 @@
 # ADR-0321: Where unwrapping runs: settings, the uv0/uv1 policy, caching and the report
-- Status: Proposed (stub, M15 15.0 refinement, 2026-12-05; completed in 15.2b, 2026-12-05; accepted at the M15 gate)
+- Status: Accepted (M15 gate, 2026-12-05; stub in the 15.0 refinement, completed in 15.2b)
 - Date: 2026-12-05
 - Builds on: ADR-0320, M4 4.2's derived cache (`ImportInput::derived`), M4 4.10 document transactions
 
