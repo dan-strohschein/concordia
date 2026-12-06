@@ -142,6 +142,11 @@ pub struct Engine {
     pub(crate) play: Option<Play>,
     pub(crate) ring: Arc<LogRing>,
     pub(crate) events: crate::events::EventHub,
+    /// Known plugins that are not loaded: their components read as opaque even when a type of
+    /// that name is registered (types cannot be unregistered, ADR-0142).
+    pub(crate) inactive_plugins: BTreeSet<PluginId>,
+    /// The method-registry generation last seen on the `methods` topic (announced if wanted).
+    pub(crate) methods_published: u64,
 }
 
 impl std::fmt::Debug for Engine {
@@ -173,7 +178,7 @@ impl Engine {
             .log_ring
             .clone()
             .unwrap_or_else(|| Arc::new(LogRing::new(LogConfig::DEFAULT_RING_CAPACITY)));
-        Ok(Self {
+        let mut engine = Self {
             config,
             registry,
             modules,
@@ -186,7 +191,14 @@ impl Engine {
             play: None,
             ring,
             events: crate::events::EventHub::default(),
-        })
+            inactive_plugins: BTreeSet::new(),
+            methods_published: 0,
+        };
+        for module in engine.modules.clone() {
+            module.started(&mut engine);
+        }
+        // `methods_published` catches up at the first poll, before any session can subscribe.
+        Ok(engine)
     }
 
     /// Every module's debug layers, sorted.
@@ -226,6 +238,18 @@ impl Engine {
     /// How this engine reads scenes and prefabs: with the project's known plugin ids.
     pub fn scene_read_options(&self) -> ReadOptions {
         ReadOptions::new(self.config.known_plugins.iter().cloned())
+            .with_inactive(self.inactive_plugins.iter().cloned())
+    }
+
+    /// Marks the known plugins that are not loaded now: the next `scene.open` keeps their
+    /// components opaque even if their types are still registered (a plugin disabled live).
+    pub fn set_inactive_plugins(&mut self, plugins: impl IntoIterator<Item = PluginId>) {
+        self.inactive_plugins = plugins.into_iter().collect();
+    }
+
+    /// The plugin ids the project knows (`[plugins]` and `evolve.lock`).
+    pub fn known_plugins(&self) -> &BTreeSet<PluginId> {
+        &self.config.known_plugins
     }
 
     /// Every method this engine serves (core and modules), sorted by name.
@@ -405,6 +429,24 @@ impl Engine {
         crate::templates::catalog(self)
     }
 
+    /// The project's templates, compiled against the registry, by name; ones that don't compile
+    /// are skipped (`entity.templates` reports their problems).
+    pub fn compiled_templates(
+        &self,
+    ) -> Result<
+        std::collections::BTreeMap<String, Arc<concordia_terra_sim::CompiledTemplate>>,
+        ApiError,
+    > {
+        Ok(self
+            .template_catalog()?
+            .iter()
+            .filter_map(|t| {
+                let compiled = t.compile(self.registry()).ok()?;
+                Some((t.name.clone(), Arc::new(compiled)))
+            })
+            .collect())
+    }
+
     /// The play-world RNG seed (`[sim] seed`).
     pub fn sim_seed(&self) -> u64 {
         self.config.sim_seed
@@ -524,6 +566,7 @@ impl Engine {
         if let Ok(value) = &result {
             crate::events::publish_after(self, method, &before, value);
         }
+        crate::events::publish_methods(self);
         result
     }
 
@@ -560,6 +603,7 @@ impl Engine {
         for module in self.modules.clone() {
             module.poll(self);
         }
+        crate::events::publish_methods(self);
     }
 
     /// Runs every module's [`EngineModule::after_sim`] hook (after a real-time advance or a

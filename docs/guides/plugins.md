@@ -49,7 +49,30 @@ Approves the plugin's content as it is on disk now: `evolve.lock` records `appro
 - When a WASM plugin uses a capability it lacks, the engine answers −32020 `CapabilityDenied`, and its first suggestion is the exact `grant` line.
 
 ## Human-only, CLI-only
-`approve`, `grant` and `revoke` have no Engine API method and no MCP tool, by design (ADR-0141): an agent can propose a plugin and run `add`, `list` and `check`, but trusting code and widening its sandbox are a person's decisions. Unreal has no approval step, because its plugins are trusted code; this is a deliberate difference.
+`approve`, `grant` and `revoke` have no Engine API method and no MCP tool, by design (ADR-0141): an agent can propose a plugin and run `add`, `list` and `check`, but trusting code and widening its sandbox are a person's decisions. In an Agent Studio project, the `pre-tool-use` hook also refuses `concordia plugin approve|grant|revoke` to every agent's shell, whatever its role's allowlist says. Unreal has no approval step, because its plugins are trusted code; this is a deliberate difference.
+
+## Plugins in a running engine (6.5b)
+With a `[plugins]` section the engine adds the `plugins` module, and every enabled plugin loads when the engine starts. Agents and the editor use the `plugin.*` methods (MCP tools `plugin_list`, `plugin_enable`, …):
+- `plugin.list`: each plugin's version, module kinds, whether it is enabled and loaded (and why not), its approval state and grants, and the methods, components, systems, importers and gen providers it adds.
+- `plugin.enable {"id": "acme.hello"}` is **live**: the plugin loads, its methods become tools at once (MCP clients get `tools/list_changed`), its components register, and its systems run from the next `sim.play`. It writes `concordia.toml` as one undo step (`txn.undo` disables it again), so a scene must be open. A native plugin must be approved first; enabling an unapproved one is refused with the `approve` line.
+- `plugin.disable {"id": …}` follows Unreal: the plugin's tools go at once; its components already in the open scene stay typed until the next `scene.open`, which keeps them as read-only opaque components (saved byte for byte). It is refused while a play world exists, naming the entities that hold the plugin's components: `sim.stop` first.
+- `plugin.reload {"id": …}` swaps in a plugin's current build (hot reload). A native library must be approved again first; a plugin linked into the binary can't reload (rebuild it).
+- `plugin.check` runs `concordia plugin check`'s checks, warns about plugin tool definitions over 2k tokens, and lists **missing plugins**: plugins whose components the open scene keeps opaque, with the component names and how many entities hold them. `plugin.enable` (or `concordia plugin add`) brings them back.
+
+Plugin edits are attributed to `plugin:<id>` in the journal. An MCP server attached to the editor's engine sees the plugin tools too.
+
+Native plugins load through the approval gate (or from the binary, when linked in); WASM plugins load sandboxed with the grants `evolve.lock` records, and a call outside them fails with `capability_denied` (−32020) and the `concordia plugin grant` line to run. A gen provider reports the output version its `GenDesc` declares (`version`), or else its plugin's major version, so rebuilding a plugin never invalidates `gen.restore`.
+
+### Plugin roles and skills in Agent Studio
+A plugin may ship Studio roles and skills. They never join the team by themselves: the admin lists them in `studio/team.toml`, then runs `concordia studio sync`:
+
+```toml
+[plugins."acme.hello"]
+roles = ["greeter"]    # synced as .claude/agents/plugin-acme-hello-greeter.md
+skills = ["greeting"]  # synced as .claude/skills/plugin-acme-hello-greeting/SKILL.md
+```
+
+A plugin role names each engine tool explicitly (no `*` patterns), and default roles never gain a plugin's tools.
 
 ## WASM plugins
 A WASM plugin is a WebAssembly component of the world `concordia:evolve/plugin@0.1.0` (`wit/concordia-evolve/world.wit`, ADR-0144). It is sandboxed: nothing is granted by default, every call runs in a fresh instance with a fuel budget, and its systems follow the gameplay determinism rules (simulated clocks, the engine-seeded `SimRng`, NaN canonicalisation).

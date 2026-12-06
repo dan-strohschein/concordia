@@ -30,6 +30,8 @@ tracing.workspace = true
 concordia-studio.workspace = true
 
 [dev-dependencies]
+concordia-evolve.workspace = true
+concordia-tests = { path = "../../tests" }
 concordia-translate.workspace = true
 concordia-input.workspace = true
 concordia-interchange.workspace = true

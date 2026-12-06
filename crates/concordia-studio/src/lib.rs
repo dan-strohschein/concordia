@@ -16,6 +16,7 @@ pub mod hook;
 mod journal;
 mod methods;
 mod module;
+mod plugin;
 mod policy;
 mod question_methods;
 mod role;
@@ -39,9 +40,11 @@ pub use journal::{
     Change, JournalEntry, JournalEvent, STUDIO_JOURNAL_PATH, STUDIO_JOURNAL_VERSION, StudioJournal,
 };
 pub use methods::{RoleView, TaskView};
-pub use module::StudioModule;
+pub use module::{StudioModule, offer_plugin, withdraw_plugin};
+pub use plugin::{PluginOffer, PluginStudio, plugin_name};
 pub use policy::{
-    Decision, POLICY_PATH, PathGate, Policy, RolePolicy, TaskBudgets, project_relative, source_hash,
+    Decision, HUMAN_ONLY_PLUGIN_VERBS, POLICY_PATH, PathGate, Policy, RolePolicy, TaskBudgets,
+    human_only_plugin_verb, project_relative, source_hash,
 };
 pub use role::{Effort, HarnessTool, Review, RoleFile, RoleId, RolePaths, RoleSpec};
 pub use roster::{DisabledRole, ResolvedRole, Roster};

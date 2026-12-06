@@ -11,6 +11,10 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[features]
+# A second build that adds `hello-wasm.wave`, for hot-reload tests.
+v2 = []
+
 [dependencies]
 concordia-evolve-api = { workspace = true, features = ["wasm"] }
 concordia-reflect.workspace = true

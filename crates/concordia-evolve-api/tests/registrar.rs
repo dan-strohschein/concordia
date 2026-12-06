@@ -164,6 +164,7 @@ fn a_gen_provider_with_a_bad_extension_is_refused() {
         extensions,
         request_schema: json!({"type": "object"}),
         procedural: true,
+        version: None,
     };
     for bad in [vec![], vec!["PNG".to_owned()], vec![".png".to_owned()]] {
         let err = registrar().gen_provider(gen_desc(bad.clone())).unwrap_err();
@@ -321,6 +322,7 @@ impl Plugin for Everything {
             extensions: vec!["png".into()],
             request_schema: json!({"type": "object"}),
             procedural: true,
+            version: None,
         })?;
         r.studio_role("spinner", "# Spinner\nSpins things.")?;
         r.studio_skill("spin-up", "Spin it up.")?;

@@ -1382,3 +1382,12 @@
 @ordering Implementors must be Sync, and run(&self) must be reentrant. [src: crates/concordia-script/src/lib.rs:79] [src: crates/concordia-script/src/lib.rs:89]
 @source_file crates/concordia-script/src/lib.rs
 @source_line 79
+
+---
+
+@fn schedule_hosts
+@purpose Adds every host's processors to `schedule` in order (faulted ones get a fresh start), then a Presentation-phase system named `emit_logs` that emits their logs in the same order
+@sig (hosts: [ScriptHost], registry: TypeRegistry, templates: Templates, schedule: Schedule, emit_logs: str) -> None ! ScriptError
+@calls [ScriptHost.enable_all, ScriptHost.processors, concordia-terra.Schedule.add_processor, concordia-terra.system, concordia-terra.Schedule.add_in]
+@source_file crates/concordia-script/src/play.rs
+@source_line 10

@@ -309,3 +309,35 @@ fn terra_stats_reports_lod_buckets() {
         "the edit world has no SimLod"
     );
 }
+
+/// A template that loads into the catalog but doesn't compile: a component listed as a trait.
+const BROKEN: &str = r#"Template(
+    format: 1,
+    description: "Hostile is a component, not a trait.",
+    traits: {
+        "Hostile": (),
+    },
+    components: {},
+)
+"#;
+
+#[test]
+fn compiled_templates_are_the_compilable_ones_by_name() {
+    let h = harness();
+    let broken = h.dir.path().join("templates/enemies/broken.template.ron");
+    std::fs::write(broken, BROKEN).unwrap();
+    let catalog = h.engine.template_catalog().unwrap();
+    let listed = catalog.get("broken").expect("the catalog lists it");
+    assert!(
+        listed.compile(h.engine.registry()).is_err(),
+        "but it doesn't compile"
+    );
+    let compiled = h.engine.compiled_templates().unwrap();
+    let names: Vec<&str> = compiled.keys().map(String::as_str).collect();
+    assert!(names.contains(&"goblin"), "{names:?}");
+    assert!(names.contains(&"thinker"), "{names:?}");
+    assert!(names.contains(&"Empty"), "built-ins too: {names:?}");
+    assert!(!names.contains(&"broken"), "skipped: {names:?}");
+    let missing = compiled["thinker"].missing_processors(std::iter::empty::<&str>());
+    assert_eq!(missing, ["ai.think"], "each name maps to its own template");
+}

@@ -27,7 +27,7 @@ use crate::{
 use crate::{Lockfile, check_compat};
 
 pub use caller::PluginCaller;
-pub use methods::EngineHost;
+pub use methods::{EngineHost, register_plugin_methods};
 
 use caller::{CallerSlot, DylibCaller};
 use linked::LinkedPlugin;
@@ -230,6 +230,11 @@ impl NativeHost {
         self.backend = self.backend.link_value(id.as_str(), linked.clone());
         self.linked.insert(id, linked);
         self
+    }
+
+    /// Whether a plugin is linked under `id`.
+    pub(crate) fn is_linked(&self, id: &PluginId) -> bool {
+        self.linked.contains_key(id)
     }
 
     /// Loads `plugin`'s native module if `lock` approves its current content hash: checks the

@@ -185,10 +185,10 @@
 
 @fn ConcordiaServer.current_methods
 @purpose Every method the engine serves now, static and dynamic, in name order: the connected engine's registry, or the...
-@sig async (self) -> [AnyMethod]
+@sig (self) -> [AnyMethod]
 @calls [concordia-api.MethodRegistry.all]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 177
+@source_line 178
 
 ---
 
@@ -196,7 +196,7 @@
 @purpose Ticks when the served method set changes; `None` without `[plugins]` (no `listChanged`)
 @sig (self) -> Receiver[u64]?
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 186
+@source_line 192
 
 ---
 
@@ -205,14 +205,14 @@
 @sig (self, connection: Connection) -> None
 @calls [Connection.link, concordia-api.EngineLink.methods, concordia-api.MethodRegistry.subscribe]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 195
+@source_line 201
 
 ---
 
 @fn ConcordiaServer.studio
 @sig (self) -> StudioGate?
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 208
+@source_line 214
 
 ---
 
@@ -221,7 +221,7 @@
 @sig async (self) -> Arc[Connection] ! ApiError
 @calls [connect, ConcordiaServer.follow_methods]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 213
+@source_line 219
 
 ---
 
@@ -230,7 +230,7 @@
 @sig async (self, connection: Arc[Connection], error: ApiError) -> None
 @calls [ConcordiaServer.studio, StudioGate.forget_sessions]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 237
+@source_line 243
 
 ---
 
@@ -357,7 +357,7 @@
   threads: NonZeroUsize? — Job system threads
 @implements [Debug, Clone, Args]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 280
+@source_line 286
 
 ---
 
@@ -430,7 +430,7 @@
 @fn StudioGate.policy
 @purpose The policy built from the engine's roster, rebuilt when `studio/` changes
 @sig (self, engine: dyn EngineLink) -> Policy ! ApiError
-@calls [concordia-studio.source_hash, poisoned, concordia-studio.ToolCatalog.from_methods, concordia-api.EngineLink.methods, concordia-studio.Roster.load, concordia-studio.Policy.build]
+@calls [concordia-studio.source_hash, poisoned, concordia-studio.ToolCatalog.from_methods, concordia-api.EngineLink.methods, concordia-studio.Roster.load, concordia-studio.Policy.build, with_synced_plugin_roles]
 @source_file crates/concordia-mcp/src/studio.rs
 @source_line 105
 
@@ -441,7 +441,7 @@
 @sig async (self, engine: dyn EngineLink, base: SessionId, policy: Policy, role: str, method: AnyMethod, args: JsonObject) -> None ! ApiError
 @calls [concordia-api.AnyMethod.name, check_script, check_written, concordia-api.EngineLink.call, import_decision, concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 121
+@source_line 122
 
 ---
 
@@ -450,7 +450,7 @@
 @sig async (self, engine: dyn EngineLink, policy: Policy, role: str, key: str) -> Agent ! ApiError
 @calls [poisoned, concordia-studio.Slots.claim, not_permitted, concordia-api.ApiError.new, concordia-api.EngineLink.open_session, concordia-api.EngineLink.call]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 165
+@source_line 166
 
 ---
 
@@ -459,7 +459,7 @@
 @sig async (self, engine: dyn EngineLink, base: SessionId, policy: Policy, actor: Actor, mutates: bool) -> None ! ApiError
 @calls [current_task, poisoned, concordia-api.EngineLink.call, not_permitted]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 203
+@source_line 204
 
 ---
 
@@ -479,7 +479,7 @@
 @sig async (options: Options) -> Connection ! StartError
 @calls [concordia-app.SharedEngine.attach_or_host, Options.engine_config, concordia-app.SharedEngine.link, concordia-api.EngineLink.open_session, concordia-api.EngineLink.call]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 252
+@source_line 258
 
 ---
 
@@ -487,7 +487,7 @@
 @sig (error: StartError) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 271
+@source_line 277
 
 ---
 
@@ -496,7 +496,7 @@
 @sig async (args: Args) -> None ! dyn Error + Send + Sync
 @calls [concordia-core.init, concordia-core.LogConfig.from_env, concordia-core.LogHandle.ring, concordia-app.Project.load, concordia-app.Project.with_file_watching, concordia-app.Project.engine_config, ConcordiaServer.start, serve_stdio]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 299
+@source_line 305
 
 ---
 
@@ -592,7 +592,7 @@
 @sig async (engine: dyn EngineLink, base: SessionId, actor: Actor) -> str?
 @calls [concordia-api.EngineLink.call]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 242
+@source_line 243
 
 ---
 
@@ -601,7 +601,7 @@
 @sig (policy: Policy, role: str, args: JsonObject, pointer: str) -> None ! ApiError
 @calls [concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 250
+@source_line 251
 
 ---
 
@@ -610,7 +610,7 @@
 @sig (policy: Policy, role: str, path: str) -> Decision
 @calls [concordia-studio.Policy.write]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 268
+@source_line 269
 
 ---
 
@@ -618,7 +618,7 @@
 @sig (value: Value) -> Stamp ! ApiError
 @calls [not_permitted]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 280
+@source_line 281
 
 ---
 
@@ -626,7 +626,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 294
+@source_line 295
 
 ---
 
@@ -634,7 +634,7 @@
 @sig (e: StudioError) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 298
+@source_line 299
 
 ---
 
@@ -642,7 +642,7 @@
 @sig () -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 303
+@source_line 304
 
 ---
 
@@ -651,7 +651,16 @@
 @sig (policy: Policy, role: str, args: JsonObject) -> None ! ApiError
 @calls [concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
 @source_file crates/concordia-mcp/src/studio.rs
-@source_line 312
+@source_line 313
+
+---
+
+@fn with_synced_plugin_roles
+@purpose Adds the plugin roles (`plugin-*`) of the policy `studio sync` wrote for the same sources: sync, which sees the...
+@sig (policy: Policy, root: Path) -> None
+@calls [concordia-studio.Policy.load]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 329
 
 ---
 

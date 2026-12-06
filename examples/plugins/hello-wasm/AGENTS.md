@@ -12,6 +12,7 @@ Evolve's sample WASM plugin (`concordia.hello-wasm`, M6 6.4): the smallest plugi
 ## Invariants
 - Names are namespaced: components and systems `concordia.hello-wasm.<Item>`, methods `hello-wasm.<verb>` (D5, D6).
 - Deterministic: the system draws only from `RunCtx::rng`, the provider only from its seed; the same seed gives the same bytes natively and in WASM.
+- The `v2` feature only adds the read-only `hello-wasm.wave` (same components and system, so it hot-reloads); `just wasm` builds it as `hello_wasm_v2.wasm` for `concordia-script-wasm`'s reload test (M6 6.5b).
 - `evolve.toml` declares `api.mutate = ["entity.*"]`, `fs.read = ["assets/hello/**"]` and `net = true`; `net` can never be granted in M6 (D2), and nothing is granted until `concordia plugin grant`.
 
 ## How to test

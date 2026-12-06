@@ -461,7 +461,7 @@
 @fn ScriptsModule.start_play_in
 @purpose Every module's processors, in load order; faulted processors get a fresh start
 @sig (self, engine: Engine, _world: World) -> PlaySetup ! ApiError
-@calls [Handle.lock, compiled_templates, concordia-script.ScriptHost.enable_all, concordia-script.ScriptHost.processors, concordia-api.Engine.registry, concordia-api.ApiError.new, concordia-terra.system]
+@calls [Handle.lock, concordia-api.Engine.compiled_templates, concordia-script.schedule_hosts, concordia-api.Engine.registry, concordia-api.ApiError.new]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
 @source_line 131
@@ -785,15 +785,6 @@
 @calls [concordia-api.Engine.state, reload_graph]
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 438
-
----
-
-@fn compiled_templates
-@purpose The project's templates, compiled; ones that don't compile are skipped (`entity.templates` reports their problems)
-@sig (engine: Engine) -> Templates ! ApiError
-@calls [concordia-api.Engine.template_catalog, concordia-terra-sim.TemplateCatalog.iter, concordia-api.Engine.registry]
-@source_file crates/concordia-scripting/src/module.rs
-@source_line 163
 
 ---
 

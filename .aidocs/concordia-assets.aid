@@ -5716,3 +5716,12 @@
 @calls [concordia-scene.read_prefab_with]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 995
+
+---
+
+@fn AssetDb.unregister
+@purpose Removes the importer named `name` (a disabled plugin's); false if none was registered
+@sig (mut self, name: str) -> bool
+@calls [Importer.name]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 270
