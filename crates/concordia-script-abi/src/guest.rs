@@ -217,9 +217,8 @@ unsafe extern "C" fn call_v2<E: crate::EntryV2>(
         (_, true) => Err(error_object("bad_call", "no host table")),
         (Ok(method), false) => {
             // SAFETY: non-null, and valid for this call (the caller's guarantee).
-            let mut calls = HostCalls {
-                host: unsafe { &*host },
-            };
+            let host = unsafe { &*host };
+            let mut calls = HostCalls { host };
             match catch_unwind(AssertUnwindSafe(|| E::call(method, params, &mut calls))) {
                 Ok(result) => result,
                 Err(p) => Err(error_object(

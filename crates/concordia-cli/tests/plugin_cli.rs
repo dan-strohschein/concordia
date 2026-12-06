@@ -1140,7 +1140,10 @@ fn plugin_build_runs_cargo_with_dylib_and_places_the_library_at_the_module_path(
     );
 
     let refused = fails(&fx.cli(&["build", "acme.base"]));
-    assert!(refused.contains("no native module"), "{refused}");
+    assert!(
+        refused.contains("declares no native [[module]]"),
+        "{refused}"
+    );
     let unknown = fails(&fx.cli(&["build", "acme.nope"]));
     assert!(unknown.contains("acme.nope"), "{unknown}");
 }

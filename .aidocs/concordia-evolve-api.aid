@@ -362,9 +362,42 @@
   | Failed(str) — The plugin failed
   | Panicked(message: str) — The plugin panicked; the panic was contained at the ABI and the call applied nothing
   | Host(code: i64, message: str, data: Value) — A host call failed; the engine's JSON-RPC error, kept whole (e.g. −32020 `CapabilityDenied`)
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Error]
+@methods from
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Error, From[WireError]]
 @source_file crates/concordia-evolve-api/src/error.rs
-@source_line 64
+@source_line 66
+
+---
+
+@fn PluginError.from
+@sig (e: WireError) -> PluginError
+@trait_impl From[WireError]
+@source_file crates/concordia-evolve-api/src/error.rs
+@source_line 146
+
+---
+
+@type WireError
+@kind enum
+@purpose [`PluginError`]'s JSON: every variant an object, so the `kind` tag can sit beside its fields
+@variants
+  | MethodNotFound(plugin: str, method: str)
+  | InvalidParams(message: str)
+  | Failed(message: str)
+  | Panicked(message: str)
+  | Host(code: i64, message: str, data: Value)
+@methods from
+@implements [Serialize, Deserialize, From[PluginError]]
+@source_file crates/concordia-evolve-api/src/error.rs
+@source_line 102
+
+---
+
+@fn WireError.from
+@sig (e: PluginError) -> WireError
+@trait_impl From[PluginError]
+@source_file crates/concordia-evolve-api/src/error.rs
+@source_line 124
 
 ---
 

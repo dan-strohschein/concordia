@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose A project's plugins on disk: `concordia.toml [plugins]`, `evolve.lock` and each plugin's folder
-@depends [concordia-core, concordia-evolve]
+@depends [concordia-core, concordia-evolve, concordia-evolve-api]
 @aid_version 0.2
 
 ---
@@ -197,7 +197,7 @@
   toml: str
   plugins: PluginsSection
   lock: Lockfile
-@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, root, plugins, lock, save, plugin_dir, entry, not_in_project, path_source, add, remove, approve, grant, revoke, granted, resolve_section, relock_dependents, dependents
+@methods check_plugin, lock_problems, resolution_problems, stale_lock_entries, list, open, root, plugins, lock, save, plugin_dir, dir_of, entry, not_in_project, path_source, add, remove, approve, grant, revoke, granted, resolve_section, relock_dependents, dependents
 @implements [Debug, Clone]
 @source_file crates/concordia-evolve/src/project/mod.rs
 @source_line 154
@@ -300,20 +300,29 @@
 
 ---
 
-@fn PluginProject.entry
-@purpose The listed plugin `id`, or an error with the nearest listed id
-@sig (self, id: PluginId) -> PluginEntry ! ProjectError
-@calls [PluginProject.not_in_project]
+@fn PluginProject.dir_of
+@purpose The folder of the listed plugin `id`, or an error naming the nearest listed id
+@sig (self, id: PluginId) -> PathBuf ! ProjectError
+@calls [PluginProject.plugin_dir, PluginProject.entry]
 @source_file crates/concordia-evolve/src/project/mod.rs
 @source_line 211
 
 ---
 
+@fn PluginProject.entry
+@purpose The listed plugin `id`, or an error with the nearest listed id
+@sig (self, id: PluginId) -> PluginEntry ! ProjectError
+@calls [PluginProject.not_in_project]
+@source_file crates/concordia-evolve/src/project/mod.rs
+@source_line 216
+
+---
+
 @fn PluginProject.not_in_project
 @sig (self, id: PluginId) -> ProjectError
-@calls [concordia-evolve.Lockfile.entries, concordia-core.did_you_mean, concordia-evolve.PluginId.as_str]
+@calls [concordia-evolve.Lockfile.entries, concordia-core.did_you_mean, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 215
+@source_line 220
 
 ---
 
@@ -473,7 +482,7 @@
 @fn schema_problems
 @purpose `[provides]` names: components `<id>.<Type>` (D6), methods `<last-segment>.<verb>` (D5)
 @sig (id: PluginId, manifest: PluginManifest) -> [Problem]
-@calls [concordia-evolve.PluginId.as_str, Problem.error, concordia-evolve.PluginId.last_segment]
+@calls [concordia-evolve-api.PluginId.as_str, Problem.error, concordia-evolve-api.PluginId.last_segment]
 @source_file crates/concordia-evolve/src/project/check.rs
 @source_line 316
 
@@ -514,7 +523,7 @@
 @fn with_plugin
 @purpose `text` with `[plugins]` `id` set to `entry`: replaced in place (keeping its comment) or appended, creating...
 @sig (text: str, id: PluginId, entry: PluginEntry) -> str ! ProjectError
-@calls [parse, append_table, plugins_mut, inline, concordia-evolve.PluginId.as_str]
+@calls [parse, append_table, plugins_mut, inline, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-evolve/src/project/edit.rs
 @source_line 27
 
@@ -523,7 +532,7 @@
 @fn without_plugin
 @purpose `text` without `[plugins]` `id`; an emptied `[plugins]` goes too, leaving any comment above it where it was
 @sig (text: str, id: PluginId) -> str ! ProjectError
-@calls [parse, plugins_mut, not_listed, concordia-evolve.PluginId.as_str, remove_table]
+@calls [parse, plugins_mut, not_listed, concordia-evolve-api.PluginId.as_str, remove_table]
 @source_file crates/concordia-evolve/src/project/edit.rs
 @source_line 48
 
@@ -670,7 +679,7 @@
 @sig (dir: Path) -> PluginManifest ! ProjectError
 @calls [read_optional, concordia-evolve.PluginManifest.parse]
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 231
+@source_line 236
 
 ---
 
@@ -678,21 +687,21 @@
 @sig (root: Path) -> str ! ProjectError
 @calls [read_optional]
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 239
+@source_line 244
 
 ---
 
 @fn read_optional
 @sig (path: Path) -> str? ! ProjectError
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 245
+@source_line 250
 
 ---
 
 @fn write
 @sig (path: Path, text: str) -> None ! ProjectError
 @source_file crates/concordia-evolve/src/project/mod.rs
-@source_line 256
+@source_line 261
 
 ---
 

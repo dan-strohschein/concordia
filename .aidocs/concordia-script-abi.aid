@@ -123,7 +123,7 @@
 @purpose Logs one line
 @sig (mut self, line: str) -> None
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 146
+@source_line 150
 
 ---
 
@@ -423,7 +423,7 @@
 @sig [E: EntryV2]() -> ModuleV2
 @const_fn true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 153
+@source_line 157
 
 ---
 
@@ -433,7 +433,7 @@
 @calls [panic_message, hand_over]
 @unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 165
+@source_line 169
 
 ---
 
@@ -443,7 +443,7 @@
 @calls [slice, reply_with, hand_over, concordia-script-protocol.encode_reply]
 @unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 178
+@source_line 182
 
 ---
 
@@ -451,7 +451,7 @@
 @purpose An error object with `kind` and `message`
 @sig (kind: str, message: str) -> bytes
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 188
+@source_line 196
 
 ---
 
@@ -461,4 +461,4 @@
 @calls [slice, error_object, EntryV2.call, panic_message, hand_over]
 @unsafe true
 @source_file crates/concordia-script-abi/src/guest.rs
-@source_line 197
+@source_line 205

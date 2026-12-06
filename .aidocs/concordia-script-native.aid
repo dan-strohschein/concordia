@@ -244,7 +244,7 @@
 @calls [NativeModule.describe_json]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 436
+@source_line 441
 
 ---
 
@@ -253,7 +253,7 @@
 @calls [concordia-script-protocol.encode_call, Table.run, NativeModule.take, concordia-script-protocol.decode_reply]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 445
+@source_line 450
 
 ---
 
@@ -261,7 +261,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 475
+@source_line 480
 
 ---
 
@@ -452,7 +452,7 @@
 @calls [lent, bytes]
 @unsafe true
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 419
+@source_line 424
 
 ---
 
@@ -461,7 +461,7 @@
 @sig (buffer: Buffer) -> None
 @unsafe true
 @source_file crates/concordia-script-native/src/backend.rs
-@source_line 428
+@source_line 433
 
 ---
 
