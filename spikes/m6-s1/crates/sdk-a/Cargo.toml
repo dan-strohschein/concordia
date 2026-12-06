@@ -1,0 +1,15 @@
+[package]
+name = "evolve-s1-sdk-a"
+description = "M6 spike S1 (throwaway): shape A guest SDK"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+wit-bindgen.workspace = true
+
+[lints]
+workspace = true

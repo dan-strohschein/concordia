@@ -1,0 +1,7 @@
+package hello:plugin;
+
+world hello {
+    include concordia:evolve/with-methods@0.1.0;
+    include concordia:evolve/with-generator@0.1.0;
+    include concordia:evolve/with-processors@0.1.0;
+}

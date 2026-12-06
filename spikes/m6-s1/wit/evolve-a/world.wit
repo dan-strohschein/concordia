@@ -1,0 +1,48 @@
+/// Spike S1, shape A: one world; the guest SDK fills in "unsupported" for unwritten exports.
+package concordia:evolve@0.1.0;
+
+/// The gated Engine API.
+interface api {
+    /// Calls an Engine API method with JSON params; denied unless the plugin holds the grant.
+    api-invoke: func(method: string, json: string) -> result<string, string>;
+}
+
+/// Plugin descriptions.
+interface types {
+    use concordia:game/types@0.1.0.{processor-desc};
+
+    /// An Engine API method a plugin adds.
+    record method-desc {
+        name: string,
+        /// JSON Schema of the params.
+        schema: string,
+    }
+
+    /// Everything a plugin declares.
+    record plugin-desc {
+        id: string,
+        version: string,
+        /// Canonical JSON of `concordia_reflect::TypeDesc`.
+        components: list<string>,
+        processors: list<processor-desc>,
+        methods: list<method-desc>,
+        /// File extensions this plugin imports.
+        importers: list<string>,
+        /// Gen provider names.
+        generators: list<string>,
+    }
+}
+
+/// A plugin: every extension point, always exported.
+world plugin {
+    import concordia:game/host@0.1.0;
+    import api;
+    use types.{plugin-desc};
+    use concordia:game/types@0.1.0.{tick-context, batch, run-output};
+
+    export describe-plugin: func() -> plugin-desc;
+    export call-method: func(name: string, json: string) -> result<string, string>;
+    export import-asset: func(path: string, bytes: list<u8>) -> result<string, string>;
+    export generate: func(provider: string, request: string) -> result<list<u8>, string>;
+    export run: func(processor: string, ctx: tick-context, batch: batch) -> result<run-output, string>;
+}

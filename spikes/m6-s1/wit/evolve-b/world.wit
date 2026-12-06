@@ -1,0 +1,95 @@
+/// Spike S1, shape B: a core world plus one world per extension point, joined with `include`.
+package concordia:evolve@0.1.0;
+
+/// The gated Engine API.
+interface api {
+    /// Calls an Engine API method with JSON params; denied unless the plugin holds the grant.
+    api-invoke: func(method: string, json: string) -> result<string, string>;
+}
+
+/// Plugin descriptions.
+interface types {
+    use concordia:game/types@0.1.0.{processor-desc};
+
+    /// An Engine API method a plugin adds.
+    record method-desc {
+        name: string,
+        /// JSON Schema of the params.
+        schema: string,
+    }
+
+    /// Everything a plugin declares.
+    record plugin-desc {
+        id: string,
+        version: string,
+        /// Canonical JSON of `concordia_reflect::TypeDesc`.
+        components: list<string>,
+        processors: list<processor-desc>,
+        methods: list<method-desc>,
+        /// File extensions this plugin imports.
+        importers: list<string>,
+        /// Gen provider names.
+        generators: list<string>,
+    }
+}
+
+/// Every plugin exports this.
+interface plugin {
+    use types.{plugin-desc};
+    describe-plugin: func() -> plugin-desc;
+}
+
+/// Engine API methods.
+interface methods {
+    call-method: func(name: string, json: string) -> result<string, string>;
+}
+
+/// Asset importers.
+interface importer {
+    import-asset: func(path: string, bytes: list<u8>) -> result<string, string>;
+}
+
+/// Gen providers.
+interface generator {
+    generate: func(provider: string, request: string) -> result<list<u8>, string>;
+}
+
+/// Simulation processors.
+interface processors {
+    use concordia:game/types@0.1.0.{tick-context, batch, run-output};
+    run: func(processor: string, ctx: tick-context, batch: batch) -> result<run-output, string>;
+}
+
+world core {
+    import concordia:game/host@0.1.0;
+    import api;
+    export plugin;
+}
+
+world with-methods {
+    include core;
+    export methods;
+}
+
+world with-importer {
+    include core;
+    export importer;
+}
+
+world with-generator {
+    include core;
+    export generator;
+}
+
+world with-processors {
+    include core;
+    export processors;
+}
+
+/// The host's view: every extension point (it detects which ones a component exports).
+world all {
+    include with-methods;
+    include with-importer;
+    include with-generator;
+    include with-processors;
+}
