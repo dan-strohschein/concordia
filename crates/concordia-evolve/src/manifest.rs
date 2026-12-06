@@ -85,6 +85,33 @@ pub struct ModuleDecl {
     pub path: String,
     /// Where it runs: a non-empty set, in declaration order.
     pub targets: Vec<Target>,
+    /// A process module's launcher, args, timeout and gen provider (`None` for other kinds).
+    pub process: Option<ProcessDecl>,
+}
+
+/// What a `process` module runs (M6 6.7b): `launcher… <path> args…`, as `[[gen.plugin]]` does.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProcessDecl {
+    /// The program that runs `path` (e.g. `["python3", "-I"]`); empty runs `path` itself.
+    pub launcher: Vec<String>,
+    /// Arguments after `path`.
+    pub args: Vec<String>,
+    /// Seconds before it is stopped (default 300).
+    pub timeout_s: Option<std::num::NonZeroU32>,
+    /// The gen provider it serves (`gen = { id, kind, extensions }`).
+    pub generator: Option<GenDecl>,
+}
+
+/// A process module's gen provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GenDecl {
+    /// The provider id.
+    pub id: String,
+    /// What it makes (a `GenKind` name, e.g. `texture`).
+    pub kind: String,
+    /// File extensions it writes, without dots.
+    pub extensions: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -93,6 +120,61 @@ struct RawModule {
     kind: ModuleKind,
     path: String,
     targets: Vec<Target>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    launcher: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    args: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timeout_s: Option<u32>,
+    #[serde(default, rename = "gen", skip_serializing_if = "Option::is_none")]
+    generator: Option<GenDecl>,
+}
+
+impl RawModule {
+    /// Its process fields, checked against its kind.
+    fn process(&self) -> Result<Option<ProcessDecl>, String> {
+        let any = !self.launcher.is_empty()
+            || !self.args.is_empty()
+            || self.timeout_s.is_some()
+            || self.generator.is_some();
+        if self.kind != ModuleKind::Process {
+            return match any {
+                true => Err("only process modules take `launcher`, `args`, `timeout_s` or `gen`".into()),
+                false => Ok(None),
+            };
+        }
+        check_process_path(&self.path)?;
+        if self.launcher.iter().chain(&self.args).any(String::is_empty) {
+            return Err("module `launcher` and `args` entries must not be empty".into());
+        }
+        let timeout_s = self
+            .timeout_s
+            .map(|t| {
+                std::num::NonZeroU32::new(t)
+                    .ok_or_else(|| "module `timeout_s` must be at least 1".to_owned())
+            })
+            .transpose()?;
+        Ok(Some(ProcessDecl {
+            launcher: self.launcher.clone(),
+            args: self.args.clone(),
+            timeout_s,
+            generator: self.generator.clone(),
+        }))
+    }
+}
+
+/// A process module's executable must be where the content hash looks (D3 approval covers it).
+fn check_process_path(path: &str) -> Result<(), String> {
+    match path
+        .split('/')
+        .find(|c| crate::hash::EXCLUDED_DIRS.contains(c))
+    {
+        Some(dir) => Err(format!(
+            "process module path {path:?} is inside {dir}/, which the content hash skips (target/ \
+             and .git/), so approval wouldn't cover it; put the executable elsewhere, e.g. bin/"
+        )),
+        None => Ok(()),
+    }
 }
 
 impl TryFrom<RawModule> for ModuleDecl {
@@ -109,20 +191,28 @@ impl TryFrom<RawModule> for ModuleDecl {
             return Err("module targets must not repeat a target".into());
         }
         check_inside(&raw.path).map_err(|reason| format!("module path {:?} {reason}", raw.path))?;
+        let process = None;
+        let _ = raw.process();
         Ok(Self {
             kind: raw.kind,
             path: raw.path,
             targets: raw.targets,
+            process,
         })
     }
 }
 
 impl From<ModuleDecl> for RawModule {
     fn from(module: ModuleDecl) -> Self {
+        let process = module.process.unwrap_or_default();
         Self {
             kind: module.kind,
             path: module.path,
             targets: module.targets,
+            launcher: process.launcher,
+            args: process.args,
+            timeout_s: process.timeout_s.map(std::num::NonZeroU32::get),
+            generator: process.generator,
         }
     }
 }
@@ -265,6 +355,36 @@ impl PluginManifest {
             )));
         }
         Ok(())
+    }
+}
+
+impl PluginManifest {
+    /// Checks each process module's `gen` with the registrar's own rules (one definition).
+    fn validate_generators(&self) -> Result<(), String> {
+        let mut registrar = concordia_evolve_api::Registrar::new(self.plugin.id.clone());
+        let generators = self.modules.iter().filter_map(|m| {
+            let generator = m.process.as_ref()?.generator.as_ref()?;
+            Some((m, generator))
+        });
+        for (module, generator) in generators {
+            registrar
+                .gen_provider(generator.desc())
+                .map_err(|e| format!("[[module]] {:?} `gen`: {e}", module.path))?;
+        }
+        Ok(())
+    }
+}
+
+impl GenDecl {
+    /// As the registrar's descriptor: out of process, its request defined by the program.
+    pub fn desc(&self) -> concordia_evolve_api::GenDesc {
+        concordia_evolve_api::GenDesc {
+            id: self.id.clone(),
+            kind: self.kind.clone(),
+            extensions: self.extensions.clone(),
+            request_schema: serde_json::json!({"type": "object", "description": "Defined by the plugin."}),
+            procedural: false,
+        }
     }
 }
 

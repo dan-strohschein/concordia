@@ -61,3 +61,52 @@ fn plugin_provider_runs_out_of_process() {
         "{err}"
     );
 }
+
+/// A log writer that keeps what it was given.
+#[derive(Clone, Default)]
+struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Captured {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `[[gen.plugin]]` (M3) is the legacy spelling of an Evolve process module (M6 6.7b): it still
+/// runs, through the same runner, and the module logs one line pointing at `evolve.toml`.
+#[test]
+fn legacy_gen_plugin_entries_still_work_and_hint_at_evolve() {
+    let config = GenConfig {
+        plugin: vec![echo()],
+        ..GenConfig::default()
+    };
+    let hint = config.legacy_hint().expect("a hint");
+    assert!(!hint.contains('\n'), "one line: {hint}");
+    for part in ["[[gen.plugin]]", "echo", "kind = \"process\"", "evolve.toml"] {
+        assert!(hint.contains(part), "{part:?} in {hint}");
+    }
+    assert_eq!(GenConfig::default().legacy_hint(), None);
+
+    let logs = Captured::default();
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .finish();
+    let module = tracing::subscriber::with_default(subscriber, || GenModule::new(&config));
+    let logged = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert_eq!(logged.matches(hint.as_str()).count(), 1, "{logged}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let out = module
+        .registry()
+        .get("echo")
+        .unwrap()
+        .generate(&json!({"text": "hi"}), 2, &GenContext::new(dir.path()))
+        .unwrap();
+    assert_eq!(out.bytes, b"hi");
+}

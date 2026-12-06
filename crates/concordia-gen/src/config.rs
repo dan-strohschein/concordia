@@ -16,6 +16,13 @@ pub struct GenConfig {
     pub plugin: Vec<PluginConfig>,
 }
 
+impl GenConfig {
+    /// The one-line deprecation hint for `[[gen.plugin]]` entries (M6 6.7b), if there are any.
+    pub fn legacy_hint(&self) -> Option<String> {
+        None
+    }
+}
+
 /// `[gen.blender]`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

@@ -23,6 +23,13 @@ impl PluginProvider {
     pub fn new(config: PluginConfig) -> Self {
         Self { config }
     }
+
+    /// The same provider, run for Evolve plugin `plugin` (a process module); errors name it.
+    #[must_use]
+    pub fn owned_by(self, plugin: &str) -> Self {
+        let _ = plugin;
+        self
+    }
 }
 
 impl ContentProvider for PluginProvider {

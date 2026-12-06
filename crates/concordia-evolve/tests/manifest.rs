@@ -379,3 +379,65 @@ fn plugin_entries_serialise_only_what_differs_from_the_default() {
     assert!(!out.contains("branch") && !out.contains("tag"), "{out}");
     assert_eq!(toml::from_str::<Written>(&out).unwrap(), parsed);
 }
+
+const PROCESS: &str = r#"
+[plugin]
+id = "acme.echo"
+version = "0.1.0"
+concordia = ">=0.0.0"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Echoes."
+
+[[module]]
+kind = "process"
+path = "bin/echo.py"
+targets = ["tool"]
+launcher = ["python3", "-I"]
+args = ["--quiet"]
+timeout_s = 30
+gen = { id = "echo", kind = "texture", extensions = ["txt"] }
+"#;
+
+/// A process module (M6 6.7b) declares its launcher, args, timeout and gen provider.
+#[test]
+fn process_module_declares_its_launcher_and_gen_provider() {
+    let manifest = PluginManifest::parse(PROCESS).unwrap();
+    let process = manifest.modules[0].process.as_ref().expect("process fields");
+    assert_eq!(process.launcher, ["python3", "-I"]);
+    assert_eq!(process.args, ["--quiet"]);
+    assert_eq!(process.timeout_s.map(|t| t.get()), Some(30));
+    let generator = process.generator.as_ref().expect("gen");
+    assert_eq!(
+        (generator.id.as_str(), generator.kind.as_str()),
+        ("echo", "texture")
+    );
+    assert_eq!(generator.extensions, ["txt"]);
+    // Fields default when absent (the 6.1 manifest's bare process module still parses).
+    let bare = PluginManifest::parse(GOOD).unwrap();
+    let process = bare.modules[2].process.as_ref().expect("process fields");
+    assert!(process.launcher.is_empty() && process.generator.is_none());
+    assert!(bare.modules[0].process.is_none(), "native has none");
+}
+
+/// Process fields are refused on other kinds, a bad provider is refused naming the field, and
+/// an executable where the content hash doesn't look (`target/`, `.git/`) is refused.
+#[test]
+fn process_module_fields_are_validated() {
+    for (from, to, needle) in [
+        ("kind = \"process\"", "kind = \"native\"", "launcher"),
+        ("timeout_s = 30", "timeout_s = 0", "timeout_s"),
+        ("id = \"echo\"", "id = \"Echo\"", "echo"),
+        ("kind = \"texture\"", "kind = \"Texture\"", "kind"),
+        ("extensions = [\"txt\"]", "extensions = []", "extensions"),
+        ("extensions = [\"txt\"]", "extensions = [\".txt\"]", "extension"),
+        ("path = \"bin/echo.py\"", "path = \"target/echo\"", "target"),
+        ("path = \"bin/echo.py\"", "path = \"bin/.git/echo\"", ".git"),
+        ("launcher = [\"python3\", \"-I\"]", "launcher = [\"\"]", "launcher"),
+    ] {
+        let text = PROCESS.replace(from, to);
+        assert_ne!(text, PROCESS, "{from}");
+        let err = PluginManifest::parse(&text).unwrap_err().to_string();
+        assert!(err.contains(needle), "{to}: {err}");
+    }
+}
