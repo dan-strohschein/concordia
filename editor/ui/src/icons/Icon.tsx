@@ -18,6 +18,7 @@ import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 import { StopIcon } from "@phosphor-icons/react/dist/csr/Stop";
+import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
@@ -40,6 +41,7 @@ const GLYPHS = {
   redo: ArrowClockwiseIcon,
   scene: StackIcon,
   settings: GearIcon,
+  step: SkipForwardIcon,
   stop: StopIcon,
   undo: ArrowCounterClockwiseIcon,
   view: EyeIcon,

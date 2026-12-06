@@ -3,26 +3,14 @@
 import { useEffect, useState } from "react";
 
 import type { EngineClient } from "../api/client";
-
-const banner: React.CSSProperties = {
-  position: "fixed",
-  top: 0,
-  left: 0,
-  right: 0,
-  zIndex: 1000,
-  padding: "8px 16px",
-  background: "#7a1f1f",
-  color: "#fff",
-  font: "13px system-ui",
-  textAlign: "center",
-};
+import "./shell.css";
 
 export function EngineLost({ client }: { client: EngineClient }) {
   const [lost, setLost] = useState(client.lost);
   useEffect(() => client.onLost(() => setLost(true)), [client]);
   if (!lost) return null;
   return (
-    <div role="alert" style={banner}>
+    <div role="alert" className="cn-lost">
       The engine has exited (the process hosting it closed). Your saved work is on disk; restart the editor to
       reconnect.
     </div>

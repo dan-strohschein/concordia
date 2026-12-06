@@ -69,7 +69,7 @@ export function useSceneMenu(session: EditorSession) {
       }),
   };
 
-  const name = useTitle(session, files, dirty);
+  const { name, file } = useTitle(session, files, dirty);
   useEffect(
     () =>
       guardClose(
@@ -124,16 +124,16 @@ export function useSceneMenu(session: EditorSession) {
       )}
     </>
   );
-  return { menu, dialogs, error, name, openScene: commands.openPath };
+  return { menu, dialogs, error, name, file, openScene: commands.openPath };
 }
 
-/** Keeps the window title (and `dirty`) in step with the open scene; returns the scene's name. */
+/** Keeps the window title (and `dirty`) in step with the open scene; returns its name and file name. */
 function useTitle(
   session: EditorSession,
   files: SceneFiles,
   dirty: React.MutableRefObject<boolean>,
-): string | undefined {
-  const [name, setName] = useState<string>();
+): { name: string | undefined; file: string | undefined } {
+  const [info, setInfo] = useState<{ name: string; file: string }>();
   useEffect(() => {
     let live = true;
     const update = () =>
@@ -141,7 +141,7 @@ function useTitle(
         if (!live) return;
         dirty.current = info?.dirty ?? false;
         setWindowTitle(windowTitle(info));
-        setName(info?.name);
+        setInfo(info && { name: info.name, file: baseName(info.path) });
       });
     update();
     const stop = session.onEvent((e) => {
@@ -152,7 +152,7 @@ function useTitle(
       stop();
     };
   }, [session, files, dirty]);
-  return name;
+  return { name: info?.name, file: info?.file };
 }
 
 /** The Scene menu's shortcuts (⌘ or Ctrl). */
