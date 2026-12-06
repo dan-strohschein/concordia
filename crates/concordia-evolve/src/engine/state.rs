@@ -188,8 +188,10 @@ pub(crate) fn forward(
     plugin: &dyn LoadedPlugin,
     version: &semver::Version,
 ) -> Result<(), ApiError> {
-    let _ = (engine, plugin, version);
-    Ok(()) // RED-STUB
+    match plugin.extensions() {
+        Some(calls) => super::extend::add(engine, plugin.desc(), version, &calls),
+        None => Ok(()),
+    }
 }
 
 /// `id`'s `[plugins]` entry, or `InvalidParams` suggesting `concordia plugin add`.

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use concordia_api::{ApiError, ApiErrorKind, Engine};
 use concordia_assets::{
-    AssetDb, AssetError, AssetKind, Artifact, ImportInput, ImportOutput, Importer,
+    Artifact, AssetDb, AssetError, AssetKind, ImportInput, ImportOutput, Importer,
 };
 use concordia_evolve_api::{GenDesc, ImportedAsset, ImporterDesc, PluginDesc, PluginError};
 use concordia_gen::{ContentProvider, GenContext, GenError, GenKind, Generated, ProviderRegistry};
@@ -31,7 +31,9 @@ pub(crate) fn add(
         .collect::<Result<Vec<_>, _>>()?;
     if let Some(db) = engine.state_mut::<AssetDb>() {
         for importer in &desc.importers {
-            db.register(Arc::new(PluginImporter::new(desc, importer, version, calls)));
+            db.register(Arc::new(PluginImporter::new(
+                desc, importer, version, calls,
+            )));
         }
     }
     if let Some(registry) = engine.state_mut::<ProviderRegistry>() {
@@ -157,10 +159,17 @@ impl Importer for PluginImporter {
 fn output(imported: ImportedAsset) -> Result<ImportOutput, String> {
     let mut artifacts = std::collections::BTreeMap::new();
     for artifact in imported.artifacts {
-        let kind: AssetKind = serde_json::from_value(Value::String(artifact.kind.clone()))
-            .map_err(|_| format!("artifact {:?} has unknown kind {:?}", artifact.path, artifact.kind))?;
+        let kind = asset_kind(&artifact.kind).ok_or_else(|| {
+            format!(
+                "artifact {:?} has unknown kind {:?} (e.g. \"texture\", \"mesh\", \"anim_graph\")",
+                artifact.path, artifact.kind
+            )
+        })?;
         let bytes = artifact.bytes;
-        if artifacts.insert(artifact.path.clone(), Artifact { kind, bytes }).is_some() {
+        if artifacts
+            .insert(artifact.path.clone(), Artifact { kind, bytes })
+            .is_some()
+        {
             return Err(format!("artifact {:?} is returned twice", artifact.path));
         }
     }
@@ -169,6 +178,24 @@ fn output(imported: ImportedAsset) -> Result<ImportOutput, String> {
         notes: imported.notes,
         ..ImportOutput::default()
     })
+}
+
+/// The asset kind a plugin names in snake case (`texture`, `anim_graph`).
+fn asset_kind(name: &str) -> Option<AssetKind> {
+    let valid = name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        && name.split('_').all(|word| !word.is_empty());
+    let pascal: String = name
+        .split('_')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_ascii_uppercase().to_string() + chars.as_str()
+            })
+        })
+        .collect();
+    valid
+        .then(|| serde_json::from_value(Value::String(pascal)).ok())
+        .flatten()
 }
 
 /// A gen provider that forwards to a plugin's `generate`.
@@ -253,5 +280,29 @@ fn gen_error(error: &PluginError) -> GenError {
     match error {
         PluginError::InvalidParams(reason) => GenError::invalid("request", reason.clone()),
         other => GenError::Output(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asset_kinds_are_named_in_snake_case() {
+        assert_eq!(asset_kind("texture"), Some(AssetKind::Texture));
+        assert_eq!(asset_kind("anim_graph"), Some(AssetKind::AnimGraph));
+        assert_eq!(asset_kind("vfx_effect"), Some(AssetKind::VfxEffect));
+        for bad in ["Texture", "", "_", "texture_", "nope", "anim-graph"] {
+            assert_eq!(asset_kind(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn versions_move_with_the_plugin_and_the_item() {
+        let v1 = Version::new(1, 0, 0);
+        let v2 = Version::new(1, 0, 1);
+        assert_eq!(version_of(&v1, 1), version_of(&v1, 1));
+        assert_ne!(version_of(&v1, 1), version_of(&v2, 1));
+        assert_ne!(version_of(&v1, 1), version_of(&v1, 2));
     }
 }

@@ -65,7 +65,9 @@ pub fn config(root: &Path, threads: usize) -> EngineConfig {
     config.known_plugins = [PluginId::new(ID).unwrap()].into_iter().collect();
     config.modules = vec![
         Arc::new(concordia_assets::AssetsModule::new(root)),
-        Arc::new(concordia_gen::GenModule::new(&concordia_gen::GenConfig::default())),
+        Arc::new(concordia_gen::GenModule::new(
+            &concordia_gen::GenConfig::default(),
+        )),
         Arc::new(PluginsModule::new(root).with_host(Arc::new(host::LinkedHost::hello()))),
     ];
     config

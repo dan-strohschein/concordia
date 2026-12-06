@@ -274,11 +274,17 @@ fn plugin_importer_registers_and_imports() {
     enable(&mut rig);
     let out = rig.ok("asset.import", import.clone());
     let notes = out["notes"].as_array().unwrap();
-    assert!(notes.contains(&json!("upper-cased")), "the plugin imported it: {out}");
+    assert!(
+        notes.contains(&json!("upper-cased")),
+        "the plugin imported it: {out}"
+    );
     let sidecar =
         std::fs::read_to_string(rig.dir.path().join("assets/note.greet.import.ron")).unwrap();
     let name = format!("{ID}/{IMPORTER}");
-    assert!(sidecar.contains(&name), "the importer is named by its plugin: {sidecar}");
+    assert!(
+        sidecar.contains(&name),
+        "the importer is named by its plugin: {sidecar}"
+    );
 
     rig.ok("plugin.disable", json!({"id": ID}));
     rig.ok("scene.save", json!({}));
@@ -303,7 +309,10 @@ fn plugin_gen_provider_runs_and_restores() {
     assert!(listed(&mut rig).is_none());
     enable(&mut rig);
     let provider = listed(&mut rig).expect("the plugin's provider is listed");
-    assert_eq!(provider["procedural"], true, "procedural as declared: {provider}");
+    assert_eq!(
+        provider["procedural"], true,
+        "procedural as declared: {provider}"
+    );
 
     let run = json!({
         "provider": PROVIDER,
@@ -318,9 +327,16 @@ fn plugin_gen_provider_runs_and_restores() {
 
     std::fs::remove_file(&path).unwrap();
     let restored = rig.ok("gen.restore", json!({}));
-    assert_eq!(restored["restored"], json!(["assets/made.greet"]), "{restored}");
+    assert_eq!(
+        restored["restored"],
+        json!(["assets/made.greet"]),
+        "{restored}"
+    );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), made);
 
     rig.ok("plugin.disable", json!({"id": ID}));
-    assert!(listed(&mut rig).is_none(), "a disabled plugin's provider is gone");
+    assert!(
+        listed(&mut rig).is_none(),
+        "a disabled plugin's provider is gone"
+    );
 }
