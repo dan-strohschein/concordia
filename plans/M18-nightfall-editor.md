@@ -194,6 +194,10 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - **Finding, e2e fixture:** the first `capture.screenshot` (renderer pipelines) took 25 s in a debug build on the M3 Pro, past the client's 10 s timeout, so every local e2e test failed in setup (on `main` too). The fixture's warm-up now uses its own client with a 120 s timeout.
 - **Finding, pre-existing:** `studio.spec.ts::approve_in_panel_moves_task_to_done_and_logs_human_actor` fails locally on `main` as on this branch: the engine's host exits during the approval and the page shows the engine-lost banner. Not caused by M18; to be looked at separately.
 
+
+### 18.5b Tab extras (screenshots awaiting the author's approval)
+- The items 18.3 deferred: `Tabs` takes `onMove` (closable tabs drag to reorder, or move with Ctrl+Shift+Left/Right; the scene stays first), `WorkspaceTabs` has a "+" button ("Open an editor") listing the openable editors, and team projects get a Studio menu with Task board. Tests: `ui.test.tsx::tabs_move_by_drag_and_by_keyboard`, `workspace.test.tsx::the_plus_menu_opens_editors_and_tabs_reorder`; 228 pass, 11 todo.
+
 ## References (clean room)
 - Godot 4 (MIT): scene tabs above the viewport, the main-screen editors; layout behaviour only.
 - WCAG 2.2, success criteria 1.4.3 (contrast minimum) and 1.4.11 (non-text contrast): the contrast formula.

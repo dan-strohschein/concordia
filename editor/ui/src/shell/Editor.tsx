@@ -66,6 +66,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), []);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
   const presence = usePresence(session, studio.tasks);
+  const openable = studio.teamMode ? [{ label: "Task board", run: () => open({ kind: "board" }) }] : [];
   const sound = useSound(session);
   const revealQuestions = useCallback(() => setShown((s) => ({ ...s, "Team Questions": true })), []);
   const visible = visibleDocks(shown, teamMode);
@@ -128,6 +129,7 @@ export function Editor({ session }: { session: EditorSession }) {
             scene.menu,
             editMenu,
             viewMenu,
+            ...(openable.length > 0 ? [{ label: "Studio", items: openable }] : []),
             ...["Project", "Debug"].map((label) => ({ label, items: [] })),
             { label: "Editor", items: soundMenuItems(sound.settings, sound.setSettings) },
             { label: "Help", items: [] },
@@ -172,6 +174,7 @@ export function Editor({ session }: { session: EditorSession }) {
             studio={studio}
             agents={presence.agents}
             mark={presence.mark}
+            openable={openable}
             scene={(active) => (
               <Viewport
                 session={session}

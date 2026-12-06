@@ -6,7 +6,7 @@ import type { EditorSession } from "../engine/session";
 import { GraphPanel } from "../graph/GraphPanel";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
 import { TaskBoard } from "../studio/TaskBoard";
-import { activateTab, closeTab, tabId, type Workspace as State } from "./tabs";
+import { activateTab, closeTab, moveTab, tabId, type Workspace as State } from "./tabs";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
 interface Props {
@@ -20,11 +20,13 @@ interface Props {
   mark: (id: string) => void;
   /** The scene viewport, told whether its tab shows. */
   scene: (active: boolean) => ReactNode;
+  /** Editors the "+" menu can open. */
+  openable: readonly { label: string; run: () => void }[];
 }
 
 const body = (shown: boolean): React.CSSProperties => ({ height: "100%", display: shown ? "block" : "none" });
 
-export function Workspace({ session, workspace, onChange, sceneName, studio, agents, mark, scene }: Props) {
+export function Workspace({ session, workspace, onChange, sceneName, studio, agents, mark, scene, openable }: Props) {
   const roleColor = (actor: string) => roleColors(studio.roles)[agentRole(actor) ?? ""];
   return (
     <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", height: "100%", minHeight: 0 }}>
@@ -34,6 +36,8 @@ export function Workspace({ session, workspace, onChange, sceneName, studio, age
         agents={agents}
         onActivate={(id) => onChange(activateTab(workspace, id))}
         onClose={(id) => onChange(closeTab(workspace, id))}
+        onMove={(id, to) => onChange(moveTab(workspace, id, to))}
+        openable={openable}
       />
       <div style={{ minHeight: 0, position: "relative" }}>
         {workspace.tabs.map((tab) => {

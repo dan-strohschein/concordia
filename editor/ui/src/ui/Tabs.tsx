@@ -1,4 +1,5 @@
-// A tab strip: click or arrow keys activate a tab; closable tabs have their own close button.
+// A tab strip: click or arrow keys activate a tab; closable tabs have their own close button and,
+// when the strip takes `onMove`, move by drag or Ctrl+Shift+arrow (pinned, unclosable tabs stay put).
 import { useCue } from "../sound/context";
 import { useRef } from "react";
 
@@ -21,10 +22,14 @@ interface Props {
   active: string | undefined;
   onActivate: (id: string) => void;
   onClose?: (id: string) => void;
+  /** Moves tab `id` to index `to`; only closable tabs move. */
+  onMove?: (id: string, to: number) => void;
 }
 
+const DRAG = "application/x-concordia-tab";
+
 /** The tab strip (the panels themselves are the caller's). */
-export function Tabs({ label, tabs, active, onActivate, onClose }: Props) {
+export function Tabs({ label, tabs, active, onActivate, onClose, onMove }: Props) {
   const cue = useCue();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const step = (from: number, by: number) => {
@@ -47,14 +52,30 @@ export function Tabs({ label, tabs, active, onActivate, onClose }: Props) {
             aria-selected={tab.id === active}
             tabIndex={tab.id === active ? 0 : -1}
             data-effect="lock"
+            draggable={onMove !== undefined && tab.closable === true}
+            onDragStart={(e) => e.dataTransfer.setData(DRAG, tab.id)}
+            onDragOver={(e) => {
+              if (onMove !== undefined && e.dataTransfer.types.includes(DRAG)) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              const id = e.dataTransfer.getData(DRAG);
+              if (onMove === undefined || id === "" || id === tab.id) return;
+              e.preventDefault();
+              onMove(id, i);
+            }}
             onPointerEnter={() => cue("hover")}
             onClick={() => {
               cue("click");
               onActivate(tab.id);
             }}
             onKeyDown={(e) => {
-              if (e.key === "ArrowRight") step(i, 1);
-              if (e.key === "ArrowLeft") step(i, -1);
+              const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+              if (by === 0) return;
+              if (e.ctrlKey && e.shiftKey) {
+                if (onMove !== undefined && tab.closable === true) onMove(tab.id, i + by);
+                return;
+              }
+              step(i, by);
             }}
           >
             {tab.icon !== undefined && <Icon name={tab.icon} size={14} />}

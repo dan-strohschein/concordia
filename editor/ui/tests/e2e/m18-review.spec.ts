@@ -22,3 +22,13 @@ test("review_18_5_window_frame", async ({ page, engine }) => {
   await page.getByRole("menuitem", { name: "Editor" }).click();
   await review(page, "18.5", "editor-menu");
 });
+
+test("review_18_5b_tab_extras", async ({ page, engine }) => {
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  await page.getByRole("button", { name: "Open an editor" }).click();
+  await review(page, "18.5b", "plus-menu");
+  await page.getByRole("menuitem", { name: /Task board/ }).click();
+  await expect(page.getByRole("tab", { name: "Task board", selected: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Studio" }).click();
+  await review(page, "18.5b", "studio-menu");
+});

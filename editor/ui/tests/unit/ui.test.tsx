@@ -177,3 +177,34 @@ test("dialog_is_modal_and_escape_cancels", () => {
   fireEvent.keyDown(dialog, { key: "Escape" });
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+// M18 18.5b: tabs reorder by drag or Ctrl+Shift+arrow, when the strip allows it.
+test("tabs_move_by_drag_and_by_keyboard", () => {
+  const move = vi.fn();
+  const tabs = [
+    { id: "scene", label: "Scene" },
+    { id: "a", label: "A", closable: true },
+    { id: "b", label: "B", closable: true },
+  ];
+  render(<Tabs label="Work" tabs={tabs} active="b" onActivate={() => {}} onMove={move} />);
+  const tab = (name: string) => screen.getByRole("tab", { name });
+  const data = new Map<string, string>();
+  const dataTransfer = {
+    setData: (k: string, v: string) => data.set(k, v),
+    getData: (k: string) => data.get(k) ?? "",
+    types: ["application/x-concordia-tab"],
+    effectAllowed: "move",
+    dropEffect: "move",
+  };
+  expect(tab("Scene").getAttribute("draggable")).toBe("false");
+  expect(tab("B").getAttribute("draggable")).toBe("true");
+  fireEvent.dragStart(tab("B"), { dataTransfer });
+  fireEvent.dragOver(tab("A"), { dataTransfer });
+  fireEvent.drop(tab("A"), { dataTransfer });
+  expect(move).toHaveBeenLastCalledWith("b", 1);
+  fireEvent.keyDown(tab("A"), { key: "ArrowRight", ctrlKey: true, shiftKey: true });
+  expect(move).toHaveBeenLastCalledWith("a", 2);
+  // Without onMove nothing is draggable.
+  render(<Tabs label="Other" tabs={tabs} active="b" onActivate={() => {}} />);
+  expect(screen.getAllByRole("tab", { name: "B" })[1]?.getAttribute("draggable")).toBe("false");
+});
