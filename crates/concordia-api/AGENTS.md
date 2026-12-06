@@ -13,6 +13,7 @@ The one Engine API: typed `domain.verb` methods with generated schemas, JSON-RPC
 - For replays (2.8, ADR-0072): `EngineModule::fingerprints` → `Fingerprint` (module, name, kind, hash: the code a module runs) and `Engine::fingerprints`; `Engine::restart_play(rate)` (a fresh paused play world at tick 0), `Engine::step_play(ticks)` (what `sim.step` runs, returning the hash), `Engine::scene_path`, `threads`, `sim_rate`, `project_file(path, extension)` (project-relative, no `..`); error kind `ReplayMismatch` (−32019)
 - Debug layers (M2 2.5a, ADR-0077): `EngineModule::debug_layers` names a module's layers and `debug_geometry(engine, world, layer)` supplies world-space `DebugGeometry` (`DebugLine`, `DebugTriangle`, linear RGBA); `Engine::debug_layers` (sorted) and `Engine::debug_geometry(layer, world)`. Layer names are unique across modules (checked by `Engine::new`); the renderer draws them (`capture.screenshot` / `viewport.overlays` `debug`). `DebugGeometry::line` and `circle(centre, u, v, radius, segments, color)` build them (8.10c; audio, cloth and destruction use them).
 - `methods()` → the core `MethodRegistry`; `Engine::methods()` is the full set. `MethodRegistry::build`, `params_schema`, `result_schema`, the `Method` trait
+- The dynamic method tier (M6 6.2b, ADR-0143): `DynMethodInfo` (owned; `invoke: DynInvoke`), `MethodRegistry::register_dyn(owner, info)` / `remove_owner(owner)` (both `&self`, behind the shared `Arc`), `get_dyn`, `lookup` and `all` (`AnyMethod`: static or dynamic, name order), `all_names`, `generation`/`subscribe` (a watch counter adapters use for `tools/list_changed`). `get`, `iter` and `names` stay static-only.
 - Opaque components (M6 6.5a, ADR-0142): `EngineConfig.known_plugins` and `Engine::scene_read_options()`; `scene.open` keeps a known plugin's unregistered components opaque, `entity.duplicate` copies them with remapped references, `component.set|patch|add|remove` on them return `NotPermitted` naming the plugin, and `component.get` returns `{opaque: true, plugin, ron}`.
 - `ApiError`, `ApiErrorKind`, `ErrorData`
 - `transport::stdio::serve`, `transport::ws::{serve, WsConfig, WsServer}` (dropping the server closes its connections)
@@ -22,6 +23,7 @@ The one Engine API: typed `domain.verb` methods with generated schemas, JSON-RPC
 ## Invariants
 - Every mutating method requires an actor (explicit `actor` or the session default) and changes the edit world only through `methods::edit` → `CommandLog`. A grep for direct world mutation finds only the play world's `SimRng`.
 - Only the session holding an open transaction may mutate; others get `TxnConflict` with `holder`. Open transactions abort on session close and after `txn_timeout` (journal reasons `session_closed`, `timeout`).
+- Dynamic methods never shadow: `register_dyn` refuses (`NotPermitted`, naming both owners) a name or MCP tool name that any static or dynamic method holds, and dispatch tries the static tier first. With no dynamic method, `schema.get`, suggestions and every listing are byte-identical to the static set.
 - Simulation runs only on the play world (ADR-0032). `component.set` and `component.patch` with `world: "play"` (2.4.3, ADR-0075) write the running play world: validated, never journaled or undoable, `NotPlaying` without one, logged at info (`concordia::api`, "play world changed", with actor, method, entity and component). The next tick sees them. Replay v0 doesn't record them.
 - Every error kind has a code, a default message and a suggestion (ADR-0031); mapping lives in `src/map.rs`.
 - Method docs (the marker type's doc comment) and param/result field docs are agent-facing: they become tool descriptions and schemas. Params and results are `#[derive(Reflect)]`; nothing is hand-written.
@@ -31,7 +33,7 @@ The one Engine API: typed `domain.verb` methods with generated schemas, JSON-RPC
 - `sim.*` accept an attribution-only `actor`; `sim.step` logs `sim stepped` (actor, ticks, world_hash). Nothing in `sim.*` is journaled.
 
 ## How to test
-`cargo nextest run -p concordia-api` (dispatch, errors, sessions, sim, transports, log, schema snapshots).
+`cargo nextest run -p concordia-api` (dispatch, errors, sessions, sim, transports, log, schema snapshots; the dynamic tier in `tests/dyn_methods.rs`).
 
 ## Common tasks
 - **Add a method:** create a doc-commented marker struct, `Params` and `Result` types (`#[derive(Reflect)]`, doc comments on every field, `actor: Option<Actor>` if it mutates) in `src/methods/<domain>.rs`; implement `Method`; add it to that module's `methods()`; mutate only via `edit` or `CommandLog`; add tests; accept the `method_index_snapshot` change. MCP picks it up automatically.
@@ -46,9 +48,10 @@ The one Engine API: typed `domain.verb` methods with generated schemas, JSON-RPC
 ## References
 - JSON-RPC 2.0 specification; RFC 7396 (JSON Merge Patch); RFC 6901 (JSON Pointer); RFC 6455 (WebSocket).
 - OWASP guidance on cross-site WebSocket hijacking (Origin checks, tokens).
+- ADR-0046 (engine modules) and ADR-0143 (the dynamic method tier).
 
 ## Status
-M2 phase 2.5a: debug layers. M0 phase 0.6 complete. M1 phase 1.0: engine modules. M2 phase 2.6d: module hooks for scripts; 2.8: fingerprints and play helpers for replays; 2.4.1: `start_play_in` takes `&mut Engine`, `registry_and_state_mut`; 2.4.3: play-world writes through `component.set` / `component.patch` (ADR-0075); 2.4b.1: `terra.stats` reports `lod` (viewers, entities per level, due; ADR-0076). 2.7b.1: the UI draw list (`UiDrawList`, `UiQuad`, `UiPaint`, `UiMask`, `UiStop`, `UiTexture`, `UiFrame`, `UI_BOUNDS_LAYER`), the `EngineModule::ui_draw` hook and `Engine::ui_draw` (every module's list, in module order; ADR-0060). M2 phase 2.7b.3: `UiFrame::clip_from_world` (the drawing camera, for world-space UI). M3 phase 3.1c: `Engine::step_play_observed` (one play tick observed after each wave and phase flush; replay's `ab` mode).
+M2 phase 2.5a: debug layers. M0 phase 0.6 complete. M1 phase 1.0: engine modules. M2 phase 2.6d: module hooks for scripts; 2.8: fingerprints and play helpers for replays; 2.4.1: `start_play_in` takes `&mut Engine`, `registry_and_state_mut`; 2.4.3: play-world writes through `component.set` / `component.patch` (ADR-0075); 2.4b.1: `terra.stats` reports `lod` (viewers, entities per level, due; ADR-0076). 2.7b.1: the UI draw list (`UiDrawList`, `UiQuad`, `UiPaint`, `UiMask`, `UiStop`, `UiTexture`, `UiFrame`, `UI_BOUNDS_LAYER`), the `EngineModule::ui_draw` hook and `Engine::ui_draw` (every module's list, in module order; ADR-0060). M2 phase 2.7b.3: `UiFrame::clip_from_world` (the drawing camera, for world-space UI). M3 phase 3.1c: `Engine::step_play_observed` (one play tick observed after each wave and phase flush; replay's `ab` mode). M6 6.2b: the dynamic method tier (`src/dyn_method.rs`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -6,8 +6,7 @@ use semver::{Version, VersionReq};
 
 use crate::{PluginId, PluginManifest};
 
-/// The Evolve extension-point API version (ADR-0140; 6.2b moves it to `concordia-evolve-api`).
-pub const EVOLVE_API_VERSION: Version = Version::new(0, 1, 0);
+pub use concordia_evolve_api::EVOLVE_API_VERSION;
 
 /// The versions plugins are resolved against.
 #[derive(Debug, Clone, PartialEq, Eq)]

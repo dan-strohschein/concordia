@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::suggest::{Problem, at_line, classify, hint, in_context};
 use crate::{Capabilities, LicenseExpr, PluginId};
 
-/// The backlog row that deferred editor panels and render passes (decision D1, ADR-0140).
-pub const RESERVED_BACKLOG_ROW: &str = "Evolve editor panels and render passes";
+use concordia_evolve_api::RESERVED_BACKLOG_ROW;
 
 /// Extension points reserved for later milestones, refused in M6.
 pub const RESERVED_POINTS: [&str; 2] = ["editor_panels", "render_passes"];

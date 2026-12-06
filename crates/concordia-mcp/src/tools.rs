@@ -2,10 +2,7 @@
 
 use std::sync::Arc;
 
-use concordia_api::{
-    ApiError, ApiErrorKind, EncodedImage, MethodInfo, MethodRegistry, image_fields, params_schema,
-    result_schema,
-};
+use concordia_api::{AnyMethod, ApiError, ApiErrorKind, EncodedImage, MethodInfo, image_fields};
 use concordia_core::suggest::did_you_mean;
 use concordia_reflect::example_json;
 use rmcp::ServiceExt;
@@ -15,7 +12,7 @@ use rmcp::model::{
     PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse, ServerCapabilities,
     ServerConfig, Tool, ToolAnnotations,
 };
-use rmcp::service::RequestContext;
+use rmcp::service::{NotificationContext, Peer, RequestContext};
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler};
 use serde_json::{Value, json};
 
@@ -30,8 +27,8 @@ Read concordia://docs/agent-guide for the full workflow and error codes.";
 const DESTRUCTIVE: [&str; 3] = ["entity_despawn", "component_remove", "scene_new"];
 
 /// The engine's methods exposed as tools.
-fn tool_methods(methods: &MethodRegistry) -> impl Iterator<Item = &MethodInfo> {
-    methods.iter().filter(|m| is_tool(m))
+fn tool_methods(methods: &[AnyMethod]) -> impl Iterator<Item = &AnyMethod> {
+    methods.iter().filter(|m| m.is_agent_tool())
 }
 
 /// True for methods MCP exposes as tools ([`MethodInfo::is_agent_tool`]).
@@ -39,28 +36,36 @@ pub fn is_tool(method: &MethodInfo) -> bool {
     method.is_agent_tool()
 }
 
-fn tool(method: &MethodInfo) -> Tool {
+fn tool(method: &AnyMethod) -> Tool {
     let name = method.tool_name();
     let annotations = ToolAnnotations::new()
-        .read_only(!method.mutates)
-        .destructive(method.mutates && DESTRUCTIVE.contains(&name.as_str()));
+        .read_only(!method.mutates())
+        .destructive(method.mutates() && DESTRUCTIVE.contains(&name.as_str()));
     let tool = Tool::new(
         name,
         description(method),
-        Arc::new(object(params_schema(method))),
+        Arc::new(object(method.params_schema())),
     )
     .with_annotations(annotations);
     // Image results are returned as content items, so they declare no structured output.
-    match image_fields(method.result).is_empty() {
-        true => tool.with_raw_output_schema(Arc::new(object(result_schema(method)))),
+    match images(method).is_empty() {
+        true => tool.with_raw_output_schema(Arc::new(object(method.result_schema()))),
         false => tool,
+    }
+}
+
+/// The result's image fields (dynamic methods have no reflected result type, so none).
+fn images(method: &AnyMethod) -> Vec<&'static str> {
+    match method {
+        AnyMethod::Static(info, _) => image_fields(info.result),
+        AnyMethod::Dynamic(_) => Vec::new(),
     }
 }
 
 /// A successful result: image fields become image items, the rest one JSON text item;
 /// other results are structured.
-fn tool_result(method: &MethodInfo, value: Value) -> CallToolResult {
-    let images = image_fields(method.result);
+fn tool_result(method: &AnyMethod, value: Value) -> CallToolResult {
+    let images = images(method);
     let Value::Object(mut fields) = value else {
         return CallToolResult::structured(value);
     };
@@ -77,19 +82,35 @@ fn tool_result(method: &MethodInfo, value: Value) -> CallToolResult {
     CallToolResult::success(content)
 }
 
-/// Doc comment plus one example call (null fields omitted).
-fn description(method: &MethodInfo) -> String {
-    let mut example = example_json(method.params);
+/// Doc comment plus one example call (null fields omitted); a dynamic method's own text.
+fn description(method: &AnyMethod) -> String {
+    let AnyMethod::Static(info, _) = method else {
+        return method.description().to_owned();
+    };
+    let mut example = example_json(info.params);
     if let Value::Object(fields) = &mut example {
         fields.retain(|_, v| !v.is_null());
     }
-    format!("{}\n\nExample arguments: {example}", method.docs)
+    format!("{}\n\nExample arguments: {example}", info.docs)
 }
 
 fn object(schema: Value) -> JsonObject {
     match schema {
         Value::Object(map) => map,
         _ => JsonObject::new(),
+    }
+}
+
+/// Sends `notifications/tools/list_changed` to `peer` on every method-set change, until the
+/// client goes away (ADR-0143).
+async fn forward_tool_changes(
+    mut changes: tokio::sync::watch::Receiver<u64>,
+    peer: Peer<RoleServer>,
+) {
+    while changes.changed().await.is_ok() {
+        if peer.notify_tool_list_changed().await.is_err() {
+            return;
+        }
     }
 }
 
@@ -133,9 +154,9 @@ fn reject_human(arguments: &JsonObject) -> Option<ApiError> {
 impl ConcordiaServer {
     async fn invoke(&self, request: CallToolRequestParams) -> Result<CallToolResult, McpError> {
         let name = request.name.as_ref();
-        let methods = self.methods();
-        let Some(method) = tool_methods(methods).find(|m| m.tool_name() == name) else {
-            let names: Vec<String> = tool_methods(methods).map(MethodInfo::tool_name).collect();
+        let methods = self.current_methods();
+        let Some(method) = tool_methods(&methods).find(|m| m.tool_name() == name) else {
+            let names: Vec<String> = tool_methods(&methods).map(AnyMethod::tool_name).collect();
             let similar = did_you_mean(name, names.iter().map(String::as_str));
             let hint = similar
                 .first()
@@ -171,7 +192,7 @@ impl ConcordiaServer {
     async fn dispatch(
         &self,
         connection: &Connection,
-        method: &MethodInfo,
+        method: &AnyMethod,
         mut arguments: JsonObject,
     ) -> Result<Value, ApiError> {
         let link = connection.link();
@@ -182,7 +203,7 @@ impl ConcordiaServer {
             }
             None => connection.base(),
         };
-        link.call(session, method.name, Value::Object(arguments))
+        link.call(session, method.name(), Value::Object(arguments))
             .await
     }
 
@@ -208,10 +229,13 @@ impl ConcordiaServer {
 
 impl ServerHandler for ConcordiaServer {
     fn get_info(&self) -> ServerConfig {
-        let capabilities = ServerCapabilities::builder()
-            .enable_tools()
-            .enable_resources()
-            .build();
+        let tools = ServerCapabilities::builder().enable_tools();
+        // Only a project with `[plugins]` changes its tools at run time (ADR-0143).
+        let tools = match self.tool_changes().is_some() {
+            true => tools.enable_tool_list_changed(),
+            false => tools,
+        };
+        let capabilities = tools.enable_resources().build();
         ServerConfig::new(capabilities)
             .with_server_info(Implementation::new("concordia", concordia_core::version()))
             .with_instructions(INSTRUCTIONS)
@@ -222,8 +246,15 @@ impl ServerHandler for ConcordiaServer {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        let tools = tool_methods(self.methods()).map(tool).collect();
+        let methods = self.current_methods();
+        let tools = tool_methods(&methods).map(tool).collect();
         Ok(ListToolsResult::with_all_items(tools))
+    }
+
+    async fn on_initialized(&self, context: NotificationContext<RoleServer>) {
+        if let Some(changes) = self.tool_changes() {
+            tokio::spawn(forward_tool_changes(changes, context.peer));
+        }
     }
 
     async fn call_tool(

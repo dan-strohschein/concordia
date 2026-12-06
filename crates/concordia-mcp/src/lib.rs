@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use concordia_api::transport::connection::HostKind;
 use concordia_api::{
-    ApiError, ApiErrorKind, EngineConfig, EngineLink, EngineModule, MethodRegistry,
+    AnyMethod, ApiError, ApiErrorKind, EngineConfig, EngineLink, EngineModule, MethodRegistry,
 };
 use concordia_app::{AppError, SharedEngine};
 use concordia_command::Actor;
@@ -45,6 +45,9 @@ pub struct Options {
     pub studio: Option<PathBuf>,
     /// The project's engine settings (`Project::engine_config`) the fields above refine.
     pub base: Option<EngineConfig>,
+    /// The project has a `[plugins]` section: advertise `tools.listChanged` and send
+    /// `notifications/tools/list_changed` when plugin methods come or go (ADR-0143).
+    pub plugins: bool,
 }
 
 impl Options {
@@ -60,6 +63,7 @@ impl Options {
             modules: Vec::new(),
             studio: None,
             base: None,
+            plugins: false,
         }
     }
 
@@ -129,6 +133,8 @@ struct Inner {
     methods: MethodRegistry,
     connection: tokio::sync::Mutex<Option<Arc<Connection>>>,
     studio: Option<studio::StudioGate>,
+    /// Counts changes to the served method set (with `[plugins]` only; ADR-0143).
+    tool_changes: tokio::sync::watch::Sender<u64>,
 }
 
 impl ConcordiaServer {
@@ -147,14 +153,18 @@ impl ConcordiaServer {
             .studio
             .as_ref()
             .map(|dir| studio::StudioGate::new(&options.project, dir));
-        Ok(Self {
+        let connection = Arc::new(connection);
+        let server = Self {
             inner: Arc::new(Inner {
                 options,
                 methods,
-                connection: tokio::sync::Mutex::new(Some(Arc::new(connection))),
+                connection: tokio::sync::Mutex::new(Some(Arc::clone(&connection))),
                 studio,
+                tool_changes: tokio::sync::watch::Sender::new(0),
             }),
-        })
+        };
+        server.follow_methods(&connection);
+        Ok(server)
     }
 
     /// The resources the configured engine modules serve (M12 R6).
@@ -162,9 +172,43 @@ impl ConcordiaServer {
         concordia_api::module_resources(&self.inner.options.modules)
     }
 
-    /// Every method the engine serves; one tool each, except `session.open`.
-    pub(crate) fn methods(&self) -> &MethodRegistry {
-        &self.inner.methods
+    /// Every method the engine serves now, static and dynamic, in name order: the connected
+    /// engine's registry, or the static set when there is no connection or a reconnect holds it
+    /// (never waits: a new engine starts without dynamic methods anyway).
+    pub(crate) fn current_methods(&self) -> Vec<AnyMethod> {
+        let current = self
+            .inner
+            .connection
+            .try_lock()
+            .ok()
+            .and_then(|c| c.clone());
+        match current {
+            Some(connection) => connection.link().methods().all(),
+            None => self.inner.methods.all(),
+        }
+    }
+
+    /// Ticks when the served method set changes; `None` without `[plugins]` (no `listChanged`).
+    pub(crate) fn tool_changes(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
+        self.inner
+            .options
+            .plugins
+            .then(|| self.inner.tool_changes.subscribe())
+    }
+
+    /// With `[plugins]`, relays `connection`'s registry generation into [`Self::tool_changes`]
+    /// until that engine's registry is dropped.
+    fn follow_methods(&self, connection: &Connection) {
+        if !self.inner.options.plugins {
+            return;
+        }
+        let mut generation = connection.link().methods().subscribe();
+        let changes = self.inner.tool_changes.clone();
+        tokio::spawn(async move {
+            while generation.changed().await.is_ok() {
+                changes.send_modify(|n| *n += 1);
+            }
+        });
     }
 
     pub(crate) fn studio(&self) -> Option<&studio::StudioGate> {
@@ -189,6 +233,9 @@ impl ConcordiaServer {
             "reconnected to the project's engine"
         );
         *current = Some(Arc::clone(&connection));
+        self.follow_methods(&connection);
+        // A new engine may serve another method set.
+        self.inner.tool_changes.send_modify(|n| *n += 1);
         Ok(connection)
     }
 
@@ -265,6 +312,7 @@ pub async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let project = concordia_app::Project::load(&args.project)?.with_file_watching(true);
     let base = project.engine_config()?;
     let modules = base.modules.clone();
+    let plugins = project.manifest.plugins.is_some();
     let studio = project.manifest.studio.map(|s| PathBuf::from(s.dir));
     let options = Options {
         project: args.project,
@@ -276,8 +324,34 @@ pub async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sy
         modules,
         studio,
         base: Some(base),
+        plugins,
     };
     let server = ConcordiaServer::start(options).await?;
     tracing::info!(target: "concordia::mcp", "MCP server ready on stdio");
     tools::serve_stdio(server).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn listing_methods_never_waits_for_a_reconnect() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut options = Options::new(dir.path());
+        options.deterministic_ids = Some(7);
+        options.threads = NonZeroUsize::new(1);
+        let server = ConcordiaServer::start(options).await.unwrap();
+        let connected = server.current_methods();
+        // A reconnect holds the connection lock for as long as attaching or hosting takes.
+        let held = server.inner.connection.lock().await;
+        let during = server.current_methods();
+        drop(held);
+        let names = |m: &[AnyMethod]| m.iter().map(|m| m.name().to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            names(&during),
+            names(&connected),
+            "the static set, unchanged"
+        );
+    }
 }

@@ -1059,16 +1059,16 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 14
+@source_line 15
 
 ---
 
 @fn SchemaGet.call
 @sig (engine: Engine, _: CallCtx, p: SchemaGetParams) -> SchemaGetResult ! ApiError
-@calls [concordia-reflect.TypeRegistry.schema_index, components, concordia-api.MethodRegistry.names, concordia-api.MethodRegistry.get, concordia-reflect.TypeRegistry.schema_for, schema::unknown]
+@calls [concordia-reflect.TypeRegistry.schema_index, components, concordia-api.MethodRegistry.all_names, concordia-api.MethodRegistry.lookup, describe, concordia-reflect.TypeRegistry.schema_for, schema::unknown]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -1079,7 +1079,7 @@
   name: str? — A type name (e.g. "Transform") or method name (e.g. "entity.spawn").
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -1090,7 +1090,7 @@
   schema: Value — The schema, method description or index
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -2232,20 +2232,28 @@
 
 ---
 
+@fn describe
+@purpose A method's description; a dynamic method also names its owner
+@sig (method: AnyMethod) -> Value
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 63
+
+---
+
 @fn components
 @purpose One row per component: name, category, first doc line and whether `component.add` works
 @sig (engine: Engine) -> Value
 @calls [concordia-api.component_names, concordia-reflect.TypeRegistry.get_by_name]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 68
+@source_line 78
 
 ---
 
 @fn schema::unknown
 @sig (engine: Engine, name: str) -> ApiError
-@calls [concordia-reflect.TypeRegistry.names, concordia-api.MethodRegistry.names, concordia-core.did_you_mean, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
+@calls [concordia-api.MethodRegistry.all_names, concordia-reflect.TypeRegistry.names, concordia-core.did_you_mean, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 85
+@source_line 95
 
 ---
 
@@ -2253,7 +2261,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 102
+@source_line 110
 
 ---
 

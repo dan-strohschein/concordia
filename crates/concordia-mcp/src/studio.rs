@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use concordia_api::{ApiError, ApiErrorKind, EngineLink, MethodInfo};
+use concordia_api::{AnyMethod, ApiError, ApiErrorKind, EngineLink};
 use concordia_command::Actor;
 use concordia_core::id::SessionId;
 use concordia_studio::{Decision, Policy, Roster, Slots, ToolCatalog, source_hash};
@@ -63,13 +63,13 @@ impl StudioGate {
         &self,
         engine: &dyn EngineLink,
         base: SessionId,
-        method: &MethodInfo,
+        method: &AnyMethod,
         args: &mut JsonObject,
     ) -> Result<SessionId, ApiError> {
         let stamp = args.remove(ENVELOPE);
         args.remove("actor");
         let Some(stamp) = stamp.map(parse_stamp).transpose()? else {
-            return match method.mutates {
+            return match method.mutates() {
                 true => Err(not_permitted(
                     "Agent Studio is on, but this call has no Studio stamp, so it is read-only. \
                      Check that .claude/settings.json has the Studio hooks (`concordia studio sync`) \
@@ -89,7 +89,7 @@ impl StudioGate {
         self.check_paths(engine, base, &policy, role, method, args)
             .await?;
         let agent = self.agent(engine, &policy, role, &stamp.agent).await?;
-        self.charge(engine, base, &policy, &agent.actor, method.mutates)
+        self.charge(engine, base, &policy, &agent.actor, method.mutates())
             .await?;
         Ok(agent.session)
     }
@@ -124,20 +124,20 @@ impl StudioGate {
         base: SessionId,
         policy: &Policy,
         role: &str,
-        method: &MethodInfo,
+        method: &AnyMethod,
         args: &JsonObject,
     ) -> Result<(), ApiError> {
-        if method.name == "gen.run" {
+        if method.name() == "gen.run" {
             check_script(policy, role, args)?;
         }
-        match method.name {
+        match method.name() {
             "destruction.export" => check_written(policy, role, args, "/recipe")?,
             "rig.pose_save" => check_written(policy, role, args, "/library")?,
             "rig.pose_apply" => check_written(policy, role, args, "/clip/path")?,
             _ => {}
         }
         let given = args.get("path").and_then(Value::as_str).map(str::to_owned);
-        let path = match (method.name, given) {
+        let path = match (method.name(), given) {
             (
                 "scene.new" | "scene.save" | "asset.import" | "material.set" | "audio.render"
                 | "gen.run" | "fracture.generate" | "cloth.create" | "cloth.set_map"
@@ -151,7 +151,7 @@ impl StudioGate {
             },
             _ => return Ok(()),
         };
-        let decision = match method.name {
+        let decision = match method.name() {
             "asset.import" => import_decision(policy, role, &path),
             _ => policy.write(Some(role), &path),
         };

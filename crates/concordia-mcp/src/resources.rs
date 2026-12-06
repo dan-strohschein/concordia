@@ -108,19 +108,23 @@ pub(crate) async fn read(
         "concordia://docs/agent-guide" => AGENT_GUIDE.to_owned(),
         "concordia://docs/errors" => errors_markdown(),
         "concordia://scene/current" => server.scene_text().await.map_err(not_found)?,
-        _ => match (uri.strip_prefix(COMPONENT), uri.strip_prefix(METHOD)) {
-            (Some(name), _) if server.methods().get(name).is_none() => json_text(
-                server
-                    .engine_call("schema.get", json!({ "name": name }))
-                    .await,
-            )?,
-            (_, Some(name)) if server.methods().get(name).is_some() => json_text(
-                server
-                    .engine_call("schema.get", json!({ "name": name }))
-                    .await,
-            )?,
-            _ => return read_module_resource(server, uri).await,
-        },
+        _ => {
+            let methods = server.current_methods();
+            let is_method = |name: &str| methods.iter().any(|m| m.name() == name);
+            match (uri.strip_prefix(COMPONENT), uri.strip_prefix(METHOD)) {
+                (Some(name), _) if !is_method(name) => json_text(
+                    server
+                        .engine_call("schema.get", json!({ "name": name }))
+                        .await,
+                )?,
+                (_, Some(name)) if is_method(name) => json_text(
+                    server
+                        .engine_call("schema.get", json!({ "name": name }))
+                        .await,
+                )?,
+                _ => return read_module_resource(server, uri).await,
+            }
+        }
     };
     Ok(ReadResourceResult::new(vec![ResourceContents::text(
         text, uri,

@@ -3,7 +3,6 @@
 
 mod capability;
 mod hash;
-mod id;
 mod license;
 mod lock;
 mod manifest;
@@ -17,8 +16,8 @@ pub use capability::{
     ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope, grant_line,
     parse_grant,
 };
+pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
 pub use hash::{ContentHash, HashError, content_hash};
-pub use id::{IdError, PluginId};
 pub use license::{ALLOWED_LICENSES, LicenseError, LicenseExpr, LicenseVerdict, check_license};
 pub use lock::{Approval, ApprovalReason, LockEntry, LockError, Lockfile, Verdict, approve, grant};
 pub use manifest::{

@@ -3,6 +3,7 @@
 use crate::common;
 
 use common::{Client, call, connect_with, options, text};
+use concordia_mcp::Options;
 use rmcp::model::ClientConfig;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -18,6 +19,15 @@ async fn studio_with(
     team_edit: impl Fn(String) -> String,
     edit: impl Fn(&Path),
 ) -> Client {
+    studio_client(studio_options(dir, team_edit, edit)).await
+}
+
+/// The Studio project's server options (the project's modules, Studio on).
+fn studio_options(
+    dir: &tempfile::TempDir,
+    team_edit: impl Fn(String) -> String,
+    edit: impl Fn(&Path),
+) -> Options {
     concordia_studio::init(dir.path(), Path::new("studio")).unwrap();
     let team = dir.path().join("studio/team.toml");
     std::fs::write(&team, team_edit(std::fs::read_to_string(&team).unwrap())).unwrap();
@@ -37,6 +47,11 @@ async fn studio_with(
         .modules()
         .unwrap();
     opts.studio = Some("studio".into());
+    opts
+}
+
+/// Connects to a Studio server and opens an empty scene as a level designer.
+async fn studio_client(opts: Options) -> Client {
     let client = connect_with(opts, ClientConfig::default()).await;
     let scene = call(&client, "scene_new", json!({"path": "scenes/a.scene.ron", "name": "A", "_studio": envelope("level-designer", "s/1")})).await;
     assert_ne!(scene.is_error, Some(true), "{}", text(&scene));
@@ -1370,4 +1385,45 @@ async fn animator_can_rig_and_key_over_mcp() {
         );
         assert!(!dir.path().join(path).exists(), "{tool} wrote {path}");
     }
+}
+
+/// Plugin tools join no Studio role by default (decision D5): an unstamped mutating plugin call
+/// is read-only-refused like any other, and a role's stamped call is refused by its tool scope
+/// before the path check or the budget charge; read-only plugin calls run unstamped.
+#[tokio::test]
+async fn studio_gates_dynamic_plugin_tools_like_core_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = studio_options(&dir, |t| t, |_| {});
+    opts.modules
+        .push(std::sync::Arc::new(crate::plugin_tools::TestPlug));
+    let client = studio_client(opts).await;
+    let enabled = call(&client, "testplug_enable", json!({})).await;
+    assert_ne!(enabled.is_error, Some(true), "{}", text(&enabled));
+
+    let unstamped = call(&client, "demo_rename", json!({})).await;
+    assert_eq!(unstamped.is_error, Some(true));
+    assert!(
+        text(&unstamped).contains("read-only"),
+        "{}",
+        text(&unstamped)
+    );
+
+    let before = history(&client).await.len();
+    let stamped = call(
+        &client,
+        "demo_rename",
+        with(json!({}), "level-designer", "s/1"),
+    )
+    .await;
+    assert_eq!(stamped.is_error, Some(true));
+    assert!(
+        text(&stamped).contains("role level-designer may not call demo_rename"),
+        "{}",
+        text(&stamped)
+    );
+    assert_eq!(history(&client).await.len(), before, "nothing ran");
+
+    let greet = call(&client, "demo_greet", json!({"name": "Ada"})).await;
+    assert_ne!(greet.is_error, Some(true), "{}", text(&greet));
+    assert_eq!(greet.structured_content.unwrap()["greeting"], "hello, Ada");
 }
