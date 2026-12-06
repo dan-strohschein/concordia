@@ -283,3 +283,32 @@ fn manifest_folder_hash_value_is_pinned() {
     input.extend(bytes);
     assert_eq!(hash.as_bytes(), blake3::hash(&input).as_bytes());
 }
+
+#[test]
+fn re_adding_an_engine_approved_first_party_plugin_reports_it_approved() {
+    let dir = project("concordia.thing");
+    let mut project = add(dir.path(), "concordia.thing", first_party());
+    project
+        .approve_first_party(&id("concordia.thing"), AT)
+        .unwrap();
+    let source = project
+        .path_source(&dir.path().join("plugins/concordia.thing"))
+        .unwrap();
+    let report = project.add(source, None).unwrap();
+    assert!(report.replaced);
+    assert_eq!(
+        report.verdict,
+        Verdict::Approved,
+        "the first-party set vouches for it"
+    );
+    let hash = content_hash(&dir.path().join("plugins/concordia.thing")).unwrap();
+    assert!(
+        matches!(
+            project.lock().verdict(&id("concordia.thing"), &hash),
+            Verdict::NeedsApproval {
+                reason: ApprovalReason::NotFirstParty
+            }
+        ),
+        "a plain lock check never accepts the engine"
+    );
+}

@@ -28,6 +28,7 @@ The top-level design is in [`../docs/design.md`](../docs/design.md). This folder
 | M16 Post-processing (bloom first; auto-exposure, grading, depth of field, motion blur, lens effects; author decision, 2026-12-01; ADR-0018) | [M16-post-processing.md](M16-post-processing.md) | M4 (temporal resolve, pre-exposure, tonemap, perf timing), M9 (emission in nits, translucent pass, flicker metric), M11 (particles) | Refined and approved 2026-12-04 (16.0); every step ready to execute | **Done (2026-12-05)**: every step merged (#380–#392); bloom and auto-exposure on by default (ADR-0345); `just check full` run once (5,039 workspace tests green; the editor e2e gap is M7 7.0j); gate green on Linux/Vulkan strict; known gaps → M7 7.0l; Mac checks on the pre-release list |
 | M17 Unity import (split from M5 by the author, 2026-12-03; ADR-0127) | [M17-unity-import.md](M17-unity-import.md) | M5 (interchange v1, `concordia-translate`, the licence report) | Outline; needs refinement when it starts | Planned |
 | M18 Nightfall: the editor's look and workspace (author decision, 2026-12-05; runs before M14, which stays last) | [M18-nightfall-editor.md](M18-nightfall-editor.md) | M1 (editor v1), M3 (Studio panel), M4 (Graph panel), M8 (Fracture and Garment panels) | Refined (18.0, approved 2026-12-05) | **Done** (2026-12-06) |
+| M19 Ship it: export a game as a standalone build (author decision, 2026-12-06; ADR-0400; recommended next after M6, before M14, which stays last) | [M19-ship-it.md](M19-ship-it.md) | M2 (scripts, replay, audio, UI), M4 (renderer, Vulkan), M6 (plugin bundling), M8, M11, M16 (shader variants) | Outline; refined at 19.0 | Planned |
 | Later | [later-backlog.md](later-backlog.md) | none | Backlog | n/a |
 
 Status values: `Planned` → `Refined` → `In progress (phase N)` → `Gate passed`.
@@ -282,6 +283,7 @@ To avoid collisions, each milestone draws ADR numbers from its own block. Use th
 | 0340–0359 | M16 | 0340 bloom's method and composite · 0341 auto-exposure and pre-exposure · 0342 grading space · 0343 depth of field and the physical camera · 0344 motion blur · 0345 post defaults: pin, then flip (bloom 0.1 and meter calibration +1.5 measured) — all Accepted at the M16 gate, 2026-12-05 |
 | 0360–0379 | M17 | |
 | 0380–0399 | M18 | 0380 the editor's visual identity, Nightfall · 0381 the tabbed viewport workspace (both Accepted, 18.0, 2026-12-05) |
+| 0400–0419 | M19 | 0400 shipping games: the player runtime and cooked packages (Proposed, 2026-12-06) |
 
 ## M5 refinement additions (2026-12-03)
 - **Engine API / MCP:** `import.scan`, `import.run`, `import.report`, `import.licenses` (MCP `import_*`); `translate.list`, `translate.inspect`, `translate.map`, `translate.scaffold`, `translate.verify`, `translate.mark`, `translate.oracle` (MCP `translate_*`). M2's planned `port.*` names are retired. `asset.import` stays for single assets.

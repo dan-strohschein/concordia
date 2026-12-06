@@ -26,7 +26,7 @@
 > and reflections), destruction and cloth, the editor, Agent Studio, visual gameplay graphs, runtime
 > AI and the gameplay systems of M2 work today (see [Capabilities](#-capabilities-available-today)
 > and [Roadmap](#-roadmap)). It is not ready to
-> ship a game yet. It is ready to explore, break and help build.
+> ship a game yet: exporting a standalone build is [M19](plans/M19-ship-it.md). It is ready to explore, break and help build.
 
 ---
 
@@ -586,7 +586,7 @@ Every milestone ends in an executable gate test.
 | **M3** Closed loop & Studio v1 | Replays with playtest assertions, generated-content plugins, Studio v1 | ✅ Gates passed (closing once the author rechecks the windowed items) |
 | **M4** Unreal-class visuals | Path-traced references, **Vulkan**, meshlets with GPU culling, virtual shadow maps, dynamic GI, visual graphs, runtime AI | ✅ Done. Meshlet LODs and perf budgets moved to M7; Vulkan ray tracing and the new defaults landed in M9 |
 | **M5** Bring your game | Godot import and GDScript translation, Unreal exporter plugin and import with Blueprint translation, licence reports, UV sets and triplanar materials | ✅ Done (2026-12-04). Gate green on Linux/Vulkan; known gaps moved to M7 (7.0k), the Mac and real-Unreal checks and the private port gate to the pre-release list; Unity moved to M17 |
-| **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | Planned. Next: refinement |
+| **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | 🛠️ In progress (refined and approved 2026-12-05; wave 2) |
 | **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and the quality and cost gaps M5 and M8–M12 recorded | 🛠️ In progress (7.0, the Terra rename, done; 7.0d started). Holds the known gaps from M9 (lighting, 7.0d), M10 (shadows, 7.0g–h), M11 (particle budgets, 7.0b/7.0b2) M12 (rig evaluation, 7.0i) and M5 (import and translation, 7.0k), plus shader hot reload (7.0e) and per-piece GI for fractured bodies (7.0f) |
 | **M8** Advanced physics | Destruction and GPU garments, plus Vulkan on real GPUs | ✅ Done. Fractured pieces keeping the source's UVs (8.15) is still planned; the agent demo and the perf budgets moved to M7 |
 | **M9** Photon | Fully dynamic GI and reflections, translucency and fog | ✅ Done (2026-11-30). Photon is the default GI; its frame cost and known quality gaps moved to M7 (7.0d), a few Mac-only checks to pre-release testing |
@@ -597,6 +597,8 @@ Every milestone ends in an executable gate test.
 | **M16** Post-processing | Bloom, auto-exposure, white balance and grading with LUTs, depth of field, motion blur, lens effects; view modes, `render.stats` and a Studio skill; Godot and Unreal post settings import | ✅ Done (2026-12-05). Bloom and auto-exposure on by default; known gaps moved to M7 (7.0l), Mac checks on the pre-release list |
 | **M15** Automatic UVs | Our own deterministic unwrapper: `uv0` for meshes without UVs and a unique `uv1` on request, at import and over MCP (`asset.unwrap`, `asset.uv_stats`, `asset.uv_layout`); an OBJ importer; a `uv1` view | ✅ Done (2026-12-05). Gate green on Linux/Vulkan; speed misses on the largest meshes and other known gaps moved to M7 (7.0m), Mac checks on the pre-release list |
 | **M17** Unity import | Unity projects through M5's interchange and translation, with licence reports | Planned (split from M5, ADR-0127) |
+| **M18** Nightfall editor | The editor's look and workspace: ion cyan for you, synapse violet for agents, icons, sound, graphs and the task board as full-size tabs, a status bar | ✅ Done (2026-12-06) |
+| **M19** Ship it | Export a game as a standalone build: a lean player, cooked assets in one pack, precompiled shaders, a macOS app and a Linux build with licence notices; `concordia package` and over MCP | Planned (recommended next after M6) |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |
 

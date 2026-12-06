@@ -410,7 +410,7 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 - **The catalogue lives in `concordia-app`** (the composition root that already lists `model_importers()`), not in `concordia-evolve`, which plugin crates depend on (a cycle otherwise).
 - **Other engines:** Unreal ships OBJ import as an engine plugin (Interchange) enabled by default in new projects, which this matches. Godot's OBJ import is built in, with no plugin; Bevy's `bevy_obj` is a third-party `Plugin` added at compile time, which is our static link.
 
-**Known gaps:** none against the brief. **Deliberate snapshot changes:** every `concordia new` project now has `[plugins]`, `plugins/concordia.obj/evolve.toml` and `evolve.lock` (listed in the PR).
+**Known gaps:** none against the brief. **Deliberate snapshot changes:** none moved. Every `concordia new` project now has `[plugins]`, `plugins/concordia.obj/evolve.toml` and `evolve.lock`, and with 6.5b its plugins module, so `plugin.*` is in its method list. Even so, no pinned snapshot or tool list moved, and the tool budgets passed unchanged (`role_tool_budget`, `agent_surface`, `approve_is_refused_over_mcp`, the mcp `tools::`/`plugin_` tests, m3*/m3s* and m15_uvs).
 
 #### 6.7b
 **Built (2026-12-06):** the `process` module kind (out-of-process gen providers, approved like native modules) and the Sfx provider as the first-party `concordia.sfx` plugin.
@@ -442,6 +442,8 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 - **Sfx runs in-process through 6.7a's `LinkedPlugin.providers`, not `PluginCalls`.** Why: through `PluginCalls` the provider version became a hash of the plugin version, and `info` was lost. That breaks `gen.restore` of earlier files and the suite's `info.frames` check. The plugin hands the engine `SfxProvider` itself, so bytes, `info`, seed, procedural flag, version and provenance are the built-in's.
 - **The descriptor is read from `SfxProvider`** (id, kind, extensions, schema, procedural), so the two can't drift.
 - **Matching other engines:** Unreal has no out-of-process plugin module type, so a process module is closest to an Unreal Program module that the editor runs (by design). Godot and Bevy have no equivalent.
+
+**Deliberate changes:** 6.6b's two process-module build fixtures (`concordia-evolve` `build::tests::process_modules_have_no_cargo_build` and `plugin_cli::plugin_build_skips_process_modules`) now declare a `gen` table, because 6.7b makes `gen` required on process modules; their assertions are unchanged. Every `concordia new` project also gets `plugins/concordia.sfx/evolve.toml`, its `[plugins]` entry and its lock row next to `concordia.obj`'s; no pinned snapshot moved.
 
 **Known gaps:** a plugin whose modules need more than one host is refused, not partly loaded. Loading each module through its own host is an M7 item (the lead records it).
 

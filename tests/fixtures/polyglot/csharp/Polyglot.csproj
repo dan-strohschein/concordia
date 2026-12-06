@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The C# polyglot module (`polyglot_csharp`), built by componentize-dotnet (NativeAOT-LLVM).
+       Its compiler ships for Linux and Windows only, so `build.sh` runs it in a Linux container on macOS. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>polyglot_csharp</AssemblyName>
+    <RootNamespace>GameplayWorld</RootNamespace>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>wasi-wasm</RuntimeIdentifier>
+    <UseAppHost>false</UseAppHost>
+    <PublishTrimmed>true</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BytecodeAlliance.Componentize.DotNet.Wasm.SDK" Version="0.8.0-preview00011" />
+    <PackageReference Include="runtime.$(NETCoreSdkRuntimeIdentifier).microsoft.dotnet.ilcompiler.llvm" Version="10.0.0-rc.1.26306.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <Wit Remove="**\*.wit" />
+    <Wit Include="../../../../wit/concordia-game" World="gameplay" />
+  </ItemGroup>
+</Project>
