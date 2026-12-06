@@ -1,0 +1,20 @@
+[package]
+name = "{{crate}}"
+description = "{{id}}: a Concordia plugin."
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+{{features}}
+[dependencies]
+concordia-evolve-api = { path = "{{engine}}/crates/concordia-evolve-api"{{evolve_api_features}} }
+concordia-reflect = { path = "{{engine}}/crates/concordia-reflect" }
+concordia-script-guest = { path = "{{engine}}/crates/concordia-script-guest" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Its own workspace, so a game's Cargo workspace doesn't absorb it.
+[workspace]

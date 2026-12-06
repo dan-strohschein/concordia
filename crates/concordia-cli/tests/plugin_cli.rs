@@ -1419,7 +1419,7 @@ fn generated_plugin_passes_plugin_check() {
         let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
         assert!(lib.contains(&format!("name = \"{id}.Counter\"")), "{lib}");
         assert!(lib.contains(&format!("\"{id}.tick\"")), "{lib}");
-        assert!(lib.contains(&format!("export_plugin!(")), "{lib}");
+        assert!(lib.contains("export_plugin!("), "{lib}");
         assert!(!lib.contains("{{"), "every placeholder is filled: {lib}");
         let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
         assert!(

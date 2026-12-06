@@ -1,0 +1,69 @@
+//! `{{id}}` on its own: what it registers, its system's logic, and its method on a fake host.
+
+use concordia_evolve_api::{HostApi, PluginError, PluginId, Registrar};
+use serde_json::{Value, json};
+use {{lib}}::{COUNTER, Counter, PLUGIN_ID, TICK, advance, plugin};
+
+fn registrar() -> Registrar {
+    let id = PluginId::new(PLUGIN_ID).unwrap();
+    Registrar::load(id, plugin().as_ref()).unwrap()
+}
+
+/// Answers `entity.spawn` with a fixed id and records every call.
+#[derive(Default)]
+struct FakeHost {
+    calls: Vec<(String, Value)>,
+}
+
+impl HostApi for FakeHost {
+    fn invoke(&mut self, method: &str, params: Value) -> Result<Value, PluginError> {
+        self.calls.push((method.to_owned(), params));
+        Ok(json!({"id": "e-1"}))
+    }
+
+    fn log(&mut self, _message: &str) {}
+}
+
+#[test]
+fn registers_its_component_system_and_method() {
+    let r = registrar();
+    let desc = r.desc();
+    assert_eq!(desc.id.as_str(), "{{id}}");
+    assert_eq!(desc.module.components[0].name, COUNTER);
+    assert_eq!(desc.module.processors[0].name, TICK);
+    let names: Vec<&str> = desc.methods.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["{{last}}.spawn"]);
+    assert!(desc.methods[0].desc.mutates, "spawn edits the scene");
+}
+
+#[test]
+fn tick_advances_every_counter_by_its_step() {
+    let mut counters = vec![
+        Counter { count: 0, step: 1 },
+        Counter { count: 5, step: 3 },
+        Counter { count: u32::MAX, step: 2 },
+    ];
+    advance(&mut counters);
+    let counts: Vec<u32> = counters.iter().map(|c| c.count).collect();
+    assert_eq!(counts, [1, 8, u32::MAX], "adds the step and saturates");
+}
+
+#[test]
+fn spawn_spawns_a_counter_through_the_host() {
+    let r = registrar();
+    let mut host = FakeHost::default();
+    let result = r
+        .call("{{last}}.spawn", &json!({"step": 2}), &mut host)
+        .unwrap();
+    assert_eq!(result, json!({"id": "e-1"}));
+    assert_eq!(host.calls.len(), 1);
+    assert_eq!(host.calls[0].0, "entity.spawn");
+    assert_eq!(
+        host.calls[0].1["components"][COUNTER],
+        json!({"count": 0, "step": 2})
+    );
+    let err = r
+        .call("{{last}}.spawn", &json!({"step": 0}), &mut host)
+        .unwrap_err();
+    assert!(matches!(err, PluginError::InvalidParams(_)), "{err:?}");
+}
