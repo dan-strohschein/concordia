@@ -2005,8 +2005,8 @@
           "type": "null"
         },
         {
-          "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
-          "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+          "description": "Who makes a change: <human|agent|system|tool|script|plugin>:<name>[#n], e.g. agent:claude-code.",
+          "pattern": "^(human|agent|system|tool|script|plugin):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
           "type": "string"
         }
       ],

@@ -129,7 +129,21 @@ _(pending)_
 _(pending)_
 
 #### 6.2a
-_(pending)_
+The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
+- `ActorKind::Plugin` (`plugin`), in `ACTOR_PATTERN`, the parser's kind hint, `Display`/serde and the reflected docs; `Actor::is_plugin`. Plugin ids already fit the name grammar (`[a-z0-9][a-z0-9._-]{0,63}`).
+- `ApiErrorKind::CapabilityDenied` (−32020) and `ApiError::capability_denied(plugin, capability, scope)`: `data {kind, plugin, capability, scope?, suggestions: ["concordia plugin grant <id> <capability>[=<scope>]", …]}`.
+- `concordia_api::refuse_plugin_actor` guards the wire (`Engine::handle_jsonrpc`, so stdio and WebSocket, `session.open` included) and MCP (`tools.rs`, beside `reject_human`; `concordia mcp --actor plugin:…` fails to start with `StartError::PluginActor`).
+- Deliberate snapshot changes (only the actor `pattern` and docs gain `plugin`): 8 insta snapshots (studio method schemas, anim `key_set`/`key_delete` params, rig method schemas, input inject, scripting graph tools, render capture, the M1 MCP screenshot gate) and the regenerated `editor/ui` types (`MethodTxn{History,Undo,UndoTo,Redo}Result.ts`) and `rig.apply.params.schema.json` fixture.
+- Studio needed no code change: gates, the director check, question addressees and the role filter compare `ActorKind::Agent` or `is_human`, so a plugin actor never approves; `plugin_actor_cannot_approve_a_task` pins it.
+
+**Decisions**
+- **Plugin actors are refused from clients at the transport, not in `Engine::call`.** Why: an agent must not impersonate a plugin, but the plugin host is in-process Rust and records `plugin:<id>` through `Engine::call` (as `api.mutate` grants will) or `CommandLog` (as `script.reload` does); the wire entry point is the one place every remote client passes.
+- **The refusal is `ActorMalformed` (−32004) at `/actor`, like `reject_human`.** Why: the same class of mistake (an actor this channel may not use), so clients already handle it; `NotPermitted` is for Studio gates and scopes.
+- **The check is one shared function in `concordia-api`, used by the wire and by MCP.** Why: no duplicate functionality; the MCP check sits beside `reject_human` as the brief asks, and calls it.
+- **The check is a `plugin:` prefix match on the raw string,** as `reject_human` does. Why: a malformed `plugin:X` is refused either way, and parsing first would make the error depend on the name.
+- **`capability_denied` takes plain strings for capability and scope.** Why: the capability vocabulary is 6.4's (the WASM policy); this step only fixes the error's shape. With no scope the suggestion is `concordia plugin grant <id> <capability>` (6.6a owns the CLI grammar).
+- **`CapabilityDenied`'s default suggestion stays after the exact grant line.** Why: `ApiError::suggest` puts specific suggestions first, as every kind does; the grant line is `suggestions[0]`.
+- **By design, against other engines:** Unreal attributes edits to the user, not a plugin, and has no plugin actor; Godot and Bevy have no attribution. The `plugin:<id>` actor is our deliberate difference (ADR-0011, rule: every mutation is attributed).
 
 #### 6.2b
 _(pending)_
