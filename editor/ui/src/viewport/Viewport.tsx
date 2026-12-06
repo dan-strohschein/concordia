@@ -23,6 +23,12 @@ import { Icon } from "../icons/Icon";
 import { Button } from "../ui/Button";
 import "./viewport.css";
 
+/**
+ * The streamed picture's own temporal history ("EDIT" in ASCII): each capture renders one frame on
+ * the last, like the native view, instead of settling a fresh jitter cycle per picture.
+ */
+export const EDITOR_VIEW_HISTORY = 0x45444954;
+
 /** The tool group's buttons, in order, with their shortcut keys. */
 const TOOL_BUTTONS = [
   { id: "select", label: "Select", key: "Q" },
@@ -91,6 +97,7 @@ function useStreamedView(session: EditorSession, world: "edit" | "play", viewMod
                 world: job.world,
                 overlays: true,
                 view_mode: job.viewMode,
+                history: EDITOR_VIEW_HISTORY,
               })
               .then((c) => {
                 setSrc(`data:${c.image.mime_type};base64,${c.image.data_base64}`);

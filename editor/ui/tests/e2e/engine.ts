@@ -8,8 +8,11 @@ import { join, resolve } from "node:path";
 import { test as base } from "@playwright/test";
 
 import { EngineClient, websocketTransport } from "../../src/api/client";
+import { mergeDdc } from "./ddc";
 
 const repo = resolve(import.meta.dirname, "../../../..");
+/** Compiled shaders and bakes shared by every test's engine (each project copy starts without one). */
+const SHARED_DDC = join(repo, "target/e2e-ddc");
 
 export interface Engine {
   /** `ws://…?token=…` for the editor page. */
@@ -45,6 +48,7 @@ export const test = base.extend<{ engine: Engine; studio: boolean; sections: str
     // The editor tests use the light pre-gate scene: the gate scene (16 lights, shadows, a sky) is
     // tuned for render checks and costs CI's virtual GPU seconds per frame, which delays every call.
     cpSync(join(import.meta.dirname, "../fixtures/scenes/stack.scene.ron"), join(dir, "scenes/stack.scene.ron"));
+    mergeDdc(SHARED_DDC, join(dir, ".concordia/ddc"));
     if (sections !== "") appendFileSync(join(dir, "concordia.toml"), `\n${sections}`);
     const binary = join(repo, "target/debug/concordia");
     if (studio) execFileSync(binary, ["studio", "init", "--project", dir], { stdio: "ignore" });
@@ -59,9 +63,9 @@ export const test = base.extend<{ engine: Engine; studio: boolean; sections: str
       const agent = new EngineClient(await websocketTransport(url));
       await agent.call("session.open", { client: "e2e-agent", actor: "agent:test#1" });
       await agent.call("scene.open", { path: "scenes/stack.scene.ron" });
-      // The first capture builds the renderer's pipelines (25 s measured in a debug build on an M3
-      // Pro, 2026-12-05) and the engine serves calls one at a time; do it now, with room to finish,
-      // so it never lands inside a test's live window.
+      // The first capture builds the renderer's pipelines (with the shared DDC warm, ~4 s in a debug
+      // build on an M3 Pro; cold, ~20 s of slangc) and the engine serves calls one at a time; do it
+      // now, with room to finish, so it never lands inside a test's live window.
       const warm = new EngineClient(await websocketTransport(url), { timeoutMs: 120_000 });
       await warm.call("session.open", { client: "e2e-warmup", actor: "agent:test#1" });
       await warm.call("capture.screenshot", { width: 64, height: 64 });
@@ -77,6 +81,7 @@ export const test = base.extend<{ engine: Engine; studio: boolean; sections: str
       agent.close();
     } finally {
       child.kill();
+      mergeDdc(join(dir, ".concordia/ddc"), SHARED_DDC);
       rmSync(dir, { recursive: true, force: true });
     }
   },
