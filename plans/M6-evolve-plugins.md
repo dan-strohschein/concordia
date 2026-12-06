@@ -415,6 +415,7 @@ _(pending)_
 - **Item 7 captures from a b92b5296 build, not from snapshot files:** no pre-M6 snapshot holds the whole `tools/list` or schema index. Scenes are pinned by BLAKE3 and length (their files didn't change in M6); tools and the index in full, so each deliberate change is applied to the pins as a named transform with its PR, and a failure lists every leaf that differs.
 - **The live gate proves the MCP call through the plugin's own log line** (`concordia::plugin`, actor `plugin:acme.dice`) for a number only the prompt holds: the engine logs no method calls, and the agent can't grant `api.mutate` for the template's `spawn`, so the method it adds needs no capability.
 - **A 60 s × 10 nextest limit for `m6_evolve::`,** like the other MCP gates: the first tests wait for `bins.rs`' nested `cargo build`.
+- **Build first, test at the end (Picard's order, 2026-12-06).** Item 9 and item 8's process and forged first-party tests were written against #433 and #434 with no red run; they run once, with the whole gate, after both merge.
 
 **Known gaps (for M7):** `tests/src/bins.rs`' nested `cargo build` holds the first gate tests for about 4 minutes even on a warm tree (it also rebuilt under a running suite when a gate file changed). The WASM gen provider's `info` is `{}` until a world minor adds it (6.5b). Neither gate item is affected.
 
