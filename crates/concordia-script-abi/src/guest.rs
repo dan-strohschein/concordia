@@ -90,3 +90,63 @@ unsafe extern "C" fn free(buffer: Buffer) {
     // SAFETY: the buffer is the raw parts of a `Vec<u8>` this library allocated.
     drop(unsafe { Vec::from_raw_parts(buffer.ptr, buffer.len, buffer.cap) });
 }
+
+/// The host's callbacks during one V2 `call`, as safe calls.
+pub struct HostCalls<'a> {
+    host: &'a crate::HostV1,
+}
+
+impl std::fmt::Debug for HostCalls<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostCalls").finish_non_exhaustive()
+    }
+}
+
+impl HostCalls<'_> {
+    /// Calls Engine API `method` with `params` (JSON): the result JSON, or the error JSON.
+    pub fn invoke(&mut self, method: &str, params: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
+        let _ = (self.host, method, params);
+        Err(Vec::new())
+    }
+
+    /// Logs one line.
+    pub fn log(&mut self, line: &str) {
+        let _ = line;
+    }
+}
+
+/// The V2 function table for `E` (6.3 red stub).
+pub const fn table_v2<E: crate::EntryV2>() -> crate::ModuleV2 {
+    crate::ModuleV2 {
+        abi_version: crate::TABLE_V2_VERSION,
+        describe: stub_describe,
+        run: stub_run,
+        free,
+        call: stub_call,
+    }
+}
+
+unsafe extern "C" fn stub_describe(out: *mut Buffer) -> i32 {
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { hand_over(out, b"{}".to_vec()) };
+    STATUS_ERROR
+}
+
+unsafe extern "C" fn stub_run(_: *const u8, _: usize, out: *mut Buffer) -> i32 {
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { hand_over(out, Vec::new()) };
+    STATUS_ERROR
+}
+
+unsafe extern "C" fn stub_call(
+    _: *const u8,
+    _: usize,
+    _: *const u8,
+    _: usize,
+    _: *const crate::HostV1,
+    out: *mut Buffer,
+) -> i32 {
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { hand_over(out, b"{}".to_vec()) };
+    STATUS_ERROR
+}

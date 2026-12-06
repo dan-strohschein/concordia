@@ -56,6 +56,17 @@ impl NativeBackend {
         self
     }
 
+    /// Links module value `module` under `name` (the static path for plugin objects, M6 6.3).
+    #[must_use]
+    pub fn link_value(
+        mut self,
+        name: impl Into<String>,
+        module: Arc<dyn concordia_script::LinkedModule>,
+    ) -> Self {
+        self.linked = std::mem::take(&mut self.linked).link_value(name, module);
+        self
+    }
+
     /// Loads the module library at `path`: copies it, checks its ABI version, then reads its
     /// function table.
     pub fn load_library(&self, path: &Path) -> Result<Arc<NativeModule>, ScriptError> {
@@ -196,6 +207,48 @@ impl NativeModule {
         // SAFETY: the buffer came from this module and is freed exactly once.
         unsafe { (self.table.free)(buffer) };
         bytes
+    }
+}
+
+/// The engine as a V2 method call sees it: JSON in, JSON out.
+pub trait CallHost {
+    /// Calls Engine API `method` with `params` (JSON): the result JSON, or an error JSON.
+    fn invoke(&mut self, method: &str, params: &[u8]) -> Result<Vec<u8>, Vec<u8>>;
+    /// Logs one line from the module.
+    fn log(&mut self, line: &str);
+}
+
+/// Why a V2 method call failed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CallError {
+    /// A V1 library has no `call`.
+    #[error("the module library speaks only the V1 table, which has no method calls")]
+    NoCall,
+    /// The guest's error JSON (an object with a `kind`; `panicked` for a contained panic).
+    #[error("the module's method failed: {}", String::from_utf8_lossy(.0))]
+    Guest(Vec<u8>),
+}
+
+impl NativeModule {
+    /// The table this library was read through: 1 or 2 (6.3 red stub).
+    pub fn table_version(&self) -> u32 {
+        0
+    }
+
+    /// The raw description JSON (6.3 red stub).
+    pub fn describe_json(&self) -> Result<Vec<u8>, ScriptFault> {
+        Err(ScriptFault::Protocol("unimplemented".into()))
+    }
+
+    /// Calls method `method` (6.3 red stub).
+    pub fn call(
+        &self,
+        method: &str,
+        params: &[u8],
+        host: &mut dyn CallHost,
+    ) -> Result<Vec<u8>, CallError> {
+        let _ = (method, params, host);
+        Err(CallError::Guest(Vec::new()))
     }
 }
 

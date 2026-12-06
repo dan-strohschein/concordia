@@ -71,6 +71,12 @@ lamplight-build: wasm native-fixtures
     cp {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm examples/m2-lamplight/build/lamplight_rules.wasm
     cp {{native_dir}}/out/lamplight_fog.{{dll_ext}} examples/m2-lamplight/build/lamplight_fog.{{dll_ext}}
 
+# Build Evolve's example native plugin (M6 6.3) into examples/plugins/hello-native/build/, where its
+# evolve.toml's module path points (approve it with `concordia plugin approve concordia.hello-native`)
+hello-native-build: native-fixtures
+    mkdir -p examples/plugins/hello-native/build
+    cp {{native_dir}}/out/hello_native.{{dll_ext}} examples/plugins/hello-native/build/hello_native.{{dll_ext}}
+
 # Play Lamplight, the M2 sample, in a window (builds its modules first; release for smooth play)
 # Rebuild the M4 canyon (examples/m4-canyon, 4.4c): its generated meshes and their sidecars, the
 # scene and the two perf scenes, from `concordia_gen::canyon::Canyon::M4`.
@@ -204,6 +210,16 @@ native-fixtures:
     cp {{native_dir}}/debug/{{dll_prefix}}grove_port.{{dll_ext}} {{native_dir}}/out/grove_port.{{dll_ext}}
     cargo build -p bad-abi-guest --target-dir {{native_dir}}
     cp {{native_dir}}/debug/{{dll_prefix}}bad_abi_guest.{{dll_ext}} {{native_dir}}/out/bad_abi_guest.{{dll_ext}}
+    cargo build -p conformance-guest --features abi_v2 --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}conformance_guest.{{dll_ext}} {{native_dir}}/out/conformance_guest_abi2.{{dll_ext}}
+    cargo build -p hello-native --features dylib,v2 --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}hello_native.{{dll_ext}} {{native_dir}}/out/hello_native_v2.{{dll_ext}}
+    cargo build -p hello-native --features dylib --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}hello_native.{{dll_ext}} {{native_dir}}/out/hello_native.{{dll_ext}}
+    cargo build -p fault-plugin --features dylib,describe_panic --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin_describe_panic.{{dll_ext}}
+    cargo build -p fault-plugin --features dylib --target-dir {{native_dir}}
+    cp {{native_dir}}/debug/{{dll_prefix}}fault_plugin.{{dll_ext}} {{native_dir}}/out/fault_plugin.{{dll_ext}}
 
 # All tests and doc tests
 test: wasm native-fixtures

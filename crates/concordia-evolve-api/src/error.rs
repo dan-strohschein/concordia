@@ -76,6 +76,12 @@ pub enum PluginError {
     /// The plugin failed.
     #[error("{0}")]
     Failed(String),
+    /// The plugin panicked; the panic was contained at the ABI and the call applied nothing.
+    #[error("the plugin panicked: {message}")]
+    Panicked {
+        /// The panic message.
+        message: String,
+    },
     /// A host call failed; the engine's JSON-RPC error, kept whole (e.g. −32020 `CapabilityDenied`).
     #[error("{message} ({code})")]
     Host {
