@@ -370,7 +370,7 @@ fn capability_problems(
             Some(format!(
                 "{capability} is granted, but evolve.toml no longer declares it"
             ))
-        } else if declared.is_some_and(|d| !d.covers(granted)) {
+        } else if declared.is_some_and(|d| !capability.covers(d, granted)) {
             Some(format!(
                 "{capability} is granted {granted}, beyond what evolve.toml declares now"
             ))

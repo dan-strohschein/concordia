@@ -141,8 +141,18 @@ impl WasmBackend {
         }))
     }
 
+    /// The Wasmtime engine (shared by gameplay modules and plugins).
+    pub(crate) fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    /// The guard settings.
+    pub(crate) fn config(&self) -> &WasmConfig {
+        &self.config
+    }
+
     /// The compiled component: deserialized from the DDC, or compiled (and then cached).
-    fn component(&self, wasm: &[u8]) -> Result<(Component, bool), ScriptError> {
+    pub(crate) fn component(&self, wasm: &[u8]) -> Result<(Component, bool), ScriptError> {
         let key = self.cache_key(wasm);
         if let Some(ddc) = &self.ddc
             && let Ok(Some(blob)) = ddc.get(&key)

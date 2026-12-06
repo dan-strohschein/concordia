@@ -2240,6 +2240,14 @@
 
 ---
 
+@fn describe
+@purpose A method's description; a dynamic method also names its owner
+@sig (method: AnyMethod) -> Value
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 63
+
+---
+
 @fn components
 @purpose One row per component: name, category, first doc line and whether `component.add` works
 @sig (engine: Engine) -> Value

@@ -393,7 +393,7 @@ pub fn grant(
             id: id.clone(),
             capability,
         })?;
-    if !declared.covers(&scope) {
+    if !capability.covers(declared, &scope) {
         return Err(LockError::BeyondDeclared {
             id: id.clone(),
             capability,

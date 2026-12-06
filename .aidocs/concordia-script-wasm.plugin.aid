@@ -1,0 +1,470 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-wasm/plugin
+@lang rust
+@version 0.0.0
+@purpose The WASM plugin host (M6 6.4, ADR-0141, ADR-0144): components of the world `concordia:evolve/plugin`, on the same...
+@depends [concordia-evolve, concordia-evolve-api, concordia-script, concordia-script-wasm]
+@aid_version 0.2
+
+---
+
+@const OUT_OF_FUEL
+@purpose The fixed message of a call that ran out of fuel (deterministic: no backtrace)
+@type str
+@value "out of fuel: the plugin call used its whole fuel budget"
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 23
+
+---
+
+@const EVOLVE_WORLD
+@purpose The `concordia:evolve` world version this crate's bindings speak (`wit/concordia-evolve`)
+@type Version
+@value Version::new(0, 1, 0)
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 7
+
+---
+
+@const PACKAGE
+@purpose The package prefix of every `concordia:evolve` import
+@type str
+@value "concordia:evolve/"
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 10
+
+---
+
+@type Pre
+@kind enum
+@purpose The pre-linked component, by the world version it was built against
+@variants
+  | V0_1(PluginPre[PluginState]) — `concordia:evolve@0.1`.
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 26
+
+---
+
+@type PluginComponent
+@kind struct
+@purpose A loaded WASM plugin (`concordia:evolve/plugin`), sandboxed by its [`Policy`]
+@fields
+  engine: Engine
+  pre: Pre
+  config: WasmConfig
+  world: Version
+  policy: Arc[Policy]
+  preopens: [Preopen]
+  desc: PluginDesc
+  calls_in: AtomicU64
+  calls_out: Arc[AtomicU64]
+@methods fmt, new, id, world, desc, describe_plugin, call_method, import_asset, generate, store, call, describe, run, stats
+@implements [Debug, ScriptModule]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 32
+
+---
+
+@fn PluginComponent.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [concordia-evolve.Policy.plugin]
+@trait_impl Debug
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 45
+
+---
+
+@fn PluginComponent.new
+@purpose Builds the component, then describes it once (the id must be the one it was loaded as)
+@sig (parts: Parts) -> PluginComponent ! PluginError
+@calls [concordia-evolve-api.PluginDesc.new, concordia-evolve.Policy.plugin, PluginComponent.describe_plugin]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 65
+
+---
+
+@fn PluginComponent.id
+@purpose The plugin id it was loaded as
+@sig (self) -> PluginId
+@calls [concordia-evolve.Policy.plugin]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 83
+
+---
+
+@fn PluginComponent.world
+@purpose The `concordia:evolve` world version it was built against
+@sig (self) -> Version
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 88
+
+---
+
+@fn PluginComponent.desc
+@purpose What it registered (checked at load)
+@sig (self) -> PluginDesc
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 93
+
+---
+
+@fn PluginComponent.describe_plugin
+@purpose Calls `describe-plugin` and validates the result
+@sig (self) -> PluginDesc ! PluginError
+@calls [PluginComponent.call, concordia-evolve-api.PluginDesc.from_json, PluginComponent.id]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 98
+
+---
+
+@fn PluginComponent.call_method
+@purpose Calls the plugin's Engine API method `method`; its `api-invoke` calls reach `host`, gated by the plugin's grants
+@sig (self, method: str, params: Value, host: dyn HostApi) -> Value ! PluginError
+@calls [PluginComponent.call]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 115
+
+---
+
+@fn PluginComponent.import_asset
+@purpose Imports one file with the plugin's importer `importer` (needs `assets.import`).
+@sig (self, importer: str, path: str, bytes: bytes, settings: Value) -> ImportedAsset ! PluginError
+@calls [concordia-evolve.Policy.check_importer, PluginComponent.call]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 132
+
+---
+
+@fn PluginComponent.generate
+@purpose Generates one file with the plugin's gen provider `provider`; WASI randomness is `seed`'s
+@sig (self, provider: str, request: Value, seed: u64) -> bytes ! PluginError
+@calls [PluginComponent.call]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 161
+
+---
+
+@fn PluginComponent.store
+@purpose One fresh, fuelled store for a call at `seed` over `rows` rows
+@sig (self, time: f64, seed: u64, rows: usize) -> Store[PluginState] ! str
+@calls [concordia-script-wasm.RunWasi.sandboxed, PluginState.new, concordia-script-wasm.Fuel.budget]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 176
+
+---
+
+@fn PluginComponent.call
+@purpose Runs one export in a fresh store, with `host` reachable while it runs; the export's own error arrives as a JSON...
+@sig [T](self, host: dyn HostApi?, seed: u64, rows: usize, export: fn(Pre, Store[PluginState]) -> wasmtime.Result[Result[T, str]]) -> T ! PluginError
+@calls [PluginComponent.store, concordia-evolve-api.PluginError.from_json, trap_message]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 190
+
+---
+
+@fn PluginComponent.describe
+@sig (self) -> ModuleDesc ! ScriptFault
+@trait_impl ScriptModule
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 229
+
+---
+
+@fn PluginComponent.run
+@sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
+@calls [PluginComponent.store, concordia-script-wasm.tick, concordia-script-wasm.batch, concordia-script-wasm.run_output, trap_message]
+@trait_impl ScriptModule
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 233
+
+---
+
+@fn PluginComponent.stats
+@sig (self) -> ModuleStats
+@trait_impl ScriptModule
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 269
+
+---
+
+@type Parts
+@kind struct
+@purpose What a loaded component needs besides its pre-linked instance
+@fields
+  engine: Engine
+  pre: Pre
+  config: WasmConfig
+  world: Version
+  policy: Arc[Policy]
+  preopens: [Preopen]
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 54
+
+---
+
+@type PluginConfig
+@kind struct
+@purpose How to load one plugin: its project, its grants and the world version the host speaks
+@fields
+  root: PathBuf — The project root its `fs.*` grants are relative to
+  policy: Policy — Its grants (from `evolve.lock`).
+  world: WorldVersion — The world version the host speaks (default [`EVOLVE_WORLD`])
+@methods new
+@implements [Debug, Clone]
+@source_file crates/concordia-script-wasm/src/plugin/mod.rs
+@source_line 28
+
+---
+
+@fn PluginConfig.new
+@purpose A plugin in project `root` under `policy`
+@sig (root: impl Into[PathBuf], policy: Policy) -> PluginConfig
+@calls [WorldVersion.default]
+@source_file crates/concordia-script-wasm/src/plugin/mod.rs
+@source_line 39
+
+---
+
+@type HostSlot
+@kind newtype
+@purpose The host a method call may reach; set only while that call runs
+@fields
+  0: NonNull[dyn HostApi]?
+@methods set, clear, get
+@implements [Default, Send]
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 19
+
+---
+
+@fn HostSlot.set
+@purpose Makes `host` reachable from the guest's imports until [`HostSlot::clear`]
+@sig (mut self, host: dyn HostApi) -> None
+@unsafe true
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 31
+
+---
+
+@fn HostSlot.clear
+@purpose Makes the host unreachable again
+@sig (mut self) -> None
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 42
+
+---
+
+@fn HostSlot.get
+@purpose The host, while a method call runs
+@sig (mut self) -> dyn HostApi?
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 47
+
+---
+
+@type PluginState
+@kind struct
+@purpose One call's store data
+@fields
+  wasi: RunWasi
+  table: ResourceTable
+  logs: [str]
+  policy: Arc[Policy]
+  host: HostSlot
+  calls_out: Arc[AtomicU64]
+@methods new, invoke, ctx, log, plugin_id, api_invoke
+@implements [WasiView, Host]
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 55
+
+---
+
+@fn PluginState.new
+@purpose Fresh store data under `policy`
+@sig (wasi: RunWasi, policy: Arc[Policy], calls_out: Arc[AtomicU64]) -> PluginState
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 66
+
+---
+
+@fn PluginState.invoke
+@purpose The gated Engine API call: the policy first (no fuel is spent here), then the host, with mutating calls attributed...
+@sig (mut self, method: str, params: str) -> str ! PluginError
+@calls [concordia-evolve.Policy.plugin, HostSlot.get, attribute]
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 79
+
+---
+
+@fn PluginState.ctx
+@sig (mut self) -> WasiCtxView
+@trait_impl WasiView
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 113
+
+---
+
+@fn PluginState.log
+@sig (mut self, message: str) -> None
+@calls [HostSlot.get, concordia-evolve-api.HostApi.log]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 122
+
+---
+
+@fn PluginState.plugin_id
+@sig (mut self) -> str
+@calls [concordia-evolve.Policy.plugin]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 134
+
+---
+
+@fn PluginState.api_invoke
+@sig (mut self, method: str, params: str) -> str ! str
+@calls [PluginState.invoke]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 139
+
+---
+
+@type WorldMatch
+@kind enum
+@purpose How a component's world version relates to the host's
+@variants
+  | Current — The host's own minor version
+  | Previous — The previous minor version (N-1), still loaded
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 14
+
+---
+
+@type WorldError
+@kind enum
+@purpose A world version the host refuses, naming the component's and the host's
+@variants
+  | NotAPlugin — The component imports no `concordia:evolve` interface
+  | Unversioned(import: str) — A `concordia:evolve` import has no parsable version
+  | Older(component: Version, host: Version) — Built against a world older than N-1
+  | Newer(component: Version, host: Version) — Built against a newer world than the host's
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 23
+
+---
+
+@type WorldVersion
+@kind struct
+@purpose The world version a host speaks, and the rule for what it accepts
+@fields
+  host: Version
+@methods default, speaking, host, accepts
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 64
+
+---
+
+@fn WorldVersion.default
+@sig () -> WorldVersion
+@calls [WorldVersion.speaking]
+@trait_impl Default
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 69
+
+---
+
+@fn WorldVersion.speaking
+@purpose A host speaking `host` (only tests pretend a later world than [`EVOLVE_WORLD`])
+@sig (host: Version) -> WorldVersion
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 76
+
+---
+
+@fn WorldVersion.host
+@purpose The host's world version
+@sig (self) -> Version
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 81
+
+---
+
+@fn WorldVersion.accepts
+@purpose Whether a component built against `component` loads: same major, and the same or the previous minor (patch versions...
+@sig (self, component: Version) -> WorldMatch ! WorldError
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 87
+
+---
+
+@fn WasmBackend.load_plugin
+@purpose Loads a plugin component: checks its world version (current or N-1), links it with closed WASI plus its granted...
+@sig (self, wasm: bytes, config: PluginConfig) -> Arc[PluginComponent] ! ScriptError
+@calls [concordia-evolve.Policy.plugin, concordia-script-wasm.WasmBackend.component, component_world, concordia-script-wasm.WasmBackend.engine, WorldVersion.accepts, WasmBackend.link_plugin, preopens, concordia-script-wasm.WasmBackend.config, PluginComponent.new]
+@source_file crates/concordia-script-wasm/src/plugin/mod.rs
+@source_line 51
+
+---
+
+@fn WasmBackend.link_plugin
+@purpose The pre-linked component, with the bindings of the world it was built against
+@sig (self, component: Component, world: Version) -> Pre ! str
+@calls [concordia-script-wasm.WasmBackend.engine]
+@source_file crates/concordia-script-wasm/src/plugin/mod.rs
+@source_line 78
+
+---
+
+@fn trap_message
+@purpose A failed call's message: the trap kind, never a backtrace
+@sig (error: wasmtime.Error) -> str
+@source_file crates/concordia-script-wasm/src/plugin/component.rs
+@source_line 219
+
+---
+
+@fn component_world
+@purpose The world version `component` was built against, from its imports
+@sig (component: Component, engine: Engine) -> Version ! ScriptError
+@calls [imported_world]
+@source_file crates/concordia-script-wasm/src/plugin/mod.rs
+@source_line 103
+
+---
+
+@fn preopens
+@purpose The preopens `policy`'s `fs.read` and `fs.write` grants give under project `root`
+@sig (root: Path, policy: Policy) -> [Preopen] ! str
+@calls [concordia-evolve.Policy.dirs, inside]
+@source_file crates/concordia-script-wasm/src/plugin/sandbox.rs
+@source_line 14
+
+---
+
+@fn inside
+@purpose `root/dir`, canonical; `None` if it doesn't exist; an error if it leaves `root`
+@sig (root: Path, dir: str) -> PathBuf? ! str
+@source_file crates/concordia-script-wasm/src/plugin/sandbox.rs
+@source_line 45
+
+---
+
+@fn attribute
+@purpose `params` as an object, with `actor` set to the plugin's for a mutating call and removed otherwise, so a plugin can...
+@sig (params: str, mutates: bool, actor: str) -> Value ! PluginError
+@source_file crates/concordia-script-wasm/src/plugin/state.rs
+@source_line 98
+
+---
+
+@fn imported_world
+@purpose The `concordia:evolve` version a component was built against, from its import names (`concordia:evolve/host@0.1.0`;...
+@sig (imports: impl IntoIterator[Item=str]) -> Version ! WorldError
+@source_file crates/concordia-script-wasm/src/plugin/world.rs
+@source_line 110

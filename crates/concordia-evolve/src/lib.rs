@@ -6,6 +6,7 @@ mod hash;
 mod license;
 mod lock;
 mod manifest;
+mod policy;
 mod project;
 mod resolve;
 mod source;
@@ -23,6 +24,7 @@ pub use lock::{Approval, ApprovalReason, LockEntry, LockError, Lockfile, Verdict
 pub use manifest::{
     ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, Provides, Target,
 };
+pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
 pub use project::{
     AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
     PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity, check_project,

@@ -1,0 +1,18 @@
+[plugin]
+id = "concordia.hello-wasm"
+version = "0.1.0"
+concordia = ">=0.0.0"
+evolve_api = "^0.1"
+license = "MIT OR Apache-2.0"
+description = "Evolve's sample WASM plugin: a counter component and system, a spawn method and a seeded noise provider."
+
+[[module]]
+kind = "wasm"
+path = "build/hello_wasm.wasm"
+targets = ["runtime", "editor"]
+
+[capabilities]
+api.mutate = ["entity.*"]
+fs.read = ["assets/hello/**"]
+# Declared to show it is never granted in M6 (decision D2).
+net = true

@@ -613,3 +613,34 @@ fn lock_writer_has_the_version_header_and_sorted_inline_keys() {
         ]
     );
 }
+
+#[test]
+fn coverage_is_per_item_and_stops_at_directory_boundaries() {
+    let only = |items: &[&str]| Scope::Only(items.iter().map(|s| (*s).to_owned()).collect());
+    // A directory covers its subdirectories, not a sibling sharing its prefix.
+    let hello = only(&["assets/hello"]);
+    assert!(Capability::FsRead.covers(&hello, &only(&["assets/hello/sub"])));
+    assert!(Capability::FsRead.covers(&only(&["assets/hello/**"]), &only(&["assets/hello"])));
+    assert!(!Capability::FsRead.covers(&hello, &only(&["assets/hello2"])));
+    assert!(!Capability::FsWrite.covers(&hello, &only(&["assets"])));
+    // Every granted item must be covered by some declared one.
+    let declared = only(&["entity.*", "scene.info"]);
+    assert!(Capability::ApiMutate.covers(&declared, &only(&["entity.spawn", "scene.info"])));
+    assert!(!Capability::ApiMutate.covers(&declared, &only(&["entity.spawn", "scene.save"])));
+    assert!(!Capability::ApiMutate.covers(&declared, &Scope::All));
+    // Importer names cover only themselves.
+    assert!(!Capability::AssetsImport.covers(&only(&["obj"]), &only(&["obj2"])));
+}
+
+#[test]
+fn a_star_inside_a_directory_scope_is_refused() {
+    for bad in ["assets/*/x", "assets/*", "*", "a/**/b", "assets/x*"] {
+        let err = Capability::FsRead
+            .check_scope(&Scope::Only(vec![bad.into()]))
+            .unwrap_err();
+        assert!(err.to_string().contains("fs.read"), "{bad}: {err}");
+    }
+    Capability::FsRead
+        .check_scope(&Scope::Only(vec!["assets/x/**".into()]))
+        .unwrap();
+}

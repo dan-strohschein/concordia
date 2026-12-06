@@ -1,0 +1,191 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module evolve-probe-guest
+@lang rust
+@version 0.0.0
+@purpose `concordia.probe`: a WASM plugin whose methods probe the Evolve host's sandbox (M6 6.4). It registers no systems,...
+@depends [concordia-evolve-api, concordia-script-guest]
+@aid_version 0.2
+
+---
+
+@const BURN_PER_ROW
+@purpose Loop iterations the `burn` probe spends per batch row and per delivered `Poke`
+@type u64
+@value 100_000
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 77
+
+---
+
+@type Poke
+@kind struct
+@purpose A payload-free signal; `burn` also spends fuel per delivered one
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 18
+
+---
+
+@type Probe
+@kind struct
+@purpose The plugin
+@methods register, run
+@implements [Debug, Default, Plugin, WasmPlugin]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 22
+
+---
+
+@fn Probe.register
+@sig (self, r: Registrar) -> None ! RegisterError
+@calls [concordia-evolve-api.Registrar.method, open, concordia-evolve-api.MethodDesc.new]
+@trait_impl Plugin
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 33
+
+---
+
+@fn Probe.run
+@sig (self, processor: str, ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.signals, spin, invoke_from_run]
+@trait_impl WasmPlugin
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 80
+
+---
+
+@type Defaults
+@kind struct
+@purpose The SDK's defaults, so other processors answer exactly as a plugin without `run` would
+@methods register
+@implements [Debug, Default, Plugin, WasmPlugin]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 101
+
+---
+
+@fn Defaults.register
+@sig (self, _: Registrar) -> None ! RegisterError
+@trait_impl Plugin
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 104
+
+---
+
+@type NoHost
+@kind struct
+@purpose A host for code that has none (`spin` never calls it)
+@methods invoke, log
+@implements [HostApi]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 112
+
+---
+
+@fn NoHost.invoke
+@sig (mut self, method: str, _: Value) -> Value ! PluginError
+@trait_impl HostApi
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 115
+
+---
+
+@fn NoHost.log
+@sig (mut self, _: str) -> None
+@trait_impl HostApi
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 119
+
+---
+
+@fn open
+@purpose Any params object
+@sig (desc: MethodDesc) -> MethodDesc
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 25
+
+---
+
+@fn invoke_from_run
+@purpose Calls `api-invoke` from a system, which the host refuses
+@sig () -> None ! str
+@calls [concordia-evolve-api.PluginError.from_json]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 124
+
+---
+
+@fn text
+@sig (params: Value, field: str) -> str ! PluginError
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 136
+
+---
+
+@fn call
+@sig (params: Value, host: dyn HostApi) -> Value ! PluginError
+@calls [concordia-evolve-api.HostApi.invoke, text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 143
+
+---
+
+@fn read
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 147
+
+---
+
+@fn write
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 153
+
+---
+
+@fn spin
+@sig (_: Value, _: dyn HostApi) -> Value ! PluginError
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 159
+
+---
+
+@fn connect
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 166
+
+---
+
+@fn udp
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 172
+
+---
+
+@fn resolve
+@sig (params: Value, _: dyn HostApi) -> Value ! PluginError
+@calls [text]
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 180
+
+---
+
+@fn env
+@sig (_: Value, _: dyn HostApi) -> Value ! PluginError
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 188
+
+---
+
+@fn stdin
+@sig (_: Value, _: dyn HostApi) -> Value ! PluginError
+@source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
+@source_line 194
