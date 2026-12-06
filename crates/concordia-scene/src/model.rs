@@ -167,10 +167,10 @@ pub enum OpaqueBody {
 /// The serialized form of an [`OpaqueComponent`], checked on the way in.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawOpaque {
-    name: String,
-    plugin: PluginId,
-    value: OpaqueValue,
+pub(crate) struct RawOpaque {
+    pub(crate) name: String,
+    pub(crate) plugin: PluginId,
+    pub(crate) value: OpaqueValue,
 }
 
 impl From<OpaqueComponent> for RawOpaque {

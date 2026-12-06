@@ -305,3 +305,74 @@ fn opaque_component_checks_its_name_and_value() {
     });
     assert!(serde_json::from_value::<OpaqueComponent>(json).is_err());
 }
+
+#[test]
+fn opaque_json_with_an_extra_field_or_another_name_is_refused() {
+    let good = serde_json::json!({
+        "name": "acme.hello.Spin",
+        "plugin": "acme.hello",
+        "value": {"Num": "1"},
+    });
+    assert!(OpaqueComponent::from_json("acme.hello.Spin", good.clone()).is_ok());
+    let mut extra = good.clone();
+    extra["extra"] = serde_json::json!(true);
+    assert!(serde_json::from_value::<OpaqueComponent>(extra).is_err());
+    let err = OpaqueComponent::from_json("acme.hello.Other", good).unwrap_err();
+    assert!(
+        matches!(&err, SceneError::InvalidOpaque { component, .. } if component == "acme.hello.Other"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn a_duplicate_opaque_name_is_refused() {
+    let text =
+        one_entity("                \"acme.hello.X\": 1,\n                \"acme.hello.X\": 2,\n");
+    let err = read_scene_with(&text, &registry(), &plugins()).unwrap_err();
+    assert!(
+        matches!(&err, SceneError::Parse { message, line: 11, .. } if message.contains("appears twice")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn entity_docs_that_differ_only_in_opaque_components_are_unequal() {
+    let read = |value: &str| {
+        let text = one_entity(&format!("                \"acme.hello.X\": {value},\n"));
+        read_scene_with(&text, &registry(), &plugins()).unwrap()
+    };
+    assert_eq!(read("1"), read("1"));
+    assert_ne!(read("1"), read("2"));
+    let mut without = read("1");
+    without.entities[0].opaque.clear();
+    assert_ne!(without, read("1"));
+}
+
+#[test]
+fn templates_refuse_plugin_components() {
+    let text = "Template(\n    format: 1,\n    description: \"t\",\n    traits: {},\n    components: {\n        \"acme.hello.X\": 1,\n    },\n)\n";
+    let err = concordia_scene::read_template(text, &registry()).unwrap_err();
+    assert!(
+        matches!(&err, SceneError::UnknownComponent { name, .. } if name == "acme.hello.X"),
+        "templates read no opaque components: {err:?}"
+    );
+}
+
+#[test]
+fn a_registered_non_component_type_does_not_hide_a_plugin_component() {
+    let mut reg = registry();
+    let mut desc = Speed::type_info().to_desc();
+    desc.name = "acme.hello.Speed".into();
+    reg.register_dynamic(&desc).unwrap();
+    let text = one_entity("                \"acme.hello.Speed\": 1,\n");
+    let doc = read_scene_with(&text, &reg, &plugins()).unwrap();
+    assert!(
+        doc.entities[0].opaque.contains_key("acme.hello.Speed"),
+        "a type that is not a component leaves the name to the missing plugin"
+    );
+    let err = read_scene(&text, &reg).unwrap_err();
+    assert!(
+        matches!(err, SceneError::UnknownComponent { .. }),
+        "{err:?}"
+    );
+}

@@ -9,7 +9,7 @@ use concordia_evolve::PluginId;
 use serde_json::Value;
 
 use crate::error::SceneError;
-use crate::model::{OpaqueBody, OpaqueComponent, OpaqueValue};
+use crate::model::{OpaqueBody, OpaqueComponent, OpaqueValue, RawOpaque};
 use crate::syntax::{Body, Kind, Node, parse};
 use crate::write::quote;
 
@@ -69,15 +69,15 @@ impl OpaqueComponent {
 
     /// Reads the JSON form of component `name` back, checking it.
     pub fn from_json(name: &str, json: Value) -> Result<Self, SceneError> {
-        let component: Self =
+        let raw: RawOpaque =
             serde_json::from_value(json).map_err(|e| invalid(name, e.to_string()))?;
-        match component.name == name {
-            true => Ok(component),
-            false => Err(invalid(
+        if raw.name != name {
+            return Err(invalid(
                 name,
-                format!("the stored value is named {:?}", component.name),
-            )),
+                format!("the stored value is named {:?}", raw.name),
+            ));
         }
+        Self::new(&raw.name, raw.plugin, raw.value)
     }
 
     /// The op that stores this component on entity `id`.

@@ -266,3 +266,87 @@ fn opaque_components_are_not_writable_in_play() {
         "play never touches the edit world's opaque values"
     );
 }
+
+#[test]
+fn unknown_plugin_components_stay_unregistered_for_every_write() {
+    let mut h = opened();
+    let calls = [
+        (
+            "component.add",
+            json!({"entity": TURRET, "component": "acme.other.Thing"}),
+        ),
+        (
+            "component.patch",
+            json!({"entity": TURRET, "component": "acme.other.Thing", "patch": {}}),
+        ),
+        (
+            "component.remove",
+            json!({"entity": TURRET, "component": "acme.other.Thing"}),
+        ),
+    ];
+    for (method, params) in calls {
+        let err = h.err(method, params);
+        assert_eq!(
+            err.kind,
+            ApiErrorKind::ComponentNotRegistered,
+            "{method}: {err:?}"
+        );
+    }
+}
+
+#[test]
+fn getting_a_missing_opaque_component_is_an_unknown_component() {
+    let get = |h: &mut Harness, entity: &str| {
+        h.err(
+            "component.get",
+            json!({"entity": entity, "component": "acme.hello.Spinner"}),
+        )
+        .kind
+    };
+    let mut h = opened();
+    assert_eq!(
+        get(&mut h, BARREL),
+        ApiErrorKind::ComponentNotRegistered,
+        "the entity lacks it"
+    );
+    assert_eq!(
+        get(&mut h, "0193a1c2-7e40-7000-8000-0000000000ff"),
+        ApiErrorKind::ComponentNotRegistered,
+        "no such entity"
+    );
+    let mut empty = Harness::with_config(tempfile::tempdir().unwrap(), |c| {
+        c.known_plugins = BTreeSet::from([hello()])
+    });
+    assert_eq!(
+        get(&mut empty, TURRET),
+        ApiErrorKind::ComponentNotRegistered,
+        "no scene open"
+    );
+}
+
+#[test]
+fn a_malformed_opaque_value_is_a_value_error_on_save() {
+    let mut h = opened();
+    let forged = concordia_command::EditOp::Opaque {
+        id: TURRET.parse().unwrap(),
+        component: "acme.hello.Forged".into(),
+        value: Some(json!({
+            "name": "acme.hello.Forged",
+            "plugin": "acme.hello",
+            "value": {"Num": "1),\n    evil: ("},
+        })),
+    };
+    h.engine
+        .commit_edits_as("agent:test".parse().unwrap(), "forge", vec![forged])
+        .unwrap();
+    let err = h.err("scene.text", json!({}));
+    assert_eq!(err.kind, ApiErrorKind::ValueInvalid, "{err:?}");
+    assert_eq!(err.kind.code(), -32003);
+    assert!(
+        err.message
+            .starts_with("opaque component \"acme.hello.Forged\": it is not a scene value"),
+        "{}",
+        err.message
+    );
+    assert_eq!(err.data.extra["component"], json!("acme.hello.Forged"));
+}

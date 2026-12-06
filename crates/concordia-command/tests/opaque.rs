@@ -140,3 +140,106 @@ fn empty_opaque_table_leaves_state_hash_unchanged() {
         "emptied again: as before"
     );
 }
+
+fn ids(n: u64) -> Vec<concordia_core::id::EntityId> {
+    use concordia_core::id::IdSource;
+    let mut source = concordia_core::id::DeterministicIdGen::new(n);
+    (0..2).map(|_| source.next_id().unwrap()).collect()
+}
+
+/// A world with entities `ids` and the opaque `values` stored in the given order.
+fn world_with(
+    ids: &[concordia_core::id::EntityId],
+    values: &[(usize, &str, Value)],
+) -> concordia_terra::World {
+    let mut world = concordia_terra::World::new();
+    for id in ids {
+        world.spawn_with_id(*id).unwrap();
+    }
+    for (at, name, value) in values {
+        OpaqueTable::in_world(&mut world).set(ids[*at], name, Some(value.clone()));
+    }
+    world
+}
+
+#[test]
+fn opaque_hash_is_independent_of_insertion_order_and_names_the_value() {
+    let e = ids(3);
+    let entries = [
+        (0, "acme.hello.B", json!("x")),
+        (0, "acme.hello.A", json!(1)),
+        (1, "acme.hello.A", json!([true])),
+    ];
+    let forward = world_with(&e, &entries);
+    let mut reversed_entries = entries.clone();
+    reversed_entries.reverse();
+    let reversed = world_with(&e, &reversed_entries);
+    assert_eq!(
+        forward.state_digest().unwrap(),
+        reversed.state_digest().unwrap(),
+        "sorted by entity, then name"
+    );
+    let renamed = world_with(
+        &e,
+        &[
+            (0, "acme.hello.C", json!("x")),
+            (0, "acme.hello.A", json!(1)),
+            (1, "acme.hello.A", json!([true])),
+        ],
+    );
+    assert_ne!(
+        forward.state_hash().unwrap(),
+        renamed.state_hash().unwrap(),
+        "the same bytes under another name hash differently"
+    );
+    let moved = world_with(
+        &e,
+        &[
+            (1, "acme.hello.B", json!("x")),
+            (0, "acme.hello.A", json!(1)),
+            (1, "acme.hello.A", json!([true])),
+        ],
+    );
+    assert_ne!(
+        forward.state_hash().unwrap(),
+        moved.state_hash().unwrap(),
+        "the same value on another entity hashes differently"
+    );
+}
+
+#[test]
+fn opaque_table_reads_by_entity_and_name() {
+    let e = ids(4);
+    let mut table = OpaqueTable::default();
+    assert!(table.is_empty());
+    table.set(e[0], "acme.hello.A", Some(json!(1)));
+    table.set(e[0], "acme.hello.B", Some(json!(2)));
+    table.set(e[1], "acme.hello.A", Some(json!(3)));
+    assert_eq!(table.get(e[0], "acme.hello.B"), Some(&json!(2)));
+    assert_eq!(table.get(e[1], "acme.hello.A"), Some(&json!(3)));
+    assert_eq!(table.get(e[1], "acme.hello.B"), None);
+    assert_eq!(table.of(e[0]).unwrap().len(), 2);
+    assert_eq!(table.of(e[1]).unwrap().len(), 1);
+    assert_eq!(
+        table.set(e[0], "acme.hello.A", None),
+        Some(json!(1)),
+        "clearing returns the old value"
+    );
+    assert_eq!(table.set(e[1], "acme.hello.A", None), Some(json!(3)));
+    assert!(table.of(e[1]).is_none(), "an emptied entity is dropped");
+    assert_eq!(table.take(e[0]).len(), 1);
+    assert!(table.is_empty());
+}
+
+#[test]
+fn opaque_op_names_its_entity_and_labels_its_transaction() {
+    let mut fx = Fixture::new();
+    let a = fx.entity_id();
+    fx.one("agent:x", spawn(a, "A", 1.0));
+    let op = opaque(a, "acme.hello.Spin", Some(json!(1)));
+    assert_eq!(op.entity(), Some(a), "events list the touched entity");
+    assert_eq!(op.default_label(), "opaque");
+    fx.one("agent:x", op);
+    let last = fx.log.history(1).pop().unwrap();
+    assert_eq!(last.label, "opaque", "history shows the implicit label");
+}

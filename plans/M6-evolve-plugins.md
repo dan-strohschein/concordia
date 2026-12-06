@@ -218,6 +218,9 @@ _(pending)_
 - **Every `[plugins]` id is known, enabled or not,** plus `evolve.lock`'s: a disabled plugin's components become opaque at the next `scene.open` (D7). A broken `evolve.lock` is a project error naming the file. The lock file name is a private constant in `concordia-app` for now (6.6a may own a shared one).
 - **`NotPermitted` (−32016)** for writes, with `data.plugin`/`data.component` and only the plugin suggestions (the kind's Studio default is dropped). **`component.remove` is refused too:** opaque components are read-only (D6); edit the file or enable the plugin to drop one.
 - **`component.get` shows `{opaque: true, plugin, ron}`** inside `value`, so no result schema, generated editor type or `tools/list` changes.
+- **Templates refuse plugin components** (`UnknownComponent`): a template is a recipe for spawning, and a missing plugin's component can't be spawned meaningfully; scenes and prefabs keep them, templates don't.
+- **A malformed opaque value is `ValueInvalid` (−32003)** with `data.component`, raised when the scene is written (`scene.text`/`scene.save`). `scene.open` cannot produce one: values parsed from text are valid by construction; only a forged `EditOp::Opaque` can store a bad one.
+- **A registered type that is not a component doesn't hide a plugin component** of that name: it stays opaque.
 - **The longest known id owns a name** (`acme.hello.extra.X` with both `acme.hello` and `acme.hello.extra` known).
 - **Play:** the play world clones the table (reads and hashes match); processors never see it, and play writes to opaque names are refused.
 - **Other engines:** the plugin-scoped name follows Unreal's module-scoped class paths (D6). Godot 4 is the closest match: a node or resource of a missing GDExtension class loads as `MissingNode`/`MissingResource` and keeps its properties. Bevy's scene deserializer refuses unregistered types. Keeping the value read-only and byte-identical is our approved design (D6).
