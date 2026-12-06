@@ -1291,3 +1291,44 @@ fn approve_records_the_built_library_hash() {
         "{printed}"
     );
 }
+
+const PROCESS: &str = r#"[plugin]
+id = "acme.echo"
+version = "0.1.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Echoes."
+
+[[module]]
+kind = "process"
+path = "bin/echo.py"
+targets = ["tool"]
+launcher = ["python3", "-I"]
+gen = { id = "echo", kind = "texture", extensions = ["txt"] }
+"#;
+
+/// A process module runs code with the user's rights, so `list` and `check` ask for the same
+/// approval as a native one (M6 6.7b, D3), and `approve` gives it.
+#[test]
+fn process_plugins_need_approval_like_native_ones() {
+    let fx = Fixture::new();
+    let dir = fx.plugin("plugins/echo", PROCESS);
+    write(&dir, "bin/echo.py", "print('{}')\n");
+    ok(&fx.cli(&["add", "plugins/echo"]));
+    let row = |fx: &Fixture| fx.list_json()["plugins"][0].clone();
+    assert_eq!(row(&fx)["approval"], "needs_approval");
+    let (passed, report) = fx.check_json(&[]);
+    assert!(!passed, "{report:#}");
+    let unapproved = problem(&report, "acme.echo", "lock", "will not run or load");
+    assert!(
+        unapproved["suggestion"]
+            .as_str()
+            .unwrap()
+            .contains("concordia plugin approve acme.echo")
+    );
+    ok(&fx.cli(&["approve", "acme.echo"]));
+    assert_eq!(row(&fx)["approval"], "approved");
+    assert!(fx.check_json(&[]).0);
+    assert!(fx.lock_text().contains("launcher = [\"python3\", \"-I\"]"));
+}
