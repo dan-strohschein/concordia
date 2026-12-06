@@ -1324,3 +1324,29 @@ fn plugins_section_parses_and_refuses_unpinned_git() {
     assert!(matches!(err, AppError::Manifest { .. }), "{err}");
     assert!(err.to_string().contains("pin"), "{err}");
 }
+
+#[test]
+fn manifest_with_plugins_serialises_the_section_and_round_trips() {
+    let (_dir, project) = project_with(
+        "[project]\nname = \"p\"\n\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\" }\n\
+         \"acme.off\" = { git = \"https://e.com/off.git\", \
+         rev = \"0123456789abcdef0123456789abcdef01234567\", enabled = false, \
+         license_override = \"demo only\" }\n",
+    );
+    let manifest = project.unwrap().manifest;
+    let text = toml::to_string(&manifest).unwrap();
+    for needle in [
+        "[plugins",
+        "acme.hello",
+        "plugins/hello",
+        "acme.off",
+        "0123456789abcdef0123456789abcdef01234567",
+        "enabled = false",
+        "license_override = \"demo only\"",
+    ] {
+        assert!(text.contains(needle), "{needle}: {text}");
+    }
+    let again: concordia_app::Manifest = toml::from_str(&text).unwrap();
+    assert_eq!(again, manifest);
+    assert_eq!(again.plugins.as_ref().map(|p| p.len()), Some(2));
+}
