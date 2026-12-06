@@ -2545,3 +2545,12 @@
 @calls [EngineModule.resources, check_resource, EngineModule.name, internal]
 @source_file crates/concordia-api/src/resource.rs
 @source_line 70
+
+---
+
+@fn Engine.scene_read_options
+@purpose How this engine reads scenes and prefabs: with the project's known plugin ids
+@sig (self) -> ReadOptions
+@calls [concordia-scene.ReadOptions.new]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 227

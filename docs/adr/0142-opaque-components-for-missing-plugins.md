@@ -9,10 +9,20 @@ Today the scene reader refuses unknown components (`SceneError::UnknownComponent
 ## Decision
 - Plugin components are always namespaced `"<plugin-id>.<Type>"`, matching Unreal's module-scoped class paths.
 - An unknown name whose prefix is a plugin id the project knows becomes an opaque component. It is kept, read-only and re-emitted byte for byte. Any other unknown name is still an error with did-you-mean.
-- **No scene-format change** and no version bump. Spike S2 chooses between a generic canonical re-emit and source span slicing.
+- **No scene-format change** and no version bump. Spike S2 chose the **generic canonical re-emit** (method 1): it reproduced 29/29 canonical repo files and 5,000 proptest scenes byte for byte, with no parser change. The value is kept as `OpaqueValue`, an owned mirror of the syntax tree (source field order and number tokens verbatim), and printed by a generic printer in the canonical layout.
+- **Known plugins** come from the project: the ids in `[plugins]` (enabled or not) and in `evolve.lock`. The reader takes them as `ReadOptions`; the default is none, which is the old reader exactly.
+- **The open scene keeps opaque values in `OpaqueTable`,** a Terra world resource (entity → name → the component as JSON). It changes only through `EditOp::Opaque`, and `EditOp::Despawn` takes an entity's entries into its inverse. So undo, redo, despawn and journal replay restore them, as they do typed components.
+- **The state hash includes opaque values when there are any** (sorted by entity, then name; an `@opaque` digest part). An absent or empty table adds nothing, so every world without plugins hashes as before.
+- **Read-only:** `component.set|patch|add|remove` on an opaque name return `NotPermitted` (−32016) with `data.plugin` and the suggestions `concordia plugin add <id>` and `plugin.enable`; `component.get` returns `{opaque: true, plugin, ron}`. Play writes are refused too.
+- **Copies:** `entity.duplicate` and `instantiate_prefab` copy opaque entries through `OpaqueValue::remap`, which mirrors `remap` on JSON (values equal to an old id are replaced; map keys are not).
+- **Re-enable:** once the plugin registers the type, the next `scene.open` reads the name through the registry like any component, so the value is validated before it becomes typed.
 
 ## Consequences
-To be completed by 6.5a.
+- Scenes survive a missing or disabled plugin, and saving them changes no byte (the only non-canonical inputs that change are those `concordia fmt` would change anyway, such as comments).
+- `concordia-scene` depends on `concordia-evolve` for `PluginId` (pure, no cycle).
+- `EditOp` gains a variant. Journals without plugins are byte-identical.
+- An opaque value is trusted only after it reads back as itself (`OpaqueComponent::new` and JSON deserialization print and re-parse it), so a forged journal entry cannot inject scene text.
+- Processors never see opaque components, so they cannot change a simulation; the play world carries a copy only so that reads and the state hash match.
 
 ## Alternatives considered
 - Dropping unknown components with a warning: rejected, because it loses data.

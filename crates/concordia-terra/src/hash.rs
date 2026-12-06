@@ -7,6 +7,7 @@ use concordia_core::rng::SimRng;
 use concordia_reflect::canonical_hash;
 
 use crate::error::EcsError;
+use crate::opaque::OpaqueTable;
 use crate::sim::SimClock;
 use crate::world::World;
 
@@ -61,7 +62,7 @@ impl<'de> serde::Deserialize<'de> for WorldHash {
 }
 
 /// A world hash plus one hash per part: each hashed component by name, and `@entities`,
-/// `@clock`, `@rng` and `@signals`; a divergence report names the parts that differ.
+/// `@clock`, `@rng`, `@signals` and (when there are any) `@opaque`; a divergence report names the parts that differ.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StateDigest {
     /// The world hash ([`World::state_hash`]).
@@ -126,7 +127,11 @@ impl World {
         self.hash_clock(&mut h);
         self.hash_rng(&mut h);
         self.signals.hash(&mut h)?;
+        self.hash_opaque(&mut h);
         if let Some(parts) = parts {
+            if self.has_opaque() {
+                self.hash_opaque(parts.part("@opaque"));
+            }
             self.hash_clock(parts.part("@clock"));
             self.hash_rng(parts.part("@rng"));
             self.signals.hash(parts.part("@signals"))?;
@@ -170,6 +175,28 @@ impl World {
             }
         }
         Ok(())
+    }
+
+    fn has_opaque(&self) -> bool {
+        self.resource::<OpaqueTable>()
+            .is_some_and(|t| !t.is_empty())
+    }
+
+    /// Opaque component values (ADR-0142), sorted by entity then name; nothing when there are
+    /// none, so worlds without plugins hash exactly as before.
+    fn hash_opaque(&self, h: &mut blake3::Hasher) {
+        let Some(table) = self.resource::<OpaqueTable>().filter(|t| !t.is_empty()) else {
+            return;
+        };
+        h.update(b"@opaque");
+        for (id, name, value) in table.iter() {
+            h.update(id.as_uuid().as_bytes());
+            h.update(&(name.len() as u64).to_le_bytes());
+            h.update(name.as_bytes());
+            let json = value.to_string();
+            h.update(&(json.len() as u64).to_le_bytes());
+            h.update(json.as_bytes());
+        }
     }
 
     fn hash_clock(&self, h: &mut blake3::Hasher) {

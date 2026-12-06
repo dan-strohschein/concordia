@@ -65,7 +65,11 @@ fn scene_with_missing_plugin_components_roundtrips_byte_identical() {
 
     let prefab = fixture("opaque/plugins.prefab.ron");
     let prefab_doc = read_prefab_with(&prefab, &registry(), &plugins()).unwrap();
-    assert_eq!(write_prefab(&prefab_doc).unwrap(), prefab, "prefab round trip");
+    assert_eq!(
+        write_prefab(&prefab_doc).unwrap(),
+        prefab,
+        "prefab round trip"
+    );
 }
 
 #[test]
@@ -135,12 +139,22 @@ fn no_known_plugins_reader_is_unchanged() {
     let plugin_scene = fixture("opaque/plugins.scene.ron");
     let old = read_scene(&plugin_scene, &reg).unwrap_err();
     let new = read_scene_with(&plugin_scene, &reg, &none).unwrap_err();
-    assert_eq!(new, old, "without known plugins, plugin components are unknown");
-    assert!(matches!(new, SceneError::UnknownComponent { .. }), "{new:?}");
+    assert_eq!(
+        new, old,
+        "without known plugins, plugin components are unknown"
+    );
+    assert!(
+        matches!(new, SceneError::UnknownComponent { .. }),
+        "{new:?}"
+    );
 
     let mut world = World::new();
-    load_into_world(&read_scene(&fixture("gadget.scene.ron"), &reg).unwrap(), &mut world, &reg)
-        .unwrap();
+    load_into_world(
+        &read_scene(&fixture("gadget.scene.ron"), &reg).unwrap(),
+        &mut world,
+        &reg,
+    )
+    .unwrap();
     assert!(
         world.resource::<OpaqueTable>().is_none(),
         "no opaque entries, no side table"
@@ -184,7 +198,11 @@ fn reenabled_plugin_component_becomes_typed_again() {
         entity.components["acme.hello.Speed"].to_json().unwrap(),
         serde_json::json!({"rate": 2.5, "tags": ["a"]})
     );
-    assert_eq!(write_scene(&enabled).unwrap(), text, "typed and opaque merge sorted");
+    assert_eq!(
+        write_scene(&enabled).unwrap(),
+        text,
+        "typed and opaque merge sorted"
+    );
 
     let bad = text.replace("rate: 2.5", "rate: \"fast\"");
     let err = read_scene_with(&bad, &reg, &plugins()).unwrap_err();
@@ -229,7 +247,10 @@ fn prefab_opaque_components_are_copied_with_remapped_references() {
     assert_eq!(opaque.len(), 2, "{opaque:?}");
     let spinner = &opaque[&(root, "acme.hello.Spinner".to_owned())];
     assert!(
-        spinner.value().to_ron().contains(&format!("Some({:?})", barrel.to_string())),
+        spinner
+            .value()
+            .to_ron()
+            .contains(&format!("Some({:?})", barrel.to_string())),
         "the target follows the copy: {}",
         spinner.value().to_ron()
     );
@@ -265,7 +286,11 @@ fn opaque_value_remap_mirrors_json_remap() {
 #[test]
 fn opaque_component_checks_its_name_and_value() {
     let plugin = PluginId::new("acme.hello").unwrap();
-    let ok = OpaqueComponent::new("acme.hello.Spin", plugin.clone(), OpaqueValue::Num("1".into()));
+    let ok = OpaqueComponent::new(
+        "acme.hello.Spin",
+        plugin.clone(),
+        OpaqueValue::Num("1".into()),
+    );
     assert!(ok.is_ok());
     for name in ["acme.other.Spin", "acme.hello", "acme.hello."] {
         let err = OpaqueComponent::new(name, plugin.clone(), OpaqueValue::Num("1".into()));

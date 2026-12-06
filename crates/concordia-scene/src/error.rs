@@ -100,6 +100,14 @@ pub enum SceneError {
         /// JSON Pointer of the value.
         pointer: String,
     },
+    /// An opaque component (ADR-0142) is malformed: a bad name or a value that is not scene text.
+    #[error("opaque component {component:?}: {message}")]
+    InvalidOpaque {
+        /// Component name.
+        component: String,
+        /// What is wrong.
+        message: String,
+    },
     /// A world operation failed while loading.
     #[error(transparent)]
     World(#[from] EcsError),

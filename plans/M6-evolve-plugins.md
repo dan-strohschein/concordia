@@ -157,7 +157,29 @@ _(pending)_
 _(pending)_
 
 #### 6.5a
-_(pending)_
+**Built (2026-12-06):** opaque components for missing plugins (ADR-0142, completed; stays Proposed). M0 open question 2 (unknown components) is resolved.
+- **`concordia-scene`:** `OpaqueComponent { name, plugin: PluginId, value: OpaqueValue }` and `OpaqueValue`/`OpaqueBody`, an owned mirror of the syntax kinds that keeps source field order and number tokens verbatim. `EntityDoc.opaque` (and `EntityDoc::new`). `ReadOptions` (known plugin ids; the default is none) with `read_scene_with`/`read_prefab_with`; an unregistered `<known-id>.<Type>` becomes opaque (the longest known id wins), every other unknown name keeps `UnknownComponent` with did-you-mean. The writer merges typed and opaque components in sorted-name order and prints opaque ones with the generic printer ported from S2. `load_into_world`/`snapshot_world` move them through the world's `OpaqueTable`; `opaque_components(world, id)`; `OpaqueValue::remap`, `OpaqueComponent::remapped`/`store_op`/`to_json`/`from_json`; `instantiate_prefab` appends one `EditOp::Opaque` per opaque component after its spawns. `SceneError::InvalidOpaque`.
+- **`concordia-terra`:** `OpaqueTable`, a world resource (entity → name → JSON), hashed into `state_hash`/`state_digest` (`@opaque`) only when non-empty.
+- **`concordia-command`:** `EditOp::Opaque { id, component, value }` (refused for a missing entity or a registered component); `Despawn`'s inverse restores the entity's opaque entries.
+- **`concordia-api`:** `EngineConfig.known_plugins`, `Engine::scene_read_options`; `scene.open` reads with them; `entity.duplicate` copies opaque entries with remapped references; `component.set|patch|add|remove` on an opaque name return `NotPermitted` naming the plugin; `component.get` returns `{opaque: true, plugin, ron}`.
+- **`concordia-app`:** `Project::known_plugins()` (`[plugins]` ids, enabled or not, plus `evolve.lock` ids) fills `EngineConfig.known_plugins`. **`concordia-assets`:** `prefab_doc_with`, used by `prefab.instantiate`.
+- **S2's numbers** (method 1, generic re-emit): 29/29 canonical repo scenes and prefabs, 5,000/5,000 proptest scenes byte-identical; the only difference anywhere was the regenerated header comment of `noncanonical.scene.ron`, which `concordia fmt` changes too.
+- **Tests:** `cargo nextest run -p concordia-scene --test opaque --test proptest_roundtrip -E 'test(opaque)'` (`scene_with_missing_plugin_components_roundtrips_byte_identical`, `unknown_non_plugin_component_is_still_an_error`, `reenabled_plugin_component_becomes_typed_again`, `no_known_plugins_reader_is_unchanged`, `prefab_opaque_components_are_copied_with_remapped_references`, the proptest `opaque_values_roundtrip` and four more); `-p concordia-command --test opaque` (incl. `empty_opaque_table_leaves_state_hash_unchanged`); `-p concordia-api --test opaque` (`opaque_component_survives_duplicate_and_prefab`, `setting_an_opaque_component_names_the_missing_plugin`, `despawn_and_undo_restore_opaque_components`, `opaque_components_are_not_writable_in_play`, the save round trip); `-p concordia-app --test integration -E 'test(/^opaque::/)'`.
+
+**Decisions:**
+- **Method 1, the generic re-emit** (S2's rule: 100% of canonical files). No parser change, and the value stays a tree, so ids remap on it as on JSON.
+- **The side table is a Terra world resource changed through `EditOp::Opaque`,** not a field of `OpenScene` as the brief sketched: undo, redo, despawn and journal replay see only the world, so a table outside it could not be restored. It lives in `concordia-terra` (re-exported by `concordia-command`) so the state hash can include it.
+- **Opaque values feed the state hash when there are any:** a hand edit of an opaque value then makes a resumed journal `stale` instead of silently restoring undo history over different data, and replays compare them too. Sorted by entity then name, as compact JSON; an absent or empty table adds nothing, so every world without plugins (and `m1_gate_state_hash`) hashes exactly as before.
+- **The table stores the component as JSON** (`OpaqueComponent`'s serde form), because `concordia-command`/`concordia-terra` cannot depend on `concordia-scene`. JSON coming back in is checked: the name must be `<plugin>.<Type>`, and the value must print and re-parse as itself, so a forged journal entry cannot inject scene text.
+- **`PluginId` is `concordia-evolve`'s** (no cycle: it depends only on `concordia-core`).
+- **Every `[plugins]` id is known, enabled or not,** plus `evolve.lock`'s: a disabled plugin's components become opaque at the next `scene.open` (D7). A broken `evolve.lock` is a project error naming the file. The lock file name is a private constant in `concordia-app` for now (6.6a may own a shared one).
+- **`NotPermitted` (−32016)** for writes, with `data.plugin`/`data.component` and only the plugin suggestions (the kind's Studio default is dropped). **`component.remove` is refused too:** opaque components are read-only (D6); edit the file or enable the plugin to drop one.
+- **`component.get` shows `{opaque: true, plugin, ron}`** inside `value`, so no result schema, generated editor type or `tools/list` changes.
+- **The longest known id owns a name** (`acme.hello.extra.X` with both `acme.hello` and `acme.hello.extra` known).
+- **Play:** the play world clones the table (reads and hashes match); processors never see it, and play writes to opaque names are refused.
+- **Other engines:** the plugin-scoped name follows Unreal's module-scoped class paths (D6). Godot 4 is the closest match: a node or resource of a missing GDExtension class loads as `MissingNode`/`MissingResource` and keeps its properties. Bevy's scene deserializer refuses unregistered types. Keeping the value read-only and byte-identical is our approved design (D6).
+
+**Known gaps:** none. **Left for later:** `concordia fmt` still reads without known plugins (a scene with plugin components fails `fmt` until 6.6a/6.5b passes the project's ids); `scene.info.components_in_use` and `entity.get` don't list opaque names yet (useful for 6.5b's `plugin.check`).
 
 #### 6.6a
 _(pending)_

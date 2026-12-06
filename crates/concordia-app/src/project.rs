@@ -7,8 +7,8 @@ use std::sync::Arc;
 use concordia_anim::AnimModule;
 use concordia_api::EngineModule;
 use concordia_assets::{AssetsModule, Importer};
-use concordia_evolve::PluginId;
 use concordia_audio::{AudioModule, AudioSettings, Backend, CpalDevice, read_buses};
+use concordia_evolve::{Lockfile, PluginId};
 use concordia_import_fbx::FbxImporter;
 use concordia_import_gltf::GltfImporter;
 use concordia_import_godot::map::GodotFormat;
@@ -57,6 +57,9 @@ impl std::fmt::Debug for RigUnits {
             .finish()
     }
 }
+
+/// The project's resolved plugins (M6 6.1), beside `concordia.toml`.
+const LOCK_FILE: &str = "evolve.lock";
 
 /// How long the file watcher waits for a burst of writes (an editor's save) to settle.
 pub const WATCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(150);
@@ -181,12 +184,32 @@ impl Project {
         config.sim_seed = sim.seed;
         config.journal.sync = self.manifest.journal.sync;
         config.modules = self.modules_for(playback)?;
+        config.known_plugins = self.known_plugins()?;
         Ok(config)
     }
 
     /// The plugin ids the project knows: `[plugins]` (enabled or not) and `evolve.lock`.
     pub fn known_plugins(&self) -> Result<BTreeSet<PluginId>, AppError> {
-        Ok(BTreeSet::new())
+        let mut ids: BTreeSet<PluginId> = self
+            .manifest
+            .plugins
+            .iter()
+            .flat_map(|plugins| plugins.keys().cloned())
+            .collect();
+        let path = self.root.join(LOCK_FILE);
+        let file_error = |message: String| AppError::File {
+            path: path.clone(),
+            message,
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                let lock = Lockfile::parse(&text).map_err(|e| file_error(e.to_string()))?;
+                ids.extend(lock.entries().map(|entry| entry.id.clone()));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(file_error(e.to_string())),
+        }
+        Ok(ids)
     }
 
     /// The input map the manifest names (empty if none).

@@ -27,9 +27,15 @@ fn opaque_op_stores_a_value_and_undo_clears_it() {
     let a = fx.entity_id();
     fx.one("agent:x", spawn(a, "A", 1.0));
     assert!(fx.world.resource::<OpaqueTable>().is_none());
-    fx.one("agent:x", opaque(a, "acme.hello.Spin", Some(json!({"Num": "1"}))));
+    fx.one(
+        "agent:x",
+        opaque(a, "acme.hello.Spin", Some(json!({"Num": "1"}))),
+    );
     assert_eq!(stored(&fx, a, "acme.hello.Spin"), Some(json!({"Num": "1"})));
-    fx.one("agent:x", opaque(a, "acme.hello.Spin", Some(json!({"Num": "2"}))));
+    fx.one(
+        "agent:x",
+        opaque(a, "acme.hello.Spin", Some(json!({"Num": "2"}))),
+    );
     fx.log
         .undo(&mut fx.world, &mut fx.reg, author("agent:x"))
         .unwrap();
@@ -74,7 +80,10 @@ fn opaque_op_is_refused_for_a_missing_entity_or_a_registered_component() {
         opaque(a, "acme.hello.Spin", Some(json!(1))),
         &mut fx.ids,
     );
-    assert!(matches!(missing, Err(CommandError::OpFailed { .. })), "{missing:?}");
+    assert!(
+        matches!(missing, Err(CommandError::OpFailed { .. })),
+        "{missing:?}"
+    );
     fx.one("agent:x", spawn(a, "A", 1.0));
     let typed = fx.log.apply_one(
         &mut fx.world,
@@ -84,7 +93,10 @@ fn opaque_op_is_refused_for_a_missing_entity_or_a_registered_component() {
         opaque(a, "Pos", Some(json!(1))),
         &mut fx.ids,
     );
-    assert!(matches!(typed, Err(CommandError::OpFailed { .. })), "{typed:?}");
+    assert!(
+        matches!(typed, Err(CommandError::OpFailed { .. })),
+        "{typed:?}"
+    );
     assert!(fx.world.resource::<OpaqueTable>().is_none());
 }
 
@@ -95,14 +107,26 @@ fn empty_opaque_table_leaves_state_hash_unchanged() {
     fx.one("agent:x", spawn(a, "A", 1.0));
     let plain = fx.world.state_digest().unwrap();
     fx.world.insert_resource(OpaqueTable::default());
-    assert_eq!(fx.world.state_digest().unwrap(), plain, "an empty table is not hashed");
+    assert_eq!(
+        fx.world.state_digest().unwrap(),
+        plain,
+        "an empty table is not hashed"
+    );
 
     fx.one("agent:x", opaque(a, "acme.hello.Spin", Some(json!("x"))));
     let with = fx.world.state_digest().unwrap();
     assert_ne!(with.world, plain.world, "opaque values feed the hash");
-    assert!(with.parts.contains_key("@opaque"), "{:?}", with.parts.keys());
+    assert!(
+        with.parts.contains_key("@opaque"),
+        "{:?}",
+        with.parts.keys()
+    );
     fx.one("agent:x", opaque(a, "acme.hello.Spin", Some(json!("y"))));
-    assert_ne!(fx.hash(), with.world, "a changed opaque value changes the hash");
+    assert_ne!(
+        fx.hash(),
+        with.world,
+        "a changed opaque value changes the hash"
+    );
     fx.log
         .undo(&mut fx.world, &mut fx.reg, author("agent:x"))
         .unwrap();
@@ -110,5 +134,9 @@ fn empty_opaque_table_leaves_state_hash_unchanged() {
     fx.log
         .undo(&mut fx.world, &mut fx.reg, author("agent:x"))
         .unwrap();
-    assert_eq!(fx.world.state_digest().unwrap(), plain, "emptied again: as before");
+    assert_eq!(
+        fx.world.state_digest().unwrap(),
+        plain,
+        "emptied again: as before"
+    );
 }

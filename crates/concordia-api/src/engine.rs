@@ -12,8 +12,8 @@ use concordia_core::id::{DeterministicIdGen, IdError, IdSource, SessionId, Syste
 use concordia_core::jobs::JobSystem;
 use concordia_core::log::{LogConfig, LogRing};
 use concordia_core::time::TickRate;
-use concordia_reflect::TypeRegistry;
 use concordia_evolve::PluginId;
+use concordia_reflect::TypeRegistry;
 use concordia_scene::{ReadOptions, SceneMeta};
 use concordia_terra::{SimLoop, World};
 use serde_json::Value;
@@ -225,7 +225,7 @@ impl Engine {
 
     /// How this engine reads scenes and prefabs: with the project's known plugin ids.
     pub fn scene_read_options(&self) -> ReadOptions {
-        ReadOptions::default()
+        ReadOptions::new(self.config.known_plugins.iter().cloned())
     }
 
     /// Every method this engine serves (core and modules), sorted by name.

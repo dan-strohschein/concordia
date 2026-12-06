@@ -146,14 +146,21 @@ fn setting_an_opaque_component_names_the_missing_plugin() {
     for (method, params) in calls {
         let err = h.err(method, params);
         assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{method}: {err:?}");
-        assert!(err.message.contains("acme.hello"), "{method}: {}", err.message);
+        assert!(
+            err.message.contains("acme.hello"),
+            "{method}: {}",
+            err.message
+        );
         assert_eq!(err.data.extra["plugin"], json!("acme.hello"), "{method}");
         let suggestions = err.data.suggestions.join("\n");
         assert!(
             suggestions.contains("concordia plugin add acme.hello"),
             "{method}: {suggestions}"
         );
-        assert!(suggestions.contains("plugin.enable"), "{method}: {suggestions}");
+        assert!(
+            suggestions.contains("plugin.enable"),
+            "{method}: {suggestions}"
+        );
     }
     assert_eq!(text(&mut h), SCENE, "nothing changed");
     assert!(opaque_ron(&mut h, TURRET, "acme.hello.Spinner").contains("rate: 1.0e-7"));
@@ -193,7 +200,7 @@ fn despawn_and_undo_restore_opaque_components() {
 #[test]
 fn opaque_component_survives_duplicate_and_prefab() {
     let mut h = opened();
-    let copies = h.ok("entity.duplicate", json!({"id": TURRET}))["ids"].clone();
+    let copies = h.ok("entity.duplicate", json!({"ids": [TURRET]}))["ids"].clone();
     let copy = copies[0].as_str().unwrap().to_owned();
     let children = h.ok(
         "query.run",
@@ -253,5 +260,9 @@ fn opaque_components_are_not_writable_in_play() {
     assert_eq!(seen["opaque"], json!(true), "{seen}");
     h.ok("sim.step", json!({"ticks": 3}));
     h.ok("sim.stop", json!({}));
-    assert_eq!(text(&mut h), SCENE, "play never touches the edit world's opaque values");
+    assert_eq!(
+        text(&mut h),
+        SCENE,
+        "play never touches the edit world's opaque values"
+    );
 }

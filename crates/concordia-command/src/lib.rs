@@ -26,11 +26,11 @@ mod error;
 mod journal;
 mod log;
 mod op;
-mod opaque;
 mod replay;
 mod txn;
 
 pub use actor::{ACTOR_PATTERN, Actor, ActorError, ActorKind, Author};
+pub use concordia_terra::OpaqueTable;
 pub use documents::{
     Documents, MemoryDocuments, ProjectDocuments, bytes_hash, check_document_path, text_hash,
 };
@@ -41,6 +41,5 @@ pub use journal::{
 };
 pub use log::{CommandLog, DocumentChange};
 pub use op::{AppliedOp, EditOp};
-pub use opaque::OpaqueTable;
 pub use replay::replay_journal;
 pub use txn::{EntryKind, History, HistoryEntry, OpenTxn, Transaction};

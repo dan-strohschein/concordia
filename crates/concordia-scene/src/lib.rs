@@ -40,5 +40,5 @@ pub use read::{
     ReadOptions, read_components, read_prefab, read_prefab_with, read_scene, read_scene_with,
 };
 pub use template::{read_template, write_template};
-pub use world::{load_into_world, snapshot_world};
+pub use world::{load_into_world, opaque_components, snapshot_world};
 pub use write::{format, format_with, write_prefab, write_scene};

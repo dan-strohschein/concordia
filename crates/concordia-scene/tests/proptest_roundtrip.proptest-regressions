@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e43645c83f559e36493308768833a0116b9c0b3545d03a34904ff087a12d3a13 # shrinks to specs = [Spec { name: None, transform: Some((Vec3(-0.0, 0.0, 0.0), Vec3(0.0, 0.0, -0.0))), gadget: Some(Gadget { mode: Idle, label: None, tags: [], stats: {}, offset: None, count: 0, inner: Inner { a: 0, note: "" }, pair: (0, false) }) }], seed = 0, all = false

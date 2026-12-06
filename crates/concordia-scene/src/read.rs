@@ -10,7 +10,8 @@ use concordia_terra::ReflectComponent;
 
 use crate::convert::{ConvertError, Converter, found};
 use crate::error::SceneError;
-use crate::model::{EntityDoc, FORMAT_VERSION, PrefabDoc, SceneDoc};
+use crate::model::{EntityDoc, FORMAT_VERSION, OpaqueComponent, OpaqueValue, PrefabDoc, SceneDoc};
+use crate::opaque::owns;
 use crate::syntax::{Body, Field, Kind, Node, Pos, SyntaxError, parse};
 
 /// How scenes and prefabs are read: the plugin ids the project knows (default: none).
@@ -34,8 +35,10 @@ impl ReadOptions {
 
     /// The known plugin whose component `name` is (`<id>.<Type>`, the longest id wins).
     pub fn plugin_of(&self, name: &str) -> Option<&PluginId> {
-        let _ = name;
-        None
+        self.known_plugins
+            .iter()
+            .filter(|id| owns(id, name))
+            .max_by_key(|id| id.as_str().len())
     }
 }
 
@@ -50,7 +53,6 @@ pub fn read_scene_with(
     registry: &TypeRegistry,
     options: &ReadOptions,
 ) -> Result<SceneDoc, SceneError> {
-    let _ = options;
     let root = parse(text).map_err(syntax)?;
     let fields = Fields::of(&root, "Scene", &["format", "id", "name", "entities"])?;
     let format = fields.format()?;
@@ -58,7 +60,7 @@ pub fn read_scene_with(
         format,
         id: fields.parsed("id")?,
         name: fields.string("name")?,
-        entities: entities(fields.get("entities")?, registry)?,
+        entities: entities(fields.get("entities")?, registry, options)?,
     })
 }
 
@@ -124,7 +126,6 @@ pub fn read_prefab_with(
     registry: &TypeRegistry,
     options: &ReadOptions,
 ) -> Result<PrefabDoc, SceneError> {
-    let _ = options;
     let root = parse(text).map_err(syntax)?;
     let fields = Fields::of(
         &root,
@@ -137,7 +138,7 @@ pub fn read_prefab_with(
         id: fields.parsed("id")?,
         name: fields.string("name")?,
         root: fields.parsed("root")?,
-        entities: entities(fields.get("entities")?, registry)?,
+        entities: entities(fields.get("entities")?, registry, options)?,
     };
     if !prefab.entities.iter().any(|e| e.id == prefab.root) {
         let pos = fields.get("root")?.pos;
@@ -240,7 +241,11 @@ impl<'a> Fields<'a> {
     }
 }
 
-fn entities(node: &Node, registry: &TypeRegistry) -> Result<Vec<EntityDoc>, SceneError> {
+fn entities(
+    node: &Node,
+    registry: &TypeRegistry,
+    options: &ReadOptions,
+) -> Result<Vec<EntityDoc>, SceneError> {
     let Kind::List(items) = &node.kind else {
         return Err(parse_error(
             node.pos,
@@ -260,18 +265,29 @@ fn entities(node: &Node, registry: &TypeRegistry) -> Result<Vec<EntityDoc>, Scen
                 col: pos.col,
             });
         }
-        out.push(EntityDoc::new(
+        let (components, opaque) = components(fields.get("components")?, registry, options)?;
+        out.push(EntityDoc {
             id,
-            components(fields.get("components")?, registry)?,
-        ));
+            components,
+            opaque,
+        });
     }
     Ok(out)
 }
 
+/// Components by name: typed ones, and opaque ones of `options`' known plugins.
+pub(crate) type Components = (
+    BTreeMap<String, Box<dyn DynReflect>>,
+    BTreeMap<String, OpaqueComponent>,
+);
+
+/// A `components` map: registered components are validated; an unregistered `<id>.<Type>` of a
+/// known plugin is kept opaque; any other name is `UnknownComponent`.
 pub(crate) fn components(
     node: &Node,
     registry: &TypeRegistry,
-) -> Result<BTreeMap<String, Box<dyn DynReflect>>, SceneError> {
+    options: &ReadOptions,
+) -> Result<Components, SceneError> {
     let Kind::Map(entries) = &node.kind else {
         return Err(parse_error(
             node.pos,
@@ -279,20 +295,36 @@ pub(crate) fn components(
         ));
     };
     let mut out = BTreeMap::new();
+    let mut opaque = BTreeMap::new();
     for (key, value) in entries {
         let Kind::Str(name) = &key.kind else {
             return Err(parse_error(key.pos, "component names must be strings"));
         };
-        if out.contains_key(name) {
+        if out.contains_key(name) || opaque.contains_key(name) {
             return Err(parse_error(
                 key.pos,
                 &format!("component {name:?} appears twice"),
             ));
         }
+        if let Some(plugin) = options
+            .plugin_of(name)
+            .filter(|_| !is_component(registry, name))
+        {
+            let kept = OpaqueComponent::read(name, plugin.clone(), OpaqueValue::from_node(value));
+            opaque.insert(name.clone(), kept);
+            continue;
+        }
         let registration = component(registry, name, key.pos)?;
         out.insert(name.clone(), component_value(registration, name, value)?);
     }
-    Ok(out)
+    Ok((out, opaque))
+}
+
+/// True when `name` is a registered component.
+fn is_component(registry: &TypeRegistry, name: &str) -> bool {
+    registry
+        .get_by_name(name)
+        .is_some_and(|r| r.data::<ReflectComponent>().is_some())
 }
 
 fn component<'r>(
