@@ -1517,6 +1517,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-plugin-obj"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-evolve",
+ "concordia-evolve-api",
+ "concordia-import-obj",
+ "concordia-reflect",
+ "concordia-script",
+ "tempfile",
+]
+
+[[package]]
 name = "concordia-reflect"
 version = "0.0.0"
 dependencies = [

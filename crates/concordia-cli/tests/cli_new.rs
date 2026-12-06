@@ -341,3 +341,78 @@ fn new_project_camera_looks_at_the_scene() {
         "looks at the origin: {forward} vs {to_origin}"
     );
 }
+
+/// The `concordia.obj` lock entry of the project at `root`, and its plugin folder's hash now.
+fn obj_lock(root: &std::path::Path) -> (concordia_evolve::LockEntry, concordia_evolve::ContentHash) {
+    let lock = std::fs::read_to_string(root.join(concordia_evolve::EVOLVE_LOCK)).unwrap();
+    let lock = concordia_evolve::Lockfile::parse(&lock).unwrap();
+    let id = concordia_evolve::PluginId::new("concordia.obj").unwrap();
+    let entry = lock.get(&id).cloned().expect("concordia.obj is locked");
+    let hash = concordia_evolve::content_hash(&root.join("plugins/concordia.obj")).unwrap();
+    (entry, hash)
+}
+
+#[test]
+fn concordia_new_enables_the_obj_plugin_with_a_pinned_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(run(&["new", "a"], dir.path()).status.success());
+    assert!(run(&["new", "b"], dir.path()).status.success());
+    let root = dir.path().join("a");
+    let manifest = std::fs::read_to_string(root.join("concordia.toml")).unwrap();
+    let plugins = concordia_evolve::plugins_section(&manifest).unwrap();
+    let id = concordia_evolve::PluginId::new("concordia.obj").unwrap();
+    let entry = &plugins[&id];
+    assert!(entry.enabled, "{manifest}");
+    assert_eq!(
+        entry.source,
+        concordia_evolve::PluginSource::Path("plugins/concordia.obj".into())
+    );
+    let shipped = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../concordia-plugin-obj/evolve.toml"),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.join("plugins/concordia.obj/evolve.toml")).unwrap(),
+        shipped,
+        "the plugin's own manifest, as built into the engine"
+    );
+    let (locked, hash) = obj_lock(&root);
+    assert_eq!(locked.hash, hash, "the lock pins the folder's hash");
+    assert_eq!(
+        hash,
+        concordia_evolve::manifest_folder_hash(&shipped),
+        "pinned: the hash of the engine's own manifest, alone in its folder"
+    );
+    assert_eq!(
+        obj_lock(&dir.path().join("b")).0.hash,
+        hash,
+        "every project from this engine pins the same hash"
+    );
+    let check = run(&["plugin", "check"], &root);
+    assert!(check.status.success(), "{}", stderr(&check));
+
+    assert!(run(&["new", "m", "--minimal"], dir.path()).status.success());
+    let minimal = std::fs::read_to_string(dir.path().join("m/concordia.toml")).unwrap();
+    assert!(!minimal.contains("[plugins]"), "no assets, no OBJ plugin:\n{minimal}");
+    assert!(!dir.path().join("m").join(concordia_evolve::EVOLVE_LOCK).exists());
+}
+
+#[test]
+fn concordia_new_records_first_party_approval_as_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(run(&["new", "g"], dir.path()).status.success());
+    let root = dir.path().join("g");
+    let (locked, hash) = obj_lock(&root);
+    let approval = locked.approved.as_ref().expect("approved at creation");
+    assert_eq!(approval.by, concordia_evolve::FIRST_PARTY_APPROVER, "the engine, not a human");
+    assert_eq!(approval.hash, hash);
+    assert_eq!(approval.library_hash, None, "linked: there is no library");
+    let list = run(&["plugin", "list", "--json"], &root);
+    assert!(list.status.success(), "{}", stderr(&list));
+    let rows: Value = serde_json::from_slice(&list.stdout).unwrap();
+    let row = rows["plugins"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|r| r["id"] == "concordia.obj"))
+        .unwrap_or_else(|| panic!("{rows}"));
+    assert_eq!(row["approval"], "approved", "{row}");
+}

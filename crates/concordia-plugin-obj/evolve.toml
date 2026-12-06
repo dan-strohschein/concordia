@@ -1,0 +1,17 @@
+# The first-party OBJ importer plugin (M6 6.7a). It is linked into the engine (no library file):
+# `concordia new` writes this manifest to plugins/concordia.obj/ and locks it.
+[plugin]
+id = "concordia.obj"
+version = "0.1.0"
+concordia = ">=0.0.0, <0.1"
+evolve_api = "^0.1"
+license = "MIT OR Apache-2.0"
+description = "Imports Wavefront OBJ models (.obj with .mtl materials) as meshes, materials and a prefab."
+
+[[module]]
+kind = "native"
+path = "linked/concordia_plugin_obj"
+targets = ["runtime", "editor", "tool"]
+
+[provides]
+importers = ["obj"]
