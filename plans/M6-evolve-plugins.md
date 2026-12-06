@@ -221,7 +221,33 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 _(pending)_
 
 #### 6.6a
-_(pending)_
+**Built (2026-12-06):** `concordia plugin add|remove|list|check|approve|grant|revoke` (`crates/concordia-cli/src/cmd/plugin.rs`), which only parses and prints; the work is `concordia-evolve`'s new `project` module.
+- **`PluginProject`** (`open`, `save`, `path_source`, `add` → `AddReport`, `remove`, `approve`, `grant`, `revoke`, `list` → `PluginRow`) works in memory over `concordia.toml`'s text, `[plugins]` and `evolve.lock`; `save` writes both (the lock through `Lockfile::to_text`). A refused operation writes nothing.
+- **`[plugins]` edits** (`with_plugin`, `without_plugin`, `plugins_section`) go through `toml_edit`, so comments, spacing and key order survive.
+- **`check_project(root, only, extra)`** returns `Problem`s (`Severity`, `ProblemKind` manifest|schema|license|capability|lock|resolution|project|tool_size), each with a suggestion; `check` exits 1 on errors. The named hook for 6.5b's tool-size warnings is the `PluginCheck` trait, fed by the CLI's `extra_checks()`.
+- **Helpers:** `parse_grant`, `grant_line`, `Scope::union`/`without`/`cli_text`, `project_relative`, `git_checkout_dir`, `read_manifest`, `rfc3339_utc`.
+- **Guide:** `docs/guides/plugins.md` (CLI section). ADR-0141 gains a "CLI (6.6a)" section.
+- **Tests:** `cargo nextest run -p concordia-cli --test plugin_cli` (the brief's nine plus `add_git_source_pins_the_revision`), `cargo nextest run -p concordia-evolve --test project` (six: format-preserving edits and their round trip, in-place replacement, grant parsing, scope arithmetic, RFC 3339 times, relative paths), and the CLI unit test `slug_lowercases_and_joins_with_dashes`.
+
+**Decisions:**
+- **`concordia plugin new` moves to 6.6b**, with the templates, so it isn't written twice.
+- **The logic lives in `concordia-evolve`, not the CLI**, so 6.5b's `plugin.check`/`plugin.list` methods reuse `check_project` and `PluginProject::list` instead of duplicating them.
+- **`toml_edit` 0.25 joins the workspace** (`parse` and `display` only). It was already in `Cargo.lock` through `proc-macro-crate`, so no new crate is downloaded. A new `[plugins]` goes at the end, after the file's trailing comments; removing the last entry removes the table and gives its leading comments back, so add-then-remove restores the file byte for byte.
+- **The CLI writes `concordia.toml` directly, not through `Engine::write_text`.** No engine runs for a CLI command; D7's undoable, attributed edit applies to engine-side enable and disable (6.5b). The guide says to run it with the editor closed.
+- **`add` resolves before writing** and refuses a plugin whose dependency the project lacks (`ResolveError::Missing`, which suggests `plugin add`). Dependencies are added first, as Unreal requires them enabled. Re-adding updates the entry, keeps grants, and keeps an approval only for an unchanged hash. Other locked plugins get their resolved dependency versions refreshed, but never their hashes.
+- **`add --license-override "<reason>"`** records the override in `[plugins]` and the lock. Without it a licence outside the policy can't be added at all, since `add` writes nothing on refusal.
+- **Git sources** are fetched with the `git` command (no network library) into `.concordia/evolve/git/<rev>`, which is git-ignored by `concordia new`, then checked out detached and verified at the pinned revision. A URL starting with `-` is refused and `--` separates it, so no URL can inject git options. 6.5b finds the checkout with `git_checkout_dir`.
+- **Grant grammar:** `<capability>[=<item>,…]`. Without `=` it grants what the manifest declares; `=true` grants everything. Items are sorted, and a directory's trailing `/` is dropped, so 6.2a's −32020 suggestion `fs.read=assets/` works as printed. Grants add up (`Scope::union`), since each denial suggests one item. `revoke` takes back a capability or some items; taking items out of a `true` grant is refused, because "everything except X" can't be written.
+- **Approver:** `human:` plus the slugged `git config user.name` (lowercase ASCII letters and digits, other runs as `-`), else `$USER`, validated with `Actor::new(ActorKind::Human, …)`. There is no flag (clap rejects `--by`). `approve` approves the content on disk now, re-locking a changed hash first, and prints the hash.
+- **No detection of agent shells.** The boundary is that no Engine API method or MCP tool exists, which a test proves. An agent with a shell can still run the CLI, so a Studio `pre-tool-use` rule denying `concordia plugin approve|grant|revoke` would be the next guard; it is left to the lead.
+- **`approve_is_refused_over_mcp` passes from the start:** it guards an absence, through the binary (`schema --project` index and MCP `tools/list` plus `tools/call plugin_approve` on a `concordia new` project).
+- **"Schema" problems are `[provides]` naming:** components `<id>.<Type>` (D6) and methods `<last-segment>.<verb>` (D5). The reflected schema itself exists only once 6.5b loads the plugin. `check` also reports resolution problems and, as warnings, grants on plugins without WASM modules and lock entries the project no longer lists.
+- **An unapproved native plugin is a `check` error**, since it won't load. `list` shows `not required` for plugins without native modules.
+- **`remove` keeps the plugin's files** and also clears lock-only (stale) entries. Dependents come from the plugins' manifests and lock entries.
+- **`rfc3339_utc` is ours** (Hinnant's public-domain `civil_from_days`): the workspace has no date-time crate, and a 20-line function beats a dependency.
+- **Matching other engines:** Unreal enables plugins per project in the `.uproject` (its editor's plugin browser edits that file), and our `[plugins]` plus `concordia plugin add` is the analogue. Approval and grants are by-design differences (ADR-0141). Godot enables editor plugins in `project.godot` and loads any `.gdextension` without approval; Bevy plugins are Cargo dependencies. Neither has a lock or grants.
+
+**Known gaps:** none.
 
 #### 6.3
 _(pending)_

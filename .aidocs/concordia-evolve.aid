@@ -63,6 +63,14 @@
 
 ---
 
+@const SECS_PER_DAY
+@type u64
+@value 86_400
+@source_file crates/concordia-evolve/src/time.rs
+@source_line 3
+
+---
+
 @type Capability
 @kind enum
 @purpose One named capability
@@ -73,10 +81,10 @@
   | ApiMutate — `api.mutate`: call mutating Engine API methods (as `plugin:<id>`)
   | AssetsImport — `assets.import`: register asset importers
   | Net — `net`: network access (declared only; never grantable in M6)
-@methods as_str, grantable, check_item, covers, check_scope, fmt, from_str
+@methods as_str, grantable, normalize, check_item, covers, check_scope, fmt, from_str
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Display, FromStr]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 11
+@source_line 12
 
 ---
 
@@ -84,7 +92,7 @@
 @purpose The dotted name, e.g. `fs.read`.
 @sig (self) -> str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -92,7 +100,15 @@
 @purpose Whether a user may grant it in this milestone (`net` may not)
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 50
+@source_line 51
+
+---
+
+@fn Capability.normalize
+@purpose One scope item as stored: a directory loses its trailing `/`
+@sig (self, item: str) -> str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 56
 
 ---
 
@@ -101,7 +117,7 @@
 @sig (self, item: str) -> None ! str
 @calls [check_relative_dir, check_glob, check_name]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 55
+@source_line 66
 
 ---
 
@@ -110,7 +126,7 @@
 @sig (self, declared: Scope, granted: Scope) -> bool
 @calls [Scope.covers, glob_matches, dir_covers]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 66
+@source_line 77
 
 ---
 
@@ -119,7 +135,7 @@
 @sig (self, scope: Scope) -> None ! CapabilityError
 @calls [Capability.check_item]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 81
+@source_line 92
 
 ---
 
@@ -128,7 +144,7 @@
 @calls [Capability.as_str]
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 104
+@source_line 115
 
 ---
 
@@ -137,7 +153,7 @@
 @calls [concordia-core.did_you_mean]
 @trait_impl FromStr
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 112
+@source_line 123
 
 ---
 
@@ -149,7 +165,7 @@
   | Invalid(capability: Capability, item: str, reason: str) — A scope item the capability cannot take
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 127
+@source_line 138
 
 ---
 
@@ -159,10 +175,10 @@
 @variants
   | All — Everything (`true`)
   | Only([str]) — Only these directories, method globs or names
-@methods covers, fmt, serialize
+@methods covers, union, without, cli_text, fmt, serialize
 @implements [Debug, Clone, PartialEq, Eq, Display, Serialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 153
+@source_line 164
 
 ---
 
@@ -170,7 +186,32 @@
 @purpose Whether `self` reaches at least as far as `other`
 @sig (self, other: Scope) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 162
+@source_line 173
+
+---
+
+@fn Scope.union
+@purpose Everything either scope reaches (lists are sorted and deduplicated)
+@sig (self, other: Scope) -> Scope
+@calls [sorted]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 184
+
+---
+
+@fn Scope.without
+@purpose `self` without `other`'s items; `None` when nothing is left
+@sig (self, other: Scope) -> Scope?
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 193
+
+---
+
+@fn Scope.cli_text
+@purpose The CLI spelling after `=`: `true`, or the items joined by commas
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 209
 
 ---
 
@@ -178,7 +219,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 172
+@source_line 260
 
 ---
 
@@ -186,7 +227,7 @@
 @sig [S: Serializer](self, s: S) -> Ok ! S.Error
 @trait_impl Serialize
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 181
+@source_line 269
 
 ---
 
@@ -198,7 +239,7 @@
   | List([str])
 @implements [Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 192
+@source_line 280
 
 ---
 
@@ -211,14 +252,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 235
+@source_line 323
 
 ---
 
 @fn FsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 290
+@source_line 378
 
 ---
 
@@ -231,14 +272,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 247
+@source_line 335
 
 ---
 
 @fn ApiCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 296
+@source_line 384
 
 ---
 
@@ -250,14 +291,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 262
+@source_line 350
 
 ---
 
 @fn AssetsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 302
+@source_line 390
 
 ---
 
@@ -272,7 +313,7 @@
 @methods get, set, is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 274
+@source_line 362
 
 ---
 
@@ -280,7 +321,7 @@
 @purpose The scope of `capability`, if any
 @sig (self, capability: Capability) -> Scope?
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 309
+@source_line 397
 
 ---
 
@@ -288,7 +329,7 @@
 @purpose Sets (or clears) the scope of `capability`
 @sig (mut self, capability: Capability, scope: Scope?) -> None
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 321
+@source_line 409
 
 ---
 
@@ -297,7 +338,7 @@
 @sig (self) -> bool
 @calls [Capabilities.get]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 334
+@source_line 422
 
 ---
 
@@ -1332,11 +1373,36 @@
 
 ---
 
+@fn sorted
+@sig (items: impl Iterator[Item=str]) -> Scope
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 217
+
+---
+
+@fn parse_grant
+@purpose Parses a CLI grant argument, `<capability>[=<item>,<item>…]` (`=true` for everything); a directory's trailing `/` is...
+@sig (text: str) -> (Capability, Scope?) ! CapabilityError
+@calls [Capability.normalize, sorted, Capability.check_scope]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 229
+
+---
+
+@fn grant_line
+@purpose The `concordia plugin grant` line that grants `capability` with `scope` to `id`
+@sig (id: PluginId, capability: Capability, scope: Scope) -> str
+@calls [Scope.cli_text]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 249
+
+---
+
 @fn scope
 @sig [D: Deserializer](d: D, capability: Capability) -> Scope? ! D.Error
 @calls [Capability.check_scope]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 197
+@source_line 285
 
 ---
 
@@ -1344,7 +1410,7 @@
 @purpose A project-relative directory: `/`-separated, no `.`/`..`, not absolute; `*` only as a trailing `/**` (the directory...
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 341
+@source_line 429
 
 ---
 
@@ -1352,7 +1418,7 @@
 @purpose Whether directory scope `declared` contains `granted` (itself or a subdirectory)
 @sig (declared: str, granted: str) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 359
+@source_line 447
 
 ---
 
@@ -1360,7 +1426,7 @@
 @purpose A method glob: lowercase letters, digits, `.`, `_`, `-` and `*`
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 369
+@source_line 457
 
 ---
 
@@ -1368,7 +1434,7 @@
 @purpose A non-blank name without whitespace
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 378
+@source_line 466
 
 ---
 
@@ -1639,3 +1705,20 @@
 @sig (context: str?) -> str
 @source_file crates/concordia-evolve/src/suggest.rs
 @source_line 91
+
+---
+
+@fn rfc3339_utc
+@purpose Seconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SSZ`
+@sig (unix_secs: u64) -> str
+@calls [civil_from_days]
+@source_file crates/concordia-evolve/src/time.rs
+@source_line 6
+
+---
+
+@fn civil_from_days
+@purpose Days since 1970-01-01 to a proleptic Gregorian (year, month, day), after Howard Hinnant's public-domain...
+@sig (days: u64) -> (u64, u64, u64)
+@source_file crates/concordia-evolve/src/time.rs
+@source_line 19

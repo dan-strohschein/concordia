@@ -186,9 +186,9 @@ macro_rules! __export_plugin_wasm {
                     batch: __g::game::Batch,
                 ) -> ::std::result::Result<__g::game::RunOutput, ::std::string::String> {
                     __g::run::<$plugin>(&processor, ctx, batch)
-        }
+                }
             }
-            __g::bindings::export!(__ConcordiaPlugin with_types_in __g::bindings);
+    __g::bindings::export!(__ConcordiaPlugin with_types_in __g::bindings);
         };
     };
 }

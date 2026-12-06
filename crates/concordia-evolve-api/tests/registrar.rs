@@ -25,6 +25,14 @@ struct BareSpin {
     rate: f32,
 }
 
+/// A test resource.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "acme.demo.Gauge", default)]
+struct Gauge {
+    /// A level.
+    level: f32,
+}
+
 /// `demo.ping` params.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(default)]
@@ -223,6 +231,7 @@ struct Everything;
 impl Plugin for Everything {
     fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
         r.component(describe_type::<Spin>())?;
+        r.resource(describe_type::<Gauge>())?;
         r.system(
             processor("acme.demo.spin", Phase::PostPhysics)
                 .writes::<Spin>()
@@ -269,4 +278,218 @@ fn plugin_desc_roundtrips_through_json() {
     assert!(matches!(err, RegisterError::Namespace { .. }), "{err:?}");
     let renamed = text.replace("\"demo.ping\"", "\"other.ping\"");
     assert!(PluginDesc::from_json(&renamed).is_err());
+}
+
+#[test]
+fn call_with_an_unknown_verb_is_method_not_found() {
+    let mut host = FakeHost::default();
+    let mut r = registrar();
+    let not_found = |method: &str| PluginError::MethodNotFound {
+        plugin: "acme.demo".into(),
+        method: method.into(),
+    };
+    assert_eq!(
+        r.call("demo.ping", &json!({}), &mut host).unwrap_err(),
+        not_found("demo.ping")
+    );
+    r.method(MethodDesc::new("ping", "Answers."), |_, _| Ok(json!({})))
+        .unwrap();
+    assert_eq!(
+        r.call("demo.pong", &json!({}), &mut host).unwrap_err(),
+        not_found("demo.pong")
+    );
+    assert_eq!(
+        r.call("ping", &json!({}), &mut host).unwrap_err(),
+        not_found("ping"),
+        "a bare verb is not the method name"
+    );
+    assert!(host.calls.is_empty());
+}
+
+/// A tampering case: what it is, the edit, and the expected `RegisterError` variant.
+type Case = (&'static str, Box<dyn FnOnce(&mut Value)>, &'static str);
+
+/// `Everything`'s descriptor as JSON, changed by `edit`, then parsed back.
+fn tampered(edit: impl FnOnce(&mut Value)) -> Result<PluginDesc, RegisterError> {
+    let desc = Registrar::load(id(), &Everything).unwrap().desc().clone();
+    let mut value = serde_json::to_value(&desc).unwrap();
+    edit(&mut value);
+    PluginDesc::from_json(&value.to_string())
+}
+
+#[test]
+fn tampered_descriptors_are_refused() {
+    assert!(
+        tampered(|_| {}).is_ok(),
+        "the untouched descriptor is valid"
+    );
+    let cases: Vec<Case> = vec![
+        (
+            "processor without the namespace",
+            Box::new(|v| v["module"]["processors"][0]["name"] = json!("spin")),
+            "Namespace",
+        ),
+        (
+            "processor ordered after an unnamespaced name",
+            Box::new(|v| v["module"]["processors"][0]["after"] = json!(["spin"])),
+            "Invalid",
+        ),
+        (
+            "processor twice",
+            Box::new(|v| {
+                let p = v["module"]["processors"][0].clone();
+                v["module"]["processors"].as_array_mut().unwrap().push(p);
+            }),
+            "Duplicate",
+        ),
+        (
+            "processor naming a component twice (the module check)",
+            Box::new(|v| v["module"]["processors"][0]["reads"] = json!(["acme.demo.Spin"])),
+            "Protocol",
+        ),
+        (
+            "trait without components (the module check)",
+            Box::new(|v| {
+                v["module"]["traits"] = json!([{"name": "acme.demo.Empty", "docs": "", "components": [], "requires": []}]);
+            }),
+            "Protocol",
+        ),
+        (
+            "resource without the namespace",
+            Box::new(|v| v["resources"][0]["name"] = json!("Gauge")),
+            "Namespace",
+        ),
+        (
+            "resource named like a component",
+            Box::new(|v| v["resources"][0]["name"] = json!("acme.demo.Spin")),
+            "Duplicate",
+        ),
+        (
+            "helper type without the namespace",
+            Box::new(|v| {
+                let mut t = v["resources"][0].clone();
+                t["name"] = json!("Helper");
+                v["module"]["types"] = json!([t]);
+            }),
+            "Namespace",
+        ),
+        (
+            "signal without the namespace",
+            Box::new(|v| {
+                let mut t = v["resources"][0].clone();
+                t["name"] = json!("Ping");
+                v["module"]["signals"] = json!([t]);
+            }),
+            "Namespace",
+        ),
+        (
+            "method with a bad verb",
+            Box::new(|v| {
+                v["methods"][0]["verb"] = json!("Ping");
+                v["methods"][0]["name"] = json!("demo.Ping");
+            }),
+            "Invalid",
+        ),
+        (
+            "method with a string params schema",
+            Box::new(|v| v["methods"][0]["params_schema"] = json!({"type": "string"})),
+            "Invalid",
+        ),
+        (
+            "method twice",
+            Box::new(|v| {
+                let m = v["methods"][0].clone();
+                v["methods"].as_array_mut().unwrap().push(m);
+            }),
+            "Duplicate",
+        ),
+        (
+            "importer with an uppercase extension",
+            Box::new(|v| v["importers"][0]["extensions"] = json!(["OBJ"])),
+            "Invalid",
+        ),
+        (
+            "importer with no extensions",
+            Box::new(|v| v["importers"][0]["extensions"] = json!([])),
+            "Invalid",
+        ),
+        (
+            "importer with a bad name",
+            Box::new(|v| v["importers"][0]["name"] = json!("Obj Importer")),
+            "Invalid",
+        ),
+        (
+            "importer twice",
+            Box::new(|v| {
+                let i = v["importers"][0].clone();
+                v["importers"].as_array_mut().unwrap().push(i);
+            }),
+            "Duplicate",
+        ),
+        (
+            "gen provider with a bad kind",
+            Box::new(|v| v["gen_providers"][0]["kind"] = json!("Big Texture")),
+            "Invalid",
+        ),
+        (
+            "gen provider with a bad id",
+            Box::new(|v| v["gen_providers"][0]["id"] = json!("-noise")),
+            "Invalid",
+        ),
+        (
+            "gen provider with a non-object request schema",
+            Box::new(|v| v["gen_providers"][0]["request_schema"] = json!({"type": "array"})),
+            "Invalid",
+        ),
+        (
+            "gen provider twice",
+            Box::new(|v| {
+                let g = v["gen_providers"][0].clone();
+                v["gen_providers"].as_array_mut().unwrap().push(g);
+            }),
+            "Duplicate",
+        ),
+        (
+            "studio role with a bad name",
+            Box::new(|v| v["studio_roles"][0]["name"] = json!("Spinner Role")),
+            "Invalid",
+        ),
+        (
+            "studio role with blank contents",
+            Box::new(|v| v["studio_roles"][0]["contents"] = json!("  ")),
+            "Invalid",
+        ),
+        (
+            "studio skill twice",
+            Box::new(|v| {
+                let f = v["studio_skills"][0].clone();
+                v["studio_skills"].as_array_mut().unwrap().push(f);
+            }),
+            "Duplicate",
+        ),
+        (
+            "studio skill with blank contents",
+            Box::new(|v| v["studio_skills"][0]["contents"] = json!("")),
+            "Invalid",
+        ),
+        (
+            "malformed plugin id",
+            Box::new(|v| v["id"] = json!("acme")),
+            "Invalid",
+        ),
+    ];
+    for (case, edit, kind) in cases {
+        let err = tampered(edit).expect_err(case);
+        let got = format!("{err:?}");
+        assert!(got.starts_with(kind), "{case}: expected {kind}, got {got}");
+    }
+}
+
+#[test]
+fn a_studio_role_and_skill_may_share_a_name() {
+    let mut r = registrar();
+    r.studio_role("spinner", "A role.").unwrap();
+    r.studio_skill("spinner", "A skill.").unwrap();
+    let err = r.studio_role("spinner", "Again.").unwrap_err();
+    assert!(err.to_string().contains("studio role"), "{err}");
 }
