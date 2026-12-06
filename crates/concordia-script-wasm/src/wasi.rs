@@ -1,12 +1,12 @@
 //! WASI virtualized to the simulation: clocks read simulated time, randomness comes from the
-//! processor's stream, and there is no filesystem, environment or stdin; stdout and stderr
-//! become log lines.
+//! processor's stream, and there is no network, environment or stdin, and no filesystem beyond a
+//! plugin's granted preopens; stdout and stderr become log lines.
 
 use std::time::Duration;
 
 use concordia_core::rng::SimRng;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
-use wasmtime_wasi::{HostMonotonicClock, HostWallClock, WasiCtx};
+use wasmtime_wasi::{FsPerms, HostMonotonicClock, HostWallClock, WasiCtx, WasiCtxBuilder};
 
 /// Most bytes of stdout or stderr kept per run.
 const PIPE_CAPACITY: usize = 64 << 10;
@@ -45,6 +45,35 @@ impl HostMonotonicClock for SimClock {
     }
 }
 
+/// A directory a plugin may reach: its host path and the project-relative path the guest sees.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Preopen {
+    pub(crate) host: std::path::PathBuf,
+    pub(crate) guest: String,
+    pub(crate) perms: FsPerms,
+}
+
+/// A builder with simulated clocks and randomness, captured output and no network.
+fn closed(time: f64, seed: u64) -> (WasiCtxBuilder, MemoryOutputPipe, MemoryOutputPipe) {
+    let clock = SimClock(sim_nanos(time));
+    let stdout = MemoryOutputPipe::new(PIPE_CAPACITY);
+    let stderr = MemoryOutputPipe::new(PIPE_CAPACITY);
+    let rng = SimRng::new(seed);
+    let mut builder = WasiCtx::builder();
+    builder
+        .wall_clock(clock)
+        .monotonic_clock(clock)
+        .secure_random(rng.fork(1))
+        .insecure_random(rng.fork(2))
+        .insecure_random_seed(u128::from(seed))
+        .stdout(stdout.clone())
+        .stderr(stderr.clone())
+        .allow_tcp(false)
+        .allow_udp(false)
+        .allow_ip_name_lookup(false);
+    (builder, stdout, stderr)
+}
+
 /// A run's WASI context and its captured stdout and stderr.
 pub(crate) struct RunWasi {
     pub(crate) ctx: WasiCtx,
@@ -55,24 +84,27 @@ pub(crate) struct RunWasi {
 impl RunWasi {
     /// A closed context at simulated `time`, with randomness from `seed`'s streams 1 and 2.
     pub(crate) fn new(time: f64, seed: u64) -> Self {
-        let clock = SimClock(sim_nanos(time));
-        let stdout = MemoryOutputPipe::new(PIPE_CAPACITY);
-        let stderr = MemoryOutputPipe::new(PIPE_CAPACITY);
-        let rng = SimRng::new(seed);
-        let ctx = WasiCtx::builder()
-            .wall_clock(clock)
-            .monotonic_clock(clock)
-            .secure_random(rng.fork(1))
-            .insecure_random(rng.fork(2))
-            .insecure_random_seed(u128::from(seed))
-            .stdout(stdout.clone())
-            .stderr(stderr.clone())
-            .build();
+        let (mut builder, stdout, stderr) = closed(time, seed);
         Self {
-            ctx,
+            ctx: builder.build(),
             stdout,
             stderr,
         }
+    }
+
+    /// As [`RunWasi::new`], plus `preopens` (a plugin's granted directories, ADR-0141).
+    pub(crate) fn sandboxed(time: f64, seed: u64, preopens: &[Preopen]) -> Result<Self, String> {
+        let (mut builder, stdout, stderr) = closed(time, seed);
+        for p in preopens {
+            builder
+                .preopened_dir(&p.host, &p.guest, p.perms)
+                .map_err(|e| format!("preopen {}: {e}", p.guest))?;
+        }
+        Ok(Self {
+            ctx: builder.build(),
+            stdout,
+            stderr,
+        })
     }
 
     /// Captured output as log lines: stdout, then stderr.

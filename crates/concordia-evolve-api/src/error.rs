@@ -76,6 +76,27 @@ pub enum PluginError {
     /// The plugin failed.
     #[error("{0}")]
     Failed(String),
+    /// The plugin does not provide this export (a WASM plugin's unwritten extension point).
+    #[error("unsupported: this plugin does not provide {export}")]
+    Unsupported {
+        /// The export, e.g. `import-asset`.
+        export: String,
+    },
+    /// The host refused a call the plugin's grants don't cover (the engine maps it to
+    /// `ApiError::capability_denied`, −32020).
+    #[error(
+        "plugin {plugin} was not granted {}; run: concordia plugin grant {plugin} {}",
+        grant(capability, scope.as_deref()),
+        grant(capability, scope.as_deref())
+    )]
+    CapabilityDenied {
+        /// The plugin id.
+        plugin: String,
+        /// The capability it needs, e.g. `api.mutate`.
+        capability: String,
+        /// What it asked for within that capability (a method, directory or importer).
+        scope: Option<String>,
+    },
     /// A host call failed; the engine's JSON-RPC error, kept whole (e.g. −32020 `CapabilityDenied`).
     #[error("{message} ({code})")]
     Host {
@@ -86,4 +107,31 @@ pub enum PluginError {
         /// The error's `data`.
         data: Value,
     },
+}
+
+impl PluginError {
+    /// The `unsupported` answer for `export`.
+    pub fn unsupported(export: &str) -> Self {
+        Self::Unsupported {
+            export: export.to_owned(),
+        }
+    }
+
+    /// The error as JSON (how it crosses the WIT world and the native ABI).
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| self.to_string())
+    }
+
+    /// Parses an error that crossed as JSON; text that isn't one is kept as `Failed`.
+    pub fn from_json(text: &str) -> Self {
+        serde_json::from_str(text).unwrap_or_else(|_| Self::Failed(text.to_owned()))
+    }
+}
+
+/// `capability` or `capability=scope`, as `concordia plugin grant` takes it.
+fn grant(capability: &str, scope: Option<&str>) -> String {
+    match scope {
+        Some(scope) => format!("{capability}={scope}"),
+        None => capability.to_owned(),
+    }
 }

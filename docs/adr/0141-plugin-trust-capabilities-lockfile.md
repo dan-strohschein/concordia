@@ -20,6 +20,15 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 - **Grants:** `grant(lock, manifest, capability, scope)` refuses `net`, capabilities the manifest doesn't declare, and scopes wider than the declaration.
 - **Licences:** a licence outside `deny.toml`'s allow list is refused unless `[plugins]` gives a `license_override` reason, which the lock records.
 
+### WASM capabilities (6.4, `concordia-evolve::Policy`, `concordia-script-wasm`)
+- **The policy** (`Policy::from_lock(entry)`) holds the entry's grants with `net` removed, and lives on each call's store data. The host checks it before the guest's `api-invoke` reaches the engine, so a denied call costs the guest no fuel and the host never sees it.
+- **`api.read` / `api.mutate`:** a method is mutating if the engine's registry says so (`HostApi::mutates`); an unknown method counts as mutating. Mutating methods need a matching `api.mutate` glob, others `api.read`. `asset.import` needs `assets.import` instead. A mutating call's params get `actor = plugin:<id>` (overwriting anything the guest set); a read's `actor` is removed, so a plugin never acts as anyone else and its edits are journaled as `plugin:<id>`.
+- **`fs.read` / `fs.write`:** each granted project-relative directory becomes a WASI preopen of the same guest path (`true` preopens the project as `.`); writes are `ReadWrite`, reads `ReadOnly`. `*` is allowed only as a trailing `/**`. A directory that resolves outside the project (a symlink) refuses the load; a missing one is skipped. WASI's capability-based directories (cap-std) keep `..` and symlinks inside each preopen.
+- **`assets.import`:** covers `asset.import` and the plugin's own importers (`import-asset` is refused for an importer name outside the scope).
+- **`net`:** `grant` refuses it; a hand-edited lock's `net` is dropped by `Policy::new`; the WASI context disables TCP, UDP and name lookup whatever the lock says.
+- **Denials** are `PluginError::CapabilityDenied { plugin, capability, scope }`, which the engine maps to `ApiError::capability_denied` (−32020) with `concordia plugin grant <id> <capability>=<scope>` first in `suggestions`.
+- **Grant coverage is scope-aware** (`Capability::covers`): a declared method glob covers the globs and names it matches (`entity.*` covers `entity.spawn`), a declared directory covers its subdirectories, and an importer name covers only itself. So the exact grant line a denial suggests is always grantable within the declaration.
+
 ## Consequences
 - The CLI (6.6a) wraps `approve` and `grant`; hosts (6.3, 6.4) call `verdict` and read `grants`. Native approval and WASM capability enforcement are completed by 6.3 and 6.4.
 - A lock-format change bumps `version` and keeps reading the old one.

@@ -6,6 +6,7 @@ mod hash;
 mod license;
 mod lock;
 mod manifest;
+mod policy;
 mod resolve;
 mod source;
 mod suggest;
@@ -17,6 +18,7 @@ pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
 pub use hash::{ContentHash, HashError, content_hash};
 pub use license::{ALLOWED_LICENSES, LicenseError, LicenseExpr, LicenseVerdict, check_license};
 pub use lock::{Approval, ApprovalReason, LockEntry, LockError, Lockfile, Verdict, approve, grant};
+pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
 pub use manifest::{
     ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, Provides, Target,
 };

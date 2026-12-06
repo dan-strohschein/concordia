@@ -29,7 +29,7 @@ fmt-check:
 lint: fmt-check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
-    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p wanderers -p lamplight-rules --target wasm32-wasip2 -- -D warnings
+    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest --target wasm32-wasip2 -- -D warnings
 
 # Build and validate WASM guest fixtures
 wasm:
@@ -63,6 +63,12 @@ wasm:
     # Lamplight's rules module (examples/m2-lamplight, 2.10c).
     cargo build -p lamplight-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm
+    # Evolve's sample WASM plugin (examples/plugins/hello-wasm, M6 6.4) and the host's probe plugin.
+    cargo build -p hello-wasm -p evolve-probe-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/hello_wasm.wasm
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/evolve_probe_guest.wasm
+    mkdir -p examples/plugins/hello-wasm/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/hello_wasm.wasm examples/plugins/hello-wasm/build/hello_wasm.wasm
 
 # Build Lamplight's two modules into examples/m2-lamplight/build (after `just wasm` and
 # `just native-fixtures`), where its concordia.toml loads them
