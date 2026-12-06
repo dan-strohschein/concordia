@@ -28,6 +28,7 @@ import { CursorIcon } from "@phosphor-icons/react/dist/csr/Cursor";
 import { ArrowsOutCardinalIcon } from "@phosphor-icons/react/dist/csr/ArrowsOutCardinal";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { CornersOutIcon } from "@phosphor-icons/react/dist/csr/CornersOut";
+import { BoneIcon } from "@phosphor-icons/react/dist/csr/Bone";
 import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
@@ -58,6 +59,7 @@ const GLYPHS = {
   prefab: PackageIcon,
   question: ChatCircleIcon,
   redo: ArrowClockwiseIcon,
+  rig: BoneIcon,
   rotate: ArrowsClockwiseIcon,
   scale: CornersOutIcon,
   scene: StackIcon,

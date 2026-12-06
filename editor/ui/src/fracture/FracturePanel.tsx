@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import "../ui/styles";
 import { LAYERS, PATTERNS, layersOn, patternFor, recipePath, type LayerId, type PatternKind } from "./fracture";
 
 interface Props {
@@ -120,7 +121,7 @@ export function FracturePanel({ session, selected, onLayers }: Props) {
   };
   return (
     <section aria-label="Fracture" style={{ paddingBottom: 6 }}>
-      <div style={{ padding: "3px 8px", background: "#2d2d2d", fontWeight: 600 }}>Fracture</div>
+      <h3 className="cn-section">Fracture</h3>
       <div style={row}>
         <select aria-label="Pattern" value={kind} onChange={(e) => setKind(e.target.value as PatternKind)}>
           {PATTERNS.map((p) => (
@@ -190,7 +191,7 @@ export function FracturePanel({ session, selected, onLayers }: Props) {
         </>
       )}
       {error !== undefined && (
-        <p role="alert" style={{ color: "#e88", padding: "0 8px" }}>
+        <p role="alert" style={{ color: "var(--c-plasma)", padding: "0 8px" }}>
           {error}
         </p>
       )}

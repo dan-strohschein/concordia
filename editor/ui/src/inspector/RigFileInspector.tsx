@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { Icon } from "../icons/Icon";
 import { ValueEditor } from "./fields";
 import { applyRig, parseRead, type RigDiagnostic, type RigEdit, type RigModel } from "./rig";
 import { widgetFor, type Widget } from "./widgets";
@@ -70,17 +71,17 @@ export function RigFileInspector({ session, path }: { session: EditorSession; pa
   const { rig, diagnostics, widgets: w } = loaded;
   return (
     <div style={{ padding: 4 }}>
-      <div style={{ background: "#333", padding: "2px 6px", display: "flex", gap: 6 }}>
-        <span aria-hidden>🦴</span>
+      <div className="cn-section">
+        <Icon name="rig" size={14} />
         <span style={{ flex: 1 }}>{path}</span>
       </div>
       {error !== undefined && (
-        <p role="alert" style={{ color: "#f88", margin: "4px 6px", whiteSpace: "pre-wrap" }}>
+        <p role="alert" style={{ color: "var(--c-plasma)", margin: "4px 6px", whiteSpace: "pre-wrap" }}>
           {error}
         </p>
       )}
       {diagnostics.length > 0 && (
-        <ul aria-label="Problems" style={{ color: "#fc8", margin: "4px 6px", paddingLeft: 16 }}>
+        <ul aria-label="Problems" style={{ color: "var(--c-amber)", margin: "4px 6px", paddingLeft: 16 }}>
           {diagnostics.map((d) => (
             <li key={`${d.path} ${d.message}`}>
               {d.path}: {d.message}
@@ -131,7 +132,7 @@ function Part(props: {
   const names = Object.keys(props.items).sort();
   return (
     <details open role="group" aria-label={props.title} style={{ margin: "4px 0" }}>
-      <summary style={{ background: "#2d2d2d", padding: "2px 6px", cursor: "pointer" }}>
+      <summary className="cn-section">
         {props.title} ({names.length})
       </summary>
       {names.map((name) => (

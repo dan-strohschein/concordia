@@ -17,15 +17,15 @@ const AREAS: Record<string, boolean> = {
   workspace: true,
   sound: true,
   "main.tsx": true,
-  activity: false,
+  activity: true,
   files: true,
-  fracture: false,
-  garment: false,
+  fracture: true,
+  garment: true,
   graph: false,
-  inspector: false,
+  inspector: true,
   outliner: true,
   output: false,
-  questions: false,
+  questions: true,
   shell: true,
   studio: false,
   viewport: true,
@@ -55,6 +55,12 @@ test("colour_literals_finds_hex_rgb_and_hsl", () => {
 
 test("colour_literals_ignores_ids_and_anchors", () => {
   expect(colourLiterals('href="#artboard-main"; x = "#12"; "#dead-beef"; y = "#abc_def"; z = "#12345"')).toEqual([]);
+});
+
+// A colour built from data (an engine legend's colours) is not a literal; a fixed one still is.
+test("colour_literals_ignore_colours_built_from_data", () => {
+  expect(colourLiterals('x = `rgb(${parts.join(" ")})`')).toEqual([]);
+  expect(colourLiterals("x = `rgb(1 2 ${a})`").map((f) => f.text)).toEqual(["rgb(1 2 ${a})"]);
 });
 
 test("every_area_is_listed", () => {

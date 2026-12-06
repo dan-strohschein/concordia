@@ -95,7 +95,7 @@ export function Activity({ session, onSelect, studio }: Props) {
         )}
       </div>
       {error && (
-        <p role="alert" style={{ color: "#f88" }}>
+        <p role="alert" style={{ color: "var(--c-plasma)" }}>
           {error}
         </p>
       )}

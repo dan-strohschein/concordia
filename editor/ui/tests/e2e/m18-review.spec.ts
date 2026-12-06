@@ -72,3 +72,39 @@ test("review_18_7_viewport", async ({ page, engine }) => {
   await page.getByRole("menu", { name: "Viewport view" }).getByRole("menuitemcheckbox", { name: /Lit/ }).hover();
   await review(page, "18.7", "viewport");
 });
+
+test("review_18_8_right_docks", async ({ page, engine }) => {
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  await expect(page.getByRole("img", { name: "Viewport" })).toBeVisible({ timeout: 20_000 });
+  const { task } = await engine.agent.call<{ task: { id: string } }>("task.create", {
+    title: "Ridge boulders",
+    role: "level-designer",
+    actor: "agent:director#1",
+  });
+  await engine.agent.call("task.claim", { id: task.id, actor: "agent:level-designer#1" });
+  const ask = (text: string) =>
+    engine.agent.call<{ question: { id: string } }>("studio.ask", {
+      to: "director",
+      text,
+      task: task.id,
+      actor: "agent:level-designer#1",
+    });
+  await ask("granite or sandstone for the ridge?");
+  const { question } = await ask("arena size? 30 or 40 m?");
+  await engine.agent.call("studio.escalate", {
+    id: question.id,
+    reason: "arena scale is a design call",
+    actor: "agent:director#1",
+  });
+  const ids = await engine.idsByName();
+  await engine.agent.call("component.patch", {
+    entity: ids["Dropped 1"],
+    component: "Transform",
+    patch: { translation: [0, 3, 0] },
+  });
+  await page.getByRole("tree", { name: "Scene" }).getByText("Pyramid 0.1", { exact: true }).click();
+  await expect(page.getByLabel("Translation x")).toBeVisible();
+  await expect(page.getByLabel("1 escalated question").first()).toBeVisible({ timeout: 15_000 });
+  await page.mouse.move(700, 850);
+  await review(page, "18.8", "right-docks");
+});

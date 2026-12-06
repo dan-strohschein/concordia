@@ -210,3 +210,10 @@ test("a selection that wears no garment shows no panel", async () => {
   expect(screen.queryByRole("region", { name: "Garment paint" })).toBeNull();
   expect(tool).toBeUndefined();
 });
+
+// M18 18.8: the panel's title is a section strip, like the Inspector's component headers.
+test("the_garment_title_is_a_section_strip", async () => {
+  await panel();
+  const region = screen.getByRole("region", { name: "Garment paint" });
+  expect(region.querySelector(".cn-section")?.textContent).toBe("Garment paint");
+});
