@@ -145,7 +145,7 @@ pub struct Engine {
     /// Known plugins that are not loaded: their components read as opaque even when a type of
     /// that name is registered (types cannot be unregistered, ADR-0142).
     pub(crate) inactive_plugins: BTreeSet<PluginId>,
-    /// The method-registry generation last announced on the `methods` topic.
+    /// The method-registry generation last seen on the `methods` topic (announced if wanted).
     pub(crate) methods_published: u64,
 }
 
@@ -197,7 +197,7 @@ impl Engine {
         for module in engine.modules.clone() {
             module.started(&mut engine);
         }
-        engine.methods_published = engine.methods.generation();
+        // `methods_published` catches up at the first poll, before any session can subscribe.
         Ok(engine)
     }
 
