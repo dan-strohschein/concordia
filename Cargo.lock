@@ -751,6 +751,7 @@ dependencies = [
  "concordia-cloth",
  "concordia-core",
  "concordia-destruction",
+ "concordia-evolve",
  "concordia-fracture",
  "concordia-gen",
  "concordia-import-fbx",

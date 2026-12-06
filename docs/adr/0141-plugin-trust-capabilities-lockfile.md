@@ -12,8 +12,16 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 - **`evolve.lock`** (canonical TOML) records id, version, source (a path, or git with a full revision), hash, `evolve_api`, the resolved dependencies, modules, grants and `approved { hash, by, at }`.
 - **Unreal has no approval step**, because its plugins are trusted code. This is a difference by design.
 
+### The lockfile and the content hash (6.1, `concordia-evolve`)
+- **Format:** canonical TOML written only by `Lockfile::to_text`. A header comment says the file is generated, then `version = 1`, then one `[[plugin]]` per plugin sorted by id. Fields come in a fixed order: `id`, `version`, `source` (`{ path }` or `{ git, rev }` with a full 40-hex `rev`), `hash`, `evolve_api` (the API version it was resolved against), `dependencies` (id → resolved version), `modules`, `grants`, the optional `license_override`, and the optional `approved = { at, by, hash }`. Values are one-line inline TOML with sorted keys and every control character escaped. `parse(to_text(lock)) == lock` and the text is a fixed point (proptested).
+- **Content hash:** `blake3:<64 hex>`, BLAKE3 over a domain tag, then each file's `/`-separated relative path and bytes, both length-prefixed (u64 LE), in sorted path order. `target/` and `.git/` are skipped at any depth. Symlinks and non-UTF-8 names are refused. The hash doesn't depend on the platform or file creation order.
+- **Approval:** `approve(lock, id, by, at)` records the entry's current hash and needs `by = human:<name>` and an RFC 3339 UTC `at`. `Lockfile::verdict(id, current)` is `Approved` only if the approval and the entry both name `current`; otherwise it is `NeedsApproval { NotLocked | NotApproved | HashChanged { approved, current } }`. Re-locking (`upsert`) keeps grants and the old approval, so a changed hash always needs a new approval.
+- **Grants:** `grant(lock, manifest, capability, scope)` refuses `net`, capabilities the manifest doesn't declare, and scopes wider than the declaration.
+- **Licences:** a licence outside `deny.toml`'s allow list is refused unless `[plugins]` gives a `license_override` reason, which the lock records.
+
 ## Consequences
-To be completed by 6.1 (lockfile), 6.3 (native approval) and 6.4 (WASM capabilities).
+- The CLI (6.6a) wraps `approve` and `grant`; hosts (6.3, 6.4) call `verdict` and read `grants`. Native approval and WASM capability enforcement are completed by 6.3 and 6.4.
+- A lock-format change bumps `version` and keeps reading the old one.
 
 ## Alternatives considered
 - Trusting a plugin on first use without approval: rejected, because it is a supply-chain risk.

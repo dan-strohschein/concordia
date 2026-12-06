@@ -5,7 +5,12 @@ use concordia_evolve::{
 };
 use semver::Version;
 
-fn manifest_with(id: &str, version: &str, ranges: (&str, &str), deps: &[(&str, &str)]) -> PluginManifest {
+fn manifest_with(
+    id: &str,
+    version: &str,
+    ranges: (&str, &str),
+    deps: &[(&str, &str)],
+) -> PluginManifest {
     let mut text = format!(
         "[plugin]\nid = \"{id}\"\nversion = \"{version}\"\nconcordia = \"{}\"\n\
          evolve_api = \"{}\"\nlicense = \"MIT\"\ndescription = \"test\"\n\n[dependencies]\n",
@@ -32,25 +37,49 @@ fn ids(order: &[PluginId]) -> Vec<&str> {
 #[test]
 fn engine_and_api_version_ranges_are_checked() {
     assert_eq!(EVOLVE_API_VERSION, Version::new(0, 1, 0));
-    assert!(check_compat(&manifest_with("acme.ok", "1.0.0", (">=1.2, <2", "^0.1"), &[]), &env()).is_ok());
+    assert!(
+        check_compat(
+            &manifest_with("acme.ok", "1.0.0", (">=1.2, <2", "^0.1"), &[]),
+            &env()
+        )
+        .is_ok()
+    );
 
-    let err = check_compat(&manifest_with("acme.new", "1.0.0", (">=2", "^0.1"), &[]), &env()).unwrap_err();
+    let err = check_compat(
+        &manifest_with("acme.new", "1.0.0", (">=2", "^0.1"), &[]),
+        &env(),
+    )
+    .unwrap_err();
     assert!(matches!(err, ResolveError::EngineVersion { .. }), "{err:?}");
     let message = err.to_string();
     for needle in ["acme.new", ">=2", "1.4.0"] {
         assert!(message.contains(needle), "{needle}: {message}");
     }
 
-    let err = check_compat(&manifest_with("acme.api", "1.0.0", ("*", "^0.2"), &[]), &env()).unwrap_err();
-    assert!(matches!(err, ResolveError::EvolveApiVersion { .. }), "{err:?}");
+    let err = check_compat(
+        &manifest_with("acme.api", "1.0.0", ("*", "^0.2"), &[]),
+        &env(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ResolveError::EvolveApiVersion { .. }),
+        "{err:?}"
+    );
     let message = err.to_string();
     for needle in ["acme.api", "^0.2", "0.1.0"] {
         assert!(message.contains(needle), "{needle}: {message}");
     }
 
     // resolve applies the same checks.
-    let err = resolve(&[manifest_with("acme.api", "1.0.0", ("*", "^0.2"), &[])], &env()).unwrap_err();
-    assert!(matches!(err, ResolveError::EvolveApiVersion { .. }), "{err:?}");
+    let err = resolve(
+        &[manifest_with("acme.api", "1.0.0", ("*", "^0.2"), &[])],
+        &env(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ResolveError::EvolveApiVersion { .. }),
+        "{err:?}"
+    );
     // The running engine's version is the default environment.
     assert_eq!(
         Environment::current().engine().to_string(),
@@ -87,11 +116,20 @@ fn dependencies_resolve_in_topological_order() {
         .collect();
     assert_eq!(
         versions,
-        [("acme.b", "1.0.0".to_owned()), ("acme.c", "1.1.0".to_owned())]
+        [
+            ("acme.b", "1.0.0".to_owned()),
+            ("acme.c", "1.1.0".to_owned())
+        ]
     );
 
-    let err = resolve(&[manifest("acme.a", "1.0.0", &[]), manifest("acme.a", "1.1.0", &[])], &env())
-        .unwrap_err();
+    let err = resolve(
+        &[
+            manifest("acme.a", "1.0.0", &[]),
+            manifest("acme.a", "1.1.0", &[]),
+        ],
+        &env(),
+    )
+    .unwrap_err();
     assert!(err.to_string().contains("acme.a"), "{err}");
 }
 
@@ -105,14 +143,14 @@ fn dependency_cycle_is_reported_with_the_cycle_path() {
     ];
     let err = resolve(&plugins, &env()).unwrap_err();
     match &err {
-        ResolveError::Cycle { path } => assert_eq!(
-            ids(path),
-            ["acme.a", "acme.b", "acme.c", "acme.a"]
-        ),
+        ResolveError::Cycle { path } => {
+            assert_eq!(ids(path), ["acme.a", "acme.b", "acme.c", "acme.a"])
+        }
         other => panic!("expected a cycle, got {other:?}"),
     }
     assert!(
-        err.to_string().contains("acme.a → acme.b → acme.c → acme.a"),
+        err.to_string()
+            .contains("acme.a → acme.b → acme.c → acme.a"),
         "{err}"
     );
 }
@@ -145,7 +183,11 @@ fn conflicting_versions_name_both_requirers() {
 
 #[test]
 fn missing_dependency_suggests_plugin_add() {
-    let err = resolve(&[manifest("acme.x", "1.0.0", &[("acme.gone", "^1")])], &env()).unwrap_err();
+    let err = resolve(
+        &[manifest("acme.x", "1.0.0", &[("acme.gone", "^1")])],
+        &env(),
+    )
+    .unwrap_err();
     assert!(matches!(err, ResolveError::Missing { .. }), "{err:?}");
     let message = err.to_string();
     for needle in ["acme.x", "acme.gone", "concordia plugin add"] {

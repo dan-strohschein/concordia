@@ -1317,8 +1317,9 @@ fn plugins_section_parses_and_refuses_unpinned_git() {
     let ids: Vec<&str> = plugins.keys().map(|id| id.as_str()).collect();
     assert_eq!(ids, ["acme.hello", "acme.off"]);
 
-    let (_dir, project) =
-        project_with("[plugins]\n\"acme.x\" = { git = \"https://e.com/x.git\", branch = \"main\" }\n");
+    let (_dir, project) = project_with(
+        "[plugins]\n\"acme.x\" = { git = \"https://e.com/x.git\", branch = \"main\" }\n",
+    );
     let err = project.unwrap_err();
     assert!(matches!(err, AppError::Manifest { .. }), "{err}");
     assert!(err.to_string().contains("pin"), "{err}");

@@ -45,14 +45,20 @@ fn non_permissive_plugin_license_is_rejected_unless_overridden() {
                 reason: "internal tool only".into()
             }
         );
-        assert!(check_license(&id(), &expr(copyleft), Some("  ")).is_err(), "a blank reason is no reason");
+        assert!(
+            check_license(&id(), &expr(copyleft), Some("  ")).is_err(),
+            "a blank reason is no reason"
+        );
     }
 
     for broken in ["", "MIT OR", "(MIT", "MIT AND AND Zlib", "MIT WITH", "MIT)"] {
         let err = broken.parse::<LicenseExpr>().unwrap_err();
         assert!(err.to_string().contains("SPDX"), "{broken:?}: {err}");
     }
-    assert_eq!(expr("(MIT  OR Apache-2.0)").to_string(), "(MIT  OR Apache-2.0)");
+    assert_eq!(
+        expr("(MIT  OR Apache-2.0)").to_string(),
+        "(MIT  OR Apache-2.0)"
+    );
 }
 
 #[test]

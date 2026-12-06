@@ -61,7 +61,10 @@ fn manifest_parses_and_validates_required_fields() {
         kinds,
         [ModuleKind::Native, ModuleKind::Wasm, ModuleKind::Process]
     );
-    assert_eq!(manifest.modules[0].targets, [Target::Runtime, Target::Editor]);
+    assert_eq!(
+        manifest.modules[0].targets,
+        [Target::Runtime, Target::Editor]
+    );
     assert_eq!(manifest.modules[2].targets, [Target::Tool]);
     let base = PluginId::new("acme.base").unwrap();
     assert_eq!(manifest.dependencies[&base].to_string(), "^1.2");
@@ -141,7 +144,12 @@ fn unknown_manifest_field_is_an_error_with_suggestion() {
 
 #[test]
 fn plugin_id_must_be_vendor_dot_name() {
-    for good in ["acme.hello", "acme.hello-world", "concordia.obj", "a1.b2.c3"] {
+    for good in [
+        "acme.hello",
+        "acme.hello-world",
+        "concordia.obj",
+        "a1.b2.c3",
+    ] {
         let id = PluginId::new(good).unwrap();
         assert_eq!(id.as_str(), good);
         assert!(

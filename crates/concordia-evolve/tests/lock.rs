@@ -49,7 +49,12 @@ fn plugin_dir() -> tempfile::TempDir {
 fn entry(hash: ContentHash) -> LockEntry {
     let manifest = PluginManifest::parse(MANIFEST).unwrap();
     let deps = BTreeMap::from([(PluginId::new("acme.base").unwrap(), Version::new(1, 3, 0))]);
-    LockEntry::new(&manifest, PluginSource::Path("plugins/hello".into()), hash, deps)
+    LockEntry::new(
+        &manifest,
+        PluginSource::Path("plugins/hello".into()),
+        hash,
+        deps,
+    )
 }
 
 fn id() -> PluginId {
@@ -85,8 +90,14 @@ fn lockfile_roundtrips_and_records_content_hashes() {
     assert!(text.starts_with("# "), "{text}");
     assert!(text.lines().next().unwrap().contains("generated"), "{text}");
     assert!(text.contains(&format!("hash = \"{hash}\"")), "{text}");
-    assert!(text.contains("license_override = \"vendored for a demo\""), "{text}");
-    assert!(text.contains("rev = \"0123456789abcdef0123456789abcdef01234567\""), "{text}");
+    assert!(
+        text.contains("license_override = \"vendored for a demo\""),
+        "{text}"
+    );
+    assert!(
+        text.contains("rev = \"0123456789abcdef0123456789abcdef01234567\""),
+        "{text}"
+    );
     // Sorted by id: acme.base before acme.hello.
     assert!(text.find("id = \"acme.base\"").unwrap() < text.find("id = \"acme.hello\"").unwrap());
 
@@ -112,21 +123,36 @@ fn lockfile_mismatch_requires_reapproval() {
     let mut lock = Lockfile::default();
     assert!(matches!(
         lock.verdict(&id(), &first),
-        Verdict::NeedsApproval { reason: ApprovalReason::NotLocked }
+        Verdict::NeedsApproval {
+            reason: ApprovalReason::NotLocked
+        }
     ));
 
     lock.upsert(entry(first.clone()));
     assert!(matches!(
         lock.verdict(&id(), &first),
-        Verdict::NeedsApproval { reason: ApprovalReason::NotApproved }
+        Verdict::NeedsApproval {
+            reason: ApprovalReason::NotApproved
+        }
     ));
 
-    let err = approve(&mut lock, &id(), "agent:claude-code", "2026-12-05T12:00:00Z").unwrap_err();
+    let err = approve(
+        &mut lock,
+        &id(),
+        "agent:claude-code",
+        "2026-12-05T12:00:00Z",
+    )
+    .unwrap_err();
     assert!(matches!(err, LockError::NotHuman { .. }), "{err:?}");
     let err = approve(&mut lock, &id(), "human:dan", "yesterday").unwrap_err();
     assert!(err.to_string().contains("at"), "{err}");
-    let err = approve(&mut lock, &PluginId::new("acme.none").unwrap(), "human:dan", "2026-12-05T12:00:00Z")
-        .unwrap_err();
+    let err = approve(
+        &mut lock,
+        &PluginId::new("acme.none").unwrap(),
+        "human:dan",
+        "2026-12-05T12:00:00Z",
+    )
+    .unwrap_err();
     assert!(matches!(err, LockError::NotLocked { .. }), "{err:?}");
 
     approve(&mut lock, &id(), "human:dan", "2026-12-05T12:00:00Z").unwrap();
@@ -146,12 +172,21 @@ fn lockfile_mismatch_requires_reapproval() {
     }
 
     // Re-locking keeps the old approval (still for the old hash) and the grants.
-    grant(&mut lock, &PluginManifest::parse(MANIFEST).unwrap(), Capability::ApiRead, Scope::All).unwrap();
+    grant(
+        &mut lock,
+        &PluginManifest::parse(MANIFEST).unwrap(),
+        Capability::ApiRead,
+        Scope::All,
+    )
+    .unwrap();
     lock.upsert(entry(second.clone()));
     let relocked = lock.get(&id()).unwrap();
     assert_eq!(relocked.approved.as_ref().unwrap().hash, first);
     assert_eq!(relocked.grants.api.read, Some(Scope::All));
-    assert!(matches!(lock.verdict(&id(), &second), Verdict::NeedsApproval { .. }));
+    assert!(matches!(
+        lock.verdict(&id(), &second),
+        Verdict::NeedsApproval { .. }
+    ));
 
     approve(&mut lock, &id(), "human:dan", "2026-12-05T13:00:00Z").unwrap();
     assert_eq!(lock.verdict(&id(), &second), Verdict::Approved);
@@ -165,7 +200,13 @@ fn grants_stay_within_the_declared_capabilities() {
     assert!(matches!(err, LockError::NotLocked { .. }), "{err:?}");
 
     lock.upsert(entry(content_hash(plugin_dir().path()).unwrap()));
-    grant(&mut lock, &manifest, Capability::FsRead, Scope::Only(vec!["assets".into()])).unwrap();
+    grant(
+        &mut lock,
+        &manifest,
+        Capability::FsRead,
+        Scope::Only(vec!["assets".into()]),
+    )
+    .unwrap();
     assert_eq!(
         lock.get(&id()).unwrap().grants.fs.read,
         Some(Scope::Only(vec!["assets".into()]))
@@ -177,8 +218,13 @@ fn grants_stay_within_the_declared_capabilities() {
     assert!(err.to_string().contains("api.mutate"), "{err}");
     let err = grant(&mut lock, &manifest, Capability::FsRead, Scope::All).unwrap_err();
     assert!(err.to_string().contains("fs.read"), "{err}");
-    let err = grant(&mut lock, &manifest, Capability::FsRead, Scope::Only(vec!["secrets".into()]))
-        .unwrap_err();
+    let err = grant(
+        &mut lock,
+        &manifest,
+        Capability::FsRead,
+        Scope::Only(vec!["secrets".into()]),
+    )
+    .unwrap_err();
     assert!(err.to_string().contains("secrets"), "{err}");
     assert_eq!("fs.read".parse::<Capability>().unwrap(), Capability::FsRead);
     let err = "fs.raed".parse::<Capability>().unwrap_err();
@@ -206,13 +252,29 @@ fn content_hash_ignores_target_and_is_order_independent() {
 
     write(forward.path(), "target/debug/libhello.so", b"build output");
     write(forward.path(), ".git/HEAD", b"ref: refs/heads/main\n");
-    write(forward.path(), "native/target/release/x", b"nested build output");
-    assert_eq!(content_hash(forward.path()).unwrap(), hash, "target/ and .git/ are excluded");
+    write(
+        forward.path(),
+        "native/target/release/x",
+        b"nested build output",
+    );
+    assert_eq!(
+        content_hash(forward.path()).unwrap(),
+        hash,
+        "target/ and .git/ are excluded"
+    );
 
     write(forward.path(), "assets/z.txt", b"y");
-    assert_ne!(content_hash(forward.path()).unwrap(), hash, "contents count");
+    assert_ne!(
+        content_hash(forward.path()).unwrap(),
+        hash,
+        "contents count"
+    );
     write(forward.path(), "assets/z.txt", b"z");
-    std::fs::rename(forward.path().join("assets/z.txt"), forward.path().join("assets/w.txt")).unwrap();
+    std::fs::rename(
+        forward.path().join("assets/z.txt"),
+        forward.path().join("assets/w.txt"),
+    )
+    .unwrap();
     assert_ne!(content_hash(forward.path()).unwrap(), hash, "paths count");
 
     let err = content_hash(&forward.path().join("missing")).unwrap_err();
