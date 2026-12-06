@@ -9,6 +9,7 @@ The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stabl
 - `SceneDoc`, `PrefabDoc`, `EntityDoc`, `SceneMeta`, `FORMAT_VERSION`
 - `load_into_world`, `snapshot_world`, `instantiate_prefab` (returns `EditOp`s for `concordia-command`)
 - `builtin::{Name, Transform, Parent, Velocity, Driven, register, integrate_velocity, headless_schedule, lod_position}` (`integrate_velocity` skips the entities in the `Driven` resource, which physics fills with its dynamic bodies); `world_transforms` / `world_transform` (from a `World`) and `world_matrix_with` (the same rules from `Transform` and `Parent` lookups, for processors that read only their declared columns; `world_transform` delegates to it; M2 2.7a.2); `headless_schedule` puts `terra.lod` (from `lod_position`, the world translation) first in `PrePhysics` (2.4b.1, ADR-0076)
+- Opaque components (M6 6.5a, ADR-0142): `ReadOptions` (known plugin ids, default none), `read_scene_with`, `read_prefab_with`; `EntityDoc.opaque`, `EntityDoc::new`; `OpaqueComponent` (`new`, `name`, `plugin`, `value`, `remapped`, `store_op`, `to_json`, `from_json`), `OpaqueValue` (`remap`, `to_ron`), `OpaqueBody`; `opaque_components(world, id)`
 - `SceneError`
 
 ## Invariants
@@ -17,6 +18,7 @@ The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stabl
 - Reading never panics; nesting depth is capped at 128.
 - Every component value is validated by the registry before it reaches a world; errors carry line, column, JSON Pointer and the expected shape.
 - Loading a scene builds a world directly and is not journaled; every later edit goes through `concordia-command`.
+- **The opaque contract (ADR-0142):** with known plugin ids, an unregistered component named `<id>.<Type>` is kept as an `OpaqueValue` (source field order and number tokens verbatim) and written back by the generic printer, byte for byte for canonical input; any other unknown name is `UnknownComponent`. A registered type always wins, so a re-enabled plugin's values are validated. With no known ids the reader is unchanged. In a world they live in Terra's `OpaqueTable`, changed only by `EditOp::Opaque` (`load_into_world` fills it directly, like the rest of loading). An `OpaqueComponent` from JSON must name its plugin and read back as itself.
 - Prefabs instantiate as flattened copies with fresh ids; any string equal to a prefab entity id is remapped (so `Parent` and other id references follow).
 
 ## How to test
@@ -34,6 +36,7 @@ The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stabl
 
 ## References
 - RON specification (ron-rs repository documentation); serde data model; RFC 6901 (JSON Pointer); RFC 9562 (UUIDv7).
+- Spike S2 (M6 6.0b): the generic re-emit, measured byte-identical on every canonical repo scene and 5,000 proptest scenes.
 - Ryū float formatting via the `ryu` crate (Ulf Adams, "Ryū: fast float-to-string conversion", PLDI 2018).
 
 ## Status

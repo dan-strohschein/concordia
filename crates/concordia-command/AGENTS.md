@@ -5,7 +5,8 @@ The single path for mutating an edit world. Every change is an `EditOp` (data, n
 
 ## Public entry points
 - `CommandLog` (`begin`, `apply`, `commit`, `abort`, `apply_one`, `undo`, `undo_to`, `redo`, `record_save`, `history`, `resume`, `attach_journal`)
-- `EditOp` (`Spawn`, `Despawn`, `SetComponent`, `RemoveComponent`, `MigrateType`) and `AppliedOp`
+- `EditOp` (`Spawn`, `Despawn`, `SetComponent`, `RemoveComponent`, `MigrateType`, `Document`, `File`, `Opaque`) and `AppliedOp`
+- Opaque components (M6 6.5a, ADR-0142): `EditOp::Opaque { id, component, value }` stores or clears a missing plugin's component in the world's `OpaqueTable` (re-exported from Terra); it is refused for a missing entity or a registered component, and `Despawn`'s inverse restores the entity's opaque entries.
 - Applying, undoing, redoing and replaying take `&mut TypeRegistry` (2.6d): a `MigrateType` op registers the script type's new version, converts every stored value through reflect `migrate`, and its inverse (remove the component, return to the previous version, set every previous value) restores the exact previous version and values
 - `Actor` (`<human|agent|system|tool|script|plugin>:<name>[#n]`, reflected as a string with `ACTOR_PATTERN`) and `Author` (actor + session). `plugin:<id>` names an Evolve plugin by its id (`plugin:acme.hello`); the grammar is the same for every kind (M6 6.2a, ADR-0011)
 - `Journal` (`open`, `load`, `append`), `JournalEntry`, `Event`, `replay_journal`

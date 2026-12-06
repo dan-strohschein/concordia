@@ -1432,3 +1432,12 @@
 @acquire Non-blocking File::try_lock polled every 20 ms, giving up after START_WAIT [src: crates/concordia-app/src/shared.rs:164-182]
 @release Dropping the returned File [src: crates/concordia-app/src/shared.rs:153]
 @notes Not taken by attach_live or other_engine [src: crates/concordia-app/src/shared.rs:59-64, crates/concordia-app/src/project.rs:451-467]
+
+---
+
+@fn Project.known_plugins
+@purpose The plugin ids the project knows: `[plugins]` (enabled or not) and `evolve.lock`.
+@sig (self) -> set[PluginId] ! AppError
+@calls [concordia-evolve.Lockfile.parse]
+@source_file crates/concordia-app/src/project.rs
+@source_line 192

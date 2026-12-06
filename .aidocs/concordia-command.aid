@@ -6,7 +6,6 @@
 @purpose Concordia commands: every edit-world mutation is an attributed, atomic transaction with undo/redo, recorded in an...
 @depends [concordia-core, concordia-reflect, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -931,6 +930,7 @@
   | MigrateType(component: str, to: Value) — Move a script (dynamic) component type to a new version: the registry takes the new description and every stored...
   | Document(path: str, before: str?, after: str?) — Replace a project text file (M4 4.10c): `before` must match what it holds now (`None`: absent); `after` is the new...
   | File(path: str, before: str?, after: str?) — Replace a project file's bytes (M5 5.1: copied binary assets): `before` and `after` are content hashes...
+  | Opaque(id: EntityId, component: str, value: Value?) — Store (`Some`) or clear (`None`) a component kept opaque because its plugin is missing (ADR-0142): `value` is...
 @methods document_path, entity, default_label
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-command/src/op.rs
@@ -942,7 +942,7 @@
 @purpose The project file the op writes, if any
 @sig (self) -> str?
 @source_file crates/concordia-command/src/op.rs
-@source_line 75
+@source_line 85
 
 ---
 
@@ -950,7 +950,7 @@
 @purpose The entity the op touches (`None` for a type migration, which touches every entity with the component)
 @sig (self) -> EntityId?
 @source_file crates/concordia-command/src/op.rs
-@source_line 84
+@source_line 94
 
 ---
 
@@ -958,7 +958,7 @@
 @purpose Label for an implicit single-op transaction
 @sig (self) -> str
 @source_file crates/concordia-command/src/op.rs
-@source_line 95
+@source_line 106
 
 ---
 
@@ -970,7 +970,7 @@
   inverse: [EditOp] — Applying these in order reverts `op`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-command/src/op.rs
-@source_line 110
+@source_line 122
 
 ---
 
@@ -1160,9 +1160,18 @@
 @fn apply
 @purpose Applies `op`; on error the world (and any document) is unchanged
 @sig (world: World, reg: TypeRegistry, docs: Docs, op: EditOp) -> [EditOp] ! ApplyError
-@calls [spawn, despawn, set, apply::remove, migrate_type, document, file]
+@calls [spawn, despawn, set, apply::remove, migrate_type, document, file, opaque]
 @source_file crates/concordia-command/src/apply.rs
 @source_line 118
+
+---
+
+@fn opaque
+@purpose Stores or clears an opaque value (ADR-0142); the inverse puts the previous one back
+@sig (world: World, reg: TypeRegistry, id: EntityId, component: str, value: Value?) -> [EditOp] ! EcsError
+@calls [concordia-terra.World.contains, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, concordia-terra.World.resource, concordia-terra.OpaqueTable.in_world, concordia-terra.OpaqueTable.set]
+@source_file crates/concordia-command/src/apply.rs
+@source_line 153
 
 ---
 
@@ -1170,7 +1179,7 @@
 @purpose Replaces a file's bytes if it still hashes to `before`; `after` comes from the blob store
 @sig (docs: Docs, path: str, before: str?, after: str?) -> [EditOp] ! ApplyError
 @source_file crates/concordia-command/src/apply.rs
-@source_line 148
+@source_line 184
 
 ---
 
@@ -1178,7 +1187,7 @@
 @purpose Replaces a document if it still holds `before`; the inverse swaps the texts
 @sig (docs: Docs, path: str, before: str?, after: str?) -> [EditOp] ! ApplyError
 @source_file crates/concordia-command/src/apply.rs
-@source_line 195
+@source_line 231
 
 ---
 
@@ -1187,7 +1196,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: [AppliedOp]) -> None ! RunError
 @calls [run]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 233
+@source_line 269
 
 ---
 
@@ -1196,7 +1205,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: [AppliedOp]) -> None ! RunError
 @calls [run]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 243
+@source_line 279
 
 ---
 
@@ -1205,7 +1214,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: impl IntoIterator[Item=EditOp]) -> None ! RunError
 @calls [apply, unwind]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 253
+@source_line 289
 
 ---
 
@@ -1214,7 +1223,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, done: [[EditOp]]) -> None ! ApplyError
 @calls [apply]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 275
+@source_line 311
 
 ---
 
@@ -1222,15 +1231,15 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, components: dict[str, Value]) -> [EditOp] ! EcsError
 @calls [concordia-terra.component_from_json, concordia-terra.World.spawn_with_id, concordia-terra.World.insert_dyn, concordia-terra.World.despawn]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 287
+@source_line 323
 
 ---
 
 @fn despawn
 @sig (world: World, id: EntityId) -> [EditOp] ! EcsError
-@calls [concordia-terra.World.component_names, concordia-terra.World.get_json, concordia-terra.World.despawn]
+@calls [concordia-terra.World.component_names, concordia-terra.World.get_json, concordia-terra.World.despawn, concordia-terra.World.resource_mut]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 307
+@source_line 343
 
 ---
 
@@ -1238,7 +1247,7 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, component: str, value: Value) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.set_json]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 319
+@source_line 366
 
 ---
 
@@ -1246,7 +1255,7 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, component: str) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.remove_dyn, concordia-terra.World.insert_dyn]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 340
+@source_line 387
 
 ---
 
@@ -1255,7 +1264,7 @@
 @sig (world: World, reg: TypeRegistry, component: str, to: Value) -> [EditOp] ! EcsError
 @calls [current_description, concordia-terra.DynamicQuery.run, concordia-terra.World.get_json, concordia-terra.register_dynamic_component, concordia-terra.World.migrate_dynamic, concordia-reflect.migrate, restore_ops]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 367
+@source_line 414
 
 ---
 
@@ -1263,7 +1272,7 @@
 @purpose Undoes a migration without converting back (which can't invent removed fields): remove the component, return the...
 @sig (component: str, old: Value, before: [(EntityId, Value)]) -> [EditOp]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 407
+@source_line 454
 
 ---
 
@@ -1272,7 +1281,7 @@
 @sig (reg: TypeRegistry, component: str) -> TypeDesc ! EcsError
 @calls [concordia-reflect.TypeRegistry.get_by_name]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 432
+@source_line 479
 
 ---
 

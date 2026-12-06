@@ -72,13 +72,13 @@ pub fn write_prefab(
         .map(|n| derived(asset, &format!("entity/node/{}", n.name)))
         .collect::<Result<Vec<EntityId>, _>>()?;
     let root: EntityId = derived(asset, "entity/root")?;
-    let mut entities = vec![EntityDoc {
-        id: root,
-        components: BTreeMap::from([
+    let mut entities = vec![EntityDoc::new(
+        root,
+        BTreeMap::from([
             component(Name(stem.to_owned())),
             component(Transform::default()),
         ]),
-    }];
+    )];
     let mut stack: Vec<(usize, EntityId)> = tree.roots.iter().map(|n| (*n, root)).collect();
     let mut seen = vec![false; tree.nodes.len()];
     while let Some((index, parent)) = stack.pop() {
@@ -141,15 +141,9 @@ fn node_entities(
             component(Parent(id)),
         ]);
         components.extend(drawn);
-        out.push(EntityDoc {
-            id: child,
-            components,
-        });
+        out.push(EntityDoc::new(child, components));
     }
-    out.push(EntityDoc {
-        id,
-        components: main,
-    });
+    out.push(EntityDoc::new(id, main));
     Ok(out)
 }
 

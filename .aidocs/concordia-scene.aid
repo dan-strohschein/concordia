@@ -985,3 +985,338 @@
   dropped (query error) — integrate_velocity returns without integrating | silent_drop | let-else return | none [src: crates/concordia-scene/src/builtin.rs:100-102]
   problems list — missing/Transform-less parent or cycle in world_transforms | recoverable | pushed to WorldTransforms::problems | caller may inspect; no log [src: crates/concordia-scene/src/builtin.rs:211-219]
   RegistryError — register_component failure in register | recoverable | ? | earlier registrations remain [src: crates/concordia-scene/src/builtin.rs:70-74]
+
+---
+
+@const opaque::INDENT
+@type str
+@value "    "
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 16
+
+---
+
+@fn EntityDoc.new
+@purpose An entity with `components` and no opaque components
+@sig (id: EntityId, components: dict[str, dyn DynReflect]) -> EntityDoc
+@source_file crates/concordia-scene/src/model.rs
+@source_line 35
+
+---
+
+@type OpaqueComponent
+@kind struct
+@purpose A component whose plugin is known to the project but not loaded (ADR-0142): kept as its syntax, re-emitted byte for...
+@fields
+  name: str
+  plugin: PluginId
+  value: OpaqueValue
+@methods try_from, new, read, name, plugin, value, remapped, to_json, from_json, store_op
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawOpaque]]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 129
+
+---
+
+@fn OpaqueComponent.try_from
+@sig (raw: RawOpaque) -> OpaqueComponent ! Self.Error
+@calls [OpaqueComponent.new]
+@trait_impl TryFrom[RawOpaque]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 189
+
+---
+
+@fn OpaqueComponent.new
+@purpose An opaque component `name` of `plugin`: `name` must be `<plugin>.<Type>`, and `value` must read back as itself (so...
+@sig (name: str, plugin: PluginId, value: OpaqueValue) -> OpaqueComponent ! SceneError
+@calls [owns, invalid, OpaqueValue.check, OpaqueComponent.read]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 21
+
+---
+
+@fn OpaqueComponent.read
+@purpose A component the reader built from parsed syntax (valid by construction)
+@sig (name: str, plugin: PluginId, value: OpaqueValue) -> OpaqueComponent
+@calls [owns]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 33
+
+---
+
+@fn OpaqueComponent.name
+@purpose Its stable name, `<plugin>.<Type>`.
+@sig (self) -> str
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 43
+
+---
+
+@fn OpaqueComponent.plugin
+@purpose The plugin it belongs to
+@sig (self) -> PluginId
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 48
+
+---
+
+@fn OpaqueComponent.value
+@purpose Its value
+@sig (self) -> OpaqueValue
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 53
+
+---
+
+@fn OpaqueComponent.remapped
+@purpose A copy whose id references follow `mapping` (see [`OpaqueValue::remap`])
+@sig (self, mapping: dict[str, EntityId]) -> OpaqueComponent
+@calls [OpaqueValue.remap]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 58
+
+---
+
+@fn OpaqueComponent.to_json
+@purpose The component as JSON, the form the open scene's `OpaqueTable` keeps
+@sig (self) -> Value ! SceneError
+@calls [invalid]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 66
+
+---
+
+@fn OpaqueComponent.from_json
+@purpose Reads the JSON form of component `name` back, checking it
+@sig (name: str, json: Value) -> OpaqueComponent ! SceneError
+@calls [invalid]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 71
+
+---
+
+@fn OpaqueComponent.store_op
+@purpose The op that stores this component on entity `id`
+@sig (self, id: EntityId) -> EditOp ! SceneError
+@calls [OpaqueComponent.to_json]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 84
+
+---
+
+@type OpaqueValue
+@kind enum
+@purpose An opaque value: an owned mirror of the scene syntax, with the source field order and number tokens kept verbatim
+@variants
+  | Str(str) — A string
+  | Num(str) — A number token, verbatim (`1.0e-7`, `-0.0`).
+  | Ident(str) — A bare identifier: `true`, `None`, a unit variant
+  | Call(name: str?, body: OpaqueBody) — `Name(...)` or `(...)`: a struct, tuple, `Some(x)` or enum variant
+  | List([OpaqueValue]) — `[a, b]`
+  | Map([(OpaqueValue, OpaqueValue)]) — `{k: v}`, in source order
+@methods from_node, remap, to_ron, render, check
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 138
+
+---
+
+@fn OpaqueValue.from_node
+@purpose The value of a parsed syntax node, field order and number tokens kept
+@sig (node: Node) -> OpaqueValue
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 109
+
+---
+
+@fn OpaqueValue.remap
+@purpose A copy with every string equal to an old id (a key of `mapping`) replaced by its new id; map keys are kept, as...
+@sig (self, mapping: dict[str, EntityId]) -> OpaqueValue
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 140
+
+---
+
+@fn OpaqueValue.to_ron
+@purpose The value as canonical RON, its first line unindented
+@sig (self) -> str
+@calls [OpaqueValue.render]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 168
+
+---
+
+@fn OpaqueValue.render
+@purpose Canonical RON with closing brackets at `indent` levels (the writer's component level is 4)
+@sig (self, indent: usize) -> str
+@calls [quote, call, block]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 173
+
+---
+
+@fn OpaqueValue.check
+@purpose Ok when the value reads back as itself: no forged tokens, names or empty field lists
+@sig (self) -> None ! str
+@calls [OpaqueValue.to_ron, concordia-scene/syntax.parse, OpaqueValue.from_node]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 191
+
+---
+
+@type OpaqueBody
+@kind enum
+@purpose The inside of an [`OpaqueValue::Call`]
+@variants
+  | Fields([(str, OpaqueValue)]) — `field: value` pairs, in source order
+  | Items([OpaqueValue]) — Positional items
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 160
+
+---
+
+@type RawOpaque
+@kind struct
+@purpose The serialized form of an [`OpaqueComponent`], checked on the way in
+@fields
+  name: str
+  plugin: PluginId
+  value: OpaqueValue
+@methods from
+@implements [Serialize, Deserialize, From[OpaqueComponent]]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 170
+
+---
+
+@fn RawOpaque.from
+@sig (c: OpaqueComponent) -> RawOpaque
+@trait_impl From[OpaqueComponent]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 177
+
+---
+
+@type ReadOptions
+@kind struct
+@purpose How scenes and prefabs are read: the plugin ids the project knows (default: none)
+@fields
+  known_plugins: set[PluginId]
+@methods new, known_plugins, plugin_of
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 19
+
+---
+
+@fn ReadOptions.new
+@purpose Options knowing `plugins`: an unregistered component `<id>.<Type>` of one is kept opaque
+@sig (plugins: impl IntoIterator[Item=PluginId]) -> ReadOptions
+@source_file crates/concordia-scene/src/read.rs
+@source_line 25
+
+---
+
+@fn ReadOptions.known_plugins
+@purpose The known plugin ids, sorted
+@sig (self) -> impl Iterator[Item=PluginId]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 32
+
+---
+
+@fn ReadOptions.plugin_of
+@purpose The known plugin whose component `name` is (`<id>.<Type>`, the longest id wins)
+@sig (self, name: str) -> PluginId?
+@calls [owns, concordia-evolve.PluginId.as_str]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 37
+
+---
+
+@type Components
+@kind alias
+@purpose Components by name: typed ones, and opaque ones of `options`' known plugins
+@fields
+  (alias): (dict[str, dyn DynReflect], dict[str, OpaqueComponent])
+@source_file crates/concordia-scene/src/read.rs
+@source_line 279
+
+---
+
+@fn owns
+@purpose True when `name` is `<plugin>.<Type>`.
+@sig (plugin: PluginId, name: str) -> bool
+@calls [concordia-evolve.PluginId.as_str]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 94
+
+---
+
+@fn invalid
+@sig (component: str, message: str) -> SceneError
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 100
+
+---
+
+@fn pad
+@sig (indent: usize) -> str
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 201
+
+---
+
+@fn call
+@purpose `Name(...)` or `(...)`: fields one per line; `Some(x)` and newtype variants wrap their payload at the same indent;...
+@sig (prefix: str, body: OpaqueBody, indent: usize) -> str
+@calls [pad, OpaqueValue.render]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 207
+
+---
+
+@fn block
+@purpose `[...]` or `{...}`: empty inline, otherwise one item per line with trailing commas
+@sig (open: char, close: char, items: impl Iterator[Item=str], indent: usize) -> str
+@calls [pad]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 234
+
+---
+
+@fn read_scene_with
+@purpose [`read_scene`], keeping the components of `options`' known plugins opaque when unregistered
+@sig (text: str, registry: TypeRegistry, options: ReadOptions) -> SceneDoc ! SceneError
+@calls [concordia-scene/syntax.parse, Fields.of, Fields.format, Fields.parsed, Fields.string, entities, Fields.get]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 51
+
+---
+
+@fn read_prefab_with
+@purpose [`read_prefab`], keeping the components of `options`' known plugins opaque when unregistered
+@sig (text: str, registry: TypeRegistry, options: ReadOptions) -> PrefabDoc ! SceneError
+@calls [concordia-scene/syntax.parse, Fields.of, Fields.format, Fields.parsed, Fields.string, entities, Fields.get, parse_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 124
+
+---
+
+@fn is_component
+@purpose True when `name` is a registered component
+@sig (registry: TypeRegistry, name: str) -> bool
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 321
+
+---
+
+@fn opaque_components
+@purpose The opaque components `world` keeps for entity `id` (ADR-0142), by name
+@sig (world: World, id: EntityId) -> dict[str, OpaqueComponent] ! SceneError
+@calls [concordia-terra.World.resource, OpaqueComponent.from_json]
+@source_file crates/concordia-scene/src/world.rs
+@source_line 59

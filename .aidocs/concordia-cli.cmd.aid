@@ -1238,7 +1238,7 @@
 @fn camera_entity
 @purpose A camera named "Camera" at [`CAMERA_EYE`] looking at the origin, with `Camera::default()`
 @sig () -> EntityDoc ! dyn Error
-@calls [concordia-render-types.Camera.default]
+@calls [concordia-render-types.Camera.default, concordia-scene.EntityDoc.new]
 @source_file crates/concordia-cli/src/cmd/new.rs
 @source_line 223
 
@@ -1249,7 +1249,7 @@
 @sig () -> str ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 252
+@source_line 249
 
 ---
 
@@ -1257,7 +1257,7 @@
 @sig (path: Path, text: str) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 263
+@source_line 260
 
 ---
 

@@ -988,13 +988,24 @@ pub fn prefab_doc(
     bytes: Vec<u8>,
     registry: &concordia_reflect::TypeRegistry,
 ) -> Result<concordia_scene::PrefabDoc, AssetError> {
+    prefab_doc_with(reference, kind, bytes, registry, &Default::default())
+}
+
+/// [`prefab_doc`], keeping the components of `options`' known plugins opaque (ADR-0142).
+pub fn prefab_doc_with(
+    reference: &AssetRef,
+    kind: AssetKind,
+    bytes: Vec<u8>,
+    registry: &concordia_reflect::TypeRegistry,
+    options: &concordia_scene::ReadOptions,
+) -> Result<concordia_scene::PrefabDoc, AssetError> {
     if kind != AssetKind::Prefab {
         return Err(AssetError::Decode(format!(
             "{reference} is a {kind:?}, not a prefab (import a .gltf, .glb or .fbx model)"
         )));
     }
     let text = String::from_utf8(bytes).map_err(|e| AssetError::Decode(e.to_string()))?;
-    concordia_scene::read_prefab(&text, registry)
+    concordia_scene::read_prefab_with(&text, registry, options)
         .map_err(|e| AssetError::Decode(format!("{reference}: {e}")))
 }
 

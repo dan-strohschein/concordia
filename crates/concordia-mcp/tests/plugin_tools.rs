@@ -37,7 +37,7 @@ struct GreetResult {
     scene: String,
 }
 
-/// The test plugin `acme.demo`: one method, `demo.greet`.
+/// The test plugin `acme.demo`: `demo.greet` (read-only) and `demo.rename` (mutating).
 struct Demo;
 
 impl Plugin for Demo {
@@ -52,7 +52,9 @@ impl Plugin for Demo {
                 "greeting": format!("hello, {name}"),
                 "scene": scene["name"].as_str().unwrap_or_default(),
             }))
-        })
+        })?;
+        let rename = MethodDesc::new("rename", "Renames the demo (changes nothing).").mutating();
+        r.method(rename, |_, _| Ok(json!({"renamed": true})))
     }
 }
 
@@ -154,7 +156,7 @@ impl Method for Disable {
 
 /// Stands in for 6.5b's `plugin.enable|disable`.
 #[derive(Debug)]
-struct TestPlug;
+pub(crate) struct TestPlug;
 
 impl EngineModule for TestPlug {
     fn name(&self) -> &'static str {
@@ -298,10 +300,32 @@ async fn registered_methods_get_generated_schemas_and_mcp_tools() {
             "concordia://schema/method/demo.greet",
         ))
         .await;
+    let resource = resource.expect("the plugin method's resource is served");
+    let body = format!("{:?}", resource.contents);
+    assert!(body.contains("Greets someone by name."), "{body}");
+    assert!(body.contains(OWNER), "{body}");
+}
+
+#[tokio::test]
+async fn a_reconnect_notifies_tools_list_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = crate::shared_engine::editor_host(dir.path()).await;
+    let (client, mut rx) = connect_watching(plugin_options(&dir)).await;
+    call(&client, "schema_get", json!({})).await;
+    while rx.try_recv().is_ok() {}
+
+    drop(host);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let lost = call(&client, "scene_info", json!({})).await;
+    assert!(text(&lost).contains("EngineExited"), "{}", text(&lost));
     assert!(
-        format!("{resource:?}").contains("demo.greet"),
-        "{resource:?}"
+        rx.try_recv().is_err(),
+        "losing the engine alone does not notify"
     );
+
+    // The next call hosts a fresh engine, which may serve another method set.
+    call(&client, "schema_get", json!({})).await;
+    changed(&mut rx).await;
 }
 
 #[tokio::test]
@@ -326,7 +350,7 @@ async fn removing_an_owner_removes_its_tools() {
     let disabled = call(&client, "testplug_disable", json!({})).await;
     assert_eq!(
         disabled.structured_content,
-        Some(json!({"methods": ["demo.greet"]}))
+        Some(json!({"methods": ["demo.greet", "demo.rename"]}))
     );
     changed(&mut rx).await;
     assert!(!tool_names(&client).await.contains(&"demo_greet".to_owned()));

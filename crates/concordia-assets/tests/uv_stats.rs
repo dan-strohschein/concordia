@@ -153,13 +153,10 @@ fn prefab(asset: AssetId) -> Result<String, AssetError> {
                 ..MeshRenderer::default()
             };
             let component: Box<dyn DynReflect> = Box::new(renderer);
-            EntityDoc {
-                id: id(format!("entity/{i}")),
-                components: BTreeMap::from([(
-                    MeshRenderer::type_info().name.to_owned(),
-                    component,
-                )]),
-            }
+            EntityDoc::new(
+                id(format!("entity/{i}")),
+                BTreeMap::from([(MeshRenderer::type_info().name.to_owned(), component)]),
+            )
         })
         .collect();
     entities.sort_by_key(|e| e.id);

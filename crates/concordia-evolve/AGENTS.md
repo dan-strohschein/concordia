@@ -83,7 +83,7 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - `Verdict::Approved` only when a `human:` approval names exactly the current hash and the lock entry's hash is the current hash. `upsert` keeps an entry's grants and approval; the approval stays tied to the hash it approved.
 - Grants never exceed the manifest's declaration; `net` is never grantable.
 - `ALLOWED_LICENSES` equals `deny.toml`'s `[licenses] allow` (tested).
-- The model and project modules are pure: no wasmtime, no dylibs, no engine types; only `serde`, `toml`, `toml_edit`, `semver`, `blake3`, `thiserror` and `concordia-core` (for `did_you_mean`). Its only I/O is reading plugin folders, writing `concordia.toml`/`evolve.lock`, and running the `git` command for git sources.
+- The model and project modules are pure: no wasmtime, no dylibs, no engine types; only `serde`, `toml`, `toml_edit`, `semver`, `blake3`, `thiserror`, `concordia-core` (for `did_you_mean`) and `concordia-evolve-api` (the API version and `PluginId`, one definition shared with plugins). Its only I/O is reading plugin folders, writing `concordia.toml`/`evolve.lock`, and running the `git` command for git sources.
 - `[plugins]` edits go through `toml_edit`: comments, spacing and key order survive; a replaced entry keeps its trailing comment; a new `[plugins]` goes at the end, after the file's trailing comments; removing the last entry removes the table and gives its leading comments back. `without_plugin(with_plugin(t)) == t`.
 - Operations change memory only; `PluginProject::save` writes `concordia.toml` (only when changed) and the canonical lock. A failed operation writes nothing.
 - `add` approves and grants nothing. A re-add keeps grants, and the approval stays tied to the hash it approved. `approve` approves the content on disk now (re-locking a changed hash first). Grants add up (`Scope::union`) and never exceed the declaration; `revoke` cannot take items out of a `true` grant.
@@ -119,7 +119,7 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - Unreal Engine's public plugin documentation (`.uplugin` descriptors, module types Runtime/Editor/Program, per-project enablement, plugin dependencies), concepts only, clean room. By design we differ: semver ranges, a content-hash approval step, capabilities and WASM plugins (ADR-0141). Godot's GDExtension `.gdextension` file and Bevy's `Plugin` trait have no lockfile or approval.
 
 ## Status
-M6 6.1 (2026-12-05): the pure model. M6 6.6a (2026-12-06): `PluginProject` and `check_project` behind `concordia plugin`. 6.2b moves `EVOLVE_API_VERSION` to `concordia-evolve-api`; 6.6a adds the CLI over `approve`/`grant`; 6.3 (2026-12-06) added the native host; 6.5b loads from `[plugins]`.
+M6 6.1 (2026-12-05): the pure model. M6 6.6a (2026-12-06): `PluginProject` and `check_project` behind `concordia plugin`. 6.2b (2026-12-06) moved `EVOLVE_API_VERSION`, `PluginId` and `RESERVED_BACKLOG_ROW` to `concordia-evolve-api` (re-exported; `api_version_mismatch_fails_before_load` in `tests/resolve.rs`); 6.6a adds the CLI over `approve`/`grant`; 6.3 (2026-12-06) added the native host; 6.5b loads from `[plugins]`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

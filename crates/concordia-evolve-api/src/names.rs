@@ -141,3 +141,110 @@ fn is_identifier(text: &str) -> bool {
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn namespaced_items_are_one_identifier_after_the_id() {
+        for ok in ["acme.demo.Spin", "acme.demo._x", "acme.demo.a1_B"] {
+            assert!(namespaced("component", ok, "acme.demo").is_ok(), "{ok}");
+        }
+        for bad in [
+            "acme.demo.",
+            "acme.demo.1x",
+            "acme.demo.a.b",
+            "acme.demo.a-b",
+            "acme.demo.a b",
+        ] {
+            let err = namespaced("component", bad, "acme.demo").unwrap_err();
+            assert!(
+                matches!(err, RegisterError::Invalid { .. }),
+                "{bad}: {err:?}"
+            );
+        }
+        let err = namespaced("system", "acme.demox.Spin", "acme.demo").unwrap_err();
+        assert!(matches!(err, RegisterError::Namespace { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn verbs_are_lowercase_identifiers() {
+        for ok in ["a", "greet", "a1_b"] {
+            assert!(verb(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "1a", "_a", "A", "aB", "a-b", "a.b", "a b"] {
+            assert!(verb(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn ordering_names_a_namespaced_system() {
+        for ok in ["acme.demo.move", "core.physics-step", "a.b_c"] {
+            assert!(ordering("acme.demo.s", ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "",
+            "move",
+            "acme..move",
+            ".move",
+            "acme.",
+            "acme.mo ve",
+            "acme.m/v",
+        ] {
+            let err = ordering("acme.demo.s", bad).unwrap_err();
+            assert!(err.to_string().contains("namespaced"), "{bad:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn slugs_are_lowercase_with_dots_dashes_and_underscores() {
+        for ok in ["a", "0x", "acme.demo.obj", "spin-up", "a_b"] {
+            assert!(slug("importer", ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "-a", ".a", "_a", "Abc", "aB", "a b", "a/b"] {
+            assert!(slug("importer", bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn extensions_are_lowercase_alphanumerics_without_the_dot() {
+        let exts = |list: &[&str]| list.iter().map(|e| (*e).to_owned()).collect::<Vec<_>>();
+        assert!(extensions("importer", "x", &exts(&["obj", "mp3", "7z"])).is_ok());
+        let err = extensions("importer", "x", &[]).unwrap_err();
+        assert!(err.to_string().contains("extensions is empty"), "{err}");
+        for bad in ["", ".obj", "OBJ", "o-bj", "o_bj", "o bj"] {
+            let err = extensions("importer", "x", &exts(&["png", bad])).unwrap_err();
+            assert!(
+                err.to_string().contains(&format!("{bad:?}")),
+                "{bad:?}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn object_schemas_need_type_object() {
+        assert!(object_schema("method", "m", "params_schema", &json!({"type": "object"})).is_ok());
+        for bad in [
+            json!({}),
+            json!({"type": "array"}),
+            json!({"type": ["object"]}),
+            json!("object"),
+            json!(null),
+        ] {
+            let err = object_schema("method", "m", "params_schema", &bad).unwrap_err();
+            assert!(err.to_string().contains("params_schema"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn blank_text_is_empty() {
+        assert!(non_empty("method", "m", "description", "x").is_ok());
+        for bad in ["", " ", "\t\n "] {
+            let err = non_empty("method", "m", "description", bad).unwrap_err();
+            assert!(err.to_string().contains("description is empty"), "{bad:?}");
+        }
+    }
+}

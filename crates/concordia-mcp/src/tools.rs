@@ -154,7 +154,7 @@ fn reject_human(arguments: &JsonObject) -> Option<ApiError> {
 impl ConcordiaServer {
     async fn invoke(&self, request: CallToolRequestParams) -> Result<CallToolResult, McpError> {
         let name = request.name.as_ref();
-        let methods = self.current_methods().await;
+        let methods = self.current_methods();
         let Some(method) = tool_methods(&methods).find(|m| m.tool_name() == name) else {
             let names: Vec<String> = tool_methods(&methods).map(AnyMethod::tool_name).collect();
             let similar = did_you_mean(name, names.iter().map(String::as_str));
@@ -246,7 +246,7 @@ impl ServerHandler for ConcordiaServer {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        let methods = self.current_methods().await;
+        let methods = self.current_methods();
         let tools = tool_methods(&methods).map(tool).collect();
         Ok(ListToolsResult::with_all_items(tools))
     }

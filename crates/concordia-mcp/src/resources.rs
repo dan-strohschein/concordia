@@ -109,7 +109,7 @@ pub(crate) async fn read(
         "concordia://docs/errors" => errors_markdown(),
         "concordia://scene/current" => server.scene_text().await.map_err(not_found)?,
         _ => {
-            let methods = server.current_methods().await;
+            let methods = server.current_methods();
             let is_method = |name: &str| methods.iter().any(|m| m.name() == name);
             match (uri.strip_prefix(COMPONENT), uri.strip_prefix(METHOD)) {
                 (Some(name), _) if !is_method(name) => json_text(

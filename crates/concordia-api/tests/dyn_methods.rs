@@ -5,7 +5,7 @@ mod common;
 use std::sync::Arc;
 
 use common::Harness;
-use concordia_api::{ApiErrorKind, DynMethodInfo};
+use concordia_api::{ApiErrorKind, Audience, DynMethodInfo};
 use serde_json::{Value, json};
 
 /// `<name>`: answers `{"n": n + 1}` and reports the actor it ran as.
@@ -161,4 +161,126 @@ fn registry_lists_static_and_dynamic_methods_in_name_order() {
         methods.lookup("entity.spawn").unwrap().owner(),
         Some("core")
     );
+}
+
+#[test]
+fn removing_an_empty_or_unknown_owner_changes_nothing() {
+    let h = Harness::new();
+    let methods = h.engine.methods();
+    methods
+        .register_dyn("acme.demo", ping("demo.ping"))
+        .unwrap();
+    let generation = methods.generation();
+    for owner in ["", "  ", "acme.other", "acme.dem"] {
+        assert!(methods.remove_owner(owner).is_empty(), "{owner:?}");
+        assert_eq!(methods.generation(), generation, "{owner:?}");
+    }
+    assert!(methods.get_dyn("demo.ping").is_some());
+    let fresh = methods.subscribe();
+    assert!(!fresh.has_changed().unwrap());
+    methods.remove_owner("nobody");
+    assert!(!fresh.has_changed().unwrap(), "no notification for a no-op");
+    methods.remove_owner("acme.demo");
+    assert!(fresh.has_changed().unwrap());
+}
+
+#[test]
+fn two_dynamic_methods_with_one_tool_name_are_duplicates() {
+    let h = Harness::new();
+    let methods = h.engine.methods();
+    methods.register_dyn("acme.first", ping("a_b.c")).unwrap();
+    let generation = methods.generation();
+    let err = methods
+        .register_dyn("acme.second", ping("a.b_c"))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted);
+    for needle in ["a.b_c", "a_b_c", "a_b.c", "acme.first", "acme.second"] {
+        assert!(err.message.contains(needle), "{needle}: {}", err.message);
+    }
+    assert_eq!(
+        methods.generation(),
+        generation,
+        "a refusal changes nothing"
+    );
+    assert!(methods.get_dyn("a.b_c").is_none());
+}
+
+#[test]
+fn dynamic_method_names_owners_and_schemas_are_validated() {
+    let h = Harness::new();
+    let methods = h.engine.methods();
+    for owner in ["", " ", "\t"] {
+        let err = methods.register_dyn(owner, ping("demo.ping")).unwrap_err();
+        assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{owner:?}");
+        assert_eq!(err.data.pointer.as_deref(), Some("/owner"));
+    }
+    let mut info = ping("demo.ping");
+    info.result_schema = json!({"type": "string"});
+    let err = methods.register_dyn("acme.demo", info).unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::InvalidParams);
+    assert!(err.message.contains("result_schema"), "{}", err.message);
+    assert_eq!(err.data.pointer.as_deref(), Some("/result_schema"));
+    let mut info = ping("demo.ping");
+    info.description = "  ".into();
+    let err = methods.register_dyn("acme.demo", info).unwrap_err();
+    assert_eq!(err.data.pointer.as_deref(), Some("/description"));
+
+    // Hyphens are allowed inside a segment (plugin ids' last segments use them), not first.
+    methods
+        .register_dyn("acme.hello-native", ping("hello-native.greet"))
+        .unwrap();
+    assert_eq!(
+        methods.lookup("hello-native.greet").unwrap().tool_name(),
+        "hello-native_greet"
+    );
+    for bad in [
+        "-hello.greet",
+        "hello.-greet",
+        "hello._greet",
+        "hello.1greet",
+    ] {
+        let err = methods.register_dyn("acme.x", ping(bad)).unwrap_err();
+        assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{bad:?}");
+        assert_eq!(err.data.pointer.as_deref(), Some("/name"), "{bad:?}");
+    }
+    assert_eq!(
+        methods.generation(),
+        1,
+        "only the one valid registration counted"
+    );
+}
+
+#[test]
+fn non_object_params_to_a_dynamic_method_are_invalid() {
+    let mut h = Harness::new().ready();
+    h.engine
+        .methods()
+        .register_dyn("acme.demo", ping("demo.ping"))
+        .unwrap();
+    for params in [json!([1]), json!("x"), json!(3)] {
+        let err = h.call("demo.ping", params.clone()).unwrap_err();
+        assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{params}");
+        assert_eq!(
+            err.message, "invalid params for demo.ping: expected a JSON object",
+            "{params}"
+        );
+    }
+    // Null params mean `{}`, as for static methods.
+    assert_eq!(h.ok("demo.ping", Value::Null)["n"], 1);
+}
+
+#[test]
+fn an_editor_audience_dynamic_method_is_not_an_agent_tool() {
+    let h = Harness::new();
+    let methods = h.engine.methods();
+    let mut plumbing = ping("demo.plumb");
+    plumbing.audience = Audience::editor;
+    methods.register_dyn("acme.demo", plumbing).unwrap();
+    methods
+        .register_dyn("acme.demo", ping("demo.ping"))
+        .unwrap();
+    let plumb = methods.lookup("demo.plumb").unwrap();
+    assert_eq!(plumb.audience(), Audience::editor);
+    assert!(!plumb.is_agent_tool());
+    assert!(methods.lookup("demo.ping").unwrap().is_agent_tool());
 }

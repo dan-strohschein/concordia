@@ -96,7 +96,7 @@ pub(crate) fn autoload_entities(
             unmapped: Vec::new(),
             hoisted_from: None,
         });
-        out.push(EntityDoc { id, components });
+        out.push(EntityDoc::new(id, components));
     }
     out
 }

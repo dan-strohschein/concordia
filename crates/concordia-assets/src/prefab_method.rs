@@ -10,7 +10,7 @@ use concordia_scene::{PrefabDoc, instantiate_prefab};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::db::prefab_doc;
+use crate::db::prefab_doc_with;
 use crate::error::AssetError;
 use crate::module::{api_error, db};
 use crate::reference::AssetRef;
@@ -91,7 +91,8 @@ fn load(engine: &mut Engine, asset: &AssetRef) -> Result<PrefabDoc, ApiError> {
     let (kind, bytes) = db(engine)?
         .load_artifact(asset)
         .map_err(|e| api_error(e).at("/asset"))?;
-    prefab_doc(asset, kind, bytes, engine.registry()).map_err(|e| match e {
+    let options = engine.scene_read_options();
+    prefab_doc_with(asset, kind, bytes, engine.registry(), &options).map_err(|e| match e {
         AssetError::Decode(m) => invalid(m).at("/asset"),
         e => api_error(e).at("/asset"),
     })
