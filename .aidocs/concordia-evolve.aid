@@ -3,9 +3,10 @@
 @module concordia-evolve
 @lang rust
 @version 0.0.0
-@purpose Evolve's pure plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution, `evolve.lock` and licences (M6...
-@depends [concordia-core, concordia-evolve/lock]
+@purpose Evolve's plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution, `evolve.lock` and licences (M6 6.1,...
+@depends [concordia-core, concordia-evolve/lock, concordia-evolve/native]
 @env
+  CARGO: str — read by plan_native_build
   CARGO_PKG_VERSION: str — read by Environment.current
 @aid_version 0.2
 
@@ -51,6 +52,34 @@
 @value ["editor_panels", "render_passes"]
 @source_file crates/concordia-evolve/src/manifest.rs
 @source_line 14
+
+---
+
+@type BuildError
+@kind enum
+@purpose Why a native plugin build failed
+@variants
+  | NoNativeModule(str) — The manifest declares no native module
+  | Package(path: PathBuf, reason: str) — The plugin's `Cargo.toml` is missing or has no `[package] name`
+  | Io(io.Error) — Running cargo or copying the library failed
+  | Cargo(package: str, status: ExitStatus) — Cargo reported an error
+@implements [Debug, Error]
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 11
+
+---
+
+@type NativeBuild
+@kind struct
+@purpose What one build does: the crate, the cargo command and where the library goes
+@fields
+  package: str — The plugin crate's package name
+  command: Command — `cargo build -p <package> --features dylib --target-dir <target_dir>`
+  built: PathBuf — The cdylib cargo writes
+  dest: PathBuf — Where the manifest's module path says it goes
+@implements [Debug]
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 38
 
 ---
 
@@ -1181,6 +1210,32 @@
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/suggest.rs
 @source_line 7
+
+---
+
+@fn plan_native_build
+@purpose Plans the build of `plugin`'s native module, with cargo's output in `target_dir`
+@sig (plugin: PluginDir, target_dir: Path) -> NativeBuild ! BuildError
+@calls [package_name, concordia-evolve/native.library_path]
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 50
+
+---
+
+@fn build_native_plugin
+@purpose Builds `plugin`'s native module and copies the library to its module path
+@sig (plugin: PluginDir, target_dir: Path) -> PathBuf ! BuildError
+@calls [plan_native_build]
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 85
+
+---
+
+@fn package_name
+@purpose `[package] name` of the crate at `manifest`
+@sig (manifest: Path) -> str ! BuildError
+@source_file crates/concordia-evolve/src/build.rs
+@source_line 102
 
 ---
 

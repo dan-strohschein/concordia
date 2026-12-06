@@ -20,6 +20,13 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 - **Grants:** `grant(lock, manifest, capability, scope)` refuses `net`, capabilities the manifest doesn't declare, and scopes wider than the declaration.
 - **Licences:** a licence outside `deny.toml`'s allow list is refused unless `[plugins]` gives a `license_override` reason, which the lock records.
 
+### Native approval (6.3, `concordia-evolve`'s `NativeHost`)
+- **The gate runs before anything is opened:** `NativeHost::load` and `reload` hash the plugin directory (`content_hash`) and require `Lockfile::verdict(id, &hash) == Approved`. Otherwise they return `HostError::NotApproved { id, reason }` (`NotLocked`, `NotApproved`, or `HashChanged` with both hashes), which the Engine API reports as `NotPermitted` (−32016) with `concordia plugin approve <id>` in `suggestions`. No library is copied or opened and no type is registered.
+- **What the hash covers:** the plugin directory, so its sources and the built library at the manifest's module path (e.g. `build/hello_native.so`); `target/` and `.git/` are skipped. A rebuild, a source edit or a swapped binary all change the hash, so each needs a new approval; a hot reload is gated like a first load.
+- **Then, in order:** the manifest's engine and Evolve API ranges (`check_compat`), the hidden-state source check on `src/` (as for native scripts), the copy-on-load `NativeBackend::load_library`, the V2 descriptor (re-validated by `PluginDesc::from_json`, and its id must be the manifest's), and registration.
+- **Statically linked plugins are not gated at load:** they were compiled into the shipping binary, which is the trust decision (D4's dogfood plugins have pinned hashes for the same reason).
+- **Native plugins are not capability-gated:** they run with the engine's privileges (that is why they need approval); their Engine API calls are attributed to `plugin:<id>`. Capabilities are WASM's (6.4).
+
 ## Consequences
 - The CLI (6.6a) wraps `approve` and `grant`; hosts (6.3, 6.4) call `verdict` and read `grants`. Native approval and WASM capability enforcement are completed by 6.3 and 6.4.
 - A lock-format change bumps `version` and keeps reading the old one.

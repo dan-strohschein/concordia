@@ -6,7 +6,6 @@
 @purpose The guest SDK for Concordia gameplay modules (ADR-0062)
 @depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-abi, concordia-script-protocol]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -312,6 +311,45 @@
 @trait_impl Entry
 @source_file crates/concordia-script-guest/src/native.rs
 @source_line 19
+
+---
+
+@type AdapterV2
+@kind newtype
+@purpose `M` as a V2 entry with no methods: its description under `module`, so a script module can also speak the V2 table...
+@generic_params M
+@fields
+  0: PhantomData[M]
+@methods describe, run, call
+@implements [EntryV2]
+@source_file crates/concordia-script-guest/src/native.rs
+@source_line 26
+
+---
+
+@fn AdapterV2.describe
+@sig () -> str ! str
+@calls [Module.describe]
+@trait_impl EntryV2
+@source_file crates/concordia-script-guest/src/native.rs
+@source_line 29
+
+---
+
+@fn AdapterV2.run
+@sig (call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+@calls [run_module]
+@trait_impl EntryV2
+@source_file crates/concordia-script-guest/src/native.rs
+@source_line 34
+
+---
+
+@fn AdapterV2.call
+@sig (method: str, _params: bytes, _host: HostCalls) -> bytes ! bytes
+@trait_impl EntryV2
+@source_file crates/concordia-script-guest/src/native.rs
+@source_line 38
 
 ---
 

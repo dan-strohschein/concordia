@@ -1,0 +1,47 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module fault-plugin
+@lang rust
+@version 0.0.0
+@purpose A plugin that panics on purpose: its system `acme.faults.explode` and its method `faults.boom` panic, and with...
+@depends [concordia-evolve-api, concordia-script-guest]
+@aid_version 0.2
+
+---
+
+@type Marker
+@kind struct
+@purpose Marks entities the exploding system runs on
+@fields
+  n: u32 — Unused
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/fault-plugin/src/lib.rs
+@source_line 13
+
+---
+
+@type Faults
+@kind struct
+@purpose The plugin
+@methods register, run
+@implements [Debug, Default, Plugin]
+@source_file tests/fixtures/script/fault-plugin/src/lib.rs
+@source_line 20
+
+---
+
+@fn Faults.register
+@sig (self, r: Registrar) -> None ! RegisterError
+@calls [concordia-evolve-api.Registrar.component, concordia-script-guest.describe_type, concordia-evolve-api.Registrar.system, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-evolve-api.Registrar.method, concordia-evolve-api.MethodDesc.new]
+@trait_impl Plugin
+@source_file tests/fixtures/script/fault-plugin/src/lib.rs
+@source_line 23
+
+---
+
+@fn Faults.run
+@sig (self, system: str, ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.log]
+@trait_impl Plugin
+@source_file tests/fixtures/script/fault-plugin/src/lib.rs
+@source_line 38

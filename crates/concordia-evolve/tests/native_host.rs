@@ -205,8 +205,7 @@ fn unapproved_native_plugin_is_not_loaded() {
         let plugin = PluginDir::open(dir.path()).unwrap();
         let err = host
             .load(&plugin, &lock, &mut registry, config())
-            .err()
-            .expect("refused");
+            .expect_err("refused");
         assert!(matches!(err, HostError::NotApproved { .. }), "{err}");
         let api = err.to_api_error();
         assert_eq!(api.kind, ApiErrorKind::NotPermitted);
@@ -241,8 +240,7 @@ fn tampered_plugin_is_refused_until_reapproved() {
     let refuse = |lock: &Lockfile| {
         let err = host
             .load(&plugin, lock, &mut registry(), config())
-            .err()
-            .expect("refused");
+            .expect_err("refused");
         assert!(matches!(err, HostError::NotApproved { .. }), "{err}");
         let message = err.to_string();
         assert!(message.contains("changed"), "{message}");
@@ -287,8 +285,7 @@ fn native_hot_reload_swaps_systems_at_a_tick_boundary() {
             &mut rig.world,
             methods,
         )
-        .err()
-        .expect("an unapproved build is refused");
+        .expect_err("an unapproved build is refused");
     assert!(matches!(err, HostError::NotApproved { .. }), "{err}");
     rig.step(1);
     assert_eq!(count(&rig, id), 3, "the old build keeps running");
@@ -415,8 +412,7 @@ fn plugin_panic_is_contained_and_reported() {
     let plugin = PluginDir::open(dir.path()).unwrap();
     let err = host
         .load(&plugin, &approved(dir.path()), &mut untouched, config())
-        .err()
-        .expect("a panicking describe is refused");
+        .expect_err("a panicking describe is refused");
     assert!(
         err.to_string().contains("deliberate panic in register"),
         "{err}"

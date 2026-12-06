@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Evolve's extension-point API (M6 6.2b, ADR-0140): the [`Plugin`] trait, the [`Registrar`] that builds a...
-@depends [concordia-reflect, concordia-script-protocol]
+@depends [concordia-evolve/native, concordia-reflect, concordia-script-abi, concordia-script-guest, concordia-script-protocol]
 @aid_version 0.2
 
 ---
@@ -23,7 +23,7 @@
 @type Version
 @value semver::Version::new(0, 1, 0)
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 21
+@source_line 30
 
 ---
 
@@ -32,7 +32,7 @@
 @type str
 @value "Evolve editor panels and render passes"
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 24
+@source_line 33
 
 ---
 
@@ -266,6 +266,76 @@
 
 ---
 
+@type Adapter
+@kind newtype
+@purpose `E`'s plugin as a V2 entry
+@generic_params E
+@fields
+  0: PhantomData[E]
+@methods describe, run, call
+@implements [EntryV2]
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 24
+
+---
+
+@fn Adapter.describe
+@sig () -> str ! str
+@calls [registrar, Registrar.desc, PluginDesc.to_json]
+@trait_impl EntryV2
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 38
+
+---
+
+@fn Adapter.run
+@sig (call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+@calls [run_plugin]
+@trait_impl EntryV2
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 42
+
+---
+
+@fn Adapter.call
+@sig (method: str, params: bytes, host: HostCalls) -> bytes ! bytes
+@calls [registrar, error_json]
+@trait_impl EntryV2
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 47
+
+---
+
+@type GuestHost
+@kind struct
+@purpose [`HostApi`] over the host's callback table
+@fields
+  calls: HostCalls
+@methods invoke, log
+@implements [HostApi]
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 60
+
+---
+
+@fn GuestHost.invoke
+@sig (mut self, method: str, params: Value) -> Value ! PluginError
+@calls [concordia-script-abi.HostCalls.invoke]
+@trait_impl HostApi
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 65
+
+---
+
+@fn GuestHost.log
+@sig (mut self, message: str) -> None
+@calls [concordia-script-abi.HostCalls.log]
+@trait_impl HostApi
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 75
+
+---
+
 @type RegisterError
 @kind enum
 @purpose A plugin registered something the API refuses; every variant names the item
@@ -290,6 +360,7 @@
   | MethodNotFound(plugin: str, method: str) — The plugin has no method by that name
   | InvalidParams(str) — The params don't fit the method
   | Failed(str) — The plugin failed
+  | Panicked(message: str) — The plugin panicked; the panic was contained at the ABI and the call applied nothing
   | Host(code: i64, message: str, data: Value) — A host call failed; the engine's JSON-RPC error, kept whole (e.g. −32020 `CapabilityDenied`)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Error]
 @source_file crates/concordia-evolve-api/src/error.rs
@@ -388,8 +459,8 @@
 @fields
   desc: PluginDesc
   handlers: dict[str, MethodHandler]
-@methods fmt, new, load, id, desc, component, resource, system, method, importer, gen_provider, studio_role, studio_skill, editor_panel, render_pass, call
-@implements [Debug]
+@methods call, fmt, new, load, id, desc, component, resource, system, method, importer, gen_provider, studio_role, studio_skill, editor_panel, render_pass
+@implements [PluginCaller, Debug]
 @source_file crates/concordia-evolve-api/src/registrar.rs
 @source_line 15
 
@@ -533,11 +604,19 @@
 
 ---
 
+@trait Export
+@purpose What `export_plugin!(T, id)` exports: the plugin type and its id
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 16
+
+---
+
 @trait HostApi
 @purpose The engine as a plugin method sees it; the native (6.3) and WASM (6.4) hosts and the engine integration (6.5b)...
 @requires
   fn invoke(mut self, method: str, params: Value) -> Value ! PluginError
   fn log(mut self, message: str) -> None
+@implementors [EngineHost, GuestHost]
 @source_file crates/concordia-evolve-api/src/host.rs
 @source_line 10
 
@@ -560,12 +639,15 @@
 ---
 
 @trait Plugin
-@purpose What a plugin adds to the engine: it registers everything through the [`Registrar`]
+@purpose What a plugin adds to the engine: it registers everything through the [`Registrar`], and runs its systems' bodies
 @extends Send, Sync
 @requires
   fn register(self, r: Registrar) -> None ! RegisterError
+@provided
+  fn run(self, system: str, ctx: RunCtx) -> None ! str
+@implementors [HelloNative, Faults]
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 27
+@source_line 37
 
 ---
 
@@ -573,7 +655,15 @@
 @purpose Registers the plugin's components, systems, methods and other extension points
 @sig (self, r: Registrar) -> None ! RegisterError
 @source_file crates/concordia-evolve-api/src/lib.rs
-@source_line 29
+@source_line 39
+
+---
+
+@fn Plugin.run
+@purpose Runs system `system` once for this tick (as a script `Module::run`; no state survives between runs)
+@sig (self, system: str, ctx: RunCtx) -> None ! str
+@source_file crates/concordia-evolve-api/src/lib.rs
+@source_line 43
 
 ---
 
@@ -581,6 +671,23 @@
 @sig (what: str, name: str) -> RegisterError
 @source_file crates/concordia-evolve-api/src/desc.rs
 @source_line 332
+
+---
+
+@fn registrar
+@purpose The plugin registered under its id
+@sig [E: Export]() -> Registrar ! str
+@calls [PluginId.new, Registrar.load]
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 27
+
+---
+
+@fn error_json
+@purpose An error as the JSON the host reads back
+@sig (error: PluginError) -> bytes
+@source_file crates/concordia-evolve-api/src/dylib.rs
+@source_line 33
 
 ---
 
@@ -672,3 +779,12 @@
 @sig (name: str, contents: str) -> StudioFile
 @source_file crates/concordia-evolve-api/src/registrar.rs
 @source_line 144
+
+---
+
+@fn run_plugin
+@purpose Runs `plugin`'s system `system` on `batch` (as `run_module` does for a script module); log lines go to `log`
+@sig (plugin: dyn Plugin, system: str, tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunOutput ! str
+@calls [concordia-script-guest.RunCtx.new, Plugin.run, concordia-script-guest.RunCtx.finish]
+@source_file crates/concordia-evolve-api/src/run.rs
+@source_line 10

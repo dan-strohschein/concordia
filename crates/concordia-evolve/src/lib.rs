@@ -24,7 +24,7 @@ pub use lock::{Approval, ApprovalReason, LockEntry, LockError, Lockfile, Verdict
 pub use manifest::{
     ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, Provides, Target,
 };
-pub use native::{HostError, NativeHost, NativePlugin, PluginDir};
+pub use native::{EngineHost, HostError, NativeHost, NativePlugin, PluginCaller, PluginDir};
 pub use resolve::{
     EVOLVE_API_VERSION, Environment, Requirement, Resolution, ResolveError, check_compat, resolve,
 };

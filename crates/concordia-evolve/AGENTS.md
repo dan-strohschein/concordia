@@ -1,7 +1,7 @@
 # concordia-evolve: agent guide
 
 ## Purpose
-Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `concordia.toml [plugins]`, resolve plugins (engine and Evolve API ranges, dependency versions, load order), read and write `evolve.lock` (content hashes, grants, approvals), and check licences. It never loads a library, a component or a process.
+Evolve's plugin model (M6 6.1): parse and validate `evolve.toml` and `concordia.toml [plugins]`, resolve plugins (engine and Evolve API ranges, dependency versions, load order), read and write `evolve.lock` (content hashes, grants, approvals), and check licences; all pure. And the **native plugin host** (M6 6.3, `src/native/`): it loads approved plugin libraries over the script hosts (`NativeBackend`, `ScriptHost`) and bridges their methods into the engine's dynamic tier. It has no loader or `unsafe` of its own.
 
 ## Public entry points
 - `PluginManifest::parse` (`PluginInfo`, `ModuleDecl`, `ModuleKind`, `Target`, `Provides`), `ManifestError`, `PluginId` (re-exported from `concordia-evolve-api`, with `IdError` and `RESERVED_BACKLOG_ROW`)
@@ -10,6 +10,7 @@ Evolve's pure plugin model (M6 6.1): parse and validate `evolve.toml` and `conco
 - `Lockfile` (`parse`, `to_text`, `upsert`, `insert`, `verdict`), `LockEntry`, `Approval`, `Verdict`, `approve`, `grant`
 - `content_hash` (`ContentHash`), `Capabilities`, `Capability`, `Scope`
 - `check_license`, `LicenseExpr`, `ALLOWED_LICENSES`
+- **Native host (6.3):** `NativeHost` (`new(copy_dir)`, `link(id, Box<dyn Plugin>)`, `load(&PluginDir, &Lockfile, &mut TypeRegistry, HostConfig)`, `load_linked`, `reload(.., &mut World, &MethodRegistry)`, `loaded_libraries`), `NativePlugin` (`id`, `desc`, `host`, `call`, `register_methods`, `unload`), `PluginDir` (`open`, `id`), `HostError` (`to_api_error`), `PluginCaller`, `EngineHost`; `plan_native_build`, `build_native_plugin`, `NativeBuild`, `BuildError` (the body of `concordia plugin build`)
 
 ## The three formats
 ### `evolve.toml` (one per plugin; Unreal's `.uplugin`)
@@ -81,10 +82,13 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - `Verdict::Approved` only when a `human:` approval names exactly the current hash and the lock entry's hash is the current hash. `upsert` keeps an entry's grants and approval; the approval stays tied to the hash it approved.
 - Grants never exceed the manifest's declaration; `net` is never grantable.
 - `ALLOWED_LICENSES` equals `deny.toml`'s `[licenses] allow` (tested).
-- Pure: no wasmtime, no dylibs, no engine types; only `serde`, `toml`, `semver`, `blake3`, `thiserror`, `concordia-core` (for `did_you_mean`) and `concordia-evolve-api` (the API version and `PluginId`, one definition shared with plugins).
+- The model modules are pure: no wasmtime, no dylibs, no engine types. Only `src/native/` uses the engine (`concordia-api`'s method registry, `concordia-script`, `concordia-script-native`, `concordia-terra`), and only when called.
+- **The approval gate comes first:** `NativeHost::load` and `reload` hash the directory and need `Verdict::Approved` before anything else (compat, source check, copy, load); a refusal is `HostError::NotApproved` → `NotPermitted` with `concordia plugin approve <id>`, and nothing is opened or registered. Linked plugins are not gated (compiled in).
+- **A plugin library must speak V2** and describe the manifest's id; its `PluginDesc` is re-validated (`from_json`).
+- **Methods** join the dynamic tier owned by the plugin id; their calls run with an `EngineHost` that sets `actor = plugin:<id>` on mutating Engine API calls. A refused registration leaves none behind. A reload swaps the build behind the registered closures and re-registers only when the method declarations changed (one `tools/list_changed`).
 
 ## How to test
-`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license`. The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring.
+`cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license`; the native host: `just native-fixtures`, then `cargo nextest run -p concordia-evolve --test native_host` (load and unload, approval and tampering, hot reload, static against dylib hashes at 1 and 8 threads, panics in describe/run/call, the dynamic tier). The proptest `lockfile_text_roundtrips` is in `tests/lock.rs`. `concordia-app`'s `project_without_plugins_section_is_unchanged` checks the `[plugins]` wiring.
 
 ## Common tasks
 - **Add a capability:** a `Capability` variant (name, `grantable`, `check_item`), its field in `Capabilities` (with a `scope_fn!` deserializer), and `get`/`set`; document it above and in ADR-0141.
@@ -92,11 +96,13 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - **Change the lock format:** bump `LOCK_FORMAT`, keep reading the old one, and update the writer's field order in `lock/write.rs`.
 
 ## Don'ts
-- Don't load code or touch the engine here; hosts and `PluginsModule` do that.
+- Don't load code outside `src/native/`, and don't add a loader there: reuse `NativeBackend`/`ScriptHost`.
+- Don't load a native library before the approval gate.
 - Don't write `evolve.lock` with `toml::to_string`; only `Lockfile::to_text` is canonical.
 - Don't let MCP or an agent call `approve`: approval is a human act from the CLI (`by` must be `human:<name>`).
 
 ## References
+- ADR-0061 (native ABI, the V2 table), ADR-0141 (native approval), ADR-0143 (dynamic tier); `libloading` and the Rustonomicon only through `concordia-script-native`.
 - SemVer 2.0.0 (semver.org) and the `semver` crate's Cargo range syntax (MIT/Apache-2.0).
 - TOML 1.0 (toml.io) for the lock writer's escaping and key rules.
 - BLAKE3 (the BLAKE3 paper and the `blake3` crate, CC0/Apache-2.0).
@@ -104,7 +110,7 @@ Entries are sorted by id with a fixed field order; inline tables have sorted key
 - Unreal Engine's public plugin documentation (`.uplugin` descriptors, module types Runtime/Editor/Program, per-project enablement, plugin dependencies), concepts only, clean room. By design we differ: semver ranges, a content-hash approval step, capabilities and WASM plugins (ADR-0141). Godot's GDExtension `.gdextension` file and Bevy's `Plugin` trait have no lockfile or approval.
 
 ## Status
-M6 6.1 (2026-12-05): the pure model. 6.2b (2026-12-06) moved `EVOLVE_API_VERSION`, `PluginId` and `RESERVED_BACKLOG_ROW` to `concordia-evolve-api` (re-exported; `api_version_mismatch_fails_before_load` in `tests/resolve.rs`); 6.6a adds the CLI over `approve`/`grant`; 6.5b loads from `[plugins]`.
+M6 6.1 (2026-12-05): the pure model. 6.2b (2026-12-06) moved `EVOLVE_API_VERSION`, `PluginId` and `RESERVED_BACKLOG_ROW` to `concordia-evolve-api` (re-exported; `api_version_mismatch_fails_before_load` in `tests/resolve.rs`); 6.6a adds the CLI over `approve`/`grant`; 6.3 (2026-12-06) added the native host; 6.5b loads from `[plugins]`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

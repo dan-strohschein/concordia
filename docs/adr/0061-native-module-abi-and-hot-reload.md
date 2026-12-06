@@ -66,6 +66,8 @@ ADR-0003's first tier is gameplay written in Rust, compiled to native code and r
 - **Guest-side FFI glue in the SDK:** no new crate, but the SDK would carry `unsafe`, and the host would depend on the SDK for the ABI's definition.
 - **Rejecting static mutable state at compile time** (a lint in the macro): a macro only sees the item it's given, not the module's other files or statics inside functions. The source check sees everything.
 
+5. **The V2 table (M6 6.3, Evolve plugins).** A second table symbol, `concordia_module_v2`: `ModuleV2` is V1's fields plus `call(method, params, host, out)`, where `host` is a `HostV1` callback table (`invoke`, `log`, `free`) lent for that call. Its `describe` returns the plugin descriptor JSON (the `ModuleDesc` under `module`). `ABI_VERSION` stays 1; the loader prefers V2 and falls back to V1, so V1 modules load unchanged. A panic in `call` is an error status with a `panicked` reply. See ADR-0141 for the approval that gates plugin libraries.
+
 ## Consequences
 - **The native tier runs the whole conformance suite** and gives the same world hashes as the static path, at 1 and 8 threads.
 - A module crate gains a `dylib` feature to build its library: `cargo build --features dylib`.

@@ -58,9 +58,11 @@ pub enum RegisterError {
     Failed(String),
 }
 
-/// A plugin method call failed.
+/// A plugin method call failed. Its JSON (the form that crosses the plugin ABI) is an object
+/// with a `kind`: `method_not_found {plugin, method}`, `invalid_params {message}`,
+/// `failed {message}`, `panicked {message}` or `host {code, message, data}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, thiserror::Error)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(into = "WireError", from = "WireError")]
 pub enum PluginError {
     /// The plugin has no method by that name.
     #[error("plugin {plugin} has no method {method}")]
@@ -92,4 +94,116 @@ pub enum PluginError {
         /// The error's `data`.
         data: Value,
     },
+}
+
+/// [`PluginError`]'s JSON: every variant an object, so the `kind` tag can sit beside its fields.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum WireError {
+    MethodNotFound {
+        plugin: String,
+        method: String,
+    },
+    InvalidParams {
+        message: String,
+    },
+    Failed {
+        message: String,
+    },
+    Panicked {
+        message: String,
+    },
+    Host {
+        code: i64,
+        message: String,
+        data: Value,
+    },
+}
+
+impl From<PluginError> for WireError {
+    fn from(e: PluginError) -> Self {
+        match e {
+            PluginError::MethodNotFound { plugin, method } => {
+                Self::MethodNotFound { plugin, method }
+            }
+            PluginError::InvalidParams(message) => Self::InvalidParams { message },
+            PluginError::Failed(message) => Self::Failed { message },
+            PluginError::Panicked { message } => Self::Panicked { message },
+            PluginError::Host {
+                code,
+                message,
+                data,
+            } => Self::Host {
+                code,
+                message,
+                data,
+            },
+        }
+    }
+}
+
+impl From<WireError> for PluginError {
+    fn from(e: WireError) -> Self {
+        match e {
+            WireError::MethodNotFound { plugin, method } => Self::MethodNotFound { plugin, method },
+            WireError::InvalidParams { message } => Self::InvalidParams(message),
+            WireError::Failed { message } => Self::Failed(message),
+            WireError::Panicked { message } => Self::Panicked { message },
+            WireError::Host {
+                code,
+                message,
+                data,
+            } => Self::Host {
+                code,
+                message,
+                data,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PluginError;
+    use serde_json::json;
+
+    #[test]
+    fn every_plugin_error_roundtrips_through_json_with_a_kind() {
+        let errors = [
+            PluginError::MethodNotFound {
+                plugin: "acme.demo".into(),
+                method: "demo.x".into(),
+            },
+            PluginError::InvalidParams("name".into()),
+            PluginError::Failed("no".into()),
+            PluginError::Panicked {
+                message: "boom".into(),
+            },
+            PluginError::Host {
+                code: -32020,
+                message: "denied".into(),
+                data: json!({"suggestions": ["grant"]}),
+            },
+        ];
+        let kinds = [
+            "method_not_found",
+            "invalid_params",
+            "failed",
+            "panicked",
+            "host",
+        ];
+        for (error, kind) in errors.into_iter().zip(kinds) {
+            let value = serde_json::to_value(&error).unwrap();
+            assert_eq!(value["kind"], kind, "{value}");
+            assert_eq!(serde_json::from_value::<PluginError>(value).unwrap(), error);
+        }
+        let panicked: PluginError =
+            serde_json::from_value(json!({"kind": "panicked", "message": "m"})).unwrap();
+        assert_eq!(
+            panicked,
+            PluginError::Panicked {
+                message: "m".into()
+            }
+        );
+    }
 }
