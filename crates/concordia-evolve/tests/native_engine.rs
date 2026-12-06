@@ -23,6 +23,8 @@ const CLASH: &str = "acme.clash";
 const OTHER_CLASH: &str = "other.clash";
 /// A linked plugin with in-process importer and gen provider bodies (6.7a's seam).
 const INPROC: &str = "acme.inproc";
+/// A second one, for overlapping providers.
+const INPROC_TWO: &str = "acme.inproc-two";
 
 /// A project listing the example native plugin and the test plugins, all disabled.
 fn project() -> tempfile::TempDir {
@@ -35,7 +37,7 @@ fn project() -> tempfile::TempDir {
         "plugins/hello-native/evolve.toml",
         include_str!("../../../examples/plugins/hello-native/evolve.toml"),
     );
-    for id in [TALLY, CLASH, OTHER_CLASH, INPROC] {
+    for id in [TALLY, CLASH, OTHER_CLASH, INPROC, INPROC_TWO] {
         toml += &format!("\"{id}\" = {{ path = \"plugins/{id}\", enabled = false }}\n");
         let manifest = format!(
             "[plugin]\nid = \"{id}\"\nversion = \"1.0.0\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"A test plugin.\"\n\n[[module]]\nkind = \"native\"\npath = \"build/test\"\ntargets = [\"runtime\", \"editor\"]\n"
@@ -378,4 +380,135 @@ fn linked_importers_and_providers_register_first_and_leave_by_instance() {
     assert!(!after.iter().any(|i| Arc::ptr_eq(i, &importer)));
     assert_eq!(after.len(), before.len());
     assert!(Arc::ptr_eq(&sfx(&rig), &built_in), "the built-in is back");
+}
+
+/// A linked plugin serving only `providers`.
+fn serving(
+    providers: &[&Arc<dyn concordia_gen::ContentProvider>],
+) -> concordia_evolve::LinkedPlugin {
+    concordia_evolve::LinkedPlugin {
+        providers: providers.iter().map(|p| Arc::clone(p)).collect(),
+        ..concordia_evolve::LinkedPlugin::new(Box::new(Methods(&[])))
+    }
+}
+
+/// [`INPROC`] and [`INPROC_TWO`] linked with `one` and `two`.
+fn two_linked(one: concordia_evolve::LinkedPlugin, two: concordia_evolve::LinkedPlugin) -> Rig {
+    let id = |text: &str| PluginId::new(text).unwrap();
+    rig_with(|copies| {
+        NativeHost::new(copies)
+            .link(id(INPROC), one)
+            .link(id(INPROC_TWO), two)
+    })
+}
+
+#[test]
+fn a_disabled_plugins_provider_never_comes_back() {
+    let first: Arc<dyn concordia_gen::ContentProvider> = Arc::new(ShadowSfx);
+    let second: Arc<dyn concordia_gen::ContentProvider> = Arc::new(ShadowSfx);
+    let mut rig = two_linked(serving(&[&first]), serving(&[&second]));
+    let built_in = sfx(&rig);
+    rig.ok("plugin.enable", json!({"id": INPROC}));
+    rig.ok("plugin.enable", json!({"id": INPROC_TWO}));
+    assert!(Arc::ptr_eq(&sfx(&rig), &second), "the newer one serves");
+
+    rig.ok("plugin.disable", json!({"id": INPROC}));
+    assert!(Arc::ptr_eq(&sfx(&rig), &second), "still the enabled one");
+    rig.ok("plugin.disable", json!({"id": INPROC_TWO}));
+    assert!(
+        Arc::ptr_eq(&sfx(&rig), &built_in),
+        "the built-in, not the disabled plugin's provider"
+    );
+}
+
+#[test]
+fn a_provider_already_registered_is_not_recorded_as_shadowed() {
+    let shared: Arc<dyn concordia_gen::ContentProvider> = Arc::new(ShadowSfx);
+    let mut rig = two_linked(serving(&[&shared]), serving(&[&shared]));
+    rig.ok("plugin.enable", json!({"id": INPROC}));
+    rig.ok("plugin.enable", json!({"id": INPROC_TWO}));
+    rig.ok("plugin.disable", json!({"id": INPROC_TWO}));
+    let registry = rig
+        .engine
+        .state::<concordia_gen::ProviderRegistry>()
+        .unwrap();
+    assert!(
+        registry.get("sfx").is_none(),
+        "the shared instance is removed, not restored as its own shadow"
+    );
+}
+
+/// A first-party plugin's manifest (only `evolve.toml` in its folder).
+const FIRST_PARTY_ID: &str = "concordia.thing";
+const FIRST_PARTY_MANIFEST: &str = "[plugin]\nid = \"concordia.thing\"\nversion = \"0.1.0\"\nconcordia = \">=0.0.0\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"A first-party thing.\"\n\n[[module]]\nkind = \"native\"\npath = \"linked/thing\"\ntargets = [\"runtime\"]\n";
+
+/// A project with [`FIRST_PARTY_ID`] enabled and approved by the engine, and an engine whose
+/// plugins module accepts `first_party`.
+fn first_party_rig(first_party: concordia_evolve::FirstParty) -> Rig {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "concordia.toml", "[project]\nname = \"p\"\n");
+    write(
+        dir.path(),
+        &format!("plugins/{FIRST_PARTY_ID}/evolve.toml"),
+        FIRST_PARTY_MANIFEST,
+    );
+    let catalogue = concordia_evolve::FirstParty::default()
+        .with(FIRST_PARTY_MANIFEST)
+        .unwrap();
+    let mut project = concordia_evolve::PluginProject::open(dir.path())
+        .unwrap()
+        .with_first_party(catalogue);
+    let folder = dir.path().join("plugins").join(FIRST_PARTY_ID);
+    let source = project.path_source(&folder).unwrap();
+    project.add(source, None).unwrap();
+    let id = PluginId::new(FIRST_PARTY_ID).unwrap();
+    project
+        .approve_first_party(&id, "2026-12-06T12:00:00Z")
+        .unwrap();
+    project.save().unwrap();
+    let host = NativeHost::new(dir.path().join(".concordia/plugin-copies"))
+        .link(id, Box::new(Methods(&[])));
+    let setup = Setup {
+        native: Some(Arc::new(host)),
+        first_party,
+        ..Setup::default()
+    };
+    Rig::build(dir, setup)
+}
+
+/// The first-party plugin's `plugin.list` row and whether `plugin.check` names it.
+fn first_party_status(rig: &mut Rig) -> (Value, bool) {
+    let list = rig.ok("plugin.list", json!({}));
+    let row = list["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == FIRST_PARTY_ID)
+        .cloned()
+        .unwrap_or_else(|| panic!("{list}"));
+    let check = rig.ok("plugin.check", json!({}));
+    (row, check["problems"].to_string().contains(FIRST_PARTY_ID))
+}
+
+#[test]
+fn the_plugins_module_accepts_engine_approvals_only_for_its_first_party_set() {
+    let catalogue = concordia_evolve::FirstParty::default()
+        .with(FIRST_PARTY_MANIFEST)
+        .unwrap();
+    let mut rig = first_party_rig(catalogue);
+    let (row, flagged) = first_party_status(&mut rig);
+    assert_eq!(row["loaded"], true, "{row}");
+    assert_eq!(row["approval"], "approved", "{row}");
+    assert!(!flagged, "plugin.check accepts it");
+    let lock = std::fs::read_to_string(rig.dir.path().join("evolve.lock")).unwrap();
+    assert!(
+        lock.contains(concordia_evolve::FIRST_PARTY_APPROVER),
+        "{lock}"
+    );
+
+    let mut rig = first_party_rig(concordia_evolve::FirstParty::default());
+    let (row, flagged) = first_party_status(&mut rig);
+    assert_eq!(row["approval"], "needs_approval", "{row}");
+    assert_eq!(row["reason"], "not_first_party", "{row}");
+    assert!(flagged, "plugin.check reports it");
 }

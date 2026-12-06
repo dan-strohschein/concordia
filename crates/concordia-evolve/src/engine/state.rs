@@ -121,6 +121,9 @@ impl Plugins {
         self.failed.remove(id);
         match self.loaded.remove(id) {
             Some(loaded) => {
+                for other in self.loaded.values_mut() {
+                    other.in_process.inherit(&loaded.in_process);
+                }
                 super::extend::remove(engine, loaded.plugin.desc());
                 super::extend::remove_in_process(engine, loaded.in_process);
                 concordia_studio::withdraw_plugin(engine, id.as_str());

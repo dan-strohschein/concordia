@@ -68,6 +68,24 @@ pub(crate) struct InProcess {
     shadowed: Vec<Arc<dyn ContentProvider>>,
 }
 
+impl InProcess {
+    /// Takes over what `removed` shadowed in place of `removed`'s own providers, so removing this
+    /// plugin later never restores a provider whose plugin is gone.
+    pub(crate) fn inherit(&mut self, removed: &InProcess) {
+        let gone =
+            |p: &Arc<dyn ContentProvider>| removed.providers.iter().any(|r| Arc::ptr_eq(r, p));
+        if !self.shadowed.iter().any(gone) {
+            return;
+        }
+        self.shadowed.retain(|p| !gone(p));
+        for old in &removed.shadowed {
+            if !self.shadowed.iter().any(|p| Arc::ptr_eq(p, old)) {
+                self.shadowed.push(Arc::clone(old));
+            }
+        }
+    }
+}
+
 /// Registers `importers` ahead of the built-in ones (which they shadow for shared extensions)
 /// and `providers` in place of any with their ids.
 pub(crate) fn add_in_process(

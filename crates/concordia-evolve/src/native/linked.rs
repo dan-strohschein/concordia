@@ -52,6 +52,12 @@ impl From<Box<dyn Plugin>> for LinkedPlugin {
     }
 }
 
+impl<P: Plugin + 'static> From<Box<P>> for LinkedPlugin {
+    fn from(plugin: Box<P>) -> Self {
+        Self::new(plugin)
+    }
+}
+
 /// A linked plugin under its id, as the script host's linked module.
 pub(super) struct StaticModule {
     id: PluginId,
