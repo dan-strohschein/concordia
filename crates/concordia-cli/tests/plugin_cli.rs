@@ -1139,10 +1139,22 @@ fn plugin_build_runs_cargo_with_dylib_and_places_the_library_at_the_module_path(
         "a rebuild needs a new approval: {printed}"
     );
 
+    // 6.6b: WASM modules build too, so a WASM plugin without a crate is refused for that.
     let refused = fails(&fx.cli(&["build", "acme.base"]));
     assert!(
-        refused.contains("declares no native [[module]]"),
+        refused.contains("Cargo.toml") && refused.contains("plugins/base"),
         "{refused}"
+    );
+    let manifest_only = fx.plugin(
+        "plugins/docs",
+        "[plugin]\nid = \"acme.docs\"\nversion = \"0.1.0\"\nconcordia = \"*\"\nevolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"No modules.\"\n",
+    );
+    write(&manifest_only, "Cargo.toml", "[package]\nname = \"docs\"\n");
+    ok(&fx.cli(&["add", "plugins/docs"]));
+    let nothing = fails(&fx.cli(&["build", "acme.docs"]));
+    assert!(
+        nothing.contains("declares no native or wasm [[module]]"),
+        "{nothing}"
     );
     let unknown = fails(&fx.cli(&["build", "zz.qq"]));
     assert_eq!(
@@ -1317,4 +1329,671 @@ fn forged_engine_approval_lists_as_unapproved() {
         .unwrap();
     assert_eq!(row["approval"], "needs_approval", "{row}");
     assert_eq!(row["reason"], "not_first_party", "{row}");
+}
+
+// ---- M6 6.6b: `plugin new`, `plugin package`, and `plugin build` for WASM modules ----
+
+/// The engine checkout these tests run in (the generated plugins' path dependencies).
+fn engine_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+impl Fixture {
+    /// `concordia plugin new <id> --kind <kind>` into the default `plugins/<id>`.
+    fn new_plugin(&self, id: &str, kind: &str) -> PathBuf {
+        let engine = engine_root();
+        ok(&self.cli(&[
+            "new",
+            id,
+            "--kind",
+            kind,
+            "--engine",
+            engine.to_str().unwrap(),
+        ]));
+        self.root().join("plugins").join(id)
+    }
+}
+
+#[test]
+fn plugin_new_refuses_bad_ids_and_non_empty_dirs() {
+    let fx = Fixture::new();
+    let engine = engine_root();
+    let engine = engine.to_str().unwrap();
+    let new = |args: &[&str]| {
+        let mut all = vec!["new"];
+        all.extend_from_slice(args);
+        all.extend_from_slice(&["--engine", engine]);
+        fx.cli(&all)
+    };
+
+    let upper = fails(&new(&["Acme.Hello", "--kind", "native"]));
+    assert!(
+        upper.contains("plugin id \"Acme.Hello\" is not vendor.name"),
+        "{upper}"
+    );
+    assert!(upper.contains("try `acme.hello`"), "{upper}");
+    let single = fails(&new(&["hello", "--kind", "wasm"]));
+    assert!(single.contains("try `<vendor>.hello`"), "{single}");
+    let spaced = fails(&new(&["acme.my plugin", "--kind", "wasm"]));
+    assert!(spaced.contains("try `acme.my-plugin`"), "{spaced}");
+    let digit = fails(&new(&["3d.tools", "--kind", "native"]));
+    assert!(
+        digit.contains("a Cargo package name cannot start with a digit"),
+        "{digit}"
+    );
+    let process = fails(&new(&["acme.hello", "--kind", "process"]));
+    assert!(
+        process.contains("native") && process.contains("wasm"),
+        "{process}"
+    );
+    assert!(
+        !fx.root().join("plugins").exists(),
+        "a refused id writes nothing"
+    );
+
+    let taken = fx.root().join("plugins/acme.hello");
+    write(&taken, "notes.txt", "mine\n");
+    let busy = fails(&new(&["acme.hello", "--kind", "native"]));
+    assert!(busy.contains("is not empty"), "{busy}");
+    assert!(busy.contains("--dir"), "suggests another folder: {busy}");
+    let entries: Vec<_> = std::fs::read_dir(&taken).unwrap().collect();
+    assert_eq!(entries.len(), 1, "nothing written into a non-empty folder");
+
+    let elsewhere = fx.dir.path().join("elsewhere");
+    ok(&new(&[
+        "acme.hello",
+        "--kind",
+        "native",
+        "--dir",
+        elsewhere.to_str().unwrap(),
+    ]));
+    assert!(elsewhere.join("evolve.toml").is_file());
+    let empty = fx.dir.path().join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    ok(&new(&[
+        "acme.other",
+        "--kind",
+        "wasm",
+        "--dir",
+        empty.to_str().unwrap(),
+    ]));
+    assert!(
+        empty.join("evolve.toml").is_file(),
+        "an empty folder is fine"
+    );
+}
+
+#[test]
+fn generated_plugin_passes_plugin_check() {
+    let fx = Fixture::new();
+    let native = fx.new_plugin("acme.spinner", "native");
+    let wasm = fx.new_plugin("acme.ticker", "wasm");
+    for (dir, id) in [(&native, "acme.spinner"), (&wasm, "acme.ticker")] {
+        for file in [
+            "evolve.toml",
+            "Cargo.toml",
+            "src/lib.rs",
+            "tests/plugin.rs",
+            "AGENTS.md",
+            "README.md",
+            ".gitignore",
+        ] {
+            assert!(dir.join(file).is_file(), "{id}: {file}");
+        }
+        let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
+        assert!(lib.contains(&format!("name = \"{id}.Counter\"")), "{lib}");
+        assert!(lib.contains(&format!("\"{id}.tick\"")), "{lib}");
+        assert!(lib.contains("export_plugin!("), "{lib}");
+        assert!(!lib.contains("{{"), "every placeholder is filled: {lib}");
+        let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+        assert!(
+            cargo.contains("path = \"../../../../")
+                || cargo.contains(&*engine_root().to_string_lossy()),
+            "path dependencies reach the engine: {cargo}"
+        );
+        let manifest = concordia_evolve::read_manifest(dir).unwrap();
+        assert_eq!(manifest.plugin.id.as_str(), id);
+    }
+    let native_manifest = std::fs::read_to_string(native.join("evolve.toml")).unwrap();
+    assert!(
+        native_manifest.contains("kind = \"native\""),
+        "{native_manifest}"
+    );
+    assert!(
+        native_manifest.contains("\"spinner.spawn\""),
+        "{native_manifest}"
+    );
+    let wasm_manifest = std::fs::read_to_string(wasm.join("evolve.toml")).unwrap();
+    assert!(wasm_manifest.contains("kind = \"wasm\""), "{wasm_manifest}");
+    assert!(
+        wasm_manifest.contains("api.mutate = [\"entity.spawn\"]"),
+        "the method's entity.spawn is declared: {wasm_manifest}"
+    );
+
+    ok(&fx.cli(&["add", "plugins/acme.spinner"]));
+    ok(&fx.cli(&["add", "plugins/acme.ticker"]));
+    ok(&fx.cli(&["approve", "acme.spinner"]));
+    let output = fx.cli(&["check", "--json"]);
+    let report: Value = serde_json::from_str(&ok(&output)).unwrap();
+    assert_eq!(report, json!({"ok": true, "problems": []}));
+}
+
+/// One entry of a ustar archive.
+#[derive(Debug)]
+struct TarEntry {
+    name: String,
+    mode: String,
+    uid: String,
+    gid: String,
+    mtime: String,
+    kind: u8,
+    bytes: Vec<u8>,
+}
+
+/// Reads a plain ustar archive (the layout `plugin package` writes), checking each header's checksum.
+fn read_tar(archive: &[u8]) -> Vec<TarEntry> {
+    assert_eq!(archive.len() % 512, 0, "whole 512-byte blocks");
+    let field = |h: &[u8], at: usize, len: usize| {
+        String::from_utf8(
+            h[at..at + len]
+                .iter()
+                .take_while(|b| **b != 0)
+                .copied()
+                .collect(),
+        )
+        .unwrap()
+    };
+    let mut entries = Vec::new();
+    let mut at = 0;
+    while at + 512 <= archive.len() {
+        let h = &archive[at..at + 512];
+        if h.iter().all(|b| *b == 0) {
+            assert!(
+                archive[at..].iter().all(|b| *b == 0),
+                "only zeros after the end"
+            );
+            assert!(
+                archive.len() - at >= 1024,
+                "two zero blocks end the archive"
+            );
+            return entries;
+        }
+        let sum: u32 = h
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                if (148..156).contains(&i) {
+                    32
+                } else {
+                    u32::from(*b)
+                }
+            })
+            .sum();
+        assert_eq!(
+            u32::from_str_radix(field(h, 148, 7).trim(), 8).unwrap(),
+            sum
+        );
+        assert_eq!(&h[257..265], b"ustar\x0000", "POSIX ustar magic");
+        let size = usize::from_str_radix(&field(h, 124, 11), 8).unwrap();
+        let prefix = field(h, 345, 155);
+        let name = field(h, 0, 100);
+        let name = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let body = at + 512;
+        entries.push(TarEntry {
+            name,
+            mode: field(h, 100, 7),
+            uid: field(h, 108, 7),
+            gid: field(h, 116, 7),
+            mtime: field(h, 136, 11),
+            kind: h[156],
+            bytes: archive[body..body + size].to_vec(),
+        });
+        at = body + size.div_ceil(512) * 512;
+    }
+    panic!("the archive has no end blocks");
+}
+
+fn package(fx: &Fixture, dir: &Path, out: &Path) -> Value {
+    let output = fx.cli(&[
+        "package",
+        dir.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+        "--json",
+    ]);
+    serde_json::from_str(&ok(&output)).unwrap()
+}
+
+#[test]
+fn plugin_package_is_reproducible() {
+    let fx = Fixture::new();
+    let dir = fx.new_plugin("acme.spinner", "native");
+    // A long path, to need the ustar prefix field.
+    let deep = format!(
+        "assets/{}/{}.txt",
+        "nested-folder-name".repeat(4),
+        "n".repeat(90)
+    );
+    write(&dir, &deep, "deep\n");
+    let first = fx.dir.path().join("first.tar");
+    let report = package(&fx, &dir, &first);
+
+    // Same content elsewhere, with other mtimes: the same bytes.
+    let copy = fx.dir.path().join("copy/acme.spinner");
+    copy_tree(&dir, &copy);
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(copy.join("src/lib.rs"))
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let second = fx.dir.path().join("second.tar");
+    let again = package(&fx, &copy, &second);
+    let bytes = std::fs::read(&first).unwrap();
+    assert_eq!(
+        bytes,
+        std::fs::read(&second).unwrap(),
+        "byte-identical archives"
+    );
+    assert_eq!(report["hash"], again["hash"]);
+
+    // The hash is the one `approve` records for this content.
+    let hash = content_hash(&dir).unwrap().to_string();
+    assert_eq!(report["hash"], json!(hash));
+    ok(&fx.cli(&["add", "plugins/acme.spinner"]));
+    ok(&fx.cli(&["approve", "acme.spinner"]));
+    let locked = fx.lock().get(&id("acme.spinner")).unwrap().clone();
+    assert_eq!(locked.hash.to_string(), hash);
+    assert_eq!(locked.approved.unwrap().hash.to_string(), hash);
+
+    // Sorted, relative, fixed metadata, and it unpacks to the same content hash.
+    let entries = read_tar(&bytes);
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    assert_eq!(names, sorted, "entries in sorted order");
+    assert_eq!(report["files"].as_array().unwrap().len(), entries.len());
+    let unpacked = fx.dir.path().join("unpacked");
+    for e in &entries {
+        assert!(e.name.starts_with("acme.spinner-0.1.0/"), "{}", e.name);
+        assert!(!e.name.contains(".."), "{}", e.name);
+        assert_eq!(
+            (
+                e.mode.as_str(),
+                e.uid.as_str(),
+                e.gid.as_str(),
+                e.mtime.as_str(),
+                e.kind
+            ),
+            ("0000644", "0000000", "0000000", "00000000000", b'0'),
+            "{}",
+            e.name
+        );
+        let path = unpacked.join(&e.name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, &e.bytes).unwrap();
+    }
+    assert!(names.iter().any(|n| n.ends_with(&deep)), "{names:?}");
+    assert_eq!(
+        content_hash(&unpacked.join("acme.spinner-0.1.0"))
+            .unwrap()
+            .to_string(),
+        hash
+    );
+
+    // The default output lands in the plugin's target/package/, outside the hashed content.
+    let printed = ok(&fx.cli(&["package", dir.to_str().unwrap()]));
+    let default = dir.join("target/package/acme.spinner-0.1.0.tar");
+    assert_eq!(std::fs::read(&default).unwrap(), bytes);
+    assert!(printed.contains(&hash), "{printed}");
+    assert_eq!(content_hash(&dir).unwrap().to_string(), hash);
+
+    // Writing the archive into the hashed content would change it: refused.
+    let inside = dir.join("acme.tar");
+    let refused = fails(&fx.cli(&[
+        "package",
+        dir.to_str().unwrap(),
+        "--out",
+        inside.to_str().unwrap(),
+    ]));
+    assert!(refused.contains("inside the plugin"), "{refused}");
+    let not_plugin = fails(&fx.cli(&["package", fx.dir.path().to_str().unwrap()]));
+    assert!(not_plugin.contains("evolve.toml"), "{not_plugin}");
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn plugin_package_excludes_target_and_vcs_dirs() {
+    let fx = Fixture::new();
+    let dir = fx.plugin("plugins/hello", HELLO);
+    let before = content_hash(&dir).unwrap();
+    write(&dir, "target/debug/libhello.so", "built");
+    write(&dir, ".git/HEAD", "ref: refs/heads/main\n");
+    write(&dir, "sub/target/x", "nested build output");
+    write(&dir, "sub/.git/config", "nested repository");
+    write(&dir, ".gitignore", "target/\n");
+    write(&dir, "sub/keep.txt", "kept\n");
+    let out = fx.dir.path().join("hello.tar");
+    let report = package(&fx, &dir, &out);
+    let entries = read_tar(&std::fs::read(&out).unwrap());
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "acme.hello-0.2.1/.gitignore",
+            "acme.hello-0.2.1/base.wasm",
+            "acme.hello-0.2.1/evolve.toml",
+            "acme.hello-0.2.1/src/lib.rs",
+            "acme.hello-0.2.1/sub/keep.txt",
+        ]
+    );
+    assert_eq!(
+        report["files"],
+        json!([
+            ".gitignore",
+            "base.wasm",
+            "evolve.toml",
+            "src/lib.rs",
+            "sub/keep.txt"
+        ])
+    );
+    assert_ne!(report["hash"], json!(before.to_string()), "new files count");
+    std::fs::remove_file(dir.join(".gitignore")).unwrap();
+    std::fs::remove_file(dir.join("sub/keep.txt")).unwrap();
+    let report = package(&fx, &dir, &out);
+    assert_eq!(
+        report["hash"],
+        json!(before.to_string()),
+        "target/ and .git/ never count"
+    );
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("/etc/hostname", dir.join("link")).unwrap();
+        let refused = fails(&fx.cli(&["package", dir.to_str().unwrap()]));
+        assert!(refused.contains("symbolic links"), "{refused}");
+    }
+}
+
+/// A stand-in cargo for WASM builds: records its arguments and writes a `.wasm` where cargo would.
+#[cfg(unix)]
+fn fake_wasm_cargo(dir: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("fake-wasm-cargo");
+    write(
+        dir,
+        "fake-wasm-cargo",
+        &format!(
+            "#!/bin/sh\necho \"$@\" > \"{args}\"\nwhile [ \"$1\" != --target-dir ]; do shift; done\nmkdir -p \"$2/wasm32-wasip2/release\"\nprintf '\\0asm' > \"$2/wasm32-wasip2/release/base_plugin.wasm\"\n",
+            args = dir.join("cargo-args").display()
+        ),
+    );
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+#[cfg(unix)]
+#[test]
+fn plugin_build_builds_wasm_modules_for_wasm32_wasip2_in_release() {
+    let fx = Fixture::new();
+    let base = fx.plugin("plugins/base", BASE);
+    write(
+        &base,
+        "Cargo.toml",
+        "[package]\nname = \"base-plugin\"\nversion = \"1.3.0\"\n",
+    );
+    std::fs::remove_file(base.join("base.wasm")).unwrap();
+    ok(&fx.cli(&["add", "plugins/base"]));
+    let cargo = fake_wasm_cargo(fx.dir.path());
+    let target = fx.dir.path().join("cargo-target");
+    let output = concordia()
+        .args(["plugin", "build", "acme.base", "--target-dir"])
+        .arg(&target)
+        .current_dir(fx.root())
+        .env("CARGO", &cargo)
+        .output()
+        .expect("concordia runs");
+    let printed = ok(&output);
+    let args = std::fs::read_to_string(fx.dir.path().join("cargo-args")).unwrap();
+    assert_eq!(
+        args.trim_end(),
+        format!(
+            "build -p base-plugin --target wasm32-wasip2 --release --target-dir {}",
+            target.display()
+        )
+    );
+    assert_eq!(std::fs::read(base.join("base.wasm")).unwrap(), b"\0asm");
+    assert!(printed.contains("built acme.base"), "{printed}");
+    assert!(
+        printed.contains("concordia plugin add plugins/base") || printed.contains("re-lock"),
+        "a rebuilt WASM module changes the content hash, so the lock needs refreshing: {printed}"
+    );
+}
+
+#[test]
+fn plugin_package_refuses_its_own_content_and_prints_where_and_what() {
+    let fx = Fixture::new();
+    let dir = fx.plugin("plugins/hello", HELLO);
+    let hash = content_hash(&dir).unwrap().to_string();
+    for inside in ["x.tar", "src/x.tar"] {
+        let out = dir.join(inside);
+        let refused = fails(&fx.cli(&[
+            "package",
+            dir.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+        ]));
+        assert!(refused.contains("inside the plugin"), "{inside}: {refused}");
+        assert!(!out.exists(), "{inside}: nothing written");
+    }
+    // `.git/` and `target/` are outside the hashed content, so writing there changes nothing.
+    let in_git = dir.join(".git/x.tar");
+    ok(&fx.cli(&[
+        "package",
+        dir.to_str().unwrap(),
+        "--out",
+        in_git.to_str().unwrap(),
+    ]));
+    assert_eq!(content_hash(&dir).unwrap().to_string(), hash);
+
+    let first = ok(&fx.cli(&["package", "plugins/hello"]));
+    let default = dir.join("target/package/acme.hello-0.2.1.tar");
+    assert_eq!(
+        first,
+        format!(
+            "packaged acme.hello-0.2.1 (3 files) into {}\ncontent hash {hash} (what `concordia plugin approve` records)\n",
+            default.display()
+        )
+    );
+    let bytes = std::fs::read(&default).unwrap();
+    let second = ok(&fx.cli(&["package", "plugins/hello"]));
+    assert_eq!(second, first, "the archive in target/ is not packaged");
+    assert_eq!(std::fs::read(&default).unwrap(), bytes);
+    assert_eq!(content_hash(&dir).unwrap().to_string(), hash);
+}
+
+#[test]
+fn plugin_new_finds_the_engine_through_concordia_engine_src() {
+    let fx = Fixture::new();
+    let engine = engine_root();
+    let new = |env: &Path, id: &str| {
+        concordia()
+            .args(["plugin", "new", id, "--kind", "wasm"])
+            .current_dir(fx.root())
+            .env("CONCORDIA_ENGINE_SRC", env)
+            .output()
+            .expect("concordia runs")
+    };
+    let printed = ok(&new(&engine, "acme.envy"));
+    let dir = fx.root().join("plugins/acme.envy");
+    assert!(
+        printed.contains("created acme.envy (wasm) in plugins/acme.envy"),
+        "{printed}"
+    );
+    let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    let sdk = concordia_evolve::project_relative(&dir, &engine.join("crates/concordia-evolve-api"))
+        .unwrap();
+    assert!(cargo.contains(&format!("path = \"{sdk}\"")), "{cargo}");
+
+    let bogus = fx.dir.path().join("not-an-engine");
+    std::fs::create_dir_all(&bogus).unwrap();
+    let refused = fails(&new(&bogus, "acme.other"));
+    assert!(
+        refused.contains("is not a Concordia source checkout"),
+        "{refused}"
+    );
+    assert!(!fx.root().join("plugins/acme.other").exists());
+}
+
+/// A stand-in cargo that appends one line per run and writes a `.wasm` where cargo would.
+#[cfg(unix)]
+#[test]
+fn two_modules_of_one_kind_build_their_crate_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    let two = BASE.replace(
+        "[capabilities]",
+        "[[module]]\nkind = \"wasm\"\npath = \"tools.wasm\"\ntargets = [\"tool\"]\n\n[capabilities]",
+    );
+    let base = fx.plugin("plugins/base", &two);
+    write(
+        &base,
+        "Cargo.toml",
+        "[package]\nname = \"base-plugin\"\nversion = \"1.3.0\"\n",
+    );
+    ok(&fx.cli(&["add", "plugins/base"]));
+    let runs = fx.dir.path().join("runs");
+    write(
+        fx.dir.path(),
+        "counting-cargo",
+        &format!(
+            "#!/bin/sh\necho \"$@\" >> \"{runs}\"\nwhile [ \"$1\" != --target-dir ]; do shift; done\nmkdir -p \"$2/wasm32-wasip2/release\"\nprintf '\\0asm' > \"$2/wasm32-wasip2/release/base_plugin.wasm\"\n",
+            runs = runs.display()
+        ),
+    );
+    let cargo = fx.dir.path().join("counting-cargo");
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let output = concordia()
+        .args(["plugin", "build", "acme.base"])
+        .current_dir(fx.root())
+        .env("CARGO", &cargo)
+        .output()
+        .expect("concordia runs");
+    let printed = ok(&output);
+    let lines = std::fs::read_to_string(&runs).unwrap();
+    assert_eq!(lines.lines().count(), 1, "one cargo run per kind: {lines}");
+    assert_eq!(
+        printed.matches("built acme.base (wasm)").count(),
+        1,
+        "{printed}"
+    );
+    assert_eq!(std::fs::read(base.join("base.wasm")).unwrap(), b"\0asm");
+}
+
+/// A process module is not built: only the WASM module runs cargo, once.
+#[cfg(unix)]
+#[test]
+fn plugin_build_skips_process_modules() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    let mixed = BASE.replace(
+        "[capabilities]",
+        "[[module]]\nkind = \"process\"\npath = \"bin/gen\"\ntargets = [\"tool\"]\n\n[capabilities]",
+    );
+    let base = fx.plugin("plugins/base", &mixed);
+    write(
+        &base,
+        "Cargo.toml",
+        "[package]\nname = \"base-plugin\"\nversion = \"1.3.0\"\n",
+    );
+    ok(&fx.cli(&["add", "plugins/base"]));
+    let runs = fx.dir.path().join("runs");
+    write(
+        fx.dir.path(),
+        "counting-cargo",
+        &format!(
+            "#!/bin/sh\necho \"$@\" >> \"{runs}\"\nwhile [ \"$1\" != --target-dir ]; do shift; done\nmkdir -p \"$2/wasm32-wasip2/release\"\nprintf '\\0asm' > \"$2/wasm32-wasip2/release/base_plugin.wasm\"\n",
+            runs = runs.display()
+        ),
+    );
+    let cargo = fx.dir.path().join("counting-cargo");
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let output = concordia()
+        .args(["plugin", "build", "acme.base"])
+        .current_dir(fx.root())
+        .env("CARGO", &cargo)
+        .output()
+        .expect("concordia runs");
+    let printed = ok(&output);
+    let lines = std::fs::read_to_string(&runs).unwrap();
+    assert_eq!(
+        lines.lines().count(),
+        1,
+        "only the wasm module builds: {lines}"
+    );
+    assert!(lines.contains("--target wasm32-wasip2"), "{lines}");
+    assert!(!printed.contains("(process)"), "{printed}");
+    assert!(
+        !base.join("bin/gen").exists(),
+        "nothing placed for the process module"
+    );
+}
+
+/// `--engine` wins over `$CONCORDIA_ENGINE_SRC`.
+#[test]
+fn plugin_new_engine_flag_beats_the_environment() {
+    let fx = Fixture::new();
+    let engine = engine_root();
+    // A second valid checkout: only the SDK manifest is checked.
+    let other = fx.dir.path().join("other-engine");
+    write(
+        &other,
+        "crates/concordia-evolve-api/Cargo.toml",
+        "[package]\n",
+    );
+    let output = concordia()
+        .args([
+            "plugin",
+            "new",
+            "acme.flagged",
+            "--kind",
+            "native",
+            "--engine",
+        ])
+        .arg(&engine)
+        .current_dir(fx.root())
+        .env("CONCORDIA_ENGINE_SRC", &other)
+        .output()
+        .expect("concordia runs");
+    ok(&output);
+    let dir = fx.root().join("plugins/acme.flagged");
+    let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    let flag_sdk =
+        concordia_evolve::project_relative(&dir, &engine.join("crates/concordia-evolve-api"))
+            .unwrap();
+    let env_sdk =
+        concordia_evolve::project_relative(&dir, &other.join("crates/concordia-evolve-api"))
+            .unwrap();
+    assert!(cargo.contains(&format!("path = \"{flag_sdk}\"")), "{cargo}");
+    assert!(!cargo.contains(&env_sdk), "{cargo}");
 }
