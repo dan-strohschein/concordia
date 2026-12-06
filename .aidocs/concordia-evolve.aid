@@ -1,0 +1,1578 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-evolve
+@lang rust
+@version 0.0.0
+@purpose Evolve's pure plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution, `evolve.lock` and licences (M6...
+@depends [concordia-core, concordia-evolve/lock]
+@env
+  CARGO_PKG_VERSION: str — read by Environment.current
+@aid_version 0.2
+
+---
+
+@const EXCLUDED_DIRS
+@purpose Directory names the hash skips at any depth (build output and VCS state)
+@type [str; 2]
+@value ["target", ".git"]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 9
+
+---
+
+@const PREFIX
+@type str
+@value "blake3:"
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 11
+
+---
+
+@const MAX_ID_LEN
+@purpose The longest id (the actor-name limit, ADR-0011)
+@type usize
+@value 64
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 7
+
+---
+
+@const ALLOWED_LICENSES
+@purpose The licences a plugin may use without an override: `deny.toml`'s `[licenses] allow` (a test keeps the two equal)
+@type [str]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 10
+
+---
+
+@const LOCK_FORMAT
+@purpose The lock format version this crate reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 18
+
+---
+
+@const RESERVED_BACKLOG_ROW
+@purpose The backlog row that deferred editor panels and render passes (decision D1, ADR-0140)
+@type str
+@value "Evolve editor panels and render passes"
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 12
+
+---
+
+@const RESERVED_POINTS
+@purpose Extension points reserved for later milestones, refused in M6
+@type [str; 2]
+@value ["editor_panels", "render_passes"]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 15
+
+---
+
+@const EVOLVE_API_VERSION
+@purpose The Evolve extension-point API version (ADR-0140; 6.2b moves it to `concordia-evolve-api`)
+@type Version
+@value Version::new(0, 1, 0)
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 10
+
+---
+
+@type Capability
+@kind enum
+@purpose One named capability
+@variants
+  | FsRead — `fs.read`: read project-relative directories
+  | FsWrite — `fs.write`: write project-relative directories
+  | ApiRead — `api.read`: call read-only Engine API methods
+  | ApiMutate — `api.mutate`: call mutating Engine API methods (as `plugin:<id>`)
+  | AssetsImport — `assets.import`: register asset importers
+  | Net — `net`: network access (declared only; never grantable in M6)
+@methods as_str, grantable, check_item, check_scope, fmt, from_str
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Display, FromStr]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 11
+
+---
+
+@fn Capability.as_str
+@purpose The dotted name, e.g. `fs.read`.
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 38
+
+---
+
+@fn Capability.grantable
+@purpose Whether a user may grant it in this milestone (`net` may not)
+@sig (self) -> bool
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 50
+
+---
+
+@fn Capability.check_item
+@purpose Checks one scope item for this capability
+@sig (self, item: str) -> None ! str
+@calls [check_relative_dir, check_glob, check_name]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 55
+
+---
+
+@fn Capability.check_scope
+@purpose Checks a whole scope for this capability
+@sig (self, scope: Scope) -> None ! CapabilityError
+@calls [Capability.check_item]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 64
+
+---
+
+@fn Capability.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [Capability.as_str]
+@trait_impl Display
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 87
+
+---
+
+@fn Capability.from_str
+@sig (s: str) -> Capability ! CapabilityError
+@calls [concordia-core.did_you_mean]
+@trait_impl FromStr
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 95
+
+---
+
+@type CapabilityError
+@kind enum
+@purpose A bad capability name or scope
+@variants
+  | Unknown(name: str, suggestion: str?) — No such capability
+  | Invalid(capability: Capability, item: str, reason: str) — A scope item the capability cannot take
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 110
+
+---
+
+@type Scope
+@kind enum
+@purpose How far a capability reaches: everything (`true`) or only the listed items
+@variants
+  | All — Everything (`true`)
+  | Only([str]) — Only these directories, method globs or names
+@methods covers, fmt, serialize
+@implements [Debug, Clone, PartialEq, Eq, Display, Serialize]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 136
+
+---
+
+@fn Scope.covers
+@purpose Whether `self` reaches at least as far as `other`
+@sig (self, other: Scope) -> bool
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 145
+
+---
+
+@fn Scope.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 155
+
+---
+
+@fn Scope.serialize
+@sig [S: Serializer](self, s: S) -> Ok ! S.Error
+@trait_impl Serialize
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 164
+
+---
+
+@type RawScope
+@kind enum
+@purpose A scope as written: `true`, `false` or a list
+@variants
+  | Flag(bool)
+  | List([str])
+@implements [Deserialize]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 175
+
+---
+
+@type FsCaps
+@kind struct
+@purpose `fs.read` / `fs.write`.
+@fields
+  read: Scope? — `fs.read`: project-relative directories
+  write: Scope? — `fs.write`: project-relative directories
+@methods is_empty
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 218
+
+---
+
+@fn FsCaps.is_empty
+@sig (self) -> bool
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 273
+
+---
+
+@type ApiCaps
+@kind struct
+@purpose `api.read` / `api.mutate`.
+@fields
+  read: Scope? — `api.read`: method globs
+  mutate: Scope? — `api.mutate`: method globs
+@methods is_empty
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 230
+
+---
+
+@fn ApiCaps.is_empty
+@sig (self) -> bool
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 279
+
+---
+
+@type AssetsCaps
+@kind struct
+@purpose `assets.import`.
+@fields
+  import: Scope? — `assets.import`: importer names
+@methods is_empty
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 245
+
+---
+
+@fn AssetsCaps.is_empty
+@sig (self) -> bool
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 285
+
+---
+
+@type Capabilities
+@kind struct
+@purpose A set of capabilities with their scopes (`[capabilities]` or a lock entry's `grants`)
+@fields
+  fs: FsCaps — `fs.*`.
+  api: ApiCaps — `api.*`.
+  assets: AssetsCaps — `assets.*`.
+  net: Scope? — `net`: hosts, or `true` (declared only in M6)
+@methods get, set, is_empty
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 257
+
+---
+
+@fn Capabilities.get
+@purpose The scope of `capability`, if any
+@sig (self, capability: Capability) -> Scope?
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 292
+
+---
+
+@fn Capabilities.set
+@purpose Sets (or clears) the scope of `capability`
+@sig (mut self, capability: Capability, scope: Scope?) -> None
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 304
+
+---
+
+@fn Capabilities.is_empty
+@purpose Whether nothing is declared or granted
+@sig (self) -> bool
+@calls [Capabilities.get]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 317
+
+---
+
+@type ContentHash
+@kind newtype
+@purpose A content hash, written `blake3:<64 hex>`
+@fields
+  0: [u8; 32]
+@methods from_bytes, as_bytes, fmt, from_str, try_from
+@implements [Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Display, Debug, FromStr, TryFrom[str]]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 16
+
+---
+
+@fn ContentHash.from_bytes
+@purpose Wraps raw BLAKE3 output
+@sig (bytes: [u8; 32]) -> ContentHash
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 20
+
+---
+
+@fn ContentHash.as_bytes
+@purpose The raw bytes
+@sig (self) -> [u8; 32]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 25
+
+---
+
+@fn ContentHash.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug, Display
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 31
+
+---
+
+@fn ContentHash.from_str
+@sig (s: str) -> ContentHash ! HashError
+@trait_impl FromStr
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 46
+
+---
+
+@fn ContentHash.try_from
+@sig (text: str) -> ContentHash ! HashError
+@trait_impl TryFrom[str]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 63
+
+---
+
+@type HashError
+@kind enum
+@purpose Why a directory could not be hashed, or a hash could not be read
+@variants
+  | Io(path: PathBuf, source: io.Error) — Reading the directory or a file failed
+  | Symlink(path: PathBuf) — A symbolic link (refused: it could point outside the hashed tree)
+  | NotUtf8(path: PathBuf) — A path that is not UTF-8 (its hash would differ across platforms)
+  | Malformed(text: str) — Text that is not `blake3:<64 lowercase hex>`
+@implements [Debug, Error]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 76
+
+---
+
+@type IdError
+@kind struct
+@purpose A malformed plugin id
+@fields
+  id: str — The rejected text
+  reason: str — What is wrong with it
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 12
+
+---
+
+@type PluginId
+@kind newtype
+@purpose A plugin id: at least two `.`-separated lowercase `[a-z0-9-]` segments, at most 64 characters
+@fields
+  0: str
+@methods new, as_str, last_segment, fmt, from_str, try_from
+@implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Display, FromStr, TryFrom[str]]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 24
+
+---
+
+@fn PluginId.new
+@purpose Validates `text` as a plugin id
+@sig (text: str) -> PluginId ! IdError
+@calls [check]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 28
+
+---
+
+@fn PluginId.as_str
+@purpose The id text
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 37
+
+---
+
+@fn PluginId.last_segment
+@purpose The last segment (the prefix of the plugin's Engine API methods)
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 42
+
+---
+
+@fn PluginId.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 72
+
+---
+
+@fn PluginId.from_str
+@sig (s: str) -> PluginId ! IdError
+@calls [PluginId.new]
+@trait_impl FromStr
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 80
+
+---
+
+@fn PluginId.try_from
+@sig (text: str) -> PluginId ! IdError
+@calls [PluginId.new]
+@trait_impl TryFrom[str]
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 88
+
+---
+
+@type LicenseExpr
+@kind struct
+@purpose A parsed SPDX licence expression (`OR`, `AND`, `WITH` and parentheses)
+@fields
+  text: str
+  tree: Node
+@methods is_permissive, fmt, from_str, try_from
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Display, FromStr, TryFrom[str]]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 27
+
+---
+
+@fn LicenseExpr.is_permissive
+@purpose Whether the expression is satisfiable with allowed licences only: `OR` needs one side, `AND` every side, and `X WITH...
+@sig (self) -> bool
+@calls [allowed]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 45
+
+---
+
+@fn LicenseExpr.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 64
+
+---
+
+@fn LicenseExpr.from_str
+@sig (text: str) -> LicenseExpr ! LicenseError
+@calls [tokenize, Parser.or]
+@trait_impl FromStr
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 72
+
+---
+
+@fn LicenseExpr.try_from
+@sig (text: str) -> LicenseExpr ! LicenseError
+@trait_impl TryFrom[str]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 96
+
+---
+
+@type Node
+@kind enum
+@variants
+  | License(id: str, exception: str?)
+  | And([Node])
+  | Or([Node])
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 33
+
+---
+
+@type Parser
+@kind struct
+@fields
+  tokens: [str]
+  at: usize
+@methods peek, next, or, and, joined, atom
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 128
+
+---
+
+@fn Parser.peek
+@sig (self) -> str?
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 134
+
+---
+
+@fn Parser.next
+@sig (mut self) -> str?
+@calls [Parser.peek]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 138
+
+---
+
+@fn Parser.or
+@sig (mut self) -> Node ! str
+@calls [Parser.joined]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 144
+
+---
+
+@fn Parser.and
+@sig (mut self) -> Node ! str
+@calls [Parser.joined]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 148
+
+---
+
+@fn Parser.joined
+@sig (mut self, op: str, part: fn(Parser) -> Result[Node, str], wrap: fn([Node]) -> Node) -> Node ! str
+@calls [Parser.peek, Parser.next]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 152
+
+---
+
+@fn Parser.atom
+@sig (mut self) -> Node ! str
+@calls [Parser.next, Parser.or, is_identifier, Parser.peek]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 170
+
+---
+
+@type LicenseVerdict
+@kind enum
+@purpose The outcome of a licence check that passed
+@variants
+  | Permissive — Within the permissive policy
+  | Overridden(reason: str) — Outside it, but the project overrides it (recorded in the lock)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 207
+
+---
+
+@type LicenseError
+@kind enum
+@purpose A licence problem
+@variants
+  | Parse(text: str, reason: str) — Not an SPDX expression
+  | NotPermissive(id: PluginId, license: str) — Outside the permissive policy, with no override
+  | BlankOverride(id: PluginId) — An override without a reason
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 219
+
+---
+
+@type Approval
+@kind struct
+@purpose A human's approval of one exact content hash
+@fields
+  hash: ContentHash — The approved hash
+  by: str — Who approved it (`human:<name>`)
+  at: str — When, in RFC 3339 UTC (`2026-12-05T12:00:00Z`)
+@methods try_from
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawApproval]]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 23
+
+---
+
+@fn Approval.try_from
+@sig (raw: RawApproval) -> Approval ! LockError
+@calls [check_human, check_timestamp]
+@trait_impl TryFrom[RawApproval]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 43
+
+---
+
+@type RawApproval
+@kind struct
+@fields
+  hash: ContentHash
+  by: str
+  at: str
+@methods from
+@implements [Serialize, Deserialize, From[Approval]]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 34
+
+---
+
+@fn RawApproval.from
+@sig (a: Approval) -> RawApproval
+@trait_impl From[Approval]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 55
+
+---
+
+@type LockEntry
+@kind struct
+@purpose One locked plugin
+@fields
+  id: PluginId — The plugin id
+  version: Version — Its version
+  source: PluginSource — Where it came from (a path, or git at a full revision)
+  hash: ContentHash — Its directory's content hash
+  evolve_api: Version — The Evolve API version it was resolved against
+  dependencies: dict[PluginId, Version] — Its dependencies at their resolved versions
+  modules: [ModuleDecl] — Its modules
+  grants: Capabilities — The capabilities a user granted (WASM plugins get nothing else)
+  license_override: str? — The project's reason for accepting a non-permissive licence
+  approved: Approval? — The human approval of an exact hash (native plugins load only with a current one)
+@methods new, with_license_override
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 67
+
+---
+
+@fn LockEntry.new
+@purpose A fresh, unapproved entry with no grants
+@sig (manifest: PluginManifest, source: PluginSource, hash: ContentHash, dependencies: dict[PluginId, Version]) -> LockEntry
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 97
+
+---
+
+@fn LockEntry.with_license_override
+@purpose Records the project's licence override reason
+@sig (self, reason: impl Into[str]) -> LockEntry
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 118
+
+---
+
+@type Verdict
+@kind enum
+@purpose Whether a plugin's current content is approved
+@variants
+  | Approved — A human approved exactly this hash
+  | NeedsApproval(reason: ApprovalReason) — It must be (re-)approved before a native module loads
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 126
+
+---
+
+@type ApprovalReason
+@kind enum
+@purpose Why approval is needed
+@variants
+  | NotLocked — The plugin is not in the lock
+  | NotApproved — It is locked but was never approved
+  | HashChanged(approved: ContentHash, current: ContentHash) — Its content changed since the approval
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 138
+
+---
+
+@type LockError
+@kind enum
+@purpose A lockfile problem
+@variants
+  | UnknownField(field: str, line: usize?, suggestion: str?) — An unknown key or value
+  | Invalid(line: usize?, context: str?, message: str) — Bad TOML or an invalid value
+  | Format(found: u32) — A format this crate does not read
+  | Duplicate(id: PluginId) — The same id twice
+  | NotLocked(id: PluginId) — The plugin is not locked
+  | NotHuman(by: str) — Approval by someone other than a human
+  | Timestamp(at: str) — A malformed approval time
+  | NotGrantable(capability: Capability) — `net`, which no one may grant in M6
+  | NotDeclared(id: PluginId, capability: Capability) — A capability the manifest does not declare
+  | BeyondDeclared(id: PluginId, capability: Capability, granted: Scope, declared: Scope) — A grant wider than the declaration
+  | Capability(CapabilityError) — A malformed scope
+@methods from
+@implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 154
+
+---
+
+@fn LockError.from
+@sig (problem: Problem) -> LockError
+@trait_impl From[Problem]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 249
+
+---
+
+@type Lockfile
+@kind struct
+@purpose The whole lockfile: entries by id
+@fields
+  entries: dict[PluginId, LockEntry]
+@methods parse, to_text, get, entries, insert, upsert, remove, verdict, entry_mut
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 276
+
+---
+
+@fn Lockfile.parse
+@purpose Parses an `evolve.lock`.
+@sig (text: str) -> Lockfile ! LockError
+@calls [LockError.from, classify]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 290
+
+---
+
+@fn Lockfile.to_text
+@purpose The canonical text: a generated-file header, then entries sorted by id
+@sig (self) -> str
+@calls [concordia-evolve/lock.lock_text]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 306
+
+---
+
+@fn Lockfile.get
+@purpose `id`'s entry
+@sig (self, id: PluginId) -> LockEntry?
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 311
+
+---
+
+@fn Lockfile.entries
+@purpose Every entry, sorted by id
+@sig (self) -> impl Iterator[Item=LockEntry]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 316
+
+---
+
+@fn Lockfile.insert
+@purpose Inserts `entry`, replacing any entry for its id wholesale
+@sig (mut self, entry: LockEntry) -> None
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 321
+
+---
+
+@fn Lockfile.upsert
+@purpose Re-locks `entry`, keeping a previous entry's grants and approval (an approval stays tied to the hash it approved, so...
+@sig (mut self, entry: LockEntry) -> None
+@calls [Lockfile.insert]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 327
+
+---
+
+@fn Lockfile.remove
+@purpose Removes `id`'s entry
+@sig (mut self, id: PluginId) -> LockEntry?
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 336
+
+---
+
+@fn Lockfile.verdict
+@purpose Whether `id`'s `current` content hash is approved
+@sig (self, id: PluginId, current: ContentHash) -> Verdict
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 341
+
+---
+
+@fn Lockfile.entry_mut
+@sig (mut self, id: PluginId) -> LockEntry ! LockError
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 356
+
+---
+
+@type RawLock
+@kind struct
+@fields
+  version: u32
+  plugin: [LockEntry]
+@implements [Deserialize]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 282
+
+---
+
+@type PluginManifest
+@kind struct
+@purpose A whole `evolve.toml`.
+@fields
+  plugin: PluginInfo — `[plugin]`
+  modules: [ModuleDecl] — `[[module]]`, in declaration order
+  dependencies: dict[PluginId, VersionReq] — `[dependencies]`: plugin id to semver requirement
+  capabilities: Capabilities — `[capabilities]` the plugin asks for (WASM plugins get only what is granted)
+  provides: Provides — `[provides]`: the extension points it uses, declaratively
+@methods parse, validate
+@implements [Debug, Clone, PartialEq, Eq, Deserialize]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 20
+
+---
+
+@fn PluginManifest.parse
+@purpose Parses and validates an `evolve.toml`.
+@sig (text: str) -> PluginManifest ! ManifestError
+@calls [refuse_reserved, ManifestError.from, classify, PluginManifest.validate]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 245
+
+---
+
+@fn PluginManifest.validate
+@sig (self) -> None ! ManifestError
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 253
+
+---
+
+@type PluginInfo
+@kind struct
+@purpose `[plugin]`
+@fields
+  id: PluginId — `vendor.name`.
+  version: Version — The plugin's semver version
+  concordia: VersionReq — The engine versions it supports
+  evolve_api: VersionReq — The Evolve API versions it supports
+  license: LicenseExpr — An SPDX licence expression
+  description: str — One line on what it does
+@implements [Debug, Clone, PartialEq, Eq, Deserialize]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 40
+
+---
+
+@type ModuleKind
+@kind enum
+@purpose How a module runs
+@variants
+  | Native — A native Rust library (trusted, approved by hash)
+  | Wasm — A WebAssembly component (sandboxed, capability-scoped)
+  | Process — An out-of-process executable (e.g. a `concordia-gen` provider)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 58
+
+---
+
+@type Target
+@kind enum
+@purpose Where a module runs; Unreal's module types Runtime, Editor and Program
+@variants
+  | Runtime — In games and the editor (Unreal's Runtime)
+  | Editor — In the editor only (Unreal's Editor)
+  | Tool — In command-line tools (Unreal's Program)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 70
+
+---
+
+@type ModuleDecl
+@kind struct
+@purpose `[[module]]`
+@fields
+  kind: ModuleKind — `native`, `wasm` or `process`
+  path: str — Plugin-relative path (`/` separators, inside the plugin)
+  targets: [Target] — Where it runs: a non-empty set, in declaration order
+@methods try_from
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawModule]]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 82
+
+---
+
+@fn ModuleDecl.try_from
+@sig (raw: RawModule) -> ModuleDecl ! str
+@calls [check_inside]
+@trait_impl TryFrom[RawModule]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 102
+
+---
+
+@type RawModule
+@kind struct
+@fields
+  kind: ModuleKind
+  path: str
+  targets: [Target]
+@methods from
+@implements [Serialize, Deserialize, From[ModuleDecl]]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 93
+
+---
+
+@fn RawModule.from
+@sig (module: ModuleDecl) -> RawModule
+@trait_impl From[ModuleDecl]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 122
+
+---
+
+@type Provides
+@kind struct
+@purpose `[provides]`: names per extension point (D1)
+@fields
+  components: [str] — Reflected components (`<plugin-id>.<Type>`).
+  resources: [str] — Reflected resources
+  systems: [str] — Systems
+  methods: [str] — Engine API methods (`<id-last-segment>.<verb>`), which become MCP tools
+  importers: [str] — Asset importers
+  gen_providers: [str] — `concordia-gen` providers
+  studio_roles: [str] — Studio roles
+  studio_skills: [str] — Studio skills
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 145
+
+---
+
+@type ManifestError
+@kind enum
+@purpose A manifest problem; every message names the field
+@variants
+  | UnknownField(field: str, line: usize?, suggestion: str?, expected: [str]) — An unknown key or value
+  | Invalid(line: usize?, context: str?, message: str) — A missing or invalid value, or bad TOML
+  | ReservedExtensionPoint(point: str) — A reserved extension point (D1)
+@methods from
+@implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 166
+
+---
+
+@fn ManifestError.from
+@sig (problem: Problem) -> ManifestError
+@trait_impl From[Problem]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 217
+
+---
+
+@type Environment
+@kind struct
+@purpose The versions plugins are resolved against
+@fields
+  engine: Version
+  api: Version
+@methods new, current, engine, api
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 14
+
+---
+
+@fn Environment.new
+@purpose An explicit engine and Evolve API version
+@sig (engine: Version, api: Version) -> Environment
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 21
+
+---
+
+@fn Environment.current
+@purpose This engine build: its crate version and [`EVOLVE_API_VERSION`]
+@sig () -> Environment
+@calls [Environment.new]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 26
+
+---
+
+@fn Environment.engine
+@purpose The engine version
+@sig (self) -> Version
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 32
+
+---
+
+@fn Environment.api
+@purpose The Evolve API version
+@sig (self) -> Version
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 37
+
+---
+
+@type ResolveError
+@kind enum
+@purpose A resolution failure; each names the plugins involved and what to do
+@variants
+  | Duplicate(id: PluginId) — Two manifests share an id
+  | EngineVersion(id: PluginId, requires: VersionReq, engine: Version) — The engine is outside the plugin's `concordia` range
+  | EvolveApiVersion(id: PluginId, requires: VersionReq, api: Version) — The Evolve API is outside the plugin's `evolve_api` range
+  | Missing(requirer: PluginId, dependency: PluginId, requires: VersionReq) — A dependency the project does not have
+  | Unsatisfied(requirer: PluginId, dependency: PluginId, requires: VersionReq, found: Version) — A dependency whose version no requirer accepts
+  | Conflict(dependency: PluginId, found: Version, rejected: Requirement, accepted: Requirement) — Two plugins need incompatible versions of one dependency
+  | Cycle(path: [PluginId]) — A dependency cycle, as a closed path
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 44
+
+---
+
+@type Requirement
+@kind struct
+@purpose One plugin's requirement on a dependency
+@fields
+  by: PluginId — The requiring plugin
+  range: VersionReq — Its range
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 123
+
+---
+
+@type Resolution
+@kind struct
+@purpose A successful resolution
+@fields
+  order: [PluginId]
+  dependencies: dict[PluginId, dict[PluginId, Version]]
+@methods order, dependencies
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 139
+
+---
+
+@fn Resolution.order
+@purpose Load order: dependencies first, ties broken by id
+@sig (self) -> [PluginId]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 146
+
+---
+
+@fn Resolution.dependencies
+@purpose `id`'s dependencies with their resolved versions
+@sig (self, id: PluginId) -> dict[PluginId, Version]?
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 151
+
+---
+
+@type DependencyVersions
+@kind alias
+@fields
+  (alias): dict[PluginId, dict[PluginId, Version]]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 204
+
+---
+
+@type PluginsSection
+@kind alias
+@purpose `[plugins]`: plugin id to entry, sorted by id
+@fields
+  (alias): dict[PluginId, PluginEntry]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 12
+
+---
+
+@type GitRev
+@kind newtype
+@purpose A full 40-hex git commit id
+@fields
+  0: str
+@methods new, as_str, fmt, try_from
+@implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Display, TryFrom[str]]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 17
+
+---
+
+@fn GitRev.new
+@purpose Validates a full, lowercase 40-hex commit id
+@sig (text: str) -> GitRev ! SourceError
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 21
+
+---
+
+@fn GitRev.as_str
+@purpose The commit id
+@sig (self) -> str
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 32
+
+---
+
+@fn GitRev.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 38
+
+---
+
+@fn GitRev.try_from
+@sig (text: str) -> GitRev ! SourceError
+@calls [GitRev.new]
+@trait_impl TryFrom[str]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 46
+
+---
+
+@type PluginSource
+@kind enum
+@purpose Where a plugin comes from
+@variants
+  | Path(str) — A directory, relative to the project (`/` separators)
+  | Git(url: str, rev: GitRev) — A git repository at a pinned commit
+@methods try_from
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawSource]]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 60
+
+---
+
+@fn PluginSource.try_from
+@sig (raw: RawSource) -> PluginSource ! SourceError
+@calls [check_path, GitRev.new]
+@trait_impl TryFrom[RawSource]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 137
+
+---
+
+@type SourceError
+@kind enum
+@purpose A bad `[plugins]` entry or lock `source`
+@variants
+  | NoSource — Neither `path` nor `git`
+  | BothSources — Both `path` and `git`
+  | Unpinned(key: str, value: str) — `branch` or `tag` instead of `rev`
+  | MissingRev — `git` without `rev`
+  | RevWithoutGit — `rev` without `git`
+  | BadRev(rev: str) — A `rev` that is not a full commit id
+  | BadPath(path: str) — An absolute, empty or `\`-separated path
+  | EmptyUrl — An empty git URL
+  | BlankOverride — A blank `license_override`
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 74
+
+---
+
+@type RawSource
+@kind struct
+@purpose A source as written (also its lock form)
+@fields
+  path: str?
+  git: str?
+  rev: str?
+  branch: str?
+  tag: str?
+@methods from
+@implements [Debug, Default, Serialize, Deserialize, From[PluginSource]]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 121
+
+---
+
+@fn RawSource.from
+@sig (source: PluginSource) -> RawSource
+@trait_impl From[PluginSource]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 163
+
+---
+
+@type PluginEntry
+@kind struct
+@purpose One `[plugins]` entry
+@fields
+  source: PluginSource — Where it comes from
+  enabled: bool — Whether the project loads it (default true)
+  license_override: str? — Why the project accepts a licence outside the permissive policy
+@methods new, try_from
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawEntry]]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 192
+
+---
+
+@fn PluginEntry.new
+@purpose An enabled entry from `source`, without a licence override
+@sig (source: PluginSource) -> PluginEntry
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 203
+
+---
+
+@fn PluginEntry.try_from
+@sig (raw: RawEntry) -> PluginEntry ! SourceError
+@calls [PluginSource.try_from]
+@trait_impl TryFrom[RawEntry]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 242
+
+---
+
+@type RawEntry
+@kind struct
+@fields
+  path: str?
+  git: str?
+  rev: str?
+  branch: str?
+  tag: str?
+  enabled: bool
+  license_override: str?
+@methods from
+@implements [Debug, Serialize, Deserialize, From[PluginEntry]]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 214
+
+---
+
+@fn RawEntry.from
+@sig (entry: PluginEntry) -> RawEntry
+@calls [RawSource.from]
+@trait_impl From[PluginEntry]
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 266
+
+---
+
+@type Problem
+@kind enum
+@purpose A TOML document problem: an unknown key or variant, or any other error
+@variants
+  | Unknown(field: str, line: usize?, suggestion: str?, expected: [str]) — An unknown key (or enum value), with the nearest valid one
+  | Other(line: usize?, context: str?, message: str) — Anything else (a missing field, a bad value, bad syntax)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/suggest.rs
+@source_line 7
+
+---
+
+@fn scope
+@sig [D: Deserializer](d: D, capability: Capability) -> Scope? ! D.Error
+@calls [Capability.check_scope]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 180
+
+---
+
+@fn check_relative_dir
+@purpose A project-relative directory: `/`-separated, no `.`/`..`, not absolute
+@sig (item: str) -> None ! str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 323
+
+---
+
+@fn check_glob
+@purpose A method glob: lowercase letters, digits, `.`, `_`, `-` and `*`
+@sig (item: str) -> None ! str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 337
+
+---
+
+@fn check_name
+@purpose A non-blank name without whitespace
+@sig (item: str) -> None ! str
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 346
+
+---
+
+@fn content_hash
+@purpose Hashes every file under `dir` (skipping [`EXCLUDED_DIRS`]): for each file in sorted `/`-separated relative path...
+@sig (dir: Path) -> ContentHash ! HashError
+@calls [collect, hash_file]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 107
+
+---
+
+@fn collect
+@purpose Appends the `/`-separated relative paths of the files under `dir/prefix`
+@sig (root: Path, prefix: str, out: [str]) -> None ! HashError
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 120
+
+---
+
+@fn hash_file
+@sig (hasher: Hasher, root: Path, rel: str) -> None ! HashError
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 153
+
+---
+
+@fn check
+@sig (text: str) -> None ! str
+@source_file crates/concordia-evolve/src/id.rs
+@source_line 47
+
+---
+
+@fn allowed
+@sig (node: Node) -> bool
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 50
+
+---
+
+@fn tokenize
+@sig (text: str) -> [str]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 107
+
+---
+
+@fn is_identifier
+@sig (token: str) -> bool
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 198
+
+---
+
+@fn check_license
+@purpose Checks `license` for plugin `id`, honouring the project's `license_override` reason
+@sig (id: PluginId, license: LicenseExpr, license_override: str?) -> LicenseVerdict ! LicenseError
+@calls [LicenseExpr.is_permissive]
+@source_file crates/concordia-evolve/src/license.rs
+@source_line 249
+
+---
+
+@fn approve
+@purpose Records that human `by` approved `id`'s locked hash at `at` (RFC 3339 UTC)
+@sig (lock: Lockfile, id: PluginId, by: str, at: str) -> None ! LockError
+@calls [check_human, check_timestamp, Lockfile.entry_mut]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 364
+
+---
+
+@fn grant
+@purpose Grants `manifest`'s plugin `capability` with `scope`, within what it declares
+@sig (lock: Lockfile, manifest: PluginManifest, capability: Capability, scope: Scope) -> None ! LockError
+@calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capabilities.set]
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 377
+
+---
+
+@fn check_human
+@purpose `human:<name>`, with a non-empty lowercase actor name
+@sig (by: str) -> None ! LockError
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 409
+
+---
+
+@fn check_timestamp
+@purpose `YYYY-MM-DDTHH:MM:SSZ`
+@sig (at: str) -> None ! LockError
+@source_file crates/concordia-evolve/src/lock.rs
+@source_line 419
+
+---
+
+@fn check_inside
+@purpose A plugin-relative path that stays inside the plugin
+@sig (path: str) -> None ! str
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 132
+
+---
+
+@fn list
+@sig (names: [str]) -> str
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 205
+
+---
+
+@fn refuse_reserved
+@purpose Refuses `[provides] editor_panels` and `render_passes` before anything else
+@sig (text: str) -> None ! ManifestError
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 273
+
+---
+
+@fn arrows
+@sig (path: [PluginId]) -> str
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 130
+
+---
+
+@fn check_compat
+@purpose Checks `manifest`'s `concordia` and `evolve_api` ranges against `env`
+@sig (manifest: PluginManifest, env: Environment) -> None ! ResolveError
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 157
+
+---
+
+@fn resolve
+@purpose Resolves the enabled plugins: compatibility, dependency versions and load order
+@sig (manifests: [PluginManifest], env: Environment) -> Resolution ! ResolveError
+@calls [index, check_compat, dependency_versions, topological_order]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 177
+
+---
+
+@fn index
+@sig (manifests: [PluginManifest]) -> dict[PluginId, PluginManifest] ! ResolveError
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 191
+
+---
+
+@fn dependency_versions
+@purpose Every dependency's version, after checking it exists and satisfies every requirer
+@sig (by_id: dict[PluginId, PluginManifest]) -> DependencyVersions ! ResolveError
+@calls [check_requirers]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 207
+
+---
+
+@fn check_requirers
+@purpose Fails if `found` misses a requirement, naming a satisfied requirer too when there is one
+@sig (dependency: PluginId, found: Version, reqs: [(PluginId, VersionReq)]) -> None ! ResolveError
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 232
+
+---
+
+@fn topological_order
+@purpose Kahn's algorithm, always taking the smallest ready id
+@sig (by_id: dict[PluginId, PluginManifest]) -> [PluginId] ! ResolveError
+@calls [find_cycle]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 263
+
+---
+
+@fn find_cycle
+@purpose A cycle among `stuck` (each of which has a stuck dependency), rotated to its smallest id
+@sig (by_id: dict[PluginId, PluginManifest], stuck: set[PluginId]) -> [PluginId]
+@calls [closed_cycle]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 299
+
+---
+
+@fn closed_cycle
+@sig (cycle: [PluginId]) -> [PluginId]
+@source_file crates/concordia-evolve/src/resolve.rs
+@source_line 316
+
+---
+
+@fn check_path
+@purpose A plugin directory path: non-empty, relative, `/`-separated (`..` may reach a sibling folder)
+@sig (path: str) -> None ! SourceError
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 179
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 231
+
+---
+
+@fn is_true
+@sig (value: bool) -> bool
+@source_file crates/concordia-evolve/src/source.rs
+@source_line 235
+
+---
+
+@fn classify
+@purpose Classifies `err`, raised while reading `text`
+@sig (err: de.Error, text: str) -> Problem
+@calls [line_of, unknown_name, concordia-core.did_you_mean]
+@source_file crates/concordia-evolve/src/suggest.rs
+@source_line 31
+
+---
+
+@fn unknown_name
+@purpose `serde`'s "unknown field `x`, expected one of `a`, `b`" (or "unknown variant")
+@sig (message: str) -> (str, [str])?
+@source_file crates/concordia-evolve/src/suggest.rs
+@source_line 54
+
+---
+
+@fn line_of
+@sig (text: str, offset: usize) -> usize
+@source_file crates/concordia-evolve/src/suggest.rs
+@source_line 68
+
+---
+
+@fn hint
+@purpose ` (did you mean `x`?)`, or nothing
+@sig (suggestion: str?) -> str
+@source_file crates/concordia-evolve/src/suggest.rs
+@source_line 78
+
+---
+
+@fn at_line
+@purpose ` line N`, or nothing
+@sig (line: usize?) -> str
+@source_file crates/concordia-evolve/src/suggest.rs
+@source_line 86
+
+---
+
+@fn in_context
+@purpose ` (`key = value`)`, or nothing
+@sig (context: str?) -> str
+@source_file crates/concordia-evolve/src/suggest.rs
+@source_line 91

@@ -126,7 +126,29 @@ _(pending)_
 _(pending)_
 
 #### 6.1
-_(pending)_
+**Built (2026-12-05):** the new crate `concordia-evolve`, the pure plugin model, with no loading, no dylibs and no wasmtime.
+- **`evolve.toml`:** `PluginManifest::parse` reads `[plugin]` (`PluginId`, semver `version`, `concordia` and `evolve_api` ranges, an SPDX `LicenseExpr`, `description`), `[[module]]` (`native|wasm|process`, a plugin-relative `path`, `targets` ⊆ `runtime|editor|tool`), `[dependencies]`, `[capabilities]` (`fs.read|write`, `api.read|mutate`, `assets.import`, `net`; `true`, `false` or a scope list) and `[provides]`. `editor_panels` and `render_passes` are refused with the backlog pointer.
+- **`[plugins]`:** `PluginsSection` (`PluginEntry`: `PluginSource::Path|Git { url, rev: GitRev }`, `enabled`, `license_override`) is `concordia-app`'s `Manifest.plugins`, skipped when absent. Nothing loads it yet (6.5b).
+- **Resolution:** `resolve(manifests, &Environment)` gives a `Resolution` (load order, each plugin's resolved dependency versions); `check_compat` checks the engine and `EVOLVE_API_VERSION` (0.1.0) ranges. Errors: `Duplicate`, `EngineVersion`, `EvolveApiVersion`, `Missing` (suggests `concordia plugin add`), `Unsatisfied`, `Conflict` (both requirers and ranges) and `Cycle` (the closed path).
+- **`evolve.lock`:** `Lockfile` (`parse`, `to_text`, `insert`, `upsert`, `verdict`), `LockEntry`, `Approval`, `Verdict`/`ApprovalReason`, and the pure `approve(lock, id, by, at)` and `grant(lock, manifest, capability, scope)`. `content_hash(dir)` gives a `ContentHash` (`blake3:<hex>`).
+- **Licences:** `check_license(id, expr, override)` against `ALLOWED_LICENSES` (= `deny.toml`), giving `LicenseVerdict::Permissive|Overridden`.
+- **Tests:** `cargo nextest run -p concordia-evolve --lib --test manifest --test resolve --test lock --test license`: the outline's ten, plus `plugin_id_must_be_vendor_dot_name`, `reserved_extension_points_are_refused_with_the_backlog_pointer`, `missing_dependency_suggests_plugin_add`, `grants_stay_within_the_declared_capabilities`, `content_hash_ignores_target_and_is_order_independent`, `license_allow_list_matches_deny_toml`, the proptest `lockfile_text_roundtrips` and three unit tests. A follow-up after the mutation review added 16 coverage tests (36 in all), among them a pinned content hash checked against the hand-built byte layout, the symlink and non-UTF-8 refusals, precise source errors, the lock writer's key order and the cycle and conflict message shapes. In `concordia-app`: `cargo nextest run -p concordia-app -E 'test(/project::(project_without_plugins_section_is_unchanged|plugins_section_parses_and_refuses_unpinned_git)/)'`.
+
+**Decisions:**
+- **Capability names are TOML dotted keys** (`fs.read = [...]` is the table `fs` with key `read`), so `Capabilities` nests `fs`, `api` and `assets`. Writing `fs.read` unquoted is what people type, and the quoted `"fs.read"` key would have been a trap. `false` means not requested; an empty list is refused as ambiguous.
+- **One `Capabilities` type for declarations and grants.** `grant` refuses `net` (D2), undeclared capabilities and scopes wider than the declaration (`Scope::covers`).
+- **The engine version is a parameter** (`Environment`), with `Environment::current()` using the crate version, so resolution stays pure and testable.
+- **The lock's `evolve_api` is the API version the plugin was resolved against** (`EVOLVE_API_VERSION`), not the plugin's range, which the manifest already holds.
+- **Conflicts:** with one version per plugin, a dependency version that fails one requirer but satisfies another is a `Conflict` naming both; if it satisfies none it is `Unsatisfied`. Checks run in order: duplicate ids, compatibility, missing dependencies, versions, then cycles.
+- **The content hash** domain-tags its input and length-prefixes each path and content, so file boundaries can't be shifted. It skips `target/` and `.git/` **at any depth** (nested crates build there too), and refuses symlinks (they could point outside the hashed tree) and non-UTF-8 names (their hash would differ across platforms).
+- **Approval** needs a `human:<name>` actor and an RFC 3339 UTC time; `upsert` keeps grants and the approval, which stays tied to the hash it approved. `Verdict::Approved` needs both the approval and the entry to match the current hash. Full actor validation stays with the caller (6.6a has `Actor`): pulling `concordia-command` into this pure crate would bring Terra.
+- **The lock writer is our own** (fixed field order, one-line inline values, sorted keys, every control character escaped), not `toml::to_string`, whose layout can change with the crate version or with `preserve_order` feature unification.
+- **SPDX `WITH`:** `X WITH E` passes if `X WITH E` or plain `X` is allowed, since an exception only adds permissions.
+- **`[plugins]` paths** must be relative and use `/`, but may use `..` to reach a sibling folder; module paths in `evolve.toml` must stay inside the plugin.
+- **Unknown keys get suggestions** by reading serde's stable "unknown field `x`, expected one of …" message from the `toml` error, using `concordia_core::suggest::did_you_mean` (a unit test pins the message shape).
+- **Matching Unreal:** `evolve.toml` is the `.uplugin`, module `targets` are Unreal's module types (Runtime, Editor, Program as `tool`), `[plugins]` is per-project enablement, and `[dependencies]` is plugin dependencies. By design we differ with semver ranges, the hash approval and capabilities (ADR-0141). Godot's `.gdextension` and Bevy's `Plugin` have no lockfile or approval.
+
+**Known gaps:** none.
 
 #### 6.2a
 _(pending)_

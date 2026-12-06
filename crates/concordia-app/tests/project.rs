@@ -1285,3 +1285,68 @@ fn physics_layer_pairs_refuse_an_empty_list() {
         "{text}"
     );
 }
+
+#[test]
+fn project_without_plugins_section_is_unchanged() {
+    let manifests: Vec<_> = std::fs::read_dir(examples())
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.join("concordia.toml").exists())
+        .collect();
+    assert!(!manifests.is_empty());
+    for root in manifests {
+        let project = Project::load(&root).unwrap();
+        assert!(project.manifest.plugins.is_none(), "{}", root.display());
+        let text = toml::to_string(&project.manifest).unwrap();
+        assert!(!text.contains("plugins"), "{}: {text}", root.display());
+        let again: concordia_app::Manifest = toml::from_str(&text).unwrap();
+        assert_eq!(again, project.manifest, "{}", root.display());
+    }
+    let default = toml::to_string(&concordia_app::Manifest::default()).unwrap();
+    assert!(!default.contains("plugins"), "{default}");
+}
+
+#[test]
+fn plugins_section_parses_and_refuses_unpinned_git() {
+    let (_dir, project) = project_with(
+        "[plugins]\n\"acme.hello\" = { path = \"plugins/hello\" }\n\
+         \"acme.off\" = { path = \"plugins/off\", enabled = false }\n",
+    );
+    let plugins = project.unwrap().manifest.plugins.unwrap();
+    let ids: Vec<&str> = plugins.keys().map(|id| id.as_str()).collect();
+    assert_eq!(ids, ["acme.hello", "acme.off"]);
+
+    let (_dir, project) = project_with(
+        "[plugins]\n\"acme.x\" = { git = \"https://e.com/x.git\", branch = \"main\" }\n",
+    );
+    let err = project.unwrap_err();
+    assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+    assert!(err.to_string().contains("pin"), "{err}");
+}
+
+#[test]
+fn manifest_with_plugins_serialises_the_section_and_round_trips() {
+    let (_dir, project) = project_with(
+        "[project]\nname = \"p\"\n\n[plugins]\n\"acme.hello\" = { path = \"plugins/hello\" }\n\
+         \"acme.off\" = { git = \"https://e.com/off.git\", \
+         rev = \"0123456789abcdef0123456789abcdef01234567\", enabled = false, \
+         license_override = \"demo only\" }\n",
+    );
+    let manifest = project.unwrap().manifest;
+    let text = toml::to_string(&manifest).unwrap();
+    for needle in [
+        "[plugins",
+        "acme.hello",
+        "plugins/hello",
+        "acme.off",
+        "0123456789abcdef0123456789abcdef01234567",
+        "enabled = false",
+        "license_override = \"demo only\"",
+    ] {
+        assert!(text.contains(needle), "{needle}: {text}");
+    }
+    let again: concordia_app::Manifest = toml::from_str(&text).unwrap();
+    assert_eq!(again, manifest);
+    assert_eq!(again.plugins.as_ref().map(|p| p.len()), Some(2));
+}

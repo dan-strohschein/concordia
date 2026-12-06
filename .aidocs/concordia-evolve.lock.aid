@@ -1,0 +1,67 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-evolve/lock
+@lang rust
+@version 0.0.0
+@purpose `evolve.lock`: the project's resolved plugins, their content hashes, grants and approvals (decision D3, ADR-0141)
+@depends [concordia-evolve]
+@aid_version 0.2
+
+---
+
+@const HEADER
+@type str
+@source_file crates/concordia-evolve/src/lock/write.rs
+@source_line 7
+
+---
+
+@fn lock_text
+@purpose The whole lockfile text
+@sig (entries: impl Iterator[Item=LockEntry]) -> str
+@calls [entry_text]
+@source_file crates/concordia-evolve/src/lock/write.rs
+@source_line 11
+
+---
+
+@fn entry_text
+@sig (entry: LockEntry, out: str) -> None
+@calls [quote, concordia-evolve.PluginId.as_str, value]
+@source_file crates/concordia-evolve/src/lock/write.rs
+@source_line 20
+
+---
+
+@fn value
+@purpose A serialisable lock value as inline TOML
+@sig [T: Serialize](v: T) -> str
+@calls [inline]
+@source_file crates/concordia-evolve/src/lock/write.rs
+@source_line 41
+
+---
+
+@fn inline
+@purpose `value` as one-line TOML, with table keys sorted
+@sig (value: Value) -> str
+@calls [quote, key]
+@source_file crates/concordia-evolve/src/lock/write.rs
+@source_line 52
+
+---
+
+@fn key
+@purpose A bare key when TOML allows one, else a quoted key
+@sig (k: str) -> str
+@calls [quote]
+@source_file crates/concordia-evolve/src/lock/write.rs
+@source_line 77
+
+---
+
+@fn quote
+@purpose A TOML basic string, escaping `"`, `\` and every control character
+@sig (s: str) -> str
+@source_file crates/concordia-evolve/src/lock/write.rs
+@source_line 85

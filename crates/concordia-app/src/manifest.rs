@@ -63,6 +63,10 @@ pub struct Manifest {
     /// `[vfx]`; the `VfxEffect` component, `VfxBurst` and the effect importers exist only if this
     /// section exists (effects load through `[assets]`; M11 11.5).
     pub vfx: Option<concordia_sparx::engine::VfxSettings>,
+    /// `[plugins]`: Evolve plugins by id, each from a path or a pinned git revision (M6 6.1;
+    /// parsed only, nothing loads them yet). Absent, the manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugins: Option<concordia_evolve::PluginsSection>,
 }
 
 /// `[cloth]` (M8 8.10a): where garments are solved in play, and whether they are at all.
