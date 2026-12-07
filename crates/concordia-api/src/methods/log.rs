@@ -70,6 +70,7 @@ pub struct LogTailResult {
 impl Method for LogTail {
     const NAME: &'static str = "log.tail";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = LogTailParams;
     type Result = LogTailResult;
 

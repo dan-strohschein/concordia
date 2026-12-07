@@ -94,6 +94,7 @@ pub struct QueryRunResult {
 impl Method for QueryRun {
     const NAME: &'static str = "query.run";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = QueryRunParams;
     type Result = QueryRunResult;
 

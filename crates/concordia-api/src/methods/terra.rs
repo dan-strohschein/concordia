@@ -206,6 +206,7 @@ pub struct StatsResult {
 impl Method for TerraStats {
     const NAME: &'static str = "terra.stats";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = StatsParams;
     type Result = StatsResult;
 
@@ -279,6 +280,7 @@ pub struct InspectResult {
 impl Method for TerraInspect {
     const NAME: &'static str = "terra.inspect";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = InspectParams;
     type Result = InspectResult;
 

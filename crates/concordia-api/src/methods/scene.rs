@@ -275,6 +275,7 @@ impl Method for SceneSave {
 impl Method for SceneInfo {
     const NAME: &'static str = "scene.info";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = super::Empty;
     type Result = SceneInfoResult;
 
@@ -307,6 +308,7 @@ impl Method for SceneInfo {
 impl Method for SceneText {
     const NAME: &'static str = "scene.text";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = super::Empty;
     type Result = SceneTextResult;
 

@@ -126,6 +126,7 @@ pub struct RemoveResult {
 impl Method for ComponentGet {
     const NAME: &'static str = "component.get";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = ComponentGetParams;
     type Result = ValueResult;
 
