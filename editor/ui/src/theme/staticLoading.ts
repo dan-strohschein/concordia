@@ -1,7 +1,7 @@
 // The page's first paint (ADR-0382): a plain-HTML loading screen in #root, in the theme's colours,
 // shown before any script runs. React replaces it when the editor mounts. The build adds it
 // (`vite.config.ts`); only the loader is opaque, as the native viewport shows through the page.
-import { colour, font } from "./tokens";
+import { colour, font } from "./tokens.ts";
 
 /** The loading screen's markup and its scoped style. */
 export function staticLoadingHtml(): string {

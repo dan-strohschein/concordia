@@ -496,6 +496,7 @@ fn main() {
             scene_picker::pick_scene,
             startup::engine_status,
             projects::pick_project,
+            set_nav_settings,
             projects::switch_project,
             slot_rect,
             slot_visible,
@@ -563,6 +564,21 @@ fn main() {
         eprintln!("concordia-editor: {e}");
         std::process::exit(1);
     }
+}
+
+/// The user's viewport navigation settings (ADR-0383), for the native input. On other platforms
+/// the page applies them itself.
+#[tauri::command]
+fn set_nav_settings(
+    app: tauri::AppHandle,
+    settings: concordia_editor::input::NavSettings,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    app.run_on_main_thread(move || concordia_editor::native::set_nav_settings(settings))
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, settings);
+    Ok(())
 }
 
 /// The window's background colour, opaque (the page above it stays transparent).
