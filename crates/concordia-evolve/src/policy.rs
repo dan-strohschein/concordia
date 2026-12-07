@@ -40,6 +40,15 @@ impl From<Denial> for PluginError {
     }
 }
 
+/// What an Engine API call does, for the gate: a pure query (`api.read`) or anything else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiAccess {
+    /// A pure query (the method's `PURE`): no world, file, session, scene or simulation change.
+    Read,
+    /// Any other call: a mutation or a side effect (needs `api.mutate`).
+    Effect,
+}
+
 /// One plugin's grants, ready to check calls against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Policy {
@@ -79,18 +88,17 @@ impl Policy {
     }
 
     /// Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`,
-    /// other mutating methods a matching `api.mutate` glob, read-only ones `api.read`.
-    pub fn check_api(&self, method: &str, mutates: bool) -> Result<(), Denial> {
+    /// pure queries `api.read`, and every other method a matching `api.mutate` glob.
+    pub fn check_api(&self, method: &str, access: ApiAccess) -> Result<(), Denial> {
         if method == ASSET_IMPORT_METHOD {
             return match self.grants.get(Capability::AssetsImport) {
                 Some(_) => Ok(()),
                 None => Err(self.deny(Capability::AssetsImport, None)),
             };
         }
-        let capability = if mutates {
-            Capability::ApiMutate
-        } else {
-            Capability::ApiRead
+        let capability = match access {
+            ApiAccess::Read => Capability::ApiRead,
+            ApiAccess::Effect => Capability::ApiMutate,
         };
         self.check_item(capability, method, glob_matches)
     }
@@ -267,14 +275,14 @@ mod tests {
         lock.insert(entry);
         let id = PluginId::new("acme.p").unwrap();
         let granted = Policy::for_content(&lock, &id, &locked);
-        assert!(granted.check_api("scene.info", false).is_ok());
+        assert!(granted.check_api("scene.info", ApiAccess::Read).is_ok());
         let changed = crate::ContentHash::from_bytes([2; 32]);
         let none = Policy::for_content(&lock, &id, &changed);
-        assert!(none.check_api("scene.info", false).is_err());
+        assert!(none.check_api("scene.info", ApiAccess::Read).is_err());
         let other = PluginId::new("acme.q").unwrap();
         assert!(
             Policy::for_content(&lock, &other, &locked)
-                .check_api("scene.info", false)
+                .check_api("scene.info", ApiAccess::Read)
                 .is_err()
         );
     }
@@ -307,13 +315,13 @@ mod tests {
         );
         let p = Policy::new(PluginId::new("acme.p").unwrap(), grants);
         for ok in ["scene.info", "scene.text", "entity.get"] {
-            assert!(p.check_api(ok, false).is_ok(), "{ok}");
+            assert!(p.check_api(ok, ApiAccess::Read).is_ok(), "{ok}");
         }
-        for (no, mutates, cap) in [
-            ("entity.list", false, Capability::ApiRead),
-            ("entity.get", true, Capability::ApiMutate),
+        for (no, access, cap) in [
+            ("entity.list", ApiAccess::Read, Capability::ApiRead),
+            ("entity.get", ApiAccess::Effect, Capability::ApiMutate),
         ] {
-            let d = p.check_api(no, mutates).unwrap_err();
+            let d = p.check_api(no, access).unwrap_err();
             assert_eq!((d.capability, d.scope.as_deref()), (cap, Some(no)));
         }
     }
@@ -321,7 +329,7 @@ mod tests {
     #[test]
     fn a_denial_suggests_the_exact_grant_line_the_error_carries() {
         let p = policy(&[(Capability::ApiRead, "scene.*")]);
-        let scoped = p.check_api("entity.spawn", true).unwrap_err();
+        let scoped = p.check_api("entity.spawn", ApiAccess::Effect).unwrap_err();
         assert_eq!(
             scoped.grant_line(),
             "concordia plugin grant acme.p api.mutate=entity.spawn"

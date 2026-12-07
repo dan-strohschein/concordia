@@ -493,6 +493,19 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 - **Known gaps → M7 7.0p:** the gate binaries' nested build stall; a WASM gen provider's empty `info`; plugins mixing module kinds refused rather than loaded per host; enable/disable marking the scene unsaved.
 - **Pre-release list:** `just gate-tests M6` on the M3 Pro (native plugins as `.dylib`s through copy-on-load and approval, and item 6's 1/8-thread hashes on ARM).
 
+#### Review fix: api
+- **Findings fixed:** S4 (`api.read` was not read-only) and S5 (a plugin's edits inside the caller's open transaction were journaled as the caller), from the M6 security review.
+- **Tests:** `concordia-script-wasm --test engine_plugins`: `api_read_cannot_save_a_scene`, `api_read_cannot_open_a_scene_or_a_session`, `api_read_still_runs_pure_queries`, `plugin_edits_inside_the_callers_txn_are_journaled_as_the_plugin`, `plugin_edits_outside_a_txn_are_their_own_plugin_commit`; `concordia-command --test journal`: `another_actors_op_inside_a_txn_keeps_its_actor_through_the_journal`.
+- **Deliberate behaviour changes:**
+  - `api.read` now covers only methods marked `Method::PURE`. The core pure queries are `component.get`, `entity.get`, `entity.templates`, `log.tail`, `query.run`, `scene.info`, `scene.text`, `schema.get`, `terra.inspect`, `terra.stats` and `txn.history`. Every other method, including module methods not yet audited and every plugin (dynamic) method, needs `api.mutate`.
+  - Inside a held transaction, an op by an actor other than the transaction's author records that actor (`AppliedOp::actor`, omitted otherwise, so journals without plugins are byte-identical).
+- **Decisions:**
+  1. **`PURE` is a separate, opt-in attribute beside `MUTATES`** (`Method::PURE`, `MethodInfo::pure`, `AnyMethod::pure`), checked at compile time to never be set on a mutating method. Why: `MUTATES` means "needs an actor and is journaled", which is a different question from "has no effect at all"; an opt-in flag fails closed for new methods.
+  2. **Plugin (dynamic) methods are never pure.** Why: a plugin declares its own `mutates` (S7), so its word can't widen another plugin's `api.read`.
+  3. **Module methods are not marked in this fix**; only the core (`concordia-api`) methods were audited. Plugins calling a module query such as `asset.list` or `render.stats` now need `api.mutate` until a module marks it `PURE` (fail-closed; follow-up).
+  4. **`resource.read` stays not pure:** it runs module-provided readers, and it is editor plumbing a plugin doesn't need.
+  5. **Per-op actor rather than a nested transaction** for S5: the simplest change that keeps undo grouping exactly as it was (one transaction, one undo step) while the journal attributes each op. `txn.history` still lists the transaction under its holder, who controls its commit and undo.
+
 #### Review fix: trust
 - **Findings fixed:** S1 (grants moved onto different code), S3 (`fs.*` grants over trust files), C3+S6 (a forwarded gen provider or importer taking over an existing id, and disable deleting it). From `target/m6-review/`.
 - **S1, grants are tied to content.** `Lockfile::upsert` keeps grants only when the source and content hash are unchanged and returns what it dropped; `concordia plugin add` prints `grants dropped` with the lines that grant them again. `PluginProject::grant` re-locks changed content first (`GrantReport`), so a human re-grant works. The WASM host hashes the plugin folder (the one `content_hash`) at every load and reload and applies grants only through `Policy::for_content`, which needs the locked hash.

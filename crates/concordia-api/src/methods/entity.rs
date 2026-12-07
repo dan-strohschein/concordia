@@ -150,6 +150,7 @@ impl Method for EntityDespawn {
 impl Method for EntityGet {
     const NAME: &'static str = "entity.get";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = EntityGetParams;
     type Result = EntityGetResult;
 

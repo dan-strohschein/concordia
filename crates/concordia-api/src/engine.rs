@@ -400,7 +400,7 @@ impl Engine {
                         before,
                         after,
                     } if p == path => Some(DocumentEdit {
-                        actor: txn.author.actor.clone(),
+                        actor: txn.actor_of(applied).clone(),
                         before: before.clone(),
                         after: after.clone(),
                     }),
