@@ -47,6 +47,38 @@ export const kind = {
 
 export type KindName = keyof typeof kind;
 
+/** Graph node families: a node's header and accents, by its library category. */
+export const node = {
+  event: "#5CF2B0",
+  flow: "#FFD166",
+  math: "#6FA8FF",
+  vector: "#4FE3E8",
+  component: "#FF9A5C",
+  signal: "#FF6FB5",
+  variable: "#B8E86A",
+  behavior: "#FF7A90",
+  other: "#9AA8C8",
+} as const;
+
+export type NodeFamily = keyof typeof node;
+
+/** Graph pin and wire colours by the value's type (`--t-*`): a pin shows what it carries. */
+export const pinType = {
+  exec: "#EEF2FF",
+  bool: "#FF6B6B",
+  int: "#2FD9A0",
+  float: "#A6E05A",
+  string: "#FF7AE0",
+  vector: "#FFC94D",
+  rotation: "#FF9F45",
+  entity: "#4CC9FF",
+  asset: "#D9B38C",
+  struct: "#6F86FF",
+  generic: "#AAB4CC",
+} as const;
+
+export type PinKind = keyof typeof pinType;
+
 /** The gizmo's and the Inspector's axis colours. */
 export const axis = { x: "plasma", y: "pulse", z: "cobalt" } as const satisfies Record<string, ColourName>;
 
