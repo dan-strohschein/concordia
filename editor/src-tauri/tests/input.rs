@@ -2,7 +2,9 @@
 //! and gizmo drags in Rust, matching the web UI's Godot-style navigation. Positions are viewport
 //! pixels with y down (like the page's).
 
-use concordia_editor::input::{Action, Button, GizmoStep, Input, Nav, NavSettings, Navigator};
+use concordia_editor::input::{
+    Action, Button, GizmoStep, Input, Nav, NavSettings, Navigator, Swipe,
+};
 
 fn down(button: Button, x: f64, y: f64, alt: bool, shift: bool) -> Input {
     Input::Down {
@@ -88,15 +90,36 @@ fn zoom(z: f32) -> Option<Action> {
     })
 }
 
-/// A scroll: `precise` for a trackpad's pixel deltas, otherwise a wheel's line deltas.
+/// A vertical scroll: `precise` for a trackpad's pixel deltas, otherwise a wheel's line deltas.
+/// (A precise scroll counts as a wheel here: these tests set the trackpad swipe to zoom.)
 fn scroll(dy: f64, precise: bool) -> Input {
-    Input::Scroll { dy, precise }
+    Input::Scroll {
+        dx: 0.0,
+        dy,
+        precise,
+    }
+}
+
+/// A two-finger trackpad swipe (precise deltas, content-moves direction).
+fn swipe(dx: f64, dy: f64) -> Input {
+    Input::Scroll {
+        dx,
+        dy,
+        precise: true,
+    }
+}
+
+/// A navigator whose trackpad swipe zooms, as every swipe did before ADR-0383's trackpad step.
+fn zooming_swipes() -> Navigator {
+    let mut n = Navigator::default();
+    n.set_settings(NavSettings::default().with_swipe(Swipe::Zoom));
+    n
 }
 
 /// ADR-0383: zoom follows how far the scroll moved, not how many events it sent.
 #[test]
 fn zoom_follows_the_scroll_distance() {
-    let mut n = Navigator::default();
+    let mut n = zooming_swipes();
     // A wheel notch (one line) is one step; content moving up (dy > 0) zooms in.
     assert_eq!(n.handle(scroll(1.0, false), true), zoom(-1.0));
     assert_eq!(n.handle(scroll(-3.0, false), true), zoom(3.0));
@@ -111,7 +134,11 @@ fn zoom_follows_the_scroll_distance() {
 #[test]
 fn the_settings_scale_zoom_orbit_and_pan() {
     let mut n = Navigator::default();
-    n.set_settings(NavSettings::new(0.5, 2.0, 0.25, true).unwrap());
+    n.set_settings(
+        NavSettings::new(0.5, 2.0, 0.25, true)
+            .unwrap()
+            .with_swipe(Swipe::Zoom),
+    );
     // Inverted and halved: content up now zooms out, by half.
     assert_eq!(n.handle(scroll(1.0, false), true), zoom(0.5));
     n.handle(down(Button::Middle, 100.0, 100.0, false, false), true);
@@ -280,12 +307,81 @@ fn hiding_the_viewport_drops_a_drag_in_progress() {
 fn the_pages_settings_are_read_and_checked() {
     let read = |v: serde_json::Value| serde_json::from_value::<NavSettings>(v);
     let ok = read(serde_json::json!({
-        "zoomSensitivity": 0.5, "orbitSensitivity": 2.0, "panSensitivity": 0.25, "invertZoom": true
+        "zoomSensitivity": 0.5, "orbitSensitivity": 2.0, "panSensitivity": 0.25, "invertZoom": true,
+        "trackpadSwipe": "orbit"
     }));
-    assert_eq!(ok.unwrap(), NavSettings::new(0.5, 2.0, 0.25, true).unwrap());
+    assert_eq!(
+        ok.unwrap(),
+        NavSettings::new(0.5, 2.0, 0.25, true)
+            .unwrap()
+            .with_swipe(Swipe::Orbit)
+    );
+    let unknown = read(serde_json::json!({
+        "zoomSensitivity": 1.0, "orbitSensitivity": 1.0, "panSensitivity": 1.0, "invertZoom": false,
+        "trackpadSwipe": "spin"
+    }));
+    assert!(unknown.is_err());
     let high = read(serde_json::json!({
-        "zoomSensitivity": 50.0, "orbitSensitivity": 1.0, "panSensitivity": 1.0, "invertZoom": false
+        "zoomSensitivity": 50.0, "orbitSensitivity": 1.0, "panSensitivity": 1.0, "invertZoom": false,
+        "trackpadSwipe": "pan"
     }));
     assert!(high.unwrap_err().to_string().contains("zoom sensitivity"));
     assert!(read(serde_json::json!({"zoomSensitivity": 1.0})).is_err());
+}
+
+fn pan(dx: f32, dy: f32) -> Option<Action> {
+    nav(Nav {
+        pan: Some([dx, dy]),
+        ..Nav::default()
+    })
+}
+
+/// ADR-0383, the author's choice: a two-finger swipe pans; a mouse wheel still zooms.
+#[test]
+fn a_trackpad_swipe_pans_by_default_and_a_wheel_zooms() {
+    let mut n = Navigator::default();
+    // The scene follows the fingers, like a drag.
+    assert_eq!(n.handle(swipe(6.0, -4.0), true), pan(6.0, -4.0));
+    assert_eq!(n.handle(scroll(1.0, false), true), zoom(-1.0));
+    assert_eq!(n.handle(swipe(0.0, 0.0), true), None);
+    assert_eq!(n.handle(swipe(5.0, 5.0), false), None);
+    n.set_settings(NavSettings::new(1.0, 1.0, 0.5, false).unwrap());
+    assert_eq!(n.handle(swipe(6.0, -4.0), true), pan(3.0, -2.0));
+}
+
+#[test]
+fn the_swipe_setting_can_orbit_or_zoom_instead() {
+    let mut n = Navigator::default();
+    n.set_settings(NavSettings::default().with_swipe(Swipe::Orbit));
+    assert_eq!(
+        n.handle(swipe(6.0, -4.0), true),
+        nav(Nav {
+            orbit: Some([6.0, -4.0]),
+            ..Nav::default()
+        })
+    );
+    n.set_settings(NavSettings::default().with_swipe(Swipe::Zoom));
+    assert_eq!(n.handle(swipe(30.0, 50.0), true), zoom(-0.5));
+}
+
+/// Pinching zooms so the scene follows the fingers: spreading them by 10% is one step in.
+#[test]
+fn pinching_zooms_with_the_fingers() {
+    fn steps(n: &mut Navigator, by: f64) -> f32 {
+        match n.handle(Input::Magnify { by }, true) {
+            Some(Action::Nav(Nav { zoom: Some(z), .. })) => z,
+            other => panic!("expected a zoom, got {other:?}"),
+        }
+    }
+    let mut n = Navigator::default();
+    assert!((steps(&mut n, 0.1) - -1.0).abs() < 1e-4);
+    assert!((steps(&mut n, -0.0909091) - 1.0).abs() < 1e-4);
+    assert_eq!(n.handle(Input::Magnify { by: 0.0 }, true), None);
+    assert_eq!(
+        n.handle(Input::Magnify { by: -1.0 }, true),
+        None,
+        "a pinch to nothing"
+    );
+    assert_eq!(n.handle(Input::Magnify { by: f64::NAN }, true), None);
+    assert_eq!(n.handle(Input::Magnify { by: 0.1 }, false), None);
 }

@@ -132,7 +132,8 @@ pub fn install_input(on_action: impl Fn(crate::input::Action, f64) + 'static) {
         | NSEventMask::OtherMouseDown
         | NSEventMask::OtherMouseDragged
         | NSEventMask::OtherMouseUp
-        | NSEventMask::ScrollWheel;
+        | NSEventMask::ScrollWheel
+        | NSEventMask::Magnify;
     let block = block2::RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: AppKit passes a live event for the duration of the handler.
         let e = unsafe { event.as_ref() };
@@ -190,8 +191,12 @@ fn translate(e: &objc2_app_kit::NSEvent) -> Option<(crate::input::Input, bool)> 
             }
             NSEventType::LeftMouseUp | NSEventType::OtherMouseUp => Input::Up,
             NSEventType::ScrollWheel => Input::Scroll {
+                dx: e.scrollingDeltaX(),
                 dy: e.scrollingDeltaY(),
                 precise: e.hasPreciseScrollingDeltas(),
+            },
+            NSEventType::Magnify => Input::Magnify {
+                by: e.magnification(),
             },
             _ => return None,
         };

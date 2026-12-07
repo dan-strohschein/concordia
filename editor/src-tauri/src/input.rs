@@ -27,12 +27,27 @@ pub enum Input {
         y: f64,
     },
     Up,
-    /// Scroll with the content-moves-up delta (`scrollingDeltaY`): pixels when `precise` (a
+    /// Scroll with the content-moves deltas (`scrollingDeltaX/Y`, y up): pixels when `precise` (a
     /// trackpad), else lines (a wheel's notches).
     Scroll {
+        dx: f64,
         dy: f64,
         precise: bool,
     },
+    /// A trackpad pinch: the change in scale (`magnification`), positive when the fingers spread.
+    Magnify {
+        by: f64,
+    },
+}
+
+/// What a two-finger trackpad swipe does (ADR-0383; the author's default is pan).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Swipe {
+    #[default]
+    Pan,
+    Zoom,
+    Orbit,
 }
 
 /// Pixels of precise scrolling that make one zoom step at sensitivity 1 (ADR-0383).
@@ -46,6 +61,7 @@ pub struct NavSettings {
     orbit: f32,
     pan: f32,
     invert_zoom: bool,
+    swipe: Swipe,
 }
 
 impl Default for NavSettings {
@@ -55,6 +71,7 @@ impl Default for NavSettings {
             orbit: 1.0,
             pan: 1.0,
             invert_zoom: false,
+            swipe: Swipe::Pan,
         }
     }
 }
@@ -74,7 +91,45 @@ impl NavSettings {
             orbit: check("orbit", orbit)?,
             pan: check("pan", pan)?,
             invert_zoom,
+            swipe: Swipe::Pan,
         })
+    }
+
+    /// These settings with a trackpad swipe doing `swipe`.
+    pub fn with_swipe(self, swipe: Swipe) -> Self {
+        Self { swipe, ..self }
+    }
+
+    /// The move for a trackpad swipe of (dx, dy) pixels, or `None` for no movement.
+    fn swipe_move(&self, dx: f64, dy: f64) -> Option<Nav> {
+        if !(dx.is_finite() && dy.is_finite()) || (dx == 0.0 && dy == 0.0) {
+            return None;
+        }
+        let scaled = |k: f32| Some([dx as f32 * k, dy as f32 * k]);
+        Some(match self.swipe {
+            Swipe::Pan => Nav {
+                pan: scaled(self.pan),
+                ..Nav::default()
+            },
+            Swipe::Orbit => Nav {
+                orbit: scaled(self.orbit),
+                ..Nav::default()
+            },
+            Swipe::Zoom => Nav {
+                zoom: Some(self.zoom_steps(dy, true)?),
+                ..Nav::default()
+            },
+        })
+    }
+
+    /// Zoom steps for a pinch that scaled by `1 + by`: the scene follows the fingers, so spreading
+    /// them by 10% is one step in (a step is 10%). Invert zoom doesn't apply to a pinch.
+    fn pinch_steps(&self, by: f64) -> Option<f32> {
+        let scale = 1.0 + by;
+        if by == 0.0 || !by.is_finite() || scale <= 0.0 {
+            return None;
+        }
+        Some((-scale.ln() / 1.1f64.ln()) as f32 * self.zoom)
     }
 
     /// Zoom steps for a scroll (positive zooms out), or `None` for no movement.
@@ -101,6 +156,7 @@ struct RawNavSettings {
     orbit_sensitivity: f32,
     pan_sensitivity: f32,
     invert_zoom: bool,
+    trackpad_swipe: Swipe,
 }
 
 impl TryFrom<RawNavSettings> for NavSettings {
@@ -112,6 +168,7 @@ impl TryFrom<RawNavSettings> for NavSettings {
             r.pan_sensitivity,
             r.invert_zoom,
         )
+        .map(|s| s.with_swipe(r.trackpad_swipe))
     }
 }
 
@@ -260,15 +317,19 @@ impl Navigator {
                 Mode::Gizmo => Action::Gizmo(GizmoStep::End),
                 _ => Action::Nav(Nav::default()),
             }),
-            Input::Scroll { dy, precise } => {
-                if !in_slot {
-                    return None;
-                }
-                Some(Action::Nav(Nav {
-                    zoom: Some(self.settings.zoom_steps(dy, precise)?),
+            // A wheel always zooms; a trackpad swipe does what the settings say.
+            Input::Scroll { dx, dy, precise } if in_slot => match precise {
+                true => self.settings.swipe_move(dx, dy).map(Action::Nav),
+                false => Some(Action::Nav(Nav {
+                    zoom: Some(self.settings.zoom_steps(dy, false)?),
                     ..Nav::default()
-                }))
-            }
+                })),
+            },
+            Input::Magnify { by } if in_slot => Some(Action::Nav(Nav {
+                zoom: Some(self.settings.pinch_steps(by)?),
+                ..Nav::default()
+            })),
+            Input::Scroll { .. } | Input::Magnify { .. } => None,
         }
     }
 
