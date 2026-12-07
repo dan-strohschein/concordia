@@ -284,3 +284,28 @@ fn migrated_type(m: TypeMigration) -> MigratedType {
         removed: m.removed,
     }
 }
+
+/// Loads the new build of the module from file `entry`: reloads it if it is loaded, else loads it
+/// for the first time (it failed before, e.g. it had never been built). Script Build & Reload
+/// (ADR-0384) calls this after copying a fresh build.
+pub(crate) fn reload_entry(
+    engine: &mut Engine,
+    scripts: &mut Scripts,
+    entry: &crate::config::ScriptEntry,
+    actor: &str,
+) -> Result<(), ApiError> {
+    let same = |source: &Source| matches!(source, Source::File(e) if e.path == entry.path);
+    if let Some(index) = scripts.loaded.iter().position(|l| same(&l.source)) {
+        return reload_one(engine, scripts, index, actor).map(|_| ());
+    }
+    match scripts.failed.iter().position(|(source, _)| same(source)) {
+        Some(k) => {
+            let (source, _) = scripts.failed.remove(k);
+            join(engine, scripts, source).map(|_| ())
+        }
+        None => Err(failed(format!(
+            "{} is not one of the project's script modules",
+            entry.path.display()
+        ))),
+    }
+}

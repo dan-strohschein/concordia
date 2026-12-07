@@ -57,6 +57,20 @@ impl EngineModule for ScriptsModule {
         "scripts"
     }
 
+    /// Finishes a Build & Reload whose build is done (ADR-0384).
+    fn poll(&self, engine: &mut Engine) {
+        crate::build_api::finish_build(engine);
+    }
+
+    /// An idle engine checks a running build often, so its result arrives without other traffic.
+    fn poll_interval(&self) -> Option<std::time::Duration> {
+        self.handle
+            .lock()
+            .build
+            .as_ref()
+            .map(|_| std::time::Duration::from_millis(200))
+    }
+
     /// A graph file changed by an edit, undo, redo or abort reloads its module.
     fn documents_changed(&self, engine: &mut Engine, changes: &[DocumentChange]) {
         for change in changes {
@@ -97,6 +111,8 @@ impl EngineModule for ScriptsModule {
         };
         vec![
             MethodInfo::of::<crate::reload::ScriptReload>(),
+            MethodInfo::of::<crate::build_api::ScriptBuild>(),
+            MethodInfo::of::<crate::build_api::ScriptModules>(),
             MethodInfo::of::<GraphListNodes>(),
             MethodInfo::of::<GraphRead>(),
             MethodInfo::of::<GraphCheck>(),

@@ -7,6 +7,7 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 - `ScriptsModule` (`new(ScriptsConfig)`, `link::<M>()` for statically linked modules); an `EngineModule` named `scripts`
 - `ScriptsConfig` (`modules`, `cache`, `copies`, `session_seed`; `for_project`), `ScriptEntry` (`kind`, `path`, `source`; `file`), `ScriptKind` (`Wasm`, `Native`)
 - `script.reload`: `ScriptReload`, `ScriptReloadParams` (`module`, `actor`), `ScriptReloadResult` (`ReloadedModule`: name, backend, version, `MigratedType`s, `edit_txn`)
+- `script.build` / `script.modules` (editor only, ADR-0384): `ScriptBuild`, `ScriptModules`, `BuildOutcome`, `BuildDiagnostic`; `cargo_args`, `read_line`, `pick_artifact` (`src/build.rs`, `src/build_api.rs`)
 
 ## Invariants
 - **Fingerprints (2.8, ADR-0072):** `fingerprints()` reports each loaded module as `scripts/<name>` with its backend and a BLAKE3 hash of the build it loaded: a WASM file's bytes; a native module's description JSON plus its declared source folder's `.rs` files (not the library's bytes, which differ between builds; `fingerprint.rs`, M4's end); or the JSON of a linked module's description. A reload updates the hash; replays use it to refuse a recording made with other code.
@@ -20,20 +21,21 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
   It is logged (`script reloaded`, with the caller's `actor`, `module`, `version`, `migrated`). A reload that changes processors is refused until a later phase rebuilds schedules.
 - WASM modules are precompiled into the project's DDC (`.concordia/ddc`); native libraries are copied to `.concordia/native` before loading.
 - Session seeds come from `[sim] seed`.
+- **Build & Reload (M18 18.22, ADR-0384):** `script.build {path}` finds the module whose `source` crate (the folder with a `Cargo.toml` at or above `source`) holds `path`, and runs the user's own cargo on a worker thread: `--message-format=json`, `--target-dir <project>/.concordia/build`, `wasm32-wasip2 --release` for WASM, `--features dylib` for native. One build at a time. The module's `poll` finishes it: a good build is copied to the module's file and reloaded (or loaded for the first time); compiler messages come back project-relative on the `build` topic and in the log (`concordia::script`). A failure that isn't a compiler error carries the end of cargo's stderr.
 
 ## How to test
-`just wasm` and `just native-fixtures`, then `cargo nextest run -p concordia-scripting`: loading, play, faults across sessions, failed loads, the hidden-state check, reload logging, edit-world migration with undo/redo, the native edit-and-reload done criterion, and the `wanderers` sample on every backend (identical hashes at 1 and 8 threads). The app side: `concordia-app`'s `scripts_section_*` and `m2_scripting_example_*` tests; MCP: `binary_serves_script_reload_when_scripts_are_configured`.
+`just wasm` and `just native-fixtures`, then `cargo nextest run -p concordia-scripting` (`tests/build.rs` builds a tiny crate: it needs cargo and the `wasm32-wasip2` target): loading, play, faults across sessions, failed loads, the hidden-state check, reload logging, edit-world migration with undo/redo, the native edit-and-reload done criterion, and the `wanderers` sample on every backend (identical hashes at 1 and 8 threads). The app side: `concordia-app`'s `scripts_section_*` and `m2_scripting_example_*` tests; MCP: `binary_serves_script_reload_when_scripts_are_configured`.
 
 ## Common tasks
 - **Graph methods** (M4 4.10c, `src/graph_api.rs`): `graph.list_nodes`, `graph.check`, `graph.compile`, `graph.apply` (an `EditOp::Document` through `Engine::write_text`; the module's `documents_changed` hook reloads a changed graph that checks clean, so undo and redo reload too, M12 12.8), `graph.trace` (clones the module out of the state before stepping: starting play locks it).
 - **Run a gameplay graph** (M4 4.10b): `[[scripts.module]] kind = "graph", path = "graphs/x.graph.ron"`; graphs load after the other modules (they may use their types); attach with the `graph.x.Vars` component (`{}` takes every variable's default). `script.reload` recompiles it; a graph that doesn't check keeps the old version and the error lists its diagnostics. Like scripts, a reload can't change processors' access (a graph that starts touching other components needs a new play session).
-- **Add a module to a project:** build it, then add `[[scripts.module]]` with `kind` and `path` (and `source` for a native module's hidden-state check) to `concordia.toml`.
+- **Add a module to a project:** build it, then add `[[scripts.module]]` with `kind` and `path` (and `source`, its crate folder or its `src/`: the editor's Build & Reload builds it, and a native module's is checked for hidden state) to `concordia.toml`.
 - **Link a module into a game binary:** `ScriptsModule::new(config).link::<MyModule>()`.
 
 ## Don'ts
 - Don't emit tracing from script processors (worker threads); record and let `emit_logs` send it.
 - Don't migrate the edit world outside the command log.
-- Don't build modules from the engine; the developer or agent builds, `script.reload` loads.
+- `script.reload` never builds. Only `script.build` (the editor's Build & Reload) runs cargo, never on the engine thread; agents build with their own tools.
 
 ## References
 - ADR-0061 (native tier, migration), ADR-0062 (protocol, WASM), ADR-0032 (edit world vs play world), ADR-0046 (engine modules).

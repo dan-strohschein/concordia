@@ -21,6 +21,7 @@ import {
   codePath,
   moveTab,
   neighbourScene,
+  openTab,
   type PanelKind,
   sceneShown,
   sceneToOpen,
@@ -130,6 +131,7 @@ export function Workspace(props: Props) {
                     shown={shown}
                     onRequestClose={() => close(id)}
                     settings={codeSettings}
+                    onOpenFile={(file) => onChange((latest) => openTab(latest, { kind: "code", path: file }))}
                   />
                 </Suspense>
               </section>

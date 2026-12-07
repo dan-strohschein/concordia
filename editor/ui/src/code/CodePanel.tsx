@@ -3,6 +3,7 @@
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
+import { type Diagnostic as LintDiagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Text } from "@codemirror/state";
 import {
@@ -21,6 +22,17 @@ import { useEffect, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
 import { Button } from "../ui/Button";
+import {
+  type BuildEvent,
+  buildSummary,
+  type Diagnostic,
+  moduleFor,
+  positionOf,
+  readBuildEvent,
+  type ScriptModule,
+  scriptModules,
+  startBuild,
+} from "./build";
 import { codeExtensions, type CodeSettings } from "./codeSettings";
 import type { CodeDocuments } from "./documents";
 import { type FileText, readFile, writeFile } from "./files";
@@ -38,7 +50,14 @@ interface Props {
   onRequestClose: () => void;
   /** Text size, indentation, wrapping and whitespace (Editor → Settings…). */
   settings: CodeSettings;
+  /** Opens another project file in a code tab (a build error elsewhere in the module). */
+  onOpenFile?: (path: string) => void;
 }
+
+type Finished = Extract<BuildEvent, { event: "finished" }>;
+
+/** The most build messages listed under the Build & Reload bar. */
+const LISTED = 8;
 
 /** Why the tab is warning: a save the engine refused, or a change on disk over unsaved typing. */
 type Banner = "refused" | "changed";
@@ -47,7 +66,7 @@ type Status = { state: "loading" } | { state: "ready" } | { state: "failed"; err
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function CodePanel({ session, path, docs, shown, onRequestClose, settings }: Props) {
+export function CodePanel({ session, path, docs, shown, onRequestClose, settings, onOpenFile }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const disk = useRef<{ version: string; text: Text }>(undefined);
@@ -57,6 +76,11 @@ export function CodePanel({ session, path, docs, shown, onRequestClose, settings
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const reload = useRef<() => Promise<void>>(async () => undefined);
   const settingsSlot = useRef(new Compartment());
+  const build = useRef<() => Promise<void>>(async () => undefined);
+  const [module, setModule] = useState<ScriptModule>();
+  const [building, setBuilding] = useState(false);
+  const [built, setBuilt] = useState<Finished>();
+  const [buildProblem, setBuildProblem] = useState<string>();
   const latestSettings = useRef(settings);
   const overwrite = useRef<() => Promise<boolean>>(async () => false);
   const close = useRef(onRequestClose);
@@ -115,6 +139,7 @@ export function CodePanel({ session, path, docs, shown, onRequestClose, settings
             keymap.of([
               { key: "Mod-s", preventDefault: true, run: () => (void save(), true) },
               { key: "Mod-w", preventDefault: true, run: () => (close.current(), true) },
+              { key: "Mod-b", preventDefault: true, run: () => (void build.current(), true) },
               ...closeBracketsKeymap,
               ...defaultKeymap,
               ...searchKeymap,
@@ -122,6 +147,7 @@ export function CodePanel({ session, path, docs, shown, onRequestClose, settings
               ...foldKeymap,
               indentWithTab,
             ]),
+            lintGutter(),
             languageSlot.of([]),
             settingsSlot.current.of(codeExtensions(latestSettings.current)),
             codeTheme,
@@ -189,6 +215,52 @@ export function CodePanel({ session, path, docs, shown, onRequestClose, settings
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, path, docs]);
 
+  // Build & Reload (ADR-0384): for files in a script module's crate.
+  useEffect(() => {
+    let live = true;
+    const refresh = () =>
+      scriptModules(session)
+        .then((all) => live && setModule(moduleFor(path, all)))
+        .catch(() => undefined);
+    refresh();
+    const stop = session.onEvent((e) => {
+      const b = readBuildEvent(e);
+      if (b === undefined) return;
+      if (b.event === "started") return setBuilding(true);
+      setBuilding(false);
+      setBuilt(b);
+      refresh();
+      const v = view.current;
+      if (v === undefined) return;
+      const mine: LintDiagnostic[] = b.diagnostics
+        .filter((d) => d.path === path)
+        .map((d) => {
+          const from = positionOf(v.state.doc, d.line, d.column);
+          // Underline the word the compiler points at (a point is easy to miss).
+          const to = v.state.wordAt(from)?.to ?? Math.min(from + 1, v.state.doc.lineAt(from).to);
+          return { from, to, severity: d.severity, message: d.message };
+        });
+      v.dispatch(setDiagnostics(v.state, mine));
+    });
+    build.current = async () => {
+      setBuildProblem(undefined);
+      if (docs.unsaved().has(path) && !(await docs.actionsFor(path)?.save())) return;
+      await startBuild(session, path).catch((e: unknown) => setBuildProblem(message(e)));
+    };
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [session, path, docs]);
+
+  const jump = (d: Diagnostic) => {
+    const v = view.current;
+    if (d.path !== path) return onOpenFile?.(d.path);
+    if (v === undefined) return;
+    v.dispatch({ selection: { anchor: positionOf(v.state.doc, d.line, d.column) }, scrollIntoView: true });
+    v.focus();
+  };
+
   useEffect(() => {
     latestSettings.current = settings;
     view.current?.dispatch({ effects: settingsSlot.current.reconfigure(codeExtensions(settings)) });
@@ -214,6 +286,29 @@ export function CodePanel({ session, path, docs, shown, onRequestClose, settings
           <span>This file changed on disk, and you have unsaved changes here.</span>
           <Button onClick={() => void reload.current()}>Reload (lose my changes)</Button>
           <Button onClick={() => setBanner(undefined)}>Keep mine</Button>
+        </div>
+      )}
+      {module !== undefined && (
+        <div className="cn-code-build" aria-label="Build and reload">
+          <Button onClick={() => void build.current()} disabled={building}>
+            {building ? "Building…" : "Build & Reload"}
+          </Button>
+          <span data-tone={built === undefined ? undefined : built.ok && built.reloaded ? "ok" : "fault"}>
+            {buildProblem ??
+              (building ? `Building ${module.path}…` : built ? buildSummary(built) : `⌘B builds ${module.path}`)}
+          </span>
+          {!building && built !== undefined && built.diagnostics.length > 0 && (
+            <ul aria-label="Build messages">
+              {built.diagnostics.slice(0, LISTED).map((d, i) => (
+                <li key={i}>
+                  <button type="button" data-severity={d.severity} onClick={() => jump(d)}>
+                    {d.path}:{d.line}:{d.column} {d.message}
+                  </button>
+                </li>
+              ))}
+              {built.diagnostics.length > LISTED && <li>…and {built.diagnostics.length - LISTED} more in Output</li>}
+            </ul>
+          )}
         </div>
       )}
       {problem !== undefined && (

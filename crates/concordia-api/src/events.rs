@@ -38,6 +38,9 @@ pub enum Topic {
     /// Project files changed on disk, by anyone (`paths`, project-relative), as the project's file
     /// watcher saw them: the editor's code tabs reload or warn (ADR-0384).
     file,
+    /// Script module builds (`script.build`): `started`, then `finished` with `ok`, `diagnostics`,
+    /// `error` and `reloaded` (ADR-0384).
+    build,
 }
 
 /// Sinks and subscriptions by session.

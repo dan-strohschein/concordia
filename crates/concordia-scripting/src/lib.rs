@@ -9,6 +9,8 @@
 //!   migrated in the edit world as one undoable transaction by `script:<module>`, and in the
 //!   play world, all or nothing.
 
+mod build;
+mod build_api;
 mod config;
 mod fingerprint;
 mod graph_api;
@@ -16,6 +18,11 @@ mod module;
 mod reload;
 mod state;
 
+pub use build::{BuildDiagnostic, BuildOutcome, CargoLine, cargo_args, pick_artifact, read_line};
+pub use build_api::{
+    ScriptBuild, ScriptBuildParams, ScriptBuildResult, ScriptModuleInfo, ScriptModules,
+    ScriptModulesParams, ScriptModulesResult,
+};
 pub use config::{ScriptEntry, ScriptKind, ScriptsConfig};
 pub use graph_api::{
     CompiledProcessor, GraphApply, GraphApplyParams, GraphApplyResult, GraphCheck,

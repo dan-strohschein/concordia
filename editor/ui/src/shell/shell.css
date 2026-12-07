@@ -295,3 +295,46 @@
 .cn-tab[data-dirty="true"] .cn-tab-close:hover svg {
   display: inline;
 }
+.cn-code-build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--c-deck);
+  border-bottom: 1px solid var(--c-rim);
+  font-size: var(--size-xs);
+  color: var(--c-haze);
+}
+.cn-code-build [data-tone="ok"] {
+  color: var(--c-pulse);
+}
+.cn-code-build [data-tone="fault"] {
+  color: var(--c-plasma);
+}
+.cn-code-build ul {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 9em;
+  overflow: auto;
+}
+.cn-code-build li button {
+  all: unset;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  color: var(--c-starlight);
+}
+.cn-code-build li button[data-severity="error"]::before {
+  content: "● ";
+  color: var(--c-plasma);
+}
+.cn-code-build li button[data-severity="warning"]::before {
+  content: "● ";
+  color: var(--c-amber);
+}
+.cn-code-build li button:hover,
+.cn-code-build li button:focus-visible {
+  text-decoration: underline;
+}

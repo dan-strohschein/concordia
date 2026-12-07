@@ -22,6 +22,8 @@ The page had no generic way to read or write a project file.
    - Only text files inside the project, and outside hidden and build folders, can be read or written, up to 2 MB.
    - Both methods are editor-only: agents edit files with their own tools.
 4. **Build & Reload (the author's choice).** A code tab whose file belongs to a script module can build that module with the user's own toolchain (`script.build`). Compiler errors appear in the tab, and a successful build reloads the module.
+   - The engine runs the user's `cargo` on a worker thread, never the engine thread, one build at a time, into `.concordia/build`. Results arrive on the `build` event topic.
+   - This changes the scripting crate's old rule that the engine never builds: `script.reload` still never builds, and agents still build with their own tools.
 
 ## Consequences
 - An agent can change a file while its tab is open. A clean tab reloads; a tab with unsaved changes asks which version to keep (18.21).
