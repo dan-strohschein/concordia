@@ -1,10 +1,10 @@
 //! The native viewport's platform-neutral rules (M4 4.1v(c)): which native features a platform and
 //! session have, the page's flags, and the slot's place as an X11 child window.
 
-use concordia_editor::init_script;
 use concordia_editor::native::{
     NativeSupport, PixelRect, SlotRect, child_rect, support, x11_session,
 };
+use concordia_editor::startup_script;
 
 fn slot(x: f64, y: f64, width: f64, height: f64, scale: f64, viewport_height: f64) -> SlotRect {
     SlotRect {
@@ -87,30 +87,20 @@ fn macos_has_native_input_and_linux_a_native_viewport_only_on_x11() {
     assert_eq!(support("windows", true), NativeSupport::NONE);
 }
 
+// M18 18.12: the page starts before the engine; the script names the project it is opening, and
+// `engine_status` gives the URL and native support once the engine is up.
 #[test]
-fn the_init_script_tells_the_page_what_the_shell_does() {
-    let linux = NativeSupport {
-        viewport: true,
-        input: false,
-    };
-    let script = init_script("ws://127.0.0.1:1/api", linux, None);
+fn the_startup_script_names_the_project_and_carries_no_engine() {
+    let script = startup_script("Lamplight \"2\"", None);
     assert!(
-        script.contains(r#"window.__CONCORDIA_ENGINE__ = "ws://127.0.0.1:1/api";"#),
+        script.contains(r#"window.__CONCORDIA_SHELL__ = {"project":"Lamplight \"2\""};"#),
         "{script}"
     );
-    assert!(
-        script.contains("window.__CONCORDIA_NATIVE__ = true;"),
-        "{script}"
-    );
-    assert!(
-        script.contains("window.__CONCORDIA_NATIVE_INPUT__ = false;"),
-        "{script}"
-    );
+    assert!(!script.contains("__CONCORDIA_ENGINE__"), "{script}");
     assert!(!script.contains("__CONCORDIA_BENCH__"), "{script}");
-    let bench = init_script("u", NativeSupport::NONE, Some(240));
+    let bench = startup_script("p", Some(240));
     assert!(
-        bench.contains("window.__CONCORDIA_NATIVE__ = false;")
-            && bench.contains("window.__CONCORDIA_BENCH__ = { frames: 240 };"),
+        bench.contains("window.__CONCORDIA_BENCH__ = { frames: 240 };"),
         "{bench}"
     );
 }
