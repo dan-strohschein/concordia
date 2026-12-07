@@ -6,7 +6,17 @@ import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
 import { GraphPanel } from "../../src/graph/GraphPanel";
 import { gradientId } from "../../src/graph/GraphWire";
-import { connectEdit, familyOf, toFlow, withVariables, type GraphJson, type NodeDef } from "../../src/graph/model";
+import {
+  connectEdit,
+  familyOf,
+  kindOfType,
+  resolveTypes,
+  toFlow,
+  withVariables,
+  type GraphJson,
+  type Library,
+  type NodeDef,
+} from "../../src/graph/model";
 import { FakeEngine, oneEntity } from "./support/engine";
 
 // React Flow measures with these; jsdom has neither.
@@ -345,4 +355,71 @@ test("the_palette_lists_nodes_by_family_and_filters_by_search", async () => {
   fireEvent.change(screen.getByRole("searchbox", { name: "add node" }), { target: { value: "math" } });
   expect([...list.querySelectorAll('[role="option"]')].every((o) => o.textContent?.includes("math"))).toBe(true);
   expect(screen.getByText(/graph\.check · 0 errors/)).toBeTruthy();
+});
+
+test("pin_types_map_to_colour_families", () => {
+  expect(kindOfType("bool")).toBe("bool");
+  expect(kindOfType("i32")).toBe("int");
+  expect(kindOfType("i64")).toBe("int");
+  expect(kindOfType("f32")).toBe("float");
+  expect(kindOfType("String")).toBe("string");
+  expect(kindOfType("Vec3")).toBe("vector");
+  expect(kindOfType("Quat")).toBe("rotation");
+  expect(kindOfType("EntityId")).toBe("entity");
+  expect(kindOfType("AssetRef")).toBe("asset");
+  expect(kindOfType("Transform")).toBe("struct");
+  expect(kindOfType("List<EntityId>")).toBe("entity");
+  expect(kindOfType("Option<f32>")).toBe("float");
+  expect(kindOfType("Numeric")).toBe("generic");
+});
+
+test("generic_pins_take_the_type_of_what_feeds_them_and_wires_carry_both_ends", () => {
+  const lib: Library = {
+    "c.speed": {
+      inputs: [],
+      outputs: [{ name: "v", ty: "f32" }],
+      exec_in: [],
+      exec_out: [],
+      pure: true,
+      category: "Test",
+    },
+    "math.add": {
+      inputs: [
+        { name: "a", ty: "Numeric", required: true },
+        { name: "b", ty: "Numeric", required: true },
+      ],
+      outputs: [{ name: "out", ty: "Numeric" }],
+      exec_in: [],
+      exec_out: [],
+      pure: true,
+      category: "Math",
+    },
+    "c.set": {
+      inputs: [{ name: "v", ty: "i32", required: true }],
+      outputs: [],
+      exec_in: [],
+      exec_out: [],
+      pure: true,
+      category: "Test",
+    },
+  } as unknown as Library;
+  const g = {
+    id: "g",
+    kind: "Function",
+    layout: {},
+    nodes: {
+      s: { op: "c.speed", inputs: {} },
+      a: { op: "math.add", inputs: { a: { Link: ["s", "v"] }, b: { Value: { Int: 1 } } } },
+      t: { op: "c.set", inputs: { v: { Link: ["a", "out"] } } },
+    },
+    exec: [],
+  } as unknown as GraphJson;
+  const types = resolveTypes(g, lib);
+  expect(types.a?.inputs.a).toBe("f32");
+  // A generic pin holding a constant takes the constant's type.
+  expect(types.a?.inputs.b).toBe("i32");
+  expect(types.a?.outputs.out).toBe("f32");
+  const { edges } = toFlow(g, lib, [], {});
+  const wire = edges.find((e) => e.target === "t");
+  expect([wire?.data?.from, wire?.data?.to]).toEqual(["float", "int"]);
 });

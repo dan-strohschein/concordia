@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Coalescer } from "../engine/coalesce";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
 import { Icon } from "../icons/Icon";
+import type { PinKind } from "../theme/tokens";
 import { Button } from "../ui/Button";
 import "../ui/styles";
 import { isAgentEdit } from "../workspace/presence";
@@ -34,7 +35,22 @@ interface Reading {
 const nodeTypes = { graph: GraphNode };
 const edgeTypes = { wire: GraphWire };
 /** A wire being drawn leaves an output, so it starts ember. */
-const drawing = { stroke: "var(--p-out)", strokeWidth: 2 };
+const drawing = { stroke: "var(--c-haze)", strokeWidth: 2 };
+/** The colour key: what each pin and wire colour means. */
+const TYPE_KEY: [PinKind, string][] = [
+  ["exec", "exec"],
+  ["bool", "bool"],
+  ["int", "int"],
+  ["float", "float"],
+  ["string", "string"],
+  ["vector", "vector"],
+  ["rotation", "rotation"],
+  ["entity", "entity"],
+  ["asset", "asset"],
+  ["struct", "struct"],
+  ["generic", "any number"],
+];
+
 /** A palette drag carries the op under this type. */
 const DRAG_TYPE = "application/x-concordia-node";
 const FAMILY_ORDER = ["event", "flow", "math", "vector", "component", "variable", "signal", "behavior", "other"];
@@ -259,6 +275,13 @@ export function GraphPanel({
               <Background gap={20} size={1.6} />
               <Controls showInteractive={false} />
             </ReactFlow>
+            <ul className="cn-graph-key" aria-label="Pin colours">
+              {TYPE_KEY.map(([kind, label]) => (
+                <li key={kind} style={{ "--pin": `var(--t-${kind})` } as React.CSSProperties}>
+                  {label}
+                </li>
+              ))}
+            </ul>
             <div className="cn-graph-check" data-ok={problems === 0} aria-live="polite">
               graph.check · {problems} {problems === 1 ? "error" : "errors"}
             </div>

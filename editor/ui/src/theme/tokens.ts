@@ -62,8 +62,22 @@ export const node = {
 
 export type NodeFamily = keyof typeof node;
 
-/** Graph ports and wires: outputs are ember, inputs sky (a blue/orange pair, told apart by lightness too). */
-export const port = { out: "#FF8A3D", in: "#36C5FF" } as const;
+/** Graph pin and wire colours by the value's type (`--t-*`): a pin shows what it carries. */
+export const pinType = {
+  exec: "#EEF2FF",
+  bool: "#FF6B6B",
+  int: "#2FD9A0",
+  float: "#A6E05A",
+  string: "#FF7AE0",
+  vector: "#FFC94D",
+  rotation: "#FF9F45",
+  entity: "#4CC9FF",
+  asset: "#D9B38C",
+  struct: "#6F86FF",
+  generic: "#AAB4CC",
+} as const;
+
+export type PinKind = keyof typeof pinType;
 
 /** The gizmo's and the Inspector's axis colours. */
 export const axis = { x: "plasma", y: "pulse", z: "cobalt" } as const satisfies Record<string, ColourName>;

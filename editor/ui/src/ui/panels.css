@@ -66,8 +66,8 @@
 
 /* The graph editor, as the Nightfall mockup draws it (ADR-0380): a palette on the left, a dark
    dot grid, flat deck nodes with a header tinted by family (`--node`, from `--n-*`), and pins as
-   rings sitting on the node's edge. Inputs are sky (`--p-in`), outputs ember (`--p-out`), and
-   each wire fades from one to the other. */
+   rings sitting on the node's edge. A pin's ring and its wires take the colour of the type it
+   carries (`--t-*`, set per handle as `--pin`). */
 .cn-graph {
   --graph-ground: color-mix(in srgb, var(--c-void) 70%, var(--c-hull));
   --pin-text: color-mix(in srgb, var(--c-starlight) 60%, var(--c-haze));
@@ -175,7 +175,7 @@
   --xy-background-pattern-color: var(--c-rim);
   --xy-edge-stroke: var(--c-haze);
   --xy-edge-stroke-selected: var(--c-ion);
-  --xy-connectionline-stroke: var(--p-out);
+  --xy-connectionline-stroke: var(--c-haze);
   --xy-handle-background-color: var(--graph-ground);
   --xy-handle-border-color: var(--c-haze);
   --xy-controls-button-background-color: var(--c-hull);
@@ -189,6 +189,38 @@
   border-radius: var(--radius-sm);
   overflow: hidden;
   box-shadow: none;
+}
+.cn-graph-key {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  max-width: 340px;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  background: color-mix(in srgb, var(--c-hull) 80%, transparent);
+  border: 1px solid var(--c-rim);
+  border-radius: 4px;
+  color: var(--pin-text);
+  font: 10px var(--font-mono);
+  pointer-events: none;
+}
+.cn-graph-key > li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cn-graph-key > li::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: 2px solid var(--pin);
+  border-radius: 50%;
 }
 .cn-graph-check {
   position: absolute;
@@ -355,11 +387,17 @@
   background: var(--graph-ground);
   transition: transform var(--motion-fast);
 }
-.cn-graph .react-flow__handle.cn-port[data-side="in"] {
-  border-color: var(--p-in);
+.cn-graph .react-flow__handle.cn-port {
+  border-color: var(--pin, var(--t-generic));
 }
-.cn-graph .react-flow__handle.cn-port[data-side="out"] {
-  border-color: var(--p-out);
+/* Execution pins: a filled arrowhead, so control flow never reads as a value. */
+.cn-graph .react-flow__handle.cn-port[data-type="exec"] {
+  width: 10px;
+  height: 11px;
+  border: none;
+  border-radius: 0;
+  background: var(--pin);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 .cn-graph .react-flow__handle-left.cn-port:hover {
   transform: translate(-50%, -50%) scale(1.4);

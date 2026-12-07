@@ -1,5 +1,5 @@
-// One wire in the graph panel: ember where it leaves an output, sky where it reaches an input, so
-// its direction reads at a glance.
+// One wire in the graph panel, coloured by the type it carries: the output pin's type colour at
+// one end and the input pin's at the other (they differ only where a generic pin converts).
 import { BaseEdge, getBezierPath, type Edge, type EdgeProps } from "@xyflow/react";
 
 import type { EdgeData } from "./model";
@@ -32,8 +32,8 @@ export function GraphWire({
           x2={targetX}
           y2={targetY}
         >
-          <stop offset="0%" style={{ stopColor: "var(--p-out)" }} />
-          <stop offset="100%" style={{ stopColor: "var(--p-in)" }} />
+          <stop offset="0%" style={{ stopColor: `var(--t-${data?.from ?? "generic"})` }} />
+          <stop offset="100%" style={{ stopColor: `var(--t-${data?.to ?? "generic"})` }} />
         </linearGradient>
       </defs>
       <BaseEdge

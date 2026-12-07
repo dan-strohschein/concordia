@@ -1,7 +1,7 @@
 // The Nightfall theme (ADR-0380): tokens, contrast and CSS variables (M18 18.1).
 import { applyTheme, cssVariables } from "../../src/theme/applyTheme";
 import { contrastRatio, relativeLuminance } from "../../src/theme/contrast";
-import { DISTINCT_PAIRS, TEXT_PAIRS, colour, kind, node, port } from "../../src/theme/tokens";
+import { DISTINCT_PAIRS, TEXT_PAIRS, colour, kind, node, pinType } from "../../src/theme/tokens";
 
 test("relative_luminance_follows_wcag", () => {
   expect(relativeLuminance("#000000")).toBe(0);
@@ -68,18 +68,22 @@ test("kind_colours_are_not_the_crew_or_signal_colours", () => {
   expect(cssVariables()["--k-folder"]).toBe(kind.folder);
 });
 
-test("graph_node_families_and_ports_are_distinct_and_readable_on_a_node", () => {
+test("graph_node_families_and_pin_types_are_distinct_and_readable_on_a_node", () => {
   const reserved = new Set(
     (["ion", "synapse", "pulse", "amber", "plasma", "cobalt"] as const).map((c) => colour[c].toLowerCase()),
   );
   const families = Object.values(node).map((hex) => hex.toLowerCase());
-  for (const hex of [...families, port.in, port.out]) expect(reserved.has(hex.toLowerCase())).toBe(false);
+  const types = Object.values(pinType).map((hex) => hex.toLowerCase());
+  for (const hex of [...families, ...types]) expect(reserved.has(hex)).toBe(false);
+  expect(new Set(types).size).toBe(types.length);
+  // A pin ring sits on the graph ground and the deck: every type colour stands out on both.
+  for (const hex of types) {
+    expect(contrastRatio(hex, colour.void)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(hex, colour.deck)).toBeGreaterThanOrEqual(3);
+  }
   expect(new Set(families).size).toBe(families.length);
   // A family colour is the node's title text on the deck.
   for (const hex of families) expect(contrastRatio(hex, colour.deck)).toBeGreaterThanOrEqual(4.5);
-  // Inputs and outputs differ in lightness too, not hue alone.
-  expect(contrastRatio(port.in, port.out)).toBeGreaterThan(1.1);
   expect(cssVariables()["--n-math"]).toBe(node.math);
-  expect(cssVariables()["--p-in"]).toBe(port.in);
-  expect(cssVariables()["--p-out"]).toBe(port.out);
+  expect(cssVariables()["--t-entity"]).toBe(pinType.entity);
 });

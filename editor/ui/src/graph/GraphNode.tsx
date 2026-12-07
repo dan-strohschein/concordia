@@ -6,7 +6,16 @@ import { createContext, useContext, useState } from "react";
 import { RoleBadge } from "../studio/RoleBadge";
 import { Icon } from "../icons/Icon";
 import "../ui/styles";
-import { handle, literalText, parseLiteral, takesConstant, type GraphEdit, type NodeData, type PinDef } from "./model";
+import {
+  handle,
+  kindOfType,
+  literalText,
+  parseLiteral,
+  takesConstant,
+  type GraphEdit,
+  type NodeData,
+  type PinDef,
+} from "./model";
 
 /** What a node can do: the panel applies its edits. */
 export interface GraphActions {
@@ -50,7 +59,7 @@ function ConstantField({ node, pin, text }: { node: string; pin: PinDef; text: s
   );
 }
 
-/** One pin row: inputs on the left edge (sky), outputs on the right (ember), as in the mockup. */
+/** One pin row: inputs on the left edge, outputs on the right; the ring's colour is the pin's type. */
 function PinRow({
   side,
   id,
@@ -72,6 +81,8 @@ function PinRow({
         id={id}
         className="cn-port"
         data-side={side}
+        data-type={kindOfType(ty ?? "")}
+        style={{ "--pin": `var(--t-${kindOfType(ty ?? "")})` } as React.CSSProperties}
       />
       <span>{name}</span>
       {children}
@@ -116,7 +127,13 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
           <PinRow key={`xi${pin}`} side="in" id={handle.execIn(pin)} name={pin} ty="exec" />
         ))}
         {def?.inputs.map((pin) => (
-          <PinRow key={`i${pin.name}`} side="in" id={handle.input(pin.name)} name={pin.name} ty={pin.ty}>
+          <PinRow
+            key={`i${pin.name}`}
+            side="in"
+            id={handle.input(pin.name)}
+            name={pin.name}
+            ty={data.types.inputs[pin.name] ?? pin.ty}
+          >
             {!linked(pin.name) && takesConstant(pin.ty) && (
               // Keyed by the value: a change from elsewhere (an undo, an agent) resets the field.
               <ConstantField
@@ -133,7 +150,13 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
           <PinRow key={`xo${pin}`} side="out" id={handle.execOut(pin)} name={pin} ty="exec" />
         ))}
         {def?.outputs.map((pin) => (
-          <PinRow key={`o${pin.name}`} side="out" id={handle.output(pin.name)} name={pin.name} ty={pin.ty} />
+          <PinRow
+            key={`o${pin.name}`}
+            side="out"
+            id={handle.output(pin.name)}
+            name={pin.name}
+            ty={data.types.outputs[pin.name] ?? pin.ty}
+          />
         ))}
       </div>
       {data.author !== undefined && (
