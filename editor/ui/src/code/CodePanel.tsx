@@ -165,7 +165,7 @@ export function CodePanel({ session, path, docs, shown, onRequestClose }: Props)
   }, [shown, status.state]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, minWidth: 0 }}>
       {conflict && (
         <div role="alert" className="cn-code-banner">
           <span>This file changed on disk since you opened it. Saving would overwrite that change.</span>
