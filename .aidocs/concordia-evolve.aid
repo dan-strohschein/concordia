@@ -1317,6 +1317,17 @@
 
 ---
 
+@type ApiAccess
+@kind enum
+@purpose What an Engine API call does, for the gate: a pure query (`api.read`) or anything else (`api.mutate`)
+@variants
+  | Read — A pure query (the method's PURE)
+  | Effect — A mutation or a side effect
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/policy.rs
+
+---
+
 @type Policy
 @kind struct
 @purpose One plugin's grants, ready to check calls against
@@ -1366,8 +1377,8 @@
 ---
 
 @fn Policy.check_api
-@purpose Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`, other mutating methods a...
-@sig (self, method: str, mutates: bool) -> None ! Denial
+@purpose Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`, pure queries `api.read`, every other method a matching `api.mutate` glob
+@sig (self, method: str, access: ApiAccess) -> None ! Denial
 @calls [Capabilities.get, Policy.deny, Policy.check_item]
 @source_file crates/concordia-evolve/src/policy.rs
 @source_line 74

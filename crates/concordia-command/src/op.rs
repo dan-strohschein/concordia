@@ -124,4 +124,8 @@ pub struct AppliedOp {
     pub op: EditOp,
     /// Applying these in order reverts `op`.
     pub inverse: Vec<EditOp>,
+    /// Who made `op`, when not the transaction's author (a plugin editing inside the caller's
+    /// open transaction, ADR-0141); `None`: the author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor: Option<crate::actor::Actor>,
 }

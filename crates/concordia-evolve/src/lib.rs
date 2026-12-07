@@ -60,7 +60,7 @@ pub use native::{
     PluginDir, register_plugin_methods,
 };
 pub use package::{Package, PackageError, default_package_path, inside_content, package_plugin};
-pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
+pub use policy::{ASSET_IMPORT_METHOD, ApiAccess, Denial, Policy, glob_matches};
 pub use process::process_providers;
 pub use project::{
     AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,

@@ -64,6 +64,13 @@ impl HostApi for EngineHost<'_> {
     fn mutates(&self, method: &str) -> Option<bool> {
         self.engine.methods().lookup(method).map(|m| m.mutates())
     }
+
+    fn is_pure_read(&self, method: &str) -> bool {
+        self.engine
+            .methods()
+            .lookup(method)
+            .is_some_and(|m| m.pure())
+    }
 }
 
 /// Registers `desc`'s methods in the dynamic tier, owned by its plugin id, each calling `caller`

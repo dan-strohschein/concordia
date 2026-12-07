@@ -23,6 +23,13 @@ pub struct Transaction {
     pub hash_after: WorldHash,
 }
 
+impl Transaction {
+    /// Who made `op`, one of this transaction's ops: its own actor, else the author.
+    pub fn actor_of<'a>(&'a self, op: &'a AppliedOp) -> &'a crate::actor::Actor {
+        op.actor.as_ref().unwrap_or(&self.author.actor)
+    }
+}
+
 /// A transaction in progress (its ops are already applied to the world).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenTxn {
