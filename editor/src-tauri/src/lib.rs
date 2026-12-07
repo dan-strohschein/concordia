@@ -9,6 +9,7 @@ pub mod input;
 pub mod launcher_commands;
 pub mod native;
 pub mod scene_picker;
+pub mod startup;
 
 use std::path::Path;
 
@@ -17,19 +18,11 @@ use concordia_api::{ApiErrorKind, EngineHandle};
 use concordia_app::{Project, SharedEngine};
 use serde_json::{Value, json};
 
-/// The page's start-up script: the engine's URL, what the shell does natively
-/// (`__CONCORDIA_NATIVE__`, `__CONCORDIA_NATIVE_INPUT__`) and, for the bench, its frame count.
-pub fn init_script(
-    engine_url: &str,
-    native: native::NativeSupport,
-    bench_frames: Option<usize>,
-) -> String {
-    let url = serde_json::to_string(engine_url).unwrap_or_default();
-    let mut script = format!(
-        "window.__CONCORDIA_ENGINE__ = {url}; window.__CONCORDIA_NATIVE__ = {}; \
-         window.__CONCORDIA_NATIVE_INPUT__ = {};",
-        native.viewport, native.input
-    );
+/// The page's start-up script (M18 18.12): the project being opened, for the loading screen, and,
+/// for the bench, its frame count. The engine's URL and native support come from `engine_status`.
+pub fn startup_script(project: &str, bench_frames: Option<usize>) -> String {
+    let shell = serde_json::json!({ "project": project });
+    let mut script = format!("window.__CONCORDIA_SHELL__ = {shell};");
     if let Some(frames) = bench_frames {
         script.push_str(&format!(
             " window.__CONCORDIA_BENCH__ = {{ frames: {frames} }};"

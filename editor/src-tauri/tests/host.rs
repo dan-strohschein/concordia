@@ -284,3 +284,24 @@ fn editor_hosts_when_the_connection_file_is_stale() {
         concordia_api::transport::connection::HostKind::Editor
     );
 }
+
+// M18 18.12: the shell holds the engine in a slot while it starts; the page connects once ready.
+#[test]
+fn a_started_host_makes_the_slot_ready_with_its_url_once() {
+    use concordia_editor::native::NativeSupport;
+    use concordia_editor::startup::{EngineStatus, HostSlot};
+    let dir = example_copy();
+    let host = std::sync::Arc::new(EngineHost::start(dir.path()).unwrap());
+    let slot = HostSlot::starting("m1-physics-stack");
+    slot.ready(host.clone(), NativeSupport::NONE).unwrap();
+    assert_eq!(
+        slot.status(),
+        EngineStatus::Ready {
+            url: host.url(),
+            native: false,
+            native_input: false
+        }
+    );
+    assert_eq!(slot.host().unwrap().url(), host.url());
+    assert!(slot.ready(host, NativeSupport::NONE).is_err(), "only once");
+}
