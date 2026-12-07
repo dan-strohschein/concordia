@@ -60,6 +60,20 @@ export function useSceneMenu(session: EditorSession) {
         if (path !== undefined) await files.open(path);
       }),
     openPath: (path: string) => attempt(() => files.open(path)),
+    /** Opens `path` for a scene tab; false if the user cancelled or it failed (the error shows). */
+    switchTo: (path: string): Promise<boolean> => {
+      setError(undefined);
+      return files.open(path).then(
+        (opened) => {
+          setVersion((v) => v + 1);
+          return opened;
+        },
+        (e: unknown) => {
+          setError(e instanceof Error ? e.message : String(e));
+          return false;
+        },
+      );
+    },
     save: () => attempt(() => files.save()),
     saveAs: () =>
       attempt(async () => {
@@ -132,7 +146,7 @@ export function useSceneMenu(session: EditorSession) {
       )}
     </>
   );
-  return { menu, dialogs, error, name, file, openScene: commands.openPath };
+  return { menu, dialogs, error, name, file, openScene: commands.openPath, switchScene: commands.switchTo };
 }
 
 /** Keeps the window title (and `dirty`) in step with the open scene; returns its name and file name. */

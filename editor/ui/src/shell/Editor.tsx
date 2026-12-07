@@ -36,7 +36,8 @@ import { RunToolbar, type RunMethod } from "./RunToolbar";
 import "./shell.css";
 import { TitleBar } from "./TitleBar";
 import { useSceneMenu } from "./useSceneMenu";
-import { INITIAL, openTab, type WorkspaceTab } from "../workspace/tabs";
+import { openTab, type WorkspaceTab } from "../workspace/tabs";
+import { useSceneTabs } from "../workspace/useSceneTabs";
 import { usePresence } from "../workspace/usePresence";
 import { workingAgents } from "../workspace/presence";
 import { Workspace } from "../workspace/Workspace";
@@ -64,8 +65,8 @@ export function Editor({ session }: { session: EditorSession }) {
   const studio = useStudio(session);
   const teamMode = studio.teamMode || team.teamMode;
   const [bottom, setBottom] = useState<"Output" | "Studio">("Studio");
-  const [workspace, setWorkspace] = useState(INITIAL);
-  const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), []);
+  const [workspace, setWorkspace] = useSceneTabs(session);
+  const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
   const presence = usePresence(session, studio.tasks);
   const openable = [
@@ -176,6 +177,7 @@ export function Editor({ session }: { session: EditorSession }) {
             session={session}
             workspace={workspace}
             onChange={setWorkspace}
+            onSwitchScene={scene.switchScene}
             sceneName={scene.name ?? "Scene"}
             studio={studio}
             agents={presence.agents}
