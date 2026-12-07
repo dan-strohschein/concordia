@@ -22,6 +22,8 @@ interface Props {
 
 /** `graphs/rockslide.graph.ron` → `rockslide.graph`. */
 const graphName = (path: string) => (path.split("/").pop() ?? path).replace(/\.ron$/, "");
+/** `scenes/harbour_watch.scene.ron` → `harbour_watch` (scenes often share a display name). */
+const sceneFileName = (path: string) => (path.split("/").pop() ?? path).replace(/\.scene\.ron$/, "");
 
 /** The tabs that are always the same: their name and icon. */
 const FIXED: Record<"board" | "activity" | "questions", [string, IconName]> = {
@@ -30,9 +32,12 @@ const FIXED: Record<"board" | "activity" | "questions", [string, IconName]> = {
   questions: ["Team Questions", "question"],
 };
 
-function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
+function item(tab: WorkspaceTab, sceneName: string, scenes: number): Omit<TabItem, "agent"> {
   const id = tabId(tab);
-  if (tab.kind === "scene") return { id, label: sceneName, icon: "scene", closable: false };
+  if (tab.kind === "scene") {
+    if (tab.path === undefined) return { id, label: sceneName, icon: "scene", closable: false };
+    return { id, label: sceneFileName(tab.path), icon: "scene", closable: scenes > 1 };
+  }
   if (tab.kind === "graph") return { id, label: graphName(tab.path), icon: "graph", closable: true };
   const [label, icon] = FIXED[tab.kind];
   return { id, label, icon, closable: true };
@@ -40,12 +45,15 @@ function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
 
 /** The strip above the workspace's tab bodies. */
 export function WorkspaceTabs({ workspace, sceneName, agents, onActivate, onClose, onMove, openable = [] }: Props) {
+  const scenes = workspace.tabs.filter((t) => t.kind === "scene").length;
   const tabs = workspace.tabs.map((t) => {
-    const it = item(t, sceneName);
-    return { ...it, agent: agents.has(it.id) };
+    const it = item(t, sceneName, scenes);
+    // Agents edit the scene the engine has open: presence marks "scene", shown on its tab.
+    const open = t.kind === "scene" && (t.path === undefined || t.path === workspace.scene);
+    return { ...it, agent: agents.has(it.id) || (open && agents.has("scene")) };
   });
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)", background: "var(--c-void)" }}>
       <Tabs
         label="Workspace"
         tabs={tabs}

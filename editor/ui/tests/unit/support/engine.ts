@@ -17,6 +17,7 @@ export class FakeEngine implements Transport {
     const reply = handler
       ? answer(msg.id, () => handler(msg.params))
       : { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: `no ${msg.method}` } };
+    if (reply["result"] === SILENT) return;
     queueMicrotask(() => this.receive?.(JSON.stringify(reply)));
   }
   onMessage(handler: (text: string) => void): void {
@@ -31,6 +32,9 @@ export class FakeEngine implements Transport {
     return this.calls.filter((c) => c.method === method).map((c) => c.params);
   }
 }
+
+/** A handler returns this to never answer (a call stuck behind a busy engine). */
+export const SILENT = Symbol("silent");
 
 /** A JSON-RPC error a handler throws to make the call fail. */
 export class RpcFailure {

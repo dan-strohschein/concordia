@@ -8,8 +8,9 @@ import { EDITOR_VIEW_HISTORY, Viewport } from "../../src/viewport/Viewport";
 import { Workspace } from "../../src/workspace/Workspace";
 import { WorkspaceTabs } from "../../src/workspace/WorkspaceTabs";
 import { PRESENCE_MS } from "../../src/workspace/presence";
-import { INITIAL, openTab } from "../../src/workspace/tabs";
+import { INITIAL, openTab, sceneShown, type Workspace as State } from "../../src/workspace/tabs";
 import { usePresence } from "../../src/workspace/usePresence";
+import { useSceneTabs } from "../../src/workspace/useSceneTabs";
 import { FakeEngine } from "./support/engine";
 
 const invoke = vi.fn<(command: string, args?: unknown) => Promise<void>>(() => Promise.resolve());
@@ -177,6 +178,7 @@ test("agent_dock_tabs_are_named_like_their_docks_and_show_their_panel", async ()
       session={session}
       workspace={w}
       onChange={() => {}}
+      onSwitchScene={() => Promise.resolve(true)}
       sceneName="quarry_ridge"
       studio={{ teamMode: true, roles: [], tasks: [] } as never}
       agents={new Set()}
@@ -201,6 +203,7 @@ test("graph_and_board_tabs_are_themed_panels", async () => {
       session={session}
       workspace={w}
       onChange={() => {}}
+      onSwitchScene={() => Promise.resolve(true)}
       sceneName="s"
       studio={{ teamMode: true, roles: [], tasks: [] } as never}
       agents={new Set()}
@@ -225,4 +228,123 @@ test("the_streamed_picture_continues_the_editor_views_history", async () => {
     expect(params.history).toBe(EDITOR_VIEW_HISTORY);
     expect(params.temporal_frames).toBeUndefined();
   }
+});
+
+// The window is transparent (the native viewport draws beneath the page), so the strip needs its
+// own ground or the desktop shows through it (2026-12-07).
+test("the_tab_strip_has_its_own_background", () => {
+  render(
+    <WorkspaceTabs
+      workspace={INITIAL}
+      sceneName="s"
+      agents={new Set()}
+      onActivate={() => {}}
+      onClose={() => {}}
+      openable={[{ label: "Task board", run: () => {} }]}
+    />,
+  );
+  const strip = screen.getByRole("tablist", { name: "Workspace" }).parentElement as HTMLElement;
+  expect(strip.style.background).toBe("var(--c-void)");
+  expect(strip.contains(screen.getByRole("button", { name: "Open an editor" }))).toBe(true);
+});
+
+// One tab per scene (2026-12-07): the tabs share the one viewport, and another scene's tab opens it.
+function twoScenes() {
+  return sceneShown(sceneShown(INITIAL, "scenes/town.scene.ron"), "scenes/harbour_watch.scene.ron");
+}
+
+async function mountScenes(w: State, switchScene = vi.fn(() => Promise.resolve(true))) {
+  const session = await EditorSession.open(new EngineClient(engine()));
+  const change = vi.fn<(next: State | ((w: State) => State)) => void>();
+  const scene = vi.fn((active: boolean) => <p>{`viewport ${active ? "shown" : "hidden"}`}</p>);
+  render(
+    <Workspace
+      session={session}
+      workspace={w}
+      onChange={change}
+      onSwitchScene={switchScene}
+      sceneName="Town"
+      studio={{ teamMode: false, roles: [], tasks: [] } as never}
+      agents={new Set(["scene"])}
+      mark={() => {}}
+      scene={scene}
+      panel={() => null}
+      openable={[]}
+    />,
+  );
+  return { change, switchScene, scene };
+}
+
+test("scene_tabs_are_named_by_file_and_share_one_viewport", async () => {
+  const { scene } = await mountScenes(twoScenes());
+  expect(screen.getByRole("tab", { name: "town" })).toBeTruthy();
+  const current = screen.getByRole("tab", { name: "harbour_watch" });
+  expect(current.getAttribute("aria-selected")).toBe("true");
+  expect(current.querySelector("[data-presence]")).not.toBeNull();
+  expect(screen.getAllByText("viewport shown")).toHaveLength(1);
+  expect(new Set(scene.mock.calls.map(([active]) => active))).toEqual(new Set([true]));
+});
+
+test("clicking_another_scenes_tab_opens_that_scene", async () => {
+  const { change, switchScene } = await mountScenes(twoScenes());
+  fireEvent.click(screen.getByRole("tab", { name: "town" }));
+  expect(switchScene).toHaveBeenCalledWith("scenes/town.scene.ron");
+  expect(change).not.toHaveBeenCalled();
+});
+
+test("closing_the_open_scenes_tab_switches_to_its_neighbour_then_closes_it", async () => {
+  const { change, switchScene } = await mountScenes(twoScenes());
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Close harbour_watch" }));
+    await Promise.resolve();
+  });
+  expect(switchScene).toHaveBeenCalledWith("scenes/town.scene.ron");
+  const update = change.mock.calls.at(-1)?.[0];
+  if (typeof update !== "function") throw new Error("closes with an update of the latest workspace");
+  // The engine's answer can arrive before its `opened` event: the close still goes through.
+  const after = update(twoScenes());
+  expect(after.tabs).toEqual([{ kind: "scene", path: "scenes/town.scene.ron" }]);
+});
+
+test("a_cancelled_switch_keeps_the_scene_tab", async () => {
+  const { change } = await mountScenes(
+    twoScenes(),
+    vi.fn(() => Promise.resolve(false)),
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Close harbour_watch" }));
+    await Promise.resolve();
+  });
+  expect(change).not.toHaveBeenCalled();
+});
+
+test("the_only_scene_tab_has_no_close_button", async () => {
+  await mountScenes(sceneShown(INITIAL, "scenes/town.scene.ron"));
+  expect(screen.queryByRole("button", { name: "Close town" })).toBeNull();
+});
+
+test("scene_tabs_follow_the_engines_scene_events", async () => {
+  const e = new FakeEngine({
+    ...engine().handlers,
+    "scene.info": () => ({ name: "Town", path: "scenes/town.scene.ron", dirty: false }),
+  });
+  const session = await EditorSession.open(new EngineClient(e));
+  const { result } = renderHook(() => useSceneTabs(session));
+  await waitFor(() => expect(result.current[0].scene).toBe("scenes/town.scene.ron"));
+  await act(async () => {
+    e.event({ topic: "scene", event: "opened", path: "scenes/harbour_watch.scene.ron" });
+    await Promise.resolve();
+  });
+  expect(result.current[0].active).toBe("scene:scenes/harbour_watch.scene.ron");
+  await act(async () => {
+    e.event({ topic: "scene", event: "saved", path: "scenes/harbour_copy.scene.ron" });
+    e.event({ topic: "scene", event: "new", path: "scenes/fresh.scene.ron" });
+    await Promise.resolve();
+  });
+  expect(result.current[0].tabs.map((t) => ("path" in t ? t.path : t.kind))).toEqual([
+    "scenes/town.scene.ron",
+    "scenes/harbour_copy.scene.ron",
+    "scenes/fresh.scene.ron",
+  ]);
+  expect(result.current[0].active).toBe("scene:scenes/fresh.scene.ron");
 });

@@ -4,7 +4,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { EngineClient, websocketTransport } from "./api/client";
-import { EditorSession } from "./engine/session";
+import { EDITOR_CALL_TIMEOUT_MS, EditorSession } from "./engine/session";
 import { Editor } from "./shell/Editor";
 import { EngineLost } from "./shell/EngineLost";
 import { applyTheme } from "./theme/applyTheme";
@@ -28,7 +28,7 @@ function App() {
   useEffect(() => {
     if (url === undefined) return;
     websocketTransport(url)
-      .then((t) => EditorSession.open(new EngineClient(t)))
+      .then((t) => EditorSession.open(new EngineClient(t, { timeoutMs: EDITOR_CALL_TIMEOUT_MS })))
       .then(setSession, (e: unknown) => setError(String(e)));
   }, [url]);
   useEffect(() => {

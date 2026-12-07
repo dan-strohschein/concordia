@@ -1,6 +1,13 @@
 // The editor's Engine API session: every edit is an API call attributed to `human:local`.
 import { JsonRpcError, type EngineClient, type EngineEvent } from "../api/client";
 
+/**
+ * How long the editor waits for an answer. The engine serves calls one at a time, so a call can
+ * queue behind slow work, like the first frame of a newly opened scene; the engine going away is
+ * noticed by the connection, not by this.
+ */
+export const EDITOR_CALL_TIMEOUT_MS = 120_000;
+
 /** The actor every editor edit is attributed to. */
 export const EDITOR_ACTOR = "human:local";
 

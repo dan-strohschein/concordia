@@ -1,5 +1,6 @@
-// The tabbed workspace (ADR-0381): the scene viewport first, then open graphs, the task board and the
-// agent docks (Agent Activity, Team Questions) at full size.
+// The tabbed workspace (ADR-0381): a tab per scene (sharing the one viewport, which shows the
+// engine's open scene), then open graphs, the task board and the agent docks (Agent Activity, Team
+// Questions) at full size.
 // Graph tabs stay mounted while hidden so each keeps its place and still notices agent edits.
 import type { ReactNode } from "react";
 
@@ -7,13 +8,27 @@ import type { EditorSession } from "../engine/session";
 import { GraphPanel } from "../graph/GraphPanel";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
 import { TaskBoard } from "../studio/TaskBoard";
-import { activateTab, closeTab, moveTab, type PanelKind, tabId, type Workspace as State } from "./tabs";
+import {
+  activateTab,
+  closeTab,
+  moveTab,
+  neighbourScene,
+  type PanelKind,
+  sceneShown,
+  sceneToOpen,
+  tabId,
+  type Workspace as State,
+} from "./tabs";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
 interface Props {
   session: EditorSession;
   workspace: State;
-  onChange: (next: State) => void;
+  /** A new workspace, or an update of the latest one (for changes that wait on the engine). */
+  onChange: (next: State | ((latest: State) => State)) => void;
+  /** Opens the scene at `path` in the engine; false if the user cancelled or it failed. */
+  onSwitchScene: (path: string) => Promise<boolean>;
+  /** The open scene's name, for the tab shown before any scene opens. */
   sceneName: string;
   studio: StudioState;
   /** Tabs with an agent in them, and how a graph panel reports one. */
@@ -30,29 +45,41 @@ interface Props {
 const body = (shown: boolean): React.CSSProperties => ({ height: "100%", display: shown ? "block" : "none" });
 
 export function Workspace(props: Props) {
-  const { session, workspace, onChange, sceneName, studio, agents, mark, scene, panel, openable } = props;
+  const { session, workspace, onChange, onSwitchScene, sceneName, studio, agents, mark, scene, panel, openable } =
+    props;
   const roleColor = (actor: string) => roleColors(studio.roles)[agentRole(actor) ?? ""];
+  const activate = (id: string) => {
+    const path = sceneToOpen(workspace, id);
+    if (path === undefined) onChange(activateTab(workspace, id));
+    else void onSwitchScene(path);
+  };
+  const close = (id: string) => {
+    const open = workspace.scene !== undefined && id === `scene:${workspace.scene}`;
+    const next = open ? neighbourScene(workspace, id) : undefined;
+    if (next === undefined) return onChange(closeTab(workspace, id));
+    // The engine moves to the neighbour first; its answer can beat its `opened` event, so mark it here.
+    void onSwitchScene(next).then(
+      (switched) => switched && onChange((latest) => closeTab(sceneShown(latest, next), id)),
+    );
+  };
+  const sceneShows = workspace.tabs.some((t) => t.kind === "scene" && tabId(t) === workspace.active);
   return (
     <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", height: "100%", minHeight: 0 }}>
       <WorkspaceTabs
         workspace={workspace}
         sceneName={sceneName}
         agents={agents}
-        onActivate={(id) => onChange(activateTab(workspace, id))}
-        onClose={(id) => onChange(closeTab(workspace, id))}
+        onActivate={activate}
+        onClose={close}
         onMove={(id, to) => onChange(moveTab(workspace, id, to))}
         openable={openable}
       />
       <div style={{ minHeight: 0, position: "relative" }}>
+        <div style={body(sceneShows)}>{scene(sceneShows)}</div>
         {workspace.tabs.map((tab) => {
           const id = tabId(tab);
           const shown = workspace.active === id;
-          if (tab.kind === "scene")
-            return (
-              <div key={id} style={body(shown)}>
-                {scene(shown)}
-              </div>
-            );
+          if (tab.kind === "scene") return null;
           if (tab.kind === "graph")
             return (
               <section key={id} aria-label="Graph panel" className="cn-dock" style={body(shown)}>

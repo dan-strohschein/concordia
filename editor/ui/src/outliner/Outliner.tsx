@@ -3,6 +3,7 @@
 // Edits patch only the entities they touched, and only the rows in view are rendered.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { TimeoutError } from "../api/client";
 import type { EditorSession } from "../engine/session";
 import { Icon } from "../icons/Icon";
 import "../ui/styles";
@@ -23,6 +24,10 @@ const ROW_HEIGHT = 20;
 const OVERSCAN = 10;
 /** Edits touching more entities than this refresh the whole list instead. */
 const PATCH_LIMIT = 200;
+/** Times a refresh that timed out is asked again, and the pause between. */
+const REFRESH_RETRIES = 5;
+const RETRY_MS = 250;
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** The scene's entity tree, patched from edit events and rebuilt on scene changes (in order). */
 function useEntityTree(session: EditorSession): TreeNode[] {
@@ -34,22 +39,23 @@ function useEntityTree(session: EditorSession): TreeNode[] {
   }, []);
   // The tree patches in place; a fresh (shallow) roots array tells React it changed.
   const bump = useCallback(() => setRoots([...tree.current.roots()]), []);
-  const refresh = useCallback(
-    () =>
-      enqueue(() =>
-        session.entities().then(
-          (all) => {
-            tree.current = new OutlinerTree(all);
-            bump();
-          },
-          () => {
-            tree.current = new OutlinerTree([]);
-            bump();
-          },
-        ),
-      ),
-    [session, enqueue, bump],
-  );
+  const refresh = useCallback(() => {
+    // A call that timed out queued behind a busy engine: ask again rather than show an empty tree.
+    const load = (attempt: number): Promise<void> =>
+      session.entities().then(
+        (all) => {
+          tree.current = new OutlinerTree(all);
+          bump();
+        },
+        (e: unknown) => {
+          if (e instanceof TimeoutError && attempt < REFRESH_RETRIES)
+            return delay(RETRY_MS).then(() => load(attempt + 1));
+          tree.current = new OutlinerTree([]);
+          bump();
+        },
+      );
+    enqueue(() => load(0));
+  }, [session, enqueue, bump]);
   useEffect(refresh, [refresh]);
   useEffect(
     () =>

@@ -1,33 +1,42 @@
-// The workspace's tabs (ADR-0381): the scene is always first and can't close; drag-and-drop
-// editors open beside it, one tab per document.
+// The workspace's tabs (ADR-0381): scenes first, one tab each, then drag-and-drop editors, one tab
+// per document. The engine holds one scene at a time, so scene tabs follow its `scene` events, and
+// showing another scene's tab means opening that scene.
 import { isGraph } from "../files/FileSystem";
 
 /** A dock that can also open as a full-size tab. */
 export type PanelKind = "activity" | "questions";
 
-/** What a tab shows. */
+/** What a tab shows. A scene tab without a path stands in until the first scene opens. */
 export type WorkspaceTab =
-  { kind: "scene" } | { kind: "graph"; path: string } | { kind: "board" } | { kind: PanelKind };
+  { kind: "scene"; path?: string } | { kind: "graph"; path: string } | { kind: "board" } | { kind: PanelKind };
 
-/** The open tabs, in order, and which one shows. */
+/** The open tabs, in order, which one shows, and the scene the engine has open. */
 export interface Workspace {
   tabs: readonly WorkspaceTab[];
   active: string;
+  scene?: string;
 }
 
-/** A tab's stable id: `scene`, `board`, `activity`, `questions` or `graph:<path>`. */
-export const tabId = (tab: WorkspaceTab): string => (tab.kind === "graph" ? `graph:${tab.path}` : tab.kind);
+/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions` or `graph:<path>`. */
+export const tabId = (tab: WorkspaceTab): string => {
+  if (tab.kind === "graph") return `graph:${tab.path}`;
+  if (tab.kind === "scene" && tab.path !== undefined) return `scene:${tab.path}`;
+  return tab.kind;
+};
 
 export const INITIAL: Workspace = { tabs: [{ kind: "scene" }], active: "scene" };
 
 const valid = (tab: WorkspaceTab) => tab.kind !== "graph" || (tab.path.trim() !== "" && isGraph(tab.path));
+const isScene = (tab: WorkspaceTab | undefined): tab is { kind: "scene"; path?: string } => tab?.kind === "scene";
+const sceneCount = (w: Workspace) => w.tabs.filter(isScene).length;
+const sceneId = (path: string) => `scene:${path}`;
 
 /** Opens `tab` and shows it; a document already open is shown instead of opened twice. */
 export function openTab(w: Workspace, tab: WorkspaceTab): Workspace {
   if (!valid(tab)) return w;
   const id = tabId(tab);
   if (w.tabs.some((t) => tabId(t) === id)) return activateTab(w, id);
-  return { tabs: [...w.tabs, tab], active: id };
+  return { ...w, tabs: [...w.tabs, tab], active: id };
 }
 
 /** Shows the tab `id`; an id that isn't open changes nothing. */
@@ -36,22 +45,66 @@ export function activateTab(w: Workspace, id: string): Workspace {
   return { ...w, active: id };
 }
 
-/** Closes the tab `id` (never the scene); closing the shown tab shows its left neighbour. */
-export function closeTab(w: Workspace, id: string): Workspace {
-  const at = w.tabs.findIndex((t) => tabId(t) === id);
-  if (at <= 0) return w;
-  const tabs = w.tabs.filter((_, i) => i !== at);
-  const left = tabs[at - 1] ?? tabs[0];
-  return { tabs, active: w.active === id && left !== undefined ? tabId(left) : w.active };
+/** The engine opened (or created) the scene at `path`: show its tab, adding one if needed. */
+export function sceneShown(w: Workspace, path: string): Workspace {
+  if (path.trim() === "") return w;
+  const id = sceneId(path);
+  if (w.tabs.some((t) => tabId(t) === id)) return { ...w, active: id, scene: path };
+  const tab = { kind: "scene" as const, path };
+  const placeholder = w.tabs.findIndex((t) => isScene(t) && t.path === undefined);
+  const tabs =
+    placeholder >= 0
+      ? w.tabs.map((t, i) => (i === placeholder ? tab : t))
+      : [...w.tabs.slice(0, sceneCount(w)), tab, ...w.tabs.slice(sceneCount(w))];
+  return { tabs, active: id, scene: path };
 }
 
-/** Moves the tab `id` to position `to` (clamped; the scene stays first and can't move). */
-export function moveTab(w: Workspace, id: string, to: number): Workspace {
+/** The engine saved its scene to `path` (Save As moves it): the scene's tab follows. */
+export function sceneSaved(w: Workspace, path: string): Workspace {
+  if (w.scene === undefined || w.scene === path || path.trim() === "") return w;
+  const from = sceneId(w.scene);
+  const to = sceneId(path);
+  const tabs = w.tabs
+    .filter((t) => tabId(t) !== to)
+    .map((t) => (tabId(t) === from ? { kind: "scene" as const, path } : t));
+  return { tabs, active: w.active === from ? to : w.active, scene: path };
+}
+
+/** The scene to open when tab `id` is clicked: another scene's path, else undefined. */
+export function sceneToOpen(w: Workspace, id: string): string | undefined {
+  const tab = w.tabs.find((t) => tabId(t) === id);
+  if (!isScene(tab) || tab.path === undefined || tab.path === w.scene) return undefined;
+  return tab.path;
+}
+
+/** The scene to switch to before closing the open scene's tab `id` (its neighbour), if any. */
+export function neighbourScene(w: Workspace, id: string): string | undefined {
+  const scenes = w.tabs.filter(isScene);
+  const at = scenes.findIndex((t) => tabId(t) === id);
+  if (at < 0) return undefined;
+  return (scenes[at - 1] ?? scenes[at + 1])?.path;
+}
+
+/**
+ * Closes the tab `id`; closing the shown tab shows its left neighbour. A scene tab closes only
+ * when another scene tab stays and the engine has moved off it (see `neighbourScene`).
+ */
+export function closeTab(w: Workspace, id: string): Workspace {
   const at = w.tabs.findIndex((t) => tabId(t) === id);
-  if (at <= 0 || !Number.isFinite(to)) return w;
   const tab = w.tabs[at];
   if (tab === undefined) return w;
+  if (isScene(tab) && (tab.path === undefined || tab.path === w.scene || sceneCount(w) <= 1)) return w;
+  const tabs = w.tabs.filter((_, i) => i !== at);
+  const left = tabs[Math.max(0, at - 1)];
+  return { ...w, tabs, active: w.active === id && left !== undefined ? tabId(left) : w.active };
+}
+
+/** Moves the editor tab `id` to position `to` (clamped after the scene tabs, which don't move). */
+export function moveTab(w: Workspace, id: string, to: number): Workspace {
+  const at = w.tabs.findIndex((t) => tabId(t) === id);
+  const tab = w.tabs[at];
+  if (tab === undefined || isScene(tab) || !Number.isFinite(to)) return w;
   const rest = w.tabs.filter((_, i) => i !== at);
-  const place = Math.min(Math.max(1, Math.trunc(to)), rest.length);
+  const place = Math.min(Math.max(sceneCount(w), Math.trunc(to)), rest.length);
   return { ...w, tabs: [...rest.slice(0, place), tab, ...rest.slice(place)] };
 }
