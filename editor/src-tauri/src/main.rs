@@ -512,6 +512,7 @@ fn main() {
                     .title("Concordia")
                     .inner_size(1400.0, 900.0)
                     .transparent(true)
+                    .background_color(window_background())
                     .initialization_script(&init)
                     // The page's own drag and drop (FileSystem dock → viewport); no OS file drops yet.
                     .disable_drag_drop_handler()
@@ -562,6 +563,12 @@ fn main() {
         eprintln!("concordia-editor: {e}");
         std::process::exit(1);
     }
+}
+
+/// The window's background colour, opaque (the page above it stays transparent).
+fn window_background() -> tauri::window::Color {
+    let [r, g, b] = concordia_editor::WINDOW_BACKGROUND;
+    tauri::window::Color(r, g, b, 255)
 }
 
 /// The project's name for the loading screen: its folder's.
