@@ -32,6 +32,7 @@ pub struct SchemaGetResult {
 impl Method for SchemaGet {
     const NAME: &'static str = "schema.get";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = SchemaGetParams;
     type Result = SchemaGetResult;
 
