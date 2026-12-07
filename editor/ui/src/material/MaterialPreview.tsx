@@ -24,6 +24,8 @@ interface Props {
   onView: (view: PreviewView) => void;
   /** Whether the tab shows (a hidden tab asks for nothing). */
   shown: boolean;
+  /** A small preview without the switches (the graph tab's corner). */
+  compact?: boolean;
 }
 
 interface Job {
@@ -67,7 +69,7 @@ const CHOICES: {
   },
 ];
 
-export function MaterialPreview({ session, material, view, onView, shown }: Props) {
+export function MaterialPreview({ session, material, view, onView, shown, compact = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 512, height: 512 });
   const [src, setSrc] = useState<string>();
@@ -144,22 +146,24 @@ export function MaterialPreview({ session, material, view, onView, shown }: Prop
           </p>
         )}
       </div>
-      <div className="cn-mat-preview-bar">
-        {CHOICES.map((choice) => (
-          <div key={choice.key} role="radiogroup" aria-label={choice.label} className="cn-mat-segment">
-            {choice.options.map(([value, text]) => (
-              <button
-                key={value}
-                role="radio"
-                aria-checked={view[choice.key] === value}
-                onClick={() => choose(choice.key, value)}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
+      {!compact && (
+        <div className="cn-mat-preview-bar">
+          {CHOICES.map((choice) => (
+            <div key={choice.key} role="radiogroup" aria-label={choice.label} className="cn-mat-segment">
+              {choice.options.map(([value, text]) => (
+                <button
+                  key={value}
+                  role="radio"
+                  aria-checked={view[choice.key] === value}
+                  onClick={() => choose(choice.key, value)}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

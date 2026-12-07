@@ -13,9 +13,12 @@ import { UnsavedDialog } from "../files/dialogs";
 // CodeMirror loads with the first code tab, not with the editor.
 const CodePanel = lazy(async () => ({ default: (await import("../code/CodePanel")).CodePanel }));
 const MaterialEditor = lazy(async () => ({ default: (await import("../material/MaterialEditor")).MaterialEditor }));
+const MaterialGraph = lazy(async () => ({ default: (await import("../material/MaterialGraph")).MaterialGraph }));
 import { GraphPanel } from "../graph/GraphPanel";
+import { Icon } from "../icons/Icon";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
 import { TaskBoard } from "../studio/TaskBoard";
+import { Button } from "../ui/Button";
 import {
   activateTab,
   closeTab,
@@ -141,7 +144,29 @@ export function Workspace(props: Props) {
             return (
               <section key={id} aria-label="Material panel" className="cn-dock" style={body(shown)}>
                 <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
-                  <MaterialEditor session={session} path={tab.path} shown={shown} />
+                  <MaterialEditor
+                    session={session}
+                    path={tab.path}
+                    shown={shown}
+                    actions={
+                      <Button
+                        variant="primary"
+                        onClick={() =>
+                          onChange((latest) => openTab(latest, { kind: "material-graph", path: tab.path }))
+                        }
+                      >
+                        <Icon name="graph" size={12} /> Edit in Graph
+                      </Button>
+                    }
+                  />
+                </Suspense>
+              </section>
+            );
+          if (tab.kind === "material-graph")
+            return (
+              <section key={id} aria-label="Material graph panel" className="cn-dock" style={body(shown)}>
+                <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
+                  <MaterialGraph session={session} path={tab.path} shown={shown} />
                 </Suspense>
               </section>
             );

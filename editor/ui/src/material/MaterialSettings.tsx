@@ -20,17 +20,42 @@ interface Props {
 
 const SURFACE = ["alpha_mode", "double_sided", "unlit"];
 
-const fieldsOf = (widget: Widget): Field[] => (widget.kind === "struct" ? widget.fields : []);
+export const fieldsOf = (widget: Widget): Field[] => (widget.kind === "struct" ? widget.fields : []);
+
+/** The material's surface settings (alpha, sides, unlit). */
+export function SurfaceRows({
+  material,
+  materialWidget,
+  onLive,
+  onCommit,
+}: {
+  material: MaterialJson;
+  materialWidget: Widget;
+  onLive: (material: MaterialJson) => void;
+  onCommit: (material: MaterialJson) => void;
+}) {
+  const set = (name: string, value: unknown): MaterialJson => ({ ...material, [name]: value });
+  return (
+    <>
+      {fieldsOf(materialWidget)
+        .filter((f) => SURFACE.includes(f.name))
+        .map((f) => (
+          <LiveRow
+            key={f.name}
+            field={f}
+            value={material[f.name]}
+            onLive={(v) => onLive(set(f.name, v))}
+            onCommit={(v) => onCommit(set(f.name, v))}
+          />
+        ))}
+    </>
+  );
+}
 
 export function MaterialSettings(props: Props) {
   const { material, materialWidget, layerWidget, layer, onLayer, onLive, onCommit, actions } = props;
   const layers = layerNames(material);
-  const slab = layerOf(material, layer);
-  const surface = fieldsOf(materialWidget).filter((f) => SURFACE.includes(f.name));
   const operators = Object.keys(material.nodes).length - layers.length;
-  const setSurface = (name: string, value: unknown): MaterialJson => ({ ...material, [name]: value });
-  const setLayer = (name: string, value: unknown): MaterialJson =>
-    withLayer(material, layer, { ...(slab ?? {}), [name]: value });
   return (
     <div className="cn-mat-settings" aria-label="Material settings">
       <div className="cn-mat-settings-bar">
@@ -57,31 +82,46 @@ export function MaterialSettings(props: Props) {
       )}
       <details className="cn-mat-group" open>
         <summary>Surface</summary>
-        {surface.map((f) => (
-          <LiveRow
-            key={f.name}
-            field={f}
-            value={material[f.name]}
-            onLive={(v) => onLive(setSurface(f.name, v))}
-            onCommit={(v) => onCommit(setSurface(f.name, v))}
-          />
-        ))}
+        <SurfaceRows material={material} materialWidget={materialWidget} onLive={onLive} onCommit={onCommit} />
       </details>
-      {slab !== undefined &&
-        groupFields(fieldsOf(layerWidget)).map((group) => (
-          <details key={group.title} className="cn-mat-group" open={group.open}>
-            <summary>{group.title}</summary>
-            {group.fields.map((f) => (
-              <LiveRow
-                key={f.name}
-                field={f}
-                value={slab[f.name]}
-                onLive={(v) => onLive(setLayer(f.name, v))}
-                onCommit={(v) => onCommit(setLayer(f.name, v))}
-              />
-            ))}
-          </details>
-        ))}
+      <LayerGroups material={material} layerWidget={layerWidget} layer={layer} onLive={onLive} onCommit={onCommit} />
     </div>
+  );
+}
+
+/** Layer `layer`'s fields in sections (Base, Detail maps, …). */
+export function LayerGroups({
+  material,
+  layerWidget,
+  layer,
+  onLive,
+  onCommit,
+}: {
+  material: MaterialJson;
+  layerWidget: Widget;
+  layer: string;
+  onLive: (material: MaterialJson) => void;
+  onCommit: (material: MaterialJson) => void;
+}) {
+  const slab = layerOf(material, layer);
+  if (slab === undefined) return null;
+  const set = (name: string, value: unknown): MaterialJson => withLayer(material, layer, { ...slab, [name]: value });
+  return (
+    <>
+      {groupFields(fieldsOf(layerWidget)).map((group) => (
+        <details key={group.title} className="cn-mat-group" open={group.open}>
+          <summary>{group.title}</summary>
+          {group.fields.map((f) => (
+            <LiveRow
+              key={f.name}
+              field={f}
+              value={slab[f.name]}
+              onLive={(v) => onLive(set(f.name, v))}
+              onCommit={(v) => onCommit(set(f.name, v))}
+            />
+          ))}
+        </details>
+      ))}
+    </>
   );
 }
