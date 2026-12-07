@@ -230,14 +230,37 @@ A panic in `register`, a system or a method never crosses the ABI: a load fails 
 ### Shipping
 A shipping build links enabled native plugins statically (`NativeHost::link(id, plugin())`, the `ModuleSource::Linked` path). The same code runs either way, so static and dylib builds give identical world hashes.
 
-## Process plugins
-<!-- TODO(6.8, after 6.7b #434 merges): `kind = "process"` (launcher, args, timeout_s, gen),
-     the one runner, approval re-checked on every run, legacy `[[gen.plugin]]`. -->
-
 ## First-party plugins
-<!-- TODO(6.8, after 6.7a #433 and 6.7b #434 merge): `concordia new` enables `concordia.obj` and
-     `concordia.sfx`, linked into the binary, approved as `engine:first-party` at pinned hashes;
-     a forged engine approval on any other id is no approval; disabling falls back to the built-ins. -->
+The engine links some of its own features as plugins, and `concordia new` enables them:
+
+| Plugin | What it adds | Crate |
+|---|---|---|
+| `concordia.obj` | the Wavefront OBJ importer (`.obj` with `.mtl` materials and textures) | `concordia-plugin-obj` (wraps `concordia-import-obj`) |
+| `concordia.sfx` | the procedural sound-effect generator (`gen.run` with `provider: "sfx"`) | `concordia-plugin-sfx` (wraps `concordia-gen`'s Sfx provider) |
+
+- **In a new project** each one has its manifest in `plugins/<id>/evolve.toml`, a `[plugins]` entry and a lock entry approved by `engine:first-party`. The engine binary contains the code, so there is no library to build or approve. `concordia plugin list` shows them as approved, and `check` accepts them while the folder holds the engine's own manifest. If you edit the folder, it no longer matches the pinned hash and is reported as unapproved. Restore its `evolve.toml`, or review the change and approve it yourself with `concordia plugin approve <id>`.
+- **Turning one off:** `concordia plugin remove concordia.obj`, `enabled = false` in its `[plugins]` entry, or live with the `plugin.disable` method (undoable). OBJ files still import, through the engine's built-in OBJ importer. With the plugin on, its importer is used instead. Both are the same importer with the same name and version, so sidecars (`importer: "obj"`), import keys and provenance (ADR-0122) don't change, and nothing re-imports when you toggle it. `concordia.sfx` works the same way: off, `gen` serves its built-in `sfx` provider; on, the plugin's, with the same bytes, `info`, version and provenance.
+- **Only the engine can approve as `engine:first-party`,** and only for its own ids at their pinned hashes. The same line in the lock for any other plugin is no approval: `check` fails and the plugin isn't loaded until you approve it.
+- **Projects without `[plugins]`** (made before M6, or with `--minimal`) use the built-in importers exactly as before.
+
+## Process plugins
+A process module is an out-of-process gen provider: a program that `gen.run` starts for each request. It is how you plug in a local model, a tool of your own or anything not written in Rust or WASM. It runs through the same runner as the M3 `[[gen.plugin]]` entries.
+
+```toml
+[[module]]
+kind = "process"
+path = "bin/provider.py"           # the script or executable, inside the plugin (not target/ or .git/)
+targets = ["tool", "editor"]
+launcher = ["python3", "-I"]       # optional: what runs `path`; leave it out to run `path` itself
+args = []                          # optional: arguments after `path`
+timeout_s = 300                    # optional (default 300)
+gen = { id = "my-images", kind = "texture", extensions = ["png"] }
+```
+
+- **The protocol:** the program gets `{"request": …, "seed": …, "out": "<file>"}` as JSON on stdin. It writes its file to `out` and may print `{"info": …}` on stdout. A non-zero exit fails the run, and the error names the plugin, its provider, the exit code and the last lines of stderr. The program is stopped, with its whole process group, after `timeout_s`.
+- **Approval:** a process runs with your privileges, so like a native plugin it needs `concordia plugin approve <id>` of the plugin's exact content hash, which covers the script or executable. Change it and it isn't run until you approve it again. A `launcher` outside the plugin (such as `python3`) is treated as your own installed tool and isn't hashed. See ADR-0141.
+- **Credentials** stay in the program's own environment, never in project files. No process plugin may require an LLM API key.
+- **Legacy `[[gen.plugin]]`:** entries in `concordia.toml` still work exactly as before and stay unapproved (you wrote them yourself). `gen` logs one line suggesting you move them into a plugin's `evolve.toml` as a process module.
 
 ## Differences from other engines
 Where engines differ, Evolve follows **Unreal's plugin model** (from Epic's public documentation):

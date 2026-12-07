@@ -124,6 +124,8 @@ pub const GREETER_ROLE: &str = "---\nrole: greeter\ndisplay_name: Greeter\ndescr
 
 /// A plugin factory.
 type Make = fn() -> Box<dyn Plugin>;
+/// A factory for a plugin's in-process importers (fresh instances per load or reload).
+type MakeImporters = fn() -> Vec<Arc<dyn concordia_assets::Importer>>;
 
 /// Links plugins by id: each loads as `(the id it registers under, factory)`; `reloads` gives
 /// the factory a reload swaps in. Counts load attempts per id.
@@ -131,6 +133,7 @@ type Make = fn() -> Box<dyn Plugin>;
 pub struct LinkedHost {
     plugins: BTreeMap<String, (String, Make)>,
     reloads: BTreeMap<String, Make>,
+    importing: BTreeMap<String, MakeImporters>,
     attempts: Mutex<BTreeMap<String, usize>>,
 }
 
@@ -157,6 +160,20 @@ impl LinkedHost {
         self
     }
 
+    /// `id` hands over `make`'s in-process importers on every load and reload.
+    pub fn importing(mut self, id: &str, make: MakeImporters) -> Self {
+        self.importing.insert(id.into(), make);
+        self
+    }
+
+    /// `id`'s in-process importers, fresh.
+    fn importers(&self, id: &str) -> Vec<Arc<dyn concordia_assets::Importer>> {
+        self.importing
+            .get(id)
+            .map(|make| make())
+            .unwrap_or_default()
+    }
+
     /// How often `id` was loaded (or tried).
     pub fn attempts(&self, id: &str) -> usize {
         self.attempts.lock().unwrap().get(id).copied().unwrap_or(0)
@@ -173,6 +190,7 @@ fn registrar(id: &str, make: Make) -> Result<Registrar, ApiError> {
 struct Linked {
     desc: PluginDesc,
     registrar: Arc<Registrar>,
+    importers: Vec<Arc<dyn concordia_assets::Importer>>,
 }
 
 impl PluginHost for LinkedHost {
@@ -211,6 +229,7 @@ impl PluginHost for LinkedHost {
         Ok(Box::new(Linked {
             desc,
             registrar: Arc::new(registrar),
+            importers: self.importers(plugin.id.as_str()),
         }))
     }
 
@@ -230,6 +249,7 @@ impl PluginHost for LinkedHost {
             .expect("a linked plugin");
         linked.desc = registrar.desc().clone();
         linked.registrar = Arc::new(registrar);
+        linked.importers = self.importers(plugin.id.as_str());
         Ok(())
     }
 }
@@ -237,6 +257,10 @@ impl PluginHost for LinkedHost {
 impl LoadedPlugin for Linked {
     fn desc(&self) -> &PluginDesc {
         &self.desc
+    }
+
+    fn importers(&self) -> &[Arc<dyn concordia_assets::Importer>] {
+        &self.importers
     }
 
     fn register_methods(&self, methods: &MethodRegistry) -> Result<Vec<String>, ApiError> {
@@ -350,4 +374,32 @@ impl HostApi for TestHost<'_> {
     }
 
     fn log(&mut self, _: &str) {}
+}
+
+/// An importer for `.stubx` files that is never called.
+pub struct StubImporter;
+
+impl concordia_assets::Importer for StubImporter {
+    fn name(&self) -> &'static str {
+        "stubx"
+    }
+
+    fn version(&self) -> u32 {
+        1
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["stubx"]
+    }
+
+    fn default_settings(&self) -> Value {
+        json!({})
+    }
+
+    fn import(
+        &self,
+        _input: concordia_assets::ImportInput<'_>,
+    ) -> Result<concordia_assets::ImportOutput, concordia_assets::AssetError> {
+        unreachable!("never imported here")
+    }
 }

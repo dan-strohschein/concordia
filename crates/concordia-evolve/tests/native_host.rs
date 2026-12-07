@@ -1089,3 +1089,61 @@ fn reloading_an_unregistered_plugin_registers_nothing() {
     assert!(engine.methods().get_dyn("hello-native.greet").is_none());
     assert!(engine.methods().get_dyn("hello-native.wave").is_none());
 }
+
+/// A gen provider stub, to check a linked plugin hands its providers over as they are.
+struct StubProvider;
+
+impl concordia_gen::ContentProvider for StubProvider {
+    fn id(&self) -> &str {
+        "stub"
+    }
+
+    fn kind(&self) -> concordia_gen::GenKind {
+        concordia_gen::GenKind::sfx
+    }
+
+    fn version(&self) -> u32 {
+        1
+    }
+
+    fn extensions(&self) -> Vec<&str> {
+        vec!["wav"]
+    }
+
+    fn request_schema(&self) -> Value {
+        json!({"type": "object"})
+    }
+
+    fn generate(
+        &self,
+        _request: &Value,
+        _seed: u64,
+        _ctx: &concordia_gen::GenContext<'_>,
+    ) -> Result<concordia_gen::Generated, concordia_gen::GenError> {
+        unreachable!("never generated here")
+    }
+}
+
+#[test]
+fn linked_plugins_hand_over_their_providers_and_importers() {
+    let copies = tempfile::tempdir().unwrap();
+    let provider: Arc<dyn concordia_gen::ContentProvider> = Arc::new(StubProvider);
+    let linked = concordia_evolve::LinkedPlugin {
+        providers: vec![Arc::clone(&provider)],
+        ..concordia_evolve::LinkedPlugin::new(hello_native::plugin())
+    };
+    let host = NativeHost::new(copies.path()).link(hello_id(), linked);
+    let loaded = host
+        .load_linked(&hello_id(), &mut registry(), config())
+        .unwrap();
+    let [got] = loaded.providers() else {
+        panic!("one provider")
+    };
+    assert!(Arc::ptr_eq(got, &provider), "the same instance");
+    assert!(loaded.importers().is_empty());
+    let plain = NativeHost::new(copies.path()).link(hello_id(), hello_native::plugin());
+    let plain = plain
+        .load_linked(&hello_id(), &mut registry(), config())
+        .unwrap();
+    assert!(plain.providers().is_empty() && plain.importers().is_empty());
+}

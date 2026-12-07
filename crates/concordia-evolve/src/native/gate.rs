@@ -8,7 +8,7 @@ use crate::{ApprovalReason, Lockfile, PluginId, Verdict, content_hash, library_h
 use super::{HostError, PluginDir};
 
 /// Hashes `plugin`'s directory and requires `lock`'s approval of that hash.
-pub(super) fn require_approval(plugin: &PluginDir, lock: &Lockfile) -> Result<(), HostError> {
+pub(crate) fn require_approval(plugin: &PluginDir, lock: &Lockfile) -> Result<(), HostError> {
     let id = plugin.id();
     let hash = content_hash(&plugin.dir).map_err(|source| HostError::Hash {
         id: id.clone(),
@@ -49,6 +49,9 @@ pub(super) fn describe(reason: &ApprovalReason) -> String {
         ApprovalReason::NotApproved => "it is locked but was never approved".to_owned(),
         ApprovalReason::HashChanged { approved, current } => {
             format!("its content changed since it was approved ({approved} -> {current})")
+        }
+        ApprovalReason::NotFirstParty => {
+            "its engine approval is not for a first-party plugin of this engine".to_owned()
         }
         ApprovalReason::LibraryNotApproved => {
             "its approval covers no built library (build it, then approve again)".to_owned()

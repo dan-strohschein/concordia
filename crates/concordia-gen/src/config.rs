@@ -16,6 +16,21 @@ pub struct GenConfig {
     pub plugin: Vec<PluginConfig>,
 }
 
+impl GenConfig {
+    /// The one-line deprecation hint for `[[gen.plugin]]` entries (M6 6.7b), if there are any.
+    pub fn legacy_hint(&self) -> Option<String> {
+        if self.plugin.is_empty() {
+            return None;
+        }
+        let ids: Vec<String> = self.plugin.iter().map(|p| format!("{:?}", p.id)).collect();
+        Some(format!(
+            "[[gen.plugin]] {} is the legacy spelling of an Evolve process module: move it to a \
+             plugin's evolve.toml ([[module]] kind = \"process\") and enable that plugin in [plugins]",
+            ids.join(", ")
+        ))
+    }
+}
+
 /// `[gen.blender]`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -57,7 +72,17 @@ pub struct PluginConfig {
     pub extensions: Vec<String>,
     /// The program and its arguments.
     pub command: Vec<String>,
-    /// Seconds before it is stopped (default 300).
+    /// Seconds before it is stopped (default [`PluginConfig::DEFAULT_TIMEOUT_S`]).
     #[serde(default)]
     pub timeout_s: Option<u32>,
+}
+
+impl PluginConfig {
+    /// Seconds a plugin runs before it is stopped when `timeout_s` is not set.
+    pub const DEFAULT_TIMEOUT_S: u32 = 300;
+
+    /// How long a run may take: `timeout_s`, else the default.
+    pub fn timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(u64::from(self.timeout_s.unwrap_or(Self::DEFAULT_TIMEOUT_S)))
+    }
 }

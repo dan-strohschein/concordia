@@ -744,6 +744,7 @@ version = "0.0.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
+ "blake3",
  "concordia-ai",
  "concordia-anim",
  "concordia-api",
@@ -767,6 +768,8 @@ dependencies = [
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",
+ "concordia-plugin-obj",
+ "concordia-plugin-sfx",
  "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
@@ -1520,6 +1523,29 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "winit",
+]
+
+[[package]]
+name = "concordia-plugin-obj"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-evolve",
+ "concordia-evolve-api",
+ "concordia-import-obj",
+ "concordia-reflect",
+ "concordia-script",
+ "tempfile",
+]
+
+[[package]]
+name = "concordia-plugin-sfx"
+version = "0.0.0"
+dependencies = [
+ "concordia-evolve",
+ "concordia-evolve-api",
+ "concordia-gen",
+ "serde_json",
 ]
 
 [[package]]

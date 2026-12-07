@@ -71,6 +71,8 @@ pub struct Setup {
     pub native: Option<Arc<concordia_evolve::NativeHost>>,
     /// Adds the Studio module on `studio/` (after `concordia_studio::init`).
     pub studio: bool,
+    /// The first-party plugins whose engine approvals count (6.7a).
+    pub first_party: concordia_evolve::FirstParty,
 }
 
 impl Default for Setup {
@@ -80,6 +82,7 @@ impl Default for Setup {
             host: Arc::new(host::LinkedHost::hello()),
             native: None,
             studio: false,
+            first_party: concordia_evolve::FirstParty::default(),
         }
     }
 }
@@ -108,7 +111,11 @@ pub fn config(root: &Path, setup: &Setup) -> EngineConfig {
         Some(native) => native.clone(),
         None => setup.host.clone(),
     };
-    modules.push(Arc::new(PluginsModule::new(root).with_host(host)));
+    modules.push(Arc::new(
+        PluginsModule::new(root)
+            .with_host(host)
+            .with_first_party(setup.first_party.clone()),
+    ));
     config.modules = modules;
     config
 }

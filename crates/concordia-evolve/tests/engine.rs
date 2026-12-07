@@ -726,3 +726,32 @@ fn an_undeclared_provider_version_survives_a_minor_update() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), made);
 }
+
+#[test]
+fn reload_swaps_in_process_importers_without_duplicates() {
+    let host = common::host::LinkedHost::hello()
+        .reloading(ID, || Box::new(common::host::Hello))
+        .importing(ID, || vec![Arc::new(common::host::StubImporter)]);
+    let setup = Setup {
+        host: Arc::new(host),
+        ..Setup::default()
+    };
+    let mut rig = Rig::build(project(), setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    let stubs = |rig: &Rig| {
+        let db = rig.engine.state::<concordia_assets::AssetDb>().unwrap();
+        db.importers()
+            .iter()
+            .filter(|i| i.name() == "stubx")
+            .count()
+    };
+    enable(&mut rig);
+    assert_eq!(stubs(&rig), 1);
+    rig.ok("plugin.reload", json!({"id": ID}));
+    assert_eq!(stubs(&rig), 1, "the reload's instance replaced the old one");
+    rig.ok("plugin.disable", json!({"id": ID}));
+    assert_eq!(stubs(&rig), 0);
+}

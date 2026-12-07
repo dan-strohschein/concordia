@@ -80,7 +80,7 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 - ~~**Fewer test binaries**~~ (closed 2026-11-27, `m4/disk-trim`): `concordia-tests`, `concordia-app` and `concordia-mcp` each build one `integration` test binary (only `bless_reference` stays separate); `concordia-render`'s 39 and the other crates' are still to fold.
 
 ## 11. Packaging and shipping
-- **Cooking and packaging** (after M2). `concordia package`: cook assets from the DDC into platform packs, strip editor-only data, produce a runnable build per platform.
+- ~~**Cooking and packaging**~~ (moved to M19, "Ship it", by the author's decision, 2026-12-06; ADR-0400). `concordia package`: cook assets from the DDC into platform packs, strip editor-only data, produce a runnable build per platform.
 - **Steam distribution** (after the packaging item). Steamworks (achievements, cloud saves, overlay, depots) as an optional plugin crate, because the SDK is proprietary and must not be a core dependency; SteamPipe upload scripts.
 - **Code signing and notarization** (after the packaging item). macOS notarization, Windows signing, reproducible build manifests.
 - **Crash reporting** (after the packaging item). Minidumps plus symbol upload; backend pluggable and opt-in.

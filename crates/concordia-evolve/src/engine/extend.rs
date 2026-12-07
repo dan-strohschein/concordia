@@ -59,6 +59,87 @@ pub(crate) fn remove(engine: &mut Engine, desc: &PluginDesc) {
     }
 }
 
+/// What a plugin registered as it is (a linked plugin's in-process importers and gen providers,
+/// 6.7a), and the providers those shadowed, so its removal can restore them.
+#[derive(Default)]
+pub(crate) struct InProcess {
+    importers: Vec<Arc<dyn Importer>>,
+    providers: Vec<Arc<dyn ContentProvider>>,
+    shadowed: Vec<Arc<dyn ContentProvider>>,
+}
+
+impl InProcess {
+    /// Takes over what `removed` shadowed in place of `removed`'s own providers, so removing this
+    /// plugin later never restores a provider whose plugin is gone.
+    pub(crate) fn inherit(&mut self, removed: &InProcess) {
+        let gone =
+            |p: &Arc<dyn ContentProvider>| removed.providers.iter().any(|r| Arc::ptr_eq(r, p));
+        if !self.shadowed.iter().any(gone) {
+            return;
+        }
+        self.shadowed.retain(|p| !gone(p));
+        for old in &removed.shadowed {
+            if !self.shadowed.iter().any(|p| Arc::ptr_eq(p, old)) {
+                self.shadowed.push(Arc::clone(old));
+            }
+        }
+    }
+}
+
+/// Registers `importers` ahead of the built-in ones (which they shadow for shared extensions)
+/// and `providers` in place of any with their ids.
+pub(crate) fn add_in_process(
+    engine: &mut Engine,
+    importers: &[Arc<dyn Importer>],
+    providers: &[Arc<dyn ContentProvider>],
+) -> InProcess {
+    if let Some(db) = engine.state_mut::<AssetDb>() {
+        for importer in importers {
+            db.register(Arc::clone(importer));
+        }
+    }
+    let mut shadowed = Vec::new();
+    if let Some(registry) = engine.state_mut::<ProviderRegistry>() {
+        shadowed.extend(
+            providers
+                .iter()
+                .filter_map(|p| registry.get(p.id()).cloned())
+                .filter(|old| !providers.iter().any(|p| Arc::ptr_eq(p, old))),
+        );
+        *registry = providers
+            .iter()
+            .fold(registry.clone(), |r, p| r.with(Arc::clone(p)));
+    }
+    InProcess {
+        importers: importers.to_vec(),
+        providers: providers.to_vec(),
+        shadowed,
+    }
+}
+
+/// Removes what [`add_in_process`] registered, by instance, and restores a shadowed provider
+/// whose id nothing else serves now.
+pub(crate) fn remove_in_process(engine: &mut Engine, added: InProcess) {
+    if let Some(db) = engine.state_mut::<AssetDb>() {
+        for importer in &added.importers {
+            db.unregister_instance(importer);
+        }
+    }
+    if let Some(registry) = engine.state_mut::<ProviderRegistry>() {
+        let without = added
+            .providers
+            .iter()
+            .fold(registry.clone(), |r, p| r.without_instance(p));
+        *registry = added.shadowed.into_iter().fold(without, |r, old| {
+            if r.get(old.id()).is_some() {
+                r
+            } else {
+                r.with(old)
+            }
+        });
+    }
+}
+
 /// The asset database name of a plugin importer: `<plugin-id>/<importer>`.
 pub(crate) fn importer_name(desc: &PluginDesc, importer: &ImporterDesc) -> String {
     format!("{}/{}", desc.id, importer.name)

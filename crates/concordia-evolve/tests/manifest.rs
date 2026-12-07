@@ -29,6 +29,7 @@ targets = ["runtime"]
 kind = "process"
 path = "bin/gen"
 targets = ["tool"]
+gen = { id = "acme-gen", kind = "texture", extensions = ["png"] }
 
 [dependencies]
 "acme.base" = "^1.2"
@@ -378,4 +379,169 @@ fn plugin_entries_serialise_only_what_differs_from_the_default() {
     assert!(out.contains("license_override = \"demo\""), "{out}");
     assert!(!out.contains("branch") && !out.contains("tag"), "{out}");
     assert_eq!(toml::from_str::<Written>(&out).unwrap(), parsed);
+}
+
+const PROCESS: &str = r#"
+[plugin]
+id = "acme.echo"
+version = "0.1.0"
+concordia = ">=0.0.0"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Echoes."
+
+[[module]]
+kind = "process"
+path = "bin/echo.py"
+targets = ["tool"]
+launcher = ["python3", "-I"]
+args = ["--quiet"]
+timeout_s = 30
+gen = { id = "echo", kind = "texture", extensions = ["txt"] }
+"#;
+
+/// A process module (M6 6.7b) declares its launcher, args, timeout and gen provider.
+#[test]
+fn process_module_declares_its_launcher_and_gen_provider() {
+    let manifest = PluginManifest::parse(PROCESS).unwrap();
+    let process = manifest.modules[0]
+        .process
+        .as_ref()
+        .expect("process fields");
+    assert_eq!(process.launcher, ["python3", "-I"]);
+    assert_eq!(process.args, ["--quiet"]);
+    assert_eq!(process.timeout_s.map(|t| t.get()), Some(30));
+    let generator = &process.generator;
+    assert_eq!(
+        (generator.id.as_str(), generator.kind.as_str()),
+        ("echo", "texture")
+    );
+    assert_eq!(generator.extensions, ["txt"]);
+    // The optional fields default when absent (GOOD's process module gives only `gen`).
+    let good = PluginManifest::parse(GOOD).unwrap();
+    let process = good.modules[2].process.as_ref().expect("process fields");
+    assert!(process.launcher.is_empty() && process.args.is_empty() && process.timeout_s.is_none());
+    assert_eq!(process.generator.id, "acme-gen");
+    assert!(good.modules[0].process.is_none(), "native has none");
+}
+
+/// In M6 a process module is a gen provider, so one without `gen` is refused with the line to
+/// add (never accepted to run nothing).
+#[test]
+fn process_module_without_gen_is_refused_with_a_suggestion() {
+    let text = PROCESS.replace(
+        "gen = { id = \"echo\", kind = \"texture\", extensions = [\"txt\"] }\n",
+        "",
+    );
+    assert_ne!(text, PROCESS);
+    let err = PluginManifest::parse(&text).unwrap_err().to_string();
+    for part in [
+        "process module",
+        "gen = { id = ",
+        "kind = ",
+        "extensions = ",
+    ] {
+        assert!(err.contains(part), "{part:?} in {err}");
+    }
+}
+
+/// A module's process fields survive serialisation (the lock's module rows) and read back.
+#[test]
+fn process_module_fields_roundtrip_through_toml() {
+    let manifest = PluginManifest::parse(PROCESS).unwrap();
+    let module = &manifest.modules[0];
+    let text = toml::to_string(module).unwrap();
+    let back: concordia_evolve::ModuleDecl = toml::from_str(&text).unwrap();
+    assert_eq!(&back, module, "{text}");
+    assert!(
+        text.contains("timeout_s = 30") && text.contains("[gen]"),
+        "{text}"
+    );
+}
+
+/// Process fields are refused on other kinds, a bad provider is refused naming the field, and
+/// an executable where the content hash doesn't look (`target/`, `.git/`) is refused.
+#[test]
+fn process_module_fields_are_validated() {
+    for (from, to, needle) in [
+        ("kind = \"process\"", "kind = \"native\"", "launcher"),
+        ("timeout_s = 30", "timeout_s = 0", "timeout_s"),
+        ("id = \"echo\"", "id = \"Echo\"", "echo"),
+        ("kind = \"texture\"", "kind = \"Texture\"", "kind"),
+        ("extensions = [\"txt\"]", "extensions = []", "extensions"),
+        (
+            "extensions = [\"txt\"]",
+            "extensions = [\".txt\"]",
+            "extension",
+        ),
+        ("path = \"bin/echo.py\"", "path = \"target/echo\"", "target"),
+        ("path = \"bin/echo.py\"", "path = \"bin/.git/echo\"", ".git"),
+        (
+            "path = \"bin/echo.py\"",
+            "path = \"bin/target/x\"",
+            "target",
+        ),
+        ("path = \"bin/echo.py\"", "path = \".git/x\"", ".git"),
+        (
+            "launcher = [\"python3\", \"-I\"]",
+            "launcher = [\"\"]",
+            "launcher",
+        ),
+    ] {
+        let text = PROCESS.replace(from, to);
+        assert_ne!(text, PROCESS, "{from}");
+        let err = PluginManifest::parse(&text).unwrap_err().to_string();
+        assert!(err.contains(needle), "{to}: {err}");
+    }
+}
+
+/// Each process-only field on its own makes a non-process module invalid.
+#[test]
+fn non_process_modules_refuse_each_process_field() {
+    let wasm = PROCESS
+        .replace("kind = \"process\"", "kind = \"wasm\"")
+        .replace("path = \"bin/echo.py\"", "path = \"build/echo.wasm\"");
+    let fields = [
+        "launcher = [\"python3\", \"-I\"]\n",
+        "args = [\"--quiet\"]\n",
+        "timeout_s = 30\n",
+        "gen = { id = \"echo\", kind = \"texture\", extensions = [\"txt\"] }\n",
+    ];
+    let bare = fields.iter().fold(wasm.clone(), |t, f| t.replace(f, ""));
+    PluginManifest::parse(&bare).expect("a wasm module without process fields");
+    for field in fields {
+        let text = format!("{bare}{field}");
+        let err = PluginManifest::parse(&text).unwrap_err().to_string();
+        assert!(err.contains("only process modules take"), "{field}: {err}");
+    }
+}
+
+/// An empty `args` entry is refused like an empty `launcher` one.
+#[test]
+fn process_module_refuses_an_empty_arg() {
+    let text = PROCESS.replace("args = [\"--quiet\"]", "args = [\"--quiet\", \"\"]");
+    assert_ne!(text, PROCESS);
+    let err = PluginManifest::parse(&text).unwrap_err().to_string();
+    assert!(err.contains("`args` entries must not be empty"), "{err}");
+}
+
+/// Two modules of one kind need one host: the plugin is not mixed.
+#[test]
+fn modules_of_one_kind_are_not_mixed() {
+    let text = format!(
+        "{PROCESS}\n[[module]]\nkind = \"process\"\npath = \"bin/other.py\"\ntargets = [\"tool\"]\n\
+         gen = {{ id = \"other\", kind = \"texture\", extensions = [\"png\"] }}\n"
+    );
+    let manifest = PluginManifest::parse(&text).unwrap();
+    assert_eq!(manifest.modules.len(), 2);
+    assert_eq!(manifest.module_kinds(), [ModuleKind::Process]);
+    assert_eq!(manifest.mixed_kinds(), None);
+    let mixed = format!(
+        "{PROCESS}\n[[module]]\nkind = \"wasm\"\npath = \"build/x.wasm\"\ntargets = [\"runtime\"]\n"
+    );
+    let mixed = PluginManifest::parse(&mixed)
+        .unwrap()
+        .mixed_kinds()
+        .unwrap();
+    assert_eq!(mixed.kinds, [ModuleKind::Process, ModuleKind::Wasm]);
 }

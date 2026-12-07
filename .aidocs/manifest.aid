@@ -179,6 +179,12 @@
 
 ---
 
+@package concordia-plugin-sfx
+@aid_file concordia-plugin-sfx.aid
+@layer skeleton
+
+---
+
 @package concordia-evolve-api
 @aid_file concordia-evolve-api.aid
 @layer skeleton
@@ -307,6 +313,12 @@
 
 @package concordia-import-obj
 @aid_file concordia-import-obj.aid
+@layer skeleton
+
+---
+
+@package concordia-plugin-obj
+@aid_file concordia-plugin-obj.aid
 @layer skeleton
 
 ---

@@ -44,7 +44,7 @@
 @purpose The effect folders a new project starts with (M11 11.11).
 @type [str; 3]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 173
+@source_line 178
 
 ---
 
@@ -53,7 +53,7 @@
 @type [str; 3]
 @value ["assets/anim/rigs", "assets/anim/clips", "assets/anim/poses"]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 181
+@source_line 186
 
 ---
 
@@ -61,7 +61,7 @@
 @purpose The `[rig]` table, with what it does as a comment (it needs `[assets]` and `[anim]`)
 @type str
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 185
+@source_line 190
 
 ---
 
@@ -70,7 +70,7 @@
 @type str
 @value "input/default.input.ron"
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 192
+@source_line 197
 
 ---
 
@@ -79,7 +79,7 @@
 @type [f32; 3]
 @value [0.0, 2.0, 6.0]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 220
+@source_line 225
 
 ---
 
@@ -1206,7 +1206,7 @@
 
 @fn new::run
 @sig (args: Args) -> None ! Failure
-@calls [ensure_usable, default_name, write_file, manifest, new::main_scene, starter_map, concordia-cli.Failure.usage, mcp_json, concordia-studio.init, sync]
+@calls [ensure_usable, default_name, write_file, manifest, new::main_scene, starter_map, concordia-cli.Failure.usage, concordia-evolve.rfc3339_utc, unix_now, concordia-app.enable_first_party, mcp_json, concordia-studio.init, sync]
 @source_file crates/concordia-cli/src/cmd/new.rs
 @source_line 39
 
@@ -1216,21 +1216,21 @@
 @sig (dir: Path, force: bool) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 73
+@source_line 78
 
 ---
 
 @fn default_name
 @sig (dir: Path) -> str
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 84
+@source_line 89
 
 ---
 
 @fn manifest
 @sig (name: str, features: Features) -> str
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 91
+@source_line 96
 
 ---
 
@@ -1239,7 +1239,7 @@
 @sig () -> str ! Failure
 @calls [concordia-input.InputMap.starter, concordia-input.InputMap.to_ron, concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 195
+@source_line 200
 
 ---
 
@@ -1248,7 +1248,7 @@
 @sig (features: Features) -> str ! Failure
 @calls [concordia-cli.Failure.usage, camera_entity, concordia-scene.write_scene]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 203
+@source_line 208
 
 ---
 
@@ -1257,7 +1257,7 @@
 @sig () -> EntityDoc ! dyn Error
 @calls [concordia-render-types.Camera.default, concordia-scene.EntityDoc.new]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 223
+@source_line 228
 
 ---
 
@@ -1266,7 +1266,7 @@
 @sig () -> str ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 249
+@source_line 254
 
 ---
 
@@ -1274,7 +1274,7 @@
 @sig (path: Path, text: str) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 260
+@source_line 265
 
 ---
 
@@ -1319,12 +1319,20 @@
 
 ---
 
-@fn edit
+@fn open
 @purpose Opens the project, applies `change`, saves, and prints its message
-@sig (root: Path, change: fn(PluginProject) -> Result[str, Failure]) -> None ! Failure
+@sig (root: Path) -> PluginProject ! Failure
 @calls [concordia-evolve/project.PluginProject.open]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
 @source_line 165
+
+---
+
+@fn edit
+@sig (root: Path, change: fn(PluginProject) -> Result[str, Failure]) -> None ! Failure
+@calls [open, concordia-evolve/project.PluginProject.save]
+@source_file crates/concordia-cli/src/cmd/plugin.rs
+@source_line 129
 
 ---
 
@@ -1356,7 +1364,7 @@
 
 @fn list
 @sig (root: Path, as_json: bool) -> None ! Failure
-@calls [concordia-evolve/project.PluginProject.open, print_json, row_text]
+@calls [open, concordia-evolve/project.PluginProject.list, print_json, row_text]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
 @source_line 245
 
@@ -1387,7 +1395,7 @@
 
 @fn check
 @sig (root: Path, id: str?, as_json: bool) -> None ! Failure
-@calls [extra_checks, concordia-evolve/project.check_project, print_json, print_problems]
+@calls [extra_checks, concordia-evolve/project.check_project_with, print_json, print_problems]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
 @source_line 305
 
@@ -1475,6 +1483,7 @@
 ---
 
 @fn unix_now
+@purpose Seconds since the Unix epoch (approval times)
 @sig () -> u64
 @source_file crates/concordia-cli/src/cmd/plugin.rs
 @source_line 525

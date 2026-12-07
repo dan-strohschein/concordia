@@ -14,11 +14,11 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalState {
-    /// It has native modules and a human approved its current content.
+    /// It has native or process modules and a human approved its current content.
     Approved,
-    /// It has native modules that need a (new) human approval.
+    /// It has native or process modules that need a (new) human approval.
     NeedsApproval,
-    /// It has no native modules (WASM ones run on grants instead).
+    /// It has no native or process modules (WASM ones run on grants instead).
     NotRequired,
     /// Its folder or manifest cannot be read.
     Unknown,
@@ -63,9 +63,11 @@ impl PluginProject {
                     .or_else(|| manifest.as_ref().map(|m| m.modules.clone()));
                 let (approval, reason) = match modules {
                     None => (ApprovalState::Unknown, None),
-                    Some(m) if !has_native(&m) => (ApprovalState::NotRequired, None),
+                    Some(m) if !needs_approval(&m) => (ApprovalState::NotRequired, None),
                     Some(_) => match content_hash(&dir) {
-                        Ok(hash) => approval_state(&self.lock.verdict(id, &hash)),
+                        Ok(hash) => {
+                            approval_state(&self.lock.verdict_with(id, &hash, &self.first_party))
+                        }
                         Err(_) => (ApprovalState::Unknown, None),
                     },
                 };
@@ -87,9 +89,11 @@ impl PluginProject {
     }
 }
 
-/// Whether any module is native.
-pub(super) fn has_native(modules: &[ModuleDecl]) -> bool {
-    modules.iter().any(|m| m.kind == ModuleKind::Native)
+/// Whether any module runs outside the sandbox (native or process), so needs approval (D3).
+pub(super) fn needs_approval(modules: &[ModuleDecl]) -> bool {
+    modules
+        .iter()
+        .any(|m| matches!(m.kind, ModuleKind::Native | ModuleKind::Process))
 }
 
 fn approval_state(verdict: &Verdict) -> (ApprovalState, Option<&'static str>) {
@@ -102,6 +106,7 @@ fn approval_state(verdict: &Verdict) -> (ApprovalState, Option<&'static str>) {
                 ApprovalReason::NotApproved => "not_approved",
                 ApprovalReason::HashChanged { .. } => "hash_changed",
                 ApprovalReason::LibraryNotApproved => "library_not_approved",
+                ApprovalReason::NotFirstParty => "not_first_party",
                 ApprovalReason::LibraryChanged { .. } => "library_changed",
             }),
         ),
