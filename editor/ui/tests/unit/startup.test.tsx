@@ -33,7 +33,7 @@ test("waiting_asks_until_the_engine_is_ready", async () => {
   ];
   const status = vi.fn(() => Promise.resolve(answers.shift()));
   const ready = await waitForEngine(status, 1);
-  expect(ready.url).toBe("ws://e");
+  expect(ready).toMatchObject({ state: "ready", url: "ws://e" });
   expect(status).toHaveBeenCalledTimes(3);
 });
 

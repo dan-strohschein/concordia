@@ -10,6 +10,7 @@ declare global {
 
 /** What the shell reports of the engine's start. */
 export type EngineStatus =
+  | { state: "no_project" }
   | { state: "starting"; project: string }
   | { state: "ready"; url: string; native: boolean; native_input: boolean }
   | { state: "failed"; error: string };
@@ -23,6 +24,7 @@ export function parseEngineStatus(value: unknown): EngineStatus {
   const bad = () => new Error(`the shell sent an engine status it can't read: ${JSON.stringify(value)}`);
   if (!isRecord(value)) throw bad();
   const { state } = value;
+  if (state === "no_project") return { state };
   if (state === "starting" && typeof value["project"] === "string") return { state, project: value["project"] };
   if (state === "failed" && typeof value["error"] === "string") return { state, error: value["error"] };
   const { url, native, native_input } = value;
@@ -31,12 +33,15 @@ export function parseEngineStatus(value: unknown): EngineStatus {
   throw bad();
 }
 
-/** Asks `status` every `intervalMs` until the engine is ready; rejects with its reason if it failed. */
-export async function waitForEngine(status: () => Promise<unknown>, intervalMs = 150): Promise<ReadyEngine> {
+/** Where the wait ends: the engine is ready, or no project is open (the start screen). */
+export type Started = ReadyEngine | { state: "no_project" };
+
+/** Asks `status` every `intervalMs` until the engine is ready (or there is no project); rejects with its reason if it failed. */
+export async function waitForEngine(status: () => Promise<unknown>, intervalMs = 150): Promise<Started> {
   if (!(intervalMs > 0)) throw new RangeError(`intervalMs must be positive, got ${intervalMs}`);
   for (;;) {
     const s = parseEngineStatus(await status());
-    if (s.state === "ready") return s;
+    if (s.state === "ready" || s.state === "no_project") return s;
     if (s.state === "failed") throw new Error(s.error);
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }

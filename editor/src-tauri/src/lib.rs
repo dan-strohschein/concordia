@@ -8,6 +8,7 @@ pub mod claude_launcher;
 pub mod input;
 pub mod launcher_commands;
 pub mod native;
+pub mod projects;
 pub mod scene_picker;
 pub mod startup;
 
