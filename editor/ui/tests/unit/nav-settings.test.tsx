@@ -1,6 +1,7 @@
 // Editor settings and viewport navigation (ADR-0383; M18 18.15): zoom follows the scroll distance
 // and the user's sensitivity; Editor → Settings… changes it; Help → Viewport Controls names the
 // controls.
+import { DEFAULT_CODE } from "../../src/code/codeSettings";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
@@ -75,7 +76,15 @@ test("the_settings_dialog_changes_and_resets_the_viewport_settings", () => {
   const onChange = vi.fn();
   const onClose = vi.fn();
   const mine = { ...DEFAULT_NAV, zoomSensitivity: 0.4 };
-  render(<EditorSettings nav={mine} onChange={onChange} onClose={onClose} />);
+  render(
+    <EditorSettings
+      nav={mine}
+      onChange={onChange}
+      code={DEFAULT_CODE}
+      onCodeChange={() => undefined}
+      onClose={onClose}
+    />,
+  );
   const zoom = screen.getByRole("slider", { name: /Zoom sensitivity/ });
   expect((zoom as HTMLInputElement).value).toBe("0.4");
   fireEvent.change(zoom, { target: { value: "0.2" } });
@@ -146,7 +155,15 @@ test("pinching_zooms_with_the_fingers", () => {
 
 test("the_settings_dialog_picks_what_a_trackpad_swipe_does", () => {
   const onChange = vi.fn();
-  render(<EditorSettings nav={DEFAULT_NAV} onChange={onChange} onClose={() => undefined} />);
+  render(
+    <EditorSettings
+      nav={DEFAULT_NAV}
+      onChange={onChange}
+      code={DEFAULT_CODE}
+      onCodeChange={() => undefined}
+      onClose={() => undefined}
+    />,
+  );
   const swipe = screen.getByRole("combobox", { name: /Trackpad swipe/ });
   expect((swipe as HTMLSelectElement).value).toBe("pan");
   fireEvent.change(swipe, { target: { value: "orbit" } });

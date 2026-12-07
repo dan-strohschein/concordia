@@ -1,4 +1,5 @@
-// Editor → Settings… (ADR-0383): per-user editor settings. Changes apply at once.
+// Editor → Settings… (ADR-0383, ADR-0384): per-user editor settings. Changes apply at once.
+import { type CodeSettings, DEFAULT_CODE, FONT_SIZE, TAB_SIZES } from "../code/codeSettings";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { DEFAULT_NAV, FLY_SPEED, type NavSettings, SENSITIVITY, type Swipe, SWIPES } from "../viewport/navSettings";
@@ -7,8 +8,16 @@ import "./shell.css";
 interface Props {
   nav: NavSettings;
   onChange: (next: NavSettings) => void;
+  code: CodeSettings;
+  onCodeChange: (next: CodeSettings) => void;
   onClose: () => void;
 }
+
+const CODE_SWITCHES = [
+  ["insertSpaces", "Indent with spaces"],
+  ["wordWrap", "Word wrap"],
+  ["showWhitespace", "Show whitespace"],
+] as const;
 
 const SLIDERS = [
   ["zoomSensitivity", "Zoom sensitivity"],
@@ -18,14 +27,21 @@ const SLIDERS = [
 
 const SWIPE_LABELS: Record<Swipe, string> = { pan: "Pans", zoom: "Zooms", orbit: "Orbits" };
 
-export function EditorSettings({ nav, onChange, onClose }: Props) {
+export function EditorSettings({ nav, onChange, code, onCodeChange, onClose }: Props) {
   return (
     <Dialog
       label="Editor Settings"
       onCancel={onClose}
       actions={
         <>
-          <Button onClick={() => onChange(DEFAULT_NAV)}>Reset to defaults</Button>
+          <Button
+            onClick={() => {
+              onChange(DEFAULT_NAV);
+              onCodeChange(DEFAULT_CODE);
+            }}
+          >
+            Reset to defaults
+          </Button>
           <Button variant="primary" onClick={onClose}>
             Done
           </Button>
@@ -94,6 +110,52 @@ export function EditorSettings({ nav, onChange, onClose }: Props) {
           onChange={(e) => onChange({ ...nav, invertZoom: e.target.checked })}
         />
       </label>
+      <h2 className="cn-settings-heading">Code</h2>
+      <label className="cn-settings-row">
+        <span>Text size</span>
+        <input
+          type="range"
+          aria-label="Text size"
+          min={FONT_SIZE.min}
+          max={FONT_SIZE.max}
+          step={1}
+          value={code.fontSize}
+          onChange={(e) => {
+            const value = Number(e.target.value);
+            if (Number.isInteger(value)) onCodeChange({ ...code, fontSize: value });
+          }}
+        />
+        <output>{code.fontSize} px</output>
+      </label>
+      <label className="cn-settings-row">
+        <span>Tab size</span>
+        <select
+          className="cn-field"
+          aria-label="Tab size"
+          value={code.tabSize}
+          onChange={(e) => {
+            const size = TAB_SIZES.find((t) => t === Number(e.target.value));
+            if (size !== undefined) onCodeChange({ ...code, tabSize: size });
+          }}
+        >
+          {TAB_SIZES.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </label>
+      {CODE_SWITCHES.map(([key, label]) => (
+        <label key={key} className="cn-settings-row">
+          <span>{label}</span>
+          <input
+            type="checkbox"
+            aria-label={label}
+            checked={code[key]}
+            onChange={(e) => onCodeChange({ ...code, [key]: e.target.checked })}
+          />
+        </label>
+      ))}
     </Dialog>
   );
 }

@@ -1,7 +1,5 @@
 // Help → Viewport Controls (ADR-0383): every way to move the editor camera.
-import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
-import "./shell.css";
+import { KeysDialog } from "./KeysDialog";
 
 /** [move, how] rows, mouse first. */
 export const CONTROLS: readonly (readonly [string, string])[] = [
@@ -16,27 +14,11 @@ export const CONTROLS: readonly (readonly [string, string])[] = [
 
 export function ViewportControls({ onClose }: { onClose: () => void }) {
   return (
-    <Dialog
-      label="Viewport Controls"
-      onCancel={onClose}
-      actions={
-        <Button variant="primary" onClick={onClose}>
-          Done
-        </Button>
-      }
-    >
-      <h2 className="cn-settings-heading">Viewport Controls</h2>
-      <dl className="cn-controls">
-        {CONTROLS.map(([move, how]) => (
-          <div key={move}>
-            <dt>{move}</dt>
-            <dd>{how}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="cn-settings-note">
-        Sensitivity, zoom direction, what a trackpad swipe does and fly speed: Editor → Settings…
-      </p>
-    </Dialog>
+    <KeysDialog
+      title="Viewport Controls"
+      rows={CONTROLS}
+      note="Sensitivity, zoom direction, what a trackpad swipe does and fly speed: Editor → Settings…"
+      onClose={onClose}
+    />
   );
 }

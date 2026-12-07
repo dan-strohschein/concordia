@@ -38,7 +38,7 @@ const highlight = HighlightStyle.define([
 
 const look = EditorView.theme(
   {
-    "&": { height: "100%", background: colour.hull, color: colour.starlight, fontSize: "13px" },
+    "&": { height: "100%", background: colour.hull, color: colour.starlight },
     ".cm-scroller": { fontFamily: font.mono, lineHeight: "1.55" },
     ".cm-content": { caretColor: colour.ion },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: colour.ion },

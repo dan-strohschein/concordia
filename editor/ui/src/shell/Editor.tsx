@@ -37,7 +37,9 @@ import "./shell.css";
 import { TitleBar } from "./TitleBar";
 import { useSceneMenu } from "./useSceneMenu";
 import { CodeDocuments } from "../code/documents";
+import { useCodeSettings } from "../code/codeSettings";
 import { useCodeGuard } from "../code/useCodeGuard";
+import { CodeKeys } from "./CodeKeys";
 import { isTyping } from "../ui/typing";
 import { codePath, openTab, type WorkspaceTab } from "../workspace/tabs";
 import { useSceneTabs } from "../workspace/useSceneTabs";
@@ -96,7 +98,8 @@ export function Editor({ session }: { session: EditorSession }) {
   ];
   const sound = useSound(session);
   const { nav, setNav } = useNavSettings();
-  const [dialog, setDialog] = useState<"settings" | "controls">();
+  const { code: codeSettings, setCode: setCodeSettings } = useCodeSettings();
+  const [dialog, setDialog] = useState<"settings" | "controls" | "codeKeys">();
   const revealQuestions = useCallback(() => setShown((s) => ({ ...s, "Team Questions": true })), []);
   const visible = visibleDocks(shown, teamMode);
 
@@ -185,7 +188,13 @@ export function Editor({ session }: { session: EditorSession }) {
                 ...soundMenuItems(sound.settings, sound.setSettings),
               ],
             },
-            { label: "Help", items: [{ label: "Viewport Controls", run: () => setDialog("controls") }] },
+            {
+              label: "Help",
+              items: [
+                { label: "Viewport Controls", run: () => setDialog("controls") },
+                { label: "Code Editor Keys", run: () => setDialog("codeKeys") },
+              ],
+            },
           ]}
           sceneFile={scene.file}
           agents={studio.teamMode ? workingAgents(studio.tasks) : 0}
@@ -232,6 +241,7 @@ export function Editor({ session }: { session: EditorSession }) {
             mark={presence.mark}
             openable={openable}
             code={code}
+            codeSettings={codeSettings}
             panel={(kind) =>
               kind === "activity" ? (
                 <section aria-label="Agent Activity tab" className="cn-dock" style={{ height: "100%" }}>
@@ -325,8 +335,17 @@ export function Editor({ session }: { session: EditorSession }) {
         {scene.dialogs}
         {codeGuard.dialog}
         {projectMenu.overlay}
-        {dialog === "settings" && <EditorSettings nav={nav} onChange={setNav} onClose={() => setDialog(undefined)} />}
+        {dialog === "settings" && (
+          <EditorSettings
+            nav={nav}
+            onChange={setNav}
+            code={codeSettings}
+            onCodeChange={setCodeSettings}
+            onClose={() => setDialog(undefined)}
+          />
+        )}
         {dialog === "controls" && <ViewportControls onClose={() => setDialog(undefined)} />}
+        {dialog === "codeKeys" && <CodeKeys onClose={() => setDialog(undefined)} />}
       </div>
     </CueContext.Provider>
   );

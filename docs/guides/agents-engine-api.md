@@ -178,6 +178,7 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `scene.info` | | `{}` → `{scene_id, name, path, dirty, entity_count, components_in_use}` |
 | `project.info` | | `{}` → `{name, root}`: the project's `[project] name` (else its folder's) and root folder |
 | `file.read` | | `{path}` → `{text, version}`: a project text file for the editor's code tabs (**editor only, not an MCP tool**) |
+| `events.subscribe` topic `file` | | `{paths}`: project files the watcher saw change, by anyone (editor code tabs reload or warn) |
 | `file.write` | ✓ | `{path, text, version?, force?}` → `{saved, version}`: saves unless the file changed on disk since `version`; undoable with a scene open (**editor only, not an MCP tool**) |
 | `scene.text` | | `{}` → `{path, text}`: the open scene as canonical RON, as `scene.save` would write it, without saving |
 | `project.files` | | `{dir?}` → `{files: [{path, kind, size, asset, importer}]}` (projects with `[assets]`; skips hidden, git-ignored and sidecar files) |
