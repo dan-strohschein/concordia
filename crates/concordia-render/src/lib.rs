@@ -42,6 +42,7 @@ mod pointer;
 mod post;
 pub mod post_stats;
 mod prepass;
+pub mod preview;
 mod programs;
 mod readback;
 mod renderer;

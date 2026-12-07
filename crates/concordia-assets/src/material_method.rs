@@ -122,6 +122,54 @@ impl Method for MaterialSet {
     }
 }
 
+/// Save a material as one undoable edit by the actor (⌘Z restores the file; the material editor's save). Invalid materials are refused with the node and field. Without an open scene there is no history to undo in, and it saves like material.set.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct MaterialEdit;
+
+/// `material.edit` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialEditParams {
+    /// Project-relative path ending in ".material.ron".
+    pub path: String,
+    /// The whole material.
+    pub material: Material,
+    /// Who is editing (the undo step and the log name them).
+    pub actor: Option<Actor>,
+}
+
+impl Method for MaterialEdit {
+    const NAME: &'static str = "material.edit";
+    const MUTATES: bool = true;
+    type Params = MaterialEditParams;
+    type Result = MaterialSetResult;
+
+    fn call(
+        engine: &mut Engine,
+        ctx: &CallCtx,
+        p: MaterialEditParams,
+    ) -> Result<MaterialSetResult, ApiError> {
+        if engine.scene_path().is_none() {
+            let set = MaterialSetParams {
+                path: p.path,
+                material: p.material,
+                actor: p.actor,
+            };
+            return MaterialSet::call(engine, ctx, set);
+        }
+        let rel = material_path(&p.path)?;
+        let text = write_material(&p.material).map_err(|e| refused(&e, &p.material))?;
+        let label = format!("Edit {}", p.path);
+        let written = engine.write_text(ctx, &label, &p.path, ".material.ron", &text)?;
+        // The commit re-imported it (documents_changed); this finds the id, importing if it is new.
+        let id = match db(engine)?.id_at(&rel) {
+            Some(id) => id,
+            None => db(engine)?.import(&rel).map_err(api_error)?.id,
+        };
+        Ok(MaterialSetResult { id, written })
+    }
+}
+
 /// A project-relative `.material.ron` path.
 fn material_path(path: &str) -> Result<PathBuf, ApiError> {
     if !path.ends_with(".material.ron") {

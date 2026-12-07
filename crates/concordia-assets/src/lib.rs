@@ -79,8 +79,8 @@ pub use material::{
 };
 pub use material_importer::MaterialImporter;
 pub use material_method::{
-    MaterialGet, MaterialGetParams, MaterialGetResult, MaterialSet, MaterialSetParams,
-    MaterialSetResult,
+    MaterialEdit, MaterialEditParams, MaterialGet, MaterialGetParams, MaterialGetResult,
+    MaterialSet, MaterialSetParams, MaterialSetResult,
 };
 pub use meshlet_stats::{
     AssetMeshletStats, AssetMeshletStatsParams, AssetMeshletStatsResult, MeshMeshlets,
