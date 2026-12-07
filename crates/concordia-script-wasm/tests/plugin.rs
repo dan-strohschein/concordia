@@ -66,7 +66,7 @@ fn probe(grants: Capabilities) -> Arc<PluginComponent> {
 }
 
 /// A host that records calls and answers `{"ok": method}`; methods listed as `mutating` mutate,
-/// `reading` don't, anything else is unknown.
+/// `reading` are pure queries, anything else is unknown.
 #[derive(Default)]
 struct Recorder {
     calls: Vec<(String, Value)>,
@@ -103,6 +103,10 @@ impl HostApi for Recorder {
         } else {
             None
         }
+    }
+
+    fn is_pure_read(&self, method: &str) -> bool {
+        self.reading.contains(&method)
     }
 }
 
@@ -481,6 +485,13 @@ impl HostApi for EngineHost<'_> {
 
     fn mutates(&self, method: &str) -> Option<bool> {
         self.engine.methods().lookup(method).map(|m| m.mutates())
+    }
+
+    fn is_pure_read(&self, method: &str) -> bool {
+        self.engine
+            .methods()
+            .lookup(method)
+            .is_some_and(|m| m.pure())
     }
 }
 

@@ -161,8 +161,8 @@ Declare what the plugin needs in `evolve.toml`'s `[capabilities]`; a user grants
 
 | Capability | Scope | What it allows | Without it |
 |---|---|---|---|
-| `api.read` | method globs (`"scene.*"`, `"entity.get"`) or `true` | read-only Engine API methods matching a glob, through `api-invoke` | −32020 `CapabilityDenied` |
-| `api.mutate` | method globs or `true` | mutating methods matching a glob; they run as `plugin:<id>` through the command log (undoable, journaled). An unknown method counts as mutating | −32020 |
+| `api.read` | method globs (`"scene.*"`, `"entity.get"`) or `true` | pure queries matching a glob, through `api-invoke`: methods marked `PURE` (`scene.info`, `scene.text`, `entity.get`, `component.get`, `query.run`, `schema.get`, `txn.history`, …), which change nothing | −32020 `CapabilityDenied` |
+| `api.mutate` | method globs or `true` | every other method matching a glob: edits run as `plugin:<id>` through the command log (undoable, journaled), and side effects such as `scene.save`, `scene.open`, `session.open` and `sim.*` need it too. An unknown method, and any plugin's method, counts as not pure | −32020 |
 | `fs.read` | project-relative directories (`"assets/hello/**"`) or `true` | read-only WASI preopens of those directories, at the same relative paths | the paths don't exist for the plugin |
 | `fs.write` | project-relative directories or `true` | read-write preopens | the paths don't exist or are read-only |
 | `assets.import` | importer names or `true` | the `asset.import` method, and serving as the named importers | −32020 |
@@ -171,6 +171,7 @@ Declare what the plugin needs in `evolve.toml`'s `[capabilities]`; a user grants
 - A glob's `*` matches any run of characters; a directory covers everything below it, and `*` in a directory is allowed only as a trailing `/**`. Nothing outside the project is reachable, even through a symlink.
 - A denial names the exact grant: `plugin concordia.hello-wasm was not granted api.mutate=entity.spawn`, with `concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn` first in the error's `suggestions`.
 - A plugin can't pick its actor: the host sets `actor` to `plugin:<id>` on every mutating call and strips it from reads.
+- A plugin method called inside your open transaction (`txn.begin`) adds its edits to it: the journal records them as `plugin:<id>`, and undoing the transaction undoes them with your own edits.
 - Fuel (`WasmConfig::fuel`, 10M instructions per call plus 50k per batch row for systems) stops a runaway plugin with `out of fuel: the plugin call used its whole fuel budget`; the capability check runs in the host and costs the guest no fuel.
 
 ### World versions

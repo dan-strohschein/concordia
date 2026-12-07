@@ -135,3 +135,51 @@ fn two_journals_on_one_scene_append_whole_lines() {
     assert_eq!(loaded.entries.len(), 3, "no line is overwritten");
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
 }
+
+#[test]
+fn another_actors_op_inside_a_txn_keeps_its_actor_through_the_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = journal_path(&dir);
+    let mut fx = fixture_with_journal(&path);
+    let (a, b) = (fx.entity_id(), fx.entity_id());
+    let plugin: concordia_command::Actor = "plugin:acme.demo".parse().unwrap();
+    let holder: concordia_command::Actor = "agent:x".parse().unwrap();
+    fx.log
+        .begin(&fx.world, author("agent:x"), "work", &mut fx.ids)
+        .unwrap();
+    let (w, r) = (&mut fx.world, &mut fx.reg);
+    fx.log
+        .apply_as(w, r, spawn(a, "A", 1.0), Some(&holder))
+        .unwrap();
+    fx.log
+        .apply_as(w, r, spawn(b, "B", 2.0), Some(&plugin))
+        .unwrap();
+    fx.log.commit(&mut fx.world, &mut fx.reg).unwrap();
+
+    let ops = lines(&path)[0]["ops"].as_array().unwrap().clone();
+    assert!(ops[0].get("actor").is_none(), "the holder's op: {ops:?}");
+    assert_eq!(ops[1]["actor"], "plugin:acme.demo", "{ops:?}");
+    let txn = fx.log.done().last().unwrap().clone();
+    let actors: Vec<String> = txn
+        .ops
+        .iter()
+        .map(|o| txn.actor_of(o).to_string())
+        .collect();
+    assert_eq!(actors, ["agent:x", "plugin:acme.demo"]);
+
+    let loaded = Journal::load(&path).unwrap();
+    let (resumed, _) = concordia_command::CommandLog::resume(&loaded.entries, fx.hash());
+    assert_eq!(
+        resumed.done().last().unwrap().ops,
+        txn.ops,
+        "resume keeps the op's actor"
+    );
+
+    fx.log
+        .undo(&mut fx.world, &mut fx.reg, author("agent:x"))
+        .unwrap();
+    assert!(
+        !fx.world.contains(a) && !fx.world.contains(b),
+        "one undo step"
+    );
+}
