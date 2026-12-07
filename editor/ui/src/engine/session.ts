@@ -33,7 +33,7 @@ export class EditorSession {
   static async open(client: EngineClient): Promise<EditorSession> {
     await client.call("session.open", { client: "concordia-editor", actor: EDITOR_ACTOR });
     await client.call("events.subscribe", {
-      topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset", "file"],
+      topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset", "file", "build"],
     });
     return new EditorSession(client);
   }

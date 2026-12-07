@@ -48,6 +48,8 @@ buses = "audio/lamplight.buses.ron"
 [[scripts.module]]
 kind = "wasm"
 path = "build/lamplight_rules.wasm"
+# The crate the editor's Build & Reload builds (ADR-0384).
+source = "scripts/lamplight-rules"
 
 [[scripts.module]]
 kind = "native"

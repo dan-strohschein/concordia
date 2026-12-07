@@ -34,3 +34,5 @@ path = "graphs/comet_orbit.graph.ron"
 [[scripts.module]]
 kind = "wasm"
 path = "build/shard_timer.wasm"
+# The crate the editor's Build & Reload builds (ADR-0384).
+source = "scripts/shard-timer"

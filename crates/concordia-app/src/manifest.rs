@@ -305,7 +305,8 @@ pub struct ScriptModuleSection {
     pub kind: ScriptModuleKind,
     /// Project-relative module file (a native library may omit its extension).
     pub path: String,
-    /// A native module's source folder, checked for hidden state before every load.
+    /// The module's source: its crate folder, or a folder inside it (a native module's `src/` is
+    /// checked for hidden state before every load). Build & Reload builds the crate (ADR-0384).
     pub source: Option<String>,
 }
 

@@ -230,6 +230,8 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `input.inject` | | `{events: [{tick?, event}], actor?}` → `{accepted, next_tick}` (raw input into the play world, e.g. `{"event": {"Key": {"key": "Space", "pressed": true}}}` or a pointer ray `{"event": {"PointerRay": {"origin": [x, y, z], "direction": [x, y, z]}}}`, or the window size `{"event": {"Viewport": {"width": w, "height": h}}}`, or typed text `{"event": {"Text": {"Insert": "hi"}}}`; the project's `.input.ron` maps it to actions) |
 | `replay.record` | | `{action?: start\|stop, path?, checkpoint_every?, actor?}` → `{state, path, tick, inputs, checkpoints}` (projects with `[replay]`; start needs `path`) |
 | `replay.run` | | `{path, mode?: verify\|resimulate, force?, actor?}` → `{ok, ticks, matched, divergence, mismatches, checkpoints, world_hash, elapsed_ms}` |
+| `script.build` | ✓ | `{path, actor?}` → `{module}`: builds the script module whose `source` crate holds `path` with the user's cargo, then reloads it; results on the `build` topic (**editor only, not an MCP tool**) |
+| `script.modules` | | `{}` → `{modules: [{path, kind, source, crate_dir, loaded, error}], building}` (**editor only, not an MCP tool**) |
 | `script.reload` | | `{module?, actor?}` → `{modules: [{name, backend, version, migrated, edit_txn}]}` (projects with `[scripts]`; loads what is on disk, never builds) |
 | `physics.raycast` | | `{origin, direction, max_distance, layers?, world?}` → `{hit: {entity, point, normal, distance} \| null}` |
 | `plugin.list` | | `{}` → `{plugins: [{id, version?, kinds, enabled, loaded, approval, reason?, grants, error?, methods, components, systems, importers, gen_providers}]}` (`[plugins]` only) |
@@ -264,7 +266,7 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `viewport.gizmo` | yes | `{action: begin\|move\|end\|cancel, entity?, axis?, x?, y?, width?, height?}` → `{translation, axis}` (Move-gizmo drags; a begin without an axis grabs the shown gizmo's handle under the pointer, or misses); **editor only, not an MCP tool** |
 | `viewport.stats` | | `{clear?}` → `{frames: [{seq, input_time_ms, cpu_ms, submitted_ms, presented_ms}]}` (recent native-viewport frames; times in Unix ms); **editor only, not an MCP tool** |
 | `log.tail` | | `{since?, level?, limit?}` → `{records, next}` |
-| `events.subscribe` / `events.unsubscribe` | | `{topics: ["edit" \| "scene" \| "sim" \| "pending" \| "log" \| "studio" \| "asset"]}` → `{topics}` (WebSocket only; not an MCP tool) |
+| `events.subscribe` / `events.unsubscribe` | | `{topics: ["edit" \| "scene" \| "sim" \| "pending" \| "log" \| "studio" \| "asset" \| "file" \| "build"]}` → `{topics}` (WebSocket only; not an MCP tool) |
 | `task.create` | yes | `{title, role, description?, priority?, acceptance?: [{assert}], depends_on?, links?}` → `{task}` (projects with `[studio]`; the role must be enabled, see `studio.roster`) |
 | `task.get` | | `{id}` → `{task, history}` (history comes from the Studio journal, oldest first) |
 | `task.list` | | `{status?, role?, assignee?}` → `{tasks}` |
