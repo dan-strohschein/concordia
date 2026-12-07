@@ -127,25 +127,7 @@
 @type [str; 3]
 @value ["approve", "grant", "revoke"]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 332
-
----
-
-@const SHELL_SPECIALS
-@purpose Characters that quote, escape, expand, chain or redirect in a shell
-@type str
-@value "'\"\\$`;&|<>\n\r"
-@source_file crates/concordia-studio/src/policy.rs
-@source_line 346
-
----
-
-@const CHAINING
-@purpose Chains, pipes, substitutions and redirects: a command holding one is never matched by a role's allowlist pattern, so...
-@type [str; 9]
-@value [";", "&", "|", "`", "$(", ">", "<", "\n", "\r"]
-@source_file crates/concordia-studio/src/policy.rs
-@source_line 390
+@source_line 324
 
 ---
 
@@ -2955,7 +2937,7 @@
 @sig (studio: Path) -> str ! StudioError
 @calls [StudioError.io]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 264
+@source_line 256
 
 ---
 
@@ -2964,7 +2946,7 @@
 @sig (root: Path, path: Path) -> str?
 @calls [resolve]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 286
+@source_line 278
 
 ---
 
@@ -2972,7 +2954,7 @@
 @purpose Canonicalizes the deepest existing ancestor and appends the rest, refusing `..` after it
 @sig (path: Path) -> PathBuf?
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 299
+@source_line 291
 
 ---
 
@@ -2980,14 +2962,14 @@
 @sig (patterns: [str], path: str) -> bool
 @calls [path_glob]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 316
+@source_line 308
 
 ---
 
 @fn path_glob
 @sig (pattern: str) -> GlobMatcher?
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 323
+@source_line 315
 
 ---
 
@@ -2997,6 +2979,32 @@
 @calls [shell_words]
 @source_file crates/concordia-studio/src/policy.rs
 @source_line 337
+
+---
+
+@fn command_matches
+@purpose Shell patterns: `*` matches anything, including spaces and slashes, but never a chain, pipe, substitution or redirect
+@sig (pattern: str, command: str) -> bool
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 394
+
+---
+
+@const SHELL_SPECIALS
+@purpose Characters that quote, escape, expand, chain or redirect in a shell
+@type str
+@value "'\"\\$`;&|<>\n\r"
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 346
+
+---
+
+@const CHAINING
+@purpose Chains, pipes, substitutions and redirects: a command holding one is never matched by a role's allowlist pattern, so...
+@type [str; 9]
+@value [";", "&", "|", "`", "$(", ">", "<", "\n", "\r"]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 390
 
 ---
 
@@ -3038,14 +3046,6 @@
 @sig (words: [str]) -> bool
 @source_file crates/concordia-studio/src/policy.rs
 @source_line 381
-
----
-
-@fn command_matches
-@purpose Shell patterns: `*` matches anything, including spaces and slashes, but never a chain, pipe, substitution or redirect
-@sig (pattern: str, command: str) -> bool
-@source_file crates/concordia-studio/src/policy.rs
-@source_line 394
 
 ---
 
