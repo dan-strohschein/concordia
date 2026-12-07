@@ -10,6 +10,7 @@ import { type Preset, type Vec3, type View } from "./camera";
 import { FILE_DRAG_TYPE } from "../files/FileSystem";
 import { placeAsset } from "../files/place";
 import type { ProjectFile } from "../files/tree";
+import { useFly } from "./useFly";
 import { FrameQueue } from "./frameQueue";
 import { GizmoDrag } from "./gizmoDrag";
 import { inputTags } from "./latency";
@@ -155,6 +156,10 @@ export function Viewport({
   const gizmo = useMemo(() => new GizmoDrag(session, EDITOR_ACTOR), [session]);
   const { src, status, request } = useStreamedView(session, world, viewMode);
   const navigate = useNavigate(session, setView);
+  // Fly mode (ADR-0383): while the right button is held, held flight keys move the camera.
+  const fly = useFly(navigate, nav.flySpeed);
+  const flying = fly.active;
+
   const latest = useRef({ view, size, active });
   useEffect(() => {
     latest.current = { view, size, active };
@@ -221,6 +226,8 @@ export function Viewport({
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      // While flying, W/A/S/D/Q/E steer the camera instead of picking tools (ADR-0383).
+      if (flying.current) return;
       const picked = toolForKey(e);
       if (picked) setTool(picked);
       if (e.key === "f" && !e.metaKey && !e.ctrlKey) void focusSelection();
@@ -235,7 +242,7 @@ export function Viewport({
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [focusSelection, navigate]);
+  }, [focusSelection, navigate, flying]);
 
   const pick = (x: number, y: number) => {
     if (!view) return;
@@ -275,6 +282,7 @@ export function Viewport({
       toTool((p) => pointerTool.down(p), e);
       return;
     }
+    if (button === 2) fly.start();
     // A left press may grab the engine-drawn gizmo, unless the shell's native input does (macOS).
     const grab =
       pageGrabsGizmo() && button === 0 && mode !== undefined && selected !== undefined
@@ -289,6 +297,11 @@ export function Viewport({
     const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
     if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
     if (d.grab) gizmo.move(local(e).x, local(e).y, e.timeStamp);
+    if (d.button === 2) {
+      navigate({ look: scaledDrag([dx, dy], nav.orbitSensitivity) });
+      [d.x, d.y] = [e.clientX, e.clientY];
+      return;
+    }
     if (d.button !== 1) return;
     navigate(
       d.shift
@@ -298,6 +311,7 @@ export function Viewport({
     [d.x, d.y] = [e.clientX, e.clientY];
   };
   const release = (d: Drag | undefined) => {
+    if (d?.button === 2) fly.stop();
     if (d?.grab) void d.grab.then(() => gizmo.end());
     if (d?.tool && pointerTool) void pointerTool.up().then(redraw);
   };

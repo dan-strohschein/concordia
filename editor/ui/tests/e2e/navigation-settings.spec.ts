@@ -54,3 +54,28 @@ test("a_trackpad_swipe_and_a_pinch_move_the_camera_not_the_page", async ({ page,
   await expect(image).not.toHaveAttribute("src", panned ?? "", { timeout: 15_000 });
   expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
 });
+
+// ADR-0383 (18.17): holding the right button looks around; W flies forward instead of picking the
+// Move tool.
+test("right_drag_looks_and_w_flies_without_changing_the_tool", async ({ page, engine }) => {
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const image = page.getByRole("img", { name: "Viewport" });
+  await expect(image).toBeVisible({ timeout: 20_000 });
+  const box = await page.getByTestId("viewport").boundingBox();
+  if (box === null) throw new Error("no viewport");
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(cx, cy);
+  const before = await image.getAttribute("src");
+
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(cx + 40, cy, { steps: 4 });
+  await expect(image).not.toHaveAttribute("src", before ?? "", { timeout: 15_000 });
+  const looked = await image.getAttribute("src");
+  await page.keyboard.down("w");
+  await expect(image).not.toHaveAttribute("src", looked ?? "", { timeout: 15_000 });
+  await page.keyboard.up("w");
+  await page.mouse.up({ button: "right" });
+
+  await expect(page.getByRole("button", { name: /^Select/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Move/ })).toHaveAttribute("aria-pressed", "false");
+});

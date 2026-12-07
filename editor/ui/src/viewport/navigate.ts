@@ -12,9 +12,13 @@ export interface NavParams {
   toggle_ortho?: boolean;
   focus?: Vec3;
   orbit?: [number, number];
+  /** Fly mode: turn the view about the eye by a drag of [dx, dy] pixels. */
+  look?: [number, number];
   pan?: [number, number];
   height?: number;
   zoom?: number;
+  /** Fly mode: move by [right, up, forward] metres. */
+  fly?: [number, number, number];
 }
 
 const add = (a: [number, number], b: [number, number]): [number, number] => [a[0] + b[0], a[1] + b[1]];
@@ -24,6 +28,9 @@ const only = (p: NavParams, ...keys: (keyof NavParams)[]) =>
 /** One move equal to `a` then `b`, or `undefined` if they cannot be combined. */
 export function mergeNav(a: NavParams, b: NavParams): NavParams | undefined {
   if (a.orbit && b.orbit && only(a, "orbit") && only(b, "orbit")) return { orbit: add(a.orbit, b.orbit) };
+  if (a.look && b.look && only(a, "look") && only(b, "look")) return { look: add(a.look, b.look) };
+  if (a.fly && b.fly && only(a, "fly") && only(b, "fly"))
+    return { fly: [a.fly[0] + b.fly[0], a.fly[1] + b.fly[1], a.fly[2] + b.fly[2]] };
   if (a.pan && b.pan && only(a, "pan", "height") && only(b, "pan", "height")) {
     const height = b.height ?? a.height;
     return { pan: add(a.pan, b.pan), ...(height === undefined ? {} : { height }) };

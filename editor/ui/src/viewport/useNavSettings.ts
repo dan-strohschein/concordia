@@ -4,11 +4,11 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 
 import { browserStore, type KeyValueStore } from "../files/recent";
-import { loadNav, type NavSettings, saveNav } from "./navSettings";
+import { loadNav, type NavSettings, saveNav, shellNav } from "./navSettings";
 
 /** Sends the settings to the desktop shell; nothing in a browser. */
 export function shellPush(settings: NavSettings): Promise<void> {
-  return isTauri() ? invoke("set_nav_settings", { settings }) : Promise.resolve();
+  return isTauri() ? invoke("set_nav_settings", { settings: shellNav(settings) }) : Promise.resolve();
 }
 
 export function useNavSettings(

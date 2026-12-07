@@ -1390,7 +1390,8 @@ impl Method for ViewportStats {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct ViewportNavigate;
 
-/// `viewport.navigate` params (applied in order: preset, toggle_ortho, focus, orbit, pan, zoom).
+/// `viewport.navigate` params (applied in order: preset, toggle_ortho, focus, orbit, look, pan, zoom,
+/// fly).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct ViewportNavigateParams {
@@ -1406,6 +1407,9 @@ pub struct ViewportNavigateParams {
     /// Orbit by a pointer drag of [dx, dy] pixels.
     #[serde(default)]
     pub orbit: Option<[f32; 2]>,
+    /// Turn the view about the eye by a pointer drag of [dx, dy] pixels (fly mode).
+    #[serde(default)]
+    pub look: Option<[f32; 2]>,
     /// Pan by a pointer drag of [dx, dy] pixels (needs `height`).
     #[serde(default)]
     pub pan: Option<[f32; 2]>,
@@ -1416,6 +1420,9 @@ pub struct ViewportNavigateParams {
     /// Zoom steps: positive zooms out.
     #[serde(default)]
     pub zoom: Option<f32>,
+    /// Move eye and target by [right, up, forward] metres: forward along the view, up along +Y.
+    #[serde(default)]
+    pub fly: Option<[f32; 3]>,
     /// Caller's input tag, echoed in `viewport.stats` for the redrawn frame.
     #[serde(default)]
     pub seq: Option<u64>,
@@ -1511,11 +1518,17 @@ impl SharedCamera {
         if let Some([dx, dy]) = p.orbit {
             camera.orbit(dx, dy);
         }
+        if let Some([dx, dy]) = p.look {
+            camera.look(dx, dy);
+        }
         if let Some([dx, dy]) = p.pan {
             camera.pan(dx, dy, pan_height);
         }
         if let Some(steps) = p.zoom {
             camera.zoom(steps);
+        }
+        if let Some(step) = p.fly {
+            camera.fly(step);
         }
         Ok(camera.view())
     }

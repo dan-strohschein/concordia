@@ -1,7 +1,7 @@
 // Editor → Settings… (ADR-0383): per-user editor settings. Changes apply at once.
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { DEFAULT_NAV, type NavSettings, SENSITIVITY, type Swipe, SWIPES } from "../viewport/navSettings";
+import { DEFAULT_NAV, FLY_SPEED, type NavSettings, SENSITIVITY, type Swipe, SWIPES } from "../viewport/navSettings";
 import "./shell.css";
 
 interface Props {
@@ -51,6 +51,22 @@ export function EditorSettings({ nav, onChange, onClose }: Props) {
           <output>{nav[key].toFixed(1)}×</output>
         </label>
       ))}
+      <label className="cn-settings-row">
+        <span>Fly speed</span>
+        <input
+          type="range"
+          aria-label="Fly speed"
+          min={FLY_SPEED.min}
+          max={FLY_SPEED.max}
+          step={0.5}
+          value={nav.flySpeed}
+          onChange={(e) => {
+            const value = Number(e.target.value);
+            if (Number.isFinite(value)) onChange({ ...nav, flySpeed: value });
+          }}
+        />
+        <output>{nav.flySpeed.toFixed(1)} m/s</output>
+      </label>
       <label className="cn-settings-row">
         <span>Trackpad swipe</span>
         <select

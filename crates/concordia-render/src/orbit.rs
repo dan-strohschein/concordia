@@ -57,11 +57,7 @@ impl Default for OrbitCamera {
 impl OrbitCamera {
     /// The engine view for this camera.
     pub fn view(&self) -> View {
-        let dir = Vec3::new(
-            self.yaw.sin() * self.pitch.cos(),
-            -self.pitch.sin(),
-            self.yaw.cos() * self.pitch.cos(),
-        );
+        let dir = self.direction();
         let far = (self.distance * 100.0).max(1000.0);
         let projection = if self.ortho {
             Projection::Orthographic {
@@ -89,6 +85,37 @@ impl OrbitCamera {
             self.yaw -= dx * ORBIT_SPEED;
             self.pitch = (self.pitch - dy * ORBIT_SPEED).clamp(-PITCH_LIMIT, PITCH_LIMIT);
         }
+    }
+
+    /// Turns the view about the eye by a pointer drag of (dx, dy) pixels (fly mode, ADR-0383): the
+    /// eye stays and the target swings round it; non-finite input is ignored.
+    pub fn look(&mut self, dx: f32, dy: f32) {
+        if !(dx.is_finite() && dy.is_finite()) {
+            return;
+        }
+        let eye = self.view().eye;
+        self.orbit(dx, dy);
+        self.target = eye - self.direction() * self.distance;
+    }
+
+    /// Moves the eye and target together by [right, up, forward] metres: forward along the view,
+    /// right across it level with the ground, up along world +Y (fly mode); non-finite is ignored.
+    pub fn fly(&mut self, [right, up, forward]: [f32; 3]) {
+        if !(right.is_finite() && up.is_finite() && forward.is_finite()) {
+            return;
+        }
+        let ahead = -self.direction();
+        let across = ahead.cross(Vec3::Y).normalize_or_zero();
+        self.target += across * right + Vec3::Y * up + ahead * forward;
+    }
+
+    /// The unit vector from the target to the eye.
+    fn direction(&self) -> Vec3 {
+        Vec3::new(
+            self.yaw.sin() * self.pitch.cos(),
+            -self.pitch.sin(),
+            self.yaw.cos() * self.pitch.cos(),
+        )
     }
 
     /// Pans by a drag of (dx, dy) pixels in a viewport `height` pixels tall (> 0).
