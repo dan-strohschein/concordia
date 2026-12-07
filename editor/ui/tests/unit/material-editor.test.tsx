@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
 import type { Field } from "../../src/inspector/widgets";
+import { ImageChooserProvider, useChooseImage } from "../../src/material/ImageChooser";
 import { MaterialEditor } from "../../src/material/MaterialEditor";
 import {
   DEFAULT_VIEW,
@@ -42,9 +43,17 @@ const carPaint = (): MaterialJson => ({
 
 const PNG = { mime_type: "image/png", data_base64: "AAAA" };
 
+const FILES = [
+  { path: "textures/rust.png", kind: "image", size: 1, asset: null, importer: "image" },
+  { path: "textures/moss.png", kind: "image", size: 1, asset: "b7", importer: "image" },
+  { path: "scenes/a.scene.ron", kind: "scene", size: 1, asset: null, importer: null },
+];
+
 async function setup(refuse = false) {
   let saved = carPaint();
   const engine = new FakeEngine({
+    "project.files": () => ({ files: FILES }),
+    "asset.import": () => ({ id: "c9" }),
     ...oneEntity({ translation: [0, 0, 0] }),
     "material.get": () => ({ material: saved, migrated: false, id: "a1" }),
     "material.preview": () => ({ image: PNG, width: 4, height: 4 }),
@@ -150,4 +159,60 @@ test("orbit_and_zoom_stay_in_range_and_quick_frames_ask_for_one_frame", () => {
   const quick = previewParams(carPaint(), DEFAULT_VIEW, 5000, 0.2, true);
   expect([quick["width"], quick["height"], quick["frames"]]).toEqual([1024, 1, 1]);
   expect("frames" in previewParams(carPaint(), DEFAULT_VIEW, 100, 100, false)).toBe(false);
+});
+
+test("the_file_button_lists_the_projects_images_and_imports_the_one_chosen", async () => {
+  const { engine } = await setup();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Choose Base Color Texture" }));
+  });
+  const list = await screen.findByRole("listbox", { name: "Project images" });
+  expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+    "textures/rust.png",
+    "textures/moss.png",
+  ]);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("option", { name: "textures/rust.png" }));
+  });
+  expect(engine.called("asset.import")).toEqual([{ path: "textures/rust.png", actor: "human:local" }]);
+  const saved = engine.called("material.edit").at(-1)?.["material"] as MaterialJson;
+  expect((saved.nodes["coat"] as { Slab: Record<string, unknown> }).Slab["base_color_texture"]).toBe("asset:c9");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the_system_picker_answers_when_there_is_one_and_its_refusal_shows", async () => {
+  const engine = new FakeEngine({
+    ...oneEntity({ translation: [0, 0, 0] }),
+    "project.files": () => ({ files: FILES }),
+  });
+  const session = await EditorSession.open(new EngineClient(engine));
+  const answers: (string | undefined)[] = [];
+  let picked: () => Promise<string | undefined> = () => Promise.resolve("textures/moss.png");
+  function Probe() {
+    const choose = useChooseImage();
+    const ask = () =>
+      void choose?.().then(
+        (r) => answers.push(r),
+        (e: unknown) => answers.push(String((e as Error).message)),
+      );
+    return <button onClick={ask}>pick</button>;
+  }
+  render(
+    <ImageChooserProvider session={session} picker={() => picked()}>
+      <Probe />
+    </ImageChooserProvider>,
+  );
+  const pick = async () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "pick" }));
+    });
+  await pick();
+  picked = () => Promise.reject(new Error("x.png is outside the project"));
+  await pick();
+  picked = () => Promise.resolve(undefined);
+  await pick();
+  // An imported image keeps its id: nothing is imported for it.
+  expect(answers).toEqual(["asset:b7", "x.png is outside the project", undefined]);
+  expect(engine.called("asset.import")).toHaveLength(0);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

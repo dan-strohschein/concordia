@@ -8,7 +8,9 @@ import type { ProjectFile } from "../files/tree";
 import { formatNumber, ValueEditor } from "../inspector/fields";
 import { hexToLinear, linearToHex } from "../inspector/math";
 import { defaultValue, type Field, type Widget } from "../inspector/widgets";
+import { Icon } from "../icons/Icon";
 import { DraftField } from "../ui/Field";
+import { useChooseImage } from "./ImageChooser";
 
 export interface LiveProps {
   label: string;
@@ -150,6 +152,15 @@ function Colour({
 /** A texture slot: the asset reference, set by typing or by dropping an image from the FileSystem dock. */
 function TextureSlot({ label, value, onCommit }: { label: string; value: unknown; onCommit: (v: unknown) => void }) {
   const [over, setOver] = useState(false);
+  const [refused, setRefused] = useState<string>();
+  const choose = useChooseImage();
+  const browse = () => {
+    setRefused(undefined);
+    choose?.().then(
+      (reference) => reference !== undefined && onCommit(reference),
+      (e: unknown) => setRefused(e instanceof Error ? e.message : String(e)),
+    );
+  };
   const text = typeof value === "string" ? value : "";
   return (
     <div
@@ -177,10 +188,20 @@ function TextureSlot({ label, value, onCommit }: { label: string; value: unknown
         parse={(t) => (t.trim() === "" ? null : t.trim())}
         onCommit={onCommit}
       />
+      {choose !== undefined && (
+        <button className="cn-mat-browse" aria-label={`Choose ${label}`} title="Choose an image file" onClick={browse}>
+          <Icon name="file" size={13} />
+        </button>
+      )}
       {text !== "" && (
         <button aria-label={`Clear ${label}`} onClick={() => onCommit(null)}>
           Clear
         </button>
+      )}
+      {refused !== undefined && (
+        <span role="alert" className="cn-mat-error">
+          {refused}
+        </span>
       )}
     </div>
   );

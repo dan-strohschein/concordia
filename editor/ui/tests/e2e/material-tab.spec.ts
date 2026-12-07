@@ -44,3 +44,20 @@ test("a_material_opens_in_its_tab_and_a_slider_previews_saves_and_undoes", async
   await expect.poll(() => readFileSync(join(engine.dir, PATH), "utf8")).toBe(TEXT);
   await expect(roughness).toHaveValue("0.8", { timeout: 10_000 });
 });
+
+test("the_file_button_puts_a_project_image_in_a_texture_slot", async ({ page, engine }) => {
+  mkdirSync(join(engine.dir, "materials"), { recursive: true });
+  writeFileSync(join(engine.dir, PATH), TEXT);
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const files = page.getByRole("tree", { name: "Project files" });
+  await expect(files.getByText("clay.material.ron", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await files.getByText("clay.material.ron", { exact: true }).dblclick();
+  await page.getByRole("button", { name: "Choose Base Color Texture" }).click();
+  await page.getByRole("option", { name: "assets/sky.hdr" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(() => readFileSync(join(engine.dir, PATH), "utf8"), { timeout: 10_000 })
+    .toMatch(/base_color_texture: Some\(/);
+  const tab = page.getByLabel(`Material: ${PATH}`);
+  await expect(tab.getByLabel("Base Color Texture", { exact: true })).toHaveValue(/^asset:/);
+});
