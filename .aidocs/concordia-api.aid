@@ -2578,7 +2578,7 @@
 ---
 
 @fn Engine.set_inactive_plugins
-@purpose Marks the known plugins that are not loaded now: the next `scene.open` keeps their components opaque even if their...
+@purpose Marks the known plugins that are not loaded now (their components open opaque); the open scene's opaque values of loaded plugins become typed at once
 @sig (mut self, plugins: impl IntoIterator[Item=PluginId]) -> None
 @source_file crates/concordia-api/src/engine.rs
 @source_line 246

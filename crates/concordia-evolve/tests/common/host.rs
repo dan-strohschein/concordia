@@ -353,8 +353,8 @@ impl LoadedPlugin for Linked {
     }
 }
 
-/// `hello.text` imports a `.greet` file as its upper-cased text; `hello.words` writes `words`
-/// greetings chosen by the seed.
+/// `hello.text` imports a `.greet` file as its upper-cased text (a prefab's text as a prefab);
+/// `hello.words` writes `words` greetings chosen by the seed.
 struct HelloCalls;
 
 impl PluginCalls for HelloCalls {
@@ -366,6 +366,16 @@ impl PluginCalls for HelloCalls {
         _settings: &Value,
     ) -> Result<ImportedAsset, PluginError> {
         assert_eq!(importer, super::IMPORTER);
+        if bytes.starts_with(b"// Concordia prefab") {
+            return Ok(ImportedAsset {
+                artifacts: vec![ImportedArtifact {
+                    path: String::new(),
+                    kind: "prefab".into(),
+                    bytes: bytes.to_vec(),
+                }],
+                notes: Vec::new(),
+            });
+        }
         let text = String::from_utf8_lossy(bytes).to_uppercase();
         Ok(ImportedAsset {
             artifacts: vec![ImportedArtifact {

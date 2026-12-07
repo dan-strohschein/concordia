@@ -145,14 +145,14 @@ pub(crate) fn apply(
             id,
             component,
             value,
-        } => opaque(world, reg, *id, component, value.clone())?,
+        } => opaque(world, *id, component, value.clone())?,
     })
 }
 
-/// Stores or clears an opaque value (ADR-0142); the inverse puts the previous one back.
+/// Stores or clears an opaque value (ADR-0142); the inverse puts the previous one back. The
+/// type may be registered (a plugin disabled live), but the entity must not hold it typed.
 fn opaque(
     world: &mut World,
-    reg: &TypeRegistry,
     id: EntityId,
     component: &str,
     value: Option<Value>,
@@ -160,13 +160,10 @@ fn opaque(
     if !world.contains(id) {
         return Err(EcsError::NoSuchEntity(id));
     }
-    let registered = reg
-        .get_by_name(component)
-        .is_some_and(|r| r.data::<concordia_terra::ReflectComponent>().is_some());
-    if registered {
+    if world.get_json(id, component).is_ok() {
         return Err(EcsError::Dynamic {
             component: component.to_owned(),
-            message: format!("{component} is a registered component, not an opaque one"),
+            message: format!("entity {id} has {component} typed; it can't also be opaque"),
         });
     }
     let previous = match value.is_none() && world.resource::<OpaqueTable>().is_none() {
