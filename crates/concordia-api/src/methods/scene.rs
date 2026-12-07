@@ -1,4 +1,4 @@
-//! `scene.new`, `scene.open`, `scene.save`, `scene.info`.
+//! `scene.new`, `scene.open`, `scene.save`, `scene.close`, `scene.info`.
 
 use std::path::{Path, PathBuf};
 
@@ -90,6 +90,25 @@ pub struct SceneSaveResult {
     pub bytes: u64,
     /// World hash at save.
     pub hash: String,
+}
+
+/// Close the open scene (ADR-0382); afterwards no scene is open.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct SceneClose;
+
+/// `scene.close` params.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct SceneCloseParams {
+    /// Throw away unsaved changes.
+    pub discard: Option<bool>,
+}
+
+/// `scene.close` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct SceneCloseResult {
+    /// The closed scene's project-relative path.
+    pub path: String,
 }
 
 /// Describe the open scene.
@@ -272,6 +291,26 @@ impl Method for SceneSave {
     }
 }
 
+impl Method for SceneClose {
+    const NAME: &'static str = "scene.close";
+    const MUTATES: bool = false;
+    type Params = SceneCloseParams;
+    type Result = SceneCloseResult;
+
+    fn call(
+        engine: &mut Engine,
+        ctx: &CallCtx,
+        p: SceneCloseParams,
+    ) -> Result<SceneCloseResult, ApiError> {
+        let path = engine.scene()?.path.clone();
+        ensure_replaceable(engine, ctx, p.discard)?;
+        engine.play = None;
+        engine.scene = None;
+        tracing::info!(target: "concordia::scene", path = %path, "scene closed");
+        Ok(SceneCloseResult { path })
+    }
+}
+
 impl Method for SceneInfo {
     const NAME: &'static str = "scene.info";
     const MUTATES: bool = false;
@@ -396,6 +435,7 @@ pub(crate) fn methods() -> Vec<MethodInfo> {
         MethodInfo::of::<SceneNew>(),
         MethodInfo::of::<SceneOpen>(),
         MethodInfo::of::<SceneSave>(),
+        MethodInfo::of::<SceneClose>(),
         MethodInfo::of::<SceneInfo>(),
         MethodInfo::of::<SceneText>(),
     ]

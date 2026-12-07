@@ -115,6 +115,14 @@ Each step restyles one area with the building blocks and tokens, turns on `no_co
 - The `just gate M18` recipe and `editor/ui/tests/e2e/m18.spec.ts`.
 - `editor/AGENTS.md` (theme rules: no colour literals, which hover effect means what, references), `editor/README.md`, `editor-ux.md`'s "Look and feel" section rewritten from "for now" to the shipped rules.
 
+### After the gate: project management (2026-12-07, the author's request; ADR-0382)
+Found while the author tried the editor by hand (PR #449 fixed the tab strip, Open Scene's Browse… and a tab per scene). Each step is its own PR, test-first.
+- **18.11: Close Scene and the project's name.** `scene.close` (event `closed`) and `project.info` in the Engine API; Scene → Close Scene closes the tab (the neighbour opens, or "No scene open"); the Scene dock reads `Scene :: <project>`. Tests: the engine methods (unit), the tab model and menu (UI unit), an e2e that closes a scene.
+- **18.12: Loading first, then the engine.** The editor window opens at once on a loading screen and starts its engine in the background, then the page connects; `--project` becomes optional. Tests: the shell starts without a project; the page shows loading until the engine is ready.
+- **18.13: The start screen and switching projects.** Project → Open Project… (folder picker), recent projects, Close Project; the start screen; switching asks to save, shows a loading dialog and relaunches the editor on the new project. Tests: recent projects (unit), the relaunch arguments (Rust unit), the start screen (UI unit and e2e).
+- **18.14: New, Save and Save As for projects.** New Project… (`concordia new`), Save Project (every unsaved document), Save Project As… (copy without `.concordia` or `.git`, then open the copy). Tests: the copy rules (Rust unit), the menu (UI unit).
+- **Then:** a scene picked from another project (the author decides; recommended: open that scene's project).
+
 ## Milestone gate
 `just gate M18` (it runs `just editor-test`, then `pnpm e2e` with `tests/e2e/m18.spec.ts`) asserts:
 1. `no_colour_literals_outside_the_theme` is on for every area (no `.todo` left).

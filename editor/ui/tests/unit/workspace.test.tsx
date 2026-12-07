@@ -11,6 +11,7 @@ import { PRESENCE_MS } from "../../src/workspace/presence";
 import { INITIAL, openTab, sceneShown, type Workspace as State } from "../../src/workspace/tabs";
 import { usePresence } from "../../src/workspace/usePresence";
 import { useSceneTabs } from "../../src/workspace/useSceneTabs";
+import { sceneDockTitle, useProjectName } from "../../src/shell/project";
 import { FakeEngine } from "./support/engine";
 
 const invoke = vi.fn<(command: string, args?: unknown) => Promise<void>>(() => Promise.resolve());
@@ -318,9 +319,66 @@ test("a_cancelled_switch_keeps_the_scene_tab", async () => {
   expect(change).not.toHaveBeenCalled();
 });
 
-test("the_only_scene_tab_has_no_close_button", async () => {
-  await mountScenes(sceneShown(INITIAL, "scenes/town.scene.ron"));
-  expect(screen.queryByRole("button", { name: "Close town" })).toBeNull();
+// Close Scene (M18 18.11): the last scene's tab closes the scene itself.
+test("closing_the_only_scene_tab_closes_the_scene", async () => {
+  const closeScene = vi.fn();
+  const session = await EditorSession.open(new EngineClient(engine()));
+  render(
+    <Workspace
+      session={session}
+      workspace={sceneShown(INITIAL, "scenes/town.scene.ron")}
+      onChange={() => {}}
+      onSwitchScene={() => Promise.resolve(true)}
+      onCloseScene={closeScene}
+      sceneName="Town"
+      studio={{ teamMode: false, roles: [], tasks: [] } as never}
+      agents={new Set()}
+      mark={() => {}}
+      scene={() => null}
+      panel={() => null}
+      openable={[]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Close town" }));
+  expect(closeScene).toHaveBeenCalledOnce();
+});
+
+test("a_closed_scene_reopens_its_neighbours_tab", async () => {
+  const e = new FakeEngine({
+    ...engine().handlers,
+    "scene.info": () => ({ name: "Town", path: "scenes/town.scene.ron", dirty: false }),
+  });
+  const session = await EditorSession.open(new EngineClient(e));
+  const reopen = vi.fn();
+  const { result } = renderHook(() => useSceneTabs(session, reopen));
+  await waitFor(() => expect(result.current[0].scene).toBe("scenes/town.scene.ron"));
+  await act(async () => {
+    e.event({ topic: "scene", event: "opened", path: "scenes/harbour_watch.scene.ron" });
+    await Promise.resolve();
+  });
+  await act(async () => {
+    e.event({ topic: "scene", event: "closed", path: "scenes/harbour_watch.scene.ron" });
+    await Promise.resolve();
+  });
+  expect(result.current[0].active).toBe("scene:scenes/town.scene.ron");
+  expect(reopen).toHaveBeenCalledWith("scenes/town.scene.ron");
+  await act(async () => {
+    e.event({ topic: "scene", event: "opened", path: "scenes/town.scene.ron" });
+    e.event({ topic: "scene", event: "closed", path: "scenes/town.scene.ron" });
+    await Promise.resolve();
+  });
+  expect(result.current[0].active).toBe("scene");
+  expect(reopen).toHaveBeenCalledTimes(1);
+});
+
+// The Scene dock names the open project (ADR-0382): "Scene :: <project>".
+test("the_scene_dock_names_the_project", async () => {
+  const e = new FakeEngine({ ...engine().handlers, "project.info": () => ({ name: "Lamplight", root: "/p" }) });
+  const session = await EditorSession.open(new EngineClient(e));
+  const { result } = renderHook(() => useProjectName(session));
+  await waitFor(() => expect(result.current).toBe("Lamplight"));
+  expect(sceneDockTitle("Lamplight")).toBe("Scene :: Lamplight");
+  expect(sceneDockTitle(undefined)).toBe("Scene");
 });
 
 test("scene_tabs_follow_the_engines_scene_events", async () => {

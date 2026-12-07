@@ -74,6 +74,7 @@ export function useSceneMenu(session: EditorSession) {
         },
       );
     },
+    close: () => attempt(() => files.close()),
     save: () => attempt(() => files.save()),
     saveAs: () =>
       attempt(async () => {
@@ -115,6 +116,7 @@ export function useSceneMenu(session: EditorSession) {
       "separator",
       { label: "Save Scene", shortcut: "⌘S", run: commands.save },
       { label: "Save Scene As…", shortcut: "⌘⇧S", run: commands.saveAs },
+      { label: "Close Scene", run: commands.close },
       "separator",
       { label: "Quit", shortcut: "⌘Q", run: commands.quit },
     ],
@@ -146,7 +148,16 @@ export function useSceneMenu(session: EditorSession) {
       )}
     </>
   );
-  return { menu, dialogs, error, name, file, openScene: commands.openPath, switchScene: commands.switchTo };
+  return {
+    menu,
+    dialogs,
+    error,
+    name,
+    file,
+    openScene: commands.openPath,
+    switchScene: commands.switchTo,
+    closeScene: commands.close,
+  };
 }
 
 /** Keeps the window title (and `dirty`) in step with the open scene; returns its name and file name. */

@@ -6,6 +6,7 @@ import {
   moveTab,
   neighbourScene,
   openTab,
+  sceneClosed,
   sceneSaved,
   sceneShown,
   sceneToOpen,
@@ -145,4 +146,24 @@ test("the_open_scenes_tab_closes_only_after_switching_and_the_last_never", () =>
   const closed = closeTab(back, "scene:scenes/b.scene.ron");
   expect(closed.tabs.map(tabId)).toEqual(["scene:scenes/a.scene.ron"]);
   expect(closed.active).toBe("scene:scenes/a.scene.ron");
+});
+
+// Close Scene (ADR-0382; M18 18.11): the engine closes its scene, and its tab goes.
+test("a_closed_scenes_tab_goes_and_its_neighbour_shows", () => {
+  let w = sceneShown(sceneShown(INITIAL, "scenes/a.scene.ron"), "scenes/b.scene.ron");
+  w = openTab(w, { kind: "board" });
+  w = sceneShown(w, "scenes/b.scene.ron");
+  const closed = sceneClosed(w, "scenes/b.scene.ron");
+  expect(closed.tabs.map(tabId)).toEqual(["scene:scenes/a.scene.ron", "board"]);
+  expect(closed.active).toBe("scene:scenes/a.scene.ron");
+  expect(closed.scene).toBeUndefined();
+});
+
+test("closing_the_last_scene_leaves_the_no_scene_tab", () => {
+  const w = openTab(sceneShown(INITIAL, "scenes/a.scene.ron"), { kind: "board" });
+  const closed = sceneClosed(w, "scenes/a.scene.ron");
+  expect(closed.tabs.map(tabId)).toEqual(["scene", "board"]);
+  expect(closed.active).toBe("board");
+  expect(closed.scene).toBeUndefined();
+  expect(sceneClosed(INITIAL, "scenes/x.scene.ron")).toBe(INITIAL);
 });

@@ -111,3 +111,23 @@ test("each_opened_scene_gets_a_tab_and_its_tab_switches_back", async ({ page, en
   await expect(tabs.getByRole("tab", { name: "second" })).toHaveCount(0);
   await expect(entity(page, "Ground")).toBeVisible();
 });
+
+// ADR-0382 (M18 18.11): the Scene dock names the project; Close Scene shows the neighbour, and the
+// last close leaves "No scene open".
+test("the_scene_dock_names_the_project_and_scenes_close", async ({ page, engine }) => {
+  await openEditor(page, engine);
+  await expect(page.getByRole("region", { name: "Scene dock" }).getByRole("heading")).toHaveText(
+    "Scene :: m1-physics-stack",
+  );
+  const tabs = page.getByRole("tablist", { name: "Workspace" });
+  await sceneMenu(page, /New Scene/);
+  await answerPath(page, "New Scene", "scenes/to_close.scene.ron");
+  await expect(tabs.getByRole("tab", { name: "to_close" })).toHaveAttribute("aria-selected", "true");
+  await sceneMenu(page, /Close Scene/);
+  await expect(tabs.getByRole("tab", { name: "to_close" })).toHaveCount(0);
+  await expect(tabs.getByRole("tab", { name: "stack", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(entity(page, "Ground")).toBeVisible();
+  await sceneMenu(page, /Close Scene/);
+  await expect(tabs.getByRole("tab", { name: "No scene open" })).toHaveAttribute("aria-selected", "true");
+  await expect(entity(page, "Ground")).toHaveCount(0);
+});
