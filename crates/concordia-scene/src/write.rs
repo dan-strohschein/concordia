@@ -122,10 +122,13 @@ fn write_components(out: &mut String, entity: &EntityDoc) -> Result<(), SceneErr
         rendered.insert(name, component(entity.id, name, value.as_ref())?);
     }
     for (name, kept) in &entity.opaque {
-        debug_assert!(!rendered.contains_key(name), "{name} is typed and opaque");
-        rendered
-            .entry(name)
-            .or_insert_with(|| kept.value().render(4));
+        if rendered.contains_key(name) {
+            return Err(SceneError::InvalidOpaque {
+                component: name.clone(),
+                message: format!("entity {} has it both typed and opaque", entity.id),
+            });
+        }
+        rendered.insert(name, kept.value().render(4));
     }
     out.push_str("            components: {\n");
     for (name, text) in rendered {

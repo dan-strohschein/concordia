@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use concordia_command::EditOp;
 use concordia_core::id::EntityId;
 use concordia_evolve_api::PluginId;
+use concordia_reflect::{DynReflect, TypeRegistry};
 use serde_json::Value;
 
 use crate::error::SceneError;
@@ -78,6 +79,13 @@ impl OpaqueComponent {
             ));
         }
         Self::new(&raw.name, raw.plugin, raw.value)
+    }
+
+    /// The value as its registered component type, read and validated as the scene reader does.
+    pub fn to_typed(&self, registry: &TypeRegistry) -> Result<Box<dyn DynReflect>, SceneError> {
+        let node = parse(&self.value.to_ron()).map_err(crate::read::syntax)?;
+        let registration = crate::read::component(registry, &self.name, node.pos)?;
+        crate::read::component_value(registration, &self.name, &node)
     }
 
     /// The op that stores this component on entity `id`.

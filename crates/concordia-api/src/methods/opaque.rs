@@ -15,9 +15,30 @@ pub(super) fn refuse_write(engine: &Engine, component: &str) -> Result<(), ApiEr
     }
 }
 
+/// Refuses adding or replacing `component` on an entity that keeps it opaque: a value that
+/// didn't fit its type when its plugin was enabled again (ADR-0142).
+pub(super) fn refuse_beside_opaque(
+    engine: &Engine,
+    world: Option<WorldSel>,
+    entity: &EntityRef,
+    component: &str,
+) -> Result<(), ApiError> {
+    match view(engine, world, entity, component)? {
+        None => Ok(()),
+        Some(_) => Err(ApiError::new(
+            ApiErrorKind::NotPermitted,
+            format!(
+                "this entity keeps {component} opaque (read-only): its saved value doesn't fit \
+                 the loaded type; fix the value in the scene file, then scene.open it again"
+            ),
+        )
+        .with("component", json!(component))),
+    }
+}
+
 /// The known plugin `component` belongs to when that plugin isn't loaded: its type is not
 /// registered, or the plugin is inactive (disabled or failed) though its type still is.
-pub(super) fn unloaded_plugin(engine: &Engine, component: &str) -> Option<PluginId> {
+fn unloaded_plugin(engine: &Engine, component: &str) -> Option<PluginId> {
     let options = engine.scene_read_options();
     let plugin = options.plugin_of(component)?;
     let registered = super::require_component(engine, component).is_ok();
