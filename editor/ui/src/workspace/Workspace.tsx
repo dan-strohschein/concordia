@@ -91,7 +91,15 @@ export function Workspace(props: Props) {
   };
   const sceneShows = workspace.tabs.some((t) => t.kind === "scene" && tabId(t) === workspace.active);
   return (
-    <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", height: "100%", minHeight: 0 }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateRows: "auto minmax(0, 1fr)",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        height: "100%",
+        minHeight: 0,
+      }}
+    >
       <WorkspaceTabs
         workspace={workspace}
         sceneName={sceneName}

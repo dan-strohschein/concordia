@@ -219,7 +219,7 @@ export function Editor({ session }: { session: EditorSession }) {
             </section>
           )}
         </div>
-        <main style={{ minHeight: 0 }}>
+        <main style={{ minHeight: 0, minWidth: 0 }}>
           <Workspace
             session={session}
             workspace={workspace}

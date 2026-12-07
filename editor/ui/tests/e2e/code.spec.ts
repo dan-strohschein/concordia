@@ -87,3 +87,15 @@ test("saving_over_a_file_changed_on_disk_asks_first", async ({ page, engine }) =
   await expect(banner).toHaveCount(0);
   expect(disk(engine)).toContain("// mine");
 });
+
+test("long_lines_scroll_inside_the_code_tab_and_never_push_the_docks", async ({ page, engine }) => {
+  seed(engine);
+  writeFileSync(join(engine.dir, PATH), `fn wide() { ${"let x = 1; ".repeat(60)}}\n`);
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  await page.getByRole("tree", { name: "Project files" }).getByText("lib.rs", { exact: true }).dblclick();
+  await expect(page.getByLabel(`Code: ${PATH}`).locator(".cm-content")).toContainText("fn wide()");
+  const panel = await page.getByRole("region", { name: "Code panel" }).boundingBox();
+  const inspector = await page.getByRole("region", { name: "Inspector dock" }).boundingBox();
+  expect((panel?.x ?? 0) + (panel?.width ?? 0)).toBeLessThanOrEqual((inspector?.x ?? 0) + 0.5);
+});

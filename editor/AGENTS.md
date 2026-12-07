@@ -61,6 +61,7 @@ The webview spans the window's content view including the area under the title b
   - Text and undo: each tab keeps its own text and undo history.
   - Shared state: `code/documents.ts` (`CodeDocuments`) holds the unsaved paths and each tab's save, undo, redo and close. The Edit menu and the close guards use it (`useCodeGuard`, passed to `useSceneMenu` as `CloseFirst`).
   - Shortcuts: window-wide shortcuts skip typing (`ui/typing.ts`'s `isTyping`), so ⌘Z, ⌘S and the viewport's tool keys stay with the code tab.
+  - Languages: CodeMirror's packs for Rust, C/C++, TypeScript/JavaScript, JSON, Markdown and YAML; its legacy modes for TOML, Go, Swift and WAT; our own `code/grammars/` (one `wordsLanguage` tokenizer) for RON, Slang, WIT and Zig. The grammars were written from public descriptions only: the RON spec (ron-rs README), the Slang user guide, the WIT reference (component-model docs) and the Zig language reference.
   - Saving: a save calls `file.write` with the version the tab read. If the file changed on disk since then, the engine refuses and the tab offers Reload or Overwrite.
 - **The window status bar** (`shell/StatusBar.tsx`) holds whole-window readouts (render stats); keep the viewport toolbar for tools.
 - **A new colour or text pairing goes in `tokens.ts`,** with its pair in `TEXT_PAIRS` or `DISTINCT_PAIRS` so the contrast tests cover it.
