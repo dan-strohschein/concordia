@@ -36,6 +36,7 @@ import {
   type Variant,
 } from "./graphModel";
 import { LiveRow } from "./LiveField";
+import { ImageChooserProvider } from "./ImageChooser";
 import { loadMaterial, reason, type Loaded } from "./load";
 import { CardActions, MaterialCard } from "./MaterialCard";
 import { MaterialPreview } from "./MaterialPreview";
@@ -157,124 +158,126 @@ export function MaterialGraph({ session, path, shown }: Props) {
 
   const status = error?.text ?? unfinished;
   return (
-    <CardActions.Provider value={{ remove }}>
-      <div className="cn-graph cn-mat-graph" aria-label={`Material graph: ${path}`}>
-        <div className="cn-graph-bar">
-          <span className="cn-graph-path">{path}</span>
-          <span style={{ flex: 1 }} />
-          <Button
-            title="Lays the cards out again from the output"
-            onClick={() => {
-              setAt({});
-              requestAnimationFrame(() => void flowApi?.fitView({ padding: 0.2 }));
-            }}
-          >
-            Tidy
-          </Button>
-          {draft !== undefined && (
+    <ImageChooserProvider session={session}>
+      <CardActions.Provider value={{ remove }}>
+        <div className="cn-graph cn-mat-graph" aria-label={`Material graph: ${path}`}>
+          <div className="cn-graph-bar">
+            <span className="cn-graph-path">{path}</span>
+            <span style={{ flex: 1 }} />
             <Button
+              title="Lays the cards out again from the output"
               onClick={() => {
-                setDraft(undefined);
-                setError(undefined);
+                setAt({});
+                requestAnimationFrame(() => void flowApi?.fitView({ padding: 0.2 }));
               }}
             >
-              Revert
+              Tidy
             </Button>
+            {draft !== undefined && (
+              <Button
+                onClick={() => {
+                  setDraft(undefined);
+                  setError(undefined);
+                }}
+              >
+                Revert
+              </Button>
+            )}
+          </div>
+          {status !== undefined && (
+            <div role="alert" className="cn-mat-error">
+              {status}
+            </div>
           )}
-        </div>
-        {status !== undefined && (
-          <div role="alert" className="cn-mat-error">
-            {status}
-          </div>
-        )}
-        <div className="cn-graph-body">
-          <div className="cn-graph-palette">
-            <div className="cn-graph-palette-hint">Drag a node onto the graph</div>
-            <ul role="listbox" aria-label="nodes" className="cn-graph-options">
-              {PALETTE.map(({ variant, title, doc }) => {
-                const family = variant === "Slab" ? "layer" : "operator";
-                return (
-                  <li
-                    key={variant}
-                    role="option"
-                    aria-selected={false}
-                    title={doc}
-                    className="cn-graph-option"
-                    data-effect="edge"
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(DRAG_TYPE, variant);
-                      e.dataTransfer.effectAllowed = "copy";
-                    }}
-                    onClick={() => add(variant)}
-                    style={{ "--node": `var(--n-${family})` } as React.CSSProperties}
-                  >
-                    <Icon name="grip" size={14} />
-                    <span>{title}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          <div
-            className="cn-graph-canvas"
-            onDragOver={(e) => {
-              if (e.dataTransfer.types.includes(DRAG_TYPE)) {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "copy";
-              }
-            }}
-            onDrop={drop}
-          >
-            <ReactFlow
-              onInit={setFlowApi}
-              fitViewOptions={{ padding: 0.2 }}
-              minZoom={0.1}
-              nodes={nodes}
-              edges={graph.edges}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              connectionLineStyle={{ stroke: "var(--t-layer)", strokeWidth: 2 }}
-              colorMode="dark"
-              fitView
-              onNodesChange={onNodesChange}
-              onConnect={onConnect}
-              onEdgesDelete={onEdgesDelete}
-              onPaneClick={() => setSelected(undefined)}
-              deleteKeyCode={["Backspace", "Delete"]}
-              onNodesDelete={(ns) => save(ns.reduce((m, n) => removeNode(m, n.id), material))}
+          <div className="cn-graph-body">
+            <div className="cn-graph-palette">
+              <div className="cn-graph-palette-hint">Drag a node onto the graph</div>
+              <ul role="listbox" aria-label="nodes" className="cn-graph-options">
+                {PALETTE.map(({ variant, title, doc }) => {
+                  const family = variant === "Slab" ? "layer" : "operator";
+                  return (
+                    <li
+                      key={variant}
+                      role="option"
+                      aria-selected={false}
+                      title={doc}
+                      className="cn-graph-option"
+                      data-effect="edge"
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(DRAG_TYPE, variant);
+                        e.dataTransfer.effectAllowed = "copy";
+                      }}
+                      onClick={() => add(variant)}
+                      style={{ "--node": `var(--n-${family})` } as React.CSSProperties}
+                    >
+                      <Icon name="grip" size={14} />
+                      <span>{title}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div
+              className="cn-graph-canvas"
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes(DRAG_TYPE)) {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                }
+              }}
+              onDrop={drop}
             >
-              <Background gap={20} size={1.6} />
-              <Controls showInteractive={false} />
-            </ReactFlow>
-            <div className="cn-graph-check" data-ok={status === undefined} aria-live="polite">
-              {status === undefined ? "saved" : draft !== undefined ? "not saved" : "refused"}
+              <ReactFlow
+                onInit={setFlowApi}
+                fitViewOptions={{ padding: 0.2 }}
+                minZoom={0.1}
+                nodes={nodes}
+                edges={graph.edges}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                connectionLineStyle={{ stroke: "var(--t-layer)", strokeWidth: 2 }}
+                colorMode="dark"
+                fitView
+                onNodesChange={onNodesChange}
+                onConnect={onConnect}
+                onEdgesDelete={onEdgesDelete}
+                onPaneClick={() => setSelected(undefined)}
+                deleteKeyCode={["Backspace", "Delete"]}
+                onNodesDelete={(ns) => save(ns.reduce((m, n) => removeNode(m, n.id), material))}
+              >
+                <Background gap={20} size={1.6} />
+                <Controls showInteractive={false} />
+              </ReactFlow>
+              <div className="cn-graph-check" data-ok={status === undefined} aria-live="polite">
+                {status === undefined ? "saved" : draft !== undefined ? "not saved" : "refused"}
+              </div>
             </div>
-          </div>
-          <aside className="cn-mat-graph-side" aria-label="Node settings">
-            <div className="cn-mat-graph-preview">
-              <MaterialPreview
-                session={session}
-                // An unfinished draft can't render: the preview keeps the saved material.
-                material={unfinished === undefined ? material : loaded.material}
-                view={view}
-                onView={setView}
-                shown={shown}
-                compact
+            <aside className="cn-mat-graph-side" aria-label="Node settings">
+              <div className="cn-mat-graph-preview">
+                <MaterialPreview
+                  session={session}
+                  // An unfinished draft can't render: the preview keeps the saved material.
+                  material={unfinished === undefined ? material : loaded.material}
+                  view={view}
+                  onView={setView}
+                  shown={shown}
+                  compact
+                />
+              </div>
+              <NodeSettings
+                loaded={loaded}
+                material={material}
+                selected={selected}
+                onSelect={setSelected}
+                onLive={setDraft}
+                onCommit={save}
               />
-            </div>
-            <NodeSettings
-              loaded={loaded}
-              material={material}
-              selected={selected}
-              onSelect={setSelected}
-              onLive={setDraft}
-              onCommit={save}
-            />
-          </aside>
+            </aside>
+          </div>
         </div>
-      </div>
-    </CardActions.Provider>
+      </CardActions.Provider>
+    </ImageChooserProvider>
   );
 }
 

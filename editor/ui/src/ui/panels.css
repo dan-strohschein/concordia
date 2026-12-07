@@ -652,6 +652,54 @@
 .cn-mat-texture[data-over="true"] {
   outline: 1px dashed var(--c-ion);
 }
+.cn-mat-texture {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.cn-mat-texture > input {
+  flex: 1;
+  min-width: 0;
+}
+.cn-mat-browse {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--c-haze);
+  background: var(--c-hull);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cn-mat-browse:hover,
+.cn-mat-browse:focus-visible {
+  color: var(--c-ion);
+  border-color: var(--c-ion);
+}
+.cn-mat-texture > .cn-mat-error {
+  flex-basis: 100%;
+}
+.cn-mat-images {
+  max-height: 260px;
+  min-width: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font: var(--size-xs) var(--font-mono);
+}
+.cn-mat-images > li {
+  padding: 4px var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cn-mat-images > li:hover,
+.cn-mat-images > li:focus-visible {
+  color: var(--c-ion);
+  background: var(--c-hull);
+}
 .cn-mat-option {
   display: flex;
   flex-direction: column;

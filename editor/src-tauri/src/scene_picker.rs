@@ -1,5 +1,6 @@
-//! Open Scene's "Browse…": the system file picker, opened in the project folder, whose answer
-//! must be a scene inside the project (the engine opens project-relative paths only).
+//! The system file picker, opened in the project folder, whose answer must be a file inside the
+//! project (the engine opens project-relative paths only): Open Scene's "Browse…" and a
+//! material's texture slots.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -23,6 +24,32 @@ impl ScenePicker {
 
     /// `picked` as a project-relative scene path (`scenes/a.scene.ron`), or why it can't be one.
     pub fn relative(&self, picked: &Path) -> Result<String, String> {
+        let path = self.inside(picked)?;
+        if !path.ends_with(".scene.ron") {
+            return Err(format!(
+                "{} is not a scene (a .scene.ron file)",
+                picked.display()
+            ));
+        }
+        Ok(path)
+    }
+
+    /// `picked` as a project-relative image path (`textures/a.png`), or why it can't be one.
+    pub fn relative_image(&self, picked: &Path) -> Result<String, String> {
+        let path = self.inside(picked)?;
+        let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+        if !extension.is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.as_str())) {
+            return Err(format!(
+                "{} is not an image ({})",
+                picked.display(),
+                IMAGE_EXTENSIONS.join(", ")
+            ));
+        }
+        Ok(path)
+    }
+
+    /// `picked` as a project-relative path with `/` separators, or why it isn't inside the project.
+    fn inside(&self, picked: &Path) -> Result<String, String> {
         let picked = std::fs::canonicalize(picked).unwrap_or_else(|_| picked.to_owned());
         let inside = picked.strip_prefix(&self.project).map_err(|_| {
             format!(
@@ -43,16 +70,12 @@ impl ScenePicker {
                 )),
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let path = parts.join("/");
-        if !path.ends_with(".scene.ron") {
-            return Err(format!(
-                "{} is not a scene (a .scene.ron file)",
-                picked.display()
-            ));
-        }
-        Ok(path)
+        Ok(parts.join("/"))
     }
 }
+
+/// The image files the engine imports as textures.
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "hdr"];
 
 /// Shows the system file picker in the project folder; the chosen scene, project-relative, or
 /// `None` when cancelled.
@@ -76,6 +99,28 @@ pub async fn pick_scene(
     picker.relative(&path).map(Some)
 }
 
+/// Shows the system file picker in the project folder for an image; the chosen image,
+/// project-relative, or `None` when cancelled.
+#[tauri::command]
+pub async fn pick_image(
+    app: tauri::AppHandle,
+    picker: tauri::State<'_, ScenePicker>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose Image")
+        .set_directory(picker.project())
+        .add_filter("Image", IMAGE_EXTENSIONS)
+        .blocking_pick_file();
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    picker.relative_image(&path).map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +130,8 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("levels/deep")).unwrap();
         std::fs::write(dir.path().join("levels/deep/b.scene.ron"), "").unwrap();
         std::fs::write(dir.path().join("notes.ron"), "").unwrap();
+        std::fs::create_dir_all(dir.path().join("textures")).unwrap();
+        std::fs::write(dir.path().join("textures/rust.PNG"), "").unwrap();
         let picker = ScenePicker::new(dir.path());
         (dir, picker)
     }
@@ -120,5 +167,32 @@ mod tests {
         let (dir, picker) = project();
         let sneaky = dir.path().join("levels/../../elsewhere.scene.ron");
         assert!(picker.relative(&sneaky).is_err());
+    }
+
+    #[test]
+    fn an_image_inside_the_project_becomes_project_relative() {
+        let (dir, picker) = project();
+        assert_eq!(
+            picker.relative_image(&dir.path().join("textures/rust.PNG")),
+            Ok("textures/rust.PNG".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_not_an_image_is_refused() {
+        let (dir, picker) = project();
+        let err = picker
+            .relative_image(&dir.path().join("notes.ron"))
+            .unwrap_err();
+        assert!(err.contains("not an image"), "{err}");
+        let other = tempfile::tempdir().unwrap();
+        let outside = other.path().join("x.png");
+        std::fs::write(&outside, "").unwrap();
+        assert!(
+            picker
+                .relative_image(&outside)
+                .unwrap_err()
+                .contains("outside the project")
+        );
     }
 }

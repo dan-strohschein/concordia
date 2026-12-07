@@ -494,6 +494,7 @@ fn main() {
             launcher::launcher_run,
             launcher::launcher_stop,
             scene_picker::pick_scene,
+            scene_picker::pick_image,
             startup::engine_status,
             projects::pick_project,
             set_nav_settings,

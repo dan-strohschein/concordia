@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import { ImageChooserProvider } from "./ImageChooser";
 import { loadMaterial, reason, type Loaded } from "./load";
 import { MaterialPreview } from "./MaterialPreview";
 import { MaterialSettings } from "./MaterialSettings";
@@ -56,41 +57,43 @@ export function MaterialEditor({ session, path, shown, actions }: Props) {
     );
   };
   return (
-    <div className="cn-mat" aria-label={`Material: ${path}`}>
-      <MaterialPreview session={session} material={material} view={view} onView={setView} shown={shown} />
-      <div className="cn-mat-side">
-        <div className="cn-mat-title">
-          <span className="cn-mat-path">{path}</span>
-          {draft !== undefined && error !== undefined && (
-            <button
-              onClick={() => {
-                setDraft(undefined);
-                setError(undefined);
-              }}
-            >
-              Revert
-            </button>
+    <ImageChooserProvider session={session}>
+      <div className="cn-mat" aria-label={`Material: ${path}`}>
+        <MaterialPreview session={session} material={material} view={view} onView={setView} shown={shown} />
+        <div className="cn-mat-side">
+          <div className="cn-mat-title">
+            <span className="cn-mat-path">{path}</span>
+            {draft !== undefined && error !== undefined && (
+              <button
+                onClick={() => {
+                  setDraft(undefined);
+                  setError(undefined);
+                }}
+              >
+                Revert
+              </button>
+            )}
+          </div>
+          {loaded.migrated && (
+            <p className="cn-mat-note">An M1 material: the first change saves it as a layered material.</p>
           )}
+          {error !== undefined && (
+            <p role="alert" className="cn-mat-error">
+              {error}
+            </p>
+          )}
+          <MaterialSettings
+            material={material}
+            materialWidget={loaded.materialWidget}
+            layerWidget={loaded.layerWidget}
+            layer={shownLayer}
+            onLayer={setLayer}
+            onLive={setDraft}
+            onCommit={commit}
+            actions={actions}
+          />
         </div>
-        {loaded.migrated && (
-          <p className="cn-mat-note">An M1 material: the first change saves it as a layered material.</p>
-        )}
-        {error !== undefined && (
-          <p role="alert" className="cn-mat-error">
-            {error}
-          </p>
-        )}
-        <MaterialSettings
-          material={material}
-          materialWidget={loaded.materialWidget}
-          layerWidget={loaded.layerWidget}
-          layer={shownLayer}
-          onLayer={setLayer}
-          onLive={setDraft}
-          onCommit={commit}
-          actions={actions}
-        />
       </div>
-    </div>
+    </ImageChooserProvider>
   );
 }

@@ -19,6 +19,8 @@ Until now there was only the Inspector's generic material fields. There was no w
 4. **Live editing in the tab:** a drag previews drafts through `material.preview`, and letting go saves once with `material.edit`. One ⌘Z undoes one finished change (the author's choice).
 5. **The layer graph (18.25)** shows `Material.nodes` as a graph: layers (`Slab`), Stack (`Vertical`), Blend (`Horizontal`), Coverage, and the output.
    - Node positions are not stored. The graph is laid out automatically from the root, because materials are small trees and a stored layout would change the file format every hand-written material uses.
+   - An edit in the graph is a pure function of the material. A finished change saves with one `material.edit`. An unfinished one (a card not yet wired to the output, an input left open) stays an unsaved draft, with the editor's reason shown; the preview keeps showing the saved material until then.
+   - Both tabs re-read the material on every `edit` event, because edit events don't name the documents they change.
    - The per-pixel shader graph follows straight after (18.27–18.29, ADR-0386).
 
 ## Consequences
