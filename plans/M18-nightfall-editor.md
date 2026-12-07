@@ -151,6 +151,14 @@ Zoom was far too sensitive (one whole step per scroll event, and a trackpad send
 ## Open questions
 - None blocking. The theme lab's tweaks (accent shades, sound levels) may move during 18.5–18.9 reviews; tokens make that a one-line change.
 
+### After the gate: code tabs (2026-12-07, the author's request; ADR-0384)
+A small VS Code in the editor: open a project's code and text files in a central tab, with syntax highlighting, Save, Undo, Redo and Close, for every language the engine supports. The author chose VS Code-style undo (per file) and asked for Build & Reload. From here on the author dropped test-first: build each step, then add the tests worth having.
+- **18.18: `file.read` / `file.write`.** Text files inside the project (not hidden or build folders, at most 2 MB); a write is refused (`saved: false`) when the file changed on disk since its version, unless forced; undoable with a scene open, straight to disk without one; editor-only. **Done:** `methods/file.rs`, `tests/file_methods.rs`.
+- **18.19: The code tab.** CodeMirror 6; open from the FileSystem dock; per-tab text and undo, ● when unsaved; ⌘S, ⌘Z, ⇧⌘Z and ⌘W go to the focused code tab; closing unsaved asks; Rust, TOML, JSON and Markdown highlighting.
+- **18.20: Every engine language.** C/C++, TypeScript (AssemblyScript), Go, Swift, Zig, plus our own RON, Slang and WIT highlighting; one extension table shared with the engine's list.
+- **18.21: Agents and the disk.** A clean tab reloads when its file changes on disk; an unsaved one asks; code settings (font size, tabs, wrap); Save Project saves code tabs.
+- **18.22: Build & Reload.** `script.build` builds a script module with the user's toolchain, shows compiler errors in the tab and reloads the module.
+
 ## ADRs to write (block 0380–0399)
 - **0380** The editor's visual identity: Nightfall (tokens, two crews' colours, type, icons, hover jobs, sound). Amends ADR-0004's and `editor-ux.md`'s "basic look for now".
 - **0381** The tabbed viewport: drag-and-drop editors open as viewport tabs; the native viewport hides while another tab shows. Amends the default layout in `editor-ux.md`.

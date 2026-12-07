@@ -74,6 +74,16 @@ expression: index
     "name": "events.unsubscribe"
   },
   {
+    "description": "Read a project text file for a code tab.",
+    "mutates": false,
+    "name": "file.read"
+  },
+  {
+    "description": "Save a project text file from a code tab, unless it changed on disk since it was read.",
+    "mutates": true,
+    "name": "file.write"
+  },
+  {
     "description": "Read recent engine log records (stderr logs are also kept in memory for this).",
     "mutates": false,
     "name": "log.tail"
