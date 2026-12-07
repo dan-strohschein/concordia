@@ -2,6 +2,8 @@
 
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::Arc;
+use std::time::Duration;
 
 use concordia_testkit::golden::RgbaImage;
 use rmcp::ServiceExt;
@@ -9,7 +11,7 @@ use rmcp::model::{
     CallToolRequestParams, CallToolResult, ClientConfig, ReadResourceRequestParams,
     ResourceContents, Tool,
 };
-use rmcp::service::{RoleClient, RunningService};
+use rmcp::service::{NotificationContext, RoleClient, RunningService};
 use rmcp::transport::TokioChildProcess;
 use serde_json::Value;
 
@@ -22,9 +24,27 @@ pub struct ToolError {
     pub data: Option<Value>,
 }
 
+/// The client's handler: its info, and a count of `notifications/tools/list_changed`.
+#[derive(Clone)]
+struct Handler {
+    info: ClientConfig,
+    tools_changed: Arc<tokio::sync::watch::Sender<u64>>,
+}
+
+impl rmcp::ClientHandler for Handler {
+    fn get_info(&self) -> ClientConfig {
+        self.info.clone()
+    }
+
+    async fn on_tool_list_changed(&self, _: NotificationContext<RoleClient>) {
+        self.tools_changed.send_modify(|n| *n += 1);
+    }
+}
+
 /// A running MCP server child process plus a connected client.
 pub struct McpClient {
-    service: RunningService<RoleClient, ClientConfig>,
+    service: RunningService<RoleClient, Handler>,
+    tools_changed: tokio::sync::watch::Receiver<u64>,
 }
 
 impl McpClient {
@@ -50,11 +70,41 @@ impl McpClient {
             .stderr(Stdio::inherit())
             .spawn()
             .map_err(|e| format!("spawn {}: {e}", bin.display()))?;
-        let service = info
+        let (sender, tools_changed) = tokio::sync::watch::channel(0);
+        let handler = Handler {
+            info,
+            tools_changed: Arc::new(sender),
+        };
+        let service = handler
             .serve(transport)
             .await
             .map_err(|e| format!("handshake: {e}"))?;
-        Ok(Self { service })
+        Ok(Self {
+            service,
+            tools_changed,
+        })
+    }
+
+    /// How many `notifications/tools/list_changed` arrived so far.
+    pub fn tools_changed_count(&self) -> u64 {
+        *self.tools_changed.borrow()
+    }
+
+    /// Waits up to `timeout` for a `notifications/tools/list_changed` after the `seen`-th one;
+    /// the new count, or an error naming the wait.
+    pub async fn tools_changed_after(&self, seen: u64, timeout: Duration) -> Result<u64, String> {
+        let mut rx = self.tools_changed.clone();
+        let wait = rx.wait_for(|n| *n > seen);
+        match tokio::time::timeout(timeout, wait).await {
+            Ok(Ok(n)) => Ok(*n),
+            Ok(Err(_)) => Err("the client stopped".to_owned()),
+            Err(_) => Err(format!("no tools/list_changed within {timeout:?}")),
+        }
+    }
+
+    /// The server's `initialize` result (capabilities, server info, instructions).
+    pub fn server_info(&self) -> Option<std::sync::Arc<rmcp::model::ServerPeerInfo>> {
+        self.service.peer_info()
     }
 
     /// Every tool, in server order.

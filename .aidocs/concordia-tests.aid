@@ -1775,8 +1775,9 @@
 @kind struct
 @purpose A running MCP server child process plus a connected client
 @fields
-  service: RunningService[RoleClient, ClientConfig]
-@methods spawn, spawn_with, tools, call, call_raw, screenshot, read, server_name, shutdown
+  service: RunningService[RoleClient, Handler]
+  tools_changed: watch.Receiver[u64]
+@methods spawn, spawn_with, tools_changed_count, tools_changed_after, server_info, tools, call, call_raw, screenshot, read, server_name, shutdown
 @source_file tests/src/mcp_client.rs
 @source_line 26
 
@@ -1787,7 +1788,7 @@
 @sig async (bin: Path, args: [str]) -> McpClient ! str
 @calls [McpClient.spawn_with]
 @source_file tests/src/mcp_client.rs
-@source_line 33
+@source_line 53
 
 ---
 
@@ -1795,7 +1796,31 @@
 @purpose Like [`McpClient::spawn`] with custom client info (e.g. an older protocol version)
 @sig async (bin: Path, args: [str], info: ClientConfig) -> McpClient ! str
 @source_file tests/src/mcp_client.rs
-@source_line 38
+@source_line 58
+
+---
+
+@fn McpClient.tools_changed_count
+@purpose How many `notifications/tools/list_changed` arrived so far
+@sig (self) -> u64
+@source_file tests/src/mcp_client.rs
+@source_line 89
+
+---
+
+@fn McpClient.tools_changed_after
+@purpose Waits up to `timeout` for a `notifications/tools/list_changed` after the `seen`-th one; the new count, or an error naming the wait
+@sig async (self, seen: u64, timeout: Duration) -> u64 ! str
+@source_file tests/src/mcp_client.rs
+@source_line 95
+
+---
+
+@fn McpClient.server_info
+@purpose The server's `initialize` result (capabilities, server info, instructions)
+@sig (self) -> Arc[ServerPeerInfo]?
+@source_file tests/src/mcp_client.rs
+@source_line 106
 
 ---
 
@@ -1803,7 +1828,7 @@
 @purpose Every tool, in server order
 @sig async (self) -> [Tool]
 @source_file tests/src/mcp_client.rs
-@source_line 61
+@source_line 111
 
 ---
 
@@ -1812,7 +1837,7 @@
 @sig async (self, tool: str, arguments: Value) -> Value ! ToolError
 @calls [McpClient.call_raw]
 @source_file tests/src/mcp_client.rs
-@source_line 66
+@source_line 116
 
 ---
 
@@ -1820,7 +1845,7 @@
 @purpose Calls a tool and returns the whole MCP result (content items such as images included)
 @sig async (self, tool: str, arguments: Value) -> CallToolResult
 @source_file tests/src/mcp_client.rs
-@source_line 84
+@source_line 134
 
 ---
 
@@ -1829,7 +1854,7 @@
 @sig async (self, arguments: Value) -> RgbaImage ! str
 @calls [McpClient.call_raw, concordia-testkit.RgbaImage.from_png]
 @source_file tests/src/mcp_client.rs
-@source_line 96
+@source_line 146
 
 ---
 
@@ -1837,7 +1862,7 @@
 @purpose Reads a text resource
 @sig async (self, uri: str) -> str
 @source_file tests/src/mcp_client.rs
-@source_line 121
+@source_line 171
 
 ---
 
@@ -1845,7 +1870,7 @@
 @purpose The server's advertised name
 @sig (self) -> str?
 @source_file tests/src/mcp_client.rs
-@source_line 134
+@source_line 184
 
 ---
 
@@ -1853,7 +1878,7 @@
 @purpose Stops the client and the child process
 @sig async (self) -> None
 @source_file tests/src/mcp_client.rs
-@source_line 141
+@source_line 191
 
 ---
 

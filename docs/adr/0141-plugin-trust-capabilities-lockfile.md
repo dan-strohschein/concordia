@@ -1,5 +1,5 @@
 # ADR-0141: Plugin trust, capabilities and the lockfile
-- Status: Proposed (M6 6.0 stub, 2026-12-05; completed by 6.1 (lockfile), 6.3 (native approval) and 6.4 (WASM capabilities), accepted at the M6 gate)
+- Status: Accepted (M6 gate, 6.8, 2026-12-06; written as a 6.0 stub 2026-12-05, completed by 6.1 (lockfile), 6.6a (CLI), 6.3 (native approval), 6.4 (WASM capabilities), 6.6b (packages), 6.7a (first-party plugins) and 6.7b (process modules))
 - Date: 2026-12-05
 - Builds on: ADR-0011 (Evolve), ADR-0022 (supply chain), ADR-0080 (Studio scopes)
 
@@ -59,6 +59,16 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 - **The lock records** each module row as declared: `kind`, `path`, `targets`, and for process modules `launcher`, `args`, `timeout_s` and `gen = { id, kind, extensions }` (optional keys are omitted when empty, so native and WASM rows are unchanged). The approval and the content hash are the entry's usual `approved` and `hash`.
 - **Legacy `[[gen.plugin]]` entries stay unapproved,** as before M6. The user wrote the command into their own `concordia.toml`, which is the trust decision. They run through the same runner (`PluginProvider`) and log one deprecation line that points at `[[module]] kind = "process"`.
 - **Not capability-gated:** like native modules, a process runs outside the WASM sandbox. Credentials stay in its own environment, never in project files, and no process path needs an LLM API key (rule zero).
+
+## Verified at the M6 gate (6.8)
+- `m6_add_approve_grant`: `concordia plugin add`, `approve` and `grant` through the binary record the content hash, the library hash, `approved { hash, by = human:<git user>, at }` and the declared `api.mutate` scope (never `net`).
+- `m6_denied_capability`: an ungranted call over MCP is −32020 with `concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn` as `suggestions[0]`, and running that line makes the call work.
+- `m6_tampered_native_refused`: one added line in the approved library, or in the plugin's source, is refused with the `approve` line until a human approves again.
+- `m6_native_hot_reload`: a swapped library is refused by `plugin.reload` until approved, then reloads mid-simulation.
+- `m6_tampered_process_module_refused`: an approved process module whose script gains a line is refused by `plugin.enable` with the `approve` line, and after approval `gen.run` runs it.
+- `m6_forged_first_party_approval_refused`: an `engine:first-party` approval hand-appended to the lock for a plugin outside the catalogue is no approval (`plugin.check` fails; enabling is refused with the `approve` line) until a human approves it.
+- `m6_first_party_plugins`: `concordia new` approves `concordia.obj` and `concordia.sfx` as `engine:first-party` at the catalogue's pinned hashes, both load, and importing an OBJ and generating a sound give the same results, sidecars, DDC entries and WAV bytes as the built-ins with the plugins off.
+- `just gate-tests M6` also runs 6.3's tamper, library-hash and bytes-loaded tests, 6.4's grant, fs-scope and `net` tests, 6.6b's reproducible package, and 6.7b's unapproved and changed process-module tests.
 
 ## Consequences
 - The CLI (6.6a) wraps `approve` and `grant`; hosts (6.3, 6.4) call `verdict` and read `grants`. Native approval and WASM capability enforcement are completed by 6.3 and 6.4.

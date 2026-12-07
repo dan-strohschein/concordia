@@ -1,0 +1,392 @@
+//! M6 gate item 7's pins: what an agent sees of a project without `[plugins]` (the MCP
+//! `initialize` result, the core `tools/list`, the `schema_get` index) and every example scene's
+//! canonical text, captured from a b92b5296 build (before M6) into
+//! `tests/fixtures/m6/pre-m6-pins.json`. M6's deliberate changes are applied to the pins by name
+//! ([`DELIBERATE`]); everything else must match exactly. The pins are never re-captured from
+//! current code.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use concordia_tests::mcp_client::McpClient;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// The commit the pins come from: origin/main before M6's first step.
+pub(super) const PRE_M6: &str = "b92b5296";
+
+/// The committed pins, repository-relative.
+const FILE: &str = "tests/fixtures/m6/pre-m6-pins.json";
+
+/// What a project without plugins shows an agent, and the example scenes' canonical text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(super) struct Pins {
+    /// The commit they were captured at.
+    pub commit: String,
+    /// The `initialize` result, its `serverInfo.version` blanked.
+    pub initialize: Value,
+    /// `tools/list`, in server order.
+    pub tools: Vec<Value>,
+    /// `schema_get` with no name.
+    pub schema_index: Value,
+    /// Each tracked example scene: `{blake3, bytes}` of `scene_text` after `scene_open`, or
+    /// `{error}` with the error's kind.
+    pub scenes: BTreeMap<String, Value>,
+}
+
+impl Pins {
+    /// The committed pins.
+    pub(super) fn read_committed() -> Self {
+        let path = concordia_tests::repo_root().join(FILE);
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    /// Writes them as the committed pins.
+    pub(super) fn write_committed(&self) {
+        let path = concordia_tests::repo_root().join(FILE);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = serde_json::to_string_pretty(self).unwrap() + "\n";
+        std::fs::write(&path, text).unwrap();
+    }
+}
+
+/// One deliberate M6 change to what a project without plugins shows: what, which PR, and how
+/// it rewrites the pre-M6 pins.
+pub(super) struct Deliberate {
+    /// What changed and why.
+    pub what: &'static str,
+    /// The PR that made it.
+    pub pr: &'static str,
+    /// Applies it to the pins.
+    pub apply: fn(&mut Pins),
+}
+
+/// M6's deliberate changes, in merge order.
+pub(super) const DELIBERATE: &[Deliberate] = &[Deliberate {
+    what: "the `plugin` actor kind: every actor `pattern` and its doc line gain `plugin`",
+    pr: "#422 (6.2a)",
+    apply: plugin_actor_kind,
+}];
+
+/// 6.2a: `ActorKind::Plugin` joins the actor grammar wherever a schema states it.
+fn plugin_actor_kind(pins: &mut Pins) {
+    let swaps = [
+        (
+            "^(human|agent|system|tool|script):",
+            "^(human|agent|system|tool|script|plugin):",
+        ),
+        (
+            "<human|agent|system|tool|script>:",
+            "<human|agent|system|tool|script|plugin>:",
+        ),
+    ];
+    for value in pins
+        .tools
+        .iter_mut()
+        .chain([&mut pins.schema_index, &mut pins.initialize])
+    {
+        for (old, new) in swaps {
+            replace_in_strings(value, old, new);
+        }
+    }
+}
+
+/// Replaces `old` with `new` in every string inside `value`.
+fn replace_in_strings(value: &mut Value, old: &str, new: &str) {
+    match value {
+        Value::String(s) if s.contains(old) => *s = s.replace(old, new),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|v| replace_in_strings(v, old, new)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|v| replace_in_strings(v, old, new)),
+        _ => {}
+    }
+}
+
+/// The pre-M6 pins with every deliberate change applied.
+pub(super) fn apply_deliberate(mut pins: Pins) -> Pins {
+    for change in DELIBERATE {
+        (change.apply)(&mut pins);
+    }
+    pins
+}
+
+/// Captures the pins from `bin` (a `concordia-mcp`), with the example projects under `root`.
+pub(super) async fn capture(bin: &Path, root: &Path) -> Pins {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("pins");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("concordia.toml"),
+        "[project]\nname = \"pins\"\n",
+    )
+    .unwrap();
+    let client = spawn(bin, &project).await;
+    let mut initialize = serde_json::to_value(client.server_info().expect("initialize")).unwrap();
+    initialize["serverInfo"]["version"] = Value::Null;
+    let tools = client
+        .tools()
+        .await
+        .iter()
+        .map(|t| serde_json::to_value(t).unwrap())
+        .collect();
+    let schema_index = call(&client, "schema_get", json!({}))
+        .await
+        .expect("schema_get");
+    client.shutdown().await;
+    Pins {
+        commit: commit(root),
+        initialize,
+        tools,
+        schema_index,
+        scenes: scenes(bin, root, dir.path()).await,
+    }
+}
+
+/// `root`'s commit, abbreviated as [`PRE_M6`] is.
+fn commit(root: &Path) -> String {
+    let out = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim()[..PRE_M6.len()].to_owned()
+}
+
+/// `bin` serving `project` with reproducible ids on one thread.
+async fn spawn(bin: &Path, project: &Path) -> McpClient {
+    let args = [
+        "--project",
+        project.to_str().unwrap(),
+        "--actor",
+        "agent:m6-pins",
+        "--deterministic-ids",
+        "6",
+        "--threads",
+        "1",
+    ];
+    McpClient::spawn(bin, &args)
+        .await
+        .unwrap_or_else(|e| panic!("{}: {e}", bin.display()))
+}
+
+/// A tool's result, or the error's kind.
+async fn call(client: &McpClient, tool: &str, args: Value) -> Result<Value, String> {
+    client.call(tool, args).await.map_err(|e| {
+        let kind = e
+            .data
+            .as_ref()
+            .map(|d| d["data"]["kind"].clone())
+            .unwrap_or(Value::Null);
+        kind.as_str().unwrap_or("unknown").to_owned()
+    })
+}
+
+/// Every tracked example scene under `root`, opened in a copy of its project under `scratch`.
+async fn scenes(bin: &Path, root: &Path, scratch: &Path) -> BTreeMap<String, Value> {
+    let mut by_project: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+    for scene in tracked_scenes(root) {
+        let project = project_of(root, &scene);
+        let relative = Path::new(&scene).strip_prefix(&project).unwrap();
+        by_project
+            .entry(project)
+            .or_default()
+            .push(relative.to_str().unwrap().to_owned());
+    }
+    let mut pins = BTreeMap::new();
+    for (project, scenes) in by_project {
+        let copy = scratch.join(project.to_str().unwrap().replace('/', "_"));
+        let skip = [".concordia", "build", "target"];
+        concordia_tests::copy_project_skipping(&root.join(&project), &copy, &skip).unwrap();
+        install_modules(&copy);
+        let client = spawn(bin, &copy).await;
+        for scene in scenes {
+            let key = project.join(&scene).to_str().unwrap().to_owned();
+            pins.insert(key, scene_pin(&client, &scene).await);
+        }
+        client.shutdown().await;
+    }
+    pins
+}
+
+/// Puts the project's built script modules (`[[scripts.module]]` paths under `build/`, which git
+/// ignores) in place from the shared fixtures (`just wasm`, `just native-fixtures`), so its
+/// scenes open with their module components registered.
+fn install_modules(project: &Path) {
+    let manifest = std::fs::read_to_string(project.join("concordia.toml")).unwrap();
+    let manifest: toml::Table = toml::from_str(&manifest).unwrap();
+    let modules = manifest
+        .get("scripts")
+        .and_then(|s| s.get("module"))
+        .and_then(|m| m.as_array());
+    for module in modules.into_iter().flatten() {
+        let (Some(kind), Some(path)) = (module["kind"].as_str(), module["path"].as_str()) else {
+            continue;
+        };
+        let Some(name) = path.strip_prefix("build/") else {
+            continue;
+        };
+        let (built, file) = match kind {
+            "wasm" => {
+                let stem = name.trim_end_matches(".wasm");
+                (concordia_tests::wasm_fixture_path(stem), name.to_owned())
+            }
+            "native" => {
+                let file = format!("{name}.{}", std::env::consts::DLL_EXTENSION);
+                (concordia_tests::native_fixture_path(name), file)
+            }
+            _ => continue,
+        };
+        let built = built.unwrap_or_else(|e| panic!("{}: {e}", project.display()));
+        std::fs::create_dir_all(project.join("build")).unwrap();
+        std::fs::copy(built, project.join("build").join(file)).unwrap();
+    }
+}
+
+/// `scene`'s canonical text, hashed, or why it doesn't open.
+async fn scene_pin(client: &McpClient, scene: &str) -> Value {
+    if let Err(kind) = call(client, "scene_open", json!({"path": scene})).await {
+        return json!({"error": kind});
+    }
+    match call(client, "scene_text", json!({})).await {
+        Ok(out) => {
+            let text = out["text"].as_str().expect("scene text");
+            json!({"blake3": blake3::hash(text.as_bytes()).to_hex().to_string(), "bytes": text.len()})
+        }
+        Err(kind) => json!({"error": kind}),
+    }
+}
+
+/// The tracked `examples/**/*.scene.ron` under `root`, sorted.
+fn tracked_scenes(root: &Path) -> Vec<String> {
+    let out = Command::new("git")
+        .args(["ls-files", "examples/*.scene.ron"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git ls-files in {}", root.display());
+    let mut scenes: Vec<String> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    scenes.sort();
+    scenes
+}
+
+/// The nearest folder holding `concordia.toml` above `scene` (repository-relative).
+fn project_of(root: &Path, scene: &str) -> PathBuf {
+    let mut dir = Path::new(scene).parent();
+    while let Some(d) = dir {
+        if root.join(d).join("concordia.toml").is_file() {
+            return d.to_owned();
+        }
+        dir = d.parent();
+    }
+    panic!("{scene} is in no project")
+}
+
+/// The most differences one part reports.
+const MAX_DIFFS: usize = 40;
+
+/// Asserts `now` equals `expected`, naming each difference (up to [`MAX_DIFFS`] a part).
+pub(super) fn assert_same(expected: &Pins, now: &Pins) {
+    let mut problems = Vec::new();
+    diffs(
+        "initialize",
+        &expected.initialize,
+        &now.initialize,
+        &mut problems,
+    );
+    problems.extend(tool_diffs(&expected.tools, &now.tools));
+    let mut schema = Vec::new();
+    diffs(
+        "schema_index",
+        &expected.schema_index,
+        &now.schema_index,
+        &mut schema,
+    );
+    problems.extend(schema);
+    let scenes = |p: &Pins| serde_json::to_value(&p.scenes).unwrap();
+    let mut scene = Vec::new();
+    diffs("scenes", &scenes(expected), &scenes(now), &mut scene);
+    problems.extend(scene);
+    let applied: Vec<String> = DELIBERATE
+        .iter()
+        .map(|d| format!("- {} ({})", d.what, d.pr))
+        .collect();
+    assert!(
+        problems.is_empty(),
+        "{} differences from the pre-M6 pins, after M6's deliberate changes:\n{}\n\n{}\n\nA \
+         difference no PR made on purpose is a regression; never re-capture the pins to hide it.",
+        problems.len(),
+        applied.join("\n"),
+        problems.join("\n")
+    );
+}
+
+/// Tools added, removed or changed, by name.
+fn tool_diffs(expected: &[Value], now: &[Value]) -> Vec<String> {
+    let by_name = |tools: &[Value]| -> BTreeMap<String, Value> {
+        let named = tools
+            .iter()
+            .map(|t| (t["name"].as_str().unwrap().to_owned(), t.clone()));
+        named.collect()
+    };
+    let (a, b) = (by_name(expected), by_name(now));
+    let mut out = Vec::new();
+    for name in a.keys().filter(|n| !b.contains_key(*n)) {
+        out.push(format!("tools: {name} is gone"));
+    }
+    for name in b.keys().filter(|n| !a.contains_key(*n)) {
+        out.push(format!("tools: {name} is new"));
+    }
+    for (name, tool) in &a {
+        if let Some(now) = b.get(name) {
+            diffs(&format!("tools/{name}"), tool, now, &mut out);
+        }
+    }
+    let names = |tools: &[Value]| tools.iter().map(|t| t["name"].clone()).collect::<Vec<_>>();
+    if out.is_empty() && names(expected) != names(now) {
+        out.push("tools: the order changed".to_owned());
+    }
+    out
+}
+
+/// Each leaf where `a` and `b` differ, as `path: expected → now`, into `out` (at most
+/// [`MAX_DIFFS`]).
+fn diffs(path: &str, a: &Value, b: &Value, out: &mut Vec<String>) {
+    if out.len() >= MAX_DIFFS || a == b {
+        return;
+    }
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let keys: std::collections::BTreeSet<&String> = x.keys().chain(y.keys()).collect();
+            let null = Value::Null;
+            for k in keys {
+                let (p, q) = (x.get(k).unwrap_or(&null), y.get(k).unwrap_or(&null));
+                diffs(&format!("{path}/{k}"), p, q, out);
+            }
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                diffs(&format!("{path}/{i}"), p, q, out);
+            }
+        }
+        _ => out.push(format!("{path}: {} → {}", clip(a), clip(b))),
+    }
+}
+
+/// `v` as JSON, cut to 300 characters.
+fn clip(v: &Value) -> String {
+    let text = v.to_string();
+    match text.char_indices().nth(300) {
+        Some((i, _)) => format!("{}…", &text[..i]),
+        None => text,
+    }
+}

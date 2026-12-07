@@ -1,5 +1,5 @@
 # ADR-0142: Opaque components for missing plugins
-- Status: Proposed (M6 6.0 stub, 2026-12-05; completed by 6.5a, accepted at the M6 gate)
+- Status: Accepted (M6 gate, 6.8, 2026-12-06; written as a 6.0 stub 2026-12-05, completed by 6.5a; 6.5b added inactive plugins)
 - Date: 2026-12-05
 - Builds on: ADR-0011 (Evolve), ADR-0009 (scene text format)
 
@@ -17,9 +17,14 @@ Today the scene reader refuses unknown components (`SceneError::UnknownComponent
 - **Copies:** `entity.duplicate` and `instantiate_prefab` copy opaque entries through `OpaqueValue::remap`, which mirrors `remap` on JSON (values equal to an old id are replaced; map keys are not).
 - **Re-enable:** once the plugin registers the type, the next `scene.open` reads the name through the registry like any component, so the value is validated before it becomes typed.
 
+## Verified at the M6 gate (6.8)
+- `m6_disable_keeps_scene`: a scene holding both example plugins' components, saved, then both plugins disabled over MCP: saving changes no byte, the scene reopens with them opaque and saves byte for byte, a fresh server opens it too, and `plugin.check` lists both missing plugins with their components and entity counts.
+- `m6_no_plugins_unchanged`: without `[plugins]`, all 37 example scenes' canonical text matches pins captured before M6 (b92b5296).
+- `just gate-tests M6` also runs 6.5a's `scene_with_missing_plugin_components_roundtrips_byte_identical`.
+
 ## Consequences
 - Scenes survive a missing or disabled plugin, and saving them changes no byte (the only non-canonical inputs that change are those `concordia fmt` would change anyway, such as comments).
-- `concordia-scene` depends on `concordia-evolve` for `PluginId` (pure, no cycle).
+- `concordia-scene` depends on `concordia-evolve-api` for `PluginId` (6.5b moved it there, since `concordia-evolve` now depends on `concordia-api`).
 - `EditOp` gains a variant. Journals without plugins are byte-identical.
 - An opaque value is trusted only after it reads back as itself (`OpaqueComponent::new` and JSON deserialization print and re-parse it), so a forged journal entry cannot inject scene text.
 - Processors never see opaque components, so they cannot change a simulation; the play world carries a copy only so that reads and the state hash match.

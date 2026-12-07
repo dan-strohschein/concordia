@@ -1,5 +1,5 @@
 # ADR-0143: Plugin enable and disable lifecycle, the dynamic method tier and tools/list_changed
-- Status: Proposed (M6 6.0 stub, 2026-12-05; completed by 6.2b and 6.5b, accepted at the M6 gate)
+- Status: Accepted (M6 gate, 6.8, 2026-12-06; written as a 6.0 stub 2026-12-05, completed by 6.2b and 6.5b)
 - Date: 2026-12-05
 - Builds on: ADR-0011 (Evolve), ADR-0046 (engine modules), ADR-0073 (role tool budgets), ADR-0082 (shared engine)
 
@@ -28,6 +28,12 @@ Modules, methods and MCP tools are fixed at `Engine::new`: `MethodInfo` is made 
   - **`plugin.check`** adds 6.6a's project checks, the D5 tool-size warning (a method's tool definition, estimated at JSON length / 4, over 2k tokens) and the open scene's *missing plugins*: opaque components whose plugin isn't loaded, by plugin, with their component names and entity counts. It reports them itself rather than adding opaque names to `scene.info`, so no core schema changes.
   - **There is no `plugin.approve` or `plugin.grant`:** approval and grants stay human-only (ADR-0141).
 - **Attached clients (6.5b):** the engine publishes a `methods` event (a new `events.subscribe` topic) whenever its method-registry generation moved during a call or a poll, carrying every plugin method's `schema.get` description. `RemoteEngine` subscribes on its watch connection, mirrors the host's plugin methods into its local registry at connect (from `schema.get`) and on every `methods` event, so an MCP server attached to the editor's engine lists the plugin tools and relays `tools/list_changed` exactly as a hosting one does. A mirrored method's local body is never run: calls go over the wire.
+
+## Verified at the M6 gate (6.8)
+- `m6_enable_live_over_mcp`: over a real `concordia-mcp`, `plugin_enable` loads each plugin and the client receives `notifications/tools/list_changed`; the new tools are listed and called, and `txn_history` attributes the plugins' edits to `plugin:<id>` and the agent's own to the agent.
+- `m6_native_hot_reload`: `plugin_reload` during a simulation keeps the play world's values, notifies `tools/list_changed` for the new build's method, and the next tick runs the new system.
+- `m6_disable_keeps_scene`: `plugin_disable` removes the tools at once (`tools/list_changed`) and the next `scene_open` keeps the components opaque.
+- `m6_no_plugins_unchanged`: without `[plugins]`, `initialize` (no `listChanged`), the core `tools/list` and the schema index match pins captured before M6, except 6.2a's `plugin` actor kind.
 
 ## Consequences
 - An agent can use a plugin's tools the moment it is enabled, and they disappear the moment it is disabled, without restarting the shared engine or the MCP server.
