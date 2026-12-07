@@ -98,3 +98,4 @@ The webview spans the window's content view including the area under the title b
 ## References (clean room)
 - WCAG 2.2, success criteria 1.4.3 and 1.4.11: relative luminance and contrast ratio (`src/theme/contrast.ts`).
 - Phosphor Icons (MIT), used as a package; Fontsource packages of Chakra Petch, Inter and JetBrains Mono (SIL OFL 1.1).
+- The material tab (`material/`, ADR-0385) is built from the engine's `Material` and `Slab` schemas: a new slab field shows up by itself (in "Other" until `LAYER_GROUPS` places it). Controls report `onLive` while moving (preview only) and commit once per gesture; the commit is one `material.edit`, one undo step.

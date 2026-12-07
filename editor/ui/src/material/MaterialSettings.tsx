@@ -1,0 +1,87 @@
+// The material editor's settings (ADR-0385): the surface (alpha, sides, unlit), then the chosen
+// layer's fields in sections, every control live on the preview while it moves.
+import type { Field, Widget } from "../inspector/widgets";
+import { LiveRow } from "./LiveField";
+import { groupFields, layerNames, layerOf, withLayer, type MaterialJson } from "./model";
+
+interface Props {
+  material: MaterialJson;
+  /** The `Material` struct's widget (its surface fields). */
+  materialWidget: Widget;
+  /** A layer's (`Slab`) widget. */
+  layerWidget: Widget;
+  layer: string;
+  onLayer: (name: string) => void;
+  onLive: (material: MaterialJson) => void;
+  onCommit: (material: MaterialJson) => void;
+  /** Header actions (Edit in Graph). */
+  actions?: React.ReactNode;
+}
+
+const SURFACE = ["alpha_mode", "double_sided", "unlit"];
+
+const fieldsOf = (widget: Widget): Field[] => (widget.kind === "struct" ? widget.fields : []);
+
+export function MaterialSettings(props: Props) {
+  const { material, materialWidget, layerWidget, layer, onLayer, onLive, onCommit, actions } = props;
+  const layers = layerNames(material);
+  const slab = layerOf(material, layer);
+  const surface = fieldsOf(materialWidget).filter((f) => SURFACE.includes(f.name));
+  const operators = Object.keys(material.nodes).length - layers.length;
+  const setSurface = (name: string, value: unknown): MaterialJson => ({ ...material, [name]: value });
+  const setLayer = (name: string, value: unknown): MaterialJson =>
+    withLayer(material, layer, { ...(slab ?? {}), [name]: value });
+  return (
+    <div className="cn-mat-settings" aria-label="Material settings">
+      <div className="cn-mat-settings-bar">
+        {layers.length > 1 ? (
+          <label className="cn-mat-layer">
+            <span>Layer</span>
+            <select aria-label="Layer" className="cn-field" value={layer} onChange={(e) => onLayer(e.target.value)}>
+              {layers.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="cn-mat-layer-name">{layer}</span>
+        )}
+        <span style={{ flex: 1 }} />
+        {actions}
+      </div>
+      {operators > 0 && (
+        <p className="cn-mat-note">
+          {layers.length} layers combined by {operators} {operators === 1 ? "operator" : "operators"}: Edit in Graph
+          shows how.
+        </p>
+      )}
+      <details className="cn-mat-group" open>
+        <summary>Surface</summary>
+        {surface.map((f) => (
+          <LiveRow
+            key={f.name}
+            field={f}
+            value={material[f.name]}
+            onLive={(v) => onLive(setSurface(f.name, v))}
+            onCommit={(v) => onCommit(setSurface(f.name, v))}
+          />
+        ))}
+      </details>
+      {slab !== undefined &&
+        groupFields(fieldsOf(layerWidget)).map((group) => (
+          <details key={group.title} className="cn-mat-group" open={group.open}>
+            <summary>{group.title}</summary>
+            {group.fields.map((f) => (
+              <LiveRow
+                key={f.name}
+                field={f}
+                value={slab[f.name]}
+                onLive={(v) => onLive(setLayer(f.name, v))}
+                onCommit={(v) => onCommit(setLayer(f.name, v))}
+              />
+            ))}
+          </details>
+        ))}
+    </div>
+  );
+}
