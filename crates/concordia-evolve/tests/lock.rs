@@ -172,7 +172,8 @@ fn lockfile_mismatch_requires_reapproval() {
         other => panic!("expected a hash change, got {other:?}"),
     }
 
-    // Re-locking keeps the old approval (still for the old hash) and the grants.
+    // Re-locking keeps the old approval (still for the old hash) but drops the grants, which
+    // were for the old content (ADR-0141).
     grant(
         &mut lock,
         &PluginManifest::parse(MANIFEST).unwrap(),
@@ -180,10 +181,13 @@ fn lockfile_mismatch_requires_reapproval() {
         Scope::All,
     )
     .unwrap();
-    lock.upsert(entry(second.clone()));
+    assert_eq!(lock.upsert(entry(first.clone())), None, "unchanged: kept");
+    assert_eq!(lock.get(&id()).unwrap().grants.api.read, Some(Scope::All));
+    let dropped = lock.upsert(entry(second.clone())).expect("dropped grants");
+    assert_eq!(dropped.api.read, Some(Scope::All));
     let relocked = lock.get(&id()).unwrap();
     assert_eq!(relocked.approved.as_ref().unwrap().hash, first);
-    assert_eq!(relocked.grants.api.read, Some(Scope::All));
+    assert!(relocked.grants.is_empty(), "{:?}", relocked.grants);
     assert!(matches!(
         lock.verdict(&id(), &second),
         Verdict::NeedsApproval { .. }

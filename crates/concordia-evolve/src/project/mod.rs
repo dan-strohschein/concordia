@@ -16,7 +16,7 @@ pub use check::{
 pub use edit::{plugins_section, with_plugin, without_plugin};
 pub use git::git_checkout_dir;
 pub use list::{ApprovalState, PluginRow};
-pub use ops::AddReport;
+pub use ops::{AddReport, GrantReport};
 pub use path::project_relative;
 
 use crate::{

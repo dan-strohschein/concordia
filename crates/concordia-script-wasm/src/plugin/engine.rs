@@ -9,7 +9,7 @@ use concordia_api::{ApiError, ApiErrorKind, MethodRegistry};
 use concordia_core::ddc::Ddc;
 use concordia_evolve::{
     LoadedPlugin, ModuleKind, PluginCaller, PluginCalls, PluginHost, PluginSpec, Policy, ReloadCtx,
-    register_plugin_methods,
+    content_hash, register_plugin_methods,
 };
 use concordia_evolve_api::{GeneratedFile, HostApi, ImportedAsset, PluginDesc, PluginError};
 use concordia_reflect::TypeRegistry;
@@ -56,7 +56,8 @@ impl WasmPluginHost {
             .map_err(|e| failed(format!("the WASM plugin host: {e}")))
     }
 
-    /// Loads `plugin`'s WASM module under the grants its lock entry records (none without one).
+    /// Loads `plugin`'s WASM module under the grants its lock entry records for its current
+    /// content (none without one, or when the content changed since).
     fn component(&self, plugin: &PluginSpec<'_>) -> Result<Arc<PluginComponent>, ApiError> {
         let module = plugin
             .manifest
@@ -71,10 +72,7 @@ impl WasmPluginHost {
                 plugin.id
             )])
         })?;
-        let policy = plugin
-            .lock
-            .get(plugin.id)
-            .map_or_else(|| Policy::none(plugin.id.clone()), Policy::from_lock);
+        let policy = policy(plugin)?;
         self.backend()?
             .load_plugin(&wasm, PluginConfig::new(plugin.root, policy))
             .map_err(|e| failed(e.to_string()))
@@ -218,6 +216,14 @@ impl PluginCalls for WasmCalls {
             info: json!({}),
         })
     }
+}
+
+/// The grants `plugin` holds for its content as it is on disk now: none when it changed since
+/// they were granted (ADR-0141), until a human re-grants.
+fn policy(plugin: &PluginSpec<'_>) -> Result<Policy, ApiError> {
+    let current =
+        content_hash(plugin.dir).map_err(|e| failed(format!("plugin {}: {e}", plugin.id)))?;
+    Ok(Policy::for_content(plugin.lock, plugin.id, &current))
 }
 
 fn failed(message: String) -> ApiError {
