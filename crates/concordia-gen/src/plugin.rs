@@ -3,7 +3,6 @@
 //! environment.
 
 use std::ffi::OsString;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -79,8 +78,7 @@ impl ContentProvider for PluginProvider {
         ));
         let job = json!({"request": request, "seed": seed, "out": out});
         let command: Vec<OsString> = self.config.command.iter().map(OsString::from).collect();
-        let limit = Duration::from_secs(u64::from(self.config.timeout_s.unwrap_or(300)));
-        let done = run(&command, job.to_string().as_bytes(), limit);
+        let done = run(&command, job.to_string().as_bytes(), self.config.timeout());
         let read = std::fs::read(&out);
         let _ = std::fs::remove_file(&out);
         let done = done.map_err(|e| match e {

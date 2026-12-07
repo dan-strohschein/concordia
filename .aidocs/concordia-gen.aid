@@ -490,10 +490,28 @@
   kind: GenKind — What it makes
   extensions: [str] — File extensions it writes
   command: [str] — The program and its arguments
-  timeout_s: u32? — Seconds before it is stopped (default 300)
+  timeout_s: u32? — Seconds before it is stopped (default `DEFAULT_TIMEOUT_S`)
+@methods timeout
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-gen/src/config.rs
-@source_line 51
+@source_line 66
+
+---
+
+@const PluginConfig.DEFAULT_TIMEOUT_S
+@purpose Seconds a plugin runs before it is stopped when `timeout_s` is not set
+@type u32
+@value 300
+@source_file crates/concordia-gen/src/config.rs
+@source_line 82
+
+---
+
+@fn PluginConfig.timeout
+@purpose How long a run may take: `timeout_s`, else the default
+@sig (self) -> Duration
+@source_file crates/concordia-gen/src/config.rs
+@source_line 85
 
 ---
 

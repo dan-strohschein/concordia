@@ -494,3 +494,54 @@ fn process_module_fields_are_validated() {
         assert!(err.contains(needle), "{to}: {err}");
     }
 }
+
+/// Each process-only field on its own makes a non-process module invalid.
+#[test]
+fn non_process_modules_refuse_each_process_field() {
+    let wasm = PROCESS
+        .replace("kind = \"process\"", "kind = \"wasm\"")
+        .replace("path = \"bin/echo.py\"", "path = \"build/echo.wasm\"");
+    let fields = [
+        "launcher = [\"python3\", \"-I\"]\n",
+        "args = [\"--quiet\"]\n",
+        "timeout_s = 30\n",
+        "gen = { id = \"echo\", kind = \"texture\", extensions = [\"txt\"] }\n",
+    ];
+    let bare = fields.iter().fold(wasm.clone(), |t, f| t.replace(f, ""));
+    PluginManifest::parse(&bare).expect("a wasm module without process fields");
+    for field in fields {
+        let text = format!("{bare}{field}");
+        let err = PluginManifest::parse(&text).unwrap_err().to_string();
+        assert!(err.contains("only process modules take"), "{field}: {err}");
+    }
+}
+
+/// An empty `args` entry is refused like an empty `launcher` one.
+#[test]
+fn process_module_refuses_an_empty_arg() {
+    let text = PROCESS.replace("args = [\"--quiet\"]", "args = [\"--quiet\", \"\"]");
+    assert_ne!(text, PROCESS);
+    let err = PluginManifest::parse(&text).unwrap_err().to_string();
+    assert!(err.contains("`args` entries must not be empty"), "{err}");
+}
+
+/// Two modules of one kind need one host: the plugin is not mixed.
+#[test]
+fn modules_of_one_kind_are_not_mixed() {
+    let text = format!(
+        "{PROCESS}\n[[module]]\nkind = \"process\"\npath = \"bin/other.py\"\ntargets = [\"tool\"]\n\
+         gen = {{ id = \"other\", kind = \"texture\", extensions = [\"png\"] }}\n"
+    );
+    let manifest = PluginManifest::parse(&text).unwrap();
+    assert_eq!(manifest.modules.len(), 2);
+    assert_eq!(manifest.module_kinds(), [ModuleKind::Process]);
+    assert_eq!(manifest.mixed_kinds(), None);
+    let mixed = format!(
+        "{PROCESS}\n[[module]]\nkind = \"wasm\"\npath = \"build/x.wasm\"\ntargets = [\"runtime\"]\n"
+    );
+    let mixed = PluginManifest::parse(&mixed)
+        .unwrap()
+        .mixed_kinds()
+        .unwrap();
+    assert_eq!(mixed.kinds, [ModuleKind::Process, ModuleKind::Wasm]);
+}

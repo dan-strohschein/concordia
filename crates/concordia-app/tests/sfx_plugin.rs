@@ -150,6 +150,12 @@ fn echo_project(approved: bool) -> tempfile::TempDir {
         "plugins/echo/bin/echo_plugin.py",
         &std::fs::read_to_string(script).unwrap(),
     );
+    lock_echo(root, approved);
+    dir
+}
+
+/// Locks the echo plugin as it is now in `root`, approved by a human when `approved`.
+fn lock_echo(root: &Path, approved: bool) {
     let plugin = PluginDir::open(&root.join("plugins/echo")).unwrap();
     let mut lock = Lockfile::default();
     lock.insert(LockEntry::new(
@@ -162,7 +168,28 @@ fn echo_project(approved: bool) -> tempfile::TempDir {
         approve(&mut lock, plugin.id(), "human:ada", "2026-12-06T00:00:00Z").unwrap();
     }
     write(root, "evolve.lock", &lock.to_text());
-    dir
+}
+
+/// A material the fixed script writes whatever it is asked.
+const FIXED_MATERIAL: &str =
+    "(\n    base_color: (0.1, 0.2, 0.3, 1.0),\n    metallic: 1.0,\n    roughness: 0.25,\n)\n";
+
+/// A process script that ignores its request and writes [`FIXED_MATERIAL`].
+fn fixed_script() -> String {
+    format!(
+        "import json, sys\njob = json.load(sys.stdin)\nwith open(job[\"out\"], \"w\") as f:\n    \
+         f.write({FIXED_MATERIAL:?})\nprint(json.dumps({{\"info\": {{\"script\": \"fixed\"}}}}))\n"
+    )
+}
+
+/// `gen.run` of `provider`, asking it to write a material with `text`, into `path`.
+fn run_material(rig: &mut Rig, provider: &str, path: &str) -> Value {
+    let material =
+        "(\n    base_color: (0.78, 0.76, 0.72, 1.0),\n    metallic: 0.0,\n    roughness: 0.9,\n)\n";
+    rig.ok(
+        "gen.run",
+        json!({"provider": provider, "request": {"text": material}, "seed": 1, "path": path}),
+    )
 }
 
 fn provider_ids(rig: &mut Rig) -> Vec<String> {
@@ -404,4 +431,76 @@ fn toggling_the_sfx_plugin_leaves_the_built_in_sfx_provider_serving() {
         let ids = provider_ids(&mut rig);
         assert_eq!(ids.iter().filter(|id| *id == "sfx").count(), 1, "{ids:?}");
     }
+}
+
+/// After the script changes, is approved again and the plugin reloads, `gen.run` runs the new
+/// script.
+#[test]
+fn reloaded_process_plugin_runs_its_new_script() {
+    let mut rig = Rig::new(echo_project(true));
+    let root = rig.dir.path().to_owned();
+    write(&root, "plugins/echo/bin/echo_plugin.py", &fixed_script());
+    lock_echo(&root, true);
+    rig.ok("plugin.reload", json!({"id": ECHO_ID}));
+    let out = run_material(&mut rig, "echo", "assets/new.material.ron");
+    assert_eq!(
+        rig.bytes("assets/new.material.ron"),
+        FIXED_MATERIAL.as_bytes()
+    );
+    assert_eq!(out["info"], json!({"script": "fixed"}));
+}
+
+/// A reload that changes the plugin's gen providers is refused: disable and enable it instead.
+#[test]
+fn reload_that_changes_the_gen_providers_is_refused() {
+    let mut rig = Rig::new(echo_project(true));
+    let root = rig.dir.path().to_owned();
+    write(
+        &root,
+        "plugins/echo/evolve.toml",
+        &ECHO_MANIFEST.replace("id = \"echo\"", "id = \"echo2\""),
+    );
+    lock_echo(&root, true);
+    let err = rig
+        .call("plugin.reload", json!({"id": ECHO_ID}))
+        .unwrap_err();
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::NotPermitted,
+        "{err:?}"
+    );
+    assert!(err.message.contains("disable and enable"), "{err:?}");
+    let ids = provider_ids(&mut rig);
+    assert!(
+        ids.contains(&"echo".to_owned()) && !ids.contains(&"echo2".to_owned()),
+        "{ids:?}"
+    );
+}
+
+/// With two process modules, `gen.run` of each provider runs that module's own command.
+#[test]
+fn each_process_module_runs_its_own_command() {
+    let dir = echo_project(true);
+    let root = dir.path();
+    let two = format!(
+        "{ECHO_MANIFEST}\n[[module]]\nkind = \"process\"\npath = \"bin/fixed.py\"\n\
+         targets = [\"tool\", \"editor\"]\nlauncher = [\"python3\", \"-I\"]\n\
+         gen = {{ id = \"fixed\", kind = \"texture\", extensions = [\"ron\"] }}\n"
+    );
+    write(root, "plugins/echo/evolve.toml", &two);
+    write(root, "plugins/echo/bin/fixed.py", &fixed_script());
+    lock_echo(root, true);
+    let mut rig = Rig::new(dir);
+    let out = run_material(&mut rig, "fixed", "assets/fixed.material.ron");
+    assert_eq!(
+        rig.bytes("assets/fixed.material.ron"),
+        FIXED_MATERIAL.as_bytes()
+    );
+    assert_eq!(out["info"], json!({"script": "fixed"}));
+    let out = run_material(&mut rig, "echo", "assets/echo.material.ron");
+    assert_ne!(
+        rig.bytes("assets/echo.material.ron"),
+        FIXED_MATERIAL.as_bytes()
+    );
+    assert_eq!(out["info"]["seed"], 1, "the echo script: {out}");
 }

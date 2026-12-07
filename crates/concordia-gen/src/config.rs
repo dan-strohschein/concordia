@@ -72,7 +72,17 @@ pub struct PluginConfig {
     pub extensions: Vec<String>,
     /// The program and its arguments.
     pub command: Vec<String>,
-    /// Seconds before it is stopped (default 300).
+    /// Seconds before it is stopped (default [`PluginConfig::DEFAULT_TIMEOUT_S`]).
     #[serde(default)]
     pub timeout_s: Option<u32>,
+}
+
+impl PluginConfig {
+    /// Seconds a plugin runs before it is stopped when `timeout_s` is not set.
+    pub const DEFAULT_TIMEOUT_S: u32 = 300;
+
+    /// How long a run may take: `timeout_s`, else the default.
+    pub fn timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(u64::from(self.timeout_s.unwrap_or(Self::DEFAULT_TIMEOUT_S)))
+    }
 }

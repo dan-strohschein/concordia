@@ -443,6 +443,8 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 - **The descriptor is read from `SfxProvider`** (id, kind, extensions, schema, procedural), so the two can't drift.
 - **Matching other engines:** Unreal has no out-of-process plugin module type, so a process module is closest to an Unreal Program module that the editor runs (by design). Godot and Bevy have no equivalent.
 
+- Mutant-sweep tests (one per real survivor at 7fb446f3): `non_process_modules_refuse_each_process_field`, `process_module_refuses_an_empty_arg`, `modules_of_one_kind_are_not_mixed` (`-p concordia-evolve --test manifest`); `check_accepts_two_modules_of_one_kind` (`plugin_cli`); `plugin_timeout_defaults_to_five_minutes` (`-p concordia-gen --test plugin`; the default is now `PluginConfig::DEFAULT_TIMEOUT_S` and `PluginConfig::timeout()`); `reloaded_process_plugin_runs_its_new_script`, `reload_that_changes_the_gen_providers_is_refused`, `each_process_module_runs_its_own_command` (app `sfx_plugin::`).
+
 **Deliberate changes:** 6.6b's two process-module build fixtures (`concordia-evolve` `build::tests::process_modules_have_no_cargo_build` and `plugin_cli::plugin_build_skips_process_modules`) now declare a `gen` table, because 6.7b makes `gen` required on process modules; their assertions are unchanged. Every `concordia new` project also gets `plugins/concordia.sfx/evolve.toml`, its `[plugins]` entry and its lock row next to `concordia.obj`'s; no pinned snapshot moved.
 
 **Known gaps:** a plugin whose modules need more than one host is refused, not partly loaded. Loading each module through its own host is an M7 item (the lead records it).

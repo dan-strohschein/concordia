@@ -1,7 +1,7 @@
 //! Opt-in content plugins (M3 phase 3.7c): out-of-process providers, loaded only when
 //! `[gen]` lists them, speaking JSON over stdin and stdout.
 
-use concordia_gen::{GenConfig, GenContext, GenModule, PluginConfig};
+use concordia_gen::{GenConfig, GenContext, GenKind, GenModule, PluginConfig};
 use serde_json::json;
 
 const PLUGIN: &str = concat!(
@@ -135,4 +135,20 @@ fn legacy_gen_plugin_entries_still_work_and_hint_at_evolve() {
         .generate(&json!({"text": "hi"}), 2, &GenContext::new(dir.path()))
         .unwrap();
     assert_eq!(out.bytes, b"hi");
+}
+
+/// A plugin without `timeout_s` gets five minutes; with it, exactly that.
+#[test]
+fn plugin_timeout_defaults_to_five_minutes() {
+    let mut config = PluginConfig {
+        id: "slow".into(),
+        kind: GenKind::texture,
+        extensions: vec!["png".into()],
+        command: vec!["true".into()],
+        timeout_s: None,
+    };
+    assert_eq!(PluginConfig::DEFAULT_TIMEOUT_S, 300);
+    assert_eq!(config.timeout(), std::time::Duration::from_secs(300));
+    config.timeout_s = Some(7);
+    assert_eq!(config.timeout(), std::time::Duration::from_secs(7));
 }

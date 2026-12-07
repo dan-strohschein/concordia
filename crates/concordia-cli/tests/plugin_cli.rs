@@ -2088,3 +2088,20 @@ fn plugin_new_engine_flag_beats_the_environment() {
     assert!(cargo.contains(&format!("path = \"{flag_sdk}\"")), "{cargo}");
     assert!(!cargo.contains(&env_sdk), "{cargo}");
 }
+
+/// `check` doesn't call a plugin with two modules of one kind mixed.
+#[test]
+fn check_accepts_two_modules_of_one_kind() {
+    let fx = Fixture::new();
+    let two = BASE.replace(
+        "[capabilities]",
+        "[[module]]\nkind = \"wasm\"\npath = \"extra.wasm\"\ntargets = [\"editor\"]\n\n[capabilities]",
+    );
+    fx.plugin("plugins/base", &two);
+    ok(&fx.cli(&["add", "plugins/base"]));
+    let (_, report) = fx.check_json(&[]);
+    assert!(
+        !report.to_string().contains("more than one kind"),
+        "{report:#}"
+    );
+}
