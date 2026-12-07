@@ -13,6 +13,8 @@ export interface NavSettings {
   invertZoom: boolean;
   /** What a two-finger trackpad swipe does (a wheel always zooms). */
   trackpadSwipe: Swipe;
+  /** Fly mode's speed, metres per second (0.5–50). */
+  flySpeed: number;
 }
 
 /** A trackpad swipe's move. */
@@ -25,7 +27,11 @@ export const DEFAULT_NAV: NavSettings = {
   panSensitivity: 1,
   invertZoom: false,
   trackpadSwipe: "pan",
+  flySpeed: 5,
 };
+
+/** The slowest and fastest fly speed (m/s). */
+export const FLY_SPEED = { min: 0.5, max: 50 } as const;
 
 /** The lowest and highest sensitivity. */
 export const SENSITIVITY = { min: 0.1, max: 5 } as const;
@@ -35,6 +41,9 @@ const KEY = "concordia.navigation";
 const PIXELS_PER_STEP = 100;
 /** A wheel notch as browsers report it in lines. */
 const LINES_PER_STEP = 3;
+
+const flySpeedOk = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v >= FLY_SPEED.min && v <= FLY_SPEED.max;
 
 const inRange = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= SENSITIVITY.min && v <= SENSITIVITY.max;
@@ -48,6 +57,8 @@ function problem(s: NavSettings): string | undefined {
   ] as const) {
     if (!inRange(v)) return `${name} sensitivity must be within ${SENSITIVITY.min}–${SENSITIVITY.max}, got ${v}`;
   }
+  if (!flySpeedOk(s.flySpeed))
+    return `fly speed must be within ${FLY_SPEED.min}–${FLY_SPEED.max} m/s, got ${s.flySpeed}`;
   return undefined;
 }
 
@@ -69,10 +80,17 @@ export function loadNav(store: KeyValueStore | undefined): NavSettings {
     panSensitivity: pick("panSensitivity"),
     invertZoom: typeof r["invertZoom"] === "boolean" ? r["invertZoom"] : DEFAULT_NAV.invertZoom,
     trackpadSwipe: SWIPES.find((s) => s === r["trackpadSwipe"]) ?? DEFAULT_NAV.trackpadSwipe,
+    flySpeed: flySpeedOk(r["flySpeed"]) ? r["flySpeed"] : DEFAULT_NAV.flySpeed,
   };
 }
 
-/** Stores `settings`; a sensitivity out of range is refused. */
+/** The fields the desktop shell's native input uses (it refuses any others). */
+export function shellNav(s: NavSettings) {
+  const { zoomSensitivity, orbitSensitivity, panSensitivity, invertZoom, trackpadSwipe } = s;
+  return { zoomSensitivity, orbitSensitivity, panSensitivity, invertZoom, trackpadSwipe };
+}
+
+/** Stores `settings`; a sensitivity or fly speed out of range is refused. */
 export function saveNav(store: KeyValueStore | undefined, settings: NavSettings): void {
   const why = problem(settings);
   if (why !== undefined) throw new RangeError(why);

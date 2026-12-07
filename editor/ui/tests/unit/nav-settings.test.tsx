@@ -40,6 +40,7 @@ test("settings_are_kept_per_user_and_fall_back_to_the_defaults", () => {
     panSensitivity: 1.5,
     invertZoom: true,
     trackpadSwipe: "orbit",
+    flySpeed: 12,
   };
   saveNav(store, mine);
   expect(loadNav(store)).toEqual(mine);

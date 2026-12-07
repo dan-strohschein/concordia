@@ -9,6 +9,6 @@ Its look is **Nightfall** (ADR-0380): a dark hull with ion cyan for the human, s
 - `just editor-test` / `just editor-shell-test`: UI, browser e2e and native shell tests.
 - `just gate M18`: the editor suite and the Nightfall gate spec.
 
-Viewport controls: middle-drag (or Alt + left-drag) orbits, add Shift to pan, the wheel zooms; on a trackpad a two-finger swipe pans and a pinch zooms; F frames the selection; Help → Viewport Controls lists them all, and Editor → Settings… sets the sensitivities.
+Viewport controls: middle-drag (or Alt + left-drag) orbits, add Shift to pan, the wheel zooms; on a trackpad a two-finger swipe pans and a pinch zooms; hold the right button to look around and fly with W/A/S/D (Q/E down and up, Shift faster); F frames the selection; Help → Viewport Controls lists them all, and Editor → Settings… sets the sensitivities.
 
 See `AGENTS.md` and `docs/design/editor-ux.md`.
