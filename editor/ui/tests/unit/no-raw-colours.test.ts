@@ -18,6 +18,7 @@ const AREAS: Record<string, boolean> = {
   sound: true,
   "main.tsx": true,
   activity: true,
+  code: true,
   files: true,
   fracture: true,
   garment: true,

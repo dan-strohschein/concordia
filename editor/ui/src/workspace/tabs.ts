@@ -1,6 +1,7 @@
 // The workspace's tabs (ADR-0381): scenes first, one tab each, then drag-and-drop editors, one tab
 // per document. The engine holds one scene at a time, so scene tabs follow its `scene` events, and
 // showing another scene's tab means opening that scene.
+import { isCodeFile } from "../code/languages";
 import { isGraph } from "../files/FileSystem";
 
 /** A dock that can also open as a full-size tab. */
@@ -8,7 +9,11 @@ export type PanelKind = "activity" | "questions";
 
 /** What a tab shows. A scene tab without a path stands in until the first scene opens. */
 export type WorkspaceTab =
-  { kind: "scene"; path?: string } | { kind: "graph"; path: string } | { kind: "board" } | { kind: PanelKind };
+  | { kind: "scene"; path?: string }
+  | { kind: "graph"; path: string }
+  | { kind: "code"; path: string }
+  | { kind: "board" }
+  | { kind: PanelKind };
 
 /** The open tabs, in order, which one shows, and the scene the engine has open. */
 export interface Workspace {
@@ -17,16 +22,24 @@ export interface Workspace {
   scene?: string;
 }
 
-/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions` or `graph:<path>`. */
+/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions`, `graph:<path>` or `code:<path>`. */
 export const tabId = (tab: WorkspaceTab): string => {
   if (tab.kind === "graph") return `graph:${tab.path}`;
+  if (tab.kind === "code") return `code:${tab.path}`;
   if (tab.kind === "scene" && tab.path !== undefined) return `scene:${tab.path}`;
   return tab.kind;
 };
 
 export const INITIAL: Workspace = { tabs: [{ kind: "scene" }], active: "scene" };
 
-const valid = (tab: WorkspaceTab) => tab.kind !== "graph" || (tab.path.trim() !== "" && isGraph(tab.path));
+const valid = (tab: WorkspaceTab) => {
+  if (tab.kind === "graph") return tab.path.trim() !== "" && isGraph(tab.path);
+  if (tab.kind === "code") return isCodeFile(tab.path);
+  return true;
+};
+
+/** The code tab's path for tab id `id`, if it is one. */
+export const codePath = (id: string): string | undefined => (id.startsWith("code:") ? id.slice(5) : undefined);
 const isScene = (tab: WorkspaceTab | undefined): tab is { kind: "scene"; path?: string } => tab?.kind === "scene";
 const sceneCount = (w: Workspace) => w.tabs.filter(isScene).length;
 const sceneId = (path: string) => `scene:${path}`;

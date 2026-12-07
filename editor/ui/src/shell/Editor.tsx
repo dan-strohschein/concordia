@@ -36,7 +36,10 @@ import { RunToolbar, type RunMethod } from "./RunToolbar";
 import "./shell.css";
 import { TitleBar } from "./TitleBar";
 import { useSceneMenu } from "./useSceneMenu";
-import { openTab, type WorkspaceTab } from "../workspace/tabs";
+import { CodeDocuments } from "../code/documents";
+import { useCodeGuard } from "../code/useCodeGuard";
+import { isTyping } from "../ui/typing";
+import { codePath, openTab, type WorkspaceTab } from "../workspace/tabs";
 import { useSceneTabs } from "../workspace/useSceneTabs";
 import { sceneDockTitle, useProjectName } from "./project";
 import { browserStore } from "../files/recent";
@@ -62,7 +65,9 @@ export function Editor({ session }: { session: EditorSession }) {
     setSelected(id);
   }, []);
   const [world, setWorld] = useState<"edit" | "play">("edit");
-  const scene = useSceneMenu(session);
+  const code = useMemo(() => new CodeDocuments(), []);
+  const codeGuard = useCodeGuard(code);
+  const scene = useSceneMenu(session, codeGuard);
   const [shown, setShown] = useState<DockSet>(ALL_DOCKS);
   const [grid, setGrid] = useState(true);
   // What the Fracture and Garment paint panels ask the viewport for.
@@ -81,6 +86,8 @@ export function Editor({ session }: { session: EditorSession }) {
   const projectMenu = useProjectMenu(session, scene.mayClose, projectShell, projectStore);
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
+  const openCode = useCallback((path: string) => open({ kind: "code", path }), [open]);
+  const activeCode = codePath(workspace.active);
   const presence = usePresence(session, studio.tasks);
   const openable = [
     ...(studio.teamMode ? [{ label: "Task board", run: () => open({ kind: "board" }) }] : []),
@@ -101,7 +108,8 @@ export function Editor({ session }: { session: EditorSession }) {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.target instanceof HTMLInputElement) return;
+      // A code tab undoes its own typing (ADR-0384).
+      if (!mod || isTyping(e)) return;
       if (e.key.toLowerCase() === "z") {
         e.preventDefault();
         act(e.shiftKey ? "txn.redo" : "txn.undo");
@@ -110,11 +118,26 @@ export function Editor({ session }: { session: EditorSession }) {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
+  // With a code tab showing, Undo and Redo are its own, and its file can be saved or closed.
+  const codeActions = activeCode === undefined ? undefined : code.actionsFor(activeCode);
+  const fileName = activeCode?.split("/").pop();
   const editMenu: Menu = {
     label: "Edit",
     items: [
-      { label: "Undo", shortcut: "⌘Z", run: () => act("txn.undo") },
-      { label: "Redo", shortcut: "⇧⌘Z", run: () => act("txn.redo") },
+      { label: "Undo", shortcut: "⌘Z", run: () => (codeActions ? codeActions.undo() : act("txn.undo")) },
+      { label: "Redo", shortcut: "⇧⌘Z", run: () => (codeActions ? codeActions.redo() : act("txn.redo")) },
+      ...(codeActions === undefined || activeCode === undefined
+        ? []
+        : [
+            "separator" as const,
+            { label: `Save ${fileName ?? "File"}`, shortcut: "⌘S", run: () => void codeActions.save() },
+            { label: "Save All Files", run: () => void code.saveAll() },
+            {
+              label: `Close ${fileName ?? "File"}`,
+              shortcut: "⌘W",
+              run: codeActions.close,
+            },
+          ]),
     ],
   };
   const viewMenu: Menu = {
@@ -189,6 +212,7 @@ export function Editor({ session }: { session: EditorSession }) {
                 session={session}
                 onOpenScene={scene.openScene}
                 onOpenGraph={openGraph}
+                onOpenCode={openCode}
                 onSelectFile={setFile}
                 selected={file}
               />
@@ -207,6 +231,7 @@ export function Editor({ session }: { session: EditorSession }) {
             agents={presence.agents}
             mark={presence.mark}
             openable={openable}
+            code={code}
             panel={(kind) =>
               kind === "activity" ? (
                 <section aria-label="Agent Activity tab" className="cn-dock" style={{ height: "100%" }}>
@@ -298,6 +323,7 @@ export function Editor({ session }: { session: EditorSession }) {
         )}
         <StatusBar session={session} />
         {scene.dialogs}
+        {codeGuard.dialog}
         {projectMenu.overlay}
         {dialog === "settings" && <EditorSettings nav={nav} onChange={setNav} onClose={() => setDialog(undefined)} />}
         {dialog === "controls" && <ViewportControls onClose={() => setDialog(undefined)} />}

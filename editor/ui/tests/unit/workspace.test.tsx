@@ -1,4 +1,5 @@
 // The tabbed workspace (ADR-0381; M18 18.3): the viewport hides with its tab and stops drawing.
+import { CodeDocuments } from "../../src/code/documents";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
@@ -187,6 +188,7 @@ test("agent_dock_tabs_are_named_like_their_docks_and_show_their_panel", async ()
       scene={() => <p>scene</p>}
       panel={(kind) => <p>{`${kind} panel`}</p>}
       openable={[]}
+      code={new CodeDocuments()}
     />,
   );
   expect(screen.getByRole("tab", { name: "Agent Activity" }).getAttribute("aria-selected")).toBe("true");
@@ -212,6 +214,7 @@ test("graph_and_board_tabs_are_themed_panels", async () => {
       scene={() => null}
       panel={() => null}
       openable={[]}
+      code={new CodeDocuments()}
     />,
   );
   // The graph tab is hidden (the board shows), so it isn't a region to queries: find it by label.
@@ -271,6 +274,7 @@ async function mountScenes(w: State, switchScene = vi.fn(() => Promise.resolve(t
       scene={scene}
       panel={() => null}
       openable={[]}
+      code={new CodeDocuments()}
     />,
   );
   return { change, switchScene, scene };
@@ -337,6 +341,7 @@ test("closing_the_only_scene_tab_closes_the_scene", async () => {
       scene={() => null}
       panel={() => null}
       openable={[]}
+      code={new CodeDocuments()}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Close town" }));
