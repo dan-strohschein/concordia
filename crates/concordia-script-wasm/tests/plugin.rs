@@ -655,32 +655,34 @@ fn hand_edited_fs_grants_outside_the_project_are_refused_at_load() {
 }
 
 #[test]
-fn whole_project_fs_grants_preopen_the_project_as_dot() {
+fn whole_project_and_trust_path_fs_grants_refuse_to_load() {
     let project = tempfile::tempdir().unwrap();
     let root = project.path();
-    std::fs::write(root.join("top.txt"), "top").unwrap();
-    let mut host = Recorder::default();
-
-    let reader = probe_in(root, grants("fs.read = true"));
-    let read = reader.call_method("probe.read", &json!({"path": "top.txt"}), &mut host);
-    assert_eq!(read.unwrap()["text"], "top");
-    let dot = reader.call_method("probe.read", &json!({"path": "./top.txt"}), &mut host);
-    assert_eq!(dot.unwrap()["text"], "top");
-    let write = json!({"path": "new.txt", "text": "w"});
-    assert!(
-        reader
-            .call_method("probe.write", &write, &mut host)
-            .is_err()
+    for dir in ["plugins", ".git", ".claude", ".concordia", "assets"] {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    std::fs::write(root.join("evolve.lock"), "version = 1\n").unwrap();
+    for (toml, trust) in [
+        ("fs.read = true", "the project root"),
+        ("fs.write = true", "the project root"),
+        ("fs.write = [\"plugins\"]", "plugins"),
+        ("fs.write = [\".git/hooks\"]", ".git"),
+        ("fs.read = [\".claude\"]", ".claude"),
+        ("fs.write = [\".concordia/plugins\"]", ".concordia"),
+        ("fs.write = [\"evolve.lock\"]", "evolve.lock"),
+    ] {
+        let err = load_in("evolve_probe_guest", PROBE, root, grants(toml)).unwrap_err();
+        assert!(err.contains(trust), "{toml}: {err}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(root.join("evolve.lock")).unwrap(),
+        "version = 1\n"
     );
-    assert!(!root.join("new.txt").exists(), "read-only");
-
-    let writer = probe_in(root, grants("fs.write = true"));
+    let writer = probe_in(root, grants("fs.write = [\"assets\"]"));
+    let write = json!({"path": "assets/new.txt", "text": "w"});
     writer
-        .call_method("probe.write", &write, &mut host)
+        .call_method("probe.write", &write, &mut Recorder::default())
         .unwrap();
-    assert_eq!(std::fs::read_to_string(root.join("new.txt")).unwrap(), "w");
-    let up = json!({"path": "../escaped.txt", "text": "w"});
-    assert!(writer.call_method("probe.write", &up, &mut host).is_err());
 }
 
 #[test]

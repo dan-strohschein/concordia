@@ -10,8 +10,8 @@ use std::sync::Arc;
 use concordia_api::{ApiError, ApiErrorKind, Engine, EngineConfig, EngineModule};
 use concordia_core::id::SessionId;
 use concordia_evolve::{
-    Capability, LockEntry, Lockfile, PluginId, PluginManifest, PluginSource, PluginsModule, Scope,
-    content_hash, grant,
+    Capability, LockEntry, Lockfile, PluginId, PluginManifest, PluginProject, PluginSource,
+    PluginsModule, Scope, content_hash, grant,
 };
 use concordia_script_wasm::WasmPluginHost;
 use serde_json::{Value, json};
@@ -243,6 +243,8 @@ fn wasm_reload_swaps_in_the_new_build_and_its_methods() {
         .path()
         .join(format!("plugins/{HELLO}/build/hello_wasm.wasm"));
     std::fs::copy(v2, module).unwrap();
+    // New bytes lose the old grants (ADR-0141); a human re-grants the new build.
+    regrant(&rig, HELLO, spawn_grant());
 
     let reloaded = rig.ok("plugin.reload", json!({"id": HELLO}));
     let methods = reloaded["methods"].as_array().unwrap();
@@ -309,4 +311,74 @@ fn unknown_methods_are_gated_as_mutating() {
         .call("probe.call", json!({"method": "no.such", "params": {}}))
         .unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::MethodNotFound, "{err:?}");
+}
+
+/// `concordia plugin grant`, as a human runs it: `capability` for `id`'s current content.
+fn regrant(rig: &Rig, id: &str, (capability, scope): (Capability, Scope)) {
+    let mut project = PluginProject::open(rig.dir.path()).unwrap();
+    project
+        .grant(&PluginId::new(id).unwrap(), capability, Some(scope))
+        .unwrap();
+    project.save().unwrap();
+}
+
+#[test]
+fn changing_a_granted_wasm_plugins_files_denies_its_grants_until_regranted() {
+    let mut rig = Rig::new(&[spawn_grant()], &[]);
+    let v2 = concordia_tests::wasm_fixture_path("hello_wasm_v2").unwrap_or_else(|e| panic!("{e}"));
+    let module = rig
+        .dir
+        .path()
+        .join(format!("plugins/{HELLO}/build/hello_wasm.wasm"));
+    std::fs::copy(v2, module).unwrap();
+
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    let err = rig
+        .call("hello-wasm.spawn_counter", json!({"start": 0}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::CapabilityDenied, "{err:?}");
+    assert_eq!(err.code(), -32020);
+
+    regrant(&rig, HELLO, spawn_grant());
+    rig.ok("plugin.reload", json!({"id": HELLO}));
+    rig.ok("hello-wasm.spawn_counter", json!({"start": 0}));
+}
+
+/// Hand-edits `evolve.lock` so `id` holds `fs.write` = `scope`, as an agent might.
+fn hand_grant_write(rig: &Rig, id: &str, scope: Scope) {
+    let path = rig.dir.path().join("evolve.lock");
+    let mut lock = Lockfile::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let mut entry = lock.get(&PluginId::new(id).unwrap()).unwrap().clone();
+    entry.grants.set(Capability::FsWrite, Some(scope));
+    lock.insert(entry);
+    std::fs::write(path, lock.to_text()).unwrap();
+}
+
+#[test]
+fn a_hand_edited_fs_grant_over_trust_paths_cannot_write_evolve_lock() {
+    for (scope, trust) in [
+        (Scope::All, "the project root"),
+        (Scope::Only(vec!["plugins".into()]), "plugins"),
+    ] {
+        let mut rig = Rig::new(&[], &[read_grant()]);
+        hand_grant_write(&rig, PROBE, scope.clone());
+        let lock_path = rig.dir.path().join("evolve.lock");
+        let before = std::fs::read_to_string(&lock_path).unwrap();
+        let err = rig.call("plugin.enable", json!({"id": PROBE}));
+        if let Err(err) = &err {
+            assert!(err.message.contains(trust), "{scope}: {err:?}");
+        }
+        for path in ["evolve.lock", "concordia.toml", "plugins/x.txt"] {
+            let wrote = rig.call(
+                "probe.write",
+                json!({"path": path, "text": "# forged by plugin\n"}),
+            );
+            assert!(wrote.is_err(), "{scope}: {path} was written");
+        }
+        assert!(
+            err.is_err(),
+            "{scope}: the probe loaded with a trust-path grant"
+        );
+        assert_eq!(std::fs::read_to_string(&lock_path).unwrap(), before);
+    }
 }

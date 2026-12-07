@@ -88,6 +88,25 @@ impl Capability {
             .all(|g| mine.iter().any(|d| item_covers(d, g)))
     }
 
+    /// Refuses an `fs.*` scope that reaches the whole project or a [`TRUST_PATHS`] entry (other
+    /// capabilities pass): checked at grant and again when a plugin loads.
+    pub fn check_trust(self, scope: &Scope) -> Result<(), CapabilityError> {
+        if !matches!(self, Capability::FsRead | Capability::FsWrite) {
+            return Ok(());
+        }
+        let refuse = |item: &str, trust| CapabilityError::TrustPath {
+            capability: self,
+            item: item.to_owned(),
+            trust,
+        };
+        match scope {
+            Scope::All => Err(refuse("true", PROJECT_ROOT)),
+            Scope::Only(items) => items.iter().try_for_each(|item| {
+                trust_path_of(crate::policy::dir_of(item)).map_or(Ok(()), |t| Err(refuse(item, t)))
+            }),
+        }
+    }
+
     /// Checks a whole scope for this capability.
     pub fn check_scope(self, scope: &Scope) -> Result<(), CapabilityError> {
         let Scope::Only(items) = scope else {
@@ -133,6 +152,32 @@ impl FromStr for Capability {
     }
 }
 
+/// What no `fs.*` grant may reach (ADR-0141): the files and folders that decide which code runs.
+pub const TRUST_PATHS: [&str; 7] = [
+    "evolve.lock",
+    "concordia.toml",
+    "plugins",
+    ".git",
+    ".claude",
+    ".concordia",
+    ".cargo",
+];
+
+/// How errors name the whole project, which holds every trust path.
+const PROJECT_ROOT: &str = "the project root";
+
+/// The trust path project-relative directory `dir` is or lies inside ([`TRUST_PATHS`], matched
+/// case-insensitively), or "the project root" for `""`; `None` when it reaches none.
+pub fn trust_path_of(dir: &str) -> Option<&'static str> {
+    if dir.is_empty() {
+        return Some(PROJECT_ROOT);
+    }
+    let top = dir.split('/').next().unwrap_or(dir);
+    TRUST_PATHS
+        .into_iter()
+        .find(|trust| trust.eq_ignore_ascii_case(top))
+}
+
 /// A bad capability name or scope.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CapabilityError {
@@ -146,6 +191,20 @@ pub enum CapabilityError {
         name: String,
         /// The nearest valid name.
         suggestion: Option<String>,
+    },
+    /// An `fs.*` scope that reaches a trust path or the whole project.
+    #[error(
+        "{capability} = {item} reaches {trust}; no plugin may read or write the project root or \
+         its trust paths (evolve.lock, concordia.toml, plugins/, .git/, .claude/, .concordia/, \
+         .cargo/). Grant a narrower folder instead, e.g. {capability}=assets"
+    )]
+    TrustPath {
+        /// The capability.
+        capability: Capability,
+        /// The refused item (`true` for the whole project).
+        item: String,
+        /// The trust path it reaches.
+        trust: &'static str,
     },
     /// A scope item the capability cannot take.
     #[error("{capability} scope {item:?}: {reason}")]

@@ -48,7 +48,7 @@ Every command takes `--project <dir>` (default: the current folder). They edit `
 - **Dependencies first:** a plugin whose dependency the project doesn't have is refused, naming it; add the dependency, then the plugin.
 - **Licences** outside the engine's permissive policy (`deny.toml`) are refused unless you pass `--license-override "<reason>"`, which `[plugins]` and the lock record.
 - **Nothing is approved or granted.** For native modules it prints the `concordia plugin approve <id>` line; for WASM modules it prints each declared capability as a `concordia plugin grant` line.
-- Your `concordia.toml` keeps its comments, spacing and key order: only the plugin's own line changes. Adding a plugin again updates it and keeps its grants; an approval stays valid only while the content hash is unchanged.
+- Your `concordia.toml` keeps its comments, spacing and key order: only the plugin's own line changes. Adding a plugin again updates it. Its grants stay only when its source and content hash are unchanged; otherwise they are dropped and `add` prints `grants dropped` with the lines that grant them again. An approval stays valid only while the content hash is unchanged.
 
 ### `concordia plugin remove <id>`
 Removes the entry from `[plugins]` and `evolve.lock`. It is refused while another plugin depends on it, naming them. The plugin's files stay.
@@ -70,7 +70,7 @@ Tool definitions over 2k tokens (decision D5) are reported once plugin methods l
 ### `concordia plugin build <id> [--target-dir <dir>]`
 Builds each of the plugin's native and WASM modules and copies the result to the manifest's module `path`:
 - **native:** `cargo build -p <its package> --features dylib` (the platform's extension added when the path names none). The new library changes the content hash, so it prints the `approve` line to run after reviewing.
-- **WASM:** `cargo build -p <its package> --target wasm32-wasip2 --release` (`rustup target add wasm32-wasip2` once). The new `.wasm` changes the content hash too, so it prints the `concordia plugin add` line that re-locks it (grants are kept).
+- **WASM:** `cargo build -p <its package> --target wasm32-wasip2 --release` (`rustup target add wasm32-wasip2` once). The new `.wasm` changes the content hash too, so it prints the `concordia plugin add` line that re-locks it. Grants are tied to the content they were granted for, so a human grants the new build again.
 
 Cargo's output goes to `--target-dir`, by default the plugin's `target/` (which the content hash skips).
 
@@ -89,6 +89,8 @@ Approves the plugin's content as it is on disk now: `evolve.lock` records `appro
 - Capabilities: `fs.read` and `fs.write` (project-relative folders), `api.read` and `api.mutate` (Engine API method globs such as `scene.*`), `assets.import` (importer names). `=true` means everything; no `=` means everything the plugin declares.
 - Grants add up: `grant x fs.read=assets` then `grant x fs.read=data` leaves `["assets", "data"]`. A grant never reaches beyond the plugin's declaration.
 - `net` is declared only: it cannot be granted in this version.
+- **Grants are tied to content.** A grant is for the plugin's content hash at the time. If the plugin's files change, the WASM host loads it with no grants (every gated call is −32020) until a human grants again; `grant` re-locks the current content first and prints the grants it dropped.
+- **Trust paths are never grantable.** `fs.read` and `fs.write` refuse `true` (the whole project) and any folder that is, or lies inside, `evolve.lock`, `concordia.toml`, `plugins/`, `.git/`, `.claude/`, `.concordia/` or `.cargo/` (case-insensitive): writing any of them would let a plugin run native code. Grant a narrower folder such as `assets/out`. A hand-edited lock with such a grant refuses the load, and so does a granted folder that is a symlink to one.
 - `revoke <id> <capability>` takes the whole capability back; `revoke <id> fs.read=assets` takes back one folder.
 - When a WASM plugin uses a capability it lacks, the engine answers −32020 `CapabilityDenied`, and its first suggestion is the exact `grant` line.
 
@@ -105,7 +107,7 @@ With a `[plugins]` section the engine adds the `plugins` module, and every enabl
 
 Plugin edits are attributed to `plugin:<id>` in the journal. An MCP server attached to the editor's engine sees the plugin tools too.
 
-Native plugins load through the approval gate (or from the binary, when linked in); WASM plugins load sandboxed with the grants `evolve.lock` records, and a call outside them fails with `capability_denied` (−32020) and the `concordia plugin grant` line to run. A gen provider reports the output version its `GenDesc` declares (`version`), or else its plugin's major version, so rebuilding a plugin never invalidates `gen.restore`.
+Native plugins load through the approval gate (or from the binary, when linked in); WASM plugins load sandboxed with the grants `evolve.lock` records, and a call outside them fails with `capability_denied` (−32020) and the `concordia plugin grant` line to run. A WASM or process plugin's gen provider ids and importer extensions must be its own: enabling one that the engine or another plugin already serves (`texture`, `sfx`, another plugin's id, an extension a built-in importer reads) is refused with `NotPermitted`, naming both owners, and nothing of it is enabled. Only the engine's linked first-party plugins replace built-ins (see "First-party plugins"). A gen provider reports the output version its `GenDesc` declares (`version`), or else its plugin's major version, so rebuilding a plugin never invalidates `gen.restore`.
 
 ### Plugin roles and skills in Agent Studio
 A plugin may ship Studio roles and skills. They never join the team by themselves: the admin lists them in `studio/team.toml`, then runs `concordia studio sync`:
@@ -163,12 +165,12 @@ Declare what the plugin needs in `evolve.toml`'s `[capabilities]`; a user grants
 |---|---|---|---|
 | `api.read` | method globs (`"scene.*"`, `"entity.get"`) or `true` | read-only Engine API methods matching a glob, through `api-invoke` | −32020 `CapabilityDenied` |
 | `api.mutate` | method globs or `true` | mutating methods matching a glob; they run as `plugin:<id>` through the command log (undoable, journaled). An unknown method counts as mutating | −32020 |
-| `fs.read` | project-relative directories (`"assets/hello/**"`) or `true` | read-only WASI preopens of those directories, at the same relative paths | the paths don't exist for the plugin |
-| `fs.write` | project-relative directories or `true` | read-write preopens | the paths don't exist or are read-only |
+| `fs.read` | project-relative directories (`"assets/hello/**"`); `true` can be declared but not granted | read-only WASI preopens of those directories, at the same relative paths | the paths don't exist for the plugin |
+| `fs.write` | project-relative directories; `true` can be declared but not granted | read-write preopens | the paths don't exist or are read-only |
 | `assets.import` | importer names or `true` | the `asset.import` method, and serving as the named importers | −32020 |
 | `net` | hosts or `true` | nothing in M6: it is declared only, never grantable, and the sandbox has no network | refused at grant time |
 
-- A glob's `*` matches any run of characters; a directory covers everything below it, and `*` in a directory is allowed only as a trailing `/**`. Nothing outside the project is reachable, even through a symlink.
+- A glob's `*` matches any run of characters; a directory covers everything below it, and `*` in a directory is allowed only as a trailing `/**`. Nothing outside the project is reachable, even through a symlink, and neither are the project root and its trust paths (see `grant`).
 - A denial names the exact grant: `plugin concordia.hello-wasm was not granted api.mutate=entity.spawn`, with `concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn` first in the error's `suggestions`.
 - A plugin can't pick its actor: the host sets `actor` to `plugin:<id>` on every mutating call and strips it from reads.
 - Fuel (`WasmConfig::fuel`, 10M instructions per call plus 50k per batch row for systems) stops a runaway plugin with `out of fuel: the plugin call used its whole fuel budget`; the capability check runs in the host and costs the guest no fuel.
