@@ -13,6 +13,8 @@ use crate::native::NativeSupport;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum EngineStatus {
+    /// No project is open: the page shows the start screen (Close Project, or no `--project`).
+    NoProject,
     /// The engine is starting for `project` (its display name).
     Starting {
         /// The project being opened.
@@ -48,6 +50,14 @@ impl HostSlot {
             status: Mutex::new(EngineStatus::Starting {
                 project: project.into(),
             }),
+            host: OnceLock::new(),
+        }
+    }
+
+    /// A slot with no project and no engine: the start screen.
+    pub fn without_project() -> Self {
+        Self {
+            status: Mutex::new(EngineStatus::NoProject),
             host: OnceLock::new(),
         }
     }
@@ -117,6 +127,17 @@ mod tests {
             }
         );
         assert!(slot.host().unwrap_err().contains("still starting"));
+    }
+
+    #[test]
+    fn without_a_project_the_page_shows_the_start_screen() {
+        let slot = HostSlot::without_project();
+        assert_eq!(slot.status(), EngineStatus::NoProject);
+        assert_eq!(
+            serde_json::to_value(slot.status()).unwrap(),
+            serde_json::json!({"state": "no_project"})
+        );
+        assert!(slot.host().is_err());
     }
 
     #[test]

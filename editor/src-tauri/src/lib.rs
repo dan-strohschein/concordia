@@ -8,6 +8,7 @@ pub mod claude_launcher;
 pub mod input;
 pub mod launcher_commands;
 pub mod native;
+pub mod projects;
 pub mod scene_picker;
 pub mod startup;
 
@@ -17,6 +18,10 @@ use concordia_api::transport::connection::HostKind;
 use concordia_api::{ApiErrorKind, EngineHandle};
 use concordia_app::{Project, SharedEngine};
 use serde_json::{Value, json};
+
+/// The window's own background: the theme's `void` (`ui/src/theme/tokens.ts`), so a new window
+/// never shows through before its page paints (ADR-0382). The page itself stays transparent.
+pub const WINDOW_BACKGROUND: [u8; 3] = [0x05, 0x07, 0x0D];
 
 /// The page's start-up script (M18 18.12): the project being opened, for the loading screen, and,
 /// for the bench, its frame count. The engine's URL and native support come from `engine_status`.

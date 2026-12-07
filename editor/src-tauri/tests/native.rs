@@ -104,3 +104,16 @@ fn the_startup_script_names_the_project_and_carries_no_engine() {
         "{bench}"
     );
 }
+
+/// The window's own background is the theme's darkest surface, so a new window never shows
+/// through before the page paints (ADR-0382). It must match `ui/src/theme/tokens.ts`.
+#[test]
+fn the_window_background_is_the_themes_void() {
+    let tokens = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/theme/tokens.ts"),
+    )
+    .unwrap();
+    let [r, g, b] = concordia_editor::WINDOW_BACKGROUND;
+    let hex = format!("void: \"#{r:02X}{g:02X}{b:02X}\"");
+    assert!(tokens.contains(&hex), "tokens.ts has no {hex}");
+}

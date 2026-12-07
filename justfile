@@ -451,10 +451,10 @@ editor-dev: need-pnpm
 editor-build: need-pnpm
     cd editor/ui && pnpm build
 
-# Run the native editor on a project (builds the UI first).
+# Run the native editor on a project (builds the UI first); `just editor ""` opens the start screen.
 editor project="examples/m1-physics-stack" : need-pnpm
     cd editor/ui && pnpm build
-    cargo run --manifest-path editor/src-tauri/Cargo.toml -- --project {{project}}
+    cargo run --manifest-path editor/src-tauri/Cargo.toml -- {{ if project == "" { "" } else { "--project " + project } }}
 
 # The native shell's tests: engine host and the smoke test (macOS GPU, GUI session).
 editor-shell-test : need-pnpm

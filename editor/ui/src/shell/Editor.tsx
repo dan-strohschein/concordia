@@ -39,9 +39,16 @@ import { useSceneMenu } from "./useSceneMenu";
 import { openTab, type WorkspaceTab } from "../workspace/tabs";
 import { useSceneTabs } from "../workspace/useSceneTabs";
 import { sceneDockTitle, useProjectName } from "./project";
+import { browserStore } from "../files/recent";
+import { tauriProjectShell } from "./projectShell";
+import { useProjectMenu } from "./useProjectMenu";
 import { usePresence } from "../workspace/usePresence";
 import { workingAgents } from "../workspace/presence";
 import { Workspace } from "../workspace/Workspace";
+
+/** The desktop shell's project commands and the store for recent projects (none in tests). */
+const projectShell = tauriProjectShell();
+const projectStore = browserStore();
 
 export function Editor({ session }: { session: EditorSession }) {
   const [selected, setSelected] = useState<string>();
@@ -68,6 +75,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const [bottom, setBottom] = useState<"Output" | "Studio">("Studio");
   const [workspace, setWorkspace] = useSceneTabs(session, (path) => void scene.switchScene(path));
   const project = useProjectName(session);
+  const projectMenu = useProjectMenu(session, scene.mayClose, projectShell, projectStore);
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
   const presence = usePresence(session, studio.tasks);
@@ -139,14 +147,15 @@ export function Editor({ session }: { session: EditorSession }) {
             editMenu,
             viewMenu,
             ...(openable.length > 0 ? [{ label: "Studio", items: openable }] : []),
-            ...["Project", "Debug"].map((label) => ({ label, items: [] })),
+            projectMenu.menu,
+            { label: "Debug", items: [] },
             { label: "Editor", items: soundMenuItems(sound.settings, sound.setSettings) },
             { label: "Help", items: [] },
           ]}
           sceneFile={scene.file}
           agents={studio.teamMode ? workingAgents(studio.tasks) : 0}
           questions={team.teamMode ? escalated(team.questions).length : 0}
-          error={scene.error}
+          error={scene.error ?? projectMenu.error}
         >
           <RunToolbar playing={world === "play"} onRun={runCommand} />
         </TitleBar>
@@ -276,6 +285,7 @@ export function Editor({ session }: { session: EditorSession }) {
         )}
         <StatusBar session={session} />
         {scene.dialogs}
+        {projectMenu.overlay}
       </div>
     </CueContext.Provider>
   );

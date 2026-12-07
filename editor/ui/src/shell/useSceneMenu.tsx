@@ -157,6 +157,8 @@ export function useSceneMenu(session: EditorSession) {
     openScene: commands.openPath,
     switchScene: commands.switchTo,
     closeScene: commands.close,
+    /** Whether the open scene may close: clean, saved, or discarded by the user. */
+    mayClose: () => files.mayClose(),
   };
 }
 

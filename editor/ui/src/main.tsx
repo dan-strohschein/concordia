@@ -9,7 +9,10 @@ import { EngineClient, websocketTransport } from "./api/client";
 import { EDITOR_CALL_TIMEOUT_MS, EditorSession } from "./engine/session";
 import { Editor } from "./shell/Editor";
 import { EngineLost } from "./shell/EngineLost";
+import { browserStore, RecentProjects } from "./files/recent";
 import { LoadingScreen } from "./shell/Loading";
+import { tauriProjectShell } from "./shell/projectShell";
+import { StartScreen } from "./shell/StartScreen";
 import { shellProject, waitForEngine } from "./shell/startup";
 import { applyTheme } from "./theme/applyTheme";
 import "./theme/fonts";
@@ -30,12 +33,14 @@ function App() {
   const [project] = useState(shellProject);
   const [session, setSession] = useState<EditorSession>();
   const [error, setError] = useState<string>();
+  const [noProject, setNoProject] = useState(false);
   useEffect(() => {
     if (url !== undefined || project === undefined) return;
     let live = true;
     waitForEngine(() => invoke("engine_status")).then(
       (ready) => {
         if (!live) return;
+        if (ready.state === "no_project") return setNoProject(true);
         window.__CONCORDIA_NATIVE__ = ready.native;
         window.__CONCORDIA_NATIVE_INPUT__ = ready.native_input;
         setUrl(ready.url);
@@ -57,6 +62,9 @@ function App() {
     if (session === undefined || url === undefined || bench === undefined) return;
     void import("./bench/driver").then((d) => d.runBench(url, bench.frames));
   }, [session, url]);
+  const shell = tauriProjectShell();
+  if (noProject && shell !== undefined)
+    return <StartScreen shell={shell} recent={new RecentProjects(browserStore())} />;
   if (project !== undefined && session === undefined) return <LoadingScreen project={project} error={error} />;
   if (url === undefined) {
     return (
