@@ -1,7 +1,7 @@
 //! A plugin's importers and gen providers in the engine (M6 6.5b): forwarding `Importer`s in the
 //! asset database and `ContentProvider`s in `gen`'s registry, added on load and removed on unload.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -9,12 +9,146 @@ use concordia_api::{ApiError, ApiErrorKind, Engine};
 use concordia_assets::{
     Artifact, AssetDb, AssetError, AssetKind, ImportInput, ImportOutput, Importer,
 };
-use concordia_evolve_api::{GenDesc, ImportedAsset, ImporterDesc, PluginDesc, PluginError};
+use concordia_evolve_api::{
+    GenDesc, ImportedAsset, ImporterDesc, PluginDesc, PluginError, PluginId,
+};
 use concordia_gen::{ContentProvider, GenContext, GenError, GenKind, Generated, ProviderRegistry};
 use semver::Version;
 use serde_json::{Value, json};
 
-use super::host::PluginCalls;
+use super::host::{LoadedPlugin, PluginCalls};
+
+/// Who serves each gen provider id and importer extension among the loaded plugins; anything
+/// registered that no plugin serves is the engine's.
+#[derive(Debug, Default)]
+pub(crate) struct Owners {
+    providers: BTreeMap<String, Owner>,
+    extensions: BTreeMap<String, Owner>,
+}
+
+/// A plugin serving a provider id or an extension, and whether it forwards it (WASM, process).
+#[derive(Debug, Clone)]
+struct Owner {
+    plugin: PluginId,
+    forwarded: bool,
+}
+
+impl Owners {
+    /// Records what `plugin` serves: its forwarded providers and importers, then its in-process ones.
+    pub(crate) fn add(&mut self, plugin: &dyn LoadedPlugin, in_process: &InProcess) {
+        let id = &plugin.desc().id;
+        let owner = |forwarded| Owner {
+            plugin: id.clone(),
+            forwarded,
+        };
+        if plugin.extensions().is_some() {
+            for g in &plugin.desc().gen_providers {
+                self.providers.insert(g.id.clone(), owner(true));
+            }
+            for ext in plugin.desc().importers.iter().flat_map(|i| &i.extensions) {
+                self.extensions.insert(ext.clone(), owner(true));
+            }
+        }
+        for p in &in_process.providers {
+            self.providers.insert(p.id().to_owned(), owner(false));
+        }
+        for ext in in_process.importers.iter().flat_map(|i| i.extensions()) {
+            self.extensions.insert((*ext).to_owned(), owner(false));
+        }
+    }
+
+    /// Who serves provider `id`: a plugin, else the engine.
+    fn provider(&self, id: &str) -> String {
+        name(self.providers.get(id))
+    }
+
+    /// Who imports extension `ext`: a plugin, else the engine.
+    fn extension(&self, ext: &str) -> String {
+        name(self.extensions.get(ext))
+    }
+}
+
+/// `plugin <id>`, or `the engine` for no plugin.
+fn name(owner: Option<&Owner>) -> String {
+    owner.map_or_else(
+        || "the engine".to_owned(),
+        |o| format!("plugin {}", o.plugin),
+    )
+}
+
+/// Refuses `plugin` when it would take over a gen provider id or importer extension someone
+/// else serves (D5's rule for methods): a forwarded (WASM or process) one may take over nothing,
+/// and an in-process one (6.7a's first-party plugins replace built-ins) nothing a forwarded
+/// plugin serves. Checked before anything of it is registered.
+pub(crate) fn check_clashes(
+    engine: &Engine,
+    plugin: &dyn LoadedPlugin,
+    owners: &Owners,
+) -> Result<(), ApiError> {
+    let id = &plugin.desc().id;
+    if plugin.extensions().is_some() {
+        check_forwarded(engine, plugin.desc(), owners)?;
+    }
+    let forwarded = |owner: Option<&Owner>| owner.is_some_and(|o| o.forwarded);
+    for p in plugin.providers() {
+        if forwarded(owners.providers.get(p.id())) {
+            return Err(clash(
+                &format!("gen provider {}", p.id()),
+                &owners.provider(p.id()),
+                id,
+            ));
+        }
+    }
+    for ext in plugin.importers().iter().flat_map(|i| i.extensions()) {
+        if forwarded(owners.extensions.get(*ext)) {
+            return Err(clash(
+                &format!("importer extension .{ext}"),
+                &owners.extension(ext),
+                id,
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// [`check_clashes`] for `desc`'s forwarded providers and importers, against everything
+/// registered.
+fn check_forwarded(engine: &Engine, desc: &PluginDesc, owners: &Owners) -> Result<(), ApiError> {
+    if let Some(registry) = engine.state::<ProviderRegistry>() {
+        for g in &desc.gen_providers {
+            if registry.get(&g.id).is_some() {
+                let what = format!("gen provider {}", g.id);
+                return Err(clash(&what, &owners.provider(&g.id), &desc.id));
+            }
+        }
+    }
+    if let Some(db) = engine.state::<AssetDb>() {
+        for importer in &desc.importers {
+            for ext in &importer.extensions {
+                if db
+                    .importers()
+                    .iter()
+                    .any(|i| i.extensions().contains(&ext.as_str()))
+                {
+                    let what = format!("importer extension .{ext}");
+                    return Err(clash(&what, &owners.extension(ext), &desc.id));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `what` is served by both `held` and plugin `plugin` (NotPermitted, naming both owners).
+fn clash(what: &str, held: &str, plugin: &PluginId) -> ApiError {
+    ApiError::new(
+        ApiErrorKind::NotPermitted,
+        format!("{what} is provided by both {held} and plugin {plugin}; nothing of plugin {plugin} was enabled"),
+    )
+    .suggest([format!(
+        "give it an id or extension of its own in plugin {plugin}"
+    )])
+}
 
 /// Registers `desc`'s importers and gen providers, forwarding to `calls`; a project without the
 /// assets or gen module skips that extension point.

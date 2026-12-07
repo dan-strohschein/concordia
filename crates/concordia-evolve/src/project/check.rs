@@ -395,6 +395,8 @@ fn capability_problems(
             Some(format!(
                 "{capability} is granted {granted}, beyond what evolve.toml declares now"
             ))
+        } else if let Err(e) = capability.check_trust(granted) {
+            Some(e.to_string())
         } else {
             None
         };

@@ -968,6 +968,7 @@
 @fields
   op: EditOp — The op
   inverse: [EditOp] — Applying these in order reverts `op`
+  actor: Actor? — Who made `op`, when not the transaction's author (a plugin inside the caller's transaction); omitted from the journal when None
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-command/src/op.rs
 @source_line 122
@@ -1003,6 +1004,20 @@
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-command/src/txn.rs
 @source_line 28
+
+---
+
+@fn Transaction.actor_of
+@purpose Who made `op`, one of this transaction's ops: its own actor, else the author
+@sig (self, op: AppliedOp) -> Actor
+@source_file crates/concordia-command/src/txn.rs
+
+---
+
+@fn CommandLog.apply_as
+@purpose Applies `op` inside the open transaction by `actor` (None: the author); another actor is recorded on the op, so the journal attributes it while undo still groups the transaction
+@sig (mut self, world: World, reg: TypeRegistry, op: EditOp, actor: Actor?) -> None ! CommandError
+@source_file crates/concordia-command/src/log.rs
 
 ---
 

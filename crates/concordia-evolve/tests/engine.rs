@@ -755,3 +755,138 @@ fn reload_swaps_in_process_importers_without_duplicates() {
     rig.ok("plugin.disable", json!({"id": ID}));
     assert_eq!(stubs(&rig), 0);
 }
+
+type Make = fn() -> Box<dyn concordia_evolve_api::Plugin>;
+
+fn takes_texture() -> Box<dyn concordia_evolve_api::Plugin> {
+    Box::new(common::host::TakesTexture)
+}
+
+fn copies_words() -> Box<dyn concordia_evolve_api::Plugin> {
+    Box::new(common::host::CopiesWords)
+}
+
+fn imports_stubx() -> Box<dyn concordia_evolve_api::Plugin> {
+    Box::new(common::host::ImportsStubx)
+}
+
+/// A rig whose project also lists `extra` (disabled), each linked to its plugin, a scene open.
+fn rig_with(extra: &[(&str, Make)], setup: Setup) -> Rig {
+    let dir = project();
+    let mut host = common::host::LinkedHost::hello()
+        .importing(ID, || vec![Arc::new(common::host::StubImporter)]);
+    for (id, make) in extra {
+        common::add_plugin(dir.path(), id, false);
+        host = host.link(id, *make);
+    }
+    let setup = Setup {
+        host: Arc::new(host),
+        ..setup
+    };
+    let mut rig = Rig::build(dir, setup);
+    rig.ok(
+        "scene.new",
+        json!({"path": "scenes/test.scene.ron", "name": "Test"}),
+    );
+    rig
+}
+
+/// The `gen.list` provider ids.
+fn provider_ids(rig: &mut Rig) -> Vec<String> {
+    let list = rig.ok("gen.list", json!({}));
+    list["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Whether the built-in `texture` provider (not a plugin's) serves `texture`.
+fn texture_is_built_in(rig: &Rig) -> bool {
+    let registry = rig
+        .engine
+        .state::<concordia_gen::ProviderRegistry>()
+        .unwrap();
+    registry
+        .get("texture")
+        .is_some_and(|p| p.request_schema() != json!({"type": "object"}))
+}
+
+#[test]
+fn a_forwarded_provider_cannot_take_a_built_in_id() {
+    let mut rig = rig_with(&[("acme.texture", takes_texture)], Setup::default());
+    assert!(texture_is_built_in(&rig));
+    let err = rig
+        .call("plugin.enable", json!({"id": "acme.texture"}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    for owner in ["texture", "the engine", "plugin acme.texture"] {
+        assert!(err.message.contains(owner), "{owner}: {err:?}");
+    }
+    assert!(texture_is_built_in(&rig), "the built-in still serves");
+    assert!(!rig.has_method("texture.ping"), "nothing of it stays");
+    assert_eq!(row(&mut rig, "acme.texture")["loaded"], false);
+
+    rig.ok("plugin.disable", json!({"id": "acme.texture"}));
+    assert!(texture_is_built_in(&rig), "disabling it removes nothing");
+    assert!(provider_ids(&mut rig).contains(&"texture".to_owned()));
+}
+
+#[test]
+fn a_second_plugin_reusing_a_first_plugins_provider_id_is_refused() {
+    let mut rig = rig_with(&[("acme.copy", copies_words)], Setup::default());
+    enable(&mut rig);
+    let err = rig
+        .call("plugin.enable", json!({"id": "acme.copy"}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    for owner in [PROVIDER, "plugin acme.hello", "plugin acme.copy"] {
+        assert!(err.message.contains(owner), "{owner}: {err:?}");
+    }
+    rig.ok("plugin.disable", json!({"id": "acme.copy"}));
+    let run = json!({
+        "provider": PROVIDER,
+        "request": {"words": 2},
+        "seed": 1,
+        "path": "assets/two.greet",
+    });
+    rig.ok("gen.run", run);
+}
+
+#[test]
+fn a_forwarded_importer_cannot_shadow_a_registered_extension() {
+    // Another plugin's (acme.hello's in-process `stubx` importer)…
+    let mut rig = rig_with(&[("acme.stubby", imports_stubx)], Setup::default());
+    enable(&mut rig);
+    let err = rig
+        .call("plugin.enable", json!({"id": "acme.stubby"}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::NotPermitted, "{err:?}");
+    for owner in ["stubx", "plugin acme.hello", "plugin acme.stubby"] {
+        assert!(err.message.contains(owner), "{owner}: {err:?}");
+    }
+    assert!(!rig.has_method("stubby.ping"), "nothing of it stays");
+
+    // …and the engine's own.
+    let setup = Setup {
+        importers: vec![Arc::new(common::host::StubImporter)],
+        ..Setup::default()
+    };
+    let mut rig = rig_with(&[("acme.stubby", imports_stubx)], setup);
+    let err = rig
+        .call("plugin.enable", json!({"id": "acme.stubby"}))
+        .unwrap_err();
+    for owner in ["stubx", "the engine", "plugin acme.stubby"] {
+        assert!(err.message.contains(owner), "{owner}: {err:?}");
+    }
+    rig.ok("plugin.disable", json!({"id": "acme.stubby"}));
+    let db = rig.engine.state::<concordia_assets::AssetDb>().unwrap();
+    let stubs: Vec<&str> = db
+        .importers()
+        .iter()
+        .filter(|i| i.extensions().contains(&"stubx"))
+        .map(|i| i.name())
+        .collect();
+    assert_eq!(stubs, ["stubx"], "the engine's importer stays alone");
+}

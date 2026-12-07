@@ -390,6 +390,7 @@ fn step(engine: &mut Engine, ctx: &CallCtx, back: bool) -> Result<UndoResult, Ap
 impl Method for TxnHistory {
     const NAME: &'static str = "txn.history";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = TxnHistoryParams;
     type Result = TxnHistoryResult;
 

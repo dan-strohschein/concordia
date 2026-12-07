@@ -5,7 +5,7 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use concordia_evolve::Policy;
+use concordia_evolve::{ApiAccess, Policy};
 use concordia_evolve_api::{HostApi, PluginError};
 use serde_json::Value;
 use wasmtime::component::ResourceTable;
@@ -74,8 +74,8 @@ impl PluginState {
         }
     }
 
-    /// The gated Engine API call: the policy first (no fuel is spent here), then the host, with
-    /// mutating calls attributed to `plugin:<id>`.
+    /// The gated Engine API call: the policy first (no fuel is spent here; only pure queries
+    /// pass on `api.read`), then the host, with mutating calls attributed to `plugin:<id>`.
     fn invoke(&mut self, method: &str, params: &str) -> Result<String, PluginError> {
         let actor = format!("plugin:{}", self.policy.plugin());
         let policy = Arc::clone(&self.policy);
@@ -86,8 +86,12 @@ impl PluginState {
                     .into(),
             )
         })?;
+        let access = match host.is_pure_read(method) {
+            true => ApiAccess::Read,
+            false => ApiAccess::Effect,
+        };
+        policy.check_api(method, access)?;
         let mutates = host.mutates(method).unwrap_or(true);
-        policy.check_api(method, mutates)?;
         let params = attribute(params, mutates, &actor)?;
         host.invoke(method, params).map(|v| v.to_string())
     }
