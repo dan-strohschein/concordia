@@ -115,7 +115,7 @@ const OPEN = {
   confirm: "Open",
 };
 
-test("browse_fills_the_path_from_the_system_picker_and_opens_it", async () => {
+test("choosing_a_scene_in_the_system_picker_opens_it_at_once", async () => {
   const submit = vi.fn();
   const browse = vi.fn(() => Promise.resolve("levels/deep/b.scene.ron"));
   render(<PathDialog prompt={{ ...OPEN, browse }} onSubmit={submit} onCancel={() => {}} />);
@@ -123,10 +123,9 @@ test("browse_fills_the_path_from_the_system_picker_and_opens_it", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
     await Promise.resolve();
   });
+  // Choosing in the system picker is the confirmation: no second click on Open.
   expect(browse).toHaveBeenCalledOnce();
-  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("levels/deep/b.scene.ron");
-  fireEvent.click(screen.getByRole("button", { name: "Open" }));
-  expect(submit).toHaveBeenCalledWith("levels/deep/b.scene.ron");
+  expect(submit).toHaveBeenCalledExactlyOnceWith("levels/deep/b.scene.ron");
 });
 
 test("a_cancelled_browse_keeps_the_path_and_a_refused_one_says_why", async () => {

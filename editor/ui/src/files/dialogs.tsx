@@ -57,7 +57,7 @@ export function PathDialog({
   const pick = (picker: ScenePicker) => {
     setRefused(undefined);
     picker()
-      .then((picked) => picked !== undefined && setPath(picked))
+      .then((picked) => picked !== undefined && onSubmit(picked))
       .catch((e: unknown) => setRefused(e instanceof Error ? e.message : String(e)));
   };
   const valid = path.trim().endsWith(".scene.ron") && !path.startsWith("/") && !path.split("/").includes("..");
