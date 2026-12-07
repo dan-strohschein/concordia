@@ -24,6 +24,7 @@ const AREAS: Record<string, boolean> = {
   garment: true,
   graph: true,
   inspector: true,
+  material: true,
   outliner: true,
   output: true,
   questions: true,

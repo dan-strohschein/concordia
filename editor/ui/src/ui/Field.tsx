@@ -10,10 +10,11 @@ interface Props {
   parse: (text: string) => unknown;
   onCommit: (value: unknown) => void;
   style?: React.CSSProperties | undefined;
+  placeholder?: string | undefined;
 }
 
 /** One gesture is one commit: typing alone commits nothing. */
-export function DraftField({ label, shown, parse, onCommit, style }: Props) {
+export function DraftField({ label, shown, parse, onCommit, style, placeholder }: Props) {
   // The draft belongs to the value it was started from; a new value from the engine resets it.
   const [edit, setEdit] = useState<{ base: string; text: string }>();
   const draft = edit !== undefined && edit.base === shown ? edit.text : shown;
@@ -29,6 +30,7 @@ export function DraftField({ label, shown, parse, onCommit, style }: Props) {
       className="cn-field"
       aria-label={label}
       value={draft}
+      placeholder={placeholder}
       style={{ width: "100%", ...style }}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}

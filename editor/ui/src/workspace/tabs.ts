@@ -3,6 +3,7 @@
 // showing another scene's tab means opening that scene.
 import { isCodeFile } from "../code/languages";
 import { isGraph } from "../files/FileSystem";
+import { isMaterial } from "../material/model";
 
 /** A dock that can also open as a full-size tab. */
 export type PanelKind = "activity" | "questions";
@@ -12,6 +13,7 @@ export type WorkspaceTab =
   | { kind: "scene"; path?: string }
   | { kind: "graph"; path: string }
   | { kind: "code"; path: string }
+  | { kind: "material"; path: string }
   | { kind: "board" }
   | { kind: PanelKind };
 
@@ -22,10 +24,11 @@ export interface Workspace {
   scene?: string;
 }
 
-/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions`, `graph:<path>` or `code:<path>`. */
+/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions`, `graph:<path>`, `code:<path>` or `material:<path>`. */
 export const tabId = (tab: WorkspaceTab): string => {
   if (tab.kind === "graph") return `graph:${tab.path}`;
   if (tab.kind === "code") return `code:${tab.path}`;
+  if (tab.kind === "material") return `material:${tab.path}`;
   if (tab.kind === "scene" && tab.path !== undefined) return `scene:${tab.path}`;
   return tab.kind;
 };
@@ -35,6 +38,7 @@ export const INITIAL: Workspace = { tabs: [{ kind: "scene" }], active: "scene" }
 const valid = (tab: WorkspaceTab) => {
   if (tab.kind === "graph") return tab.path.trim() !== "" && isGraph(tab.path);
   if (tab.kind === "code") return isCodeFile(tab.path);
+  if (tab.kind === "material") return isMaterial(tab.path);
   return true;
 };
 

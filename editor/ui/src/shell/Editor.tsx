@@ -89,6 +89,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
   const openCode = useCallback((path: string) => open({ kind: "code", path }), [open]);
+  const openMaterial = useCallback((path: string) => open({ kind: "material", path }), [open]);
   const activeCode = codePath(workspace.active);
   const presence = usePresence(session, studio.tasks);
   const openable = [
@@ -222,6 +223,7 @@ export function Editor({ session }: { session: EditorSession }) {
                 onOpenScene={scene.openScene}
                 onOpenGraph={openGraph}
                 onOpenCode={openCode}
+                onOpenMaterial={openMaterial}
                 onSelectFile={setFile}
                 selected={file}
               />

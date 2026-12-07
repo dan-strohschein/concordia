@@ -51,6 +51,8 @@ interface FileSystemProps {
   onOpenGraph?: (path: string) => void;
   /** Called when another text file is double-clicked, or any with ⌥ (opened in a code tab). */
   onOpenCode?: (path: string) => void;
+  /** Called when a material is double-clicked (opened in a material tab). */
+  onOpenMaterial?: (path: string) => void;
   /** Called when a material or a rig is clicked (shown in the Inspector). */
   onSelectFile?: (path: string) => void;
   /** The file the Inspector shows, highlighted. */
@@ -58,7 +60,7 @@ interface FileSystemProps {
 }
 
 export function FileSystem(props: FileSystemProps) {
-  const { session, onOpenScene, onOpenGraph, onOpenCode, onSelectFile, selected } = props;
+  const { session, onOpenScene, onOpenGraph, onOpenCode, onOpenMaterial, onSelectFile, selected } = props;
   const [root, setRoot] = useState<FolderNode>();
   const [error, setError] = useState<string>();
   const refresh = useCallback(() => {
@@ -88,6 +90,7 @@ export function FileSystem(props: FileSystemProps) {
         onOpenScene={onOpenScene}
         onOpenGraph={onOpenGraph}
         onOpenCode={onOpenCode}
+        onOpenMaterial={onOpenMaterial}
         onImport={onImport}
         onSelectFile={onSelectFile ?? (() => undefined)}
         selected={selected}
@@ -101,6 +104,7 @@ interface RowProps {
   onOpenScene: (path: string) => void;
   onOpenGraph: ((path: string) => void) | undefined;
   onOpenCode: ((path: string) => void) | undefined;
+  onOpenMaterial: ((path: string) => void) | undefined;
   onImport: (file: ProjectFile) => void;
   onSelectFile: (path: string) => void;
   selected: string | undefined;
@@ -135,6 +139,7 @@ function File({
   onOpenScene,
   onOpenGraph,
   onOpenCode,
+  onOpenMaterial,
   onImport,
   onSelectFile,
   selected,
@@ -156,6 +161,7 @@ function File({
           if (e.altKey && code) onOpenCode?.(file.path);
           else if (file.kind === "scene") onOpenScene(file.path);
           else if (isGraph(file.path)) onOpenGraph?.(file.path);
+          else if (file.kind === "material") onOpenMaterial?.(file.path);
           else if (code) onOpenCode?.(file.path);
         }}
         className="cn-row"

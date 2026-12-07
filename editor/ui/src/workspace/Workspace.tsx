@@ -12,6 +12,7 @@ import { UnsavedDialog } from "../files/dialogs";
 
 // CodeMirror loads with the first code tab, not with the editor.
 const CodePanel = lazy(async () => ({ default: (await import("../code/CodePanel")).CodePanel }));
+const MaterialEditor = lazy(async () => ({ default: (await import("../material/MaterialEditor")).MaterialEditor }));
 import { GraphPanel } from "../graph/GraphPanel";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
 import { TaskBoard } from "../studio/TaskBoard";
@@ -133,6 +134,14 @@ export function Workspace(props: Props) {
                     settings={codeSettings}
                     onOpenFile={(file) => onChange((latest) => openTab(latest, { kind: "code", path: file }))}
                   />
+                </Suspense>
+              </section>
+            );
+          if (tab.kind === "material")
+            return (
+              <section key={id} aria-label="Material panel" className="cn-dock" style={body(shown)}>
+                <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
+                  <MaterialEditor session={session} path={tab.path} shown={shown} />
                 </Suspense>
               </section>
             );

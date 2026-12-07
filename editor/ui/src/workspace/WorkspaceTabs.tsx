@@ -42,6 +42,13 @@ function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
   }
   if (tab.kind === "graph") return { id, label: graphName(tab.path), icon: "graph", closable: true };
   if (tab.kind === "code") return { id, label: tab.path.split("/").pop() ?? tab.path, icon: "code", closable: true };
+  if (tab.kind === "material")
+    return {
+      id,
+      label: (tab.path.split("/").pop() ?? tab.path).replace(/\.material\.ron$/, ""),
+      icon: "material",
+      closable: true,
+    };
   const [label, icon] = FIXED[tab.kind];
   return { id, label, icon, closable: true };
 }
