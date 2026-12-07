@@ -661,3 +661,62 @@
 .cn-mat-option > :first-child {
   align-self: stretch;
 }
+
+/* The material's layer graph (M18 18.25): the graph editor's look, a side panel with a small preview. */
+.cn-mat-graph > .cn-mat-error {
+  padding: 0 var(--space-2);
+}
+.cn-mat-graph-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 300px;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-2);
+  background: var(--c-hull);
+  border-left: 1px solid var(--c-rim);
+}
+.cn-mat-graph-preview {
+  display: flex;
+  flex: none;
+  height: 220px;
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.cn-mat-graph-preview > .cn-mat-preview {
+  flex: 1;
+}
+.cn-mat-rename > input {
+  width: 100%;
+  font-family: var(--font-mono);
+}
+.cn-mat-card {
+  min-width: 190px;
+}
+.cn-mat-card[data-loose="true"] {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.cn-mat-card-kind {
+  margin-left: auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--node);
+}
+.cn-mat-card-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 4px 10px 8px;
+  font-size: 11px;
+  color: var(--c-haze);
+}
+.cn-mat-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--c-rim);
+}

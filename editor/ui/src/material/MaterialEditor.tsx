@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
-import { widgetFor, type Widget } from "../inspector/widgets";
+import { loadMaterial, reason, type Loaded } from "./load";
 import { MaterialPreview } from "./MaterialPreview";
 import { MaterialSettings } from "./MaterialSettings";
 import { DEFAULT_VIEW, layerNames, type MaterialJson, type PreviewView } from "./model";
@@ -17,29 +17,6 @@ interface Props {
   actions?: React.ReactNode;
 }
 
-interface Loaded {
-  material: MaterialJson;
-  migrated: boolean;
-  materialWidget: Widget;
-  layerWidget: Widget;
-}
-
-async function load(session: EditorSession, path: string): Promise<Loaded> {
-  const [read, schema] = await Promise.all([
-    session.call<{ material: MaterialJson; migrated: boolean }>("material.get", { path }),
-    session.schema("Material") as Promise<Record<string, unknown>>,
-  ]);
-  const defs = (schema["$defs"] as Record<string, unknown> | undefined) ?? {};
-  return {
-    material: read.material,
-    migrated: read.migrated,
-    materialWidget: widgetFor(schema, defs),
-    layerWidget: widgetFor(defs["Slab"], defs),
-  };
-}
-
-const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 export function MaterialEditor({ session, path, shown, actions }: Props) {
   const [loaded, setLoaded] = useState<Loaded>();
   /** The draft being moved or refused by the engine (shown instead of the saved material). */
@@ -48,20 +25,16 @@ export function MaterialEditor({ session, path, shown, actions }: Props) {
   const [layer, setLayer] = useState<string>();
   const [view, setView] = useState<PreviewView>(DEFAULT_VIEW);
 
+  // A re-read updates what is saved and keeps a draft being moved or refused.
   const refresh = useCallback(() => {
-    load(session, path).then(
-      (l) => {
-        setLoaded(l);
-        setDraft(undefined);
-      },
-      (e: unknown) => setError(reason(e)),
-    );
+    loadMaterial(session, path).then(setLoaded, (e: unknown) => setError(reason(e)));
   }, [session, path]);
   useEffect(refresh, [refresh]);
+  // Edit events don't name files (an unimported file has no asset event): any edit re-reads.
   useEffect(
     () =>
       session.onEvent((event) => {
-        if (event.topic === "asset" && event["path"] === path) refresh();
+        if (event.topic === "edit" || (event.topic === "asset" && event["path"] === path)) refresh();
       }),
     [session, path, refresh],
   );
