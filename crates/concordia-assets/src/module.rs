@@ -107,6 +107,7 @@ impl EngineModule for AssetsModule {
             MethodInfo::of::<crate::files::ProjectFiles>(),
             MethodInfo::of::<crate::material_method::MaterialGet>(),
             MethodInfo::of::<crate::material_method::MaterialSet>(),
+            MethodInfo::of::<crate::material_method::MaterialEdit>(),
         ]
     }
 

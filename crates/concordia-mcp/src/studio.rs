@@ -140,10 +140,10 @@ impl StudioGate {
         let given = args.get("path").and_then(Value::as_str).map(str::to_owned);
         let path = match (method.name(), given) {
             (
-                "scene.new" | "scene.save" | "asset.import" | "material.set" | "audio.render"
-                | "gen.run" | "fracture.generate" | "cloth.create" | "cloth.set_map"
-                | "cloth.proxies" | "destruction.export" | "rig.apply" | "rig.bake"
-                | "anim.key_set" | "anim.key_delete",
+                "scene.new" | "scene.save" | "asset.import" | "material.set" | "material.edit"
+                | "audio.render" | "gen.run" | "fracture.generate" | "cloth.create"
+                | "cloth.set_map" | "cloth.proxies" | "destruction.export" | "rig.apply"
+                | "rig.bake" | "anim.key_set" | "anim.key_delete",
                 Some(path),
             ) => path,
             ("scene.save", None) => match engine.call(base, "scene.info", json!({})).await {

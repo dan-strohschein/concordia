@@ -52,6 +52,11 @@ impl MemoryAssets {
         r
     }
 
+    /// The reference [`MemoryAssets::insert_material`] and friends give a `kind` named `name`.
+    pub fn reference(kind: &str, name: &str) -> AssetRef {
+        memory_ref(kind, name)
+    }
+
     /// Stores a texture and returns its reference.
     pub fn insert_texture(&mut self, name: &str, texture: TextureData) -> AssetRef {
         let r = memory_ref("texture", name);
@@ -482,6 +487,51 @@ impl AssetSource for MemoryAssets {
                 .cloned()
                 .ok_or_else(|| missing(reference)),
         }
+    }
+}
+
+/// Two sources as one: `top`'s own assets first, then `rest` (a preview's draft material over
+/// the project's assets).
+pub(crate) struct Layered<'a> {
+    /// Looked in first, for the assets it holds.
+    pub(crate) top: &'a mut MemoryAssets,
+    /// Everything else, built-ins included.
+    pub(crate) rest: &'a mut dyn AssetSource,
+}
+
+impl Layered<'_> {
+    fn source(&mut self, reference: &AssetRef) -> &mut dyn AssetSource {
+        if self.top.contains(reference) {
+            self.top
+        } else {
+            self.rest
+        }
+    }
+}
+
+impl AssetSource for Layered<'_> {
+    fn artifact(
+        &mut self,
+        reference: &AssetRef,
+        kind: concordia_assets::AssetKind,
+    ) -> Result<Vec<u8>, String> {
+        self.source(reference).artifact(reference, kind)
+    }
+
+    fn mesh(&mut self, reference: &AssetRef) -> Result<MeshData, String> {
+        self.source(reference).mesh(reference)
+    }
+
+    fn material(&mut self, reference: &AssetRef) -> Result<Material, String> {
+        self.source(reference).material(reference)
+    }
+
+    fn texture(&mut self, reference: &AssetRef) -> Result<TextureData, String> {
+        self.source(reference).texture(reference)
+    }
+
+    fn lut(&mut self, reference: &AssetRef) -> Result<LutData, String> {
+        self.source(reference).lut(reference)
     }
 }
 

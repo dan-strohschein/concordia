@@ -18,8 +18,14 @@ use crate::{
     SceneDelta,
 };
 
-/// Which world's scene a job updates: 0 = edit, 1 = play.
+/// Which world's scene a job updates: 0 = edit, 1 = play, 2 = the material preview.
 pub(crate) type SceneSlot = usize;
+
+/// The scenes the render thread keeps: edit, play and the material preview.
+pub(crate) const SCENE_SLOTS: usize = 3;
+
+/// The material preview's scene (`material.preview`).
+pub(crate) const PREVIEW_SLOT: SceneSlot = 2;
 
 /// A world's changes since the thread last saw it, and asset data it has not seen yet.
 pub(crate) struct SceneUpdate {
@@ -254,12 +260,12 @@ fn stopped() -> RenderError {
 struct Worker {
     renderer: Renderer,
     store: MemoryAssets,
-    scenes: [RenderScene; 2],
+    scenes: [RenderScene; SCENE_SLOTS],
     surface: Option<Surface>,
     /// The latest viewport frame's scene and request, which redraws reuse.
     last: Option<(SceneSlot, RenderRequest)>,
     /// When each scene's latest simulation tick arrived, and the tick length.
-    ticks: [Option<(Instant, Duration)>; 2],
+    ticks: [Option<(Instant, Duration)>; SCENE_SLOTS],
     /// The `viewport.stats` log, and ids for frames this thread draws on its own (between ticks),
     /// counted from 2^63 so they never meet the engine's.
     log: Option<FrameLog>,
@@ -276,7 +282,7 @@ impl Worker {
             scenes: Default::default(),
             surface: None,
             last: None,
-            ticks: [None; 2],
+            ticks: [None; SCENE_SLOTS],
             log: None,
             own_ids: 1 << 63,
             last_frame,
