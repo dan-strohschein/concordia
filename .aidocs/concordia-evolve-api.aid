@@ -718,6 +718,7 @@
   fn log(mut self, message: str) -> None
 @provided
   fn mutates(self, method: str) -> bool?
+  fn is_pure_read(self, method: str) -> bool  — default false (fail-closed): a gated host asks for `api.mutate`
 @implementors [EngineHost, GuestHost, NoHost]
 @source_file crates/concordia-evolve-api/src/host.rs
 @source_line 10

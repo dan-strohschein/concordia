@@ -32,6 +32,9 @@ pub trait Method: Reflect {
     const NAME: &'static str;
     /// True if the method changes engine or project state (edit world, tasks); requires an actor.
     const MUTATES: bool;
+    /// True only for a pure query: no world, file, session, scene or simulation change and no
+    /// process effect, so a plugin may call it with `api.read`. Opt-in (fail-closed).
+    const PURE: bool = false;
     /// Who the method is for (default: agents).
     const AUDIENCE: Audience = Audience::agent;
     /// Params.
@@ -75,6 +78,8 @@ pub struct MethodInfo {
     pub name: &'static str,
     /// Requires an actor.
     pub mutates: bool,
+    /// A pure query ([`Method::PURE`]).
+    pub pure: bool,
     /// Agent-facing description.
     pub docs: &'static str,
     /// Who the method is for.
@@ -91,6 +96,7 @@ impl std::fmt::Debug for MethodInfo {
         f.debug_struct("MethodInfo")
             .field("name", &self.name)
             .field("mutates", &self.mutates)
+            .field("pure", &self.pure)
             .finish()
     }
 }
@@ -98,9 +104,11 @@ impl std::fmt::Debug for MethodInfo {
 impl MethodInfo {
     /// Describes method `M`.
     pub fn of<M: Method>() -> Self {
+        const { assert!(!(M::PURE && M::MUTATES), "a mutating method is never pure") };
         Self {
             name: M::NAME,
             mutates: M::MUTATES,
+            pure: M::PURE,
             docs: M::type_info().docs,
             audience: M::AUDIENCE,
             params: M::Params::type_info(),

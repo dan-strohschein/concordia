@@ -379,6 +379,7 @@ impl Method for PluginReload {
         let dir = project.plugin_dir(&listed.source);
         let manifest = read_manifest(&dir).map_err(project_error)?;
         let root = plugins.root.clone();
+        let owners = plugins.owners(&id);
         let loaded = plugins.loaded.get_mut(&id).ok_or_else(|| not_loaded(&id))?;
         let spec = PluginSpec {
             id: &id,
@@ -400,7 +401,8 @@ impl Method for PluginReload {
         super::extend::remove(engine, &before);
         super::extend::remove_in_process(engine, std::mem::take(&mut loaded.in_process));
         loaded.version = manifest.plugin.version.clone();
-        loaded.in_process = super::state::forward(engine, loaded.plugin.as_ref(), &loaded.version)?;
+        loaded.in_process =
+            super::state::forward(engine, loaded.plugin.as_ref(), &loaded.version, &owners)?;
         Ok(PluginReloadResult {
             id: id.to_string(),
             methods: loaded

@@ -1696,6 +1696,7 @@
 @fields
   name: str — Wire name
   mutates: bool — Requires an actor
+  pure: bool — A pure query (Method::PURE): `api.read` covers it
   docs: str — Agent-facing description
   audience: Audience — Who the method is for
   params: TypeInfo — Params type
@@ -1804,7 +1805,7 @@
 ---
 
 @trait Method
-@purpose One Engine API method, a reflected marker type: NAME (`domain.verb`), MUTATES (needs an actor), AUDIENCE (default agent), Params and Result. The marker's doc comment is the agent-facing description [src: crates/concordia-api/src/method.rs:28-46]
+@purpose One Engine API method, a reflected marker type: NAME (`domain.verb`), MUTATES (needs an actor), PURE (opt-in, default false: a pure query with no world, file, session, scene or simulation effect, which a plugin may call with `api.read`; never with MUTATES), AUDIENCE (default agent), Params and Result. The marker's doc comment is the agent-facing description [src: crates/concordia-api/src/method.rs:28-46]
 @extends Reflect
 @requires
   fn call(engine: Engine, ctx: CallCtx, params: Params) -> Self.Result ! ApiError
@@ -2577,7 +2578,7 @@
 ---
 
 @fn Engine.set_inactive_plugins
-@purpose Marks the known plugins that are not loaded now: the next `scene.open` keeps their components opaque even if their...
+@purpose Marks the known plugins that are not loaded now (their components open opaque); the open scene's opaque values of loaded plugins become typed at once
 @sig (mut self, plugins: impl IntoIterator[Item=PluginId]) -> None
 @source_file crates/concordia-api/src/engine.rs
 @source_line 246
