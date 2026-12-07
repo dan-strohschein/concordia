@@ -68,7 +68,7 @@ Native plugins are trusted code with full engine privileges. The M2 WASM host gi
 - `m6_tampered_process_module_refused`: an approved process module whose script gains a line is refused by `plugin.enable` with the `approve` line, and after approval `gen.run` runs it.
 - `m6_forged_first_party_approval_refused`: an `engine:first-party` approval hand-appended to the lock for a plugin outside the catalogue is no approval (`plugin.check` fails; enabling is refused with the `approve` line) until a human approves it.
 - `m6_first_party_plugins`: `concordia new` approves `concordia.obj` and `concordia.sfx` as `engine:first-party` at the catalogue's pinned hashes, both load, and importing an OBJ and generating a sound give the same results, sidecars, DDC entries and WAV bytes as the built-ins with the plugins off.
-- `just gate-tests M6` also runs 6.3's tamper, library-hash and bytes-loaded tests, 6.4's grant, fs-scope and `net` tests, and 6.6b's reproducible package.
+- `just gate-tests M6` also runs 6.3's tamper, library-hash and bytes-loaded tests, 6.4's grant, fs-scope and `net` tests, 6.6b's reproducible package, and 6.7b's unapproved and changed process-module tests.
 
 ## Consequences
 - The CLI (6.6a) wraps `approve` and `grant`; hosts (6.3, 6.4) call `verdict` and read `grants`. Native approval and WASM capability enforcement are completed by 6.3 and 6.4.

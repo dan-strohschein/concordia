@@ -19,8 +19,13 @@
 //! 7. `m6_no_plugins_unchanged`: without `[plugins]`, `initialize`, the core `tools/list`, the
 //!    schema index and the example scenes match pins captured at b92b5296 (before M6), except
 //!    for M6's deliberate changes, each applied to the pins by name.
-//! 8. `m6_tampered_native_refused`: a changed byte in an approved native plugin is refused, with
-//!    the approve line, until re-approved.
+//! 8. `m6_tampered_native_refused`: a changed approved native library or source is refused, with
+//!    the approve line, until re-approved; so is a changed process module's script
+//!    (`m6_tampered_process_module_refused`), and an `engine:first-party` approval forged onto
+//!    another plugin is no approval (`m6_forged_first_party_approval_refused`).
+//! 9. `m6_first_party_plugins`: `concordia new` enables `concordia.obj` and `concordia.sfx`,
+//!    approved by the engine at their pinned hashes; importing an OBJ and generating a sound
+//!    through them is byte for byte what the built-ins do with them off.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -825,4 +830,302 @@ async fn m6_tampered_native_refused() {
         disable(&client, NATIVE, GREET).await;
         client.shutdown().await;
     }
+}
+
+// Item 8, process modules and forged approvals -----------------------------------------------------------------------
+
+/// 6.7b's echo process plugin (a gen provider run by `python3`).
+const ECHO: &str = "acme.echo";
+
+/// The echo plugin's `evolve.toml` (6.7b's `sfx_plugin` test plugin).
+const ECHO_MANIFEST: &str = r#"[plugin]
+id = "acme.echo"
+version = "2.1.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Echoes its request's text into a file."
+
+[[module]]
+kind = "process"
+path = "bin/echo_plugin.py"
+targets = ["tool", "editor"]
+launcher = ["python3", "-I"]
+gen = { id = "echo", kind = "texture", extensions = ["ron"] }
+"#;
+
+/// A material the echo writes (the file must import).
+const ECHO_MATERIAL: &str =
+    "(\n    base_color: (0.78, 0.76, 0.72, 1.0),\n    metallic: 0.0,\n    roughness: 0.9,\n)\n";
+
+/// Item 8, process modules (6.7b): an approved process plugin whose script gains a line is
+/// refused with the approve line until re-approved, then serves `gen_run`.
+#[tokio::test]
+async fn m6_tampered_process_module_refused() {
+    let gate = Gate::new();
+    let root = gate.root();
+    let toml = std::fs::read_to_string(root.join("concordia.toml")).unwrap();
+    write(
+        &root,
+        "concordia.toml",
+        &format!("{toml}\n[assets]\n\n[gen]\n"),
+    );
+    write(&root, "plugins/echo/evolve.toml", ECHO_MANIFEST);
+    let script = concordia_tests::repo_root()
+        .join("crates/concordia-gen/tests/fixtures/plugin/echo_plugin.py");
+    let script_text = std::fs::read_to_string(script).unwrap();
+    write(&root, "plugins/echo/bin/echo_plugin.py", &script_text);
+    gate.plugin(&["add", "plugins/echo"]);
+    gate.plugin(&["approve", ECHO]);
+    gate.disable_in_toml();
+    write(
+        &root,
+        "plugins/echo/bin/echo_plugin.py",
+        &format!("{script_text}\n# tampered\n"),
+    );
+
+    let approve = format!("concordia plugin approve {ECHO}");
+    let client = gate.server(1).await;
+    open_or_new(&client, &root).await;
+    let refused = fails(&client, "plugin_enable", json!({"id": ECHO})).await;
+    let suggestions = error_data(&refused)["suggestions"].to_string();
+    assert!(suggestions.contains(&approve), "{}", refused.text);
+    client.shutdown().await;
+
+    gate.plugin(&["approve", ECHO]);
+    let client = gate.server(1).await;
+    open_or_new(&client, &root).await;
+    ok(&client, "plugin_enable", json!({"id": ECHO})).await;
+    let run = json!({"provider": "echo", "request": {"text": ECHO_MATERIAL}, "seed": 9, "path": "assets/echo.material.ron"});
+    ok(&client, "gen_run", run).await;
+    let written = std::fs::read_to_string(root.join("assets/echo.material.ron")).unwrap();
+    assert_eq!(written, ECHO_MATERIAL);
+    client.shutdown().await;
+}
+
+/// Item 8, forged approvals (6.7a): `engine:first-party` written by hand on a plugin that isn't
+/// in the engine's catalogue is no approval; the human's approval then loads it.
+#[tokio::test]
+async fn m6_forged_first_party_approval_refused() {
+    let gate = Gate::new();
+    let root = gate.root();
+    gate.plugin(&["add", "plugins/hello-native"]);
+    gate.disable_in_toml();
+    let hash = content_hash(&gate.plugin_dir(NATIVE)).unwrap();
+    let lock_path = root.join("evolve.lock");
+    let text = std::fs::read_to_string(&lock_path).unwrap();
+    let by = concordia_evolve::FIRST_PARTY_APPROVER;
+    let forged = format!(
+        "{text}approved = {{ hash = \"{hash}\", by = \"{by}\", at = \"2026-12-06T12:00:00Z\" }}\n"
+    );
+    std::fs::write(&lock_path, &forged).unwrap();
+    let parsed = Lockfile::parse(&forged).expect("the forged lock parses");
+    let entry = parsed.get(&PluginId::new(NATIVE).unwrap()).unwrap();
+    assert_eq!(
+        entry.approved.as_ref().map(|a| a.by.as_str()),
+        Some(by),
+        "forged"
+    );
+
+    let client = gate.server(1).await;
+    open_or_new(&client, &root).await;
+    let refused = fails(&client, "plugin_enable", json!({"id": NATIVE})).await;
+    let suggestions = error_data(&refused)["suggestions"].to_string();
+    assert!(
+        suggestions.contains(&format!("concordia plugin approve {NATIVE}")),
+        "{}",
+        refused.text
+    );
+    let check = ok(&client, "plugin_check", json!({"id": NATIVE})).await;
+    assert_eq!(check["ok"], false, "{check}");
+    client.shutdown().await;
+
+    gate.plugin(&["approve", NATIVE]);
+    let client = gate.server(1).await;
+    open_or_new(&client, &root).await;
+    enable(&client, NATIVE, GREET).await;
+    client.shutdown().await;
+}
+
+// Item 9 ------------------------------------------------------------------------------------------
+
+/// The engine's first-party plugins.
+const FIRST_PARTY: [&str; 2] = ["concordia.obj", "concordia.sfx"];
+
+/// `concordia new <dir> --no-studio` (the gate drives the engine directly, as M3's replay gate
+/// does); `dir`.
+fn new_game(dir: &Path) -> PathBuf {
+    let out = Command::new(concordia_bin())
+        .arg("new")
+        .arg(dir)
+        .arg("--no-studio")
+        .output()
+        .expect("concordia new runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    dir.to_path_buf()
+}
+
+/// The OBJ and the generated sound, project-relative.
+const MADE: [&str; 2] = ["assets/models/rock.obj", "assets/sfx/boom.wav"];
+
+/// Copies `from`'s sidecars of [`MADE`] to `to`, so both import under the same asset ids (the
+/// asset database's ids are random; an existing sidecar keeps its id), as 6.7a's test does.
+fn copy_sidecars(from: &Path, to: &Path) {
+    for rel in MADE {
+        let target = concordia_assets::Sidecar::path_for(&to.join(rel));
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::copy(concordia_assets::Sidecar::path_for(&from.join(rel)), target).unwrap();
+    }
+}
+
+/// What an OBJ import and an Sfx `gen_run` leave in a new project: the import result, the
+/// sidecars' bytes, every DDC file's BLAKE3 and the WAV's bytes.
+async fn import_and_generate(
+    root: &Path,
+) -> (Value, Vec<u8>, Vec<u8>, Vec<(String, String)>, Vec<u8>) {
+    let obj = concordia_unwrap::corpus::generate_obj("obj_rock").unwrap();
+    write(root, MADE[0], &obj);
+    let client = server(root, 1).await;
+    ok(
+        &client,
+        "scene_open",
+        json!({"path": "scenes/main.scene.ron"}),
+    )
+    .await;
+    let imported = ok(&client, "asset_import", json!({"path": MADE[0]})).await;
+    let sfx =
+        json!({"provider": "sfx", "request": {"preset": "explosion"}, "seed": 3, "path": MADE[1]});
+    ok(&client, "gen_run", sfx).await;
+    client.shutdown().await;
+    let sidecar = |rel: &str| {
+        let path = concordia_assets::Sidecar::path_for(&root.join(rel));
+        std::fs::read(path).unwrap()
+    };
+    let wav = std::fs::read(root.join(MADE[1])).unwrap();
+    (
+        imported,
+        sidecar(MADE[0]),
+        sidecar(MADE[1]),
+        ddc_files(root),
+        wav,
+    )
+}
+
+/// Every file under `.concordia/ddc`, project-relative, with its BLAKE3, sorted.
+fn ddc_files(root: &Path) -> Vec<(String, String)> {
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                let hash = blake3::hash(&std::fs::read(&path).unwrap())
+                    .to_hex()
+                    .to_string();
+                out.push((rel, hash));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&root.join(".concordia/ddc"), root, &mut out);
+    out.sort();
+    out
+}
+
+/// Item 9: a `concordia new` project enables `concordia.obj` and `concordia.sfx` at their pinned
+/// hashes, approved by `engine:first-party`; it imports an OBJ and generates a sound through
+/// them, byte for byte what the built-ins make with the plugins off.
+#[tokio::test]
+async fn m6_first_party_plugins() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugged = new_game(&dir.path().join("plugged"));
+    let pinned = concordia_app::first_party().unwrap();
+    let text = std::fs::read_to_string(plugged.join("evolve.lock")).unwrap();
+    let lock = Lockfile::parse(&text).unwrap();
+    for id in FIRST_PARTY {
+        let id = PluginId::new(id).unwrap();
+        let entry = lock
+            .get(&id)
+            .unwrap_or_else(|| panic!("{id} locked: {text}"));
+        assert_eq!(
+            Some(&entry.hash),
+            pinned.pinned(&id),
+            "{id}: the pinned hash"
+        );
+        let approval = entry.approved.as_ref().expect("approved");
+        assert_eq!(approval.by, concordia_evolve::FIRST_PARTY_APPROVER, "{id}");
+    }
+
+    let client = server(&plugged, 1).await;
+    ok(
+        &client,
+        "scene_open",
+        json!({"path": "scenes/main.scene.ron"}),
+    )
+    .await;
+    let listed = ok(&client, "plugin_list", json!({})).await;
+    client.shutdown().await;
+    for id in FIRST_PARTY {
+        let row = listed["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id);
+        let row = row.unwrap_or_else(|| panic!("{id} listed: {listed}"));
+        assert_eq!(
+            (&row["enabled"], &row["loaded"]),
+            (&json!(true), &json!(true)),
+            "{row}"
+        );
+    }
+    let row = |id: &str| {
+        listed["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        row("concordia.obj")["importers"],
+        json!(["obj"]),
+        "{listed}"
+    );
+    assert_eq!(
+        row("concordia.sfx")["gen_providers"],
+        json!(["sfx"]),
+        "{listed}"
+    );
+
+    let built_in = new_game(&dir.path().join("built-in"));
+    disable_plugins_in_toml(&built_in);
+    let through_plugins = import_and_generate(&plugged).await;
+    copy_sidecars(&plugged, &built_in);
+    let through_built_ins = import_and_generate(&built_in).await;
+    assert_eq!(through_plugins.0, through_built_ins.0, "the import result");
+    assert!(
+        through_plugins.1 == through_built_ins.1,
+        "the OBJ sidecar's bytes"
+    );
+    assert!(
+        through_plugins.2 == through_built_ins.2,
+        "the WAV sidecar's bytes"
+    );
+    assert_eq!(through_plugins.3, through_built_ins.3, "the derived data");
+    assert!(through_plugins.4 == through_built_ins.4, "the WAV's bytes");
+    assert_eq!(
+        blake3::hash(&through_plugins.4).to_hex().to_string(),
+        "e58b2f67ae2f2cc8f2f2c0591489abc2c5b08050ad3680d82b77f48496b5b9c8",
+        "6.7b's pre-M6 pin of explosion at seed 3"
+    );
 }
