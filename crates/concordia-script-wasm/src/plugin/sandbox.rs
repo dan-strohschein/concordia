@@ -59,10 +59,18 @@ fn inside(root: &Path, dir: &str) -> Result<Option<PathBuf>, String> {
     let real = path
         .canonicalize()
         .map_err(|e| format!("granted directory {dir}: {e}"))?;
-    if !real.starts_with(root) {
+    let Ok(rel) = real.strip_prefix(root) else {
         return Err(format!(
             "granted directory {dir} resolves outside the project ({}); plugins only reach \
              project directories",
+            real.display()
+        ));
+    };
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    if let Some(trust) = concordia_evolve::trust_path_of(&rel) {
+        return Err(format!(
+            "granted directory {dir} resolves to {trust} ({}); plugins never reach the project \
+             root or its trust paths, so grant a narrower folder",
             real.display()
         ));
     }
@@ -84,7 +92,7 @@ mod tests {
     }
 
     #[test]
-    fn the_whole_project_is_preopened_as_dot() {
+    fn the_whole_project_is_never_preopened() {
         let project = tempfile::tempdir().unwrap();
         let mut grants = concordia_evolve::Capabilities::default();
         grants.set(Capability::FsRead, Some(concordia_evolve::Scope::All));
@@ -92,10 +100,22 @@ mod tests {
             concordia_evolve_api::PluginId::new("acme.p").unwrap(),
             grants,
         );
-        let open = preopens(project.path(), &policy).unwrap();
-        assert_eq!(open.len(), 1);
-        assert_eq!(open[0].guest, ".");
-        assert_eq!(open[0].host, project.path().canonicalize().unwrap());
-        assert!(matches!(open[0].perms, FsPerms::ReadOnly));
+        let err = preopens(project.path(), &policy).unwrap_err();
+        assert!(err.contains("the project root"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_granted_dir_linking_to_a_trust_path_is_refused() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        std::fs::create_dir_all(root.join(".git/hooks")).unwrap();
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::os::unix::fs::symlink(root, root.join("assets/top")).unwrap();
+        std::os::unix::fs::symlink(root.join(".git/hooks"), root.join("assets/hooks")).unwrap();
+        for (dir, trust) in [("assets/top", "the project root"), ("assets/hooks", ".git")] {
+            let err = inside(&root.canonicalize().unwrap(), dir).unwrap_err();
+            assert!(err.contains(trust), "{dir}: {err}");
+        }
     }
 }

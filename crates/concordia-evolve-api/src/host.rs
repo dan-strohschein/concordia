@@ -18,6 +18,12 @@ pub trait HostApi {
         let _ = method;
         None
     }
+    /// Whether `method` is a pure query (the engine's `Method::PURE`), which `api.read` covers;
+    /// `false` if unknown, so a gated host asks for `api.mutate` (fail-closed).
+    fn is_pure_read(&self, method: &str) -> bool {
+        let _ = method;
+        false
+    }
 }
 
 /// A plugin method's body: params in, result out, with the host to call back into.

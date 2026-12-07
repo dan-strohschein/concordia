@@ -116,21 +116,39 @@ impl CommandLog {
         Ok(id)
     }
 
-    /// Applies `op` inside the open transaction. On failure the whole transaction is rolled back and aborted.
+    /// Applies `op` inside the open transaction, by its author. On failure the whole
+    /// transaction is rolled back and aborted.
     pub fn apply(
         &mut self,
         world: &mut World,
         reg: &mut TypeRegistry,
         op: EditOp,
     ) -> Result<(), CommandError> {
+        self.apply_as(world, reg, op, None)
+    }
+
+    /// [`CommandLog::apply`] by `actor` (`None`: the author). An actor other than the author is
+    /// recorded on the op, so the journal attributes it while undo still groups the transaction.
+    pub fn apply_as(
+        &mut self,
+        world: &mut World,
+        reg: &mut TypeRegistry,
+        op: EditOp,
+        actor: Option<&Actor>,
+    ) -> Result<(), CommandError> {
         let open = self.open.as_mut().ok_or(CommandError::NoOpenTxn)?;
         let index = open.ops.len();
+        let own = actor.filter(|a| **a != open.author.actor).cloned();
         match apply(world, reg, docs_of(&self.documents), &op) {
             Ok(inverse) => {
-                let actor = open.author.actor.clone();
+                let actor = own.clone().unwrap_or_else(|| open.author.actor.clone());
                 self.note_changed(std::iter::once(&op), &actor);
                 if let Some(open) = self.open.as_mut() {
-                    open.ops.push(AppliedOp { op, inverse });
+                    open.ops.push(AppliedOp {
+                        op,
+                        inverse,
+                        actor: own,
+                    });
                 }
                 Ok(())
             }
@@ -216,7 +234,11 @@ impl CommandLog {
         let inverse = apply(world, reg, docs_of(&self.documents), &op)
             .map_err(|source| source.op_failed(0))?;
         self.note_changed(std::iter::once(&op), &author.actor);
-        let ops = vec![AppliedOp { op, inverse }];
+        let ops = vec![AppliedOp {
+            op,
+            inverse,
+            actor: None,
+        }];
         self.open = Some(OpenTxn {
             id,
             author,

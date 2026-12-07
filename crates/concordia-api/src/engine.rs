@@ -246,8 +246,22 @@ impl Engine {
 
     /// Marks the known plugins that are not loaded now: the next `scene.open` keeps their
     /// components opaque even if their types are still registered (a plugin disabled live).
+    /// The open scene's opaque values of the other (loaded) plugins become typed at once.
     pub fn set_inactive_plugins(&mut self, plugins: impl IntoIterator<Item = PluginId>) {
         self.inactive_plugins = plugins.into_iter().collect();
+        self.rehydrate_opaque();
+    }
+
+    /// Makes the edit world's opaque values of loaded plugins typed (ADR-0142); a value that
+    /// doesn't fit its type stays opaque and read-only, and is logged.
+    fn rehydrate_opaque(&mut self) {
+        let options = self.scene_read_options();
+        let Some(scene) = self.scene.as_mut() else {
+            return;
+        };
+        for e in concordia_scene::rehydrate_opaque(&mut scene.world, &self.registry, &options) {
+            tracing::warn!(target: "concordia::plugin", error = %e, "an opaque value stays opaque");
+        }
     }
 
     /// The plugin ids the project knows (`[plugins]` and `evolve.lock`).
@@ -403,7 +417,7 @@ impl Engine {
                         before,
                         after,
                     } if p == path => Some(DocumentEdit {
-                        actor: txn.author.actor.clone(),
+                        actor: txn.actor_of(applied).clone(),
                         before: before.clone(),
                         after: after.clone(),
                     }),

@@ -184,7 +184,7 @@ pub(crate) fn edit_all(
     };
     let result = match (mine, ops.len()) {
         (_, 0) => Ok(()),
-        (true, _) => apply_each(scene, registry, ops),
+        (true, _) => apply_each(scene, registry, ops, Some(&author.actor)),
         (false, 1) => {
             let op = ops.into_iter().next().expect("one op");
             scene
@@ -195,7 +195,7 @@ pub(crate) fn edit_all(
         (false, _) => scene
             .log
             .begin(&scene.world, author, label, ids)
-            .and_then(|_| apply_each(scene, registry, ops))
+            .and_then(|_| apply_each(scene, registry, ops, None))
             .and_then(|()| scene.log.commit(&mut scene.world, registry).map(|_| ())),
     };
     if let Err(e) = result {
@@ -260,7 +260,7 @@ pub(crate) fn commit_as(
     let result = scene
         .log
         .begin(&scene.world, author, label, ids)
-        .and_then(|_| apply_each(scene, registry, ops))
+        .and_then(|_| apply_each(scene, registry, ops, None))
         .and_then(|()| scene.log.commit(&mut scene.world, registry));
     let txn = result.map_err(|e| {
         map::command(
@@ -329,14 +329,16 @@ fn keep_refused(scene: &mut OpenScene, ctx: &CallCtx) -> bool {
     true
 }
 
-/// Applies ops inside the open transaction (the log rolls it back on the first failure).
+/// Applies ops inside the open transaction (the log rolls it back on the first failure), by
+/// `actor` (`None`: the transaction's author).
 fn apply_each(
     scene: &mut OpenScene,
     registry: &mut concordia_reflect::TypeRegistry,
     ops: Vec<EditOp>,
+    actor: Option<&concordia_command::Actor>,
 ) -> Result<(), concordia_command::CommandError> {
     ops.into_iter()
-        .try_for_each(|op| scene.log.apply(&mut scene.world, registry, op))
+        .try_for_each(|op| scene.log.apply_as(&mut scene.world, registry, op, actor))
 }
 
 /// Parses a txn id given by a client.

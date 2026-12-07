@@ -3,7 +3,7 @@
 
 use concordia_evolve_api::{PluginError, PluginId};
 
-use crate::{Capabilities, Capability, CapabilityError, LockEntry, Scope};
+use crate::{Capabilities, Capability, CapabilityError, ContentHash, LockEntry, Lockfile, Scope};
 
 /// The Engine API method `assets.import` also covers (besides the plugin's own importers).
 pub const ASSET_IMPORT_METHOD: &str = "asset.import";
@@ -40,6 +40,15 @@ impl From<Denial> for PluginError {
     }
 }
 
+/// What an Engine API call does, for the gate: a pure query (`api.read`) or anything else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiAccess {
+    /// A pure query (the method's `PURE`): no world, file, session, scene or simulation change.
+    Read,
+    /// Any other call: a mutation or a side effect (needs `api.mutate`).
+    Effect,
+}
+
 /// One plugin's grants, ready to check calls against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Policy {
@@ -64,24 +73,32 @@ impl Policy {
         Self::new(entry.id.clone(), entry.grants.clone())
     }
 
+    /// The grants `lock` records for `id` when its locked hash is `current` (the plugin's content
+    /// now); nothing when it isn't locked or changed since (ADR-0141: grants are tied to content).
+    pub fn for_content(lock: &Lockfile, id: &PluginId, current: &ContentHash) -> Self {
+        match lock.get(id) {
+            Some(entry) if entry.hash == *current => Self::from_lock(entry),
+            _ => Self::none(id.clone()),
+        }
+    }
+
     /// The plugin.
     pub fn plugin(&self) -> &PluginId {
         &self.plugin
     }
 
     /// Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`,
-    /// other mutating methods a matching `api.mutate` glob, read-only ones `api.read`.
-    pub fn check_api(&self, method: &str, mutates: bool) -> Result<(), Denial> {
+    /// pure queries `api.read`, and every other method a matching `api.mutate` glob.
+    pub fn check_api(&self, method: &str, access: ApiAccess) -> Result<(), Denial> {
         if method == ASSET_IMPORT_METHOD {
             return match self.grants.get(Capability::AssetsImport) {
                 Some(_) => Ok(()),
                 None => Err(self.deny(Capability::AssetsImport, None)),
             };
         }
-        let capability = if mutates {
-            Capability::ApiMutate
-        } else {
-            Capability::ApiRead
+        let capability = match access {
+            ApiAccess::Read => Capability::ApiRead,
+            ApiAccess::Effect => Capability::ApiMutate,
         };
         self.check_item(capability, method, glob_matches)
     }
@@ -98,23 +115,24 @@ impl Policy {
         Err(self.deny(Capability::Net, None))
     }
 
-    /// The project-relative directories `capability` (`fs.read` or `fs.write`) grants; `""` is
-    /// the whole project (`true`). A trailing `/**` means the directory and everything below.
-    /// Every item is validated again here (a hand-edited lock is not trusted): `..`, absolute
-    /// paths and a `*` anywhere but a trailing `/**` are refused.
+    /// The project-relative directories `capability` (`fs.read` or `fs.write`) grants. A
+    /// trailing `/**` means the directory and everything below. Every item is validated again
+    /// here (a hand-edited lock is not trusted): `..`, absolute paths, a `*` anywhere but a
+    /// trailing `/**`, the whole project (`true`) and trust paths are refused.
     pub fn dirs(&self, capability: Capability) -> Result<Vec<String>, CapabilityError> {
         debug_assert!(matches!(
             capability,
             Capability::FsRead | Capability::FsWrite
         ));
-        match self.grants.get(capability) {
-            None => Ok(Vec::new()),
-            Some(Scope::All) => Ok(vec![String::new()]),
-            Some(scope @ Scope::Only(items)) => {
-                capability.check_scope(scope)?;
-                Ok(items.iter().map(|i| dir_of(i).to_owned()).collect())
-            }
-        }
+        let Some(scope) = self.grants.get(capability) else {
+            return Ok(Vec::new());
+        };
+        capability.check_scope(scope)?;
+        capability.check_trust(scope)?;
+        let Scope::Only(items) = scope else {
+            return Ok(Vec::new());
+        };
+        Ok(items.iter().map(|i| dir_of(i).to_owned()).collect())
     }
 
     fn check_item(
@@ -145,7 +163,7 @@ impl Policy {
 }
 
 /// The directory a `fs.*` scope item names (`a/b/**` is `a/b`).
-fn dir_of(item: &str) -> &str {
+pub(crate) fn dir_of(item: &str) -> &str {
     item.strip_suffix("/**").unwrap_or(item)
 }
 
@@ -213,12 +231,60 @@ mod tests {
         let mut all = Capabilities::default();
         all.set(Capability::FsWrite, Some(Scope::All));
         let all = Policy::new(PluginId::new("acme.p").unwrap(), all);
-        assert_eq!(
-            all.dirs(Capability::FsWrite).unwrap(),
-            [""],
-            "the whole project"
-        );
+        let err = all.dirs(Capability::FsWrite).unwrap_err();
+        assert!(err.to_string().contains("the project root"), "{err}");
         assert!(all.dirs(Capability::FsRead).unwrap().is_empty());
+    }
+
+    #[test]
+    fn dirs_refuse_a_hand_edited_trust_path() {
+        for (item, trust) in [
+            ("plugins", "plugins"),
+            ("plugins/acme/**", "plugins"),
+            (".git/hooks", ".git"),
+            (".CLAUDE", ".claude"),
+            (".concordia", ".concordia"),
+            ("evolve.lock", "evolve.lock"),
+            ("concordia.toml", "concordia.toml"),
+        ] {
+            for capability in [Capability::FsRead, Capability::FsWrite] {
+                let err = policy(&[(capability, item)]).dirs(capability).unwrap_err();
+                assert!(err.to_string().contains(trust), "{item}: {err}");
+            }
+        }
+        let ok = policy(&[(Capability::FsWrite, "assets/plugins")]);
+        assert_eq!(ok.dirs(Capability::FsWrite).unwrap(), ["assets/plugins"]);
+    }
+
+    #[test]
+    fn grants_apply_only_to_the_locked_content() {
+        let manifest = crate::PluginManifest::parse(
+            "[plugin]\nid = \"acme.p\"\nversion = \"1.0.0\"\nconcordia = \"*\"\n\
+             evolve_api = \"^0.1\"\nlicense = \"MIT\"\ndescription = \"P.\"\n",
+        )
+        .unwrap();
+        let locked = crate::ContentHash::from_bytes([1; 32]);
+        let mut entry = LockEntry::new(
+            &manifest,
+            crate::PluginSource::Path("plugins/p".into()),
+            locked.clone(),
+            std::collections::BTreeMap::new(),
+        );
+        entry.grants.set(Capability::ApiRead, Some(Scope::All));
+        let mut lock = crate::Lockfile::default();
+        lock.insert(entry);
+        let id = PluginId::new("acme.p").unwrap();
+        let granted = Policy::for_content(&lock, &id, &locked);
+        assert!(granted.check_api("scene.info", ApiAccess::Read).is_ok());
+        let changed = crate::ContentHash::from_bytes([2; 32]);
+        let none = Policy::for_content(&lock, &id, &changed);
+        assert!(none.check_api("scene.info", ApiAccess::Read).is_err());
+        let other = PluginId::new("acme.q").unwrap();
+        assert!(
+            Policy::for_content(&lock, &other, &locked)
+                .check_api("scene.info", ApiAccess::Read)
+                .is_err()
+        );
     }
 
     #[test]
@@ -249,13 +315,13 @@ mod tests {
         );
         let p = Policy::new(PluginId::new("acme.p").unwrap(), grants);
         for ok in ["scene.info", "scene.text", "entity.get"] {
-            assert!(p.check_api(ok, false).is_ok(), "{ok}");
+            assert!(p.check_api(ok, ApiAccess::Read).is_ok(), "{ok}");
         }
-        for (no, mutates, cap) in [
-            ("entity.list", false, Capability::ApiRead),
-            ("entity.get", true, Capability::ApiMutate),
+        for (no, access, cap) in [
+            ("entity.list", ApiAccess::Read, Capability::ApiRead),
+            ("entity.get", ApiAccess::Effect, Capability::ApiMutate),
         ] {
-            let d = p.check_api(no, mutates).unwrap_err();
+            let d = p.check_api(no, access).unwrap_err();
             assert_eq!((d.capability, d.scope.as_deref()), (cap, Some(no)));
         }
     }
@@ -263,7 +329,7 @@ mod tests {
     #[test]
     fn a_denial_suggests_the_exact_grant_line_the_error_carries() {
         let p = policy(&[(Capability::ApiRead, "scene.*")]);
-        let scoped = p.check_api("entity.spawn", true).unwrap_err();
+        let scoped = p.check_api("entity.spawn", ApiAccess::Effect).unwrap_err();
         assert_eq!(
             scoped.grant_line(),
             "concordia plugin grant acme.p api.mutate=entity.spawn"

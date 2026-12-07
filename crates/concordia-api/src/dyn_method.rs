@@ -88,6 +88,14 @@ impl AnyMethod {
         }
     }
 
+    /// A pure query a plugin may call with `api.read`; a dynamic (plugin) method never is.
+    pub fn pure(&self) -> bool {
+        match self {
+            Self::Static(m, _) => m.pure,
+            Self::Dynamic(_) => false,
+        }
+    }
+
     /// Who the method is for.
     pub fn audience(&self) -> Audience {
         match self {
