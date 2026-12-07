@@ -15,7 +15,7 @@ import { GizmoDrag } from "./gizmoDrag";
 import { inputTags } from "./latency";
 import { isNative, onNativeView, pageGrabsGizmo, reportSlot, setSlotVisible, slotSize } from "./native";
 import { type NavParams, useNavigate } from "./navigate";
-import { DEFAULT_NAV, type NavSettings, scaledDrag, wheelZoom } from "./navSettings";
+import { DEFAULT_NAV, type NavSettings, pinchZoom, scaledDrag, wheelMove } from "./navSettings";
 import type { Pointer, PointerTool } from "./pointer";
 import { gizmoMode, toolForKey, type Tool, type ViewModeId } from "./tools";
 import { ViewMenu } from "./ViewMenu";
@@ -310,10 +310,43 @@ export function Viewport({
       if (p.x >= 0 && p.y >= 0 && p.x < size.width && p.y < size.height) pick(p.x, p.y);
     }
   };
-  const onWheel = (e: React.WheelEvent) => {
-    const zoom = wheelZoom(e, nav);
-    if (zoom !== undefined) navigate({ zoom });
-  };
+  // Wheel, trackpad swipe and pinch (ADR-0383). Native listeners: React's wheel listener is passive,
+  // and a browser pinch (Ctrl + wheel) or WebKit gesture would otherwise zoom the whole page.
+  const gesture = useRef({ nav, navigate, height: size.height });
+  useEffect(() => {
+    gesture.current = { nav, navigate, height: size.height };
+  });
+  useEffect(() => {
+    const el = slot.current;
+    if (el === null) return;
+    let scale = 1;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { nav, navigate, height } = gesture.current;
+      const move = wheelMove(e, nav);
+      if (move !== undefined) navigate(move.pan ? { pan: move.pan, height } : move);
+    };
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      scale = 1;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const next = (e as Event & { scale?: number }).scale;
+      if (typeof next !== "number") return;
+      const zoom = pinchZoom(next / scale, gesture.current.nav);
+      scale = next;
+      if (zoom !== undefined) gesture.current.navigate({ zoom });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("gesturestart", onGestureStart);
+    el.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, []);
   const onViewMenu = (choice: string) => {
     if (choice.startsWith("mode:")) setViewMode(choice.slice(5) as ViewModeId);
     else if (choice.startsWith("layer:")) setPicked((old) => toggled(old, choice.slice(6)));
@@ -353,7 +386,6 @@ export function Viewport({
           release(drag.current);
           drag.current = undefined;
         }}
-        onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
         onDragOver={(e) => {
           if (world !== "edit" || !e.dataTransfer.types.includes(FILE_DRAG_TYPE)) return;

@@ -1,7 +1,7 @@
 // Editor → Settings… (ADR-0383): per-user editor settings. Changes apply at once.
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { DEFAULT_NAV, type NavSettings, SENSITIVITY } from "../viewport/navSettings";
+import { DEFAULT_NAV, type NavSettings, SENSITIVITY, type Swipe, SWIPES } from "../viewport/navSettings";
 import "./shell.css";
 
 interface Props {
@@ -15,6 +15,8 @@ const SLIDERS = [
   ["orbitSensitivity", "Orbit sensitivity"],
   ["panSensitivity", "Pan sensitivity"],
 ] as const;
+
+const SWIPE_LABELS: Record<Swipe, string> = { pan: "Pans", zoom: "Zooms", orbit: "Orbits" };
 
 export function EditorSettings({ nav, onChange, onClose }: Props) {
   return (
@@ -49,6 +51,24 @@ export function EditorSettings({ nav, onChange, onClose }: Props) {
           <output>{nav[key].toFixed(1)}×</output>
         </label>
       ))}
+      <label className="cn-settings-row">
+        <span>Trackpad swipe</span>
+        <select
+          className="cn-field"
+          aria-label="Trackpad swipe"
+          value={nav.trackpadSwipe}
+          onChange={(e) => {
+            const swipe = SWIPES.find((s) => s === e.target.value);
+            if (swipe !== undefined) onChange({ ...nav, trackpadSwipe: swipe });
+          }}
+        >
+          {SWIPES.map((s) => (
+            <option key={s} value={s}>
+              {SWIPE_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="cn-settings-row">
         <span>Invert zoom</span>
         <input

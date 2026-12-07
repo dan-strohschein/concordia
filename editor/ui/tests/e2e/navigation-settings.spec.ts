@@ -32,3 +32,25 @@ test("editor_settings_keep_the_zoom_sensitivity_and_help_lists_the_controls", as
   await expect(help).toContainText("Middle-drag");
   await expect(help).toContainText("Alt + left-drag");
 });
+
+// ADR-0383 (18.16): a trackpad swipe pans and a pinch (Ctrl + wheel in a browser) zooms the scene,
+// never the page.
+test("a_trackpad_swipe_and_a_pinch_move_the_camera_not_the_page", async ({ page, engine }) => {
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const image = page.getByRole("img", { name: "Viewport" });
+  await expect(image).toBeVisible({ timeout: 20_000 });
+  const box = await page.getByTestId("viewport").boundingBox();
+  if (box === null) throw new Error("no viewport");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const before = await image.getAttribute("src");
+
+  await page.mouse.wheel(40, 0);
+  await expect(image).not.toHaveAttribute("src", before ?? "", { timeout: 15_000 });
+  const panned = await image.getAttribute("src");
+
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -30);
+  await page.keyboard.up("Control");
+  await expect(image).not.toHaveAttribute("src", panned ?? "", { timeout: 15_000 });
+  expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+});

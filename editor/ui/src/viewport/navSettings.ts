@@ -11,13 +11,20 @@ export interface NavSettings {
   panSensitivity: number;
   /** Scrolling away zooms out instead of in. */
   invertZoom: boolean;
+  /** What a two-finger trackpad swipe does (a wheel always zooms). */
+  trackpadSwipe: Swipe;
 }
+
+/** A trackpad swipe's move. */
+export type Swipe = "pan" | "zoom" | "orbit";
+export const SWIPES: readonly Swipe[] = ["pan", "zoom", "orbit"];
 
 export const DEFAULT_NAV: NavSettings = {
   zoomSensitivity: 1,
   orbitSensitivity: 1,
   panSensitivity: 1,
   invertZoom: false,
+  trackpadSwipe: "pan",
 };
 
 /** The lowest and highest sensitivity. */
@@ -61,6 +68,7 @@ export function loadNav(store: KeyValueStore | undefined): NavSettings {
     orbitSensitivity: pick("orbitSensitivity"),
     panSensitivity: pick("panSensitivity"),
     invertZoom: typeof r["invertZoom"] === "boolean" ? r["invertZoom"] : DEFAULT_NAV.invertZoom,
+    trackpadSwipe: SWIPES.find((s) => s === r["trackpadSwipe"]) ?? DEFAULT_NAV.trackpadSwipe,
   };
 }
 
@@ -77,6 +85,47 @@ export function wheelZoom(e: { deltaY: number; deltaMode: number }, s: NavSettin
   const steps =
     e.deltaMode === 0 ? e.deltaY / PIXELS_PER_STEP : e.deltaMode === 1 ? e.deltaY / LINES_PER_STEP : e.deltaY;
   return steps * s.zoomSensitivity * (s.invertZoom ? -1 : 1);
+}
+
+/** Zoom steps for a pinch that scaled the view by `ratio`: spreading the fingers by 10% is one step
+ * in (a step is 10%), so the scene follows them. Invert zoom doesn't apply to a pinch. */
+export function pinchZoom(ratio: number, s: NavSettings): number | undefined {
+  if (!(ratio > 0) || ratio === 1 || !Number.isFinite(ratio)) return undefined;
+  return (-Math.log(ratio) / Math.log(1.1)) * s.zoomSensitivity;
+}
+
+/** The wheel event fields `wheelMove` reads. */
+export interface WheelLike {
+  deltaX: number;
+  deltaY: number;
+  deltaMode: number;
+  ctrlKey: boolean;
+}
+
+/** Whether a wheel event looks like a trackpad: pixel deltas that are fractional or sideways.
+ * (Browsers don't say; the macOS shell knows, and handles its own scrolling.) */
+const fromTrackpad = (e: WheelLike) => e.deltaMode === 0 && (e.deltaX !== 0 || !Number.isInteger(e.deltaY));
+
+/** The camera move for a wheel event: a pinch (Ctrl + wheel) or wheel zooms, a trackpad swipe does
+ * what the settings say. Undefined when it didn't move. */
+export function wheelMove(
+  e: WheelLike,
+  s: NavSettings,
+): { zoom?: number; pan?: [number, number]; orbit?: [number, number] } | undefined {
+  if (e.ctrlKey) {
+    const zoom = pinchZoom(Math.exp(-e.deltaY / 100), s);
+    return zoom === undefined ? undefined : { zoom };
+  }
+  if (fromTrackpad(e) && s.trackpadSwipe !== "zoom") {
+    if (!(Number.isFinite(e.deltaX) && Number.isFinite(e.deltaY))) return undefined;
+    // A wheel delta is the scroll's, opposite to the content: the scene follows the fingers.
+    const fingers: [number, number] = [-e.deltaX, -e.deltaY];
+    return s.trackpadSwipe === "pan"
+      ? { pan: scaledDrag(fingers, s.panSensitivity) }
+      : { orbit: scaledDrag(fingers, s.orbitSensitivity) };
+  }
+  const zoom = wheelZoom(e, s);
+  return zoom === undefined ? undefined : { zoom };
 }
 
 /** A drag of [dx, dy] pixels scaled by `sensitivity`. */
