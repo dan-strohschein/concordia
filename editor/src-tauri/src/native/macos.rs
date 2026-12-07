@@ -191,11 +191,17 @@ fn translate(e: &objc2_app_kit::NSEvent) -> Option<(crate::input::Input, bool)> 
             NSEventType::LeftMouseUp | NSEventType::OtherMouseUp => Input::Up,
             NSEventType::ScrollWheel => Input::Scroll {
                 dy: e.scrollingDeltaY(),
+                precise: e.hasPreciseScrollingDeltas(),
             },
             _ => return None,
         };
         Some((input, in_slot))
     })
+}
+
+/// Gives native input the user's navigation settings (ADR-0383). Main thread.
+pub fn set_nav_settings(settings: crate::input::NavSettings) {
+    NAVIGATOR.with(|n| n.borrow_mut().set_settings(settings));
 }
 
 /// Gives native input the engine's gizmo hit-test (viewport points). Main thread.

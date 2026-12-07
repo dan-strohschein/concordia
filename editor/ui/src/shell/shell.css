@@ -213,3 +213,44 @@
   color: var(--c-faint);
   font-family: var(--font-mono);
 }
+
+/* Editor settings and viewport controls (M18 18.15). */
+.cn-settings-heading {
+  margin: 0;
+  font: 600 var(--size-sm) var(--font-ui);
+  color: var(--c-haze);
+}
+.cn-settings-row {
+  display: grid;
+  grid-template-columns: 9rem 1fr 3rem;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--size-sm) var(--font-ui);
+}
+.cn-settings-row output {
+  font-family: var(--font-mono);
+  color: var(--c-haze);
+  text-align: right;
+}
+.cn-settings-note {
+  margin: 0;
+  font: var(--size-xs) var(--font-ui);
+  color: var(--c-mute);
+}
+.cn-controls {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  font: var(--size-sm) var(--font-ui);
+}
+.cn-controls div {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  gap: var(--space-2);
+}
+.cn-controls dt {
+  color: var(--c-ion);
+}
+.cn-controls dd {
+  margin: 0;
+}

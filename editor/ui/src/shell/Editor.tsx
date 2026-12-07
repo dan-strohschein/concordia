@@ -42,6 +42,9 @@ import { sceneDockTitle, useProjectName } from "./project";
 import { browserStore } from "../files/recent";
 import { tauriProjectShell } from "./projectShell";
 import { useProjectMenu } from "./useProjectMenu";
+import { EditorSettings } from "./EditorSettings";
+import { ViewportControls } from "./ViewportControls";
+import { useNavSettings } from "../viewport/useNavSettings";
 import { usePresence } from "../workspace/usePresence";
 import { workingAgents } from "../workspace/presence";
 import { Workspace } from "../workspace/Workspace";
@@ -85,6 +88,8 @@ export function Editor({ session }: { session: EditorSession }) {
     ...(teamMode ? [{ label: "Team Questions", run: () => open({ kind: "questions" }) }] : []),
   ];
   const sound = useSound(session);
+  const { nav, setNav } = useNavSettings();
+  const [dialog, setDialog] = useState<"settings" | "controls">();
   const revealQuestions = useCallback(() => setShown((s) => ({ ...s, "Team Questions": true })), []);
   const visible = visibleDocks(shown, teamMode);
 
@@ -149,8 +154,15 @@ export function Editor({ session }: { session: EditorSession }) {
             ...(openable.length > 0 ? [{ label: "Studio", items: openable }] : []),
             projectMenu.menu,
             { label: "Debug", items: [] },
-            { label: "Editor", items: soundMenuItems(sound.settings, sound.setSettings) },
-            { label: "Help", items: [] },
+            {
+              label: "Editor",
+              items: [
+                { label: "Settings…", run: () => setDialog("settings") },
+                "separator",
+                ...soundMenuItems(sound.settings, sound.setSettings),
+              ],
+            },
+            { label: "Help", items: [{ label: "Viewport Controls", run: () => setDialog("controls") }] },
           ]}
           sceneFile={scene.file}
           agents={studio.teamMode ? workingAgents(studio.tasks) : 0}
@@ -217,6 +229,7 @@ export function Editor({ session }: { session: EditorSession }) {
                 layers={panelLayers}
                 pointerTool={paintTool}
                 active={active}
+                nav={nav}
               />
             )}
           />
@@ -286,6 +299,8 @@ export function Editor({ session }: { session: EditorSession }) {
         <StatusBar session={session} />
         {scene.dialogs}
         {projectMenu.overlay}
+        {dialog === "settings" && <EditorSettings nav={nav} onChange={setNav} onClose={() => setDialog(undefined)} />}
+        {dialog === "controls" && <ViewportControls onClose={() => setDialog(undefined)} />}
       </div>
     </CueContext.Provider>
   );

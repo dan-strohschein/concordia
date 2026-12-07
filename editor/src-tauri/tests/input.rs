@@ -2,7 +2,7 @@
 //! and gizmo drags in Rust, matching the web UI's Godot-style navigation. Positions are viewport
 //! pixels with y down (like the page's).
 
-use concordia_editor::input::{Action, Button, GizmoStep, Input, Nav, Navigator};
+use concordia_editor::input::{Action, Button, GizmoStep, Input, Nav, NavSettings, Navigator};
 
 fn down(button: Button, x: f64, y: f64, alt: bool, shift: bool) -> Input {
     Input::Down {
@@ -81,19 +81,77 @@ fn a_drag_that_leaves_the_viewport_keeps_steering() {
     );
 }
 
+fn zoom(z: f32) -> Option<Action> {
+    nav(Nav {
+        zoom: Some(z),
+        ..Nav::default()
+    })
+}
+
+/// A scroll: `precise` for a trackpad's pixel deltas, otherwise a wheel's line deltas.
+fn scroll(dy: f64, precise: bool) -> Input {
+    Input::Scroll { dy, precise }
+}
+
+/// ADR-0383: zoom follows how far the scroll moved, not how many events it sent.
 #[test]
-fn the_wheel_zooms_one_step_per_event_in_the_viewport() {
+fn zoom_follows_the_scroll_distance() {
     let mut n = Navigator::default();
-    let zoom = |z| {
+    // A wheel notch (one line) is one step; content moving up (dy > 0) zooms in.
+    assert_eq!(n.handle(scroll(1.0, false), true), zoom(-1.0));
+    assert_eq!(n.handle(scroll(-3.0, false), true), zoom(3.0));
+    // A trackpad's pixels: 100 make one step, so 50 small events make a few steps, not 50.
+    assert_eq!(n.handle(scroll(50.0, true), true), zoom(-0.5));
+    assert_eq!(n.handle(scroll(-4.0, true), true), zoom(0.04));
+    assert_eq!(n.handle(scroll(0.0, true), true), None);
+    assert_eq!(n.handle(scroll(f64::NAN, true), true), None);
+    assert_eq!(n.handle(scroll(1.0, false), false), None);
+}
+
+#[test]
+fn the_settings_scale_zoom_orbit_and_pan() {
+    let mut n = Navigator::default();
+    n.set_settings(NavSettings::new(0.5, 2.0, 0.25, true).unwrap());
+    // Inverted and halved: content up now zooms out, by half.
+    assert_eq!(n.handle(scroll(1.0, false), true), zoom(0.5));
+    n.handle(down(Button::Middle, 100.0, 100.0, false, false), true);
+    assert_eq!(
+        n.handle(Input::Drag { x: 110.0, y: 104.0 }, true),
         nav(Nav {
-            zoom: Some(z),
+            orbit: Some([20.0, 8.0]),
             ..Nav::default()
         })
-    };
-    assert_eq!(n.handle(Input::Scroll { dy: 3.5 }, true), zoom(-1.0));
-    assert_eq!(n.handle(Input::Scroll { dy: -0.2 }, true), zoom(1.0));
-    assert_eq!(n.handle(Input::Scroll { dy: 0.0 }, true), None);
-    assert_eq!(n.handle(Input::Scroll { dy: 1.0 }, false), None);
+    );
+    n.handle(Input::Up, true);
+    n.handle(down(Button::Middle, 100.0, 100.0, false, true), true);
+    assert_eq!(
+        n.handle(Input::Drag { x: 108.0, y: 100.0 }, true),
+        nav(Nav {
+            pan: Some([2.0, 0.0]),
+            ..Nav::default()
+        })
+    );
+}
+
+#[test]
+fn settings_outside_their_range_are_refused() {
+    assert_eq!(
+        NavSettings::default(),
+        NavSettings::new(1.0, 1.0, 1.0, false).unwrap()
+    );
+    for bad in [0.0, 0.05, 5.5, f32::NAN, f32::INFINITY] {
+        assert!(
+            NavSettings::new(bad, 1.0, 1.0, false).is_err(),
+            "zoom {bad}"
+        );
+        assert!(
+            NavSettings::new(1.0, bad, 1.0, false).is_err(),
+            "orbit {bad}"
+        );
+        assert!(NavSettings::new(1.0, 1.0, bad, false).is_err(), "pan {bad}");
+    }
+    let err = NavSettings::new(9.0, 1.0, 1.0, false).unwrap_err();
+    assert!(err.contains("zoom sensitivity"), "{err}");
 }
 
 #[test]
@@ -200,7 +258,7 @@ fn a_hidden_viewport_passes_every_event_through() {
         n.handle(down(Button::Left, 100.0, 100.0, true, false), true),
         None
     );
-    assert_eq!(n.handle(Input::Scroll { dy: 3.0 }, true), None);
+    assert_eq!(n.handle(scroll(3.0, false), true), None);
     n.set_visible(true);
     assert_eq!(
         n.handle(down(Button::Middle, 100.0, 100.0, false, false), true),
@@ -216,4 +274,18 @@ fn hiding_the_viewport_drops_a_drag_in_progress() {
     n.set_visible(true);
     assert_eq!(n.handle(Input::Drag { x: 120.0, y: 95.0 }, true), None);
     assert_eq!(n.handle(Input::Up, true), None);
+}
+
+#[test]
+fn the_pages_settings_are_read_and_checked() {
+    let read = |v: serde_json::Value| serde_json::from_value::<NavSettings>(v);
+    let ok = read(serde_json::json!({
+        "zoomSensitivity": 0.5, "orbitSensitivity": 2.0, "panSensitivity": 0.25, "invertZoom": true
+    }));
+    assert_eq!(ok.unwrap(), NavSettings::new(0.5, 2.0, 0.25, true).unwrap());
+    let high = read(serde_json::json!({
+        "zoomSensitivity": 50.0, "orbitSensitivity": 1.0, "panSensitivity": 1.0, "invertZoom": false
+    }));
+    assert!(high.unwrap_err().to_string().contains("zoom sensitivity"));
+    assert!(read(serde_json::json!({"zoomSensitivity": 1.0})).is_err());
 }

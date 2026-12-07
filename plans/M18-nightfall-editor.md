@@ -123,6 +123,12 @@ Found while the author tried the editor by hand (PR #449 fixed the tab strip, Op
 - **18.14: New, Save and Save As for projects.** New Project… (`concordia new`), Save Project (every unsaved document), Save Project As… (copy without `.concordia` or `.git`, then open the copy). Tests: the copy rules (Rust unit), the menu (UI unit).
 - **Then:** a scene picked from another project (the author decides; recommended: open that scene's project).
 
+### After the gate: viewport navigation and editor settings (2026-12-07, the author's request; ADR-0383)
+Zoom was far too sensitive (one whole step per scroll event, and a trackpad sends dozens), and the author could not find pan or orbit. Each step is its own PR, test-first.
+- **18.15: Editor settings and proportional zoom.** Editor → Settings… (zoom, orbit and pan sensitivity, invert zoom), kept per user; zoom follows the scroll distance in the page and the native input; the shell gets the settings over IPC; Help → Viewport Controls. Tests: the settings store and dialog, the zoom and drag scaling (UI unit), the native scaling (Rust unit). **Done:** `viewport/navSettings.ts`, `useNavSettings`, `EditorSettings`, `ViewportControls`; native `NavSettings` with precise (trackpad) and line (wheel) scroll deltas; e2e `navigation-settings.spec.ts`. The old native test `the_wheel_zooms_one_step_per_event_in_the_viewport` was replaced on purpose by `zoom_follows_the_scroll_distance`.
+- **18.16: Trackpad.** A two-finger swipe pans (a setting: pan, zoom or orbit), pinch zooms: native Magnify and precise-delta scrolls on macOS, WebKit gesture events and Ctrl+wheel in the page. Tests: the gesture mapping (Rust and UI unit).
+- **18.17: Fly.** Right-drag looks from the camera, W/A/S/D/Q/E move, Shift faster, fly speed setting; `viewport.navigate` gains `look` and `fly`. Tests: the camera math (Rust unit), the key loop (UI unit), the method contract.
+
 ## Milestone gate
 `just gate M18` (it runs `just editor-test`, then `pnpm e2e` with `tests/e2e/m18.spec.ts`) asserts:
 1. `no_colour_literals_outside_the_theme` is on for every area (no `.todo` left).

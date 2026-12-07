@@ -15,6 +15,7 @@ import { GizmoDrag } from "./gizmoDrag";
 import { inputTags } from "./latency";
 import { isNative, onNativeView, pageGrabsGizmo, reportSlot, setSlotVisible, slotSize } from "./native";
 import { type NavParams, useNavigate } from "./navigate";
+import { DEFAULT_NAV, type NavSettings, scaledDrag, wheelZoom } from "./navSettings";
 import type { Pointer, PointerTool } from "./pointer";
 import { gizmoMode, toolForKey, type Tool, type ViewModeId } from "./tools";
 import { ViewMenu } from "./ViewMenu";
@@ -67,6 +68,8 @@ interface Props {
   pointerTool?: PointerTool | undefined;
   /** False while another workspace tab shows (ADR-0381): nothing is drawn and the native view hides. */
   active?: boolean;
+  /** The user's navigation settings (ADR-0383). */
+  nav?: NavSettings;
 }
 
 /** Renders the latest view: streamed `capture.screenshot` in a browser, `viewport.present` into the
@@ -136,6 +139,7 @@ export function Viewport({
   layers = NO_LAYERS,
   pointerTool,
   active = true,
+  nav = DEFAULT_NAV,
 }: Props) {
   const native = isNative();
   const [tool, setTool] = useState<Tool>("select");
@@ -286,7 +290,11 @@ export function Viewport({
     if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
     if (d.grab) gizmo.move(local(e).x, local(e).y, e.timeStamp);
     if (d.button !== 1) return;
-    navigate(d.shift ? { pan: [dx, dy], height: size.height } : { orbit: [dx, dy] });
+    navigate(
+      d.shift
+        ? { pan: scaledDrag([dx, dy], nav.panSensitivity), height: size.height }
+        : { orbit: scaledDrag([dx, dy], nav.orbitSensitivity) },
+    );
     [d.x, d.y] = [e.clientX, e.clientY];
   };
   const release = (d: Drag | undefined) => {
@@ -302,7 +310,10 @@ export function Viewport({
       if (p.x >= 0 && p.y >= 0 && p.x < size.width && p.y < size.height) pick(p.x, p.y);
     }
   };
-  const onWheel = (e: React.WheelEvent) => navigate({ zoom: Math.sign(e.deltaY) });
+  const onWheel = (e: React.WheelEvent) => {
+    const zoom = wheelZoom(e, nav);
+    if (zoom !== undefined) navigate({ zoom });
+  };
   const onViewMenu = (choice: string) => {
     if (choice.startsWith("mode:")) setViewMode(choice.slice(5) as ViewModeId);
     else if (choice.startsWith("layer:")) setPicked((old) => toggled(old, choice.slice(6)));

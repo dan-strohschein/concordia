@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-import { withStaticLoading } from "./src/theme/staticLoading";
+import { withStaticLoading } from "./src/theme/staticLoading.ts";
 
 export default defineConfig({
   // The first paint is the loading screen, before any script runs (ADR-0382).
