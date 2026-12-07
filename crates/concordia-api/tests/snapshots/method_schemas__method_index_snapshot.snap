@@ -79,6 +79,11 @@ expression: index
     "name": "log.tail"
   },
   {
+    "description": "Name the open project and its root folder.",
+    "mutates": false,
+    "name": "project.info"
+  },
+  {
     "description": "Find entities by components and field conditions; rows are sorted by id and paged with a cursor.",
     "mutates": false,
     "name": "query.run"
@@ -87,6 +92,11 @@ expression: index
     "description": "Read a resource an engine module serves (e.g. `concordia://rig/units`): its MIME type and text.",
     "mutates": false,
     "name": "resource.read"
+  },
+  {
+    "description": "Close the open scene (ADR-0382); afterwards no scene is open.",
+    "mutates": false,
+    "name": "scene.close"
   },
   {
     "description": "Describe the open scene.",

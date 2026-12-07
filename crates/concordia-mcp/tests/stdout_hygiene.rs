@@ -86,8 +86,8 @@ fn runs_with_empty_environment() {
     let mut child = spawn(&dir, true);
     let (frames, _) = session(&mut child);
     assert_eq!(frames[0]["result"]["serverInfo"]["name"], "concordia");
-    // 24 core tools from M0, entity.templates/create/duplicate/reparent (M1 1.13), component.add (M1 1.14), txn.undo_to (M1 1.15), scene.text (M3 3.5b).
-    assert_eq!(frames[1]["result"]["tools"].as_array().unwrap().len(), 35);
+    // 24 core tools from M0, entity.templates/create/duplicate/reparent (M1 1.13), component.add (M1 1.14), txn.undo_to (M1 1.15), scene.text (M3 3.5b), terra.* (M2 2.0c), scene.close/project.info (ADR-0382).
+    assert_eq!(frames[1]["result"]["tools"].as_array().unwrap().len(), 37);
     assert_eq!(
         frames[2]["result"]["isError"], true,
         "scene_info without a scene is a tool error: {}",
@@ -108,7 +108,7 @@ fn binary_serves_tools_of_the_project_modules() {
     let mut child = spawn(&dir, false);
     let (frames, _) = session(&mut child);
     let tools = frames[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 36, "35 core tools plus the module's");
+    assert_eq!(tools.len(), 38, "37 core tools plus the module's");
     assert!(
         tools.iter().any(|t| t["name"] == "input_inject"),
         "{tools:?}"
@@ -122,11 +122,11 @@ fn binary_serves_script_reload_when_scripts_are_configured() {
     let mut child = spawn(&dir, false);
     let (frames, _) = session(&mut child);
     let tools = frames[1]["result"]["tools"].as_array().unwrap();
-    // 35 core tools, script_reload and the six graph tools (M4 4.10c, 4.11).
+    // 37 core tools, script_reload and the six graph tools (M4 4.10c, 4.11).
     assert_eq!(
         tools.len(),
-        42,
-        "35 core tools plus the scripts module's seven"
+        44,
+        "37 core tools plus the scripts module's seven"
     );
     for name in [
         "graph_list_nodes",
@@ -160,8 +160,8 @@ fn binary_serves_replay_tools_when_replay_is_configured() {
     let tools = frames[1]["result"]["tools"].as_array().unwrap();
     assert_eq!(
         tools.len(),
-        38,
-        "35 core tools plus replay_record, replay_run and assert_eval (M3 3.2b)"
+        40,
+        "37 core tools plus replay_record, replay_run and assert_eval (M3 3.2b)"
     );
     for name in ["replay_record", "replay_run", "assert_eval"] {
         assert!(tools.iter().any(|t| t["name"] == name), "{name}: {tools:?}");

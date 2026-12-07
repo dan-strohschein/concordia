@@ -172,6 +172,7 @@ impl Project {
     ) -> Result<concordia_api::EngineConfig, AppError> {
         let sim = &self.manifest.sim;
         let mut config = concordia_api::EngineConfig::new(&self.root);
+        config.project_name = Some(self.manifest.project.name.clone());
         config.sim_rate = concordia_core::time::TickRate::from_hz(sim.rate_hz).map_err(|e| {
             manifest_error(
                 &self.root.join("concordia.toml"),

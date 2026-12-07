@@ -70,6 +70,21 @@ export function sceneSaved(w: Workspace, path: string): Workspace {
   return { tabs, active: w.active === from ? to : w.active, scene: path };
 }
 
+/**
+ * The engine closed the scene at `path`: its tab goes and its neighbour shows (the caller opens it),
+ * or, when it was the last scene, the "no scene" tab stands in.
+ */
+export function sceneClosed(w: Workspace, path: string): Workspace {
+  const id = sceneId(path);
+  const at = w.tabs.findIndex((t) => tabId(t) === id);
+  if (at < 0) return w.scene === path ? { tabs: w.tabs, active: w.active } : w;
+  const neighbour = neighbourScene(w, id);
+  const rest = w.tabs.filter((_, i) => i !== at);
+  const tabs: WorkspaceTab[] = rest.some(isScene) ? rest : [{ kind: "scene" }, ...rest];
+  if (w.active !== id) return { tabs, active: w.active };
+  return { tabs, active: neighbour === undefined ? "scene" : sceneId(neighbour) };
+}
+
 /** The scene to open when tab `id` is clicked: another scene's path, else undefined. */
 export function sceneToOpen(w: Workspace, id: string): string | undefined {
   const tab = w.tabs.find((t) => tabId(t) === id);

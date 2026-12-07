@@ -35,6 +35,14 @@ export class SceneFiles {
     return this.replace("scene.open", { path });
   }
 
+  /** Closes the open scene (ADR-0382); false if the user cancelled. */
+  async close(): Promise<boolean> {
+    const choice = await this.guard();
+    if (choice === "cancel") return false;
+    await this.session.call("scene.close", { discard: choice === "discard" });
+    return true;
+  }
+
   /** Saves the open scene to its own path. */
   async save(): Promise<void> {
     await this.session.call("scene.save");

@@ -181,3 +181,13 @@ test("an imported model is not re-imported; other files cannot be placed", async
   expect(engine.called("prefab.instantiate")[0]).toMatchObject({ asset: "asset:a-old" });
   await expect(placeAsset(session, file("notes.txt"), at)).rejects.toThrow(/model/);
 });
+
+// Close Scene (ADR-0382; M18 18.11): behind the same unsaved-changes guard as Open.
+test("closing_a_scene_asks_about_unsaved_changes_then_closes_it", async () => {
+  const discard = await scenes(true, "discard", { "scene.close": () => ({ path: "scenes/stack.scene.ron" }) });
+  expect(await discard.files.close()).toBe(true);
+  expect(discard.engine.called("scene.close")[0]).toMatchObject({ discard: true });
+  const cancel = await scenes(true, "cancel", { "scene.close": () => ({ path: "scenes/stack.scene.ron" }) });
+  expect(await cancel.files.close()).toBe(false);
+  expect(cancel.engine.called("scene.close")).toHaveLength(0);
+});

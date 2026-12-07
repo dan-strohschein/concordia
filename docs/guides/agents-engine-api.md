@@ -174,7 +174,9 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `scene.new` | yes | `{path, name, discard?}` → `{scene_id, path}` |
 | `scene.open` | | `{path, discard?}` → `{scene_id, entity_count, history: "restored"\|"stale"\|"none"}` |
 | `scene.save` | | `{path?}` → `{path, bytes, hash}` |
+| `scene.close` | | `{discard?}` → `{path}`: no scene is open afterwards (`SceneDirty` if unsaved and not discarded) |
 | `scene.info` | | `{}` → `{scene_id, name, path, dirty, entity_count, components_in_use}` |
+| `project.info` | | `{}` → `{name, root}`: the project's `[project] name` (else its folder's) and root folder |
 | `scene.text` | | `{}` → `{path, text}`: the open scene as canonical RON, as `scene.save` would write it, without saving |
 | `project.files` | | `{dir?}` → `{files: [{path, kind, size, asset, importer}]}` (projects with `[assets]`; skips hidden, git-ignored and sidecar files) |
 | `asset.import` | | `{path}` → `{id, cached, sub_assets, notes?}` (import or re-import a project file: `.gltf`, `.glb`, `.fbx`, `.obj`, `.png`, `.jpg`, `.hdr`, `.material.ron`, `.animgraph.ron`; idempotent; refer to it as `"asset:<id>"`; changed meshes, textures and materials redraw on the next frame) |

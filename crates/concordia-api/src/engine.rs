@@ -28,6 +28,8 @@ use crate::module::EngineModule;
 pub struct EngineConfig {
     /// Project root; scene paths are relative to it.
     pub project: PathBuf,
+    /// The project's display name (`[project] name`); `project.info` falls back to the folder's.
+    pub project_name: Option<String>,
     /// Job system threads.
     pub threads: NonZeroUsize,
     /// Seed for reproducible ids (tests and gates); `None` uses the clock.
@@ -54,6 +56,7 @@ impl EngineConfig {
     pub fn new(project: impl AsRef<Path>) -> Self {
         Self {
             project: project.as_ref().to_owned(),
+            project_name: None,
             threads: std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN),
             deterministic_ids: None,
             txn_timeout: Duration::from_secs(120),

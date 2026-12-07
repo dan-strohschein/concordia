@@ -38,6 +38,7 @@ import { TitleBar } from "./TitleBar";
 import { useSceneMenu } from "./useSceneMenu";
 import { openTab, type WorkspaceTab } from "../workspace/tabs";
 import { useSceneTabs } from "../workspace/useSceneTabs";
+import { sceneDockTitle, useProjectName } from "./project";
 import { usePresence } from "../workspace/usePresence";
 import { workingAgents } from "../workspace/presence";
 import { Workspace } from "../workspace/Workspace";
@@ -65,7 +66,8 @@ export function Editor({ session }: { session: EditorSession }) {
   const studio = useStudio(session);
   const teamMode = studio.teamMode || team.teamMode;
   const [bottom, setBottom] = useState<"Output" | "Studio">("Studio");
-  const [workspace, setWorkspace] = useSceneTabs(session);
+  const [workspace, setWorkspace] = useSceneTabs(session, (path) => void scene.switchScene(path));
+  const project = useProjectName(session);
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
   const presence = usePresence(session, studio.tasks);
@@ -155,7 +157,7 @@ export function Editor({ session }: { session: EditorSession }) {
               style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
               aria-label="Scene dock"
             >
-              <DockHeader title="Scene" icon="scene" />
+              <DockHeader title={sceneDockTitle(project)} icon="scene" />
               <Outliner session={session} selected={selected} onSelect={selectEntity} />
             </section>
           )}
@@ -178,7 +180,8 @@ export function Editor({ session }: { session: EditorSession }) {
             workspace={workspace}
             onChange={setWorkspace}
             onSwitchScene={scene.switchScene}
-            sceneName={scene.name ?? "Scene"}
+            onCloseScene={scene.closeScene}
+            sceneName={scene.name ?? "No scene open"}
             studio={studio}
             agents={presence.agents}
             mark={presence.mark}

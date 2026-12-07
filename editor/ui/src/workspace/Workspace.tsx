@@ -28,6 +28,8 @@ interface Props {
   onChange: (next: State | ((latest: State) => State)) => void;
   /** Opens the scene at `path` in the engine; false if the user cancelled or it failed. */
   onSwitchScene: (path: string) => Promise<boolean>;
+  /** Closes the engine's open scene (its tab was the last scene tab's close button). */
+  onCloseScene?: () => void;
   /** The open scene's name, for the tab shown before any scene opens. */
   sceneName: string;
   studio: StudioState;
@@ -45,8 +47,8 @@ interface Props {
 const body = (shown: boolean): React.CSSProperties => ({ height: "100%", display: shown ? "block" : "none" });
 
 export function Workspace(props: Props) {
-  const { session, workspace, onChange, onSwitchScene, sceneName, studio, agents, mark, scene, panel, openable } =
-    props;
+  const { session, workspace, onChange, onSwitchScene, onCloseScene, sceneName, studio, agents, mark } = props;
+  const { scene, panel, openable } = props;
   const roleColor = (actor: string) => roleColors(studio.roles)[agentRole(actor) ?? ""];
   const activate = (id: string) => {
     const path = sceneToOpen(workspace, id);
@@ -56,6 +58,7 @@ export function Workspace(props: Props) {
   const close = (id: string) => {
     const open = workspace.scene !== undefined && id === `scene:${workspace.scene}`;
     const next = open ? neighbourScene(workspace, id) : undefined;
+    if (open && next === undefined) return onCloseScene?.();
     if (next === undefined) return onChange(closeTab(workspace, id));
     // The engine moves to the neighbour first; its answer can beat its `opened` event, so mark it here.
     void onSwitchScene(next).then(
