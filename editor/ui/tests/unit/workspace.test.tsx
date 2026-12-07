@@ -226,3 +226,21 @@ test("the_streamed_picture_continues_the_editor_views_history", async () => {
     expect(params.temporal_frames).toBeUndefined();
   }
 });
+
+// The window is transparent (the native viewport draws beneath the page), so the strip needs its
+// own ground or the desktop shows through it (2026-12-07).
+test("the_tab_strip_has_its_own_background", () => {
+  render(
+    <WorkspaceTabs
+      workspace={INITIAL}
+      sceneName="s"
+      agents={new Set()}
+      onActivate={() => {}}
+      onClose={() => {}}
+      openable={[{ label: "Task board", run: () => {} }]}
+    />,
+  );
+  const strip = screen.getByRole("tablist", { name: "Workspace" }).parentElement as HTMLElement;
+  expect(strip.style.background).toBe("var(--c-void)");
+  expect(strip.contains(screen.getByRole("button", { name: "Open an editor" }))).toBe(true);
+});

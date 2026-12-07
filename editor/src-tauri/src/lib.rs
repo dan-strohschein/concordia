@@ -8,6 +8,7 @@ pub mod claude_launcher;
 pub mod input;
 pub mod launcher_commands;
 pub mod native;
+pub mod scene_picker;
 
 use std::path::Path;
 

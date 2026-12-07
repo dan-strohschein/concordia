@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use concordia_editor::EngineHost;
 use concordia_editor::launcher_commands::{self as launcher, LauncherState};
+use concordia_editor::scene_picker::{self, ScenePicker};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Set once the page has reported its viewport slot (the UI is up).
@@ -485,11 +486,14 @@ fn main() {
         .manage(shell)
         .manage(host.clone())
         .manage(LauncherState::new(&project))
+        .manage(ScenePicker::new(&project))
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             launcher::launcher_detect,
             launcher::launcher_open_terminal,
             launcher::launcher_run,
             launcher::launcher_stop,
+            scene_picker::pick_scene,
             slot_rect,
             slot_visible,
             bench_native_orbit,

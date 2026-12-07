@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { systemScenePicker } from "../files/browse";
 import { PathDialog, type PathPrompt, UnsavedDialog } from "../files/dialogs";
 import { browserStore, RecentScenes } from "../files/recent";
 import { SceneFiles, type UnsavedChoice } from "../files/scenes";
@@ -26,6 +27,7 @@ export function useSceneMenu(session: EditorSession) {
   const [, setVersion] = useState(0);
   const dirty = useRef(false);
   const recent = useMemo(() => new RecentScenes(browserStore()), []);
+  const browse = useMemo(() => systemScenePicker(), []);
   const files = useMemo(
     () => new SceneFiles(session, recent, (scene) => new Promise((resolve) => setUnsaved({ value: scene, resolve }))),
     [session, recent],
@@ -48,7 +50,13 @@ export function useSceneMenu(session: EditorSession) {
       attempt(async () => {
         const listing = await session.call<{ files: ProjectFile[] }>("project.files");
         const scenes = listing.files.filter((f) => f.kind === "scene").map((f) => f.path);
-        const path = await ask({ title: "Open Scene", initial: scenes[0] ?? "", suggestions: scenes, confirm: "Open" });
+        const path = await ask({
+          title: "Open Scene",
+          initial: scenes[0] ?? "",
+          suggestions: scenes,
+          confirm: "Open",
+          ...(browse === undefined ? {} : { browse }),
+        });
         if (path !== undefined) await files.open(path);
       }),
     openPath: (path: string) => attempt(() => files.open(path)),

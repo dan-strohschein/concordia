@@ -45,7 +45,7 @@ export function WorkspaceTabs({ workspace, sceneName, agents, onActivate, onClos
     return { ...it, agent: agents.has(it.id) };
   });
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)", background: "var(--c-void)" }}>
       <Tabs
         label="Workspace"
         tabs={tabs}
