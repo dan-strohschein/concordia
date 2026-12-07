@@ -92,12 +92,12 @@ fn looking_turns_the_view_around_the_eye() {
     c.look(0.0, 30.0);
     let down = c.view();
     assert!(close(down.eye, eye));
-    assert!(
-        (down.target - down.eye).y < 0.0,
-        "dragging down looks down"
-    );
+    assert!((down.target - down.eye).y < 0.0, "dragging down looks down");
     c.look(0.0, 1e6);
-    assert!(c.pitch > -std::f32::consts::FRAC_PI_2, "clamped short of the pole");
+    assert!(
+        c.pitch > -std::f32::consts::FRAC_PI_2,
+        "clamped short of the pole"
+    );
 }
 
 /// Fly mode: [right, up, forward] metres move the eye and the target together.
@@ -109,7 +109,10 @@ fn flying_moves_the_eye_and_target_together() {
     let ahead = c.view();
     // Looking down -Z from (0, 0, 10): forward is -Z.
     assert!(close(ahead.eye, before.eye + Vec3::new(0.0, 0.0, -2.0)));
-    assert!(close(ahead.target, before.target + Vec3::new(0.0, 0.0, -2.0)));
+    assert!(close(
+        ahead.target,
+        before.target + Vec3::new(0.0, 0.0, -2.0)
+    ));
     c.fly([1.0, 0.5, 0.0]);
     let moved = c.view();
     assert!(close(moved.eye, ahead.eye + Vec3::new(1.0, 0.5, 0.0)));
