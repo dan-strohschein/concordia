@@ -5,6 +5,7 @@
 // and undo history); closing a code tab with unsaved changes asks first.
 import { lazy, type ReactNode, Suspense, useState } from "react";
 
+import type { CodeSettings } from "../code/codeSettings";
 import { type CodeDocuments, useUnsaved } from "../code/documents";
 import type { EditorSession } from "../engine/session";
 import { UnsavedDialog } from "../files/dialogs";
@@ -51,13 +52,15 @@ interface Props {
   openable: readonly { label: string; run: () => void }[];
   /** The open code tabs' unsaved state and actions. */
   code: CodeDocuments;
+  /** How code tabs show and indent text. */
+  codeSettings: CodeSettings;
 }
 
 const body = (shown: boolean): React.CSSProperties => ({ height: "100%", display: shown ? "block" : "none" });
 
 export function Workspace(props: Props) {
   const { session, workspace, onChange, onSwitchScene, onCloseScene, sceneName, studio, agents, mark } = props;
-  const { scene, panel, openable, code } = props;
+  const { scene, panel, openable, code, codeSettings } = props;
   const unsaved = useUnsaved(code);
   const [asking, setAsking] = useState<string>();
   const roleColor = (actor: string) => roleColors(studio.roles)[agentRole(actor) ?? ""];
@@ -126,6 +129,7 @@ export function Workspace(props: Props) {
                     docs={code}
                     shown={shown}
                     onRequestClose={() => close(id)}
+                    settings={codeSettings}
                   />
                 </Suspense>
               </section>

@@ -35,6 +35,9 @@ pub enum Topic {
     /// The plugin methods changed (a plugin enabled, disabled or reloaded): `generation` and
     /// every plugin method's `schema.get` description in `dynamic`.
     methods,
+    /// Project files changed on disk, by anyone (`paths`, project-relative), as the project's file
+    /// watcher saw them: the editor's code tabs reload or warn (ADR-0384).
+    file,
 }
 
 /// Sinks and subscriptions by session.

@@ -916,8 +916,13 @@ impl AssetDb {
     /// Re-imports what the watched files' changes touch ([`AssetDb::on_files_changed`]);
     /// nothing without a watch or a change.
     pub fn poll_changes(&mut self) -> Vec<AssetId> {
+        self.poll_changed_files().1
+    }
+
+    /// Like [`AssetDb::poll_changes`], and also the changed files, relative to the project root.
+    pub fn poll_changed_files(&mut self) -> (Vec<PathBuf>, Vec<AssetId>) {
         let Some(changes) = self.changes.as_mut() else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
         let changed: Vec<PathBuf> = changes
             .drain()
@@ -928,13 +933,17 @@ impl AssetDb {
             })
             .collect();
         if changed.is_empty() {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
         let reloaded = self.on_files_changed(&changed);
         if !reloaded.is_empty() {
             tracing::info!(target: "concordia::assets", files = changed.len(), reimported = reloaded.len(), "watched files changed");
         }
-        reloaded
+        let relative = changed
+            .iter()
+            .filter_map(|p| p.strip_prefix(&self.root).ok().map(Path::to_path_buf))
+            .collect();
+        (relative, reloaded)
     }
 
     /// A record's files: its source, its sidecar and its companions.

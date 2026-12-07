@@ -110,10 +110,23 @@ impl EngineModule for AssetsModule {
         ]
     }
 
+    /// Re-imports watched changes and tells `file` subscribers which files changed (ADR-0384).
     fn poll(&self, engine: &mut Engine) {
-        if let Some(db) = engine.state_mut::<AssetDb>() {
-            db.poll_changes();
+        let Some(db) = engine.state_mut::<AssetDb>() else {
+            return;
+        };
+        let (files, _) = db.poll_changed_files();
+        if files.is_empty() {
+            return;
         }
+        let paths: Vec<String> = files
+            .iter()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect();
+        engine.publish_event(
+            concordia_api::Topic::file,
+            serde_json::json!({ "paths": paths }),
+        );
     }
 
     /// Re-imports documents an edit, undo, redo or abort changed (and what depends on them),

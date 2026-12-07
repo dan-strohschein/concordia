@@ -32,7 +32,9 @@ export class EditorSession {
   /** Opens a session as `human:local` and subscribes to edit, scene, sim, pending, log, studio and asset events. */
   static async open(client: EngineClient): Promise<EditorSession> {
     await client.call("session.open", { client: "concordia-editor", actor: EDITOR_ACTOR });
-    await client.call("events.subscribe", { topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset"] });
+    await client.call("events.subscribe", {
+      topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset", "file"],
+    });
     return new EditorSession(client);
   }
 
