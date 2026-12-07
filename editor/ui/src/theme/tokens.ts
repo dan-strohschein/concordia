@@ -47,6 +47,24 @@ export const kind = {
 
 export type KindName = keyof typeof kind;
 
+/** Graph node families: a node's header and accents, by its library category. */
+export const node = {
+  event: "#5CF2B0",
+  flow: "#FFD166",
+  math: "#6FA8FF",
+  vector: "#4FE3E8",
+  component: "#FF9A5C",
+  signal: "#FF6FB5",
+  variable: "#B8E86A",
+  behavior: "#FF7A90",
+  other: "#9AA8C8",
+} as const;
+
+export type NodeFamily = keyof typeof node;
+
+/** Graph ports and wires: outputs are ember, inputs sky (a blue/orange pair, told apart by lightness too). */
+export const port = { out: "#FF8A3D", in: "#36C5FF" } as const;
+
 /** The gizmo's and the Inspector's axis colours. */
 export const axis = { x: "plasma", y: "pulse", z: "cobalt" } as const satisfies Record<string, ColourName>;
 

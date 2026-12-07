@@ -1,7 +1,7 @@
 // The graph panel (M4 4.11a, K1–K9): a visual editor over a `.graph.ron` file, and a pure Engine
 // API client. It reads with `graph.read` and `graph.list_nodes`, re-reads on `edit` events (so an
 // agent's edits show as they land), and every gesture is one `graph.apply` as `human:local`.
-import { ReactFlow, Background, Controls, type Edge, type Node } from "@xyflow/react";
+import { ReactFlow, Background, Controls, MiniMap, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -10,9 +10,12 @@ import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
 import "../ui/styles";
 import { isAgentEdit } from "../workspace/presence";
 import { GraphActionsContext, GraphNode } from "./GraphNode";
+import { GraphWire } from "./GraphWire";
 import {
   connectEdit,
   disconnectEdit,
+  familyOf,
+  type NodeData,
   toFlow,
   type Diagnostic,
   type GraphEdit,
@@ -28,6 +31,10 @@ interface Reading {
 }
 
 const nodeTypes = { graph: GraphNode };
+const edgeTypes = { wire: GraphWire };
+/** A wire being drawn leaves an output, so it starts ember. */
+const drawing = { stroke: "var(--p-out)", strokeWidth: 2 };
+const miniNode = (n: Node) => `cn-mini cn-mini-${(n.data as NodeData).family}`;
 
 /** `graphs/enemy.graph.ron` → `enemy` (the module name). */
 function moduleOf(path: string): string {
@@ -152,6 +159,7 @@ export function GraphPanel({
                     role="option"
                     aria-selected={false}
                     title={library[op]?.docs}
+                    style={{ "--node": `var(--n-${familyOf(op, library[op])})` } as React.CSSProperties}
                     onClick={() => {
                       apply([{ AddNode: { id: null, op, at: null } }]);
                       setQuery("");
@@ -188,9 +196,16 @@ export function GraphPanel({
         <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <ReactFlow
+              // Mounted once the graph has loaded, so the first fit sees every node.
+              key={reading === undefined ? "loading" : "ready"}
+              fitViewOptions={{ padding: 0.12 }}
+              // React Flow stops at 0.5 by default: too close for a wide graph to fit.
+              minZoom={0.1}
               nodes={flow.nodes}
               edges={flow.edges}
               nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              connectionLineStyle={drawing}
               colorMode="dark"
               fitView
               onConnect={(c) => {
@@ -204,8 +219,9 @@ export function GraphPanel({
               deleteKeyCode={["Backspace", "Delete"]}
               onNodesDelete={(nodes: Node[]) => apply(nodes.map((n) => ({ RemoveNode: { id: n.id } })))}
             >
-              <Background />
+              <Background gap={22} size={1.6} />
               <Controls />
+              <MiniMap pannable zoomable nodeClassName={miniNode} ariaLabel="Graph overview" />
             </ReactFlow>
           </div>
           {showText && (

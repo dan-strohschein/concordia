@@ -6,6 +6,7 @@ import type { Edge, Node } from "@xyflow/react";
 
 import type { GraphEdit, Literal } from "../api/generated/MethodGraphApplyParams";
 import type { Diagnostic } from "../api/generated/MethodGraphReadResult";
+import type { NodeFamily } from "../theme/tokens";
 
 export type { Diagnostic, GraphEdit, Literal };
 
@@ -46,9 +47,55 @@ export interface GraphJson {
   [extra: string]: unknown;
 }
 
+/** Library categories by family (lower case). */
+const FAMILY_OF_CATEGORY: Record<string, NodeFamily> = {
+  events: "event",
+  signals: "signal",
+  flow: "flow",
+  logic: "flow",
+  math: "math",
+  scalar: "math",
+  numeric: "math",
+  vector: "vector",
+  rotation: "vector",
+  quat: "vector",
+  translate: "vector",
+  conversions: "vector",
+  components: "component",
+  entities: "component",
+  queries: "component",
+  variables: "variable",
+  behavior: "behavior",
+};
+
+/** Op prefixes by family, for ops the library doesn't describe. */
+const FAMILY_OF_PREFIX: [string, NodeFamily][] = [
+  ["event.", "event"],
+  ["on.", "signal"],
+  ["emit.", "signal"],
+  ["get.", "component"],
+  ["set.", "component"],
+  ["var.", "variable"],
+  ["math.", "math"],
+  ["conv.", "vector"],
+  ["quat.", "vector"],
+  ["vec", "vector"],
+  ["behavior.", "behavior"],
+  ["branch", "flow"],
+];
+
+/** A node's colour family: its library category, else its op's prefix. */
+export function familyOf(op: string, def: NodeDef | undefined): NodeFamily {
+  const byCategory = def && FAMILY_OF_CATEGORY[def.category.toLowerCase()];
+  if (byCategory) return byCategory;
+  if (def?.event) return "event";
+  return FAMILY_OF_PREFIX.find(([prefix]) => op.startsWith(prefix))?.[1] ?? "other";
+}
+
 /** What a node view shows. */
 export interface NodeData extends Record<string, unknown> {
   op: string;
+  family: NodeFamily;
   def: NodeDef | undefined;
   inputs: Record<string, Input>;
   /** Pin name → messages (`""`: the node as a whole). */
@@ -145,14 +192,59 @@ function problemsByNode(diagnostics: readonly Diagnostic[]): Record<string, Reco
   return out;
 }
 
+/** The graph's own variables (`variables: [(name, ty, default)]`), when it declares any. */
+function variablesOf(graph: GraphJson): { name: string; ty: string }[] {
+  const list = graph["variables"];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((v: unknown) => {
+    if (typeof v !== "object" || v === null) return [];
+    const { name, ty } = v as Record<string, unknown>;
+    return typeof name === "string" && typeof ty === "string" ? [{ name, ty }] : [];
+  });
+}
+
+/** `library` plus the graph's `var.get.X` and `var.set.X` nodes, as the engine's checker makes them. */
+export function withVariables(library: Library, graph: GraphJson): Library {
+  const vars = variablesOf(graph);
+  if (vars.length === 0) return library;
+  const base = { category: "Variables", pure: false, event: false, dynamic: false, exec_in: [], exec_out: [] };
+  const extra = vars.flatMap(({ name, ty }): [string, NodeDef][] => [
+    [
+      `var.get.${name}`,
+      {
+        ...base,
+        op: `var.get.${name}`,
+        docs: "Reads a graph variable.",
+        pure: true,
+        inputs: [],
+        outputs: [{ name: "value", ty, required: false }],
+      },
+    ],
+    [
+      `var.set.${name}`,
+      {
+        ...base,
+        op: `var.set.${name}`,
+        docs: "Writes a graph variable.",
+        exec_in: ["in"],
+        exec_out: ["out"],
+        inputs: [{ name: "value", ty, required: true }],
+        outputs: [],
+      },
+    ],
+  ]);
+  return { ...Object.fromEntries(extra), ...library };
+}
+
 /** The graph as React Flow nodes and edges. */
 export function toFlow(
   graph: GraphJson,
-  library: Library,
+  shared: Library,
   diagnostics: readonly Diagnostic[],
   authors: Record<string, string>,
   executed: ReadonlySet<string> = new Set(),
 ): { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[] } {
+  const library = withVariables(shared, graph);
   const edges: Edge<EdgeData>[] = [];
   for (const [to, node] of Object.entries(graph.nodes)) {
     for (const [pin, input] of Object.entries(node.inputs)) {
@@ -164,6 +256,7 @@ export function toFlow(
         sourceHandle: handle.output(fromPin),
         target: to,
         targetHandle: handle.input(pin),
+        type: "wire",
         data: { exec: false },
       });
     }
@@ -175,8 +268,8 @@ export function toFlow(
       sourceHandle: handle.execOut(fromPin),
       target: to,
       targetHandle: handle.execIn(toPin),
+      type: "wire",
       data: { exec: true },
-      style: { strokeWidth: 3 },
     });
   }
   const at = positions(graph, library, edges);
@@ -190,6 +283,7 @@ export function toFlow(
     height: height(library[node.op]),
     data: {
       op: node.op,
+      family: familyOf(node.op, library[node.op]),
       def: library[node.op],
       inputs: node.inputs,
       problems: problems[nodeId] ?? {},

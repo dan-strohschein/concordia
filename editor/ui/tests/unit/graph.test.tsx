@@ -5,7 +5,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
 import { GraphPanel } from "../../src/graph/GraphPanel";
-import { connectEdit, toFlow, type GraphJson } from "../../src/graph/model";
+import { gradientId } from "../../src/graph/GraphWire";
+import { connectEdit, familyOf, toFlow, withVariables, type GraphJson, type NodeDef } from "../../src/graph/model";
 import { FakeEngine, oneEntity } from "./support/engine";
 
 // React Flow measures with these; jsdom has neither.
@@ -294,4 +295,40 @@ test("graph_nodes_mark_their_state_and_the_canvas_is_themed", async () => {
   expect(container.querySelector(".cn-graph")).not.toBeNull();
   const remove = screen.getByRole("button", { name: `delete ${id(3)}` });
   expect(remove.querySelector("[data-icon='close']")).not.toBeNull();
+});
+
+test("nodes_take_their_family_colour_from_the_library_category_or_the_op", () => {
+  const def = (category: string, event = false) => ({ category, event }) as NodeDef;
+  expect(familyOf("math.add", def("Math"))).toBe("math");
+  expect(familyOf("quat.from_euler", def("Rotation"))).toBe("vector");
+  expect(familyOf("get.Transform", def("Components"))).toBe("component");
+  expect(familyOf("on.hit", def("Something new", true))).toBe("event");
+  expect(familyOf("var.speed", undefined)).toBe("variable");
+  expect(familyOf("branch", undefined)).toBe("flow");
+  expect(familyOf("mystery", undefined)).toBe("other");
+  const flow = toFlow(graph, library, [], {});
+  expect(flow.edges.every((e) => e.type === "wire")).toBe(true);
+  expect(flow.nodes.find((n) => n.data.op === "event.on_tick")?.data.family).toBe("event");
+});
+
+test("each_wire_has_its_own_valid_gradient_id", () => {
+  expect(gradientId("exec:a:out->b:in")).toBe("cn-wire-exec_a_out-_b_in");
+  expect(gradientId("x")).not.toBe(gradientId("y"));
+});
+
+test("a_graphs_own_variables_get_their_pins_like_the_engine_gives_them", () => {
+  const withVars: GraphJson = {
+    ...graph,
+    nodes: { ...graph.nodes, v1: { op: "var.get.Speed", inputs: {} }, v2: { op: "var.set.Speed", inputs: {} } },
+    variables: [{ name: "Speed", ty: "f32", default: null }],
+  };
+  const flow = toFlow(withVars, library, [], {});
+  const get = flow.nodes.find((n) => n.id === "v1")?.data;
+  const set = flow.nodes.find((n) => n.id === "v2")?.data;
+  expect(get?.def?.outputs).toEqual([{ name: "value", ty: "f32", required: false }]);
+  expect(set?.def?.exec_in).toEqual(["in"]);
+  expect(set?.def?.inputs.map((p) => p.ty)).toEqual(["f32"]);
+  expect(get?.family).toBe("variable");
+  // A graph without variables leaves the library alone.
+  expect(withVariables(library, graph)).toBe(library);
 });

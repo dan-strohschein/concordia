@@ -16,8 +16,6 @@ export interface GraphActions {
 
 export const GraphActionsContext = createContext<GraphActions>({ apply: () => {}, roleColor: () => undefined });
 
-const pinStyle = { fontSize: 11, lineHeight: "22px", position: "relative" as const, padding: "0 10px" };
-
 function ErrorMark({ node, pin, messages }: { node: string; pin: string; messages: string[] | undefined }) {
   if (messages === undefined || messages.length === 0) return null;
   return (
@@ -65,16 +63,20 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
     const input = data.inputs[pin];
     return input !== undefined && "Link" in input;
   };
+  const family = { "--node": `var(--n-${data.family})` } as React.CSSProperties;
   return (
     <div
       data-testid={`graph-node-${id}`}
       aria-invalid={invalid}
       title={def?.docs}
       className="cn-graph-node"
+      data-family={data.family}
+      data-agent={data.author?.startsWith("agent:") === true}
       data-state={invalid ? "invalid" : data.executed ? "ran" : "idle"}
+      style={family}
     >
       <div className="cn-graph-node-title">
-        <strong style={{ flex: "1 0 auto" }}>{data.op}</strong>
+        <strong>{data.op}</strong>
         <ErrorMark node={id} pin="" messages={data.problems[""] ?? (def === undefined ? ["unknown op"] : undefined)} />
         {data.author !== undefined && (
           <span data-testid={`author-${id}`} style={{ fontSize: 10 }}>
@@ -90,17 +92,29 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
           <Icon name="close" size={10} />
         </button>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between" }}>
+      <div className="cn-graph-pins">
         <div>
           {def?.exec_in.map((pin) => (
-            <div key={`x${pin}`} style={pinStyle}>
-              <Handle type="target" position={Position.Left} id={handle.execIn(pin)} style={{ borderRadius: 0 }} />▶{" "}
+            <div key={`x${pin}`} className="cn-graph-pin" data-side="in">
+              <Handle
+                type="target"
+                position={Position.Left}
+                id={handle.execIn(pin)}
+                className="cn-port cn-port-exec"
+                data-side="in"
+              />
               {pin}
             </div>
           ))}
           {def?.inputs.map((pin) => (
-            <div key={pin.name} style={pinStyle}>
-              <Handle type="target" position={Position.Left} id={handle.input(pin.name)} />
+            <div key={pin.name} className="cn-graph-pin" data-side="in" title={pin.ty}>
+              <Handle
+                type="target"
+                position={Position.Left}
+                id={handle.input(pin.name)}
+                className="cn-port"
+                data-side="in"
+              />
               {pin.name}
               {!linked(pin.name) && takesConstant(pin.ty) && (
                 // Keyed by the value: a change from elsewhere (an undo, an agent) resets the field.
@@ -117,15 +131,27 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
         </div>
         <div style={{ textAlign: "right" }}>
           {def?.exec_out.map((pin) => (
-            <div key={`x${pin}`} style={pinStyle}>
-              {pin} ▶
-              <Handle type="source" position={Position.Right} id={handle.execOut(pin)} style={{ borderRadius: 0 }} />
+            <div key={`x${pin}`} className="cn-graph-pin" data-side="out">
+              {pin}
+              <Handle
+                type="source"
+                position={Position.Right}
+                id={handle.execOut(pin)}
+                className="cn-port cn-port-exec"
+                data-side="out"
+              />
             </div>
           ))}
           {def?.outputs.map((pin) => (
-            <div key={pin.name} style={pinStyle} title={pin.ty}>
+            <div key={pin.name} className="cn-graph-pin" data-side="out" title={pin.ty}>
               {pin.name}
-              <Handle type="source" position={Position.Right} id={handle.output(pin.name)} />
+              <Handle
+                type="source"
+                position={Position.Right}
+                id={handle.output(pin.name)}
+                className="cn-port"
+                data-side="out"
+              />
             </div>
           ))}
         </div>
