@@ -19,11 +19,7 @@ export const GraphActionsContext = createContext<GraphActions>({ apply: () => {}
 function ErrorMark({ node, pin, messages }: { node: string; pin: string; messages: string[] | undefined }) {
   if (messages === undefined || messages.length === 0) return null;
   return (
-    <span
-      data-testid={`pin-error-${node}-${pin}`}
-      title={messages.join("\n")}
-      style={{ color: "var(--c-plasma)", marginLeft: 4 }}
-    >
+    <span data-testid={`pin-error-${node}-${pin}`} title={messages.join("\n")} className="cn-graph-error">
       ●
     </span>
   );
@@ -44,14 +40,42 @@ function ConstantField({ node, pin, text }: { node: string; pin: PinDef; text: s
     <input
       aria-label={`${node} ${pin.name}`}
       aria-invalid={bad}
-      className="nodrag"
       value={value}
       placeholder={pin.ty}
       onChange={(e) => setValue(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => (e.key === "Enter" ? commit() : undefined)}
-      style={{ width: 70, marginLeft: 4, fontSize: 11 }}
+      className="nodrag cn-graph-const"
     />
+  );
+}
+
+/** One pin row: inputs on the left edge (sky), outputs on the right (ember), as in the mockup. */
+function PinRow({
+  side,
+  id,
+  name,
+  ty,
+  children,
+}: {
+  side: "in" | "out";
+  id: string;
+  name: string;
+  ty?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="cn-graph-pin" data-side={side} title={ty}>
+      <Handle
+        type={side === "in" ? "target" : "source"}
+        position={side === "in" ? Position.Left : Position.Right}
+        id={id}
+        className="cn-port"
+        data-side={side}
+      />
+      <span>{name}</span>
+      {children}
+    </div>
   );
 }
 
@@ -63,6 +87,7 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
     const input = data.inputs[pin];
     return input !== undefined && "Link" in input;
   };
+  const agent = data.author?.startsWith("agent:") === true;
   const family = { "--node": `var(--n-${data.family})` } as React.CSSProperties;
   return (
     <div
@@ -71,91 +96,51 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
       title={def?.docs}
       className="cn-graph-node"
       data-family={data.family}
-      data-agent={data.author?.startsWith("agent:") === true}
+      data-agent={agent}
       data-state={invalid ? "invalid" : data.executed ? "ran" : "idle"}
       style={family}
     >
       <div className="cn-graph-node-title">
-        <strong>{data.op}</strong>
+        <span className="cn-graph-node-name">{data.op}</span>
         <ErrorMark node={id} pin="" messages={data.problems[""] ?? (def === undefined ? ["unknown op"] : undefined)} />
-        {data.author !== undefined && (
-          <span data-testid={`author-${id}`} style={{ fontSize: 10 }}>
-            <RoleBadge actor={data.author} color={roleColor(data.author)} />
-          </span>
-        )}
         <button
           aria-label={`delete ${id}`}
-          className="nodrag cn-iconbtn"
-          data-effect="edge"
+          className="nodrag cn-graph-node-delete"
           onClick={() => apply([{ RemoveNode: { id } }])}
         >
           <Icon name="close" size={10} />
         </button>
       </div>
       <div className="cn-graph-pins">
-        <div>
-          {def?.exec_in.map((pin) => (
-            <div key={`x${pin}`} className="cn-graph-pin" data-side="in">
-              <Handle
-                type="target"
-                position={Position.Left}
-                id={handle.execIn(pin)}
-                className="cn-port cn-port-exec"
-                data-side="in"
+        {def?.exec_in.map((pin) => (
+          <PinRow key={`xi${pin}`} side="in" id={handle.execIn(pin)} name={pin} ty="exec" />
+        ))}
+        {def?.inputs.map((pin) => (
+          <PinRow key={`i${pin.name}`} side="in" id={handle.input(pin.name)} name={pin.name} ty={pin.ty}>
+            {!linked(pin.name) && takesConstant(pin.ty) && (
+              // Keyed by the value: a change from elsewhere (an undo, an agent) resets the field.
+              <ConstantField
+                key={literalText(data.inputs[pin.name])}
+                node={id}
+                pin={pin}
+                text={literalText(data.inputs[pin.name])}
               />
-              {pin}
-            </div>
-          ))}
-          {def?.inputs.map((pin) => (
-            <div key={pin.name} className="cn-graph-pin" data-side="in" title={pin.ty}>
-              <Handle
-                type="target"
-                position={Position.Left}
-                id={handle.input(pin.name)}
-                className="cn-port"
-                data-side="in"
-              />
-              {pin.name}
-              {!linked(pin.name) && takesConstant(pin.ty) && (
-                // Keyed by the value: a change from elsewhere (an undo, an agent) resets the field.
-                <ConstantField
-                  key={literalText(data.inputs[pin.name])}
-                  node={id}
-                  pin={pin}
-                  text={literalText(data.inputs[pin.name])}
-                />
-              )}
-              <ErrorMark node={id} pin={pin.name} messages={data.problems[pin.name]} />
-            </div>
-          ))}
-        </div>
-        <div style={{ textAlign: "right" }}>
-          {def?.exec_out.map((pin) => (
-            <div key={`x${pin}`} className="cn-graph-pin" data-side="out">
-              {pin}
-              <Handle
-                type="source"
-                position={Position.Right}
-                id={handle.execOut(pin)}
-                className="cn-port cn-port-exec"
-                data-side="out"
-              />
-            </div>
-          ))}
-          {def?.outputs.map((pin) => (
-            <div key={pin.name} className="cn-graph-pin" data-side="out" title={pin.ty}>
-              {pin.name}
-              <Handle
-                type="source"
-                position={Position.Right}
-                id={handle.output(pin.name)}
-                className="cn-port"
-                data-side="out"
-              />
-            </div>
-          ))}
-        </div>
+            )}
+            <ErrorMark node={id} pin={pin.name} messages={data.problems[pin.name]} />
+          </PinRow>
+        ))}
+        {def?.exec_out.map((pin) => (
+          <PinRow key={`xo${pin}`} side="out" id={handle.execOut(pin)} name={pin} ty="exec" />
+        ))}
+        {def?.outputs.map((pin) => (
+          <PinRow key={`o${pin.name}`} side="out" id={handle.output(pin.name)} name={pin.name} ty={pin.ty} />
+        ))}
       </div>
+      {data.author !== undefined && (
+        <div data-testid={`author-${id}`} className="cn-graph-node-author" data-agent={agent}>
+          <RoleBadge actor={data.author} color={roleColor(data.author)} />
+        </div>
+      )}
     </div>
   );
 }

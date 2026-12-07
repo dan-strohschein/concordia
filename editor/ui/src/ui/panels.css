@@ -64,203 +64,302 @@
   text-transform: uppercase;
 }
 
-/* The graph editor (ADR-0380): nodes wear their family's colour (`--node`, from `--n-*`); every
-   input is sky (`--p-in`) and every output ember (`--p-out`), and wires fade from one to the
-   other, so which end is which reads at a glance. Execution wires carry flowing light. */
-.cn-graph .react-flow {
-  --xy-background-color: transparent;
-  --xy-background-pattern-color: var(--c-rim);
-  --xy-edge-stroke: var(--c-haze);
-  --xy-edge-stroke-selected: var(--c-ion);
-  --xy-connectionline-stroke: var(--p-out);
-  --xy-handle-background-color: var(--c-haze);
-  --xy-handle-border-color: var(--c-void);
-  --xy-controls-button-background-color: var(--c-deck);
-  --xy-controls-button-background-color-hover: var(--c-rim);
-  --xy-controls-button-color: var(--c-starlight);
-  --xy-controls-button-border-color: var(--c-rim);
-  --xy-node-boxshadow-selected: none;
-  --xy-minimap-background-color: var(--c-hull);
-  --xy-minimap-mask-background-color: color-mix(in srgb, var(--c-void) 70%, transparent);
-  --xy-minimap-mask-stroke-color: var(--c-ion);
-  --xy-minimap-mask-stroke-width: 1;
-  background:
-    radial-gradient(ellipse 70% 60% at 50% 35%, color-mix(in srgb, var(--n-math) 9%, var(--c-void)), transparent 70%),
-    radial-gradient(ellipse 50% 50% at 85% 90%, color-mix(in srgb, var(--n-signal) 6%, var(--c-void)), transparent 70%),
-    var(--c-void);
-}
-.cn-graph .react-flow__minimap {
-  border: 1px solid var(--c-rim);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-.cn-graph .cn-mini {
-  fill: var(--n-other);
-}
-.cn-graph .cn-mini-event {
-  fill: var(--n-event);
-}
-.cn-graph .cn-mini-flow {
-  fill: var(--n-flow);
-}
-.cn-graph .cn-mini-math {
-  fill: var(--n-math);
-}
-.cn-graph .cn-mini-vector {
-  fill: var(--n-vector);
-}
-.cn-graph .cn-mini-component {
-  fill: var(--n-component);
-}
-.cn-graph .cn-mini-signal {
-  fill: var(--n-signal);
-}
-.cn-graph .cn-mini-variable {
-  fill: var(--n-variable);
-}
-.cn-graph .cn-mini-behavior {
-  fill: var(--n-behavior);
-}
-
-/* Nodes. */
-.cn-graph-node {
-  --node: var(--n-other);
-  min-width: 180px;
-  max-width: 240px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--node) 12%, var(--c-deck)) 0%,
-    var(--c-deck) 55%,
-    color-mix(in srgb, var(--c-hull) 60%, var(--c-deck)) 100%
-  );
-  color: var(--c-starlight);
-  border: 1px solid color-mix(in srgb, var(--node) 45%, var(--c-rim));
-  border-radius: var(--radius-lg);
-  box-shadow:
-    0 12px 28px color-mix(in srgb, var(--c-void) 85%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--node) 25%, transparent);
-  transition:
-    box-shadow var(--motion-base),
-    border-color var(--motion-base);
-}
-.cn-graph-node:hover {
-  border-color: var(--node);
-  box-shadow:
-    0 12px 28px color-mix(in srgb, var(--c-void) 85%, transparent),
-    0 0 20px color-mix(in srgb, var(--node) 40%, transparent);
-}
-.react-flow__node.selected > .cn-graph-node {
-  border-color: var(--c-ion);
-  box-shadow:
-    0 0 0 1px var(--c-ion),
-    0 0 26px color-mix(in srgb, var(--c-ion) 45%, transparent);
-}
-.cn-graph-node[data-agent="true"] {
-  border-color: var(--c-synapse);
-  box-shadow:
-    0 12px 28px color-mix(in srgb, var(--c-void) 85%, transparent),
-    0 0 22px color-mix(in srgb, var(--c-synapse) 40%, transparent);
-}
-.cn-graph-node[data-state="invalid"] {
-  border-color: var(--c-plasma);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--c-plasma) 45%, transparent);
-}
-.cn-graph-node[data-state="ran"] {
-  border-color: var(--c-pulse);
-  animation: cn-node-ran var(--motion-pulse) ease-in-out infinite;
-}
-@keyframes cn-node-ran {
-  0%,
-  100% {
-    box-shadow: 0 0 6px color-mix(in srgb, var(--c-pulse) 35%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 26px color-mix(in srgb, var(--c-pulse) 75%, transparent);
-  }
-}
-.cn-graph-node-title {
+/* The graph editor, as the Nightfall mockup draws it (ADR-0380): a palette on the left, a dark
+   dot grid, flat deck nodes with a header tinted by family (`--node`, from `--n-*`), and pins as
+   rings sitting on the node's edge. Inputs are sky (`--p-in`), outputs ember (`--p-out`), and
+   each wire fades from one to the other. */
+.cn-graph {
+  --graph-ground: color-mix(in srgb, var(--c-void) 70%, var(--c-hull));
+  --pin-text: color-mix(in srgb, var(--c-starlight) 60%, var(--c-haze));
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  height: 100%;
+  background: var(--graph-ground);
+  font-family: var(--font-ui);
+}
+.cn-graph-bar {
+  display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 5px var(--space-2) 5px var(--space-3);
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--node) 38%, transparent),
-    color-mix(in srgb, var(--node) 6%, transparent) 85%
-  );
-  border-bottom: 1px solid color-mix(in srgb, var(--node) 55%, transparent);
-  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
-  color: var(--node);
-  font: 600 var(--size-xs) var(--font-display);
-  letter-spacing: 0.03em;
-  text-shadow: 0 0 10px color-mix(in srgb, var(--node) 55%, transparent);
+  padding: var(--space-1) var(--space-3);
+  background: var(--c-hull);
+  border-bottom: 1px solid var(--c-rim);
+  font-size: var(--size-xs);
 }
-.cn-graph-node-title::before {
+.cn-graph-bar .cn-field {
+  width: 160px;
+}
+.cn-graph-path {
+  font-family: var(--font-mono);
+  color: var(--c-haze);
+}
+.cn-graph-body {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) auto;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The palette. */
+.cn-graph-palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  padding: 10px;
+  background: var(--c-hull);
+  border-right: 1px solid var(--c-rim);
+}
+.cn-graph-palette-hint {
+  padding: 0 var(--space-1) var(--space-1);
+  color: var(--c-mute);
+  font-size: var(--size-xs);
+}
+.cn-graph-palette .cn-field {
+  width: 100%;
+  box-sizing: border-box;
+}
+.cn-graph-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  margin: 0;
+  padding: 2px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.cn-graph-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-2);
+  background: var(--c-deck);
+  border: 1px solid var(--c-rim);
+  border-radius: 4px;
+  color: var(--pin-text);
+  font-size: var(--size-xs);
+  cursor: grab;
+}
+.cn-graph-option > svg {
+  flex: none;
+  color: var(--c-faint);
+}
+.cn-graph-option > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-graph-option::after {
   content: "";
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--node);
-  box-shadow: 0 0 8px var(--node);
+  background: var(--node, var(--n-other));
 }
-.cn-graph-node-title > strong {
-  flex: 1 0 auto;
-  font-weight: 600;
+.cn-graph-option:active {
+  cursor: grabbing;
 }
 
-/* Pins: inputs on the left in sky, outputs on the right in ember. */
-.cn-graph-pins {
+/* The canvas. */
+.cn-graph-canvas {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.cn-graph .react-flow {
+  --xy-background-color: var(--graph-ground);
+  --xy-background-pattern-color: var(--c-rim);
+  --xy-edge-stroke: var(--c-haze);
+  --xy-edge-stroke-selected: var(--c-ion);
+  --xy-connectionline-stroke: var(--p-out);
+  --xy-handle-background-color: var(--graph-ground);
+  --xy-handle-border-color: var(--c-haze);
+  --xy-controls-button-background-color: var(--c-hull);
+  --xy-controls-button-background-color-hover: var(--c-deck);
+  --xy-controls-button-color: var(--c-haze);
+  --xy-controls-button-border-color: var(--c-rim);
+  --xy-node-boxshadow-selected: none;
+}
+.cn-graph .react-flow__controls {
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: none;
+}
+.cn-graph-check {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 5;
+  padding: 5px 10px;
+  background: color-mix(in srgb, var(--c-hull) 80%, transparent);
+  border: 1px solid var(--c-rim);
+  border-radius: 4px;
+  font: var(--size-xs) var(--font-mono);
+  color: var(--c-plasma);
+  pointer-events: none;
+}
+.cn-graph-check[data-ok="true"] {
+  color: var(--c-pulse);
+}
+
+/* Nodes. */
+.cn-graph-node {
+  --node: var(--n-other);
+  position: relative;
+  min-width: 160px;
+  max-width: 240px;
+  background: var(--c-deck);
+  color: var(--pin-text);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--c-void) 60%, transparent);
+  font-size: var(--size-xs);
+  transition:
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
+}
+.cn-graph-node:hover,
+.react-flow__node.selected > .cn-graph-node {
+  border-color: var(--c-ion);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--c-ion) 33%, transparent),
+    0 0 18px color-mix(in srgb, var(--c-ion) 25%, transparent);
+}
+/* Target lock: corner brackets snap in on hover (the mockup's `brk`). */
+.cn-graph-node::before,
+.cn-graph-node::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 0 solid var(--c-ion);
+  opacity: 0;
+  pointer-events: none;
+  transition: all var(--motion-base);
+}
+.cn-graph-node::before {
+  top: -5px;
+  left: -5px;
+  border-width: 2px 0 0 2px;
+}
+.cn-graph-node::after {
+  right: -5px;
+  bottom: -5px;
+  border-width: 0 2px 2px 0;
+}
+.cn-graph-node:hover::before {
+  top: -2px;
+  left: -2px;
+  opacity: 1;
+}
+.cn-graph-node:hover::after {
+  right: -2px;
+  bottom: -2px;
+  opacity: 1;
+}
+.cn-graph-node[data-agent="true"] {
+  border-color: var(--c-synapse);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c-synapse) 27%, transparent);
+}
+.cn-graph-node[data-state="invalid"] {
+  border-color: var(--c-plasma);
+}
+.cn-graph-node[data-state="ran"] {
+  border-color: var(--c-pulse);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c-pulse) 45%, transparent);
+}
+.cn-graph-node-title {
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-1) 0 6px;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 4px 0 10px;
+  background: color-mix(in srgb, var(--node) 15%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--node) 33%, transparent);
+  border-radius: 5px 5px 0 0;
+  color: var(--node);
+  font-weight: 600;
+}
+.cn-graph-node-name {
+  flex: 1;
+  white-space: nowrap;
+}
+.cn-graph-node-delete {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--c-mute);
+  opacity: 0;
+  cursor: pointer;
+}
+.cn-graph-node:hover .cn-graph-node-delete,
+.cn-graph-node-delete:focus-visible {
+  opacity: 1;
+}
+.cn-graph-node-delete:hover {
+  color: var(--c-plasma);
+}
+.cn-graph-node-author {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+  pointer-events: none;
+}
+.cn-graph-node:hover .cn-graph-node-author,
+.cn-graph-node-author[data-agent="true"] {
+  opacity: 1;
+}
+/* An agent's tag: the mockup's violet label under the node it touched. */
+.cn-graph-node-author[data-agent="true"] .cn-badge {
+  padding: 4px 9px;
+  border: none;
+  border-radius: 4px;
+  background: var(--c-synapse);
+  color: var(--c-void);
+  font-weight: 600;
+  font-size: var(--size-xs);
+}
+
+/* Pins: one column, inputs first; each ring sits on the node's edge. */
+.cn-graph-pins {
+  padding: 2px 0 4px;
 }
 .cn-graph-pin {
   position: relative;
-  padding: 0 12px;
-  font-size: 11px;
-  line-height: 22px;
-}
-.cn-graph-pin[data-side="in"] {
-  color: color-mix(in srgb, var(--p-in) 45%, var(--c-starlight));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
 }
 .cn-graph-pin[data-side="out"] {
-  color: color-mix(in srgb, var(--p-out) 45%, var(--c-starlight));
+  flex-direction: row-reverse;
 }
 .cn-graph .react-flow__handle.cn-port {
-  width: 11px;
-  height: 11px;
+  width: 9px;
+  height: 9px;
   border-width: 2px;
-  transition:
-    transform var(--motion-fast),
-    box-shadow var(--motion-fast);
+  background: var(--graph-ground);
+  transition: transform var(--motion-fast);
 }
-/* Data: an input is a hollow sky ring, an output a filled ember dot. */
 .cn-graph .react-flow__handle.cn-port[data-side="in"] {
-  background: var(--c-void);
   border-color: var(--p-in);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--p-in) 60%, transparent);
 }
 .cn-graph .react-flow__handle.cn-port[data-side="out"] {
-  background: var(--p-out);
-  border-color: color-mix(in srgb, var(--p-out) 60%, var(--c-starlight));
-  box-shadow: 0 0 8px color-mix(in srgb, var(--p-out) 70%, transparent);
-}
-/* Execution: arrowheads pointing the way it runs. */
-.cn-graph .react-flow__handle.cn-port-exec {
-  width: 12px;
-  height: 14px;
-  border: none;
-  border-radius: 0;
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-.cn-graph .react-flow__handle.cn-port-exec[data-side="in"] {
-  background: var(--p-in);
-}
-.cn-graph .react-flow__handle.cn-port-exec[data-side="out"] {
-  background: var(--p-out);
+  border-color: var(--p-out);
 }
 .cn-graph .react-flow__handle-left.cn-port:hover {
   transform: translate(-50%, -50%) scale(1.4);
@@ -268,64 +367,28 @@
 .cn-graph .react-flow__handle-right.cn-port:hover {
   transform: translate(50%, -50%) scale(1.4);
 }
-
-/* Wires: the gradient is per wire (GraphWire); here, glow and flow. */
-.cn-graph .cn-wire {
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--p-in) 35%, transparent));
-}
-.cn-graph .cn-wire[data-selected="true"] {
-  filter: drop-shadow(0 0 6px var(--c-ion));
-}
-.cn-graph .cn-wire-flow {
-  fill: none;
-  stroke: var(--c-starlight);
-  stroke-opacity: 0.7;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 1 18;
-  pointer-events: none;
-  animation: cn-wire-flow 900ms linear infinite;
-}
-@keyframes cn-wire-flow {
-  to {
-    stroke-dashoffset: -19;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cn-graph .cn-wire-flow {
-    animation: none;
-  }
-  .cn-graph-node[data-state="ran"] {
-    animation: none;
-    box-shadow: 0 0 16px color-mix(in srgb, var(--c-pulse) 60%, transparent);
-  }
-}
-.cn-graph-options {
-  position: absolute;
-  z-index: 10;
-  margin: 0;
-  padding: 2px;
-  list-style: none;
-  background: var(--c-deck);
+.cn-graph-const {
+  width: 56px;
+  height: 18px;
+  padding: 0 4px;
+  background: var(--c-void);
   border: 1px solid var(--c-rim);
   border-radius: var(--radius-sm);
+  color: var(--c-starlight);
+  font: 11px var(--font-mono);
 }
-.cn-graph-options > li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 2px var(--space-2);
-  cursor: pointer;
+.cn-graph-const:focus-visible {
+  outline: none;
+  border-color: var(--c-ion);
 }
-.cn-graph-options > li::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--node, var(--n-other));
-  box-shadow: 0 0 6px var(--node, var(--n-other));
+.cn-graph-const[aria-invalid="true"] {
+  border-color: var(--c-plasma);
 }
-.cn-graph-options > li:hover {
-  color: var(--c-ion);
+.cn-graph-error {
+  color: var(--c-plasma);
+}
+
+/* Wires: 2 px, ember at the output end and sky at the input (GraphWire's gradient). */
+.cn-graph .cn-wire[data-selected="true"] {
+  filter: drop-shadow(0 0 4px var(--c-ion));
 }

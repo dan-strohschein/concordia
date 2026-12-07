@@ -1,5 +1,5 @@
 // One wire in the graph panel: ember where it leaves an output, sky where it reaches an input, so
-// its direction reads at a glance; execution wires are thicker and carry flowing light.
+// its direction reads at a glance.
 import { BaseEdge, getBezierPath, type Edge, type EdgeProps } from "@xyflow/react";
 
 import type { EdgeData } from "./model";
@@ -42,9 +42,8 @@ export function GraphWire({
         className="cn-wire"
         data-exec={exec}
         data-selected={selected === true}
-        style={{ stroke: `url(#${gradient})`, strokeWidth: exec ? 3 : 2 }}
+        style={{ stroke: `url(#${gradient})`, strokeWidth: 2 }}
       />
-      {exec && <path d={path} className="cn-wire-flow" aria-hidden="true" />}
     </>
   );
 }

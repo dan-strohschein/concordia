@@ -1,12 +1,14 @@
 // The graph panel (M4 4.11a, K1–K9): a visual editor over a `.graph.ron` file, and a pure Engine
 // API client. It reads with `graph.read` and `graph.list_nodes`, re-reads on `edit` events (so an
 // agent's edits show as they land), and every gesture is one `graph.apply` as `human:local`.
-import { ReactFlow, Background, Controls, MiniMap, type Edge, type Node } from "@xyflow/react";
+import { ReactFlow, Background, Controls, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Coalescer } from "../engine/coalesce";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
+import { Icon } from "../icons/Icon";
+import { Button } from "../ui/Button";
 import "../ui/styles";
 import { isAgentEdit } from "../workspace/presence";
 import { GraphActionsContext, GraphNode } from "./GraphNode";
@@ -15,7 +17,6 @@ import {
   connectEdit,
   disconnectEdit,
   familyOf,
-  type NodeData,
   toFlow,
   type Diagnostic,
   type GraphEdit,
@@ -34,7 +35,18 @@ const nodeTypes = { graph: GraphNode };
 const edgeTypes = { wire: GraphWire };
 /** A wire being drawn leaves an output, so it starts ember. */
 const drawing = { stroke: "var(--p-out)", strokeWidth: 2 };
-const miniNode = (n: Node) => `cn-mini cn-mini-${(n.data as NodeData).family}`;
+/** A palette drag carries the op under this type. */
+const DRAG_TYPE = "application/x-concordia-node";
+const FAMILY_ORDER = ["event", "flow", "math", "vector", "component", "variable", "signal", "behavior", "other"];
+
+/** The palette: ops matching `query`, grouped by family, then by name. */
+function paletteOf(library: Library, query: string): { op: string; family: string }[] {
+  const q = query.trim().toLowerCase();
+  return Object.keys(library)
+    .filter((op) => q === "" || op.toLowerCase().includes(q))
+    .map((op) => ({ op, family: familyOf(op, library[op]) }))
+    .sort((a, b) => FAMILY_ORDER.indexOf(a.family) - FAMILY_ORDER.indexOf(b.family) || a.op.localeCompare(b.op));
+}
 
 /** `graphs/enemy.graph.ron` → `enemy` (the module name). */
 function moduleOf(path: string): string {
@@ -118,12 +130,20 @@ export function GraphPanel({
     [reading, library, executed],
   );
   const overall = reading?.diagnostics.filter((d) => d.node_id == null) ?? [];
-  const matches =
-    query.trim() === ""
-      ? []
-      : Object.keys(library)
-          .filter((op) => op.includes(query.trim()))
-          .slice(0, 12);
+  const problems = reading?.diagnostics.length ?? 0;
+  const palette = useMemo(() => paletteOf(library, query), [library, query]);
+  const [flowApi, setFlowApi] = useState<ReactFlowInstance>();
+  const add = (op: string, at: [number, number] | null) => {
+    apply([{ AddNode: { id: null, op, at } }]);
+    setQuery("");
+  };
+  const drop = (e: React.DragEvent) => {
+    const op = e.dataTransfer.getData(DRAG_TYPE);
+    if (op === "" || library[op] === undefined) return;
+    e.preventDefault();
+    const at = flowApi?.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    add(op, at ? [Math.round(at.x), Math.round(at.y)] : null);
+  };
 
   const trace = async () => {
     try {
@@ -140,62 +160,79 @@ export function GraphPanel({
 
   return (
     <GraphActionsContext.Provider value={{ apply, roleColor }}>
-      <div className="cn-graph" style={{ display: "flex", flexDirection: "column", height: "100%" }} aria-label="Graph">
-        <div style={{ display: "flex", gap: 6, padding: 4, alignItems: "center", fontSize: 12 }}>
-          <strong>{path}</strong>
-          <span style={{ position: "relative" }}>
-            <input
-              role="searchbox"
-              aria-label="add node"
-              placeholder="add node…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {matches.length > 0 && (
-              <ul role="listbox" aria-label="nodes" className="cn-graph-options">
-                {matches.map((op) => (
-                  <li
-                    key={op}
-                    role="option"
-                    aria-selected={false}
-                    title={library[op]?.docs}
-                    style={{ "--node": `var(--n-${familyOf(op, library[op])})` } as React.CSSProperties}
-                    onClick={() => {
-                      apply([{ AddNode: { id: null, op, at: null } }]);
-                      setQuery("");
-                    }}
-                  >
-                    {op}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </span>
-          <button aria-pressed={showText} onClick={() => setShowText((s) => !s)}>
-            view as text
-          </button>
+      <div className="cn-graph" aria-label="Graph">
+        <div className="cn-graph-bar">
+          <span className="cn-graph-path">{path}</span>
+          <span style={{ flex: 1 }} />
           <input
             aria-label="trace entity"
-            placeholder="entity id"
+            className="cn-field"
+            placeholder="entity id to trace"
             value={traceEntity}
             onChange={(e) => setTraceEntity(e.target.value)}
           />
-          <button
+          <Button
             onClick={() => void trace()}
             disabled={traceEntity.trim() === ""}
             title="Steps play one tick and shows what ran"
           >
             trace
-          </button>
+          </Button>
+          <Button aria-pressed={showText} onClick={() => setShowText((s) => !s)}>
+            view as text
+          </Button>
         </div>
         {(overall.length > 0 || error !== undefined) && (
           <div role="alert" style={{ color: "var(--c-plasma)", padding: "0 4px", fontSize: 12 }}>
             {error ?? overall.map((d) => d.message).join("; ")}
           </div>
         )}
-        <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="cn-graph-body">
+          <div className="cn-graph-palette">
+            <div className="cn-graph-palette-hint">Drag a node onto the graph</div>
+            <input
+              role="searchbox"
+              aria-label="add node"
+              className="cn-field"
+              placeholder="Search nodes…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <ul role="listbox" aria-label="nodes" className="cn-graph-options">
+              {palette.map(({ op, family }) => (
+                <li
+                  key={op}
+                  role="option"
+                  aria-selected={false}
+                  title={library[op]?.docs}
+                  className="cn-graph-option"
+                  data-effect="edge"
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(DRAG_TYPE, op);
+                    e.dataTransfer.effectAllowed = "copy";
+                  }}
+                  onClick={() => add(op, null)}
+                  style={{ "--node": `var(--n-${family})` } as React.CSSProperties}
+                >
+                  <Icon name="grip" size={14} />
+                  <span>{op}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div
+            className="cn-graph-canvas"
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes(DRAG_TYPE)) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+              }
+            }}
+            onDrop={drop}
+          >
             <ReactFlow
+              onInit={setFlowApi}
               // Mounted once the graph has loaded, so the first fit sees every node.
               key={reading === undefined ? "loading" : "ready"}
               fitViewOptions={{ padding: 0.12 }}
@@ -219,10 +256,12 @@ export function GraphPanel({
               deleteKeyCode={["Backspace", "Delete"]}
               onNodesDelete={(nodes: Node[]) => apply(nodes.map((n) => ({ RemoveNode: { id: n.id } })))}
             >
-              <Background gap={22} size={1.6} />
-              <Controls />
-              <MiniMap pannable zoomable nodeClassName={miniNode} ariaLabel="Graph overview" />
+              <Background gap={20} size={1.6} />
+              <Controls showInteractive={false} />
             </ReactFlow>
+            <div className="cn-graph-check" data-ok={problems === 0} aria-live="polite">
+              graph.check · {problems} {problems === 1 ? "error" : "errors"}
+            </div>
           </div>
           {showText && (
             <pre aria-label="graph text" style={{ flex: 1, overflow: "auto", margin: 0, padding: 6, fontSize: 11 }}>

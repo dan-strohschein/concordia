@@ -136,7 +136,8 @@ test("graph_panel_renders_nodes_and_edges_from_fixture", async () => {
   const session = await EditorSession.open(new EngineClient(engineWith(() => reading())));
   render(<GraphPanel session={session} path={PATH} />);
   for (const op of ["event.on_tick", "math.gt", "branch", "set.Health.value"]) {
-    expect(await screen.findByText(op)).toBeTruthy();
+    // Node titles (the palette lists every op too).
+    expect(await screen.findByText(op, { selector: ".cn-graph-node-name" })).toBeTruthy();
   }
   // Constants only where a constant fits: not on entity pins.
   expect(screen.getByLabelText(`${id(2)} b`)).toBeTruthy();
@@ -215,7 +216,7 @@ test("graph_panel_rereads_on_edit_events_and_shows_who_changed_each_node", async
   const engine = engineWith(() => reading([], authors));
   const session = await EditorSession.open(new EngineClient(engine));
   render(<GraphPanel session={session} path={PATH} />);
-  await screen.findByText("branch");
+  await screen.findByText("branch", { selector: ".cn-graph-node-name" });
   expect(engine.called("graph.read")).toHaveLength(1);
   authors = { [id(3)]: "agent:gameplay-programmer" };
   await act(async () => {
@@ -331,4 +332,17 @@ test("a_graphs_own_variables_get_their_pins_like_the_engine_gives_them", () => {
   expect(get?.family).toBe("variable");
   // A graph without variables leaves the library alone.
   expect(withVariables(library, graph)).toBe(library);
+});
+
+test("the_palette_lists_nodes_by_family_and_filters_by_search", async () => {
+  const session = await EditorSession.open(new EngineClient(engineWith(() => reading())));
+  render(<GraphPanel session={session} path={PATH} />);
+  const list = await screen.findByRole("listbox", { name: "nodes" });
+  await waitFor(() => expect(list.querySelectorAll('[role="option"]').length).toBe(Object.keys(library).length));
+  const ops = [...list.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+  expect(ops[0]).toBe("event.on_tick");
+  expect(list.querySelector('[role="option"]')?.getAttribute("draggable")).toBe("true");
+  fireEvent.change(screen.getByRole("searchbox", { name: "add node" }), { target: { value: "math" } });
+  expect([...list.querySelectorAll('[role="option"]')].every((o) => o.textContent?.includes("math"))).toBe(true);
+  expect(screen.getByText(/graph\.check · 0 errors/)).toBeTruthy();
 });
