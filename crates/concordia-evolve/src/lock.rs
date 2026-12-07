@@ -355,14 +355,22 @@ impl Lockfile {
         self.entries.insert(entry.id.clone(), entry);
     }
 
-    /// Re-locks `entry`, keeping a previous entry's grants and approval (an approval stays tied
-    /// to the hash it approved, so a changed hash needs re-approval).
-    pub fn upsert(&mut self, mut entry: LockEntry) {
-        if let Some(old) = self.entries.remove(&entry.id) {
-            entry.grants = old.grants;
+    /// Re-locks `entry`, keeping a previous entry's approval (tied to the hash it approved, so a
+    /// changed hash needs re-approval) and, only when its source and hash are unchanged, its
+    /// grants; returns the grants it dropped (ADR-0141: grants are tied to content).
+    pub fn upsert(&mut self, mut entry: LockEntry) -> Option<Capabilities> {
+        let old = self.entries.remove(&entry.id);
+        let mut dropped = None;
+        if let Some(old) = old {
             entry.approved = old.approved;
+            if old.source == entry.source && old.hash == entry.hash {
+                entry.grants = old.grants;
+            } else if !old.grants.is_empty() {
+                dropped = Some(old.grants);
+            }
         }
         self.insert(entry);
+        dropped
     }
 
     /// Removes `id`'s entry.
@@ -518,6 +526,7 @@ pub fn grant(
             declared: declared.clone(),
         });
     }
+    capability.check_trust(&scope)?;
     entry.grants.set(capability, Some(scope));
     Ok(())
 }

@@ -28,8 +28,8 @@ pub use build::{
     BuildError, ModuleBuild, WASM_TARGET, build_plugin, plan_build, plan_native_build,
 };
 pub use capability::{
-    ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope, grant_line,
-    parse_grant,
+    ApiCaps, AssetsCaps, Capabilities, Capability, CapabilityError, FsCaps, Scope, TRUST_PATHS,
+    grant_line, parse_grant, trust_path_of,
 };
 pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
 pub use engine::{
@@ -55,13 +55,13 @@ pub use native::{
     PluginDir, register_plugin_methods,
 };
 pub use package::{Package, PackageError, default_package_path, inside_content, package_plugin};
-pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
+pub use policy::{ASSET_IMPORT_METHOD, ApiAccess, Denial, Policy, glob_matches};
 pub use process::process_providers;
 pub use project::{
-    AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
-    PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity, check_project,
-    check_project_with, git_checkout_dir, plugins_section, project_relative, read_manifest,
-    with_plugin, without_plugin,
+    AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, GrantReport,
+    PluginCheck, PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity,
+    check_project, check_project_with, git_checkout_dir, plugins_section, project_relative,
+    read_manifest, with_plugin, without_plugin,
 };
 pub use resolve::{
     EVOLVE_API_VERSION, Environment, Requirement, Resolution, ResolveError, check_compat, resolve,

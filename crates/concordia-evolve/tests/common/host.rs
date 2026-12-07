@@ -119,6 +119,54 @@ impl Plugin for BadGen {
     }
 }
 
+/// `acme.texture`: a method, and a gen provider that claims the built-in id `texture`.
+#[derive(Default)]
+pub struct TakesTexture;
+
+impl Plugin for TakesTexture {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.method(MethodDesc::new("ping", "Pong."), |_, _| Ok(json!("pong")))?;
+        r.gen_provider(gen_desc("texture"))
+    }
+}
+
+/// `acme.copy`: a gen provider with `acme.hello`'s provider id.
+#[derive(Default)]
+pub struct CopiesWords;
+
+impl Plugin for CopiesWords {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.gen_provider(gen_desc(super::PROVIDER))
+    }
+}
+
+/// `acme.stubby`: an importer for `.stubx` files, an extension something else imports.
+#[derive(Default)]
+pub struct ImportsStubx;
+
+impl Plugin for ImportsStubx {
+    fn register(&self, r: &mut Registrar) -> Result<(), RegisterError> {
+        r.method(MethodDesc::new("ping", "Pong."), |_, _| Ok(json!("pong")))?;
+        r.importer(ImporterDesc {
+            name: "stub".into(),
+            version: 1,
+            extensions: vec!["stubx".into()],
+        })
+    }
+}
+
+/// A texture gen provider `id` writing `.png` files.
+fn gen_desc(id: &str) -> GenDesc {
+    GenDesc {
+        id: id.into(),
+        kind: "texture".into(),
+        extensions: vec!["png".into()],
+        request_schema: json!({"type": "object"}),
+        procedural: true,
+        version: None,
+    }
+}
+
 /// The greeter role `acme.hello` ships (Studio, D5).
 pub const GREETER_ROLE: &str = "---\nrole: greeter\ndisplay_name: Greeter\ndescription: Greets new players with the hello plugin's tools.\nmcp_tools: [hello_greet, entity_get]\n---\n# Greeter\nGreet.\n";
 
@@ -305,8 +353,8 @@ impl LoadedPlugin for Linked {
     }
 }
 
-/// `hello.text` imports a `.greet` file as its upper-cased text; `hello.words` writes `words`
-/// greetings chosen by the seed.
+/// `hello.text` imports a `.greet` file as its upper-cased text (a prefab's text as a prefab);
+/// `hello.words` writes `words` greetings chosen by the seed.
 struct HelloCalls;
 
 impl PluginCalls for HelloCalls {
@@ -318,6 +366,16 @@ impl PluginCalls for HelloCalls {
         _settings: &Value,
     ) -> Result<ImportedAsset, PluginError> {
         assert_eq!(importer, super::IMPORTER);
+        if bytes.starts_with(b"// Concordia prefab") {
+            return Ok(ImportedAsset {
+                artifacts: vec![ImportedArtifact {
+                    path: String::new(),
+                    kind: "prefab".into(),
+                    bytes: bytes.to_vec(),
+                }],
+                notes: Vec::new(),
+            });
+        }
         let text = String::from_utf8_lossy(bytes).to_uppercase();
         Ok(ImportedAsset {
             artifacts: vec![ImportedArtifact {

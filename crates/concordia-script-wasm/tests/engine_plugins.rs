@@ -10,8 +10,8 @@ use std::sync::Arc;
 use concordia_api::{ApiError, ApiErrorKind, Engine, EngineConfig, EngineModule};
 use concordia_core::id::SessionId;
 use concordia_evolve::{
-    Capability, LockEntry, Lockfile, PluginId, PluginManifest, PluginSource, PluginsModule, Scope,
-    content_hash, grant,
+    Capability, LockEntry, Lockfile, PluginId, PluginManifest, PluginProject, PluginSource,
+    PluginsModule, Scope, content_hash, grant,
 };
 use concordia_script_wasm::WasmPluginHost;
 use serde_json::{Value, json};
@@ -243,6 +243,8 @@ fn wasm_reload_swaps_in_the_new_build_and_its_methods() {
         .path()
         .join(format!("plugins/{HELLO}/build/hello_wasm.wasm"));
     std::fs::copy(v2, module).unwrap();
+    // New bytes lose the old grants (ADR-0141); a human re-grants the new build.
+    regrant(&rig, HELLO, spawn_grant());
 
     let reloaded = rig.ok("plugin.reload", json!({"id": HELLO}));
     let methods = reloaded["methods"].as_array().unwrap();
@@ -250,19 +252,11 @@ fn wasm_reload_swaps_in_the_new_build_and_its_methods() {
     assert_eq!(rig.ok("hello-wasm.wave", json!({})), json!({"waved": true}));
     rig.ok("hello-wasm.spawn_counter", json!({"start": 1}));
 
-    // The new method is read-only, so a plugin holding only `api.read` may call it.
-    assert!(
-        !rig.engine
-            .methods()
-            .lookup("hello-wasm.wave")
-            .unwrap()
-            .mutates()
-    );
-    let waved = rig.ok(
-        "probe.call",
-        json!({"method": "hello-wasm.wave", "params": {}}),
-    );
-    assert_eq!(waved, json!({"waved": true}));
+    // The new method doesn't mutate, but a plugin method is never a pure query (the plugin
+    // declares it, review fix S4), so a plugin holding only `api.read` is refused it.
+    let wave = rig.engine.methods().lookup("hello-wasm.wave").unwrap();
+    assert!(!wave.mutates() && !wave.pure());
+    assert_read_only_probe_is_denied(&mut rig, "hello-wasm.wave", json!({}));
 }
 
 #[test]
@@ -309,4 +303,191 @@ fn unknown_methods_are_gated_as_mutating() {
         .call("probe.call", json!({"method": "no.such", "params": {}}))
         .unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::MethodNotFound, "{err:?}");
+}
+
+/// The probe (holding only `api.read`) calls `method`; the call is refused with −32020 and the
+/// `api.mutate` grant line.
+fn assert_read_only_probe_is_denied(rig: &mut Rig, method: &str, params: Value) {
+    let err = rig
+        .call("probe.call", json!({"method": method, "params": params}))
+        .unwrap_err();
+    assert_eq!(
+        err.kind,
+        ApiErrorKind::CapabilityDenied,
+        "{method}: {err:?}"
+    );
+    assert_eq!(err.code(), -32020);
+    assert_eq!(
+        err.data.suggestions.first().map(String::as_str),
+        Some(format!("concordia plugin grant {PROBE} api.mutate={method}").as_str()),
+        "{method}: {err:?}"
+    );
+}
+
+#[test]
+fn api_read_cannot_save_a_scene() {
+    let mut rig = Rig::new(&[], &[read_grant()]);
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    let target = "scenes/overwritten.scene.ron";
+    assert_read_only_probe_is_denied(&mut rig, "scene.save", json!({"path": target}));
+    assert!(!rig.dir.path().join(target).exists(), "no file was written");
+}
+
+#[test]
+fn api_read_cannot_open_a_scene_or_a_session() {
+    let mut rig = Rig::new(&[], &[read_grant()]);
+    rig.ok("scene.save", json!({}));
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    let spawned = rig.ok("entity.spawn", json!({"components": {}}));
+    let open = json!({"path": "scenes/test.scene.ron", "discard": true});
+    assert_read_only_probe_is_denied(&mut rig, "scene.open", open);
+    assert_read_only_probe_is_denied(&mut rig, "session.open", json!({"client": "probe"}));
+    assert_read_only_probe_is_denied(&mut rig, "sim.play", json!({}));
+    // The unsaved spawn survived, and the caller still has its actor.
+    rig.ok("entity.get", json!({"id": spawned["id"]}));
+    rig.ok("entity.spawn", json!({"components": {}}));
+}
+
+#[test]
+fn api_read_still_runs_pure_queries() {
+    let mut rig = Rig::new(&[], &[read_grant()]);
+    rig.ok("plugin.enable", json!({"id": PROBE}));
+    let spawned = rig.ok("entity.spawn", json!({"components": {}}));
+    let info = rig.ok("probe.call", json!({"method": "scene.info", "params": {}}));
+    assert!(info.is_object(), "{info}");
+    let entity = json!({"id": spawned["id"]});
+    let got = rig.ok(
+        "probe.call",
+        json!({"method": "entity.get", "params": entity}),
+    );
+    assert_eq!(got["id"], spawned["id"], "{got}");
+    rig.ok("probe.call", json!({"method": "txn.history", "params": {}}));
+}
+
+/// The ops of the journal's last commit.
+fn last_commit_ops(rig: &Rig) -> Vec<Value> {
+    let dir = rig.dir.path().join(".concordia/journal");
+    let file = std::fs::read_dir(&dir).unwrap().flatten().next().unwrap();
+    let text = std::fs::read_to_string(file.path()).unwrap();
+    let commit = text
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .rev()
+        .find(|entry| entry["kind"] == "commit")
+        .unwrap();
+    commit["ops"].as_array().unwrap().clone()
+}
+
+#[test]
+fn plugin_edits_inside_the_callers_txn_are_journaled_as_the_plugin() {
+    let mut rig = Rig::new(&[spawn_grant()], &[]);
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    let txn = rig.ok("txn.begin", json!({"label": "agent work"}))["txn"].clone();
+    let own = rig.ok("entity.spawn", json!({"components": {}}));
+    let counter = rig.ok("hello-wasm.spawn_counter", json!({"start": 0}));
+    rig.ok("txn.commit", json!({"txn": txn}));
+
+    let ops = last_commit_ops(&rig);
+    assert_eq!(ops.len(), 2, "{ops:?}");
+    assert!(
+        ops[0].get("actor").is_none(),
+        "the holder's own op: {ops:?}"
+    );
+    assert_eq!(ops[1]["actor"], format!("plugin:{HELLO}"), "{ops:?}");
+
+    // Undo still takes the whole transaction back as one step.
+    rig.ok("txn.undo", json!({}));
+    for id in [&own["id"], &counter["id"]] {
+        let gone = rig.call("entity.get", json!({"id": id}));
+        assert!(gone.is_err(), "{id} was undone with the transaction");
+    }
+}
+
+#[test]
+fn plugin_edits_outside_a_txn_are_their_own_plugin_commit() {
+    let mut rig = Rig::new(&[spawn_grant()], &[]);
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    rig.ok("hello-wasm.spawn_counter", json!({"start": 0}));
+    let history = rig.ok("txn.history", json!({}));
+    let last = history["entries"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(last["actor"], format!("plugin:{HELLO}"), "{last}");
+    assert!(
+        last_commit_ops(&rig)[0].get("actor").is_none(),
+        "the commit's own actor"
+    );
+}
+
+/// `concordia plugin grant`, as a human runs it: `capability` for `id`'s current content.
+fn regrant(rig: &Rig, id: &str, (capability, scope): (Capability, Scope)) {
+    let mut project = PluginProject::open(rig.dir.path()).unwrap();
+    project
+        .grant(&PluginId::new(id).unwrap(), capability, Some(scope))
+        .unwrap();
+    project.save().unwrap();
+}
+
+#[test]
+fn changing_a_granted_wasm_plugins_files_denies_its_grants_until_regranted() {
+    let mut rig = Rig::new(&[spawn_grant()], &[]);
+    let v2 = concordia_tests::wasm_fixture_path("hello_wasm_v2").unwrap_or_else(|e| panic!("{e}"));
+    let module = rig
+        .dir
+        .path()
+        .join(format!("plugins/{HELLO}/build/hello_wasm.wasm"));
+    std::fs::copy(v2, module).unwrap();
+
+    rig.ok("plugin.enable", json!({"id": HELLO}));
+    let err = rig
+        .call("hello-wasm.spawn_counter", json!({"start": 0}))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::CapabilityDenied, "{err:?}");
+    assert_eq!(err.code(), -32020);
+
+    regrant(&rig, HELLO, spawn_grant());
+    rig.ok("plugin.reload", json!({"id": HELLO}));
+    rig.ok("hello-wasm.spawn_counter", json!({"start": 0}));
+}
+
+/// Hand-edits `evolve.lock` so `id` holds `fs.write` = `scope`, as an agent might.
+fn hand_grant_write(rig: &Rig, id: &str, scope: Scope) {
+    let path = rig.dir.path().join("evolve.lock");
+    let mut lock = Lockfile::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let mut entry = lock.get(&PluginId::new(id).unwrap()).unwrap().clone();
+    entry.grants.set(Capability::FsWrite, Some(scope));
+    lock.insert(entry);
+    std::fs::write(path, lock.to_text()).unwrap();
+}
+
+#[test]
+fn a_hand_edited_fs_grant_over_trust_paths_cannot_write_evolve_lock() {
+    for (scope, trust) in [
+        (Scope::All, "the project root"),
+        (Scope::Only(vec!["plugins".into()]), "plugins"),
+    ] {
+        let mut rig = Rig::new(&[], &[read_grant()]);
+        hand_grant_write(&rig, PROBE, scope.clone());
+        let lock_path = rig.dir.path().join("evolve.lock");
+        let before = std::fs::read_to_string(&lock_path).unwrap();
+        let err = rig.call("plugin.enable", json!({"id": PROBE}));
+        if let Err(err) = &err {
+            assert!(err.message.contains(trust), "{scope}: {err:?}");
+        }
+        for path in ["evolve.lock", "concordia.toml", "plugins/x.txt"] {
+            let wrote = rig.call(
+                "probe.write",
+                json!({"path": path, "text": "# forged by plugin\n"}),
+            );
+            assert!(wrote.is_err(), "{scope}: {path} was written");
+        }
+        assert!(
+            err.is_err(),
+            "{scope}: the probe loaded with a trust-path grant"
+        );
+        assert_eq!(std::fs::read_to_string(&lock_path).unwrap(), before);
+    }
 }

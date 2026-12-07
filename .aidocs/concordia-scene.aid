@@ -1011,7 +1011,7 @@
   name: str
   plugin: PluginId
   value: OpaqueValue
-@methods try_from, new, read, name, plugin, value, remapped, to_json, from_json, store_op
+@methods try_from, new, read, name, plugin, value, remapped, to_json, from_json, to_typed, store_op
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawOpaque]]
 @source_file crates/concordia-scene/src/model.rs
 @source_line 129
@@ -1093,6 +1093,15 @@
 @calls [invalid]
 @source_file crates/concordia-scene/src/opaque.rs
 @source_line 71
+
+---
+
+@fn OpaqueComponent.to_typed
+@purpose The value as its registered component type, read and validated as the scene reader does
+@sig (self, registry: TypeRegistry) -> Box[dyn DynReflect] ! SceneError
+@calls [OpaqueValue.to_ron]
+@source_file crates/concordia-scene/src/opaque.rs
+@source_line 85
 
 ---
 
@@ -1311,6 +1320,15 @@
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data]
 @source_file crates/concordia-scene/src/read.rs
 @source_line 321
+
+---
+
+@fn rehydrate_opaque
+@purpose Turns the opaque values of `options`' active plugins whose types are registered into typed components; returns the errors of those that don't fit (they stay opaque)
+@sig (mut world: World, registry: TypeRegistry, options: ReadOptions) -> list[SceneError]
+@calls [OpaqueComponent.from_json, OpaqueComponent.to_typed, concordia-terra.OpaqueTable.set]
+@source_file crates/concordia-scene/src/world.rs
+@source_line 81
 
 ---
 

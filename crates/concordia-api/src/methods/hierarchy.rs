@@ -47,6 +47,7 @@ pub struct TemplateSummary {
 impl Method for EntityTemplates {
     const NAME: &'static str = "entity.templates";
     const MUTATES: bool = false;
+    const PURE: bool = true;
     type Params = Empty;
     type Result = EntityTemplatesResult;
 
