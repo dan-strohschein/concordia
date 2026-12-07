@@ -794,3 +794,13 @@
 @sig (desc: GenDesc, plugin: Version) -> u32
 @source_file crates/concordia-evolve/src/engine/extend.rs
 @source_line 77
+
+---
+
+@type ProcessHost
+@kind struct
+@purpose Loads plugins whose modules are `process` (after the D3 approval gate); their providers reach `gen` through `PluginCalls`, and every run re-checks the approval
+@methods kind, load, reload
+@implements [Debug, Default, PluginHost]
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 19

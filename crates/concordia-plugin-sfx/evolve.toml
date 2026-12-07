@@ -1,0 +1,17 @@
+# The first-party Sfx gen provider plugin (M6 6.7b). It is linked into the engine (no library
+# file): `concordia new` writes this manifest to plugins/concordia.sfx/ and locks it.
+[plugin]
+id = "concordia.sfx"
+version = "0.1.0"
+concordia = ">=0.0.0, <0.1"
+evolve_api = "^0.1"
+license = "MIT OR Apache-2.0"
+description = "Generates sound effects (pickup, hit, jump, explosion, ui_click) as WAV, from a preset and a seed."
+
+[[module]]
+kind = "native"
+path = "linked/concordia_plugin_sfx"
+targets = ["runtime", "editor", "tool"]
+
+[provides]
+gen_providers = ["sfx"]

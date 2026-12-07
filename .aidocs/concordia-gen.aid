@@ -447,9 +447,18 @@
 @fields
   blender: BlenderConfig? — `[gen.blender]`.
   plugin: [PluginConfig] — `[[gen.plugin]]`: out-of-process providers, loaded only when listed here
+@methods legacy_hint
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-gen/src/config.rs
 @source_line 12
+
+---
+
+@fn GenConfig.legacy_hint
+@purpose The one-line deprecation hint for `[[gen.plugin]]` entries (M6 6.7b), if there are any
+@sig (self) -> str?
+@source_file crates/concordia-gen/src/config.rs
+@source_line 21
 
 ---
 
@@ -481,10 +490,28 @@
   kind: GenKind — What it makes
   extensions: [str] — File extensions it writes
   command: [str] — The program and its arguments
-  timeout_s: u32? — Seconds before it is stopped (default 300)
+  timeout_s: u32? — Seconds before it is stopped (default `DEFAULT_TIMEOUT_S`)
+@methods timeout
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-gen/src/config.rs
-@source_line 51
+@source_line 66
+
+---
+
+@const PluginConfig.DEFAULT_TIMEOUT_S
+@purpose Seconds a plugin runs before it is stopped when `timeout_s` is not set
+@type u32
+@value 300
+@source_file crates/concordia-gen/src/config.rs
+@source_line 82
+
+---
+
+@fn PluginConfig.timeout
+@purpose How long a run may take: `timeout_s`, else the default
+@sig (self) -> Duration
+@source_file crates/concordia-gen/src/config.rs
+@source_line 85
 
 ---
 
@@ -846,6 +873,14 @@
 @sig (config: PluginConfig) -> PluginProvider
 @source_file crates/concordia-gen/src/plugin.rs
 @source_line 23
+
+---
+
+@fn PluginProvider.owned_by
+@purpose The same provider, run for Evolve plugin `plugin` (a process module); errors name it
+@sig (self, plugin: str) -> PluginProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 33
 
 ---
 

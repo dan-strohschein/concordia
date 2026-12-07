@@ -5,6 +5,7 @@
 
 mod caller;
 mod gate;
+pub(crate) use gate::require_approval;
 mod linked;
 mod methods;
 

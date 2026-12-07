@@ -18,6 +18,7 @@ mod replay_ab;
 mod rig;
 mod rig_autokey;
 mod rig_overlay;
+mod sfx_plugin;
 mod shared_engine;
 mod ui;
 mod ui_click;

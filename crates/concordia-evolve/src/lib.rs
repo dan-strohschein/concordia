@@ -16,6 +16,7 @@ mod manifest;
 mod native;
 mod package;
 mod policy;
+mod process;
 mod project;
 mod resolve;
 mod scaffold;
@@ -35,8 +36,8 @@ pub use engine::{
     LoadedPlugin, MissingPlugin, PluginCalls, PluginCheckMethod, PluginCheckParams,
     PluginCheckResult, PluginDisable, PluginEnable, PluginHost, PluginList, PluginListParams,
     PluginListResult, PluginProblem, PluginReload, PluginReloadParams, PluginReloadResult,
-    PluginSpec, PluginStatus, PluginToggleParams, PluginToggleResult, PluginsModule, ReloadCtx,
-    TOOL_TOKEN_BUDGET, tool_tokens,
+    PluginSpec, PluginStatus, PluginToggleParams, PluginToggleResult, PluginsModule, ProcessHost,
+    ReloadCtx, TOOL_TOKEN_BUDGET, tool_tokens,
 };
 pub use first_party::{FIRST_PARTY_APPROVER, FirstParty};
 pub use hash::{ContentHash, HashError, content_hash, library_hash, manifest_folder_hash};
@@ -46,7 +47,8 @@ pub use lock::{
     approve_first_party, approve_with_library, grant,
 };
 pub use manifest::{
-    ManifestError, ModuleDecl, ModuleKind, PluginInfo, PluginManifest, Provides, Target,
+    GenDecl, ManifestError, MixedKinds, ModuleDecl, ModuleKind, PluginInfo, PluginManifest,
+    ProcessDecl, Provides, Target,
 };
 pub use native::{
     EngineHost, HostError, LinkedPlugin, LoadStage, NativeHost, NativePlugin, PluginCaller,
@@ -54,6 +56,7 @@ pub use native::{
 };
 pub use package::{Package, PackageError, default_package_path, inside_content, package_plugin};
 pub use policy::{ASSET_IMPORT_METHOD, Denial, Policy, glob_matches};
+pub use process::process_providers;
 pub use project::{
     AddReport, ApprovalState, CONCORDIA_TOML, CheckedPlugin, EVOLVE_LOCK, EVOLVE_TOML, PluginCheck,
     PluginProject, PluginRow, Problem, ProblemKind, ProjectError, Severity, check_project,

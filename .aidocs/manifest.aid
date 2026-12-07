@@ -179,6 +179,12 @@
 
 ---
 
+@package concordia-plugin-sfx
+@aid_file concordia-plugin-sfx.aid
+@layer skeleton
+
+---
+
 @package concordia-evolve-api
 @aid_file concordia-evolve-api.aid
 @layer skeleton

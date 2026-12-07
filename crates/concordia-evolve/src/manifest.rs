@@ -96,6 +96,33 @@ pub struct ModuleDecl {
     pub path: String,
     /// Where it runs: a non-empty set, in declaration order.
     pub targets: Vec<Target>,
+    /// A process module's launcher, args, timeout and gen provider (`None` for other kinds).
+    pub process: Option<ProcessDecl>,
+}
+
+/// What a `process` module runs (M6 6.7b): `launcher… <path> args…`, as `[[gen.plugin]]` does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessDecl {
+    /// The program that runs `path` (e.g. `["python3", "-I"]`); empty runs `path` itself.
+    pub launcher: Vec<String>,
+    /// Arguments after `path`.
+    pub args: Vec<String>,
+    /// Seconds before it is stopped (default 300).
+    pub timeout_s: Option<std::num::NonZeroU32>,
+    /// The gen provider it serves (`gen = { id, kind, extensions }`; required in M6).
+    pub generator: GenDecl,
+}
+
+/// A process module's gen provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GenDecl {
+    /// The provider id.
+    pub id: String,
+    /// What it makes (a `GenKind` name, e.g. `texture`).
+    pub kind: String,
+    /// File extensions it writes, without dots.
+    pub extensions: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -104,6 +131,70 @@ struct RawModule {
     kind: ModuleKind,
     path: String,
     targets: Vec<Target>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    launcher: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    args: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timeout_s: Option<u32>,
+    #[serde(default, rename = "gen", skip_serializing_if = "Option::is_none")]
+    generator: Option<GenDecl>,
+}
+
+impl RawModule {
+    /// Its process fields, checked against its kind.
+    fn process(&self) -> Result<Option<ProcessDecl>, String> {
+        let any = !self.launcher.is_empty()
+            || !self.args.is_empty()
+            || self.timeout_s.is_some()
+            || self.generator.is_some();
+        if self.kind != ModuleKind::Process {
+            if any {
+                return Err(
+                    "only process modules take `launcher`, `args`, `timeout_s` or `gen`".into(),
+                );
+            }
+            return Ok(None);
+        }
+        check_process_path(&self.path)?;
+        if self.launcher.iter().chain(&self.args).any(String::is_empty) {
+            return Err("module `launcher` and `args` entries must not be empty".into());
+        }
+        let timeout_s = self
+            .timeout_s
+            .map(|t| {
+                std::num::NonZeroU32::new(t)
+                    .ok_or_else(|| "module `timeout_s` must be at least 1".to_owned())
+            })
+            .transpose()?;
+        let generator = self.generator.clone().ok_or_else(|| {
+            format!(
+                "process module {:?} needs `gen = {{ id = \"<provider>\", kind = \"<mesh|texture|sfx|music|blender>\", \
+                 extensions = [\"<ext>\"] }}`: in M6 a process module is a gen provider",
+                self.path
+            )
+        })?;
+        Ok(Some(ProcessDecl {
+            launcher: self.launcher.clone(),
+            args: self.args.clone(),
+            timeout_s,
+            generator,
+        }))
+    }
+}
+
+/// A process module's executable must be where the content hash looks (D3 approval covers it).
+fn check_process_path(path: &str) -> Result<(), String> {
+    match path
+        .split('/')
+        .find(|c| crate::hash::EXCLUDED_DIRS.contains(c))
+    {
+        Some(dir) => Err(format!(
+            "process module path {path:?} is inside {dir}/, which the content hash skips (target/ \
+             and .git/), so approval wouldn't cover it; put the executable elsewhere, e.g. bin/"
+        )),
+        None => Ok(()),
+    }
 }
 
 impl TryFrom<RawModule> for ModuleDecl {
@@ -120,20 +211,35 @@ impl TryFrom<RawModule> for ModuleDecl {
             return Err("module targets must not repeat a target".into());
         }
         check_inside(&raw.path).map_err(|reason| format!("module path {:?} {reason}", raw.path))?;
+        let process = raw.process()?;
         Ok(Self {
             kind: raw.kind,
             path: raw.path,
             targets: raw.targets,
+            process,
         })
     }
 }
 
 impl From<ModuleDecl> for RawModule {
     fn from(module: ModuleDecl) -> Self {
+        let (launcher, args, timeout_s, generator) = match module.process {
+            Some(p) => (
+                p.launcher,
+                p.args,
+                p.timeout_s.map(std::num::NonZeroU32::get),
+                Some(p.generator),
+            ),
+            None => (Vec::new(), Vec::new(), None, None),
+        };
         Self {
             kind: module.kind,
             path: module.path,
             targets: module.targets,
+            launcher,
+            args,
+            timeout_s,
+            generator,
         }
     }
 }
@@ -269,6 +375,7 @@ impl PluginManifest {
         if self.plugin.description.trim().is_empty() {
             return Err(invalid("[plugin] `description` must not be empty".into()));
         }
+        self.validate_generators().map_err(invalid)?;
         if self.dependencies.contains_key(&self.plugin.id) {
             return Err(invalid(format!(
                 "[dependencies] {}: a plugin cannot depend on itself",
@@ -276,6 +383,88 @@ impl PluginManifest {
             )));
         }
         Ok(())
+    }
+}
+
+impl PluginManifest {
+    /// The distinct module kinds, in declaration order; each kind needs its own host.
+    pub fn module_kinds(&self) -> Vec<ModuleKind> {
+        let mut kinds = Vec::new();
+        for module in &self.modules {
+            if !kinds.contains(&module.kind) {
+                kinds.push(module.kind);
+            }
+        }
+        kinds
+    }
+
+    /// Why the plugin can't load when its modules need more than one host (M6 loads a plugin
+    /// through one host, and refuses rather than load it partly); `None` otherwise.
+    pub fn mixed_kinds(&self) -> Option<MixedKinds> {
+        let kinds = self.module_kinds();
+        (kinds.len() > 1).then_some(MixedKinds { kinds })
+    }
+}
+
+/// A plugin whose modules need more than one host: refused whole in M6.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MixedKinds {
+    /// The kinds, in declaration order.
+    pub kinds: Vec<ModuleKind>,
+}
+
+impl MixedKinds {
+    fn names(&self) -> String {
+        let names: Vec<&str> = self.kinds.iter().map(|k| k.as_str()).collect();
+        names.join(", ")
+    }
+
+    /// The refusal, naming `id`, the kinds and the fix.
+    pub fn message(&self, id: &PluginId) -> String {
+        format!(
+            "plugin {id} has modules of more than one kind ({}); a plugin loads through one host, \
+             so it is refused rather than partly loaded: split it into one plugin per kind",
+            self.names()
+        )
+    }
+
+    /// The fix.
+    pub fn suggestion(&self) -> String {
+        format!(
+            "split it into one plugin per kind ({}), each with its own evolve.toml",
+            self.names()
+        )
+    }
+}
+
+impl PluginManifest {
+    /// Checks each process module's `gen` with the registrar's own rules (one definition).
+    fn validate_generators(&self) -> Result<(), String> {
+        let mut registrar = concordia_evolve_api::Registrar::new(self.plugin.id.clone());
+        let generators = self
+            .modules
+            .iter()
+            .filter_map(|m| Some((m, &m.process.as_ref()?.generator)));
+        for (module, generator) in generators {
+            registrar
+                .gen_provider(generator.desc())
+                .map_err(|e| format!("[[module]] {:?} `gen`: {e}", module.path))?;
+        }
+        Ok(())
+    }
+}
+
+impl GenDecl {
+    /// As the registrar's descriptor: out of process, its request defined by the program.
+    pub fn desc(&self) -> concordia_evolve_api::GenDesc {
+        concordia_evolve_api::GenDesc {
+            id: self.id.clone(),
+            kind: self.kind.clone(),
+            extensions: self.extensions.clone(),
+            request_schema: serde_json::json!({"type": "object", "description": "Defined by the plugin."}),
+            procedural: false,
+            version: None,
+        }
     }
 }
 

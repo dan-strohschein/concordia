@@ -13,6 +13,9 @@ pub struct GenModule {
 impl GenModule {
     /// The module with the procedural providers, Blender, and the plugins `config` lists.
     pub fn new(config: &crate::config::GenConfig) -> Self {
+        if let Some(hint) = config.legacy_hint() {
+            tracing::warn!(target: "concordia::gen", "{hint}");
+        }
         let blender =
             crate::blender::BlenderProvider::new(config.blender.clone().unwrap_or_default());
         let registry = config.plugin.iter().fold(

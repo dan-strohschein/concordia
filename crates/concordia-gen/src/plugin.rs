@@ -3,7 +3,6 @@
 //! environment.
 
 use std::ffi::OsString;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -16,12 +15,31 @@ use crate::provider::{ContentProvider, GenContext, GenKind, Generated};
 #[derive(Debug, Clone)]
 pub struct PluginProvider {
     config: PluginConfig,
+    owner: Option<String>,
 }
 
 impl PluginProvider {
-    /// A provider for `config`.
+    /// A provider for `config` (a `[[gen.plugin]]` entry).
     pub fn new(config: PluginConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            owner: None,
+        }
+    }
+
+    /// The same provider, run for Evolve plugin `plugin` (a process module); errors name it.
+    #[must_use]
+    pub fn owned_by(mut self, plugin: &str) -> Self {
+        self.owner = Some(plugin.to_owned());
+        self
+    }
+
+    /// Who runs, for error messages: `plugin <id>`, or `plugin <owner> (gen provider <id>)`.
+    fn label(&self) -> String {
+        match &self.owner {
+            Some(owner) => format!("plugin {owner} (gen provider {})", self.config.id),
+            None => format!("plugin {}", self.config.id),
+        }
     }
 }
 
@@ -60,24 +78,25 @@ impl ContentProvider for PluginProvider {
         ));
         let job = json!({"request": request, "seed": seed, "out": out});
         let command: Vec<OsString> = self.config.command.iter().map(OsString::from).collect();
-        let limit = Duration::from_secs(u64::from(self.config.timeout_s.unwrap_or(300)));
-        let done = run(&command, job.to_string().as_bytes(), limit);
+        let done = run(&command, job.to_string().as_bytes(), self.config.timeout());
         let read = std::fs::read(&out);
         let _ = std::fs::remove_file(&out);
-        let done = done?;
+        let done = done.map_err(|e| match e {
+            GenError::Output(m) => GenError::Output(format!("{}: {m}", self.label())),
+            other => other,
+        })?;
         if done.code != Some(0) {
             let code = done
                 .code
                 .map_or_else(|| "a signal".to_owned(), |c| c.to_string());
             return Err(GenError::Output(format!(
-                "plugin {} exited with {code}: {}",
-                self.config.id,
+                "{} exited with {code}: {}",
+                self.label(),
                 tail(&done.stderr, 20)
             )));
         }
-        let bytes = read.map_err(|e| {
-            GenError::Output(format!("plugin {} wrote no file: {e}", self.config.id))
-        })?;
+        let bytes =
+            read.map_err(|e| GenError::Output(format!("{} wrote no file: {e}", self.label())))?;
         let reply: Value = serde_json::from_str(done.stdout.trim()).unwrap_or(Value::Null);
         Ok(Generated {
             bytes,

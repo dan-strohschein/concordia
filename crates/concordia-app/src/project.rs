@@ -613,6 +613,7 @@ impl Project {
         Ok(concordia_evolve::PluginsModule::new(&self.root)
             .with_host(Arc::new(native))
             .with_host(Arc::new(wasm))
+            .with_host(Arc::new(concordia_evolve::ProcessHost))
             .with_first_party(crate::first_party().map_err(crate::FirstPartyError::from)?))
     }
 

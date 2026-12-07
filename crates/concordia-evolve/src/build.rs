@@ -262,7 +262,8 @@ mod tests {
             "[package]\nname = \"acme-demo\"\n",
         )
         .unwrap();
-        let module = "[[module]]\nkind = \"process\"\npath = \"bin/gen\"\ntargets = [\"tool\"]\n";
+        let module = "[[module]]\nkind = \"process\"\npath = \"bin/gen\"\ntargets = [\"tool\"]\n\
+                      gen = { id = \"acme-gen\", kind = \"texture\", extensions = [\"png\"] }\n";
         let err =
             plan_build(&plugin(dir.path(), module), ModuleKind::Process, dir.path()).unwrap_err();
         assert!(

@@ -8,7 +8,7 @@ use crate::{ApprovalReason, Lockfile, PluginId, Verdict, content_hash, library_h
 use super::{HostError, PluginDir};
 
 /// Hashes `plugin`'s directory and requires `lock`'s approval of that hash.
-pub(super) fn require_approval(plugin: &PluginDir, lock: &Lockfile) -> Result<(), HostError> {
+pub(crate) fn require_approval(plugin: &PluginDir, lock: &Lockfile) -> Result<(), HostError> {
     let id = plugin.id();
     let hash = content_hash(&plugin.dir).map_err(|source| HostError::Hash {
         id: id.clone(),
