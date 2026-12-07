@@ -12,8 +12,8 @@ use concordia_evolve_api::PluginId;
 use concordia_reflect::{Reflect, TypeRegistry};
 use concordia_scene::{
     OpaqueComponent, OpaqueValue, ReadOptions, SceneError, instantiate_prefab, load_into_world,
-    read_prefab, read_prefab_with, read_scene, read_scene_with, snapshot_world, write_prefab,
-    write_scene,
+    read_prefab, read_prefab_with, read_scene, read_scene_with, rehydrate_opaque, snapshot_world,
+    write_prefab, write_scene,
 };
 use concordia_terra::{World, register_dynamic_component};
 use serde::{Deserialize, Serialize};
@@ -210,6 +210,73 @@ fn reenabled_plugin_component_becomes_typed_again() {
         matches!(&err, SceneError::InvalidValue { component, .. } if component == "acme.hello.Speed"),
         "the value is validated before it becomes typed: {err:?}"
     );
+}
+
+/// One entity with an opaque-or-typed `acme.hello.Speed` and an opaque `acme.hello.Note`.
+fn speed_and_note() -> String {
+    one_entity(
+        "                \"acme.hello.Note\": \"kept\",\n                \"acme.hello.Speed\": (\n                    rate: 2.5,\n                    tags: [\n                        \"a\",\n                    ],\n                ),\n",
+    )
+}
+
+#[test]
+fn a_component_both_typed_and_opaque_is_a_write_error() {
+    let text = speed_and_note();
+    let disabled = read_scene_with(&text, &registry(), &plugins()).unwrap();
+    let mut both = read_scene_with(&text, &registry_with_speed(), &plugins()).unwrap();
+    both.entities[0].opaque = disabled.entities[0].opaque.clone();
+    let err = write_scene(&both).unwrap_err();
+    assert!(
+        matches!(&err, SceneError::InvalidOpaque { component, .. } if component == "acme.hello.Speed"),
+        "an error, not a panic or a silent pick: {err:?}"
+    );
+}
+
+#[test]
+fn opaque_values_of_an_active_plugin_become_typed_in_the_world() {
+    let text = speed_and_note();
+    let doc = read_scene_with(&text, &registry(), &plugins()).unwrap();
+    let mut world = World::new();
+    load_into_world(&doc, &mut world, &registry()).unwrap();
+    let reg = registry_with_speed();
+    let entity = id("0193a1c2-7e40-7000-8000-0000000000e1");
+
+    let inactive = plugins().with_inactive([PluginId::new("acme.hello").unwrap()]);
+    assert!(rehydrate_opaque(&mut world, &reg, &inactive).is_empty());
+    assert!(
+        world.get_json(entity, "acme.hello.Speed").is_err(),
+        "an inactive plugin's stay opaque"
+    );
+
+    let left = rehydrate_opaque(&mut world, &reg, &plugins());
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(
+        world.get_json(entity, "acme.hello.Speed").unwrap(),
+        serde_json::json!({"rate": 2.5, "tags": ["a"]})
+    );
+    let table = world.resource::<OpaqueTable>().unwrap();
+    assert_eq!(
+        table.of(entity).unwrap().keys().collect::<Vec<_>>(),
+        ["acme.hello.Note"],
+        "an unregistered type stays opaque"
+    );
+    let back = snapshot_world(&doc.meta(), &world).unwrap();
+    assert_eq!(write_scene(&back).unwrap(), text, "the same bytes");
+}
+
+#[test]
+fn an_opaque_value_that_does_not_fit_its_type_stays_opaque() {
+    let text = speed_and_note().replace("rate: 2.5", "rate: \"fast\"");
+    let doc = read_scene_with(&text, &registry(), &plugins()).unwrap();
+    let mut world = World::new();
+    load_into_world(&doc, &mut world, &registry()).unwrap();
+    let left = rehydrate_opaque(&mut world, &registry_with_speed(), &plugins());
+    assert!(
+        matches!(left.as_slice(), [SceneError::InvalidValue { component, .. }] if component == "acme.hello.Speed"),
+        "{left:?}"
+    );
+    let back = snapshot_world(&doc.meta(), &world).unwrap();
+    assert_eq!(write_scene(&back).unwrap(), text, "kept as it was");
 }
 
 #[test]
