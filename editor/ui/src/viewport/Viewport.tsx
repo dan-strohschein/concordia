@@ -10,6 +10,7 @@ import { type Preset, type Vec3, type View } from "./camera";
 import { FILE_DRAG_TYPE } from "../files/FileSystem";
 import { placeAsset } from "../files/place";
 import type { ProjectFile } from "../files/tree";
+import { isTyping } from "../ui/typing";
 import { useFly } from "./useFly";
 import { FrameQueue } from "./frameQueue";
 import { GizmoDrag } from "./gizmoDrag";
@@ -225,7 +226,7 @@ export function Viewport({
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (isTyping(e)) return;
       // While flying, W/A/S/D/Q/E steer the camera instead of picking tools (ADR-0383).
       if (flying.current) return;
       const picked = toolForKey(e);

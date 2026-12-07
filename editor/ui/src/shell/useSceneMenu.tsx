@@ -1,6 +1,6 @@
 // The Scene menu and its shortcuts (Godot's: ⌘N new, ⌘O open, ⌘S save, ⌘⇧S save as, ⌘Q quit),
 // the dialogs they open, the window title, and the guard against closing with unsaved changes.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
 import { systemScenePicker } from "../files/browse";
@@ -10,6 +10,7 @@ import { SceneFiles, type UnsavedChoice } from "../files/scenes";
 import { windowTitle } from "../files/title";
 import { baseName, type ProjectFile } from "../files/tree";
 import type { Menu } from "./MenuBar";
+import { isTyping } from "../ui/typing";
 import { closeWindow, guardClose, setWindowTitle } from "./window";
 
 interface Pending<T, R> {
@@ -20,7 +21,18 @@ interface Pending<T, R> {
 /** A scene's display name from its path: "scenes/my_level.scene.ron" → "my_level". */
 const sceneName = (path: string) => baseName(path).replace(/\.scene\.ron$/, "");
 
-export function useSceneMenu(session: EditorSession) {
+/** Asked before the window or project closes, ahead of the scene (the code tabs, ADR-0384). */
+export interface CloseFirst {
+  mayClose: () => Promise<boolean>;
+  dirty: () => boolean;
+}
+
+export function useSceneMenu(session: EditorSession, first?: CloseFirst) {
+  const before = useRef(first);
+  useEffect(() => {
+    before.current = first;
+  });
+
   const [unsaved, setUnsaved] = useState<Pending<string, UnsavedChoice>>();
   const [prompt, setPrompt] = useState<Pending<PathPrompt, string | undefined>>();
   const [error, setError] = useState<string>();
@@ -31,6 +43,10 @@ export function useSceneMenu(session: EditorSession) {
   const files = useMemo(
     () => new SceneFiles(session, recent, (scene) => new Promise((resolve) => setUnsaved({ value: scene, resolve }))),
     [session, recent],
+  );
+  const mayCloseAll = useCallback(
+    async () => (before.current === undefined || (await before.current.mayClose())) && (await files.mayClose()),
+    [files],
   );
   const ask = (value: PathPrompt) => new Promise<string | undefined>((resolve) => setPrompt({ value, resolve }));
   const attempt = (work: () => Promise<unknown>) => {
@@ -88,19 +104,12 @@ export function useSceneMenu(session: EditorSession) {
       }),
     quit: () =>
       attempt(async () => {
-        if (await files.mayClose()) closeWindow();
+        if (await mayCloseAll()) closeWindow();
       }),
   };
 
   const { name, file } = useTitle(session, files, dirty);
-  useEffect(
-    () =>
-      guardClose(
-        () => files.mayClose(),
-        () => dirty.current,
-      ),
-    [files],
-  );
+  useEffect(() => guardClose(mayCloseAll, () => dirty.current || before.current?.dirty() === true), [mayCloseAll]);
   useShortcuts(commands);
 
   const recentPaths = recent.list();
@@ -157,8 +166,8 @@ export function useSceneMenu(session: EditorSession) {
     openScene: commands.openPath,
     switchScene: commands.switchTo,
     closeScene: commands.close,
-    /** Whether the open scene may close: clean, saved, or discarded by the user. */
-    mayClose: () => files.mayClose(),
+    /** Whether the code tabs and the open scene may close: clean, saved, or let go by the user. */
+    mayClose: mayCloseAll,
   };
 }
 
@@ -204,7 +213,7 @@ function useShortcuts(commands: {
   });
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.target instanceof HTMLInputElement) return;
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || isTyping(e)) return;
       const run = {
         n: latest.current.newScene,
         o: latest.current.open,

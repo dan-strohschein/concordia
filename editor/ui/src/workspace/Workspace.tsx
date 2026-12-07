@@ -1,16 +1,23 @@
 // The tabbed workspace (ADR-0381): a tab per scene (sharing the one viewport, which shows the
 // engine's open scene), then open graphs, the task board and the agent docks (Agent Activity, Team
 // Questions) at full size.
-// Graph tabs stay mounted while hidden so each keeps its place and still notices agent edits.
-import type { ReactNode } from "react";
+// Graph and code tabs stay mounted while hidden so each keeps its place (and a code tab its text
+// and undo history); closing a code tab with unsaved changes asks first.
+import { lazy, type ReactNode, Suspense, useState } from "react";
 
+import { type CodeDocuments, useUnsaved } from "../code/documents";
 import type { EditorSession } from "../engine/session";
+import { UnsavedDialog } from "../files/dialogs";
+
+// CodeMirror loads with the first code tab, not with the editor.
+const CodePanel = lazy(async () => ({ default: (await import("../code/CodePanel")).CodePanel }));
 import { GraphPanel } from "../graph/GraphPanel";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
 import { TaskBoard } from "../studio/TaskBoard";
 import {
   activateTab,
   closeTab,
+  codePath,
   moveTab,
   neighbourScene,
   type PanelKind,
@@ -42,13 +49,17 @@ interface Props {
   panel: (kind: PanelKind) => ReactNode;
   /** Editors the "+" menu can open. */
   openable: readonly { label: string; run: () => void }[];
+  /** The open code tabs' unsaved state and actions. */
+  code: CodeDocuments;
 }
 
 const body = (shown: boolean): React.CSSProperties => ({ height: "100%", display: shown ? "block" : "none" });
 
 export function Workspace(props: Props) {
   const { session, workspace, onChange, onSwitchScene, onCloseScene, sceneName, studio, agents, mark } = props;
-  const { scene, panel, openable } = props;
+  const { scene, panel, openable, code } = props;
+  const unsaved = useUnsaved(code);
+  const [asking, setAsking] = useState<string>();
   const roleColor = (actor: string) => roleColors(studio.roles)[agentRole(actor) ?? ""];
   const activate = (id: string) => {
     const path = sceneToOpen(workspace, id);
@@ -56,6 +67,19 @@ export function Workspace(props: Props) {
     else void onSwitchScene(path);
   };
   const close = (id: string) => {
+    const path = codePath(id);
+    if (path !== undefined && unsaved.has(path)) return setAsking(id);
+    closeNow(id);
+  };
+  const answer = async (choice: "save" | "discard" | "cancel") => {
+    const id = asking;
+    setAsking(undefined);
+    const path = id === undefined ? undefined : codePath(id);
+    if (id === undefined || path === undefined || choice === "cancel") return;
+    if (choice === "save" && !(await code.actionsFor(path)?.save())) return;
+    onChange((latest) => closeTab(latest, id));
+  };
+  const closeNow = (id: string) => {
     const open = workspace.scene !== undefined && id === `scene:${workspace.scene}`;
     const next = open ? neighbourScene(workspace, id) : undefined;
     if (open && next === undefined) return onCloseScene?.();
@@ -72,6 +96,7 @@ export function Workspace(props: Props) {
         workspace={workspace}
         sceneName={sceneName}
         agents={agents}
+        unsaved={unsaved}
         onActivate={activate}
         onClose={close}
         onMove={(id, to) => onChange(moveTab(workspace, id, to))}
@@ -83,6 +108,20 @@ export function Workspace(props: Props) {
           const id = tabId(tab);
           const shown = workspace.active === id;
           if (tab.kind === "scene") return null;
+          if (tab.kind === "code")
+            return (
+              <section key={id} aria-label="Code panel" className="cn-dock" style={body(shown)}>
+                <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
+                  <CodePanel
+                    session={session}
+                    path={tab.path}
+                    docs={code}
+                    shown={shown}
+                    onRequestClose={() => close(id)}
+                  />
+                </Suspense>
+              </section>
+            );
           if (tab.kind === "graph")
             return (
               <section key={id} aria-label="Graph panel" className="cn-dock" style={body(shown)}>
@@ -102,6 +141,9 @@ export function Workspace(props: Props) {
           );
         })}
       </div>
+      {asking !== undefined && (
+        <UnsavedDialog scene={asking.split("/").pop() ?? asking} onChoose={(c) => void answer(c)} />
+      )}
     </div>
   );
 }

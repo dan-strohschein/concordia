@@ -254,3 +254,44 @@
 .cn-controls dd {
   margin: 0;
 }
+
+/* Code tabs (ADR-0384). */
+.cn-code-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--c-deck);
+  border-bottom: 1px solid var(--c-amber);
+  color: var(--c-starlight);
+  font-size: var(--size-xs);
+}
+.cn-code-banner > span {
+  flex: 1;
+}
+.cn-code-banner[data-tone="fault"] {
+  border-bottom-color: var(--c-plasma);
+}
+.cn-code-status {
+  display: flex;
+  gap: var(--space-3);
+  padding: 2px var(--space-3);
+  background: var(--c-deck);
+  border-top: 1px solid var(--c-rim);
+  color: var(--c-haze);
+  font-size: var(--size-xs);
+}
+.cn-tab[data-dirty="true"] .cn-tab-close::before {
+  content: "●";
+  font-size: 10px;
+  color: var(--c-starlight);
+}
+.cn-tab[data-dirty="true"] .cn-tab-close svg {
+  display: none;
+}
+.cn-tab[data-dirty="true"] .cn-tab-close:hover::before {
+  content: none;
+}
+.cn-tab[data-dirty="true"] .cn-tab-close:hover svg {
+  display: inline;
+}

@@ -11,4 +11,6 @@ Its look is **Nightfall** (ADR-0380): a dark hull with ion cyan for the human, s
 
 Viewport controls: middle-drag (or Alt + left-drag) orbits, add Shift to pan, the wheel zooms; on a trackpad a two-finger swipe pans and a pinch zooms; hold the right button to look around and fly with W/A/S/D (Q/E down and up, Shift faster); F frames the selection; Help → Viewport Controls lists them all, and Editor → Settings… sets the sensitivities.
 
+Code tabs: double-click a text file in the FileSystem dock (a script, `concordia.toml`, a shader, any `.ron`; hold ⌥ to open a scene or graph as text). ⌘S saves, ⌘Z / ⇧⌘Z undo and redo the tab's typing, ⌘F finds and replaces, ⌥⌘G goes to a line, and ⌘W closes the tab (asking first if it has unsaved changes).
+
 See `AGENTS.md` and `docs/design/editor-ux.md`.

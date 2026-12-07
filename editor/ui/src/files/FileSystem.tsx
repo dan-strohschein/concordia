@@ -2,6 +2,7 @@
 // Double-clicking a scene opens it; clicking a material or a rig shows it in the Inspector; files that can be
 // imported show an Import button; models can be dragged into the viewport. The listing refreshes
 // when a scene is saved or opened and when an asset is written or imported.
+import { isCodeFile } from "../code/languages";
 import { useCallback, useEffect, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
@@ -48,13 +49,16 @@ interface FileSystemProps {
   onOpenScene: (path: string) => void;
   /** Called when a `.graph.ron` is double-clicked (opened in the Graph panel). */
   onOpenGraph?: (path: string) => void;
+  /** Called when another text file is double-clicked, or any with ⌥ (opened in a code tab). */
+  onOpenCode?: (path: string) => void;
   /** Called when a material or a rig is clicked (shown in the Inspector). */
   onSelectFile?: (path: string) => void;
   /** The file the Inspector shows, highlighted. */
   selected?: string | undefined;
 }
 
-export function FileSystem({ session, onOpenScene, onOpenGraph, onSelectFile, selected }: FileSystemProps) {
+export function FileSystem(props: FileSystemProps) {
+  const { session, onOpenScene, onOpenGraph, onOpenCode, onSelectFile, selected } = props;
   const [root, setRoot] = useState<FolderNode>();
   const [error, setError] = useState<string>();
   const refresh = useCallback(() => {
@@ -83,6 +87,7 @@ export function FileSystem({ session, onOpenScene, onOpenGraph, onSelectFile, se
         depth={0}
         onOpenScene={onOpenScene}
         onOpenGraph={onOpenGraph}
+        onOpenCode={onOpenCode}
         onImport={onImport}
         onSelectFile={onSelectFile ?? (() => undefined)}
         selected={selected}
@@ -95,6 +100,7 @@ interface RowProps {
   depth: number;
   onOpenScene: (path: string) => void;
   onOpenGraph: ((path: string) => void) | undefined;
+  onOpenCode: ((path: string) => void) | undefined;
   onImport: (file: ProjectFile) => void;
   onSelectFile: (path: string) => void;
   selected: string | undefined;
@@ -128,10 +134,12 @@ function File({
   depth,
   onOpenScene,
   onOpenGraph,
+  onOpenCode,
   onImport,
   onSelectFile,
   selected,
 }: RowProps & { file: ProjectFile }) {
+  const code = isCodeFile(file.path);
   const name = baseName(file.path);
   const draggable = file.kind === "model";
   const isSelected = file.path === selected;
@@ -144,9 +152,11 @@ function File({
           e.dataTransfer.effectAllowed = "copy";
         }}
         onClick={() => inspectable(file) && onSelectFile(file.path)}
-        onDoubleClick={() => {
-          if (file.kind === "scene") onOpenScene(file.path);
+        onDoubleClick={(e) => {
+          if (e.altKey && code) onOpenCode?.(file.path);
+          else if (file.kind === "scene") onOpenScene(file.path);
           else if (isGraph(file.path)) onOpenGraph?.(file.path);
+          else if (code) onOpenCode?.(file.path);
         }}
         className="cn-row"
         data-effect="lock"
@@ -154,7 +164,7 @@ function File({
         style={{ paddingLeft: depth * 12 + 12 }}
       >
         <Icon
-          name={isGraph(file.path) ? "graph" : ICONS[file.kind]}
+          name={isGraph(file.path) ? "graph" : file.kind === "other" && code ? "code" : ICONS[file.kind]}
           kind={isGraph(file.path) ? "graph" : KINDS[file.kind]}
           size={14}
         />

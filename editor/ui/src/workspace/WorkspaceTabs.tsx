@@ -13,6 +13,8 @@ interface Props {
   sceneName: string;
   /** Ids of the tabs an agent is working in now. */
   agents: ReadonlySet<string>;
+  /** Paths of the code tabs with unsaved changes. */
+  unsaved?: ReadonlySet<string>;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
   onMove?: (id: string, to: number) => void;
@@ -39,17 +41,20 @@ function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
     return { id, label: sceneFileName(tab.path), icon: "scene", closable: true };
   }
   if (tab.kind === "graph") return { id, label: graphName(tab.path), icon: "graph", closable: true };
+  if (tab.kind === "code") return { id, label: tab.path.split("/").pop() ?? tab.path, icon: "code", closable: true };
   const [label, icon] = FIXED[tab.kind];
   return { id, label, icon, closable: true };
 }
 
 /** The strip above the workspace's tab bodies. */
-export function WorkspaceTabs({ workspace, sceneName, agents, onActivate, onClose, onMove, openable = [] }: Props) {
+export function WorkspaceTabs(props: Props) {
+  const { workspace, sceneName, agents, unsaved, onActivate, onClose, onMove, openable = [] } = props;
   const tabs = workspace.tabs.map((t) => {
     const it = item(t, sceneName);
     // Agents edit the scene the engine has open: presence marks "scene", shown on its tab.
     const open = t.kind === "scene" && (t.path === undefined || t.path === workspace.scene);
-    return { ...it, agent: agents.has(it.id) || (open && agents.has("scene")) };
+    const dirty = t.kind === "code" && unsaved?.has(t.path) === true;
+    return { ...it, dirty, agent: agents.has(it.id) || (open && agents.has("scene")) };
   });
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)", background: "var(--c-void)" }}>
