@@ -329,3 +329,136 @@ fn audio_roles_write_only_their_audio_paths_and_scenes() {
         assert_eq!(verdict("composer", denied), "deny", "{denied}");
     }
 }
+
+/// Review fix S2: the reviewer's spellings, which the shell turns into approve or grant.
+const BYPASSES: [&str; 9] = [
+    "concordia plugin app\"\"rove acme.x",
+    "concordia plugin ap\\prove acme.x",
+    "concordia plugin $(echo approve) acme.x",
+    "V=approve; concordia plugin $V acme.x",
+    "concordia plugin \"$(printf appro)ve\" acme.x",
+    "concordia plugin new acme.x; concordia plugin gr''ant acme.x fs.write=true",
+    "printf 'concordia plugin appro%s acme.x' ve | sh",
+    "concordia plugin add plugins/x; touch evolve.lock",
+    "concordia plugin add plugins/x\nconcordia plugin approve acme.x",
+];
+
+/// The default policy with every role given a shell: an allow-all pattern, or no list at all.
+fn with_shell(policy: &concordia_studio::Policy, patterns: &[&str]) -> concordia_studio::Policy {
+    let mut policy = policy.clone();
+    for role in policy.roles.values_mut() {
+        role.bash = Some(patterns.iter().map(|p| (*p).to_owned()).collect());
+    }
+    policy
+}
+
+#[test]
+fn shell_spellings_of_human_only_plugin_verbs_are_denied() {
+    let dir = project();
+    let policy = concordia_studio::Policy::load(dir.path()).unwrap();
+    for command in BYPASSES {
+        for role in policy.roles.keys().map(String::as_str).chain([""]) {
+            let agent = (!role.is_empty()).then_some(role);
+            let input = pre(agent, "Bash", json!({"command": command}));
+            let (verdict, _, _) = decision(&run(dir.path(), PreToolUse, &input));
+            assert_eq!(verdict, "deny", "{role:?} ran {command:?}");
+        }
+        for open in [with_shell(&policy, &["*"]), with_shell(&policy, &[])] {
+            for role in open.roles.keys() {
+                assert!(
+                    matches!(
+                        open.bash(Some(role), command),
+                        concordia_studio::Decision::Deny(_)
+                    ),
+                    "{role} with an open shell ran {command:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn role_allowlists_refuse_shell_metacharacters() {
+    let dir = project();
+    let role = Some("gameplay-programmer");
+    let plain = pre(
+        role,
+        "Bash",
+        json!({"command": "concordia plugin add plugins/x"}),
+    );
+    assert_eq!(decision(&run(dir.path(), PreToolUse, &plain)).0, "allow");
+    for tail in [
+        "; rm -rf studio",
+        " && rm -rf studio",
+        " || rm -rf studio",
+        " | sh",
+        " & rm -rf studio",
+        " `rm -rf studio`",
+        " $(rm -rf studio)",
+        " > evolve.lock",
+        " < /dev/null",
+        "\nrm -rf studio",
+    ] {
+        for head in ["concordia plugin add plugins/x", "cargo test -p game"] {
+            let command = format!("{head}{tail}");
+            let input = pre(role, "Bash", json!({"command": command}));
+            let (verdict, _, _) = decision(&run(dir.path(), PreToolUse, &input));
+            assert_eq!(verdict, "deny", "{command:?}");
+        }
+    }
+}
+
+#[test]
+fn legitimate_commands_that_mention_plugin_stay_allowed() {
+    let dir = project();
+    let policy = concordia_studio::Policy::load(dir.path()).unwrap();
+    let open = with_shell(&policy, &["*"]);
+    let free = with_shell(&policy, &[]);
+    for command in [
+        "cargo nextest run -p concordia-plugin-sfx -E 'test(x)'",
+        "git log --grep 'plugin'",
+        "concordia plugin list",
+        "concordia plugin check acme.x",
+    ] {
+        for role in open.roles.keys() {
+            assert_eq!(
+                open.bash(Some(role), command),
+                concordia_studio::Decision::Allow,
+                "{role}: {command:?}"
+            );
+            assert_eq!(
+                free.bash(Some(role), command),
+                concordia_studio::Decision::Pass,
+                "{role}: {command:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn agent_writes_to_trust_files_are_denied() {
+    let dir = project();
+    let policy = concordia_studio::Policy::load(dir.path()).unwrap();
+    for file in [
+        "evolve.lock",
+        "concordia.toml",
+        ".concordia/human-confirm.secret",
+    ] {
+        for role in policy.roles.keys().map(String::as_str).chain([""]) {
+            let agent = (!role.is_empty()).then_some(role);
+            assert!(
+                matches!(
+                    policy.write(agent, file),
+                    concordia_studio::Decision::Deny(_)
+                ),
+                "{role:?} may write {file}"
+            );
+            for tool in ["Edit", "Write"] {
+                let input = pre(agent, tool, json!({"file_path": dir.path().join(file)}));
+                let (verdict, reason, _) = decision(&run(dir.path(), PreToolUse, &input));
+                assert_eq!(verdict, "deny", "{role:?} {tool} {file}");
+                assert!(reason.contains("human"), "{reason}");
+            }
+        }
+    }
+}

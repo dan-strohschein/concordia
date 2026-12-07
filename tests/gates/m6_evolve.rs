@@ -105,18 +105,20 @@ impl Gate {
         self.plugin_dir(NATIVE).join(native_module())
     }
 
-    /// Runs `concordia plugin <args>` in the project as the gate's human.
+    /// Runs `concordia plugin <args>` in the project as the gate's human, who confirms
+    /// `approve`, `grant` and `revoke` through the test stand-in (review fix S2).
     fn cli(&self, args: &[&str]) -> Output {
-        Command::new(concordia_bin())
+        let mut command = Command::new(concordia_bin());
+        command
             .arg("plugin")
             .args(args)
             .current_dir(self.root())
             .env("GIT_CONFIG_GLOBAL", self.dir.path().join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CEILING_DIRECTORIES", self.dir.path())
-            .env("USER", "fallback")
-            .output()
-            .expect("concordia runs")
+            .env("USER", "fallback");
+        concordia_evolve::confirm_for_tests(&mut command, &self.root()).unwrap();
+        command.output().expect("concordia runs")
     }
 
     /// [`Gate::cli`] that must succeed; its stdout.

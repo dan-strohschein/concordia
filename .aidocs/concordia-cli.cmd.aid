@@ -227,6 +227,37 @@
 
 ---
 
+@type Confirmer
+@kind enum
+@purpose How this run confirms
+@variants
+  | Terminal — A human at an interactive terminal types the plugin id
+  | Test — The test stand-in matched the project's secret
+@methods detect, confirm
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 14
+
+---
+
+@fn Confirmer.detect
+@purpose Decides before any work is done: the test stand-in when it is set (and must match), else a terminal on stdin and...
+@sig (root: Path, verb: str) -> Confirmer ! Failure
+@calls [concordia-evolve.check_test_confirmation, refusal]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 24
+
+---
+
+@fn Confirmer.confirm
+@purpose Shows `summary`, then asks the human to type `id`; anything else aborts with no change
+@sig (self, verb: str, id: PluginId, summary: str) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-evolve-api.PluginId.as_str]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 38
+
+---
+
 @type fmt::Args
 @kind struct
 @purpose `concordia fmt` arguments
@@ -417,7 +448,7 @@
   command: PluginCommand
 @implements [Debug, Args]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -429,7 +460,7 @@
   | Wasm — A sandboxed WebAssembly component (gets capabilities a human grants)
 @implements [Debug, Clone, Copy, ValueEnum]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -448,7 +479,18 @@
   | Revoke(id: str, capability: str) — Take back a capability, or some of its items: `<capability>[=<item>,…]`
 @implements [Debug, Subcommand]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 38
+@source_line 39
+
+---
+
+@type Change
+@kind struct
+@purpose A human-only change, made in memory: what to show before confirming, and what to print after
+@fields
+  details: [str] — Lines shown under the plugin's id, source and hash
+  message: str — Printed once saved
+@source_file crates/concordia-cli/src/cmd/plugin.rs
+@source_line 177
 
 ---
 
@@ -981,6 +1023,15 @@
 
 ---
 
+@fn refusal
+@purpose The refusal when no human can confirm; it never names a way around the check
+@sig (verb: str, why: str) -> Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 64
+
+---
+
 @fn doctor::run
 @sig (project: Path) -> None ! Failure
 @calls [concordia-studio.machine_checks, concordia-studio.DoctorEnv.from_process, in_sync]
@@ -1173,7 +1224,7 @@
 @sig [T](task: impl Future[Output=Result[T, Failure]]) -> T ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -1182,7 +1233,7 @@
 @sig (error: ApiError) -> Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 39
+@source_line 40
 
 ---
 
@@ -1191,7 +1242,7 @@
 @sig (root: Path) -> Engine ! Failure
 @calls [project_engine_on]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 50
+@source_line 51
 
 ---
 
@@ -1200,7 +1251,7 @@
 @sig (root: Path, threads: NonZeroUsize?) -> Engine ! Failure
 @calls [concordia-app.Project.load, concordia-cli.Failure.usage, concordia-api.Engine.new]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 55
+@source_line 56
 
 ---
 
@@ -1313,26 +1364,36 @@
 
 @fn plugin::run
 @sig (args: Args) -> None ! Failure
-@calls [new, package, add, edit, plugin_id, list, check, build, approve, concordia-evolve.parse_grant]
+@calls [new, package, add, edit, plugin_id, list, check, build, approve, confirmed, concordia-evolve.parse_grant]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 123
+@source_line 124
+
+---
+
+@fn confirmed
+@purpose Runs a human-only verb: refuses at once unless a human can confirm, makes `change` in memory, shows it, and saves...
+@sig (root: Path, verb: str, id: str, change: fn(PluginProject, PluginId) -> Result[Change, Failure]) -> None ! Failure
+@calls [Confirmer.detect, plugin_id, open, concordia-evolve/project.PluginProject.lock, concordia-evolve.Lockfile.get, source_text, Confirmer.confirm, concordia-evolve/project.PluginProject.save]
+@source_file crates/concordia-cli/src/cmd/plugin.rs
+@source_line 186
 
 ---
 
 @fn open
-@purpose Opens the project, applies `change`, saves, and prints its message
+@purpose The project at `root`, as this engine (with its first-party plugins) sees it
 @sig (root: Path) -> PluginProject ! Failure
 @calls [concordia-evolve/project.PluginProject.open]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 165
+@source_line 209
 
 ---
 
 @fn edit
+@purpose Opens the project, applies `change`, saves, and prints its message
 @sig (root: Path, change: fn(PluginProject) -> Result[str, Failure]) -> None ! Failure
 @calls [open, concordia-evolve/project.PluginProject.save]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 129
+@source_line 217
 
 ---
 
@@ -1340,7 +1401,7 @@
 @sig (root: Path, source: str, rev: str?, license_override: str?) -> None ! Failure
 @calls [edit, concordia-evolve.GitRev.new, describe_add]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 176
+@source_line 228
 
 ---
 
@@ -1349,7 +1410,7 @@
 @sig (report: AddReport) -> str
 @calls [source_text, wasm_capabilities]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 196
+@source_line 248
 
 ---
 
@@ -1358,7 +1419,7 @@
 @sig (report: AddReport) -> [str]
 @calls [concordia-evolve.Capabilities.is_empty, concordia-evolve.Capabilities.get, concordia-evolve.grant_line]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 221
+@source_line 273
 
 ---
 
@@ -1366,7 +1427,7 @@
 @sig (root: Path, as_json: bool) -> None ! Failure
 @calls [open, concordia-evolve/project.PluginProject.list, print_json, row_text]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 245
+@source_line 297
 
 ---
 
@@ -1374,14 +1435,14 @@
 @sig (row: PluginRow) -> str
 @calls [concordia-evolve.Scope.cli_text, source_text]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 261
+@source_line 313
 
 ---
 
 @fn source_text
 @sig (source: PluginSource) -> str
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 293
+@source_line 345
 
 ---
 
@@ -1389,7 +1450,7 @@
 @purpose Checks added by later steps; 6.5b adds the D5 tool-size warning here, once methods load
 @sig () -> [dyn PluginCheck]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 301
+@source_line 353
 
 ---
 
@@ -1397,14 +1458,14 @@
 @sig (root: Path, id: str?, as_json: bool) -> None ! Failure
 @calls [extra_checks, concordia-evolve/project.check_project_with, print_json, print_problems]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 305
+@source_line 357
 
 ---
 
 @fn print_problems
 @sig (problems: [Problem], errors: usize) -> None
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 328
+@source_line 381
 
 ---
 
@@ -1413,14 +1474,14 @@
 @sig (root: Path, id: str, target_dir: Path?) -> None ! Failure
 @calls [plugin_id, concordia-evolve/project.PluginProject.open, concordia-evolve/native.PluginDir.open, concordia-evolve.build_plugin, kind_name, source_text]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 351
+@source_line 404
 
 ---
 
 @fn kind_name
 @sig (kind: ModuleKind) -> str
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 376
+@source_line 429
 
 ---
 
@@ -1429,7 +1490,7 @@
 @sig (root: Path, id: str, kind: TemplateKind, dir: Path?, engine: Path?) -> None ! Failure
 @calls [concordia-evolve.parse_new_id, engine_checkout, concordia-evolve.new_plugin, concordia-evolve/project.project_relative, kind_name]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 385
+@source_line 438
 
 ---
 
@@ -1437,7 +1498,7 @@
 @purpose The engine checkout for path dependencies: the flag, `$CONCORDIA_ENGINE_SRC`, or the checkout this binary was built from
 @sig (flag: Path?) -> PathBuf ! Failure
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 420
+@source_line 473
 
 ---
 
@@ -1446,15 +1507,15 @@
 @sig (dir: Path, out: Path?, as_json: bool) -> None ! Failure
 @calls [concordia-evolve.package_plugin, concordia-evolve.default_package_path, concordia-evolve.inside_content, concordia-cli.Failure.usage, print_json]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 432
+@source_line 485
 
 ---
 
 @fn approve
 @sig (root: Path, id: str) -> None ! Failure
-@calls [approver, concordia-evolve.rfc3339_utc, unix_now, edit, plugin_id]
+@calls [approver, concordia-evolve.rfc3339_utc, unix_now, confirmed]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 466
+@source_line 519
 
 ---
 
@@ -1463,14 +1524,14 @@
 @sig (root: Path) -> str ! Failure
 @calls [git_user_name, slug, concordia-command.Actor.new, concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 486
+@source_line 543
 
 ---
 
 @fn git_user_name
 @sig (root: Path) -> str?
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 500
+@source_line 557
 
 ---
 
@@ -1478,7 +1539,7 @@
 @purpose Lowercase ASCII letters and digits, with every other run of characters as one `-`
 @sig (raw: str) -> str
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 512
+@source_line 569
 
 ---
 
@@ -1486,7 +1547,7 @@
 @purpose Seconds since the Unix epoch (approval times)
 @sig () -> u64
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 525
+@source_line 583
 
 ---
 
@@ -1494,7 +1555,7 @@
 @sig (text: str) -> PluginId ! Failure
 @calls [concordia-evolve-api.PluginId.new]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 531
+@source_line 589
 
 ---
 
@@ -1502,7 +1563,7 @@
 @sig (value: Value) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 535
+@source_line 593
 
 ---
 
@@ -1510,7 +1571,7 @@
 @sig (error: impl Display) -> Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 542
+@source_line 600
 
 ---
 

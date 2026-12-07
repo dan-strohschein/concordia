@@ -7,6 +7,7 @@
 
 mod build;
 mod capability;
+mod confirm;
 mod engine;
 mod first_party;
 mod hash;
@@ -32,6 +33,10 @@ pub use capability::{
     parse_grant,
 };
 pub use concordia_evolve_api::{IdError, PluginId, RESERVED_BACKLOG_ROW};
+pub use confirm::{
+    CONFIRM_ENV, CONFIRM_SECRET, ConfirmError, check_test_confirmation, confirm_for_tests,
+    create_test_secret,
+};
 pub use engine::{
     LoadedPlugin, MissingPlugin, PluginCalls, PluginCheckMethod, PluginCheckParams,
     PluginCheckResult, PluginDisable, PluginEnable, PluginHost, PluginList, PluginListParams,
