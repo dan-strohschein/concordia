@@ -22,6 +22,10 @@ export interface MethodAnimRenderResult {
    */
   joints: JointPoint[];
   /**
+   * The model drawn (`mesh`, or the one the clip led to).
+   */
+  mesh: string;
+  /**
    * The clip's frames per second.
    */
   rate: number;

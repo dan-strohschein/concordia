@@ -56,26 +56,54 @@ export function zoom(view: AnimView, deltaY: number, fit = 3): AnimView {
   return { ...view, distance: Math.min(Math.max(from * Math.exp(deltaY * 0.001), 0.2), 100) };
 }
 
-/** `anim.render` params for frame `frame` at `width`×`height`; `quick` renders one unsettled frame. */
-export function renderParams(
-  ref: string,
-  frame: number,
-  view: AnimView,
-  width: number,
-  height: number,
-  quick: boolean,
-  selected?: string,
-): MethodAnimRenderParams {
+/** How the preview scene looks (Preview Scene Settings). */
+export interface SceneSettings {
+  lighting: "studio" | "outdoor" | "night";
+  background: "sky" | "dark" | "checker";
+  floor: boolean;
+  /** Draw the skeleton over the character. */
+  bones: boolean;
+}
+
+export const DEFAULT_SCENE: SceneSettings = { lighting: "studio", background: "dark", floor: true, bones: true };
+
+/** What one viewport frame shows. */
+export interface Shot {
+  clip: string;
+  frame: number;
+  view: AnimView;
+  width: number;
+  height: number;
+  /** One unsettled frame (playing or moving) instead of a settled one. */
+  quick: boolean;
+  scene?: SceneSettings | undefined;
+  /** The model to draw (default: what the clip leads to). */
+  mesh?: string | undefined;
+  /** The bone drawn highlighted. */
+  selected?: string | undefined;
+}
+
+/** `anim.render` params for a shot (sizes held to 16..=2048). */
+export function renderParams(shot: Shot): MethodAnimRenderParams {
   const size = (n: number) => Math.min(Math.max(Math.round(n), 16), 2048);
+  const scene = shot.scene ?? DEFAULT_SCENE;
   return {
-    clip: ref,
-    frame,
-    yaw: view.yaw,
-    pitch: view.pitch,
-    ...(view.distance === undefined ? {} : { distance: view.distance }),
-    width: size(width),
-    height: size(height),
-    frames: quick ? 1 : 4,
-    overlays: { bones: true, ...(selected === undefined ? {} : { selected }) },
+    clip: shot.clip,
+    frame: shot.frame,
+    yaw: shot.view.yaw,
+    pitch: shot.view.pitch,
+    ...(shot.view.distance === undefined ? {} : { distance: shot.view.distance }),
+    ...(shot.mesh === undefined ? {} : { mesh: shot.mesh }),
+    width: size(shot.width),
+    height: size(shot.height),
+    frames: shot.quick ? 1 : 4,
+    lighting: scene.lighting,
+    background: scene.background,
+    floor: scene.floor,
+    overlays: { bones: scene.bones, ...(shot.selected === undefined ? {} : { selected: shot.selected }) },
   };
 }
+
+/** The model an imported clip comes from (`asset:<id>` of `asset:<id>#clip/<name>`). */
+export const modelOf = (ref: string): string | undefined =>
+  isImportedRef(ref) ? ref.slice(0, ref.indexOf("#")) : undefined;

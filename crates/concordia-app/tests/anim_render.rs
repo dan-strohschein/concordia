@@ -174,6 +174,8 @@ fn an_imported_clip_plays_and_wraps_when_looping() {
     assert!(changed(&five, &ten) > 20, "and the image shows it");
     let frames = at5["frames"].as_f64().unwrap() as f32;
     assert!(frames > 5.0, "the walk is longer than 5 frames: {frames}");
+    let model = WALK.split('#').next().unwrap();
+    assert_eq!(at5["mesh"], model, "it names the model the clip led to");
     let (wrapped, _) = s.render(json!({"clip": WALK, "frame": frames + 5.0}));
     let shown = wrapped["frame"].as_f64().unwrap() as f32;
     assert!((shown - 5.0).abs() < 1e-3, "frame {shown} wraps to 5");

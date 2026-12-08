@@ -110,11 +110,30 @@ test("anim_tabs_open_clip_files_and_imported_clips_only", () => {
 });
 
 test("render_params_clamp_sizes_and_quick_frames_render_once", () => {
-  const p = renderParams("a.clip.ron", 3.5, { yaw: 10, pitch: 5 }, 4000, 2, true, "hand_r");
+  const p = renderParams({
+    clip: "a.clip.ron",
+    frame: 3.5,
+    view: { yaw: 10, pitch: 5 },
+    width: 4000,
+    height: 2,
+    quick: true,
+    selected: "hand_r",
+  });
   expect(p).toMatchObject({ clip: "a.clip.ron", frame: 3.5, width: 2048, height: 16, frames: 1 });
   expect(p.overlays).toEqual({ bones: true, selected: "hand_r" });
   expect(p.distance).toBeUndefined();
-  expect(renderParams("a.clip.ron", 0, { yaw: 0, pitch: 0, distance: 4 }, 512, 512, false).frames).toBe(4);
+  const settled = renderParams({
+    clip: "a.clip.ron",
+    frame: 0,
+    view: { yaw: 0, pitch: 0, distance: 4 },
+    width: 512,
+    height: 512,
+    quick: false,
+    mesh: "asset:m1",
+    scene: { lighting: "night", background: "checker", floor: false, bones: false },
+  });
+  expect(settled).toMatchObject({ frames: 4, distance: 4, mesh: "asset:m1", lighting: "night", floor: false });
+  expect(settled.overlays).toEqual({ bones: false });
   expect(orbit({ yaw: 0, pitch: 0 }, 10, 1000).pitch).toBe(89);
   expect(orbit({ yaw: 0, pitch: 0 }, 10, 0).yaw).toBe(356);
   expect(zoom({ yaw: 0, pitch: 0 }, -1e6).distance).toBe(0.2);

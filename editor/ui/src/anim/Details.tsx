@@ -1,0 +1,108 @@
+// Asset Details and Details (M20 20.5), built from the inspector's property rows. Asset Details
+// shows the clip's header, editable on text clips (each change one `anim.clip_apply`); Details
+// shows the selected bone at rest.
+import type { Field } from "../inspector/widgets";
+import { formatNumber, Rows } from "../inspector/fields";
+import "../ui/styles";
+import type { ClipInfo } from "./clip";
+import type { SkeletonBone } from "./skeleton";
+
+/** The header fields a text clip edits (SetHeader's). */
+const HEADER: Field[] = [
+  {
+    name: "rate",
+    label: "Frame Rate",
+    doc: "Frames per second",
+    widget: { kind: "number", integer: true, min: 1, max: 1000 },
+    optional: false,
+  },
+  {
+    name: "frames",
+    label: "Number of Frames",
+    doc: "Length in frames",
+    widget: { kind: "number", integer: true, min: 1 },
+    optional: false,
+  },
+  { name: "looping", label: "Loop", doc: "Whether it loops", widget: { kind: "bool" }, optional: false },
+];
+
+interface AssetProps {
+  clip: string;
+  info: ClipInfo;
+  /** Saves header changes (text clips): only the fields that changed. */
+  onHeader?: (change: Record<string, unknown>) => void;
+}
+
+export function AssetDetails({ clip, info, onHeader }: AssetProps) {
+  const facts: [string, string][] = [
+    [info.kind === "text" ? "Path" : "Asset", clip],
+    ["Kind", info.kind === "text" ? "Editable" : "Imported (read-only)"],
+    ["Length", `${(info.frames / info.rate).toFixed(3)} s`],
+    ...(info.source ? [["Source", info.source] as [string, string]] : []),
+    ...(info.preview_mesh ? [["Preview Mesh", info.preview_mesh] as [string, string]] : []),
+  ];
+  const header = { rate: info.rate, frames: info.frames, looping: info.looping ?? true };
+  return (
+    <div className="cn-anim-details">
+      <Facts rows={facts} />
+      {info.kind === "text" && onHeader !== undefined ? (
+        <Rows
+          fields={HEADER}
+          value={header}
+          onCommit={(next) => {
+            const changed = Object.fromEntries(
+              Object.entries(next as Record<string, unknown>).filter(
+                ([k, v]) => (header as Record<string, unknown>)[k] !== v,
+              ),
+            );
+            if (Object.keys(changed).length > 0) onHeader(changed);
+          }}
+        />
+      ) : (
+        <Facts
+          rows={[
+            ["Frame Rate", `${info.rate} fps`],
+            ["Number of Frames", String(info.frames)],
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+interface BoneProps {
+  bone: SkeletonBone | undefined;
+  parent: string | undefined;
+}
+
+const vec = (v: readonly number[] | undefined) => (v ?? []).map((n) => formatNumber(n)).join(", ");
+
+export function BoneDetails({ bone, parent }: BoneProps) {
+  if (bone === undefined) return <p className="cn-anim-empty">Select a bone or a notify.</p>;
+  return (
+    <div className="cn-anim-details" aria-label={`Bone ${bone.name}`}>
+      <Facts
+        rows={[
+          ["Bone", bone.name],
+          ["Parent", parent ?? "None (root)"],
+          ["Translation", vec(bone.translation)],
+          ["Rotation", vec(bone.rotation)],
+          ["Scale", vec(bone.scale)],
+        ]}
+      />
+    </div>
+  );
+}
+
+function Facts({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="cn-anim-facts">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd title={v}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
