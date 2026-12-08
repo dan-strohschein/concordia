@@ -1,0 +1,473 @@
+# M20: Animation editors (the Sequence and Blueprint editors)
+Status: **In progress** (20.0 written 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+
+> Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
+
+## Goal & context
+The engine can play, author and bake animation, but it has no UI for any of it. It has text clips (`.clip.ron`: control curves, bone tracks, events), imported clips (glb/fbx `ClipData`), animation graphs (`.animgraph.ron` v2), key editing (`anim.key_get/set/delete`), scrub posing (`anim.preview`), auto-key from the gizmo, and rig baking. M12 deferred the timeline, the dope sheet and the curve editor. ADR-0381 says the animation editors open as workspace tabs.
+
+The author wants animation editors that feel like Unreal's Persona family: the same layout, buttons, menus and submenus. They are built clean-room from Epic's public documentation, never from Unreal code or art, in our Nightfall style with Phosphor icons.
+
+The author's decisions (2026-12-08):
+1. **Order.** Phase 1 is the Animation Sequence editor. Phase 2 is the Animation Blueprint editor for our animgraphs. The rest of Unreal's animation editors are follow-ups.
+2. **Words.** The UI uses Unreal's words: Notifies, Animation Sequence, Skeleton Tree, Asset Details, Preview Scene Settings, Asset Browser, Curves, Tracks, Anim Blueprint, My Blueprint and Anim Preview Editor. Files and the API keep our names: clip, events and animgraph.
+3. **Imported animations** are changed through **Create Editable Copy**, which writes a `.clip.ron` with bone tracks.
+4. **Bone tweaks** are additive layers over the copied motion. **Apply Layers** bakes them in.
+5. **Notifies on imported animations** are edited in place, in the model's `.import.ron` (`clip_events`), with no copy needed.
+
+## Scope / Non-goals
+**In scope**
+- The `anim` tab (Sequence editor) and the `animgraph` tab (Blueprint editor).
+- The engine reads, edits and previews they need.
+- The `.clip.ron` additions, and an animgraph layout field.
+
+**Not in scope** (see Follow-ups)
+- Pose Assets, Notify States, runtime anim curves.
+- The Skeleton editor, Blend Spaces, Montages, Root Motion.
+- Compression, recording, retargeting, the cinematic sequencer.
+- The Mesh and Physics editors.
+
+**Left out of the UI on purpose**
+- **Save:** every change saves at once, as one undo step.
+- **Sequence editor:** Make Static Mesh, Edit In Sequencer, and the Physics and Mesh modes.
+- **Blueprint editor:** Diff, Class Settings, Class Defaults and the Debug filter.
+- **Add Conduit:** our format has no conduits.
+
+**Greyed out, with the tooltip "Not yet"**
+- Under Create Asset: Pose Asset, Montage, Blend Space, Blend Space 1D and Aim Offset.
+- Record, Apply Compression and Export Asset.
+- The Root Motion and Additive Anim Type rows.
+- Add Notify State….
+
+## Dependencies (what must already exist, from which milestone)
+| What | Where |
+|---|---|
+| Text clips, sampling, `anim.key_*`, `anim.preview` | M12 (`concordia-anim`: `clip_text*`, `key_methods.rs`, `preview.rs`) |
+| Imported clips and `ModelSettings.clip_events` | M2/M5 (`concordia-import-model/src/settings.rs`, `concordia-assets/src/data.rs` `ClipEvent`) |
+| Animgraphs and their player | M2 2.4.3, M13 (`concordia-assets/src/anim_graph.rs`, `concordia-anim/src/graph_player.rs`, `graph_eval.rs`) |
+| Rig baking | M12 (`concordia-rig/src/bake.rs`) |
+| The preview slot and streamed images | M18 18.23 (`concordia-render/src/preview.rs`, `PREVIEW_SLOT` in `thread.rs`) |
+| Undoable text writes | `Engine::write_text` (`concordia-api/src/engine.rs`); the pattern is `rig.apply` (`concordia-rig/src/engine/methods/apply.rs`) |
+| Tabs, the frame queue, graph cards, inspector rows | M18 (`workspace/tabs.ts`, `viewport/frameQueue.ts`, `graph/GraphNode.tsx`, `inspector/fields.tsx`, `outliner/tree.ts` and `rows.ts`) |
+
+## Crates, modules & directories (created / touched)
+**Rust**
+- `concordia-anim`:
+  - `clip_text/edit.rs` (new);
+  - `clip_text.rs` (format additions);
+  - methods `anim.render`, `anim.clip_get`, `anim.skeleton`, `anim.clips`, `anim.clip_apply`, `anim.clip_copy` and `anim.curve_sample`;
+  - `sampled_clip`, `bone_tracks` and `reduce_keys`, moved here from `concordia-rig`.
+- `concordia-render`: `preview.rs` split into `preview/{stage,material,anim}.rs`; `overlay.rs` (selected-bone highlight).
+- `concordia-import-model`: `settings.rs` (`clip_notify_tracks`).
+- `concordia-assets`:
+  - `anim_graph_edit.rs` (new);
+  - the `AnimGraph.layout` field;
+  - methods `animgraph.read`, `animgraph.validate`, `animgraph.apply` and `animgraph.preview`.
+- `concordia-rig`: calls the moved helpers.
+
+**Editor**
+- `editor/ui/src/ui/Splitter.tsx`.
+- `editor/ui/src/anim/`: `AnimEditor`, `AnimViewport`, `playback.ts`, `Transport`, `timeline/`, `CurveEditor`, the panels.
+- `editor/ui/src/animgraph/`.
+- `workspace/tabs.ts`, `files/FileSystem.tsx` and `icons/`.
+
+**Tests**
+- Crate tests.
+- `editor/ui/tests/fixtures/projects/anim/`.
+- `tests/gates/m20_sequence.rs` and `m20_blueprint.rs`.
+
+## Architecture
+These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format additions) and ADR-0422 (editing animgraphs).
+
+**Tabs**
+- `anim:<ref>`, where `<ref>` is a `.clip.ron` path or `asset:<id>#clip/<name>`.
+- `animgraph:<path>`.
+
+**The engine renders the preview**
+- `anim.render` uses the render thread's existing preview slot (`PREVIEW_SLOT`) and streams images the way `material.preview` does.
+- We rejected a second native viewport: it breaks ADR-0381's one-slot rule and needs new shell, Metal and X11 work.
+- We rejected re-rendering in three.js: it duplicates skinning and lighting, and breaks "the editor is just an API client".
+
+**Playback runs on the client clock**
+- `requestAnimationFrame` turns time × speed into a fractional frame.
+- `FrameQueue` keeps one frame in flight and drops stale requests. Playback therefore stays real-time and skips frames when the engine is busy.
+- Stepping lands on exact frames.
+
+**Clip format additions** (ADR-0421). The version stays 1. Every new field is defaulted and is left out of the text when empty, like `Material.shader`.
+- `notifies: NotifyLayout { tracks: Vec<String>, placed: BTreeMap<String, Vec<String>> }`.
+  - `placed[event]` runs parallel to `events[event]` and gives each instance its track name. A missing entry means the first track.
+  - It is cosmetic only: playback ignores it.
+  - Text clips store events as name → frames (`BTreeMap<String, Vec<u32>>`), so placement is per instance, not per name.
+- `preview_mesh: Option<AssetRef>`.
+- `source: Option<AssetRef>`: the imported clip a copy came from.
+- `layers: BTreeMap<String, Vec<Key>>`.
+  - These are additive bone channels named `<bone>.<translation|rotation|scale>.<x|y|z>`. Rotation is in Euler degrees.
+  - They are sampled with the shared Hermite curves and added over the bone tracks in `Clip::bone_clip` and at import.
+
+**Imported clips' notifies**
+- They live in `ModelSettings.clip_events` (`ClipEvent { time, name }`, with times in seconds). The editor converts at the clip's rate.
+- Their track names go in one new optional, defaulted field beside it: `clip_notify_tracks: BTreeMap<clip, NotifyLayout>`.
+
+**Edits**
+- Each edit call is a `*.apply` that takes a list of edit enums.
+- It is written through `Engine::write_text`, as one undo step per call, all or nothing.
+- Tabs re-read on `edit` and asset events (ADR-0385).
+
+**Reuse, don't duplicate**
+- Move `sampled_clip`, `bone_tracks` and `reduce_keys` from `concordia-rig/src/bake.rs` into `concordia-anim`, and have rig call them there.
+- Make `bone_pose` (`concordia-anim/src/preview.rs`) public as `clip_pose`.
+- `anim.key_set` and `anim.key_delete` become thin wrappers over `ClipEdit`.
+- The curve editor asks the engine for sampled curves (`anim.curve_sample`); it never re-implements Hermite in TypeScript.
+
+## Machine limits (every step)
+- **RAM:** at most 55 GB in total across agents, builds and tests. Builds run through `cgate`, which has 2 slots.
+- **Disk:** keep at least 100 GB free. At that point, prune dead worktrees, `target/` directories and sccache before continuing.
+- Use `CARGO_BUILD_JOBS=3` for the tests crate.
+
+## Phases
+
+### Phase 1: the Animation Sequence editor (`anim` tab)
+**Layout** (from Epic's Animation Sequence Editor page)
+```
+┌ [Create Asset ▾][Browse][Preview Mesh ▾][Create Editable Copy][Key][Auto Key][Reimport Animation] … [Animation|Blueprint] ┐
+├ Asset Details | Skeleton Tree ┊ Viewport (anim.render; debug text; viewport menu) ┊ Details | Preview Scene Settings      ┤
+├ Timeline: track tree | ruler, red playhead, keys and notifies                                    ┊ Asset Browser          ┤
+│   Notifies ▸ 1, 2…  ·  Curves ▸ control ▸ channel  ·  Tracks ▸ bone                               ┊                        │
+│ info bar: Animation · Percentage · Current Time · Current Frame                                  ┊                        │
+│ transport |◀ ◀| ◀ ● ▶/❚❚ |▶ ▶| ⟳  (the loop button is red when on)                               ┊                        │
+```
+- Every divider is a draggable splitter, with sizes saved per tab kind.
+- **Create Asset ▾** has Create Animation (Editable Copy) and Anim Blueprint.
+- **Provisional until checked against a live UE editor:** the main menu contents, the viewport's Character, Show and LOD menus, the scrubber's frame-editing menu, and the frames-or-seconds toggle. Epic's docs don't cover them.
+
+#### 20.0: Plan and ADRs
+**Deliverables**
+- This file.
+- ADRs 0420–0422, Proposed.
+- The rows in `plans/README.md`.
+- The milestone in `docs/design.md`.
+- The follow-ups in `plans/later-backlog.md`.
+
+**Tests:** `just check` stays green, and no private port-target names appear in the docs.
+
+#### 20.1: `anim.render` (read-only)
+**Params**
+- `clip?`: a `.clip.ron` or an `asset:` clip. With none, it shows the rest pose.
+- `draft?`, `mesh?`, `frame: f32`.
+- `bones?` and `controls?`: unkeyed overrides.
+- `yaw`, `pitch`, `distance`, `lighting`, `background`, `floor`.
+- `overlays { bones, selected? }`, `width`, `height`.
+
+**Result**
+- The image and the frame shown.
+- `stats { bones, triangles, vertices }`.
+- `joints [{ name, x, y }]`, for clicking bones.
+
+**How**
+- Split `concordia-render/src/preview.rs` into `preview/{stage, material, anim}.rs`.
+- Build the character with `prefab_doc_with` (`concordia-assets/src/db.rs`).
+- Pose it with a one-entity `PoseSource` through `SceneCache::update_with`, sampling with `BoundClip` or `clip_pose`.
+- Highlight the selected bone in `overlay.rs` `skeleton_lines`.
+
+**Tests** (`concordia-render/tests/anim_preview.rs`)
+- *Acceptance:* frames at different times differ; a looping clip wraps; the joints project onto the bones; the selected bone is drawn highlighted.
+- *Quality:* the edit world is untouched; bad refs are refused with a pointer; no clip gives the rest pose; the existing material-preview tests stay green.
+- *Performance:* a release benchmark at 512² reaches at least 20 fps. It is `#[ignore]`d on CI and run locally, and the result is recorded here. It is the go/no-go for streamed playback.
+
+#### 20.2: Reads
+**Methods**
+- `anim.clip_get {clip, bones?, from?, to?}` returns:
+  - the read-only flag, `source`, `rate`, `frames`, `looping`, `rig` and the preview mesh;
+  - the events and notify tracks, the curves, the layers and the bone parts;
+  - samples, only on request.
+- `anim.skeleton {asset}` returns the bones with their parents and rest pose, in joint order.
+- `anim.clips {mesh?}` lists the imported clips and `.clip.ron` files, with matched and unmatched bones, for the Asset Browser.
+
+**Tests** (`clip_read.rs`)
+- *Acceptance:* the documented shapes, for both a text clip and an imported clip.
+- *Quality:* ranges are validated, and samples are left out unless asked for.
+- *Performance:* `clip_get` without samples on the largest fixture clip takes under 50 ms.
+
+#### 20.3: Edits
+**Deliverables**
+- The format additions, with validation.
+- `ClipEdit` (`clip_text/edit.rs`) with these kinds:
+  - `SetHeader`;
+  - `SetKeys`, `DeleteKeys`, `MoveKeys` and `SetKeyShape`, which target curves or layers;
+  - `AddEvent`, `MoveEvent`, `RemoveEvent` and `RenameEvent`;
+  - `AddTrack`, `RemoveTrack` and `RenameTrack`;
+  - `ApplyLayers` and `RemoveLayers`.
+- `anim.clip_apply {clip, edits, actor}`. On an `asset:` clip, event and track edits write the model's `.import.ron`, and any other edit is refused with a pointer to Create Editable Copy.
+- `anim.clip_copy {source, path, actor}` (Create Editable Copy), built on the moved `sampled_clip`.
+
+**Tests** (`clip_apply.rs`, `clip_copy.rs`)
+- *Acceptance:* every edit kind works; notifies on imported clips land in `.import.ron`; a copy samples within 1e-6 of the original and keeps its events.
+- *Quality:* edits are all or nothing; each call is one undo step; `key_*` behaves exactly as before; the rig bake tests stay green after the move.
+- *Performance:* measure the undo memory of the largest fixture clip and record it here. If it is too large, diffs or a sample sidecar go in a new ADR.
+
+#### 20.4: The UI shell
+**Deliverables**
+- `ui/Splitter.tsx`.
+- `anim/AnimEditor.tsx`.
+- `AnimViewport.tsx`, following the `MaterialPreview` pattern:
+  - `FrameQueue` and `ResizeObserver`;
+  - orbit and zoom;
+  - quick frames while playing, and a settled frame when paused;
+  - debug text;
+  - a viewport menu with Preview Scene Settings, Character ▸ Bones, Turn Table and speed ×0.1–×10.
+- `playback.ts`: a pure clock.
+- `Transport.tsx`.
+- The tab wiring in `workspace/tabs.ts`, `Workspace.tsx` and `shell/Editor.tsx`.
+- In `files/FileSystem.tsx`, double-clicking a `.clip.ron` opens it, and model rows expand to their `clip/*` sub-assets.
+- New icons: clip, skipBack, skipForward, stepBack, playReverse, record, loop, key, notify and animgraph.
+- Imported clips show a banner: "Imported animation (read-only for motion). Create Editable Copy".
+
+**Tests**
+- *Acceptance:* the tab opens, and play, pause, step and loop work (vitest, plus e2e on the new `anim` fixture project; `tests/e2e/engine.ts` gains a `project` option).
+- *Quality:* the splitter clamps and persists its sizes; `playback.ts` handles speed, reverse, looping and exact stepping; the icon and no-raw-colours checks are updated.
+- *Performance:* `FrameQueue` never has more than one frame in flight, and a slow engine makes playback skip frames rather than lag.
+
+#### 20.5: The panels
+**Deliverables**
+- **Skeleton Tree:**
+  - generalise `outliner/tree.ts` `buildTree`, and reuse `outliner/rows.ts` `flatten` and `rowWindow`;
+  - search;
+  - a gear filter with Show All, Animated in this Clip and Hide Bones;
+  - selection shared with viewport clicks through `joints`.
+- **Asset Details and Details:** built with `inspector/fields.tsx` `Rows` and `ValueEditor`.
+- **Preview Scene Settings.**
+- **Asset Browser:** uses `anim.clips`; a click previews a clip and a double-click opens it.
+
+**Tests**
+- *Acceptance:* selection syncs both ways; the filters work; the Asset Browser's click and double-click behave as described.
+- *Quality:* large skeletons are windowed, and the outliner's tests stay green after `buildTree` is generalised.
+- *Performance:* a 200-bone tree renders in under 16 ms.
+
+#### 20.6: Notifies
+**Deliverables**
+- `anim/timeline/model.ts`, pure: frame ↔ pixel, zoom, lanes and snapping.
+- `Timeline.tsx`, `NotifyTrack.tsx`, the red playhead, the scrub bar and the info bar.
+- **Track menus:**
+  - Add, Insert and Remove Notify Track;
+  - on a track, Add Notify… (Add Notify State… greyed).
+- **Notify menu:** Notify Begin Time, Notify Frame, Copy, Paste, Delete, and Replace with Notify….
+- **Interaction:** drag a notify across time and tracks; it flashes when the playhead crosses it.
+- This works on imported clips too, edited in place.
+
+**Tests**
+- *Acceptance (e2e):* add, move and rename a notify, then ⌘Z; the same works on an imported clip.
+- *Quality:* the model round-trips frame and pixel, and snaps.
+- *Performance:* a drag makes exactly one apply call, on release.
+
+#### 20.7: Curves (control clips)
+**Engine:** `anim.curve_sample {keys, frames}`.
+
+**UI**
+- A dope-sheet row of key diamonds: select, box-select, drag and Delete.
+- Add Curve… lists the rig's animatable channels (`rig.read`).
+- Edit Curve opens `CurveEditor.tsx`, an SVG editor:
+  - Enter keys at the playhead;
+  - drag keys and tangent handles;
+  - a menu for interpolation and tangent mode.
+- Key commits the previewed control value with `anim.key_set`. Auto Key commits each finished change.
+
+**Tests**
+- *Acceptance:* Key and Auto Key commit; keys and tangents edit.
+- *Quality:* the drawn curve matches `anim.curve_sample`.
+- *Performance:* box-selecting 1,000 keys stays responsive (one render pass).
+
+#### 20.8: Tracks (bone layers on editable copies)
+**Engine**
+- Layer sampling in `Clip::bone_clip` and `ClipImporter`.
+- `ApplyLayers` and `RemoveLayers`.
+- A `target` param added to `key_*`.
+
+**UI**
+- Select a bone, and Details shows its local translation, rotation and scale at the playhead.
+- Dragging a field previews through `anim.render`'s `bones`.
+- Key or Auto Key writes layer keys.
+- A Tracks group in the timeline reuses the curve editor.
+- Apply Layers is in the group's menu.
+
+**Tests**
+- *Acceptance (e2e):* rotate a bone, Key it, and the render changes; Apply Layers matches the layered sample.
+- *Quality:* layered sampling matches the bake; `RemoveLayers` restores the original.
+- *Performance:* layered sampling costs no more than 1.5× unlayered.
+
+#### 20.9: Phase 1 close
+**Deliverables**
+- `editor/README.md`.
+- ADRs 0420 and 0421 Accepted.
+- The gate `tests/gates/m20_sequence.rs`: copy a clip, add a notify, set a layer key, the render changes, and Undo restores it.
+- The new tools for the animator role, if its 50k budget allows; otherwise they are noted as the slim-schema follow-up.
+- Screenshots.
+
+### Phase 2: the Animation Blueprint editor (`animgraph` tab)
+**Layout**
+- Left: the Viewport above My Blueprint. My Blueprint lists Graphs (the AnimGraph and each State Machine) and Variables (the graph's parameters).
+- Centre: the Graph, with breadcrumbs.
+- Right: Details | Preview Scene Settings.
+- Bottom right: Anim Preview Editor | Asset Browser.
+
+**Toolbar**
+- Compile, as a status button: live validation shown green, amber or red, with the problems listed.
+- Find.
+
+**Node labels:** Clip → "Sequence Player", Blend2 → "Blend", BlendN → "Blend Multi", Transition → "Blend Poses by Int", StateMachine → "State Machine". OneShot, TimeScale and TimeSeek keep their names.
+
+#### 20.10: Engine reads and edits
+**Methods:** `animgraph.read` (with diagnostics), `animgraph.validate`, and `animgraph.apply` with `AnimGraphEdit` (`concordia-assets/src/anim_graph_edit.rs`).
+
+**Edit kinds**
+- **Nodes:** Add, Remove, Rename (rewrites every reference), Set, Connect, SetRoot.
+- **Parameters:** Add, Set, Rename, Remove.
+- **State machines:** AddState, RemoveState, RenameState, SetStart, AddTransition, SetTransition, RemoveTransition, MoveTransition.
+- **Layout:** SetPosition, with a cosmetic `AnimGraph.layout` field, like `.graph.ron`'s layout (`concordia-graph/src/format.rs`).
+
+**Tests**
+- *Acceptance:* every edit kind works, and Rename rewrites every reference.
+- *Quality:* invalid graphs give diagnostics; edits are all or nothing; each call is one undo step.
+
+#### 20.11: `animgraph.preview`
+**Params:** `path` or `graph`, `mesh?`, `params`, `fire`, `advance` (seconds) and `reset`, plus 20.1's camera fields.
+
+**Result:** an image, and a report with the active state, the transition progress, the node weights and the events.
+
+**How:** the player state is kept per session and path, and is never journaled. It reuses `graph_player.rs` and `graph_eval.rs`.
+
+**Tests**
+- *Acceptance:* the report is right for a fixture state machine.
+- *Quality:* the state is per session and never journaled; `reset` works.
+- *Performance:* one step stays within 20.1's frame budget.
+
+#### 20.12: The graph UI
+**Deliverables**
+- `animgraph/graphModel.ts`, which mirrors `material/graphModel.ts`.
+- `AnimCard.tsx`, built on `graph/GraphNode.tsx` and `GraphWire.tsx`.
+- `AnimGraphEditor.tsx` and `MyBlueprint.tsx`.
+- A palette, and connect and unplug, with loops refused.
+- dagre auto layout and Tidy; dragging a node saves its position.
+- Details built from the AnimNode schema (`inspector/widgets.ts`).
+
+#### 20.13: The state machine view
+- An Entry node, and states drawn as rounded boxes.
+- Transitions are dragged from a state's border, as arrows.
+- Transition Details: a condition picker with a live expression check, crossfade, curve and priority.
+- Double-clicking a state opens its subgraph.
+
+#### 20.14: Live preview
+- A client loop calls `animgraph.preview` with `advance = dt`.
+- The Anim Preview Editor has sliders, toggles and Fire buttons, plus Apply to Defaults.
+- The active state glows, transitions show their progress, and wires are as thick as their node weights.
+- Dragging a clip from the Asset Browser makes a Sequence Player.
+
+**Tests for 20.12–20.14**
+- *Acceptance (e2e):* open the fixture animgraph, add a state, and fire a trigger.
+- *Quality:* the graph model refuses loops, and layout persists.
+- *Performance:* the preview loop holds one request in flight.
+
+#### 20.15: Phase 2 close
+- The gate `tests/gates/m20_blueprint.rs`.
+- ADR-0422 Accepted.
+- `editor/README.md`.
+- Screenshots.
+
+## Milestone gate
+`just gate M20` runs both halves.
+1. **`m20_sequence.rs`:**
+   - Create Editable Copy of an imported clip.
+   - Add a notify to the copy and one in place on the original.
+   - Set a layer key; the `anim.render` image changes.
+   - Undo restores the file and the image.
+2. **`m20_blueprint.rs`:**
+   - Add a state and a transition with `animgraph.apply`.
+   - `animgraph.preview` with a fired trigger reports the new state.
+   - Undo restores the graph.
+3. Every existing editor unit and e2e test passes, and the new specs pass.
+4. The author has seen every step's screenshots, recorded in As built.
+
+## Verification (each step)
+**Engine**
+- `cargo fmt`, `cargo clippy -D warnings`, and `cargo nextest run` on concordia-anim, -render, -assets, -rig, -import-model and -app.
+- The existing bake, keyframe and material-preview tests stay green.
+
+**UI:** `pnpm lint`, vitest and `pnpm build`. Unit tests use `FakeEngine`.
+
+**E2E**
+- The specs run on `editor/ui/tests/fixtures/projects/anim/`, which holds a glb with its sidecar and animgraph, and a rigged mannequin with a `.clip.ron`.
+- E2E never asserts fps.
+
+**Deny check:** run it on both Cargo locks, the main one and the editor shell's.
+
+## Risks & mitigations
+| Risk | Mitigation |
+|---|---|
+| Streamed playback is too slow, especially in debug builds and on CI's lavapipe | One frame in flight, smaller frames while playing, and the 20.1 benchmark as go/no-go. Fallbacks, in order: JPEG frames, then a staged preview world, then a second native viewport slot (follow-up 13). E2E never asserts fps |
+| The material and anim tabs share one preview slot | Only the visible tab renders; a fourth slot is the fallback |
+| Large bone-track files: each `write_text` keeps the whole file twice in undo | Measure in 20.3; if it is too much, diffs or a sample sidecar (needs an ADR) |
+| Edit events don't name files, so tabs re-read everything | `anim.clip_get` skips samples unless they are asked for |
+| The animator role's 50k tool budget | Add the tools only if they fit; otherwise slim the schemas as a follow-up |
+| Clean room | Epic's public docs only; our own icons and style; references recorded here and in the crates' `AGENTS.md` |
+
+## Open questions
+- None blocking.
+- The provisional UI details (main menu, viewport menus, frame menu, frames-or-seconds toggle) wait for a check against a live UE editor.
+
+## ADRs to write (block 0420–0439)
+- **0420:** the animation editors: tabs, the engine-rendered preview, the client clock, Unreal's words over our names, and what is left out.
+- **0421:** the clip format additions (notify layout, preview mesh, source, additive layers) and notifies for imported clips in `.import.ron`.
+- **0422:** editing animgraphs: `AnimGraphEdit`, the cosmetic layout, and the stateful preview.
+
+## Follow-ups (also in `plans/later-backlog.md`)
+1. **Pose Asset editor:** a poselib read and apply method (`rig.pose_*` already exists).
+2. **Notify States:** event durations, and begin and end signals.
+3. **Anim Curves at runtime:** named float curves in `ClipData`, readable from scripts and materials.
+4. **Skeleton editor:** sockets and virtual bones (a skeleton sidecar), `anim.skeleton_apply`, and a bone gizmo on preview images.
+5. **Blend Space, Blend Space 1D and Aim Offset:** a `.blendspace.ron` format, interpolation, a BlendSpace `AnimNode`, and the Godot BlendSpace mapping.
+6. **Montage and the Anim Slot Manager:** a `.montage.ron` format (sections, slots), a Slot node, and a slot-group registry.
+7. **Root Motion and Additive Anim Type.**
+8. **Apply Compression** (key reduction).
+9. **Record, and Create Animation from Current Pose.**
+10. **The Debug filter and Pose Watch** on play-world entities.
+11. **Retargeting, Edit In Sequencer** (cinematic sequencer), **the Mesh editor and the Physics asset editor.**
+12. **Resample, crop and insert frames.**
+13. **A second native viewport slot,** if streamed playback is too slow.
+
+## Effort estimate
+| Step | Estimate |
+|---|---|
+| 20.0 Plan and ADRs | 0.5 day |
+| 20.1 `anim.render` | 2–3 days |
+| 20.2 Reads | 1 day |
+| 20.3 Edits and copy | 2–3 days |
+| 20.4 UI shell | 3 days |
+| 20.5 Panels | 2 days |
+| 20.6 Notifies | 2–3 days |
+| 20.7 Curves | 2–3 days |
+| 20.8 Tracks | 2–3 days |
+| 20.9 Phase 1 close | 1 day |
+| 20.10–20.11 Engine for Phase 2 | 4–5 days |
+| 20.12–20.14 Graph UI and preview | 7–9 days |
+| 20.15 Phase 2 close | 1 day |
+
+## As built
+(Filled in as each step lands.)
+
+## References (clean room)
+Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.
+- Animation Editors: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-editors-in-unreal-engine (toolbar, mode switcher, viewport menus, Preview Scene Settings)
+- Animation Sequence Editor: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-sequence-editor-in-unreal-engine (panels and toolbar)
+- Animation Sequence Editor, 4.27 (the timeline: notify tracks, transport, notify menus): https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-sequence-editor?application_version=4.27
+- Animation Editors, 4.27: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-editors?application_version=4.27
+- Skeleton Editor: https://dev.epicgames.com/documentation/en-us/unreal-engine/skeleton-editor-in-unreal-engine (Skeleton Tree, its gear menu)
+- Animation Notifies: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-notifies-in-unreal-engine
+- Animation Curves: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-curves-in-unreal-engine
+- Animation Blueprint Editor: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-blueprint-editor-in-unreal-engine
+- State Machines: https://dev.epicgames.com/documentation/en-us/unreal-engine/state-machines-in-unreal-engine
+- Blend Nodes: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-blueprint-blend-nodes-in-unreal-engine
+- Animation Montage: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-montage-in-unreal-engine (follow-up 6)
+- Blend Spaces: https://dev.epicgames.com/documentation/en-us/unreal-engine/blend-spaces-in-unreal-engine (follow-up 5)
+- Pose Assets: https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-pose-assets-in-unreal-engine (follow-up 1)
+- Godot 4 AnimationPlayer (MIT): https://docs.godotengine.org/en/stable/classes/class_animationplayer.html (playback semantics, for comparison)
+- Phosphor Icons (MIT) for every icon; Nightfall tokens (ADR-0380) for every colour.
+- Note: Epic's UE5 pages render client-side; scripted checks use `dev.epicgames.com/community/api/documentation/document.json?path=en-us/unreal-engine/<slug>`.
