@@ -77,9 +77,10 @@ pub use presented::{PresentedPose, register_presentation};
 pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews, clip_pose};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
 pub use reads::{
-    AnimClipGet, AnimClips, AnimSkeleton, BonePart, BoneRow, BoneSamples, ClipGetParams,
-    ClipGetResult, ClipKind, ClipRow, ClipsParams, ClipsResult, EventRow, ResolvedClip,
-    SkeletonBone, SkeletonParams, SkeletonResult, model_skin, resolve_clip,
+    AnimClipGet, AnimClips, AnimCurveSample, AnimSkeleton, BonePart, BoneRow, BoneSamples,
+    ClipGetParams, ClipGetResult, ClipKind, ClipRow, ClipsParams, ClipsResult, CurveSampleParams,
+    CurveSampleResult, EventRow, MAX_CURVE_SAMPLES, ResolvedClip, SkeletonBone, SkeletonParams,
+    SkeletonResult, model_skin, resolve_clip,
 };
 pub use rig_view::{
     ControlKind, ControlShape, ControlShapeKind, RigView, RigViewSource, ViewChain, ViewControl,

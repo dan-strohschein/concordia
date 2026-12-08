@@ -3,6 +3,7 @@
 // shows the selected bone at rest.
 import type { Field } from "../inspector/widgets";
 import { formatNumber, Rows } from "../inspector/fields";
+import { DraftField } from "../ui/Field";
 import "../ui/styles";
 import type { ClipInfo } from "./clip";
 import { beginTime, type EventRow } from "./timeline/model";
@@ -91,6 +92,47 @@ export function BoneDetails({ bone, parent }: BoneProps) {
           ["Scale", vec(bone.scale)],
         ]}
       />
+    </div>
+  );
+}
+
+interface ChannelProps {
+  channel: string;
+  frame: number;
+  /** Its value at the playhead (undefined while it is sampled). */
+  value: number | undefined;
+  /** Whether `value` is previewed, not keyed. */
+  previewing: boolean;
+  readOnly: boolean;
+  onValue: (value: number) => void;
+}
+
+/** A control channel at the playhead: its value, which previews (or with Auto Key, keys) on change. */
+export function ChannelDetails({ channel, frame, value, previewing, readOnly, onValue }: ChannelProps) {
+  return (
+    <div className="cn-anim-details" aria-label={`Channel ${channel}`}>
+      <Facts
+        rows={[
+          ["Channel", channel],
+          ["Frame", String(frame)],
+        ]}
+      />
+      <label className="cn-anim-setting">
+        <span>{previewing ? "Value (not keyed)" : "Value"}</span>
+        {readOnly ? (
+          <span>{value === undefined ? "…" : formatNumber(value)}</span>
+        ) : (
+          <DraftField
+            label="Value"
+            shown={value === undefined ? "" : formatNumber(value)}
+            parse={(t) => {
+              const n = Number(t);
+              return t.trim() !== "" && Number.isFinite(n) ? n : undefined;
+            }}
+            onCommit={(n) => onValue(n as number)}
+          />
+        )}
+      </label>
     </div>
   );
 }

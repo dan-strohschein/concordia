@@ -20,7 +20,7 @@ mod validate;
 pub use channel::{Axis, ChannelName, ChannelNameError, ControlField, LayerChannel};
 pub use edit::{ClipEdit, EditError, KeyGroup, put_key};
 pub use notify::{FIRST_TRACK, Firing, Notifies};
-pub use sample::ClipCurves;
+pub use sample::{ClipCurves, keys_curve};
 pub use validate::{ClipDiagnostic, ClipDiagnosticKind, describe};
 
 /// The `.clip.ron` format version this build reads and writes.

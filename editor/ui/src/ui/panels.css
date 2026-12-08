@@ -1196,3 +1196,117 @@
   margin: var(--space-1) 0 0;
   color: var(--c-plasma);
 }
+.cn-tl-keys {
+  position: relative;
+  user-select: none;
+}
+.cn-tl-key {
+  position: absolute;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-5px) rotate(45deg);
+  background: var(--c-haze);
+  border: 1px solid var(--c-void);
+  cursor: pointer;
+}
+.cn-tl-key[data-interp="Constant"] {
+  border-radius: 0;
+  background: var(--c-mute);
+}
+.cn-tl-key[data-interp="Linear"] {
+  background: var(--c-synapse);
+}
+.cn-tl-key[data-selected="true"] {
+  background: var(--c-amber);
+}
+.cn-tl-box {
+  position: absolute;
+  border: 1px dashed var(--c-ion);
+  background: color-mix(in srgb, var(--c-ion) 12%, transparent);
+  pointer-events: none;
+}
+.cn-tl-track-head[data-selected="true"] {
+  color: var(--c-amber);
+}
+.cn-tl-track-head > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-tl-editing {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+.cn-tl-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cn-tl-group-row > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+}
+.cn-curve {
+  position: relative;
+  border-bottom: 1px solid var(--c-rim);
+  background: var(--c-deck);
+}
+.cn-curve svg {
+  display: block;
+}
+.cn-curve-line {
+  fill: none;
+  stroke: var(--c-ion);
+  stroke-width: 1.5;
+}
+.cn-curve-zero {
+  stroke: var(--c-rim);
+}
+.cn-curve-playhead {
+  stroke: var(--c-plasma);
+  stroke-width: 2;
+}
+.cn-curve-key {
+  fill: var(--c-haze);
+  stroke: var(--c-void);
+  cursor: move;
+}
+.cn-curve-key[data-selected="true"] {
+  fill: var(--c-amber);
+}
+.cn-curve-handle-line {
+  stroke: var(--c-mute);
+}
+.cn-curve-handle {
+  fill: var(--c-starlight);
+  cursor: pointer;
+}
+.cn-curve-range {
+  position: absolute;
+  top: 2px;
+  right: var(--space-2);
+  color: var(--c-mute);
+  font-size: 0.8em;
+}
+.cn-addcurve {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  max-height: 320px;
+  min-width: 320px;
+  overflow: auto;
+}
+.cn-anim-autokey {
+  color: var(--c-plasma);
+  border-color: var(--c-plasma);
+}

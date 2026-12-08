@@ -177,7 +177,7 @@ test("the_notify_menu_moves_renames_deletes_copies_and_pastes", async () => {
 
 test("the_track_menu_adds_inserts_renames_and_removes_tracks", async () => {
   const { engine } = await openAnim(WAVE, FOOT);
-  const head = within(screen.getByLabelText("Notifies timeline"));
+  const head = within(screen.getByLabelText("Timeline editor"));
   await menu(head.getByText("2"), /^Add Notify Track/);
   expect(applied(engine).at(-1)).toMatchObject({ edits: [{ AddTrack: { name: "3" } }] });
   await menu(head.getByText("2"), /^Insert Notify Track/);
@@ -211,7 +211,7 @@ test("delete_and_copy_paste_keys_work_on_the_selected_notify", async () => {
   await act(async () => {
     fireEvent.pointerUp(n, { clientX: 1, clientY: 1 });
   });
-  const timeline = screen.getByLabelText("Notifies timeline");
+  const timeline = screen.getByLabelText("Timeline editor");
   await act(async () => {
     fireEvent.keyDown(timeline, { key: "c", ctrlKey: true });
   });

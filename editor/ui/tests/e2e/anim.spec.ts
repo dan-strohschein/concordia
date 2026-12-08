@@ -152,7 +152,7 @@ test("notifies_are_added_dragged_renamed_and_undone", async ({ page, engine }) =
   await expect(page.getByRole("listitem", { name: /^stomp at / })).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: join(shots, "text-clip-notify.png") });
 
-  await page.getByLabel("Notifies timeline").click({ position: { x: 5, y: 5 } });
+  await page.getByLabel("Timeline editor").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("Control+z");
   await expect(page.getByRole("listitem", { name: /^footstep at / })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole("listitem", { name: /^stomp at / })).toHaveCount(0);
@@ -172,4 +172,76 @@ test("notifies_are_added_dragged_renamed_and_undone", async ({ page, engine }) =
   await page.screenshot({ path: join(shots, "imported-clip-notify.png") });
   await page.keyboard.press("Control+z");
   await expect.poll(() => readFileSync(sidecar, "utf8"), { timeout: 10_000 }).not.toContain("heel");
+});
+
+// M20 20.7: curves on the real engine. The wave's control curve shows in the dope sheet and the
+// curve editor; dragging a key saves it; Add Curve… keys a rig channel; a previewed control value
+// changes the render and Key writes it; Ctrl+Z undoes.
+test("curves_edit_keys_add_channels_and_key_previewed_values", async ({ page, engine }) => {
+  const shots = join(REPO, "target/m20/20.7");
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const files = page.getByRole("tree", { name: "Project files" });
+  await expect(files.getByText("wave.clip.ron")).toBeVisible({ timeout: 30_000 });
+  await files.getByText("wave.clip.ron").dblclick();
+  const picture = page.getByRole("img", { name: "Animation viewport" }).locator("img");
+  await expect(picture).toBeVisible({ timeout: 60_000 });
+  const file = join(engine.dir, "assets/anim/clips/wave.clip.ron");
+  const channel = "forearm_r_fk.rotation.z";
+
+  const sheet = page.getByRole("grid", { name: "Curve keys" });
+  await expect(sheet.getByRole("gridcell", { name: new RegExp(`^${channel} key at`) }).first()).toBeVisible();
+  await page.screenshot({ path: join(shots, "dope-sheet.png") });
+
+  await page.getByRole("button", { name: `Curve ${channel} menu` }).click();
+  await page.getByRole("menuitem", { name: "Edit Curve" }).click();
+  const curve = page.getByRole("img", { name: `Curve ${channel}` });
+  await expect(curve).toBeVisible();
+  await expect
+    .poll(async () => ((await page.getByTestId("curve-path").getAttribute("d")) ?? "").length)
+    .toBeGreaterThan(100);
+  const key = curve.getByRole("button", { name: `Key ${channel} at 12` });
+  const before = readFileSync(file, "utf8");
+  const at = await key.boundingBox();
+  if (at === null) throw new Error("no key");
+  await page.mouse.move(at.x + 4, at.y + 4);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i++) await page.mouse.move(at.x + 4, at.y + 4 - i * 5);
+  await page.mouse.up();
+  await expect.poll(() => readFileSync(file, "utf8")).not.toBe(before);
+  await curve.getByRole("button", { name: `Key ${channel} at 12` }).click();
+  await expect(curve.getByRole("button", { name: `Out tangent of ${channel} at 12` })).toBeVisible();
+  await page.screenshot({ path: join(shots, "curve-editor.png") });
+  await page.getByRole("button", { name: "Dope Sheet" }).click();
+
+  // Add Curve… lists the rig's animatable channels the clip doesn't key.
+  await page.getByRole("button", { name: "Curves menu" }).click();
+  await page.getByRole("menuitem", { name: "Add Curve…" }).click();
+  const options = page.getByRole("listbox", { name: "Channels" }).getByRole("option");
+  await expect(options.first()).toBeVisible({ timeout: 10_000 });
+  const added = (await options.first().textContent()) ?? "";
+  expect(added).not.toBe(channel);
+  await options.first().click();
+  await expect.poll(() => readFileSync(file, "utf8")).toContain(`"${added}"`);
+
+  // Preview a value for the wave's channel, see the render change, then Key it.
+  await page.getByText(channel, { exact: true }).click();
+  const value = page.getByRole("textbox", { name: "Value" });
+  await expect(value).toBeVisible();
+  await expect(value).not.toHaveValue("");
+  const shown = await picture.getAttribute("src");
+  await value.fill("80");
+  await value.press("Enter");
+  await expect(page.getByText("Value (not keyed)")).toBeVisible();
+  await expect.poll(() => picture.getAttribute("src"), { timeout: 20_000 }).not.toBe(shown);
+  const keyed = readFileSync(file, "utf8");
+  await page.getByRole("button", { name: /^Key$/ }).click();
+  await expect.poll(() => readFileSync(file, "utf8")).not.toBe(keyed);
+  await expect(page.getByText("Value (not keyed)")).toHaveCount(0);
+  await page.screenshot({ path: join(shots, "keyed-control.png") });
+
+  await page.getByLabel("Timeline editor").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => readFileSync(file, "utf8")).toBe(keyed);
 });

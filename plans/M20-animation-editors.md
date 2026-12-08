@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 #483; 20.6 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -567,6 +567,70 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
     - on `wave.clip.ron`: scrub, add a notify (it is written to the file), drag it, rename it, then Ctrl+Z restores the old name;
     - on the imported walk: add a notify (it lands in `mannequin.glb.import.ron`), then Ctrl+Z removes it.
   - Screenshots are in `target/m20/20.6/` (`text-clip-notify.png`, `imported-clip-notify.png`).
+
+### 20.7 Curves
+**Engine**
+- `anim.curve_sample {keys, frames}` → `{values}` samples keys through `keys_curve`, the key-to-`Curve` conversion that playback uses, so the editor never re-implements Hermite curves.
+  - Errors point at `/keys` (no keys, or keys out of order or duplicated) or `/frames` (more than 65,536).
+  - It took 25 ms to sample 65,536 frames over 200 keys (debug build).
+- `rig.read` now returns `channels`: each animatable control's clip channels with their initial values, named through `control_keys`, the rig's one naming rule. The TypeScript doesn't copy that rule.
+
+**UI**
+- `anim/timeline/keys.ts` (pure) holds the key model:
+  - key ids `<channel>@<frame>`, and `keysInBox`;
+  - edits by channel: `moveKeyEdits` (moves held inside the clip by `clampMove`), `deleteKeyEdits`, `shapeEdits` and `setKeyEdits`;
+  - the value axis: `fitValues`, `valueToY` and `yToValue`;
+  - tangent handles (`handleOffsets` and `slopeOf`) and `sampleFrames`.
+
+  Every function takes `curves` or `layers`, so 20.8 reuses them.
+- `KeyLanes.tsx` is the dope sheet:
+  - one diamond lane per channel, with the interp shown by colour;
+  - click selects, and Shift/Ctrl add to the selection;
+  - dragging empty space box-selects;
+  - dragging a selected key moves the whole selection, saved once on release;
+  - a right-click opens the interpolation and tangent menu.
+- `CurveEditor.tsx` is the SVG curve editor:
+  - It draws only `anim.curve_sample` results (`useCurveSamples`: one request in flight, the latest keys win). Key slopes come from samples just either side of each key.
+  - Dragging a key changes its frame and value; a move is `DeleteKeys` plus `SetKeys` in one apply.
+  - The selected Cubic keys show tangent handles. Dragging one sets `User [s, s]` with `SetKeyShape`.
+  - The key menu has Constant, Linear and Cubic, Auto, Flat and User Tangent, and Delete.
+  - Enter keys the curve at the playhead with its sampled value.
+  - A gesture freezes the value axis, so nothing rescales under the cursor.
+- **Curves group:**
+  - **Add Curve…** lists the rig's unkeyed channels (the clip's `rig` asset is resolved to its path through `project.files`). It keys the chosen channel at the playhead with its initial value. It is greyed on imported clips.
+  - A curve's ⌄ menu has **Edit Curve** and **Remove Curve**. Clicking a curve's name shows it in Details.
+- **Key and Auto Key.** Details shows the selected channel's value at the playhead. Editing it previews: `anim.render` gets `controls`, and the label reads "Value (not keyed)". A preview holds until it is keyed or the playhead leaves the frame.
+  - **Key** writes the previewed values with `anim.key_set`.
+  - **Auto Key** (red when on) keys each change as it is made.
+  - Both are text clips only.
+- The timeline's region is now labelled "Timeline editor", since it holds notifies and curves.
+
+**Tests**
+- `crates/concordia-app/tests/curve_sample.rs` (4):
+  - samples match `anim.key_get` on the saved clip within 1e-5, at half frames;
+  - unsaved keys sample with their interpolation and hold outside their range;
+  - bad input is refused with a pointer;
+  - 65,536 samples stay quick.
+- `concordia-rig` `rig_read_returns…` checks `channels` against `control_keys` for every animatable control, checks that non-animatable controls are left out, and that a broken file has no channels. The method-schema snapshot is updated.
+- `tests/unit/anim-curves.test.tsx` (11):
+  - the model: ids, moves, edits, axis and handle round trips, sample frames;
+  - **performance:** box-selecting 1,000 keys is one pass (pure in under 5 ms, and a single selection update in the dope sheet);
+  - the dope sheet: select, shift-select, one apply per drag, Delete;
+  - Add Curve…, which is greyed on imported clips;
+  - **quality:** the curve editor draws the engine's samples, not its own;
+  - key drag, interpolation and tangent;
+  - Enter;
+  - Key with a previewed value, which is dropped when the playhead moves;
+  - Auto Key.
+
+  This test caught previewed controls not reaching `anim.render`, which is now fixed.
+- `tests/e2e/anim.spec.ts` runs on the wave:
+  - the dope sheet;
+  - Edit Curve, then drag a key (the file changes) and select it (the tangent handles show);
+  - Add Curve… (the file gains the channel);
+  - preview a value (the render changes), then Key (the file changes);
+  - Ctrl+Z.
+- Screenshots are in `target/m20/20.7/` (`dope-sheet.png`, `curve-editor.png`, `keyed-control.png`).
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.
