@@ -385,8 +385,8 @@ pub(crate) fn add_forward(
         (split.is_some(), keep_depth, sample_depth),
     );
     debug_assert!(
-        split.is_none() || depth_filter == DepthResolve::Min,
-        "a split's HZB needs the farthest sample"
+        split.is_none() || samples == SampleCount::X1 || depth_filter == DepthResolve::Min,
+        "a multisampled split's HZB needs the farthest sample"
     );
     targets.depth_filter = depth_filter;
     targets.store_depth = keep_depth || sample_depth || !particles.is_empty();
