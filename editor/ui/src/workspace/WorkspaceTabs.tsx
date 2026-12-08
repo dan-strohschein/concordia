@@ -1,6 +1,7 @@
 // The workspace's tab strip: the scene, then each open editor, with agent presence.
 import { useRef, useState } from "react";
 
+import { clipName } from "../anim/clip";
 import type { IconName } from "../icons/Icon";
 import { IconButton } from "../ui/IconButton";
 import { dropdown, MenuList, useDismiss } from "../ui/Menu";
@@ -47,6 +48,7 @@ function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
     const graph = tab.kind === "material-graph";
     return { id, label: graph ? `${name} graph` : name, icon: graph ? "graph" : "material", closable: true };
   }
+  if (tab.kind === "anim") return { id, label: clipName(tab.clip), icon: "anim", closable: true };
   const [label, icon] = FIXED[tab.kind];
   return { id, label, icon, closable: true };
 }

@@ -36,18 +36,27 @@ import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
+import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
+import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
+import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
+import { RecordIcon } from "@phosphor-icons/react/dist/csr/Record";
+import { RepeatIcon } from "@phosphor-icons/react/dist/csr/Repeat";
+import { SkipBackIcon } from "@phosphor-icons/react/dist/csr/SkipBack";
 
 import type { KindName } from "../theme/tokens";
 
 const GLYPHS = {
   add: PlusIcon,
   agent: SparkleIcon,
+  anim: FilmStripIcon,
   approve: CheckIcon,
   board: KanbanIcon,
   caretDown: CaretDownIcon,
   caretRight: CaretRightIcon,
   close: XIcon,
   code: FileCodeIcon,
+  copy: CopyIcon,
   grip: DotsSixVerticalIcon,
   entity: CubeIcon,
   file: FileIcon,
@@ -55,7 +64,9 @@ const GLYPHS = {
   graph: GraphIcon,
   image: ImageIcon,
   inspect: MagnifyingGlassIcon,
+  key: KeyIcon,
   light: SunIcon,
+  loop: RepeatIcon,
   lut: SwatchesIcon,
   material: PaletteIcon,
   move: ArrowsOutCardinalIcon,
@@ -64,6 +75,7 @@ const GLYPHS = {
   popout: ArrowSquareOutIcon,
   prefab: PackageIcon,
   question: ChatCircleIcon,
+  record: RecordIcon,
   redo: ArrowClockwiseIcon,
   rig: BoneIcon,
   rotate: ArrowsClockwiseIcon,
@@ -72,7 +84,10 @@ const GLYPHS = {
   select: CursorIcon,
   settings: GearIcon,
   step: SkipForwardIcon,
+  stepBack: CaretLeftIcon,
   stop: StopIcon,
+  toEnd: SkipForwardIcon,
+  toFront: SkipBackIcon,
   undo: ArrowCounterClockwiseIcon,
   view: EyeIcon,
   warning: WarningIcon,
