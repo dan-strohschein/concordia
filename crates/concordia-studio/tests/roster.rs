@@ -770,12 +770,16 @@ fn director_coordinates_with_task_team_and_history_tools_only() {
 
 /// The animator's scope (M2 2.4.5, ADR-0073; M12 12.14 adds rigs, keys, previews and undo):
 /// previews, steering, inspection, rigging, keyframing and the team tools.
-const ANIMATOR_TOOLS: [&str; 35] = [
+const ANIMATOR_TOOLS: [&str; 39] = [
+    "anim_clip_apply",
+    "anim_clip_copy",
+    "anim_clip_get",
     "anim_inspect",
     "anim_key_delete",
     "anim_key_get",
     "anim_key_set",
     "anim_preview",
+    "anim_render",
     "asset_import",
     "asset_list",
     "capture_screenshot",

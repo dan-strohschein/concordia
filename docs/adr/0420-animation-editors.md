@@ -1,5 +1,5 @@
 # ADR-0420: The animation editors
-- Status: Proposed (M20 20.0, the author's decisions 2026-12-08)
+- Status: Accepted (M20 20.9, 2026-12-08: the Sequence editor is built, 20.1–20.8; proposed at 20.0 on the author's decisions)
 - Date: 2026-12-08
 - Builds on: ADR-0381 (the tabbed workspace), ADR-0385 (the material editor's preview slot and re-reads), ADR-0380 (Nightfall)
 

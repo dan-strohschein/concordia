@@ -70,6 +70,8 @@ mod m1_mcp_coverage;
 mod m1_mcp_screenshot;
 #[path = "../gates/m1_physics_golden.rs"]
 mod m1_physics_golden;
+#[path = "../gates/m20_sequence.rs"]
+mod m20_sequence;
 #[path = "../gates/m2_lamplight.rs"]
 mod m2_lamplight;
 #[path = "../gates/m3_live_studio.rs"]

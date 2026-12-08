@@ -13,6 +13,13 @@ Importing: File → Import… brings a Godot 4 project (pick its `project.godot`
 
 Viewport controls: middle-drag (or Alt + left-drag) orbits, add Shift to pan, the wheel zooms; on a trackpad a two-finger swipe pans and a pinch zooms; hold the right button to look around and fly with W/A/S/D (Q/E down and up, Shift faster); F frames the selection; Help → Viewport Controls lists them all, and Editor → Settings… sets the sensitivities.
 
+Animation tabs (ADR-0420): double-click a `.clip.ron`, or expand a model in the FileSystem dock and double-click one of its clips, to open the Animation Sequence editor, laid out like Unreal's: Asset Details and the Skeleton Tree on the left, the viewport, Details and Preview Scene Settings on the right, and the timeline over the Asset Browser. Space plays, ←/→ step a frame, and every divider drags. Imported clips are read-only until **Create Editable Copy**, though their notifies can still be edited. The timeline has three groups:
+- **Notifies:** right-click a track to add one, then drag it across time and tracks.
+- **Curves:** a dope sheet of control keys, with **Edit Curve** for the curve editor.
+- **Tracks:** a bone's additive layers. Select a bone, then type or drag its layer fields in Details to preview. **Key** writes the change, **Auto Key** keys each change as it is made, and **Apply Layers** bakes the layers into the motion.
+
+Every edit saves at once, and ⌘Z undoes it.
+
 Code tabs: double-click a text file in the FileSystem dock (a script, `concordia.toml`, a shader, any `.ron`; hold ⌥ to open a scene or graph as text). ⌘S saves, ⌘Z / ⇧⌘Z undo and redo the tab's typing, ⌘F finds and replaces, ⌥⌘G goes to a line, and ⌘W closes the tab (asking first if it has unsaved changes).
 
 Material tabs (ADR-0385): double-click a `.material.ron` to open it with a rendered preview on the left and its settings on the right. Drag the preview to orbit and scroll to zoom; the bar beneath switches the shape (sphere, cube, plane), the lighting (studio, outdoor, night) and the background (sky, dark, checker). A setting previews while it moves and saves when let go: one ⌘Z undoes it. Drop an image from the FileSystem dock on a texture slot, or click the file button beside it to choose one (the system file picker, opened in the project folder; in a browser, a list of the project's images). **Edit in Graph** opens the material's layers as a node graph: add Layer, Stack, Blend and Coverage cards from the palette, wire them into the Output, and select a card to change it. A card not wired in yet isn't saved (the bar says why); Tidy lays the cards out again.
