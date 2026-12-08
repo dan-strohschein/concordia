@@ -100,6 +100,19 @@ pub fn load_prefab(engine: &mut Engine, asset: &AssetRef) -> Result<PrefabDoc, A
     })
 }
 
+/// Each skinned entity of `prefab` with its skin, in the prefab's order.
+pub fn prefab_skins(prefab: &PrefabDoc) -> Vec<(EntityId, AssetRef)> {
+    prefab
+        .entities
+        .iter()
+        .filter_map(|e| {
+            let json = e.components.get("Skinned")?.to_json().ok()?;
+            let skinned: crate::Skinned = serde_json::from_value(json).ok()?;
+            Some((e.id, skinned.skin))
+        })
+        .collect()
+}
+
 /// Sets the root's parent and translation.
 fn place(components: &mut BTreeMap<String, Value>, parent: Option<EntityId>, at: Option<[f32; 3]>) {
     if let Some(parent) = parent {

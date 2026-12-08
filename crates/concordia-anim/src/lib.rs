@@ -26,6 +26,7 @@ mod posing;
 mod presented;
 mod preview;
 mod processors;
+mod reads;
 mod rig_view;
 mod skeleton;
 mod skin;
@@ -33,7 +34,7 @@ mod source;
 mod tween;
 
 pub use attach::{ATTACH, BoneAttachment};
-pub use clip::{BoundClip, validate_clip};
+pub use clip::{BoundClip, PartSample, sample_channel, validate_clip};
 pub use clip_import::{ClipBaker, ClipImporter, importers};
 pub use clip_text::{
     Axis, BoneTrack, CLIP_VERSION, ChannelName, ChannelNameError, Clip, ClipCurves, ClipDiagnostic,
@@ -63,11 +64,17 @@ pub use pose::{
     Pose, PoseBlend, add_transform, blend_transform, matrix_transform, transform_matrix,
 };
 pub use posing::{
-    BoneOverride, CharacterPose, ClipInput, DEFAULT_IMPORTED_RATE, PoseInputs, pose_character,
+    BoneOverride, CharacterPose, ClipInput, DEFAULT_IMPORTED_RATE, PoseInputs, euler_degrees,
+    from_euler_degrees, pose_character,
 };
 pub use presented::{PresentedPose, register_presentation};
 pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews, clip_pose};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
+pub use reads::{
+    AnimClipGet, AnimClips, AnimSkeleton, BonePart, BoneRow, BoneSamples, ClipGetParams,
+    ClipGetResult, ClipKind, ClipRow, ClipsParams, ClipsResult, EventRow, ResolvedClip,
+    SkeletonBone, SkeletonParams, SkeletonResult, model_skin, resolve_clip,
+};
 pub use rig_view::{
     ControlKind, ControlShape, ControlShapeKind, RigView, RigViewSource, ViewChain, ViewControl,
 };

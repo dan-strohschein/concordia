@@ -115,6 +115,14 @@ fn checked_dir(root: &Path, dir: &str) -> Result<std::path::PathBuf, ApiError> {
     }
 }
 
+/// Project-relative paths of every visible file in the project at `root`, sidecars left out,
+/// sorted.
+pub fn project_paths(root: &Path) -> Vec<String> {
+    let mut paths: Vec<String> = walk(root, root).into_iter().map(|(p, _)| p).collect();
+    paths.sort();
+    paths
+}
+
 /// Project-relative paths and sizes of the visible files under `dir`.
 fn walk(root: &Path, dir: &Path) -> Vec<(String, u64)> {
     ignore::WalkBuilder::new(dir)

@@ -61,7 +61,7 @@ pub use embedding::{
     Deformed, Embedded, Embedding, corners as triangle_corners, triangle_normal, vertex_normals,
 };
 pub use error::AssetError;
-pub use files::{FileKind, ProjectFile, ProjectFiles};
+pub use files::{FileKind, ProjectFile, ProjectFiles, project_paths};
 pub use image_importer::{
     ChannelMap, ChannelSource, ColorSpace, ImageImporter, ImageSettings, decode as decode_image,
 };
@@ -89,7 +89,7 @@ pub use meshlet_stats::{
 pub use module::{
     AssetImport, AssetImportParams, AssetImportResult, AssetList, AssetsModule, WatchFactory,
 };
-pub use prefab_method::{PrefabInstantiate, load_prefab};
+pub use prefab_method::{PrefabInstantiate, load_prefab, prefab_skins};
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;

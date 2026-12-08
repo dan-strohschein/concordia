@@ -278,16 +278,13 @@ struct Character {
 impl Character {
     fn load(engine: &mut Engine, mesh: &AssetRef) -> Result<Self, ApiError> {
         let prefab = load_prefab(engine, mesh).map_err(|e| e.at("/mesh"))?;
-        let mut skins = Vec::new();
-        let mut meshes = Vec::new();
-        for entity in &prefab.entities {
-            if let Some(skinned) = component::<Skinned>(entity, "Skinned") {
-                skins.push((entity.id, skinned.skin));
-            }
-            if let Some(renderer) = component::<MeshRenderer>(entity, "MeshRenderer") {
-                meshes.push(renderer.mesh);
-            }
-        }
+        let skins = concordia_assets::prefab_skins(&prefab);
+        let meshes: Vec<AssetRef> = prefab
+            .entities
+            .iter()
+            .filter_map(|entity| component::<MeshRenderer>(entity, "MeshRenderer"))
+            .map(|renderer| renderer.mesh)
+            .collect();
         if skins.is_empty() {
             return Err(bad("/mesh", format!("{mesh} has no skinned mesh to pose")));
         }

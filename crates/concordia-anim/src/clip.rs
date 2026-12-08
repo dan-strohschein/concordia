@@ -197,6 +197,31 @@ impl BoundClip {
     }
 }
 
+/// One part of a bone at some time: translation or scale (xyz), or a rotation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PartSample {
+    /// Translation or scale.
+    Vec3([f32; 3]),
+    /// Rotation.
+    Rotation(Quat),
+}
+
+/// `channel` sampled at each of `times` (seconds) exactly as a bound clip plays it; empty for
+/// morph target weights.
+pub fn sample_channel(channel: &Channel, times: &[f32]) -> Vec<PartSample> {
+    if channel.path == ChannelPath::Weights || channel.times.is_empty() {
+        return Vec::new();
+    }
+    let t = track(channel, 0);
+    times
+        .iter()
+        .map(|&time| match t.path {
+            ChannelPath::Rotation => PartSample::Rotation(rotation(&t, time)),
+            _ => PartSample::Vec3(vec3(&t, time)),
+        })
+        .collect()
+}
+
 /// A channel as a track, with rotation values (not tangents) normalized.
 fn track(c: &Channel, joint: usize) -> Track {
     let mut values = c.values.clone();
