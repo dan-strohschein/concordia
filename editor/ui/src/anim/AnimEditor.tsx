@@ -24,7 +24,7 @@ import {
   type RenderResult,
   type SceneSettings,
 } from "./clip";
-import { AssetDetails, BoneDetails, ChannelDetails, NotifyDetails } from "./Details";
+import { AssetDetails, BoneDetails, ChannelDetails, type LayerPart, LayerDetails, NotifyDetails } from "./Details";
 import { type Playback, seek, setSpeed, STOPPED, tick, type Timing } from "./playback";
 import { PreviewSettings } from "./PreviewSettings";
 import type { Skeleton } from "./skeleton";
@@ -34,6 +34,7 @@ import { useCurveSamples } from "./timeline/CurveEditor";
 import type { Key } from "./timeline/keys";
 import { type NotifyRef, Timeline } from "./timeline/Timeline";
 import { Transport, transportKey } from "./Transport";
+import { useBoneLayer } from "./useBoneLayer";
 
 interface Props {
   session: EditorSession;
@@ -58,6 +59,14 @@ interface ProjectFile {
 }
 
 const NO_CONTROLS: Record<string, number> = {};
+const NO_PARTS: LayerPart[] = [];
+
+/** Values changed in Details but not keyed: control channels and bone layer channels. */
+interface Pending {
+  frame: number;
+  controls: Record<string, number>;
+  layers: Record<string, number>;
+}
 const NO_KEYS: Key[] = [];
 
 /** A model the Preview Mesh menu offers. */
@@ -88,7 +97,7 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
   const [projectFiles, setProjectFiles] = useState<ProjectFile[]>([]);
   const [channel, setChannel] = useState<string>();
   const [rigChannels, setRigChannels] = useState<RigChannel[]>([]);
-  const [pending, setPending] = useState<{ frame: number; values: Record<string, number> }>();
+  const [pending, setPending] = useState<Pending>();
   const [autoKey, setAutoKey] = useState(false);
   const onRendered = useCallback((r: RenderResult) => setDrawn(r.mesh), []);
 
@@ -144,15 +153,27 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
   }, [session, rigPath, revision]);
   const frameNow = Math.round(playback.frame);
   // Previewed control values hold until keyed or until the playhead leaves their frame.
-  const controls = useMemo(
-    () => (pending !== undefined && pending.frame === frameNow ? pending.values : NO_CONTROLS),
-    [pending, frameNow],
-  );
+  const held = pending !== undefined && pending.frame === frameNow ? pending : undefined;
+  const controls = held?.controls ?? NO_CONTROLS;
+  const layerPreview = held?.layers ?? NO_CONTROLS;
   const channelKeys =
     channel === undefined ? undefined : (info?.curves as Record<string, Key[]> | undefined)?.[channel];
   const probe = useMemo(() => [frameNow], [frameNow]);
   const sampled = useCurveSamples(session, channelKeys ?? NO_KEYS, probe)?.[0];
   const animated = useMemo(() => new Set(info?.bones.map((b) => b.bone) ?? []), [info]);
+  const parts = useMemo(
+    () => (info?.bones.find((b) => b.bone === selected)?.parts.map((p) => p.part) ?? NO_PARTS) as LayerPart[],
+    [info, selected],
+  );
+  const layered = info?.kind === "text" && Object.keys(info.layers ?? {}).length > 0;
+  const boneNow = useBoneLayer(
+    session,
+    clip,
+    selected !== undefined && animated.has(selected) ? selected : undefined,
+    frameNow,
+    revision,
+    layered,
+  );
 
   const timing: Timing = { rate: info?.rate ?? 30, frames: info?.frames ?? 1 };
   usePlaybackClock(playback.playing && shown, timing, setPlayback);
@@ -175,24 +196,42 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
     }
     setError(`every copy name next to ${first} is taken`);
   };
-  const keyNow = (values: Record<string, number>) =>
-    session
-      .call("anim.key_set", {
-        path: clip,
-        keys: Object.entries(values).map(([name, value]) => ({ channel: name, frame: frameNow, value })),
-        actor: EDITOR_ACTOR,
-      })
-      .then(
-        () => {
-          setPending(undefined);
-          refresh();
-        },
-        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
-      );
-  const setControl = (name: string, value: number) => {
-    if (autoKey) void keyNow({ [name]: value });
-    else setPending({ frame: frameNow, values: { ...controls, [name]: value } });
+  /** Keys control values (curves) and bone layer values (layers) at the playhead. */
+  const keyNow = async (values: { controls?: Record<string, number>; layers?: Record<string, number> }) => {
+    try {
+      for (const [target, set] of [
+        ["curves", values.controls],
+        ["layers", values.layers],
+      ] as const) {
+        if (set === undefined || Object.keys(set).length === 0) continue;
+        await session.call("anim.key_set", {
+          path: clip,
+          target,
+          keys: Object.entries(set).map(([name, value]) => ({ channel: name, frame: frameNow, value })),
+          actor: EDITOR_ACTOR,
+        });
+      }
+      setPending(undefined);
+      refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
+  const hold = (change: Partial<Pick<Pending, "controls" | "layers">>) =>
+    setPending({
+      frame: frameNow,
+      controls: { ...controls, ...change.controls },
+      layers: { ...layerPreview, ...change.layers },
+    });
+  const setControl = (name: string, value: number) => {
+    if (autoKey) void keyNow({ controls: { [name]: value } });
+    else hold({ controls: { [name]: value } });
+  };
+  const setLayer = (name: string, value: number) => {
+    if (autoKey) void keyNow({ layers: { ...layerPreview, [name]: value } });
+    else hold({ layers: { [name]: value } });
+  };
+  const unkeyed = Object.keys(controls).length + Object.keys(layerPreview).length;
   const apply = (edits: unknown[]) =>
     session
       .call("anim.clip_apply", { clip, edits, actor: EDITOR_ACTOR })
@@ -243,9 +282,9 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
           <Icon name="copy" size={12} /> Create Editable Copy
         </Button>
         <Button
-          disabled={info.kind !== "text" || Object.keys(controls).length === 0}
-          title="Key the previewed control values at the playhead"
-          onClick={() => void keyNow(controls)}
+          disabled={info.kind !== "text" || unkeyed === 0}
+          title="Key the previewed control and bone values at the playhead"
+          onClick={() => void keyNow({ controls, layers: layerPreview })}
         >
           <Icon name="key" size={12} /> Key
         </Button>
@@ -253,7 +292,7 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
           disabled={info.kind !== "text"}
           aria-pressed={autoKey}
           className={autoKey ? "cn-anim-autokey" : undefined}
-          title="Key each control change as it is made"
+          title="Key each control or bone change as it is made"
           onClick={() => setAutoKey(!autoKey)}
         >
           <Icon name="record" size={12} /> Auto Key
@@ -336,6 +375,7 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
             mesh={meshOverride}
             scene={scene}
             controls={controls}
+            layers={info.kind === "text" ? layerPreview : undefined}
             selected={selected}
             onRendered={onRendered}
             onPick={setSelected}
@@ -364,6 +404,18 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
                     previewing={controls[channel] !== undefined}
                     readOnly={info.kind !== "text"}
                     onValue={(v) => setControl(channel, v)}
+                  />
+                ) : selected !== undefined && animated.has(selected) ? (
+                  <LayerDetails
+                    bone={selected}
+                    frame={frameNow}
+                    pose={boneNow.pose}
+                    parts={parts}
+                    values={{ ...boneNow.values, ...layerPreview }}
+                    previewing={new Set(Object.keys(layerPreview))}
+                    readOnly={info.kind !== "text"}
+                    onLive={(c, v) => hold({ layers: { [c]: v } })}
+                    onValue={setLayer}
                   />
                 ) : (
                   <BoneDetails
@@ -399,6 +451,12 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
             info={info}
             rigChannels={rigChannels}
             channel={channel}
+            bone={selected}
+            onBone={(b) => {
+              setSelected(b);
+              setNotify(undefined);
+              setChannel(undefined);
+            }}
             onChannel={(c) => {
               setChannel(c);
               if (c !== undefined) setNotify(undefined);

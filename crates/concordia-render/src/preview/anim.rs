@@ -69,6 +69,10 @@ pub struct AnimRenderParams {
     /// Rig control channels over the clip's ("<control>.<field>[.<axis>]" → value).
     #[serde(default)]
     pub controls: BTreeMap<String, f32>,
+    /// Text clips: bone layer channels ("<bone>.<part>.<axis>" → value) as if keyed at the shown
+    /// frame, so a layer edit previews exactly as Key would write it.
+    #[serde(default)]
+    pub layers: BTreeMap<String, f32>,
     /// Camera turn around the character, in degrees (0 looks at its front).
     #[serde(default = "default_yaw")]
     #[reflect(default = 30.0, range(min = -360.0, max = 360.0))]
@@ -183,7 +187,7 @@ impl Method for AnimRender {
         check_size(p.width, p.height)?;
         check_orbit(p.yaw, p.pitch, p.distance.unwrap_or(1.0), 0.2..=100.0)?;
         check_frames(p.frames)?;
-        let clip = clip_input(&p)?;
+        let clip = with_layers(engine, clip_input(&p)?, &p)?;
         let rig = parse_ref(p.rig.as_deref(), "/rig")?;
         let mesh = character_asset(engine, &p, clip.as_ref(), rig.as_ref())?;
         let character = Character::load(engine, &mesh)?;
@@ -210,6 +214,56 @@ fn clip_input(p: &AnimRenderParams) -> Result<Option<ClipInput>, ApiError> {
         Some(s) if s.starts_with("asset:") => parse_ref(Some(s), "/clip")?.map(ClipInput::Imported),
         Some(path) => Some(ClipInput::Path(path.to_owned())),
     })
+}
+
+/// `clip` with `p.layers` keyed at the shown frame (a draft); unchanged without layers.
+fn with_layers(
+    engine: &Engine,
+    clip: Option<ClipInput>,
+    p: &AnimRenderParams,
+) -> Result<Option<ClipInput>, ApiError> {
+    if p.layers.is_empty() {
+        return Ok(clip);
+    }
+    let mut draft = match clip {
+        Some(ClipInput::Draft(draft)) => *draft,
+        Some(ClipInput::Path(path)) => concordia_anim::read_clip_file(engine, &path)?
+            .ok_or_else(|| bad("/clip", format!("no clip at {path}")))?,
+        _ => {
+            return Err(bad(
+                "/layers",
+                "layers preview on text clips only".to_owned(),
+            ));
+        }
+    };
+    let frame = p.frame.round().clamp(0.0, draft.frames as f32) as u32;
+    for (channel, value) in &p.layers {
+        let keys = draft.layers.entry(channel.clone()).or_default();
+        let key = keys
+            .iter()
+            .find(|k| k.frame == frame)
+            .copied()
+            .unwrap_or(concordia_anim::Key {
+                frame,
+                value: 0.0,
+                interp: Default::default(),
+                tangent: Default::default(),
+            });
+        concordia_anim::put_key(
+            keys,
+            concordia_anim::Key {
+                value: *value,
+                ..key
+            },
+        );
+    }
+    let problems = draft.validate();
+    if let Some(first) = problems.first() {
+        return Err(
+            bad("/layers", concordia_anim::describe_clip(&problems)).suggest([first.path.clone()])
+        );
+    }
+    Ok(Some(ClipInput::Draft(Box::new(draft))))
 }
 
 fn parse_ref(text: Option<&str>, at: &str) -> Result<Option<AssetRef>, ApiError> {

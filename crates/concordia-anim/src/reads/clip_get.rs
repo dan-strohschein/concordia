@@ -316,12 +316,14 @@ fn chosen_bones(p: &ClipGetParams, rows: &[BoneRow]) -> Result<Vec<String>, ApiE
     Ok(asked.clone())
 }
 
+/// A text clip's bone samples as it plays: layers folded in.
 fn text_samples(clip: &Clip, bones: &[String], (from, to): (u32, u32)) -> Vec<BoneSamples> {
     let window = |n: usize| (from as usize).min(n)..(to as usize + 1).min(n);
+    let layered = clip.layered_bones(Some(bones));
     bones
         .iter()
         .filter_map(|bone| {
-            let track = clip.bones.get(bone)?;
+            let track = layered.get(bone)?;
             let some = |v: Vec<[f32; 3]>| (!v.is_empty()).then_some(v);
             Some(BoneSamples {
                 bone: bone.clone(),

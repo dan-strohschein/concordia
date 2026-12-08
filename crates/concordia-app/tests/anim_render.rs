@@ -338,3 +338,58 @@ fn an_editable_copy_renders_like_its_imported_clip() {
         assert!(moved < 0.5, "frame {frame}: joints differ by {moved} px");
     }
 }
+
+/// A layer edit (M20 20.8) previews through `layers` exactly as Key then writes it: the preview
+/// moves the bone, and the keyed clip renders the same pose. Imported clips refuse `layers`.
+#[test]
+fn a_layer_preview_renders_what_keying_it_writes() {
+    let Some(mut stage) = Stage::new() else {
+        return;
+    };
+    let copy = "assets/anim/clips/walk_layer.clip.ron";
+    stage.ok(
+        "anim.clip_copy",
+        json!({"clip": WALK, "path": copy, "actor": ACTOR}),
+    );
+    let clip = stage.ok("anim.clip_get", json!({"clip": copy}));
+    let bone = clip["bones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| {
+            b["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["part"] == "rotation")
+        })
+        .unwrap()["bone"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let channel = format!("{bone}.rotation.z");
+    let (plain, _) = stage.render(json!({"clip": copy, "frame": 10.0}));
+    let (preview, _) =
+        stage.render(json!({"clip": copy, "frame": 10.0, "layers": {&channel: 40.0}}));
+    let (zero, _) = stage.render(json!({"clip": copy, "frame": 10.0, "layers": {&channel: 0.0}}));
+    assert!(
+        joints_moved(&plain, &zero) < 0.5,
+        "a zero layer changes nothing"
+    );
+    assert!(
+        joints_moved(&plain, &preview) > 2.0,
+        "the layer turns {bone}"
+    );
+    stage.ok(
+        "anim.key_set",
+        json!({"path": copy, "target": "layers", "actor": ACTOR,
+            "keys": [{"channel": channel, "frame": 10, "value": 40.0}]}),
+    );
+    let (keyed, _) = stage.render(json!({"clip": copy, "frame": 10.0}));
+    let d = joints_moved(&preview, &keyed);
+    assert!(d < 0.5, "the keyed clip renders the preview ({d} px)");
+    let e = stage
+        .call(json!({"clip": WALK, "frame": 10.0, "layers": {&channel: 40.0}}))
+        .unwrap_err();
+    assert_eq!(pointer(&e), Some("/layers"), "{}", e.message);
+}

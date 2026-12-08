@@ -23,6 +23,21 @@ expression: params_schema(&method)
       "title": "Interp",
       "x-concordia-type": "Interp"
     },
+    "KeyGroup": {
+      "description": "Which keyed channels an edit addresses.",
+      "oneOf": [
+        {
+          "const": "curves",
+          "description": "Control curves (`\"<control>.<field>[.<axis>]\"`)."
+        },
+        {
+          "const": "layers",
+          "description": "Additive bone layers (`\"<bone>.<part>.<axis>\"`)."
+        }
+      ],
+      "title": "KeyGroup",
+      "x-concordia-type": "KeyGroup"
+    },
     "KeySpec": {
       "additionalProperties": false,
       "description": "One key to set.",
@@ -190,6 +205,17 @@ expression: params_schema(&method)
         }
       ],
       "description": "The rig whose controls the channels key (\"asset:<id>\" of a .rig.ron); needed to create a clip."
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/KeyGroup"
+        }
+      ],
+      "description": "Curves (control channels, the default) or layers (additive bone channels)."
     }
   },
   "required": [

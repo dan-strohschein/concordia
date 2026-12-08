@@ -17,6 +17,10 @@ export type Tangent =
        */
       User: never[];
     };
+/**
+ * Which keyed channels an edit addresses.
+ */
+export type KeyGroup = "curves" | "layers";
 
 /**
  * `anim.key_set` params.
@@ -50,6 +54,10 @@ export interface MethodAnimKeySetParams {
    * The rig whose controls the channels key ("asset:<id>" of a .rig.ron); needed to create a clip.
    */
   rig?: null | string;
+  /**
+   * Curves (control channels, the default) or layers (additive bone channels).
+   */
+  target?: null | KeyGroup;
 }
 /**
  * One key to set.

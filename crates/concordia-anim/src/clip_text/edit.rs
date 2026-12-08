@@ -143,6 +143,13 @@ pub enum ClipEdit {
         /// The new name.
         to: String,
     },
+    /// Bakes the layers of `bones` (default every layer) into their bone tracks and removes them
+    /// (Apply Layers): the clip plays the same, with plain tracks.
+    ApplyLayers {
+        /// The bones.
+        #[serde(default)]
+        bones: Option<Vec<String>>,
+    },
     /// Removes the layers of `bones` (default every layer).
     RemoveLayers {
         /// The bones.
@@ -180,6 +187,7 @@ impl ClipEdit {
                 | Self::DeleteKeys { .. }
                 | Self::MoveKeys { .. }
                 | Self::SetKeyShape { .. }
+                | Self::ApplyLayers { .. }
                 | Self::RemoveLayers { .. }
         )
     }
@@ -243,6 +251,13 @@ impl ClipEdit {
                     set(&mut keys[i].tangent, *tangent);
                 }
             }
+            Self::ApplyLayers { bones } => {
+                // Checks the bones first, so a refused edit bakes nothing.
+                let mut layered = clip.clone();
+                remove_layers(&mut layered, bones.as_deref())?;
+                layered.bones = clip.layered_bones(bones.as_deref());
+                *clip = layered;
+            }
             Self::RemoveLayers { bones } => remove_layers(clip, bones.as_deref())?,
             _ => return Ok(false),
         }
@@ -264,7 +279,19 @@ fn set<T>(field: &mut T, value: Option<T>) {
     }
 }
 
-fn group_mut(clip: &mut Clip, on: KeyGroup) -> &mut std::collections::BTreeMap<String, Vec<Key>> {
+/// `clip`'s channels of group `on`.
+pub fn group(clip: &Clip, on: KeyGroup) -> &std::collections::BTreeMap<String, Vec<Key>> {
+    match on {
+        KeyGroup::curves => &clip.curves,
+        KeyGroup::layers => &clip.layers,
+    }
+}
+
+/// `clip`'s channels of group `on`, to change.
+pub fn group_mut(
+    clip: &mut Clip,
+    on: KeyGroup,
+) -> &mut std::collections::BTreeMap<String, Vec<Key>> {
     match on {
         KeyGroup::curves => &mut clip.curves,
         KeyGroup::layers => &mut clip.layers,

@@ -329,6 +329,7 @@ test("a_previewed_control_value_renders_and_key_commits_it", async () => {
   });
   expect(engine.called("anim.key_set").at(-1)).toEqual({
     path: WAVE,
+    target: "curves",
     keys: [{ channel: HEAD, frame: 0, value: 0.25 }],
     actor: "human:local",
   });

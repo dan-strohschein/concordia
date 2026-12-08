@@ -4,6 +4,8 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Locator, Page } from "@playwright/test";
+
 import { expect, REPO, test } from "./engine";
 
 test.use({ project: { example: "m12-rig", scene: "scenes/mannequin.scene.ron" } });
@@ -245,3 +247,89 @@ test("curves_edit_keys_add_channels_and_key_previewed_values", async ({ page, en
   await page.keyboard.press("Control+z");
   await expect.poll(() => readFileSync(file, "utf8")).toBe(keyed);
 });
+
+// M20 20.8: bone layers on the real engine. On an editable copy of the walk, a bone's rotation
+// layer previews in the render, Key writes it, the Tracks group lists it, and Apply Layers bakes it
+// into the bone's motion: the pose at the playhead is what the layer made it.
+test("a_bone_layer_previews_keys_and_applies", async ({ page, engine }) => {
+  const shots = join(REPO, "target/m20/20.8");
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const files = page.getByRole("tree", { name: "Project files" });
+  await expect(files.getByText("mannequin.glb")).toBeVisible({ timeout: 30_000 });
+  await files.getByRole("button", { name: "Show mannequin.glb's animations" }).click();
+  await files.getByText("walk", { exact: true }).dblclick();
+  await expect(page.getByRole("note")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("note").getByRole("button", { name: "Create Editable Copy" }).click();
+  await expect(page.getByRole("note")).toHaveCount(0, { timeout: 30_000 });
+  const picture = page.getByRole("img", { name: "Animation viewport" }).locator("img").last();
+  await expect(picture).toBeVisible({ timeout: 60_000 });
+  const file = join(engine.dir, "assets/characters/walk.clip.ron");
+  await expect.poll(() => existsSync(file)).toBe(true);
+
+  // Step to frame 10 and pick the right upper arm.
+  const scrub = page.getByRole("slider", { name: "Scrub" }).last();
+  await page
+    .getByLabel("Timeline editor")
+    .last()
+    .click({ position: { x: 5, y: 5 } });
+  for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
+  await expect(scrub).toHaveAttribute("aria-valuenow", "10");
+  await page.getByRole("tab", { name: "Skeleton Tree" }).last().click();
+  await page.getByRole("tree", { name: "Skeleton Tree" }).getByRole("treeitem", { name: "upper_arm_r" }).click();
+  const details = page.getByLabel("Bone upper_arm_r");
+  await expect(details).toBeVisible();
+  const rotation = details.locator("dd").nth(3);
+  await expect(rotation).not.toHaveText("…");
+  const before = (await rotation.textContent()) ?? "";
+
+  // Preview a 40° turn, see the settled render change, then Key it as a layer.
+  const shown = await settled(page, picture);
+  const z = details.getByRole("textbox", { name: "Rotation Z" });
+  await z.fill("40");
+  await z.press("Enter");
+  await expect(page.getByText("Layer (not keyed)")).toBeVisible();
+  await expect.poll(() => settled(page, picture), { timeout: 30_000 }).not.toBe(shown);
+  await page.screenshot({ path: join(shots, "layer-preview.png") });
+  await page.getByRole("button", { name: /^Key$/ }).click();
+  await expect.poll(() => readFileSync(file, "utf8")).toContain('"upper_arm_r.rotation.z"');
+  await expect(page.getByText("Layer (not keyed)")).toHaveCount(0);
+  const tracks = page.getByRole("grid", { name: "Track keys" });
+  await expect(tracks.getByRole("gridcell", { name: /^upper_arm_r\.rotation\.z key at 10/ })).toBeVisible();
+  await expect(z).toHaveValue("40", { timeout: 10_000 });
+  await expect
+    .poll(async () => (await rotation.textContent()) ?? "…", { timeout: 10_000 })
+    .not.toMatch(new RegExp(`^(…|${before.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})$`));
+  const layered = (await rotation.textContent()) ?? "";
+  await settled(page, picture);
+  await page.screenshot({ path: join(shots, "layer-keyed.png") });
+
+  // Apply Layers: the layer is gone from the file and the pose stays what the layer made it.
+  await page.getByRole("button", { name: "Tracks menu" }).click();
+  await page.getByRole("menuitem", { name: "Apply Layers" }).click();
+  await expect.poll(() => readFileSync(file, "utf8")).not.toContain("layers");
+  await expect(tracks.getByRole("gridcell")).toHaveCount(0);
+  await expect(z).toHaveValue("0", { timeout: 10_000 });
+  await expect(rotation).toHaveText(layered, { timeout: 10_000 });
+  await settled(page, picture);
+  await page.screenshot({ path: join(shots, "layers-applied.png") });
+
+  await page
+    .getByLabel("Timeline editor")
+    .last()
+    .click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => readFileSync(file, "utf8")).toContain('"upper_arm_r.rotation.z"');
+});
+
+/** The viewport image once it stops changing (the settled frame, not a quick one). */
+async function settled(page: Page, picture: Locator): Promise<string | null> {
+  let last = await picture.getAttribute("src");
+  for (;;) {
+    await page.waitForTimeout(600);
+    const now = await picture.getAttribute("src");
+    if (now === last) return now;
+    last = now;
+  }
+}

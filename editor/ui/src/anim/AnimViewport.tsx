@@ -30,6 +30,8 @@ interface Props {
   scene?: SceneSettings | undefined;
   /** Previewed control values (channel → value) over the clip's. */
   controls?: Record<string, number> | undefined;
+  /** Previewed bone layer values (channel → value), as if keyed at `frame`. */
+  layers?: Record<string, number> | undefined;
   /** A click (not a drag) picked this joint, or nothing. */
   onPick?: (bone: string | undefined) => void;
 }
@@ -42,7 +44,7 @@ export const SETTLE_MS = 180;
 
 export function AnimViewport(props: Props) {
   const { session, clip, frame, playing, view, onView, shown, selected, onRendered, revision = 0 } = props;
-  const { mesh, scene, controls, onPick } = props;
+  const { mesh, scene, controls, layers, onPick } = props;
   const press = useRef<{ x: number; y: number } | undefined>(undefined);
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 512, height: 512 });
@@ -96,6 +98,7 @@ export function AnimViewport(props: Props) {
           mesh,
           scene,
           controls,
+          layers,
           selected,
         }) as Record<string, unknown>,
       );
@@ -103,7 +106,7 @@ export function AnimViewport(props: Props) {
     if (playing) return;
     const settle = setTimeout(() => ask(false), SETTLE_MS);
     return () => clearTimeout(settle);
-  }, [queue, clip, frame, playing, view, size, shown, selected, revision, mesh, scene, controls]);
+  }, [queue, clip, frame, playing, view, size, shown, selected, revision, mesh, scene, controls, layers]);
 
   return (
     <div

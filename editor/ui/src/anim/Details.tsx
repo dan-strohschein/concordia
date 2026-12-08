@@ -1,8 +1,10 @@
 // Asset Details and Details (M20 20.5), built from the inspector's property rows. Asset Details
 // shows the clip's header, editable on text clips (each change one `anim.clip_apply`); Details
-// shows the selected bone at rest.
+// shows the selected bone: at rest, or (20.8) its pose at the playhead and its additive layer,
+// whose fields drag to preview and key like Unreal's bone transform.
 import type { Field } from "../inspector/widgets";
 import { formatNumber, Rows } from "../inspector/fields";
+import { DragNumber } from "../ui/DragNumber";
 import { DraftField } from "../ui/Field";
 import "../ui/styles";
 import type { ClipInfo } from "./clip";
@@ -92,6 +94,96 @@ export function BoneDetails({ bone, parent }: BoneProps) {
           ["Scale", vec(bone.scale)],
         ]}
       />
+    </div>
+  );
+}
+
+/** A bone's local transform at one frame (Euler degrees), each part present when animated. */
+export interface BonePose {
+  translation?: number[] | null | undefined;
+  rotation?: number[] | null | undefined;
+  scale?: number[] | null | undefined;
+}
+
+/** The parts a layer adds to, and each one's value with no layer. */
+export const LAYER_PARTS = [
+  { part: "translation", label: "Translation", rest: 0, step: 0.01 },
+  { part: "rotation", label: "Rotation", rest: 0, step: 0.5 },
+  { part: "scale", label: "Scale", rest: 1, step: 0.01 },
+] as const;
+export type LayerPart = (typeof LAYER_PARTS)[number]["part"];
+const AXES = ["x", "y", "z"] as const;
+
+/** A layer channel's name (`<bone>.<part>.<axis>`). */
+export const layerChannel = (bone: string, part: LayerPart, axis: string) => `${bone}.${part}.${axis}`;
+
+interface LayerProps {
+  bone: string;
+  frame: number;
+  /** The clip's motion of the bone at the playhead, layers included (undefined while read). */
+  pose: BonePose | undefined;
+  /** The parts the clip animates (the ones a layer can add to). */
+  parts: readonly LayerPart[];
+  /** Each layer channel's value at the playhead (missing: no layer). */
+  values: Readonly<Record<string, number>>;
+  /** Layer channels changed but not keyed. */
+  previewing: ReadonlySet<string>;
+  /** Imported motion: the layer can't change. */
+  readOnly: boolean;
+  /** A field is being dragged. */
+  onLive: (channel: string, value: number) => void;
+  /** A field's change is finished. */
+  onValue: (channel: string, value: number) => void;
+}
+
+/** One part of a pose, short (two decimals): "…" while read, "Not animated" when the clip leaves it. */
+function posePart(pose: BonePose | undefined, part: LayerPart): string {
+  if (pose === undefined) return "…";
+  const v = pose[part];
+  return v === undefined || v === null ? "Not animated" : v.map((n) => String(Number(n.toFixed(2)))).join(", ");
+}
+
+/** The selected animated bone at the playhead: its pose and its additive layer's fields. */
+export function LayerDetails(props: LayerProps) {
+  const { bone, frame, pose, parts, values, previewing, readOnly, onLive, onValue } = props;
+  return (
+    <div className="cn-anim-details" aria-label={`Bone ${bone}`}>
+      <Facts
+        rows={[
+          ["Bone", bone],
+          ["Frame", String(frame)],
+          ["Translation", posePart(pose, "translation")],
+          ["Rotation (°)", posePart(pose, "rotation")],
+          ["Scale", posePart(pose, "scale")],
+        ]}
+      />
+      <div className="cn-anim-pane-title">Layer{previewing.size > 0 ? " (not keyed)" : ""}</div>
+      {readOnly ? (
+        <p className="cn-anim-empty">Create an editable copy to layer this bone.</p>
+      ) : (
+        LAYER_PARTS.filter((p) => parts.includes(p.part)).map((p) => (
+          <div key={p.part} className="cn-anim-layer" role="group" aria-label={`${p.label} layer`}>
+            <span>{p.part === "rotation" ? "Rotation (°)" : p.label}</span>
+            <span className="cn-anim-axes">
+              {AXES.map((axis) => {
+                const channel = layerChannel(bone, p.part, axis);
+                return (
+                  <DragNumber
+                    key={axis}
+                    label={`${p.label} ${axis.toUpperCase()}`}
+                    handle={axis.toUpperCase()}
+                    value={values[channel] ?? p.rest}
+                    step={p.step}
+                    format={(n) => formatNumber(n)}
+                    onLive={(v) => onLive(channel, v)}
+                    onCommit={(v) => onValue(channel, v)}
+                  />
+                );
+              })}
+            </span>
+          </div>
+        ))
+      )}
     </div>
   );
 }

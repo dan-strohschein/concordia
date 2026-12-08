@@ -43,6 +43,10 @@ export interface ClipParts {
   tracks?: string[];
   events?: { name: string; index: number; frame: number; track: string }[];
   curves?: Record<string, { frame: number; value: number; interp?: string; tangent?: unknown }[]>;
+  /** Bone layer channels (20.8). */
+  layers?: Record<string, { frame: number; value: number }[]>;
+  /** The bones the clip animates and their parts (default: head's rotation). */
+  bones?: { bone: string; parts: string[] }[];
   rig?: string;
 }
 
@@ -65,8 +69,11 @@ export const clipInfo = (imported: boolean, notifies: ClipParts = {}) => ({
   events: notifies.events ?? [],
   curves: notifies.curves ?? {},
   rig: notifies.rig ?? null,
-  layers: {},
-  bones: [{ bone: "head", parts: [{ part: "rotation", keys: [0] }] }],
+  layers: notifies.layers ?? {},
+  bones: (notifies.bones ?? [{ bone: "head", parts: ["rotation"] }]).map((b) => ({
+    bone: b.bone,
+    parts: b.parts.map((part) => ({ part, keys: [0] })),
+  })),
   samples: [],
 });
 

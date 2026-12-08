@@ -7,7 +7,8 @@ use super::validate::ClipDiagnostic;
 use super::{BoneTrack, Clip};
 
 impl Clip {
-    /// Its bone tracks (linear between frames) and events as a clip named `name`; channels bind
+    /// Its bone tracks with their layers folded in (linear between frames) and events as a clip
+    /// named `name`; channels bind
     /// by bone name, and `target` stands in for their prefab entity.
     pub fn bone_clip(&self, name: &str, target: EntityId) -> Result<ClipData, Vec<ClipDiagnostic>> {
         let problems = self.validate();
@@ -16,7 +17,7 @@ impl Clip {
         }
         let times = self.frame_times();
         let channels = self
-            .bones
+            .layered_bones(None)
             .iter()
             .flat_map(|(bone, track)| channels(bone, track, &times, target))
             .collect();

@@ -71,6 +71,13 @@ export interface MethodAnimRenderParams {
    * Height in pixels (1..=1024).
    */
   height?: number;
+  /**
+   * Text clips: bone layer channels ("<bone>.<part>.<axis>" → value) as if keyed at the shown
+   * frame, so a layer edit previews exactly as Key would write it.
+   */
+  layers?: {
+    [k: string]: number;
+  };
   lighting?: PreviewLighting;
   /**
    * The character: a model asset (asset:<id>); default: the clip's model or its rig's.
