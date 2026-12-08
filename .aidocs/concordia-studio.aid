@@ -1494,7 +1494,7 @@
 @fn Policy.bash
 @purpose May `role` run `command`? `concordia plugin approve|grant|revoke` never: approving and granting plugins is a human's...
 @sig (self, role: str?, command: str) -> Decision
-@calls [human_only_plugin_verb, command_matches]
+@calls [human_only_plugin_verb, disguises_concordia_plugin, command_matches]
 @source_file crates/concordia-studio/src/policy.rs
 @source_line 225
 
@@ -2976,16 +2976,76 @@
 @fn human_only_plugin_verb
 @purpose The human-only verb `command` runs (`plugin approve|grant|revoke` anywhere in it, however the binary is reached: a...
 @sig (command: str) -> str?
+@calls [shell_words]
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 328
+@source_line 337
 
 ---
 
 @fn command_matches
-@purpose Shell patterns: `*` matches anything, including spaces and slashes
+@purpose Shell patterns: `*` matches anything, including spaces and slashes, but never a chain, pipe, substitution or redirect
 @sig (pattern: str, command: str) -> bool
 @source_file crates/concordia-studio/src/policy.rs
-@source_line 340
+@source_line 394
+
+---
+
+@const SHELL_SPECIALS
+@purpose Characters that quote, escape, expand, chain or redirect in a shell
+@type str
+@value "'\"\\$`;&|<>\n\r"
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 346
+
+---
+
+@const CHAINING
+@purpose Chains, pipes, substitutions and redirects: a command holding one is never matched by a role's allowlist pattern, so...
+@type [str; 9]
+@value [";", "&", "|", "`", "$(", ">", "<", "\n", "\r"]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 390
+
+---
+
+@fn disguises_concordia_plugin
+@purpose True if `command` may hide what it runs from [`human_only_plugin_verb`]: it runs `concordia … plugin` together with...
+@sig (command: str) -> bool
+@calls [shell_words, is_concordia, dequoted, runs_a_shell]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 351
+
+---
+
+@fn shell_words
+@purpose The command's words after removing the quotes and backslashes the shell would join
+@sig (command: str) -> [str]
+@calls [dequoted]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 363
+
+---
+
+@fn dequoted
+@sig (command: str) -> str
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 371
+
+---
+
+@fn is_concordia
+@purpose `concordia`, or a path to it
+@sig (word: str) -> bool
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 376
+
+---
+
+@fn runs_a_shell
+@purpose True if a word names a shell (`sh`, `bash`, …), as in `sh -c` or a pipe into one
+@sig (words: [str]) -> bool
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 381
 
 ---
 

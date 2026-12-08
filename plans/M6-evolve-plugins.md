@@ -529,6 +529,27 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
   - The in-process (linked) path keeps 6.7a's shadow-and-restore for built-ins and between linked plugins; only clashes with forwarded plugins are refused there. Forwarded removal stays by id, which is now safe because a forwarded id is never shared.
   - `approve` re-locks through the same `relock_current` as `grant`, so approving changed content also drops its grants (it prints nothing new).
 
+#### Review fix: human-only
+- **Finding fixed:** S2 (security review): the human-only boundary for `concordia plugin approve|grant|revoke` could be bypassed from an agent's shell (quoting, escapes, `$(…)`, variables, `sh` pipes, `;` after an allowlisted command), and nothing protected `evolve.lock` from a direct write. Design approved by the author on 2026-12-06.
+- **What changed:**
+  - **The CLI asks a human:** `approve`, `grant` and `revoke` need stdin and stderr to be terminals. They show the id, source, content hash (and approver and library hash, or the capability and resulting scope), and save only once the human types the plugin id. Without a terminal they exit 1, change nothing, and say "run this yourself in a terminal" (`concordia-cli/src/cmd/confirm.rs`).
+  - **Test stand-in:** `CONCORDIA_HUMAN_CONFIRM` is accepted only when it equals the 64-hex random secret in the project's `.concordia/human-confirm.secret`, which only `concordia_evolve::confirm_for_tests` writes (`src/confirm.rs`). A wrong value, or a missing or malformed file, refuses.
+  - **Path gate:** the default `team.toml` gate adds `evolve.lock` and `.concordia/human-confirm.secret` (beside `concordia.toml`), for the file tools (hook) and path-taking engine methods (`concordia mcp`), both through `Policy::write`. `plugin.enable`/`disable` are unaffected.
+  - **Hook:** `human_only_plugin_verb` removes quotes and backslashes before looking for the verb. A new check, `disguises_concordia_plugin`, denies a command that runs `concordia … plugin` with shell specials, or that mentions `concordia` with `$`/backquote expansion or a shell word (`sh -c`, `| sh`).
+  - **Allowlists:** `command_matches` never matches a command with `;`, `&`, `|`, a backquote, `$(`, `>`, `<` or a newline, for every role and pattern.
+- **Tests (exploit first):** `hook_pre_tool_use.rs`: `shell_spellings_of_human_only_plugin_verbs_are_denied`, `role_allowlists_refuse_shell_metacharacters`, `legitimate_commands_that_mention_plugin_stay_allowed`, `agent_writes_to_trust_files_are_denied`. `plugin_cli.rs`: `human_only_verbs_without_a_terminal_are_refused_and_change_nothing`, `the_test_confirmation_with_a_wrong_or_missing_secret_is_refused`. `confirm::tests::a_created_secret_confirms_and_nothing_else_does`, and a `cli_new` assertion that a new project has no secret. Red: 5 of 7 failed for the bug (the two passing are the legitimate-commands guard and the `cli_new` assertion, both true before the fix too).
+- **Deliberate behaviour changes:**
+  - The CLI tests (`plugin_cli.rs` `Fixture::cli_as`, `plugin_templates.rs` `plugin`) and the M6 gate (`m6_evolve.rs` `Gate::cli`) confirm through `confirm_for_tests`, because the verbs now need a human.
+  - Role allowlist patterns (`*` included) no longer match chained, piped or redirected commands, such as `cargo test * 2>&1 | tail`.
+  - Agents can no longer edit `evolve.lock` through Studio's file tools.
+- **Decisions:**
+  - **The stand-in is an env var plus a path-gated file, not a feature flag,** because the gate runs the shipped binary. The env var alone does nothing, and no real project has the file.
+  - **A set but wrong stand-in refuses,** with no fallback to the terminal prompt, so a misconfigured test can't hang waiting for input.
+  - **Confirmation comes after the change is computed in memory and before it is saved,** so the human sees the exact hash being approved, including any re-lock.
+  - **The metacharacter refusal applies to every allowlist pattern, not only `concordia plugin …`,** because `cargo test *` carried the same `;` hole.
+  - **The hook rule is scoped to commands that run `concordia … plugin`** (the lead's narrowing), so `cargo nextest -p concordia-plugin-sfx -E 'test(x)'` and `git log --grep 'plugin'` still run.
+  - **The limit is stated in ADR-0141:** an unrestricted shell or a `build.rs` can fake a terminal or write the secret, so Claude Code `permissions.deny` rules (snippet in the plugins guide) are the backstop.
+
 ## Goal & context
 **Evolve** is Concordia's plugin system: anyone can extend the engine (new components and systems, importers, Engine API methods and MCP tools, editor panels, render passes, content generators, Studio roles and skills) without forking it. It plays the role Unreal's plugins play, designed from public documentation of the concept only (clean room): a text manifest, versioned extension points, dependency resolution and per-project enablement.
 
