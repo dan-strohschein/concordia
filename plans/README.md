@@ -30,7 +30,13 @@ The top-level design is in [`../docs/design.md`](../docs/design.md). This folder
 | M18 Nightfall: the editor's look and workspace (author decision, 2026-12-05; runs before M14, which stays last) | [M18-nightfall-editor.md](M18-nightfall-editor.md) | M1 (editor v1), M3 (Studio panel), M4 (Graph panel), M8 (Fracture and Garment panels) | Refined (18.0, approved 2026-12-05) | **Done** (2026-12-06) |
 | M19 Ship it: export a game as a standalone build (author decision, 2026-12-06; ADR-0400; recommended next after M6, before M14, which stays last) | [M19-ship-it.md](M19-ship-it.md) | M2 (scripts, replay, audio, UI), M4 (renderer, Vulkan), M6 (plugin bundling), M8, M11, M16 (shader variants) | Outline; refined at 19.0 | Planned |
 | M20 Animation editors: the Sequence and Blueprint editors in Unreal's layout (author decision, 2026-12-08; ADR-0420–0422) | [M20-animation-editors.md](M20-animation-editors.md) | M2 (clips, animgraphs), M12 (`.clip.ron`, keying, rig bake), M13 (animgraph v2), M18 (tabs, preview slot) | Refined (20.0, 2026-12-08) | In progress |
+| M25a Cinematics engine: `.cinematic.ron`, live playback by default, pre-rendered as an opt-in, faces, dialogue, capture, Blender bridge v2 (author decision, 2026-12-08; ADR-0520) | [M25a-cinematics-engine.md](M25a-cinematics-engine.md) | M2 (signals, audio, UI, replay), M8 (sensors), M12 (clips, rigs), M16 (physical camera), M20 (clip additions, preview streaming) | Outline; refined at 25a.0 | Planned |
+| M25b The script room: the `@flag` screenplay format, co-writing with ghost suggestions, Dailies (author decision, 2026-12-08; ADR-0521) | [M25b-script-room.md](M25b-script-room.md) | M18 (tabs, code tabs), M20 (timeline model), M3 (Studio); M25a only for 25b.7–25b.8 | Outline; refined at 25b.0 | Planned |
+| M25c The cinematics crew: Studio team profiles, ten crew roles, production stages and locks, notes become tasks (author decision, 2026-12-08; ADR-0522) | [M25c-cinematics-crew.md](M25c-cinematics-crew.md) | M3 (Studio), M25a and M25b (their tools) | Outline; refined at 25c.0 | Planned |
+| M25d The first film: an original short made end to end with the crew, the milestone's acceptance (author decision, 2026-12-08) | [M25d-first-film.md](M25d-first-film.md) | M25a, M25b, M25c | Outline; refined at 25d.0 | Planned |
 | Later | [later-backlog.md](later-backlog.md) | none | Backlog | n/a |
+
+**Lettered parts (author decision, 2026-12-08).** M25 is the first milestone split into lettered parts, M25a–M25d. Each part has its own plan file, phases (`25a.1`, `25b.1`, …) and gate (`just gate M25a`, …), and the four share ADR block 0520–0539. Order: a → b (b may start in parallel; only its last two steps wait for a) → c → d. M25d is the milestone's acceptance.
 
 Status values: `Planned` → `Refined` → `In progress (phase N)` → `Gate passed`.
 
@@ -288,6 +294,7 @@ To avoid collisions, each milestone draws ADR numbers from its own block. Use th
 | 0380–0399 | M18 | 0380 the editor's visual identity, Nightfall · 0381 the tabbed viewport workspace (both Accepted, 18.0, 2026-12-05) · 0382 project management in the editor (Accepted, 2026-12-07) · 0383 editor settings and viewport navigation (Accepted, 2026-12-07) · 0384 code tabs in the editor (Accepted, 2026-12-07) · 0385 the material editor (Accepted, 2026-12-07) · 0386 material shader graphs (Accepted, 18.27a/b, 2026-12-07) |
 | 0400–0419 | M19 | 0400 shipping games: the player runtime and cooked packages (Proposed, 2026-12-06) |
 | 0420–0439 | M20 | 0420 the animation editors · 0421 clip format additions · 0422 editing animgraphs (all Proposed, 20.0, 2026-12-08) |
+| 0520–0539 | M25 (a–d) | 0520 cinematics architecture · 0521 the screenplay format and co-writing · 0522 the cinematics crew (all Proposed, M25 planning, 2026-12-08) |
 
 ## M5 refinement additions (2026-12-03)
 - **Engine API / MCP:** `import.scan`, `import.run`, `import.report`, `import.licenses` (MCP `import_*`); `translate.list`, `translate.inspect`, `translate.map`, `translate.scaffold`, `translate.verify`, `translate.mark`, `translate.oracle` (MCP `translate_*`). M2's planned `port.*` names are retired. `asset.import` stays for single assets.
