@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -284,7 +284,7 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 
 **UI**
 - Select a bone, and Details shows its local translation, rotation and scale at the playhead.
-- Dragging a field previews through `anim.render`'s `bones`.
+- Dragging a field previews through `anim.render`'s `layers` (as built: not `bones`, so the preview is exactly what Key writes).
 - Key or Auto Key writes layer keys.
 - A Tracks group in the timeline reuses the curve editor.
 - Apply Layers is in the group's menu.
@@ -474,7 +474,7 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - `anim.clip_apply`: all or nothing, one `write_text` (one undo step), each edit re-validated with errors at `/edits/<i>/...`. On imported clips only notify edits are allowed; they rewrite the model's `.import.ron` (`clip_events`, new `clip_notify_tracks` in `ModelSettings`, checked against the file's clips like `clip_events`), and the model re-imports.
 - `anim.clip_copy`: `sampled_clip` on the clip's model skeleton, notifies rounded to whole frames in their tracks, `source` and `preview_mesh` set; refuses an existing path. `anim.render` now takes a text clip's `preview_mesh` as its model.
 - Moved, not copied: `frame_time`, `sampled_clip`, `bone_tracks` now live in `concordia-anim/src/sampling.rs`; `concordia-rig::bake` re-exports them. `reduce_keys` stays in rig until 20.7 needs it (only the rig bake uses it). `put_key` is shared by `anim.key_set` and `ClipEdit`. `Sidecar::from_text`/`to_text` serve the sidecar edit.
-- Not yet: `ApplyLayers` and layer sampling land with 20.8, where layers first play.
+- `ApplyLayers` and layer sampling landed with 20.8, where layers first play.
 - **Undo cost (risk measured):** the editable copy of the largest fixture clip (the mannequin walk, 9 bones × 48 frames at 30 fps) is 23,534 bytes, about 54 bytes per bone-frame, and an edit keeps it twice. A 60-bone, 300-frame clip would be about 1 MB a side. That is acceptable for now; the test `the_undo_cost_of_the_largest_fixture_copy_is_measured` holds it under 1 MiB, and diffs or a samples sidecar (with an ADR) are the follow-up if real clips grow past it.
 - Tests:
   - `concordia-app/tests/clip_apply.rs` (6): every motion edit kind; notify edits on tracks in a text clip; notify edits on an imported clip, which land in the sidecar, are refused with motion, and undo; all or nothing plus one undo per call (with redo, and an asset reference); 16 bad edits with pointers; an edit of the largest clip under 200 ms (2 s in debug).
@@ -631,6 +631,27 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
   - preview a value (the render changes), then Key (the file changes);
   - Ctrl+Z.
 - Screenshots are in `target/m20/20.7/` (`dope-sheet.png`, `curve-editor.png`, `keyed-control.png`).
+
+### 20.8 Tracks
+**Engine**
+- `clip_text/layers.rs`: `Clip::layered_bones(bones?)` samples each layer channel with `keys_curve` and folds it over its bone's track: translation adds, Euler-degree rotation post-multiplies the track's rotation, scale multiplies. `bone_clip` plays the layered tracks, so the importer, `anim.render` and the runtime see one baked motion, and `anim.clip_get`'s samples are layered too.
+- Validation refuses a layer on a part the clip doesn't animate (with a pointer at `/layers/<channel>`), since it would silently do nothing. So the 20.3 round-trip fixture gained a rotation track, and `clip_apply::every_motion_edit_kind_changes_a_text_clip` now edits layers on a copy of the walk rather than on the curves-only wave.
+- `ClipEdit::ApplyLayers {bones?}` bakes the layers into the tracks and removes them; bones without a layer are refused before anything changes.
+- `anim.key_set`, `anim.key_delete` and `anim.key_get` take `target` (`curves`, the default, or `layers`).
+- `anim.render` takes `layers` (`{channel: value}`, text clips): the clip with those layer values keyed at the shown frame, as a draft. A zero layer renders the same as none; imported clips refuse it at `/layers`.
+
+**UI**
+- Details shows a selected animated bone at the playhead (`useBoneLayer`: `anim.clip_get` samples and `anim.key_get` on layers, the newest request wins): its pose ("Not animated" for parts the clip leaves) and a Layer row of X/Y/Z fields per animated part. Typing previews; dragging an axis letter (`ui/DragNumber.tsx`) previews live and commits once on release. Unkeyed changes read "Layer (not keyed)".
+- Key writes previewed control values (target curves) and layer values (target layers); Auto Key keys each finished change.
+- The timeline's Curves and Tracks groups are one key-group view (selection, menus, the dope sheet and the curve editor over `on`). Tracks rows pick their bone. The Tracks menu has **Apply Layers** and **Remove Layers**; a row's menu has Edit Curve, Apply Layers to `<bone>` and Remove Track.
+
+**Tests**
+- `crates/concordia-anim/tests/clip_layers.rs` (2): the ADR fold rules per part, and **performance**: 30 bones × 120 frames with every part layered import to the same channel count, and sampling them costs 1.02× the unlayered clip (budget 1.5×; importing took 3.7 ms in a debug build).
+- `crates/concordia-app/tests/clip_layers.rs` (4): a layer changes the played motion and Apply Layers bakes exactly it (within 1e-3°); Remove Layers restores the file byte for byte and is undoable; `key_*` reach layers with `target`; bad layers and imported clips are refused with pointers.
+- `anim_render::a_layer_preview_renders_what_keying_it_writes`: the preview moves the joints, a zero layer doesn't, keying the same value renders the preview's joints, and imported clips refuse `layers`.
+- `tests/unit/anim-layers.test.tsx` (8): pose and fields per animated part; typed preview then Key; a 20-step drag previews live and Auto Key keys once; the Tracks group (row picks bone, Apply/Remove Layers, per-bone apply, Remove Track); the curve editor and dope sheet on layers; imported clips; unanimated bones.
+- `tests/e2e/anim.spec.ts` `a_bone_layer_previews_keys_and_applies`: an editable copy of the walk, frame 10, upper_arm_r; a 40° preview changes the settled render; Key writes the layer and the Tracks lane shows it; Apply Layers empties the layers and the pose stays what the layer made it; Ctrl+Z.
+- Screenshots are in `target/m20/20.8/` (`layer-preview.png`, `layer-keyed.png`, `layers-applied.png`).
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

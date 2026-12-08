@@ -8,7 +8,8 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::clip_text::{
-    Clip, ClipCurves, ClipDiagnostic, Key, describe, put_key, read_clip, write_clip,
+    Clip, ClipCurves, ClipDiagnostic, Key, KeyGroup, describe, group, group_mut, keys_curve,
+    put_key, read_clip, write_clip,
 };
 use crate::curve::{Interp, Tangent};
 use crate::preview::Previews;
@@ -47,6 +48,9 @@ pub struct KeySetParams {
     pub path: String,
     /// The keys, on any of the clip's channels.
     pub keys: Vec<KeySpec>,
+    /// Curves (control channels, the default) or layers (additive bone channels).
+    #[serde(default)]
+    pub target: Option<KeyGroup>,
     /// The rig whose controls the channels key ("asset:<id>" of a .rig.ron); needed to create a clip.
     pub rig: Option<AssetRef>,
     /// Frames per second (default 30 for a new clip).
@@ -84,6 +88,9 @@ pub struct AnimKeyDelete;
 pub struct KeyDeleteParams {
     /// Project-relative clip path ending in .clip.ron.
     pub path: String,
+    /// Curves (control channels, the default) or layers (additive bone channels).
+    #[serde(default)]
+    pub target: Option<KeyGroup>,
     /// The channel (default: every channel).
     pub channel: Option<String>,
     /// The first frame of the range.
@@ -115,6 +122,9 @@ pub struct AnimKeyGet;
 pub struct KeyGetParams {
     /// Project-relative clip path ending in .clip.ron.
     pub path: String,
+    /// Curves (control channels, the default) or layers (additive bone channels).
+    #[serde(default)]
+    pub target: Option<KeyGroup>,
     /// The channel (default: every channel).
     pub channel: Option<String>,
     /// The first frame of keys to list (default 0).
@@ -183,8 +193,9 @@ pub fn set_keys(
     let created = existing.is_none();
     let mut clip = existing.unwrap_or_else(|| new_clip(&p));
     apply_header(&mut clip, &p);
+    let on = p.target.unwrap_or(KeyGroup::curves);
     for key in &p.keys {
-        set_key(&mut clip, key);
+        set_key(&mut clip, on, key);
     }
     check_controls(engine, &clip)?;
     let changed = write(engine, ctx, label, &p.path, &clip)?;
@@ -210,8 +221,9 @@ impl Method for AnimKeyDelete {
     ) -> Result<KeyDeleteResult, ApiError> {
         check_range(p.from, p.to)?;
         let mut clip = existing(engine, &p.path)?;
-        let channels = chosen(&clip, p.channel.as_deref())?;
-        let (removed, channels_removed) = delete_keys(&mut clip, &channels, p.from, p.to);
+        let on = p.target.unwrap_or(KeyGroup::curves);
+        let channels = chosen(&clip, on, p.channel.as_deref())?;
+        let (removed, channels_removed) = delete_keys(&mut clip, on, &channels, p.from, p.to);
         if removed > 0 {
             write(engine, ctx, Self::NAME, &p.path, &clip)?;
         }
@@ -233,12 +245,13 @@ impl Method for AnimKeyGet {
         let clip = existing(engine, &p.path)?;
         let (from, to) = (p.from.unwrap_or(0), p.to.unwrap_or(clip.frames));
         check_range(from, to)?;
-        let channels = chosen(&clip, p.channel.as_deref())?;
+        let on = p.target.unwrap_or(KeyGroup::curves);
+        let channels = chosen(&clip, on, p.channel.as_deref())?;
         let curves = ClipCurves::new(&clip).map_err(|e| clip_error(&p.path, &e, "/path"))?;
         let frames = p.frames.unwrap_or_default();
         let channels = channels
             .iter()
-            .map(|name| report(&clip, &curves, name, from, to, &frames))
+            .map(|name| report(group(&clip, on), &curves, name, from, to, &frames))
             .collect();
         Ok(KeyGetResult {
             rate: clip.rate,
@@ -301,14 +314,17 @@ fn apply_header(clip: &mut Clip, p: &KeySetParams) {
 }
 
 /// Inserts `spec` in frame order, replacing a key on the same frame.
-fn set_key(clip: &mut Clip, spec: &KeySpec) {
+fn set_key(clip: &mut Clip, on: KeyGroup, spec: &KeySpec) {
     let key = Key {
         frame: spec.frame,
         value: spec.value,
         interp: spec.interp.unwrap_or_default(),
         tangent: spec.tangent.unwrap_or_default(),
     };
-    put_key(clip.curves.entry(spec.channel.clone()).or_default(), key);
+    put_key(
+        group_mut(clip, on).entry(spec.channel.clone()).or_default(),
+        key,
+    );
 }
 
 /// Refuses channels naming controls the clip's rig lacks, when the rig module can say.
@@ -331,18 +347,25 @@ pub(crate) fn check_controls(engine: &mut Engine, clip: &Clip) -> Result<(), Api
 }
 
 /// Removes keys in `from..=to` from `channels`; the count, and the channels emptied (removed).
-fn delete_keys(clip: &mut Clip, channels: &[String], from: u32, to: u32) -> (u32, Vec<String>) {
+fn delete_keys(
+    clip: &mut Clip,
+    on: KeyGroup,
+    channels: &[String],
+    from: u32,
+    to: u32,
+) -> (u32, Vec<String>) {
     let mut removed = 0;
     let mut emptied = Vec::new();
+    let group = group_mut(clip, on);
     for name in channels {
-        let Some(keys) = clip.curves.get_mut(name) else {
+        let Some(keys) = group.get_mut(name) else {
             continue;
         };
         let before = keys.len();
         keys.retain(|k| k.frame < from || k.frame > to);
         removed += count(before - keys.len());
         if keys.is_empty() {
-            clip.curves.remove(name);
+            group.remove(name);
             emptied.push(name.clone());
         }
     }
@@ -350,29 +373,33 @@ fn delete_keys(clip: &mut Clip, channels: &[String], from: u32, to: u32) -> (u32
 }
 
 /// `channel` if the clip keys it (else an error suggesting the nearest), or every channel.
-fn chosen(clip: &Clip, channel: Option<&str>) -> Result<Vec<String>, ApiError> {
+fn chosen(clip: &Clip, on: KeyGroup, channel: Option<&str>) -> Result<Vec<String>, ApiError> {
+    let channels = group(clip, on);
     let Some(channel) = channel else {
-        return Ok(clip.curves.keys().cloned().collect());
+        return Ok(channels.keys().cloned().collect());
     };
-    if clip.curves.contains_key(channel) {
+    if channels.contains_key(channel) {
         return Ok(vec![channel.to_owned()]);
     }
     let nearest =
-        concordia_core::suggest::did_you_mean(channel, clip.curves.keys().map(String::as_str));
+        concordia_core::suggest::did_you_mean(channel, channels.keys().map(String::as_str));
     Err(invalid(format!("the clip has no channel {channel:?}"))
         .suggest(nearest.into_iter().map(|n| format!("did you mean {n:?}?")))
         .at("/channel"))
 }
 
 fn report(
-    clip: &Clip,
+    channels: &std::collections::BTreeMap<String, Vec<Key>>,
     curves: &ClipCurves,
     name: &str,
     from: u32,
     to: u32,
     frames: &[f32],
 ) -> ChannelReport {
-    let keys = clip.curves[name]
+    let keyed = &channels[name];
+    // A validated clip's channels always make a curve.
+    let curve = keys_curve(keyed).ok();
+    let keys = keyed
         .iter()
         .filter(|k| (from..=to).contains(&k.frame))
         .copied()
@@ -380,7 +407,7 @@ fn report(
     let samples = frames
         .iter()
         .filter_map(|&frame| {
-            let value = curves.sample_frame(name, curves.wrap_frame(frame))?;
+            let value = curve.as_ref()?.sample(curves.wrap_frame(frame));
             Some(KeySample { frame, value })
         })
         .collect();

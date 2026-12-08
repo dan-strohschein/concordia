@@ -13,12 +13,13 @@ use crate::curve::{Interp, Tangent};
 mod bones;
 mod channel;
 mod edit;
+mod layers;
 mod notify;
 mod sample;
 mod validate;
 
 pub use channel::{Axis, ChannelName, ChannelNameError, ControlField, LayerChannel};
-pub use edit::{ClipEdit, EditError, KeyGroup, put_key};
+pub use edit::{ClipEdit, EditError, KeyGroup, group, group_mut, put_key};
 pub use notify::{FIRST_TRACK, Firing, Notifies};
 pub use sample::{ClipCurves, keys_curve};
 pub use validate::{ClipDiagnostic, ClipDiagnosticKind, describe};

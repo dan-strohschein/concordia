@@ -155,6 +155,7 @@ fn into_clip(
     let params = KeySetParams {
         path: target.path.clone(),
         keys,
+        target: None,
         rig: Some(library.rig.clone()),
         rate: None,
         frames: None,

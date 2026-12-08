@@ -100,7 +100,18 @@ pub(super) fn clip(clip: &Clip) -> Vec<ClipDiagnostic> {
         keys_of(clip.frames, "curves", name, keys, &mut out);
     }
     for (name, keys) in &clip.layers {
-        if let Err(message) = LayerChannel::parse(name) {
+        let problem = match LayerChannel::parse(name) {
+            Err(message) => Some(message),
+            Ok(c) => match clip.bones.get(&c.bone) {
+                Some(track) if super::layers::animates(track, c.part) => None,
+                _ => Some(format!(
+                    "layer {name:?} adds to bone {:?}'s {}, which the clip doesn't animate",
+                    c.bone,
+                    part_name(c.part)
+                )),
+            },
+        };
+        if let Some(message) = problem {
             out.push(ClipDiagnostic::new(
                 ClipDiagnosticKind::Layer,
                 pointer(&["layers", name]),
@@ -194,6 +205,16 @@ fn curve_name(name: &str, out: &mut Vec<ClipDiagnostic>) {
             )
             .suggesting(e.suggestion),
         );
+    }
+}
+
+fn part_name(part: super::channel::ControlField) -> &'static str {
+    use super::channel::ControlField;
+    match part {
+        ControlField::Translation => "translation",
+        ControlField::Rotation => "rotation",
+        ControlField::Scale => "scale",
+        ControlField::Value => "value",
     }
 }
 

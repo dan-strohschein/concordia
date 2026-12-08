@@ -71,12 +71,6 @@ fn every_motion_edit_kind_changes_a_text_clip() {
             {"SetKeyShape": {"on": "curves", "channel": CURVE, "frames": [20],
                 "interp": "Linear", "tangent": "Flat"}},
             {"MoveKeys": {"on": "curves", "channel": CURVE, "frames": [20], "by": 2}},
-            {"SetKeys": {"on": "layers", "channel": "upper_arm_r.rotation.z", "keys": [
-                {"frame": 0, "value": 0.0}, {"frame": 24, "value": 30.0}
-            ]}},
-            {"SetKeys": {"on": "layers", "channel": "hand_r.translation.y", "keys": [
-                {"frame": 10, "value": 0.05}
-            ]}},
         ]),
     );
     assert_eq!(out["path"], WAVE);
@@ -95,27 +89,48 @@ fn every_motion_edit_kind_changes_a_text_clip() {
     assert_eq!(moved["value"], json!(45.0));
     assert_eq!(moved["interp"], "Linear");
     assert_eq!(moved["tangent"], "Flat");
-    assert_eq!(
-        key_frames(&clip, "layers", "upper_arm_r.rotation.z"),
-        [0, 24]
-    );
-
     apply(
         &mut s,
         WAVE,
+        json!([{"DeleteKeys": {"on": "curves", "channel": CURVE, "frames": [22]}}]),
+    );
+    assert_eq!(key_frames(&get(&mut s, WAVE), "curves", CURVE), before);
+
+    // Layers add to bone tracks (20.8 refuses them on parts a clip doesn't animate), so they're
+    // edited on a copy of the walk.
+    let copy = "assets/anim/clips/walk_edits.clip.ron";
+    s.ok(
+        "anim.clip_copy",
+        json!({"clip": WALK, "path": copy, "actor": ACTOR}),
+    );
+    apply(
+        &mut s,
+        copy,
         json!([
-            {"DeleteKeys": {"on": "curves", "channel": CURVE, "frames": [22]}},
-            {"RemoveLayers": {"bones": ["hand_r"]}},
+            {"SetKeys": {"on": "layers", "channel": "upper_arm_r.rotation.z", "keys": [
+                {"frame": 0, "value": 0.0}, {"frame": 24, "value": 30.0}
+            ]}},
+            {"SetKeys": {"on": "layers", "channel": "forearm_r.rotation.y", "keys": [
+                {"frame": 10, "value": 5.0}
+            ]}},
         ]),
     );
-    let clip = get(&mut s, WAVE);
-    assert_eq!(key_frames(&clip, "curves", CURVE), before);
+    assert_eq!(
+        key_frames(&get(&mut s, copy), "layers", "upper_arm_r.rotation.z"),
+        [0, 24]
+    );
+    apply(
+        &mut s,
+        copy,
+        json!([{"RemoveLayers": {"bones": ["forearm_r"]}}]),
+    );
+    let clip = get(&mut s, copy);
     let layers: Vec<&String> = clip["layers"].as_object().unwrap().keys().collect();
     assert_eq!(layers, ["upper_arm_r.rotation.z"]);
-    apply(&mut s, WAVE, json!([{"RemoveLayers": {}}]));
-    assert_eq!(get(&mut s, WAVE)["layers"], json!({}));
+    apply(&mut s, copy, json!([{"RemoveLayers": {}}]));
+    assert_eq!(get(&mut s, copy)["layers"], json!({}));
     assert!(
-        !s.read(WAVE).unwrap().contains("layers"),
+        !s.read(copy).unwrap().contains("layers"),
         "an empty field stays out of the text"
     );
 }

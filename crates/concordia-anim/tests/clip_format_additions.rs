@@ -6,8 +6,8 @@ use std::path::Path;
 
 use concordia_anim::curve::{Interp, Tangent};
 use concordia_anim::{
-    Clip, ClipDiagnosticKind, ClipEdit, ControlField, Key, KeyGroup, LayerChannel, Notifies,
-    read_clip, write_clip,
+    BoneTrack, Clip, ClipDiagnosticKind, ClipEdit, ControlField, Key, KeyGroup, LayerChannel,
+    Notifies, read_clip, write_clip,
 };
 use concordia_assets::{ClipEvent, NotifyLayout};
 
@@ -67,6 +67,14 @@ fn the_additions_round_trip_and_stay_out_of_the_text_when_empty() {
         "asset:018bcfe5-6800-7000-a424-6c55076b137f#clip/walk"
             .parse()
             .unwrap(),
+    );
+    // Layers add to parts the clip animates (20.8), so the bone has a rotation track.
+    full.bones.insert(
+        "arm.l".into(),
+        BoneTrack {
+            rotation: vec![[0.0, 0.0, 0.0, 1.0]; 11],
+            ..BoneTrack::default()
+        },
     );
     full.layers
         .insert("arm.l.rotation.z".into(), vec![key(0, 0.0), key(10, 15.0)]);

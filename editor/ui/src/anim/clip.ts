@@ -83,6 +83,8 @@ export interface Shot {
   selected?: string | undefined;
   /** Control values (channel → value) over the clip's. */
   controls?: Record<string, number> | undefined;
+  /** Bone layer values (channel → value) as if keyed at `frame` (text clips). */
+  layers?: Record<string, number> | undefined;
 }
 
 /** `anim.render` params for a shot (sizes held to 16..=2048). */
@@ -97,6 +99,7 @@ export function renderParams(shot: Shot): MethodAnimRenderParams {
     ...(shot.view.distance === undefined ? {} : { distance: shot.view.distance }),
     ...(shot.mesh === undefined ? {} : { mesh: shot.mesh }),
     ...(shot.controls === undefined || Object.keys(shot.controls).length === 0 ? {} : { controls: shot.controls }),
+    ...(shot.layers === undefined || Object.keys(shot.layers).length === 0 ? {} : { layers: shot.layers }),
     width: size(shot.width),
     height: size(shot.height),
     frames: shot.quick ? 1 : 4,

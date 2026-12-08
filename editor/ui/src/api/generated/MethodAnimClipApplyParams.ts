@@ -189,6 +189,14 @@ export type ClipEdit =
       };
     }
   | {
+      ApplyLayers: {
+        /**
+         * The bones.
+         */
+        bones?: null | string[];
+      };
+    }
+  | {
       RemoveLayers: {
         /**
          * The bones.

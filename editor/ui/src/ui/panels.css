@@ -1020,6 +1020,36 @@
   gap: var(--space-2);
   color: var(--c-haze);
 }
+.cn-anim-layer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--c-haze);
+}
+.cn-anim-axes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+.cn-dragnum {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.cn-dragnum-handle {
+  cursor: ew-resize;
+  user-select: none;
+  padding: 0 var(--space-1);
+  color: var(--c-ion);
+  font-weight: 600;
+}
+.cn-dragnum:nth-child(1) .cn-dragnum-handle {
+  color: var(--c-pulse);
+}
+.cn-dragnum:nth-child(2) .cn-dragnum-handle {
+  color: var(--c-synapse);
+}
 .cn-browser {
   display: flex;
   flex-direction: column;
