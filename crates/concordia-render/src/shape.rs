@@ -253,12 +253,99 @@ mod tests {
         let code = s.shader().unwrap().code();
         assert!(code.contains("shader_run"), "{code}");
         let mut graph = driven(2.0).shader.unwrap();
-        graph.drives = [("surface.roughness".to_owned(), graph.drives["h.mix"].clone())].into();
+        graph.drives = [(
+            "surface.roughness".to_owned(),
+            graph.drives["h.mix"].clone(),
+        )]
+        .into();
         let one = Material {
             shader: Some(graph),
             ..Material::from_slab(Slab::default())
         };
-        assert!(shape(&one).is_some(), "one slab with a graph still needs its variant");
+        assert!(
+            shape(&one).is_some(),
+            "one slab with a graph still needs its variant"
+        );
+    }
+
+    /// One slab with every closure field driven (normal, emission, occlusion, colour, finish).
+    const EVERY_FIELD: &str = r#"(
+        nodes: { "surface": Slab(()) },
+        root: "surface",
+        alpha_mode: Mask(cutoff: 0.5),
+        shader: (
+            nodes: {
+                "n": (op: "noise.fbm"),
+                "rim": (op: "view.fresnel"),
+                "c": (op: "const.vec3", inputs: {"value": Value(Vec3((0.2, 0.4, 0.9)))}),
+            },
+            drives: {
+                "surface.base_color": Link("c", "out"),
+                "surface.metallic": Link("n", "out"),
+                "surface.roughness": Link("rim", "out"),
+                "surface.specular": Link("n", "out"),
+                "surface.occlusion": Link("n", "out"),
+                "surface.normal": Link("c", "out"),
+                "surface.emissive": Link("c", "out"),
+                "surface.emissive_strength": Link("rim", "out"),
+                "surface.transmittance": Link("c", "out"),
+            },
+        ),
+    )"#;
+
+    /// A coat over a driven base: the layered variant with drives.
+    fn coated_driven() -> Material {
+        let mut m = read_material(CLEAR_COAT).unwrap();
+        let mut graph = driven(1.0).shader.unwrap();
+        graph.drives = [("base.roughness".to_owned(), graph.drives["h.mix"].clone())].into();
+        m.shader = Some(graph);
+        m
+    }
+
+    /// Every shaped variant with a graph compiles for Metal, and to SPIR-V the Vulkan backend
+    /// accepts (checked without a device, so a Mac catches what Linux would refuse).
+    #[test]
+    fn shader_graph_variants_compile_for_metal_and_vulkan() {
+        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        let compiler = concordia_testkit::shaders::shader_compiler();
+        let materials = [
+            ("blend", driven(2.0)),
+            ("every field", read_material(EVERY_FIELD).unwrap()),
+            ("coated", coated_driven()),
+        ];
+        let mut refused = Vec::new();
+        for (name, material) in materials {
+            let shape = shape(&material).unwrap();
+            let graph = shape.shader().unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("shader_graph.slang"), graph.code()).unwrap();
+            let mut dirs = crate::pipelines::include_dirs();
+            dirs.push(dir.path().to_path_buf());
+            for entry in ["fs", "card_capture_fs"] {
+                for target in [Target::Msl, Target::SpirV] {
+                    let request = CompileRequest {
+                        path: crate::shader_dir().join("forward.slang"),
+                        entry: entry.into(),
+                        stage: Stage::Fragment,
+                        target,
+                        defines: shape.defines(),
+                        include_dirs: dirs.clone(),
+                    };
+                    let what = format!("{name} {entry} {target:?}");
+                    match compiler.compile(&request) {
+                        Err(e) => refused.push(format!("{what}: {e}")),
+                        Ok(module) => {
+                            if let ShaderCode::SpirV(words) = module.code
+                                && let Err(log) = concordia_rhi_vulkan::check_spirv_module(&words)
+                            {
+                                refused.push(format!("{what}: {log}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(refused.is_empty(), "{}", refused.join("\n"));
     }
 
     #[test]
