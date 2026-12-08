@@ -5,6 +5,7 @@ use concordia_assets::{
     AlphaMode, AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
 };
 use concordia_core::math::Vec3;
+use concordia_material_graph::{ShaderIn, ShaderProgram};
 
 use crate::bsdf::{eval_slab, slab_transmittance};
 
@@ -36,7 +37,21 @@ pub enum Op {
 pub struct MaterialProgram {
     slabs: Vec<(String, Slab)>,
     ops: Vec<Op>,
+    /// The node each op comes from.
+    op_nodes: Vec<String>,
     blend: bool,
+    shader: Option<ShaderProgram>,
+}
+
+/// A program with its shader graph's drives applied at one point (ADR-0386).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrivenPoint {
+    /// The program with driven factors in place.
+    pub program: MaterialProgram,
+    /// A driven tangent-space normal per slab (replacing its normal map).
+    pub normals: Vec<Option<[f32; 3]>>,
+    /// A driven occlusion per slab (multiplying its occlusion texture's).
+    pub occlusion: Vec<Option<f32>>,
 }
 
 /// A texture as a slot reads it: the texture, the slot's UV settings and its slab's projection.
@@ -68,7 +83,9 @@ impl MaterialProgram {
         let mut program = Self {
             slabs: Vec::new(),
             ops: Vec::new(),
+            op_nodes: Vec::new(),
             blend: material.alpha_mode == AlphaMode::Blend,
+            shader: material.shader_program()?,
         };
         program.emit(material, &material.root);
         Ok(program)
@@ -80,15 +97,15 @@ impl MaterialProgram {
             debug_assert!(false, "validated materials resolve every name");
             return;
         };
-        match node {
+        let op = match node {
             MaterialNode::Slab(slab) => {
-                self.ops.push(Op::Slab(self.slabs.len()));
                 self.slabs.push((name.to_owned(), slab.clone()));
+                Op::Slab(self.slabs.len() - 1)
             }
             MaterialNode::Vertical { top, bottom } => {
                 self.emit(material, top);
                 self.emit(material, bottom);
-                self.ops.push(Op::Vertical);
+                Op::Vertical
             }
             MaterialNode::Horizontal {
                 a,
@@ -99,19 +116,51 @@ impl MaterialProgram {
             } => {
                 self.emit(material, a);
                 self.emit(material, b);
-                self.ops.push(Op::Horizontal {
+                Op::Horizontal {
                     mix: *mix,
                     mix_texture: mix_texture.clone(),
                     mix_uv: *mix_uv,
-                });
+                }
             }
             MaterialNode::Coverage { node, coverage } => {
                 self.emit(material, node);
-                self.ops.push(Op::Coverage {
+                Op::Coverage {
                     coverage: *coverage,
-                });
+                }
             }
+        };
+        self.ops.push(op);
+        self.op_nodes.push(name.to_owned());
+    }
+
+    /// The compiled shader graph, if the material has one.
+    pub fn shader(&self) -> Option<&ShaderProgram> {
+        self.shader.as_ref()
+    }
+
+    /// This program with its shader graph's drives applied at `input`, after textures (call it on
+    /// [`Self::textured_with`]'s result): a drive replaces the field it targets. `sample(k, uv)`
+    /// reads texture `k` of the shader's textures.
+    pub fn driven(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+    ) -> DrivenPoint {
+        let mut out = DrivenPoint {
+            program: self.clone(),
+            normals: vec![None; self.slabs.len()],
+            occlusion: vec![None; self.slabs.len()],
+        };
+        let Some(shader) = &self.shader else {
+            return out;
+        };
+        for d in shader.eval(input, sample) {
+            let Some((node, field)) = d.target.rsplit_once('.') else {
+                continue;
+            };
+            out.apply(node, field, d.value.c);
         }
+        out
     }
 
     /// Closures evaluated per pixel (one per slab use).
@@ -273,6 +322,60 @@ impl MaterialProgram {
 }
 
 /// Diffuse albedo seen head-on: the medium's share of a dielectric, or the base color of a metal.
+impl DrivenPoint {
+    /// Sets `node`'s `field` to `v` everywhere the node is used.
+    fn apply(&mut self, node: &str, field: &str, v: [f32; 4]) {
+        let p = &mut self.program;
+        for (i, (name, slab)) in p.slabs.iter_mut().enumerate() {
+            if name != node {
+                continue;
+            }
+            match field {
+                "normal" => self.normals[i] = Some([v[0], v[1], v[2]]),
+                "occlusion" => self.occlusion[i] = Some(unit(v[0])),
+                _ => drive_slab(slab, field, v),
+            }
+        }
+        for (op, name) in p.ops.iter_mut().zip(&p.op_nodes) {
+            match op {
+                Op::Horizontal { mix, .. } if name == node && field == "mix" => *mix = unit(v[0]),
+                Op::Coverage { coverage } if name == node && field == "coverage" => {
+                    *coverage = unit(v[0]);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// x in 0..1 (non-finite values read 0), as the GPU's `drive_unit`.
+fn unit(x: f32) -> f32 {
+    if x.is_finite() {
+        x.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// x at or above 0 (non-finite values read 0), as the GPU's `drive_positive`.
+fn positive(x: f32) -> f32 {
+    if x.is_finite() { x.max(0.0) } else { 0.0 }
+}
+
+/// Sets a slab factor from a drive (ranges as the material's own: colours 0..1, emission ≥ 0).
+fn drive_slab(slab: &mut Slab, field: &str, v: [f32; 4]) {
+    match field {
+        "base_color" => slab.base_color = v.map(unit),
+        "metallic" => slab.metallic = unit(v[0]),
+        "roughness" => slab.roughness = unit(v[0]),
+        "specular" => slab.specular = unit(v[0]),
+        "emissive" => slab.emissive = [v[0], v[1], v[2]].map(positive),
+        "emissive_strength" => slab.emissive_strength = positive(v[0]),
+        "transmittance" => slab.transmittance = [v[0], v[1], v[2]].map(unit),
+        _ => debug_assert!(false, "validated drives name known fields: {field}"),
+    }
+}
+
 fn albedo(slab: &Slab) -> Vec3 {
     let [r, g, b, _] = slab.base_color;
     let base = Vec3::new(r, g, b);

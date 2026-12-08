@@ -1,0 +1,471 @@
+//! A shader graph compiled for one material: its steps in data order, the literal values as
+//! numbered slots (data, so editing a value never changes the code), the textures it reads, and
+//! what each drive takes. [`ShaderProgram::shape`] hashes everything but the values.
+
+use std::collections::BTreeMap;
+
+use concordia_graph::{Input, Literal};
+
+use crate::ShaderError;
+use crate::format::ShaderGraph;
+use crate::ops;
+use crate::spec::{Fallback, OpSpec, PinTy, Res, Sel};
+
+/// Where an argument comes from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ArgKind {
+    /// An earlier step's output.
+    Step {
+        /// The step.
+        step: usize,
+        /// Which part of its result.
+        sel: Sel,
+    },
+    /// A literal value: slot `n` of the program's values.
+    Slot(usize),
+    /// A fallback constant (part of the code).
+    Const([f32; 4]),
+    /// A fallback read from the surface point.
+    Input(Fallback),
+    /// Texture `n` of the program.
+    Texture(usize),
+}
+
+/// An argument and its width.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Arg {
+    /// Where it comes from.
+    pub kind: ArgKind,
+    /// Its width (1–4; 0 for a texture).
+    pub width: u8,
+}
+
+/// One op applied.
+#[derive(Debug, Clone)]
+pub struct Step {
+    /// The node it comes from.
+    pub node: String,
+    /// The op.
+    pub op: &'static OpSpec,
+    /// One argument per input of the op, in its order.
+    pub args: Vec<Arg>,
+    /// The generic width.
+    pub generic: u8,
+    /// The result's width.
+    pub width: u8,
+}
+
+impl PartialEq for Step {
+    fn eq(&self, other: &Self) -> bool {
+        self.node == other.node
+            && self.op.op == other.op.op
+            && self.args == other.args
+            && (self.generic, self.width) == (other.generic, other.width)
+    }
+}
+
+/// A driven material input and what it takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drive {
+    /// `<node>.<field>`.
+    pub target: String,
+    /// The value.
+    pub arg: Arg,
+    /// The target's width.
+    pub width: u8,
+}
+
+/// A compiled shader graph.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShaderProgram {
+    steps: Vec<Step>,
+    slots: Vec<[f32; 4]>,
+    textures: Vec<String>,
+    drives: Vec<Drive>,
+}
+
+/// A node's checked type.
+#[derive(Debug, Clone, Copy)]
+struct Typed {
+    generic: u8,
+    width: u8,
+}
+
+/// The arrival at an input: its width, or a texture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Arrival {
+    Width(u8),
+    Texture,
+}
+
+impl ShaderProgram {
+    /// Checks `graph` and compiles what its drives reach. `targets` lists the drivable inputs of
+    /// the material and their widths.
+    pub fn compile(
+        graph: &ShaderGraph,
+        targets: &BTreeMap<String, u8>,
+    ) -> Result<Self, Vec<ShaderError>> {
+        let mut c = Compiler::new(graph);
+        c.structure();
+        for (target, input) in &graph.drives {
+            c.drive(target, input, targets);
+        }
+        match c.errors.is_empty() {
+            true => Ok(c.program),
+            false => Err(c.errors),
+        }
+    }
+
+    /// The steps, in data order.
+    pub fn steps(&self) -> &[Step] {
+        &self.steps
+    }
+
+    /// Literal values, by slot.
+    pub fn slots(&self) -> &[[f32; 4]] {
+        &self.slots
+    }
+
+    /// Texture references (`asset:<id>` or a path), by index.
+    pub fn textures(&self) -> &[String] {
+        &self.textures
+    }
+
+    /// The drives, by target.
+    pub fn drives(&self) -> &[Drive] {
+        &self.drives
+    }
+
+    /// Whether `target` is driven.
+    pub fn drives_target(&self, target: &str) -> bool {
+        self.drives.iter().any(|d| d.target == target)
+    }
+
+    /// A hash of the code: ops, wiring, widths and fallbacks, but not slot values or textures.
+    pub fn shape(&self) -> [u8; 32] {
+        let mut h = blake3::Hasher::new();
+        for s in &self.steps {
+            h.update(format!("{}:{}:{}|", s.op.op, s.generic, s.width).as_bytes());
+            for a in &s.args {
+                h.update(format!("{:?}/{};", shape_of(&a.kind), a.width).as_bytes());
+            }
+        }
+        for d in &self.drives {
+            h.update(
+                format!(
+                    "{}={:?}/{}/{};",
+                    d.target,
+                    shape_of(&d.arg.kind),
+                    d.arg.width,
+                    d.width
+                )
+                .as_bytes(),
+            );
+        }
+        *h.finalize().as_bytes()
+    }
+}
+
+/// An argument's kind with slot and texture numbers kept but no values.
+fn shape_of(kind: &ArgKind) -> String {
+    match kind {
+        ArgKind::Const(c) => format!("const{:?}", c.map(f32::to_bits)),
+        other => format!("{other:?}"),
+    }
+}
+
+struct Compiler<'g> {
+    graph: &'g ShaderGraph,
+    program: ShaderProgram,
+    errors: Vec<ShaderError>,
+    /// Checked nodes and their step (None for textures).
+    done: BTreeMap<&'g str, (Typed, Option<usize>)>,
+    visiting: Vec<&'g str>,
+}
+
+impl<'g> Compiler<'g> {
+    fn new(graph: &'g ShaderGraph) -> Self {
+        Self {
+            graph,
+            program: ShaderProgram {
+                steps: Vec::new(),
+                slots: Vec::new(),
+                textures: Vec::new(),
+                drives: Vec::new(),
+            },
+            errors: Vec::new(),
+            done: BTreeMap::new(),
+            visiting: Vec::new(),
+        }
+    }
+
+    /// Every node: a known op, known pins, links to existing outputs.
+    fn structure(&mut self) {
+        let graph = self.graph;
+        for (name, node) in &graph.nodes {
+            let Some(op) = ops::find(&node.op) else {
+                self.errors.push(ShaderError::at(
+                    name,
+                    None,
+                    format!("`{}` is not a material node", node.op),
+                ));
+                continue;
+            };
+            for (pin, input) in &node.inputs {
+                if op.input(pin).is_none() {
+                    self.errors.push(ShaderError::at(
+                        name,
+                        Some(pin),
+                        format!("`{}` has no input `{pin}`", op.op),
+                    ));
+                } else if let Input::Link(src, out) = input {
+                    self.check_link(name, pin, src, out);
+                }
+            }
+        }
+    }
+
+    fn check_link(&mut self, name: &str, pin: &str, src: &str, out: &str) {
+        let found = self.graph.nodes.get(src).and_then(|n| ops::find(&n.op));
+        let message = match found {
+            None if !self.graph.nodes.contains_key(src) => {
+                format!("links to `{src}`, which doesn't exist")
+            }
+            None => return,
+            Some(op) if op.output(out).is_none() => {
+                format!("`{src}` (`{}`) has no output `{out}`", op.op)
+            }
+            Some(_) => return,
+        };
+        self.errors.push(ShaderError::at(name, Some(pin), message));
+    }
+
+    /// Checks and compiles one drive.
+    fn drive(&mut self, target: &str, input: &'g Input, targets: &BTreeMap<String, u8>) {
+        let Some(&width) = targets.get(target) else {
+            let known = targets.keys().cloned().collect::<Vec<_>>().join(", ");
+            self.errors.push(ShaderError::drive(
+                target,
+                format!("the material has no drivable input `{target}`; it has: {known}"),
+            ));
+            return;
+        };
+        let Some(arg) = self.arg_of(input) else {
+            return;
+        };
+        let fits = arg.width == width || arg.width == 1 || (width == 4 && arg.width == 3);
+        if arg.width == 0 || !fits {
+            let got = if arg.width == 0 {
+                "a texture".to_owned()
+            } else {
+                format!("{} numbers", arg.width)
+            };
+            self.errors.push(ShaderError::drive(
+                target,
+                format!("`{target}` takes {width} numbers, not {got}"),
+            ));
+            return;
+        }
+        self.program.drives.push(Drive {
+            target: target.to_owned(),
+            arg,
+            width,
+        });
+    }
+
+    /// An input's argument (`None`: an error was recorded).
+    fn arg_of(&mut self, input: &'g Input) -> Option<Arg> {
+        match input {
+            Input::Value(lit) => self.literal(lit),
+            Input::Link(src, out) => self.output(src, out),
+        }
+    }
+
+    /// A literal as a slot (or a texture).
+    fn literal(&mut self, lit: &Literal) -> Option<Arg> {
+        let (c, width) = match lit {
+            Literal::Bool(b) => ([f32::from(u8::from(*b)), 0.0, 0.0, 0.0], 1),
+            Literal::Int(i) => ([*i as f32, 0.0, 0.0, 0.0], 1),
+            Literal::Float(f) => ([*f as f32, 0.0, 0.0, 0.0], 1),
+            Literal::Vec2(v) => ([v[0], v[1], 0.0, 0.0], 2),
+            Literal::Vec3(v) => ([v[0], v[1], v[2], 0.0], 3),
+            Literal::Vec4(v) => (*v, 4),
+            Literal::Text(t) => return Some(self.texture(t)),
+        };
+        self.program.slots.push(c);
+        Some(Arg {
+            kind: ArgKind::Slot(self.program.slots.len() - 1),
+            width,
+        })
+    }
+
+    fn texture(&mut self, reference: &str) -> Arg {
+        let list = &mut self.program.textures;
+        let n = list.iter().position(|t| t == reference).unwrap_or_else(|| {
+            list.push(reference.to_owned());
+            list.len() - 1
+        });
+        Arg {
+            kind: ArgKind::Texture(n),
+            width: 0,
+        }
+    }
+
+    /// Output `out` of node `src`, compiling the node first.
+    fn output(&mut self, src: &'g str, out: &str) -> Option<Arg> {
+        let node = self.graph.nodes.get(src)?;
+        let op = ops::find(&node.op)?;
+        let index = op.output(out)?;
+        if op.result == Res::Texture {
+            let input = node.inputs.get("texture")?;
+            return match input {
+                Input::Value(Literal::Text(t)) => Some(self.texture(t)),
+                _ => self.err(src, Some("texture"), "a texture parameter needs a texture"),
+            };
+        }
+        let (typed, step) = self.node(src)?;
+        let sel = op.outputs[index].sel;
+        Some(Arg {
+            kind: ArgKind::Step { step: step?, sel },
+            width: sel.width(typed.width),
+        })
+    }
+
+    fn err<T>(&mut self, node: &str, pin: Option<&str>, message: impl Into<String>) -> Option<T> {
+        self.errors.push(ShaderError::at(node, pin, message));
+        None
+    }
+
+    /// Checks and compiles node `name` (once).
+    fn node(&mut self, name: &'g str) -> Option<(Typed, Option<usize>)> {
+        if let Some(done) = self.done.get(name) {
+            return Some(*done);
+        }
+        if self.visiting.contains(&name) {
+            let mut path: Vec<&str> = self
+                .visiting
+                .iter()
+                .skip_while(|n| **n != name)
+                .copied()
+                .collect();
+            path.push(name);
+            return self.err(
+                name,
+                None,
+                format!("nodes form a loop: {}", path.join(" → ")),
+            );
+        }
+        self.visiting.push(name);
+        let compiled = self.compile_node(name);
+        self.visiting.pop();
+        let done = compiled?;
+        self.done.insert(name, done);
+        Some(done)
+    }
+
+    fn compile_node(&mut self, name: &'g str) -> Option<(Typed, Option<usize>)> {
+        let node = &self.graph.nodes[name];
+        let op = ops::find(&node.op)?;
+        let mut args = Vec::with_capacity(op.inputs.len());
+        for spec in &op.inputs {
+            let arg = match node.inputs.get(spec.name) {
+                Some(input) => self.arg_of(input)?,
+                None => fallback(spec.ty, spec.fallback).or_else(|| {
+                    self.err(
+                        name,
+                        Some(spec.name),
+                        format!("`{}` needs `{}` connected", op.op, spec.name),
+                    )
+                })?,
+            };
+            args.push(arg);
+        }
+        let typed = self.type_check(name, op, &args)?;
+        self.program.steps.push(Step {
+            node: name.to_owned(),
+            op,
+            args,
+            generic: typed.generic,
+            width: typed.width,
+        });
+        Some((typed, Some(self.program.steps.len() - 1)))
+    }
+
+    /// The generic and result widths, after checking every argument fits its pin.
+    fn type_check(&mut self, name: &str, op: &OpSpec, args: &[Arg]) -> Option<Typed> {
+        let arrivals = || {
+            op.inputs.iter().zip(args).map(|(s, a)| {
+                (
+                    s,
+                    if a.width == 0 {
+                        Arrival::Texture
+                    } else {
+                        Arrival::Width(a.width)
+                    },
+                )
+            })
+        };
+        let generic = arrivals()
+            .filter(|(s, _)| s.ty == PinTy::Num)
+            .filter_map(|(_, a)| match a {
+                Arrival::Width(w) => Some(w),
+                Arrival::Texture => None,
+            })
+            .max()
+            .unwrap_or(1);
+        let mut ok = true;
+        for (spec, arrival) in arrivals() {
+            if let Some(message) = mismatch(spec.ty, arrival, generic) {
+                self.errors.push(ShaderError::at(
+                    name,
+                    Some(spec.name),
+                    format!("`{}`'s `{}` {message}", op.op, spec.name),
+                ));
+                ok = false;
+            }
+        }
+        let width = match op.result {
+            Res::Generic => generic,
+            Res::Fixed(w) => w,
+            Res::Texture => 0,
+        };
+        ok.then_some(Typed { generic, width })
+    }
+}
+
+/// Why an arrival doesn't fit a pin (`None`: it fits).
+fn mismatch(ty: PinTy, arrival: Arrival, generic: u8) -> Option<String> {
+    match (ty, arrival) {
+        (PinTy::Texture, Arrival::Texture) => None,
+        (PinTy::Texture, Arrival::Width(_)) => Some("takes a texture".into()),
+        (_, Arrival::Texture) => Some("takes numbers, not a texture".into()),
+        (PinTy::Point, _) => None,
+        (PinTy::Num, Arrival::Width(w)) if w == 1 || w == generic => None,
+        (PinTy::Num, Arrival::Width(w)) => Some(format!(
+            "gets {w} numbers where another input has {generic}: widths must match, or one be a single number"
+        )),
+        (fixed, Arrival::Width(w)) => {
+            let want = fixed.width().unwrap_or(1);
+            (w != want && w != 1).then(|| {
+                format!("takes {want} numbers, not {w} (split or combine to change the width)")
+            })
+        }
+    }
+}
+
+/// An unconnected input's argument (`None`: it must be connected).
+fn fallback(ty: PinTy, fallback: Fallback) -> Option<Arg> {
+    let width = match (fallback, ty.width()) {
+        (Fallback::Required, _) => return None,
+        (Fallback::Const(_), Some(w)) => w,
+        (Fallback::Const(_), None) => 1,
+        (Fallback::Uv0, _) => 2,
+        (Fallback::World | Fallback::Normal, _) => 3,
+        (Fallback::Time, _) => 1,
+    };
+    let kind = match fallback {
+        Fallback::Const(c) => ArgKind::Const(c),
+        other => ArgKind::Input(other),
+    };
+    Some(Arg { kind, width })
+}

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::data::AlphaMode;
 use crate::material_m1::M1Material;
 use crate::reference::AssetRef;
+use concordia_material_graph::{ShaderError, ShaderGraph, ShaderProgram};
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -24,6 +25,8 @@ pub struct Material {
     pub double_sided: bool,
     /// Ignore lighting: the root's base color plus emission.
     pub unlit: bool,
+    /// Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
+    pub shader: Option<ShaderGraph>,
 }
 
 /// One node of a material: a slab or an operator over other nodes (by name).
@@ -350,6 +353,21 @@ pub enum MaterialError {
     /// The text is not a material.
     #[error("material text: {0}")]
     Parse(String),
+    /// The shader graph is malformed (the first of its problems).
+    #[error("{first}{}", more_suffix(*more))]
+    Shader {
+        /// The first problem.
+        first: ShaderError,
+        /// How many more there are.
+        more: usize,
+    },
+}
+
+fn more_suffix(more: usize) -> String {
+    match more {
+        0 => String::new(),
+        n => format!(" (and {n} more)"),
+    }
 }
 
 impl MaterialError {
@@ -357,6 +375,7 @@ impl MaterialError {
     pub fn field(&self) -> Option<&str> {
         match self {
             Self::OutOfRange { field, .. } => Some(field),
+            Self::Shader { first, .. } => first.drive.as_deref(),
             _ => None,
         }
     }
@@ -369,6 +388,7 @@ impl MaterialError {
             Self::BadName(name) => Some(name),
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::OutOfRange { field, .. } => field.split('.').next(),
+            Self::Shader { first, .. } => first.node.as_deref(),
             Self::MissingRoot { .. } | Self::Parse(_) => None,
         }
     }
@@ -382,6 +402,7 @@ impl Default for Material {
             alpha_mode: AlphaMode::Opaque,
             double_sided: false,
             unlit: false,
+            shader: None,
         }
     }
 }
@@ -416,6 +437,20 @@ impl Default for Slab {
         }
     }
 }
+
+/// A slab's drivable inputs and their widths (`occlusion` multiplies the occlusion texture's;
+/// `normal` is tangent-space and replaces the normal map's).
+pub const SLAB_TARGETS: [(&str, u8); 9] = [
+    ("base_color", 4),
+    ("metallic", 1),
+    ("roughness", 1),
+    ("specular", 1),
+    ("occlusion", 1),
+    ("normal", 3),
+    ("emissive", 3),
+    ("emissive_strength", 1),
+    ("transmittance", 3),
+];
 
 /// The node name a migrated or default material uses for its one slab.
 pub const SURFACE: &str = "surface";
@@ -453,7 +488,38 @@ impl Material {
         }
         self.nodes
             .iter()
-            .try_for_each(|(name, node)| node.check_ranges(name))
+            .try_for_each(|(name, node)| node.check_ranges(name))?;
+        self.shader_program().map(|_| ())
+    }
+
+    /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths.
+    pub fn shader_targets(&self) -> BTreeMap<String, u8> {
+        let mut out = BTreeMap::new();
+        for (name, node) in &self.nodes {
+            let fields: &[(&str, u8)] = match node {
+                MaterialNode::Slab(_) => &SLAB_TARGETS,
+                MaterialNode::Horizontal { .. } => &[("mix", 1)],
+                MaterialNode::Coverage { .. } => &[("coverage", 1)],
+                MaterialNode::Vertical { .. } => &[],
+            };
+            for (field, width) in fields {
+                out.insert(format!("{name}.{field}"), *width);
+            }
+        }
+        out
+    }
+
+    /// The compiled shader graph (`None` without one).
+    pub fn shader_program(&self) -> Result<Option<ShaderProgram>, MaterialError> {
+        let Some(graph) = self.shader.as_ref().filter(|g| !g.is_empty()) else {
+            return Ok(None);
+        };
+        ShaderProgram::compile(graph, &self.shader_targets())
+            .map(Some)
+            .map_err(|mut errors| MaterialError::Shader {
+                more: errors.len() - 1,
+                first: errors.swap_remove(0),
+            })
     }
 
     /// One slab named `surface`, opaque and single-sided.
@@ -727,7 +793,8 @@ pub fn read_material_with_format(text: &str) -> Result<(Material, MaterialFormat
     Ok(read)
 }
 
-/// Writes a material as canonical `.material.ron` text (default UV settings are left out).
+/// Writes a material as canonical `.material.ron` text (default UV settings and an absent shader
+/// graph are left out).
 pub fn write_material(material: &Material) -> Result<String, MaterialError> {
     material.validate()?;
     concordia_scene::write_document_with(material, omit_uv_defaults)
@@ -744,8 +811,14 @@ const UV_FIELDS: [&str; 6] = [
     "mix_uv",
 ];
 
-/// Removes default UV settings from a material's JSON, so files written before them don't change.
+/// Removes default UV settings and an absent shader graph from a material's JSON, so files written
+/// before them don't change.
 fn omit_uv_defaults(json: &mut serde_json::Value) {
+    if let Some(fields) = json.as_object_mut()
+        && fields.get("shader").is_some_and(serde_json::Value::is_null)
+    {
+        fields.remove("shader");
+    }
     let Some(nodes) = json.get_mut("nodes").and_then(|n| n.as_object_mut()) else {
         return;
     };
