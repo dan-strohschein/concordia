@@ -492,6 +492,7 @@ The `plugin:<id>` actor kind and −32020 `CapabilityDenied`.
 - **ADRs:** 0140–0144 accepted.
 - **Known gaps → M7 7.0p:** the gate binaries' nested build stall; a WASM gen provider's empty `info`; plugins mixing module kinds refused rather than loaded per host; enable/disable marking the scene unsaved.
 - **Pre-release list:** `just gate-tests M6` on the M3 Pro (native plugins as `.dylib`s through copy-on-load and approval, and item 6's 1/8-thread hashes on ARM).
+- **Code review (2026-12-06):** a scoped security and correctness review of M6's diff, plus a light pass over M15 and M16. 8 findings fixed before M7 (#445 human-only, #446 api, #447 opaque, #448 trust; the sections below); 22, plus 2 follow-ups found while fixing, go to M7 phase 7.0q; 38 were investigated and ruled out.
 
 #### Review fix: api
 - **Findings fixed:** S4 (`api.read` was not read-only) and S5 (a plugin's edits inside the caller's open transaction were journaled as the caller), from the M6 security review.
