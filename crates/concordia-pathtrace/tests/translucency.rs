@@ -21,7 +21,7 @@ fn all_backends() -> Vec<(&'static str, Backend)> {
         && device.caps().ray_tracing
         && device.caps().hw_ray_tracing
     {
-        let soft = GpuTracer::with_traversal(device, &compiler(), Traversal::Software).unwrap();
+        let soft = GpuTracer::with_traversal(device, compiler(), Traversal::Software).unwrap();
         all.push(("gpu-software", Backend::Gpu(Arc::new(soft))));
     }
     all

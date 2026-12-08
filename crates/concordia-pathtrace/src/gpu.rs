@@ -2,13 +2,14 @@
 //! over the scene packed into bindless buffers of `float4`/`uint4` rows (identical layout on every
 //! backend). Samples run in batches so no dispatch is long enough for a GPU watchdog.
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use concordia_assets::AlphaMode;
 use concordia_bvh::hardware::HardwareAccel;
 use concordia_core::math::Mat3;
-use concordia_material::rows::{NO_TEXTURE, Row, material_rows};
+use concordia_material::rows::{NO_TEXTURE, Row, drive_uses, material_rows, shader_section};
 use concordia_render_types::Projection;
 use concordia_rhi::{
     Buffer, Command, CommandList, ComputePipelineDesc, Device, Pipeline, transfer,
@@ -25,6 +26,10 @@ use crate::scene::{Light, Scene};
 const BATCH: u32 = 16;
 /// Header rows.
 const HEADER_ROWS: usize = 16;
+/// Table rows per material (`pathtrace.slang`'s `MTAB_ROWS`).
+const MTAB_ROWS: usize = 7;
+/// A material without a shader graph.
+const NO_GRAPH: u32 = u32::MAX;
 
 /// The folder holding `pathtrace.slang`.
 pub fn shader_dir() -> PathBuf {
@@ -40,11 +45,14 @@ pub enum Traversal {
     Hardware,
 }
 
-/// The GPU tracer: a device, its compiled kernel and how it finds hits.
+/// The GPU tracer: a device, its compiler, its compiled kernel and how it finds hits.
 pub struct GpuTracer {
     device: Arc<dyn Device>,
+    compiler: Arc<dyn ShaderCompiler>,
     pipeline: Pipeline,
     traversal: Traversal,
+    /// Kernels with shader graphs (ADR-0386), by the set of graph codes they run.
+    variants: Mutex<BTreeMap<Vec<[u8; 32]>, Pipeline>>,
 }
 
 impl std::fmt::Debug for GpuTracer {
@@ -62,7 +70,7 @@ impl GpuTracer {
     /// where the device's ray tracing is accelerated, else in software.
     pub fn new(
         device: Arc<dyn Device>,
-        compiler: &dyn ShaderCompiler,
+        compiler: Arc<dyn ShaderCompiler>,
     ) -> Result<Self, PathTraceError> {
         let caps = device.caps();
         let traversal = match caps.ray_tracing && caps.hw_ray_tracing {
@@ -75,7 +83,7 @@ impl GpuTracer {
     /// [`GpuTracer::new`] with the traversal chosen (hardware needs the device's ray queries).
     pub fn with_traversal(
         device: Arc<dyn Device>,
-        compiler: &dyn ShaderCompiler,
+        compiler: Arc<dyn ShaderCompiler>,
         traversal: Traversal,
     ) -> Result<Self, PathTraceError> {
         if !device.caps().bindless {
@@ -84,35 +92,13 @@ impl GpuTracer {
         if traversal == Traversal::Hardware && !device.caps().ray_tracing {
             return Err(gpu("the device has no ray queries for hardware traversal"));
         }
-        let defines = match traversal {
-            Traversal::Hardware => [("PT_RAY_QUERY".to_owned(), "1".to_owned())].into(),
-            Traversal::Software => Default::default(),
-        };
-        let module = compiler
-            .compile(&CompileRequest {
-                path: shader_dir().join("pathtrace.slang"),
-                entry: "trace_pixels".into(),
-                stage: Stage::Compute,
-                target: Target::from(device.caps().backend),
-                defines,
-                include_dirs: vec![
-                    concordia_shaders::builtin_dir(),
-                    concordia_bvh::shader_dir(),
-                    concordia_material::shader_dir(),
-                ],
-            })
-            .map_err(gpu)?;
-        let pipeline = device
-            .create_compute_pipeline(&ComputePipelineDesc {
-                shader: module.source(),
-                threads_per_group: module.reflection.threads_per_group.unwrap_or([8, 8, 1]),
-                label: "path tracer".into(),
-            })
-            .map_err(gpu)?;
+        let pipeline = compile_kernel(device.as_ref(), compiler.as_ref(), traversal, None)?;
         Ok(Self {
             device,
+            compiler,
             pipeline,
             traversal,
+            variants: Mutex::default(),
         })
     }
 
@@ -121,17 +107,34 @@ impl GpuTracer {
         self.traversal
     }
 
-    /// Renders `scene` on the GPU. Refuses shader-graph materials, which only the CPU tracer
-    /// evaluates (`backend::render` sends those scenes there).
+    /// The kernel running `graphs`: the base one without any, else one compiled per set of graph
+    /// codes (values are slots, so a changed literal reuses it).
+    fn kernel(&self, graphs: &Graphs) -> Result<Pipeline, PathTraceError> {
+        if graphs.codes.is_empty() {
+            return Ok(self.pipeline);
+        }
+        let key: Vec<[u8; 32]> = graphs.codes.iter().map(|g| g.hash).collect();
+        let mut variants = self
+            .variants
+            .lock()
+            .map_err(|_| gpu("the kernel cache is poisoned"))?;
+        if let Some(p) = variants.get(&key) {
+            return Ok(*p);
+        }
+        let dir = write_graphs(&graphs.codes)?;
+        let device = self.device.as_ref();
+        let pipeline = compile_kernel(device, self.compiler.as_ref(), self.traversal, Some(&dir))?;
+        variants.insert(key, pipeline);
+        Ok(pipeline)
+    }
+
+    /// Renders `scene` on the GPU, shader graphs included.
     pub fn render(&self, scene: &Scene, settings: &Settings) -> Result<HdrImage, PathTraceError> {
         validate(settings)?;
-        if scene.has_shader_graphs() {
-            return Err(gpu(
-                "shader-graph materials render on the CPU tracer (ADR-0386)",
-            ));
-        }
+        let graphs = Graphs::of(scene);
+        let pipeline = self.kernel(&graphs)?;
         let device = self.device.as_ref();
-        let packed = Packed::of(scene)?;
+        let packed = Packed::of(scene, &graphs)?;
         let mut owned = Vec::new();
         let mut upload = |rows: &[u8]| -> Result<u32, PathTraceError> {
             let b = upload(device, rows)?;
@@ -178,7 +181,7 @@ impl GpuTracer {
         while first < settings.spp {
             let count = BATCH.min(settings.spp - first);
             let mut list = CommandList::new("path trace");
-            list.push(Command::SetPipeline(self.pipeline))
+            list.push(Command::SetPipeline(pipeline))
                 .push(push(&[header, first, count, out]))
                 .push(Command::Dispatch { groups });
             submit(device, &list)?;
@@ -204,6 +207,188 @@ impl GpuTracer {
             pixels,
         })
     }
+}
+
+/// The path-tracing kernel for `device`, finding hits by `traversal`; with `graphs`, the folder of
+/// a scene's generated shader graphs.
+fn compile_kernel(
+    device: &dyn Device,
+    compiler: &dyn ShaderCompiler,
+    traversal: Traversal,
+    graphs: Option<&Path>,
+) -> Result<Pipeline, PathTraceError> {
+    let request = kernel_request(Target::from(device.caps().backend), traversal, graphs);
+    let module = compiler.compile(&request).map_err(gpu)?;
+    device
+        .create_compute_pipeline(&ComputePipelineDesc {
+            shader: module.source(),
+            threads_per_group: module.reflection.threads_per_group.unwrap_or([8, 8, 1]),
+            label: "path tracer".into(),
+        })
+        .map_err(gpu)
+}
+
+/// The kernel's compile request: `PT_RAY_QUERY` for hardware traversal, `PT_GRAPHS` and the
+/// graphs' folder (`pt_graphs.slang`) with shader graphs.
+fn kernel_request(target: Target, traversal: Traversal, graphs: Option<&Path>) -> CompileRequest {
+    let mut defines = BTreeMap::new();
+    if traversal == Traversal::Hardware {
+        defines.insert("PT_RAY_QUERY".to_owned(), "1".to_owned());
+    }
+    let mut include_dirs = vec![
+        concordia_shaders::builtin_dir(),
+        concordia_bvh::shader_dir(),
+        concordia_material::shader_dir(),
+    ];
+    if let Some(dir) = graphs {
+        defines.insert("PT_GRAPHS".to_owned(), "1".to_owned());
+        include_dirs.extend([concordia_material_graph::shader_dir(), dir.to_path_buf()]);
+    }
+    CompileRequest {
+        path: shader_dir().join("pathtrace.slang"),
+        entry: "trace_pixels".into(),
+        stage: Stage::Compute,
+        target,
+        defines,
+        include_dirs,
+    }
+}
+
+/// One shader graph's generated module (`emit_slang`), named by its hash.
+#[derive(Debug)]
+struct GraphCode {
+    hash: [u8; 32],
+    code: String,
+    /// Its drives (at least 1: `SHADER_DRIVE_SLOTS`).
+    drives: usize,
+}
+
+impl GraphCode {
+    /// The module's file name.
+    fn file(&self) -> String {
+        format!("graph_{}.slang", hex(&self.hash))
+    }
+}
+
+/// A scene's distinct shader graphs, ordered by hash (so a set compiles once in any order), and
+/// each material's index among them.
+#[derive(Debug, Default)]
+struct Graphs {
+    codes: Vec<GraphCode>,
+    of_material: Vec<Option<u32>>,
+}
+
+impl Graphs {
+    fn of(scene: &Scene) -> Self {
+        let emitted: Vec<Option<GraphCode>> = scene
+            .materials
+            .iter()
+            .map(|m| {
+                m.program.shader().map(|shader| {
+                    let code = concordia_material_graph::emit_slang(shader);
+                    GraphCode {
+                        hash: *blake3::hash(code.as_bytes()).as_bytes(),
+                        code,
+                        drives: shader.drives().len().max(1),
+                    }
+                })
+            })
+            .collect();
+        let mut codes: Vec<GraphCode> = Vec::new();
+        for g in emitted.iter().flatten() {
+            if !codes.iter().any(|c| c.hash == g.hash) {
+                codes.push(GraphCode {
+                    hash: g.hash,
+                    code: g.code.clone(),
+                    drives: g.drives,
+                });
+            }
+        }
+        codes.sort_by_key(|c| c.hash);
+        let of_material = emitted
+            .iter()
+            .map(|g| {
+                let g = g.as_ref()?;
+                codes
+                    .iter()
+                    .position(|c| c.hash == g.hash)
+                    .map(|i| i as u32)
+            })
+            .collect();
+        Self { codes, of_material }
+    }
+}
+
+/// `pt_graphs.slang`: each graph's module included under its own names, and `run_graph`, which
+/// runs graph `g` into `GRAPH_DRIVES` values (the rest zero).
+fn dispatcher(codes: &[GraphCode]) -> String {
+    const NAMES: [&str; 4] = [
+        "shader_run",
+        "SHADER_DRIVES",
+        "SHADER_TEXTURES",
+        "SHADER_DRIVE_SLOTS",
+    ];
+    let mut out = String::from(
+        "// Generated by concordia-pathtrace (`gpu.rs`): the scene's shader graphs; do not edit.\n",
+    );
+    for (i, g) in codes.iter().enumerate() {
+        for name in NAMES {
+            out += &format!("#define {name} {name}_{i}\n");
+        }
+        out += &format!("#include \"{}\"\n", g.file());
+        for name in NAMES {
+            out += &format!("#undef {name}\n");
+        }
+    }
+    let drives = codes.iter().map(|g| g.drives).max().unwrap_or(1);
+    out += &format!("\nstatic const uint GRAPH_DRIVES = {drives};\n\n");
+    out +=
+        "void run_graph<D : IShaderData>(uint g, ShaderCx<D> cx, out float4 d[GRAPH_DRIVES])\n{\n";
+    out +=
+        "    for (uint k = 0; k < GRAPH_DRIVES; k++) { d[k] = float4(0.0); }\n    switch (g) {\n";
+    for i in 0..codes.len() {
+        out += &format!(
+            "    case {i}: {{ float4 t[SHADER_DRIVE_SLOTS_{i}]; shader_run_{i}(cx, t); \
+             for (uint k = 0; k < SHADER_DRIVE_SLOTS_{i}; k++) {{ d[k] = t[k]; }} break; }}\n"
+        );
+    }
+    out += "    default: break;\n    }\n}\n";
+    out
+}
+
+/// Writes the graphs' modules and their dispatcher to a folder named by the dispatcher's hash
+/// (under the temporary directory; each file written once, atomically).
+fn write_graphs(codes: &[GraphCode]) -> Result<PathBuf, PathTraceError> {
+    let main = dispatcher(codes);
+    let dir = std::env::temp_dir()
+        .join("concordia-pathtrace-graphs")
+        .join(hex(blake3::hash(main.as_bytes()).as_bytes()));
+    let files = codes
+        .iter()
+        .map(|g| (g.file(), g.code.as_str()))
+        .chain([("pt_graphs.slang".to_owned(), main.as_str())]);
+    for (name, text) in files {
+        write_once(&dir, &name, text)?;
+    }
+    Ok(dir)
+}
+
+/// Writes `text` to `dir/name` unless it is there (through a temporary file and a rename, so a
+/// reader never sees part of it).
+fn write_once(dir: &Path, name: &str, text: &str) -> Result<(), PathTraceError> {
+    let file = dir.join(name);
+    if file.is_file() {
+        return Ok(());
+    }
+    let fail = |e: std::io::Error| gpu(format!("{}: {e}", file.display()));
+    std::fs::create_dir_all(dir).map_err(fail)?;
+    let partial = dir.join(format!("{name}.{}.tmp", std::process::id()));
+    std::fs::write(&partial, text).map_err(fail)?;
+    std::fs::rename(&partial, &file).map_err(fail)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn validate(s: &Settings) -> Result<(), PathTraceError> {
@@ -267,7 +452,7 @@ fn floats(values: &[f32]) -> Vec<u8> {
 }
 
 impl Packed {
-    fn of(scene: &Scene) -> Result<Self, PathTraceError> {
+    fn of(scene: &Scene, graphs: &Graphs) -> Result<Self, PathTraceError> {
         let geometry = GpuBvh::pack(&scene.accel);
         let (mut normals, mut uvs) = (Vec::new(), Vec::new());
         for (m, bvh) in scene.accel.meshes().iter().enumerate() {
@@ -281,7 +466,7 @@ impl Packed {
             }
         }
         let shading = shading_rows(scene);
-        let (mtab, mrows) = material_rows_of(scene)?;
+        let (mtab, mrows) = material_rows_of(scene, graphs)?;
         let emitters: Vec<Row> = scene
             .emitters
             .iter()
@@ -391,7 +576,12 @@ impl Packed {
             ],
             f4([cam.clear.x, cam.clear.y, cam.clear.z, 0.0]),
             [ids[15], ids[16], ids[17], scene.textures.len() as u32],
-            [ids[18], tlas, u32::from(s.light == LightPaths::Indirect), 0],
+            [
+                ids[18],
+                tlas,
+                u32::from(s.light == LightPaths::Indirect),
+                scene.time.to_bits(),
+            ],
             fog[0],
             fog[1],
         ]
@@ -414,12 +604,13 @@ fn fog_rows(scene: &Scene) -> [Row; 2] {
     }
 }
 
-/// Four rows per instance: the normal matrix (3) and `[mesh, material]`.
+/// Seven rows per instance: the normal matrix (3), `[mesh, material, random]` and object → world
+/// (3).
 fn shading_rows(scene: &Scene) -> Vec<Row> {
     let mut rows = Vec::new();
     for (placed, shading) in scene.accel.instances().iter().zip(&scene.instances) {
         rows.extend((0..3).map(|r| f4(row3(&shading.normals, r))));
-        rows.push([placed.mesh, shading.material, 0, 0]);
+        rows.push([placed.mesh, shading.material, shading.random.to_bits(), 0]);
         let world = placed.world.transpose();
         rows.extend([world.x_axis, world.y_axis, world.z_axis].map(|r| f4(r.to_array())));
     }
@@ -430,10 +621,14 @@ fn row3(m: &Mat3, r: usize) -> [f32; 4] {
     [m.x_axis[r], m.y_axis[r], m.z_axis[r], 0.0]
 }
 
-/// Six table rows per material, and the shared material rows (no textures).
-fn material_rows_of(scene: &Scene) -> Result<(Vec<Row>, Vec<Row>), PathTraceError> {
+/// [`MTAB_ROWS`] table rows per material, and the shared material rows, each material's followed by
+/// its drive uses (`[drive, closure or op, field, 0]`).
+fn material_rows_of(
+    scene: &Scene,
+    graphs: &Graphs,
+) -> Result<(Vec<Row>, Vec<Row>), PathTraceError> {
     let (mut table, mut rows) = (Vec::new(), Vec::new());
-    for m in &scene.materials {
+    for (m, graph) in scene.materials.iter().zip(&graphs.of_material) {
         let encoded = material_rows(&m.source, &m.program, &|r| {
             Some(scene.texture_ids.get(r).copied().unwrap_or(NO_TEXTURE))
         })
@@ -464,8 +659,18 @@ fn material_rows_of(scene: &Scene) -> Result<(Vec<Row>, Vec<Row>), PathTraceErro
         table.push(f4([shown.color.x, shown.color.y, shown.color.z, 0.0]));
         table.push(f4([lobes[0], lobes[1], lobes[2], lobes[3]]));
         table.push(f4([lobes[4], lobes[5], lobes[6], lobes[7]]));
+        let uses = drive_uses(&m.program);
+        let slots = shader_section(&m.program).map_or(0, |s| s.slots);
+        table.push([
+            graph.unwrap_or(NO_GRAPH),
+            slots as u32,
+            encoded.len() as u32,
+            uses.len() as u32,
+        ]);
         rows.extend(encoded);
+        rows.extend(uses.iter().map(|u| [u.drive, u.at, u.field, 0]));
     }
+    debug_assert_eq!(table.len(), scene.materials.len() * MTAB_ROWS);
     Ok((table, rows))
 }
 
@@ -541,4 +746,75 @@ fn submit(device: &dyn Device, list: &CommandList) -> Result<(), PathTraceError>
 
 fn push(words: &[u32]) -> Command {
     Command::PushConstants(words.iter().flat_map(|w| w.to_le_bytes()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use concordia_assets::{MeshData, read_material};
+    use concordia_core::math::Mat4;
+
+    use super::*;
+    use crate::SceneBuilder;
+
+    /// One quad per material text.
+    fn scene(materials: &[&str]) -> Scene {
+        let mut b = SceneBuilder::new();
+        let quad = b
+            .mesh(&MeshData {
+                positions: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+                normals: vec![[0.0, 1.0, 0.0]; 3],
+                indices: vec![0, 2, 1],
+                ..MeshData::default()
+            })
+            .unwrap();
+        for text in materials {
+            let m = b.material(&read_material(text).unwrap()).unwrap();
+            b.instance(quad, Mat4::IDENTITY, m);
+        }
+        b.camera(Mat4::IDENTITY, &concordia_render_types::Camera::default());
+        b.build().unwrap()
+    }
+
+    fn driven(op: &str, value: f32) -> String {
+        format!(
+            r#"(nodes: {{ "s": Slab(()) }}, root: "s", shader: (
+                nodes: {{ "n": (op: "{op}", inputs: {{ "x": Value(Float({value:?})) }}) }},
+                drives: {{ "s.roughness": Link("n", "out") }},
+            ))"#
+        )
+    }
+
+    const PLAIN: &str = r#"(nodes: { "s": Slab(()) }, root: "s")"#;
+
+    #[test]
+    fn graphs_are_shared_by_code_and_ordered_by_hash() {
+        let (a, b) = (driven("math.sin", 0.5), driven("math.cos", 0.5));
+        let one = Graphs::of(&scene(&[&a, PLAIN, &b, &driven("math.sin", 0.25)]));
+        assert_eq!(one.codes.len(), 2, "a changed literal is the same code");
+        assert_eq!(one.of_material[1], None);
+        assert_eq!(one.of_material[0], one.of_material[3]);
+        assert_ne!(one.of_material[0], one.of_material[2]);
+        let other = Graphs::of(&scene(&[&b, &a]));
+        let hashes = |g: &Graphs| g.codes.iter().map(|c| c.hash).collect::<Vec<_>>();
+        assert_eq!(hashes(&one), hashes(&other), "the same set in any order");
+        assert!(Graphs::of(&scene(&[PLAIN])).codes.is_empty());
+    }
+
+    #[test]
+    fn shader_graph_kernels_compile_for_metal_and_vulkan() {
+        let graphs = Graphs::of(&scene(&[
+            &driven("math.sin", 0.5),
+            &driven("math.cos", 0.5),
+        ]));
+        let dir = write_graphs(&graphs.codes).unwrap();
+        let compiler = concordia_testkit::shaders::shader_compiler();
+        for target in [Target::Msl, Target::SpirV] {
+            for traversal in [Traversal::Software, Traversal::Hardware] {
+                let request = kernel_request(target, traversal, Some(&dir));
+                if let Err(e) = compiler.compile(&request) {
+                    panic!("{target:?} {traversal:?}: {e}");
+                }
+            }
+        }
+    }
 }

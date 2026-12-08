@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use concordia_material::rows::{DRIVE_FIELDS, drive_uses};
 use concordia_material::{MaterialProgram, Op};
 
 use crate::material_rows::{OP_COVERAGE, OP_HORIZONTAL, OP_SLAB, OP_VERTICAL, features};
@@ -123,44 +124,14 @@ impl std::hash::Hash for ShaderShape {
     }
 }
 
-/// Field codes of a drive's target (`forward.slang`'s `DRIVE_*`).
-pub(crate) const DRIVE_FIELDS: [&str; 11] = [
-    "base_color",
-    "metallic",
-    "roughness",
-    "specular",
-    "occlusion",
-    "normal",
-    "emissive",
-    "emissive_strength",
-    "transmittance",
-    "mix",
-    "coverage",
-];
-
 impl ShaderShape {
     /// The shader part of `program`'s shape, if it has a shader graph.
     fn of(program: &MaterialProgram) -> Option<Self> {
         let shader = program.shader()?;
-        let mut apply = Vec::new();
-        for (d, drive) in shader.drives().iter().enumerate() {
-            let Some((node, field)) = drive.target.rsplit_once('.') else {
-                continue;
-            };
-            let Some(code) = DRIVE_FIELDS.iter().position(|f| *f == field) else {
-                continue;
-            };
-            let on_ops = field == "mix" || field == "coverage";
-            let names: Vec<&str> = match on_ops {
-                true => program.op_nodes().iter().map(String::as_str).collect(),
-                false => program.slabs().iter().map(|(n, _)| n.as_str()).collect(),
-            };
-            for (at, name) in names.iter().enumerate() {
-                if *name == node {
-                    apply.push((d as u32, at as u32, code as u32));
-                }
-            }
-        }
+        let apply = drive_uses(program)
+            .into_iter()
+            .map(|u| (u.drive, u.at, u.field))
+            .collect();
         // Named by the code itself, so a changed emitter or library never reuses an old file.
         let code = concordia_material_graph::emit_slang(shader);
         Some(Self {

@@ -473,7 +473,7 @@ fn texture_transform_matches_the_cpu_reference() {
         ("cpu", concordia_pathtrace::Backend::Cpu),
         (
             "gpu",
-            concordia_pathtrace::Backend::auto(Some((device, &compiler))),
+            concordia_pathtrace::Backend::auto(Some((device, std::sync::Arc::new(compiler)))),
         ),
     ] {
         let reference = traced(&mut transform_scene(transform, triplanar), &backend);

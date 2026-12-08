@@ -1269,9 +1269,6 @@ Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, f
 static const uint DRIVE_SRC[SHAPE_DRIVE_USES] = { SHAPE_DRIVE_SRC };
 static const uint DRIVE_DST[SHAPE_DRIVE_USES] = { SHAPE_DRIVE_DST };
 static const uint DRIVE_FIELD[SHAPE_DRIVE_USES] = { SHAPE_DRIVE_FIELD };
-static const uint DRIVE_BASE = 0, DRIVE_METALLIC = 1, DRIVE_ROUGHNESS = 2, DRIVE_SPECULAR = 3,
-                  DRIVE_OCCLUSION = 4, DRIVE_NORMAL = 5, DRIVE_EMISSIVE = 6, DRIVE_STRENGTH = 7,
-                  DRIVE_TRANSMITTANCE = 8, DRIVE_MIX = 9, DRIVE_COVERAGE = 10;
 
 // The fragment's drive values, from `begin_shader` (after any discard).
 static float4 g_drives[SHADER_DRIVE_SLOTS];
@@ -1323,9 +1320,6 @@ void run_shader(Frame* frame, DrawPush push, out float4 d[SHADER_DRIVE_SLOTS]) {
 
 void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, g_drives); }
 
-float drive_unit(float x) { return isfinite(x) ? saturate(x) : 0.0; }
-float drive_positive(float x) { return isfinite(x) ? max(x, 0.0) : 0.0; }
-
 // Closure `k`'s driven factors replace its own (after textures); returns its shading normal `n`,
 // or the driven tangent-space normal through the vertex frame.
 float3 drive_closure(inout Closure c, uint4* rows, uint k, float3 emissive_texel, VsOut i, float3 n) {
@@ -1338,30 +1332,15 @@ float3 drive_closure(inout Closure c, uint4* rows, uint k, float3 emissive_texel
         uint field = DRIVE_FIELD[u];
         if (DRIVE_DST[u] != k || field > DRIVE_TRANSMITTANCE) { continue; }
         float4 d = g_drives[DRIVE_SRC[u]];
-        if (field == DRIVE_BASE) {
-            c.base = float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
-            c.alpha = drive_unit(d.w);
-        } else if (field == DRIVE_METALLIC) {
-            c.metallic = drive_unit(d.x);
-        } else if (field == DRIVE_ROUGHNESS) {
-            c.roughness = drive_unit(d.x);
-        } else if (field == DRIVE_SPECULAR) {
-            c.specular = drive_unit(d.x);
-        } else if (field == DRIVE_OCCLUSION) {
+        if (field == DRIVE_OCCLUSION) {
             c.occlusion *= drive_unit(d.x);
         } else if (field == DRIVE_NORMAL) {
             float3 tn = isfinite(d.x) && isfinite(d.y) && isfinite(d.z) ? d.xyz : float3(0.0);
             float len = length(tn);
             float3 g = normalize(i.normal);
             n = len > 1e-6 ? tangent_normal(i, g, tn / len) : g;
-        } else if (field == DRIVE_EMISSIVE) {
-            e = float3(drive_positive(d.x), drive_positive(d.y), drive_positive(d.z));
-            emission = true;
-        } else if (field == DRIVE_STRENGTH) {
-            strength = drive_positive(d.x);
-            emission = true;
         } else {
-            c.transmittance = float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
+            drive_factor(c, field, d, e, strength, emission);
         }
     }
     if (emission) { c.emissive = e * strength; }

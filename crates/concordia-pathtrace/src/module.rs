@@ -339,7 +339,7 @@ impl State {
             concordia_shaders::SlangcCompiler::new(toolchain),
             concordia_core::ddc::Ddc::new(ddc.to_path_buf()),
         );
-        match GpuTracer::new(Arc::from(device), &compiler) {
+        match GpuTracer::new(Arc::from(device), Arc::new(compiler)) {
             Ok(t) => Some(Arc::new(t)),
             Err(e) => {
                 tracing::warn!(target: "concordia::pathtrace", error = %e, "the GPU path tracer is unavailable; tracing on the CPU");

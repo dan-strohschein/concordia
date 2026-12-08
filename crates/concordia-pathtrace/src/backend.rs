@@ -20,22 +20,21 @@ pub enum Backend {
 
 impl Backend {
     /// The GPU on `device` when there is one and the tracer builds there, else the CPU.
-    pub fn auto(device: Option<(Arc<dyn Device>, &dyn ShaderCompiler)>) -> Self {
+    pub fn auto(device: Option<(Arc<dyn Device>, Arc<dyn ShaderCompiler>)>) -> Self {
         device
             .and_then(|(device, compiler)| GpuTracer::new(device, compiler).ok())
             .map_or(Self::Cpu, |gpu| Self::Gpu(Arc::new(gpu)))
     }
 }
 
-/// Renders `scene` on `backend`; a scene with shader-graph materials renders on the CPU, which
-/// evaluates them (the GPU kernel doesn't yet; ADR-0386).
+/// Renders `scene` on `backend`.
 pub fn render(
     scene: &Scene,
     settings: &Settings,
     backend: &Backend,
 ) -> Result<HdrImage, PathTraceError> {
     match backend {
-        Backend::Gpu(gpu) if !scene.has_shader_graphs() => gpu.render(scene, settings),
-        _ => render_cpu(scene, settings),
+        Backend::Gpu(gpu) => gpu.render(scene, settings),
+        Backend::Cpu => render_cpu(scene, settings),
     }
 }

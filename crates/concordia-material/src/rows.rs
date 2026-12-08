@@ -79,6 +79,10 @@ pub fn material_rows(
     let index = |r: &Option<AssetRef>| r.as_ref().and_then(texture).unwrap_or(NO_TEXTURE);
     let (flags, cutoff) = flags(material);
     let shader = shader_rows(program, texture);
+    debug_assert_eq!(
+        shader_section(program).map_or(0, |s| s.end - s.emission),
+        shader.len()
+    );
     let first_uv = 1 + ops + closures * CLOSURE_ROWS + shader.len();
     let mut rows = Vec::with_capacity(first_uv);
     rows.push([closures as u32, ops as u32, flags, cutoff.to_bits()]);
@@ -90,6 +94,34 @@ pub fn material_rows(
     rows.extend(shader);
     rows.extend(uvs.rows);
     Ok(rows)
+}
+
+/// Where a shader graph's rows sit among a material's rows (from its first), as
+/// [`material_rows`] writes them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShaderSection {
+    /// The first closure's emission before strength (one row per closure).
+    pub emission: usize,
+    /// The graph's textures, four per row.
+    pub textures: usize,
+    /// Its literal slots, one per row.
+    pub slots: usize,
+    /// The row after the section.
+    pub end: usize,
+}
+
+/// The shader section of `program`'s rows, if it has a shader graph.
+pub fn shader_section(program: &MaterialProgram) -> Option<ShaderSection> {
+    let shader = program.shader()?;
+    let emission = 1 + program.ops().len() + program.closures() * CLOSURE_ROWS;
+    let textures = emission + program.closures();
+    let slots = textures + shader.textures().len().div_ceil(4);
+    Some(ShaderSection {
+        emission,
+        textures,
+        slots,
+        end: slots + shader.slots().len(),
+    })
 }
 
 /// A shader graph's rows (ADR-0386), after the closures: per closure its emission before
@@ -129,6 +161,66 @@ fn shader_rows(program: &MaterialProgram, texture: &dyn Fn(&AssetRef) -> Option<
     );
     rows.extend(shader.slots().iter().map(|s| bits(*s)));
     rows
+}
+
+/// Field codes of a shader graph's drive targets (`material.slang`'s `DRIVE_*`), by index.
+pub const DRIVE_FIELDS: [&str; 11] = [
+    "base_color",
+    "metallic",
+    "roughness",
+    "specular",
+    "occlusion",
+    "normal",
+    "emissive",
+    "emissive_strength",
+    "transmittance",
+    "mix",
+    "coverage",
+];
+
+/// One place a drive lands (ADR-0386): its value, the closure (or, for `mix` and `coverage`, the
+/// op) it sets, and the field's code in [`DRIVE_FIELDS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DriveUse {
+    /// The drive's index in `ShaderProgram::drives`.
+    pub drive: u32,
+    /// The closure's index, or the op's for `mix` and `coverage`.
+    pub at: u32,
+    /// The field's code.
+    pub field: u32,
+}
+
+/// Every use of `program`'s drives, in drive order (a node used twice is driven twice; none
+/// without a shader graph), as `MaterialProgram::driven` applies them.
+pub fn drive_uses(program: &MaterialProgram) -> Vec<DriveUse> {
+    let Some(shader) = program.shader() else {
+        return Vec::new();
+    };
+    let mut uses = Vec::new();
+    for (d, drive) in shader.drives().iter().enumerate() {
+        let Some((node, field)) = drive.target.rsplit_once('.') else {
+            continue;
+        };
+        let Some(code) = DRIVE_FIELDS.iter().position(|f| *f == field) else {
+            continue;
+        };
+        let names: Vec<&str> = match field {
+            "mix" | "coverage" => program.op_nodes().iter().map(String::as_str).collect(),
+            _ => program.slabs().iter().map(|(n, _)| n.as_str()).collect(),
+        };
+        uses.extend(
+            names
+                .iter()
+                .enumerate()
+                .filter(|(_, name)| **name == node)
+                .map(|(at, _)| DriveUse {
+                    drive: d as u32,
+                    at: at as u32,
+                    field: code as u32,
+                }),
+        );
+    }
+    uses
 }
 
 /// The distinct non-default UV transforms, as rows placed from `first`.
@@ -485,6 +577,48 @@ mod tests {
         assert_eq!(rows[3][..2], [OP_HORIZONTAL, 10]);
         assert_eq!(f(rows[3][2]), 0.3);
         assert_eq!(material_textures(&m).len(), 1);
+    }
+
+    #[test]
+    fn drive_uses_and_the_shader_section_follow_the_program() {
+        let m = concordia_assets::read_material(
+            r#"(
+            nodes: {
+                "base": Slab(()),
+                "dust": Slab(()),
+                "h": Horizontal(a: "base", b: "dust", mix: 0.5),
+            },
+            root: "h",
+            shader: (
+                nodes: { "n": (op: "noise.value", inputs: { "scale": Value(Float(2.0)) }) },
+                drives: { "dust.roughness": Link("n", "out"), "h.mix": Link("n", "out") },
+            ),
+        )"#,
+        )
+        .unwrap();
+        let program = MaterialProgram::compile(&m).unwrap();
+        let use_of = |drive, at, field: &str| DriveUse {
+            drive,
+            at,
+            field: DRIVE_FIELDS.iter().position(|f| *f == field).unwrap() as u32,
+        };
+        assert_eq!(
+            drive_uses(&program),
+            [use_of(0, 1, "roughness"), use_of(1, 2, "mix")]
+        );
+        assert!(drive_uses(&MaterialProgram::compile(&layered()).unwrap()).is_empty());
+        let section = shader_section(&program).unwrap();
+        let rows = material_rows(&m, &program, &|_| None).unwrap();
+        assert_eq!(section.emission, 1 + 3 + 2 * CLOSURE_ROWS);
+        assert_eq!(section.textures, section.emission + 2);
+        assert_eq!(section.slots, section.textures, "no textures");
+        let slots = program.shader().unwrap().slots();
+        assert_eq!(section.end, section.slots + slots.len());
+        assert_eq!(rows[section.slots], slots[0].map(f32::to_bits));
+        assert_eq!(
+            shader_section(&MaterialProgram::compile(&layered()).unwrap()),
+            None
+        );
     }
 
     #[test]

@@ -274,7 +274,7 @@ fn stacked_translucent_casters_multiply() {
 fn traced(s: &mut Scene) -> Image {
     let device = device().expect("checked by the caller");
     let compiler = concordia_testkit::shaders::shader_compiler();
-    let backend = concordia_pathtrace::Backend::auto(Some((device, &compiler)));
+    let backend = concordia_pathtrace::Backend::auto(Some((device, std::sync::Arc::new(compiler))));
     let view = concordia_pathtrace::View::Camera(None);
     let scene = concordia_pathtrace::scene_from_world(&s.world, &mut s.assets, &view).unwrap();
     let settings = concordia_pathtrace::Settings {
