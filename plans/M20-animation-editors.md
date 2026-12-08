@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 done 2026-12-08: Phase 1, the Sequence editor, is complete). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -652,6 +652,19 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - `tests/unit/anim-layers.test.tsx` (8): pose and fields per animated part; typed preview then Key; a 20-step drag previews live and Auto Key keys once; the Tracks group (row picks bone, Apply/Remove Layers, per-bone apply, Remove Track); the curve editor and dope sheet on layers; imported clips; unanimated bones.
 - `tests/e2e/anim.spec.ts` `a_bone_layer_previews_keys_and_applies`: an editable copy of the walk, frame 10, upper_arm_r; a 40° preview changes the settled render; Key writes the layer and the Tracks lane shows it; Apply Layers empties the layers and the pose stays what the layer made it; Ctrl+Z.
 - Screenshots are in `target/m20/20.8/` (`layer-preview.png`, `layer-keyed.png`, `layers-applied.png`).
+
+### 20.9 Phase 1 close
+- **Gate** `tests/gates/m20_sequence.rs` (`just gate-tests M20` picks it up by its prefix). On a copy of `examples/m12-rig` with the mannequin scene open, it:
+  - makes an editable copy of the imported walk (`kind` text, `source` the walk);
+  - adds a notify to the copy and one in place on the walk (written to `mannequin.glb.import.ron`);
+  - keys a 40° `upper_arm_r.rotation.z` layer, which moves the arm's joints in `anim.render` by more than 2 px;
+  - undoes, after which the file is byte for byte what it was and the joints are back within 0.5 px.
+
+  It runs in 25 s. `m20_blueprint.rs` joins it at 20.15.
+- **ADRs:** 0420 and 0421 are Accepted. 0421 gained an As built section: `reduce_keys` stayed in rig, layers fold in `layered_bones` and are refused on parts the clip doesn't animate, and `anim.render` previews through `layers`.
+- **`editor/README.md`** has an Animation tabs section.
+- **The animator role** gained `anim_clip_get`, `anim_clip_apply`, `anim_clip_copy` and `anim_render`. Its tool definitions take about 47.9k tokens: within the plan's 50k, under the test's 55k cap, and up from 39.8k. The rig-and-keyframe skill gained "Tweak an imported clip's bones (layers)", which uses every one of them. The `m3-studio-game` fixture's copies follow the roster, and the studio sync snapshot is updated.
+- Screenshots: Phase 1's final state is 20.8's `target/m20/20.8/` set, with all three timeline groups.
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.
