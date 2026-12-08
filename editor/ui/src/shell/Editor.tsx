@@ -46,6 +46,7 @@ import { useSceneTabs } from "../workspace/useSceneTabs";
 import { sceneDockTitle, useProjectName } from "./project";
 import { browserStore } from "../files/recent";
 import { tauriProjectShell } from "./projectShell";
+import { useFileMenu } from "./useFileMenu";
 import { useProjectMenu } from "./useProjectMenu";
 import { EditorSettings } from "./EditorSettings";
 import { ViewportControls } from "./ViewportControls";
@@ -86,6 +87,7 @@ export function Editor({ session }: { session: EditorSession }) {
   const [workspace, setWorkspace] = useSceneTabs(session, (path) => void scene.switchScene(path));
   const project = useProjectName(session);
   const projectMenu = useProjectMenu(session, scene.mayClose, projectShell, projectStore);
+  const fileMenu = useFileMenu(session);
   const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
   const openCode = useCallback((path: string) => open({ kind: "code", path }), [open]);
@@ -175,6 +177,7 @@ export function Editor({ session }: { session: EditorSession }) {
       >
         <TitleBar
           menus={[
+            fileMenu.menu,
             scene.menu,
             editMenu,
             viewMenu,
@@ -337,6 +340,7 @@ export function Editor({ session }: { session: EditorSession }) {
         {scene.dialogs}
         {codeGuard.dialog}
         {projectMenu.overlay}
+        {fileMenu.dialog}
         {dialog === "settings" && (
           <EditorSettings
             nav={nav}
