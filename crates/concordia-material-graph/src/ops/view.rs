@@ -18,13 +18,13 @@ pub(super) fn ops() -> Vec<OpSpec> {
             result: Res::Fixed(1),
             outputs: out(),
             eval: |c, a| {
-                let n = snorm(a[2].point());
+                let n = snorm([a[2].at(0), a[2].at(1), a[2].at(2)]);
                 let v = c.input.view;
                 let cos = sat(n[0] * v[0] + n[1] * v[1] + n[2] * v[2]);
                 let base = a[1].x();
                 Value::scalar(base + (1.0 - base) * (1.0 - cos).powf(a[0].x().max(0.0)))
             },
-            slang: "fresnel({normal}, cx.i.view, {exponent}, {base})",
+            slang: "sg_fresnel({normal}, cx.i.view, {exponent}, {base})",
         },
         OpSpec {
             op: "view.distance_fade",
@@ -38,7 +38,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 Value::scalar(sat(sdiv(dist - a[0].x(), a[1].x() - a[0].x())))
             },
-            slang: "saturate(sdiv(length(cx.i.camera - cx.i.world) - {near}, {far} - {near}))",
+            slang: "saturate(sg_sdiv(length(cx.i.camera - cx.i.world) - {near}, {far} - {near}))",
         },
     ]
 }

@@ -121,6 +121,8 @@ pub struct InstanceShading {
     pub material: u32,
     /// Object → world for normals (inverse transpose).
     pub normals: Mat3,
+    /// The object's random number in [0, 1) (shader graphs' `input.random`).
+    pub random: f32,
 }
 
 /// A built scene.
@@ -157,6 +159,8 @@ pub struct Scene {
     pub camera: CameraSetup,
     /// Fog between the camera and what it sees, if any (M9 9.8a2).
     pub fog: Option<Fog>,
+    /// Simulated seconds (shader graphs' `input.time`).
+    pub time: f32,
 }
 
 /// A mesh's BVH with its corner normals and both sets of texture coordinates per triangle.
@@ -169,11 +173,12 @@ pub struct SceneBuilder {
     textures: Vec<SceneTexture>,
     texture_ids: BTreeMap<AssetRef, u32>,
     materials: Vec<SceneMaterial>,
-    instances: Vec<(Instance, u32)>,
+    instances: Vec<(Instance, u32, f32)>,
     lights: Vec<Light>,
     environment: Option<(EnvMap, bool)>,
     camera: Option<CameraSetup>,
     fog: Option<Fog>,
+    time: f32,
 }
 
 impl SceneBuilder {
@@ -252,13 +257,24 @@ impl SceneBuilder {
 
     /// Places `mesh` at `world` with `material`.
     pub fn instance(&mut self, mesh: MeshId, world: Mat4, material: MaterialId) {
+        self.instance_with(mesh, world, material, 0.0);
+    }
+
+    /// [`Self::instance`] with the object's random number (`object_random` of its entity).
+    pub fn instance_with(&mut self, mesh: MeshId, world: Mat4, material: MaterialId, random: f32) {
         self.instances.push((
             Instance {
                 mesh: mesh.0,
                 world,
             },
             material.0,
+            random,
         ));
+    }
+
+    /// Sets the simulated seconds shader graphs see.
+    pub fn time(&mut self, seconds: f32) {
+        self.time = if seconds.is_finite() { seconds } else { 0.0 };
     }
 
     /// A point light at `position`.
@@ -332,13 +348,14 @@ impl SceneBuilder {
             uvs.push(uv0);
             uv1s.push(uv1);
         }
-        let instances: Vec<Instance> = self.instances.iter().map(|(i, _)| *i).collect();
+        let instances: Vec<Instance> = self.instances.iter().map(|(i, ..)| *i).collect();
         let shading: Vec<InstanceShading> = self
             .instances
             .iter()
-            .map(|(i, m)| InstanceShading {
+            .map(|(i, m, random)| InstanceShading {
                 material: *m,
                 normals: Mat3::from_mat4(i.world).inverse().transpose(),
+                random: *random,
             })
             .collect();
         let emitters = emitters(&bvhs, &instances, &shading, &self.materials);
@@ -359,6 +376,7 @@ impl SceneBuilder {
             environment: self.environment.map(|(e, _)| e),
             camera,
             fog: self.fog,
+            time: self.time,
         })
     }
 }
@@ -416,6 +434,22 @@ impl Scene {
     pub fn texel(&self, r: &AssetRef, uv: Vec2) -> Option<[f32; 4]> {
         let i = *self.texture_ids.get(r)?;
         Some(self.textures[i as usize].sample(uv))
+    }
+
+    /// Whether any material has a shader graph (ADR-0386).
+    pub fn has_shader_graphs(&self) -> bool {
+        self.materials.iter().any(|m| m.program.shader().is_some())
+    }
+
+    /// Texture `k` of `m`'s shader graph at `uv` (white when missing, as on the GPU).
+    pub fn shader_texel(&self, m: &SceneMaterial, k: usize, uv: [f32; 2]) -> [f32; 4] {
+        m.program
+            .shader_textures()
+            .get(k)
+            .and_then(|t| self.texture_ids.get(t))
+            .map_or([1.0; 4], |&i| {
+                self.textures[i as usize].sample(Vec2::from(uv))
+            })
     }
 
     /// A material slot's texel at `at`: through its UV set and transform, or projected

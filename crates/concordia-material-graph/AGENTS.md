@@ -18,7 +18,7 @@ Material shader graphs (M18 18.27, ADR-0386): per-pixel expression nodes that dr
 - Every op computes the same thing in `eval` and in its `slang` template; templates name only the op's own inputs (`{pin}`) plus `{G}`/`{T}` (tested). Ops never produce NaN or infinity from finite inputs: division by 0 gives 0, roots and powers clamp their base at 0.
 - Noise uses integer hashing so the CPU and GPU agree on the lattice.
 
-## Clean-room sources
+## References
 Formulas from public papers and textbooks only; node concepts are the common vocabulary of node-based material editors, never another engine's code.
 - Hash: Chris Wellons, "Prospecting for Hash Functions" (2018, public domain), `lowbias32`.
 - Gradient noise: Ken Perlin, "Improving Noise" (SIGGRAPH 2002): quintic fade, twelve edge gradients.
@@ -33,4 +33,28 @@ Formulas from public papers and textbooks only; node concepts are the common voc
 `cargo nextest run -p concordia-material-graph` (checker, evaluator, library and noise property tests). The material integration lives in `concordia-assets` (`tests/material_shader.rs`) and `concordia-material` (`tests/driven.rs`).
 
 ## Common tasks
-- **Add a node:** add an `OpSpec` to the family's file in `src/ops/` (inputs with fallbacks, result, outputs, `eval`, `slang`), add any helper to the Slang prelude (18.27b) and to `noise.rs` or the family file, then a value test in `tests/eval.rs`. `tests/library.rs` checks names, docs and templates.
+- **Add a node:** add an `OpSpec` to the family's file in `src/ops/` (inputs with fallbacks, result, outputs, `eval`, `slang`), add any helper (prefixed `sg_`) to `shaders/shader_lib.slang` and to `noise.rs` or the family file, then a value test in `tests/eval.rs`. `tests/library.rs` checks names, docs and templates.
+
+## Don'ts
+- Don't bake a literal into generated code: literals are slots, so editing a value never recompiles (`the_code_depends_only_on_the_shape`).
+- Don't add an op without both halves: its CPU `eval` is the oracle the GPU must match (`every_op_on_the_gpu_matches_the_cpu`).
+- Don't name a `shader_lib.slang` function without the `sg_` prefix: it is imported beside `material.slang` and the renderer's shaders.
+- Don't copy another engine's node code; record each formula's public source under References.
+
+## Status
+M18 18.27a: format, library, checker and CPU evaluator. 18.27b: the Slang emitter and `shader_lib.slang`, used by `concordia-render`'s forward shader and the CPU path tracer.
+
+## Engineering rules
+These apply to every change, by humans and agents alike.
+1. **TDD on every phase.** Write the tests first, see them fail, implement, then refactor.
+2. **SOLID.** Depend on abstractions at crate boundaries; extend through traits rather than by editing callers.
+3. **No duplicate functionality.** Before writing any implementation, search for existing functionality (grep, `cargo doc`, crate `AGENTS.md` files). Extend or refactor what exists; never write a parallel version.
+4. **Single responsibility at every level:** function, type, module and crate.
+5. **Small functions** that do one thing.
+6. **Validate parameters.** Every function checks its inputs:
+   - Rust: encode invariants in types (newtypes, enums, `NonZero*`); validate at boundaries and return `Result` with a descriptive error; use `debug_assert!` for internal invariants. Public APIs never panic on bad input.
+   - TypeScript: strict types, plus runtime validation at API and IPC boundaries.
+7. **Short comments.** One-line doc comments on public items; no essays, and no comments that restate the code.
+8. **Idiomatic code.**
+   - Rust: follow the Rust API Guidelines and keep it clippy-clean; `thiserror` in libraries, `anyhow` only in binaries and tests.
+   - Editor UI: idiomatic React and TypeScript, with function components, hooks, strict mode, ESLint and Prettier.

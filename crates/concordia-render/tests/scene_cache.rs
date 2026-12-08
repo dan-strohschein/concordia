@@ -259,5 +259,9 @@ fn effect_instances_reach_the_renderer_through_the_scene_cache() {
     assert_eq!(effects.len(), 1);
     assert_eq!(effects[0].entity, id);
     assert!((effects[0].runtime.local_time - 2.0 / 60.0).abs() < 1e-6);
-    assert_eq!(*scene.world(), RenderWorld::extract(&world));
+    // The clock's time travels beside the delta, as the render thread's updates carry it.
+    let extracted = RenderWorld::extract(&world);
+    assert!(extracted.time > 0.0, "the play world's clock ran");
+    scene.set_time(extracted.time);
+    assert_eq!(*scene.world(), extracted);
 }

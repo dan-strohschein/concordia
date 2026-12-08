@@ -34,6 +34,8 @@ pub(crate) struct SceneUpdate {
     pub(crate) assets: MemoryAssets,
     /// Set when the update is a new simulation tick of this length (drawn interpolated).
     pub(crate) tick: Option<Duration>,
+    /// The world's simulated seconds (material shader graphs' time).
+    pub(crate) time: f32,
     /// Particle steps the play world ran since the last update, and how many a frame keeps
     /// (`VfxPlay::take_frame`, `[vfx] max_catch_up_ticks`; M11 11.8).
     pub(crate) particle_steps: (Vec<concordia_sparx::engine::ParticleStep>, usize),
@@ -395,6 +397,7 @@ impl Worker {
             },
             assets: MemoryAssets::default(),
             tick: None,
+            time: 0.0,
             particle_steps: Default::default(),
         };
         let id = self.own_ids;
@@ -508,6 +511,7 @@ impl Worker {
                         },
                         assets: MemoryAssets::default(),
                         tick: None,
+                        time: 0.0,
                         particle_steps: Default::default(),
                     },
                     request,
@@ -571,6 +575,7 @@ impl Worker {
             self.renderer.reset_motion_history();
             self.renderer.reset_shadow_cache();
         }
+        self.scenes[scene.slot].set_time(scene.time);
         match scene.tick {
             Some(dt) => {
                 self.scenes[scene.slot].apply_tick(delta);

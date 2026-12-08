@@ -77,6 +77,10 @@ pub fn scene_from_world(
         reader.builder.fog(fog)?;
     }
     reader.camera(view)?;
+    let time = world
+        .resource::<concordia_terra::SimClock>()
+        .map_or(0.0, |c| c.time as f32);
+    reader.builder.time(time);
     reader.builder.build()
 }
 
@@ -102,7 +106,8 @@ impl Reader {
         if let Some(draw) = w.get::<MeshRenderer>(id) {
             let mesh = self.mesh(assets, id, &draw.mesh)?;
             let material = self.material(assets, id, &draw.material)?;
-            self.builder.instance(mesh, world, material);
+            let random = concordia_material_graph::noise::object_random(id.as_uuid().as_u128());
+            self.builder.instance_with(mesh, world, material, random);
         }
         let at = world.transform_point3(Vec3::ZERO);
         let forward = world.transform_vector3(Vec3::NEG_Z);

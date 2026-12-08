@@ -203,6 +203,14 @@ impl<'g> Compiler<'g> {
     fn structure(&mut self) {
         let graph = self.graph;
         for (name, node) in &graph.nodes {
+            if !is_node_name(name) {
+                self.errors.push(ShaderError::at(
+                    name,
+                    None,
+                    "node names use only letters, digits, '_' and '-'",
+                ));
+                continue;
+            }
             let Some(op) = ops::find(&node.op) else {
                 self.errors.push(ShaderError::at(
                     name,
@@ -431,6 +439,14 @@ impl<'g> Compiler<'g> {
         };
         ok.then_some(Typed { generic, width })
     }
+}
+
+/// The material rule for node names (they appear in generated code's comments).
+fn is_node_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 /// Why an arrival doesn't fit a pin (`None`: it fits).

@@ -121,9 +121,15 @@ impl GpuTracer {
         self.traversal
     }
 
-    /// Renders `scene` on the GPU.
+    /// Renders `scene` on the GPU. Refuses shader-graph materials, which only the CPU tracer
+    /// evaluates (`backend::render` sends those scenes there).
     pub fn render(&self, scene: &Scene, settings: &Settings) -> Result<HdrImage, PathTraceError> {
         validate(settings)?;
+        if scene.has_shader_graphs() {
+            return Err(gpu(
+                "shader-graph materials render on the CPU tracer (ADR-0386)",
+            ));
+        }
         let device = self.device.as_ref();
         let packed = Packed::of(scene)?;
         let mut owned = Vec::new();

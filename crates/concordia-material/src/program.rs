@@ -41,6 +41,8 @@ pub struct MaterialProgram {
     op_nodes: Vec<String>,
     blend: bool,
     shader: Option<ShaderProgram>,
+    /// The shader graph's textures, in its order (`ShaderProgram::textures`).
+    shader_textures: Vec<AssetRef>,
 }
 
 /// A program with its shader graph's drives applied at one point (ADR-0386).
@@ -86,7 +88,15 @@ impl MaterialProgram {
             op_nodes: Vec::new(),
             blend: material.alpha_mode == AlphaMode::Blend,
             shader: material.shader_program()?,
+            shader_textures: Vec::new(),
         };
+        // Validated: every shader texture is an asset reference.
+        program.shader_textures = program
+            .shader
+            .iter()
+            .flat_map(|s| s.textures())
+            .filter_map(|t| t.parse().ok())
+            .collect();
         program.emit(material, &material.root);
         Ok(program)
     }
@@ -131,6 +141,11 @@ impl MaterialProgram {
         };
         self.ops.push(op);
         self.op_nodes.push(name.to_owned());
+    }
+
+    /// The node each op comes from, in op order.
+    pub fn op_nodes(&self) -> &[String] {
+        &self.op_nodes
     }
 
     /// The compiled shader graph, if the material has one.
@@ -235,13 +250,19 @@ impl MaterialProgram {
         out
     }
 
-    /// Whether [`Self::textured`] would apply any texture (base color, emission,
-    /// metallic-roughness or a mix texture).
+    /// Whether shading reads anything per point: a texture [`Self::textured`] applies (base
+    /// color, emission, metallic-roughness or a mix texture) or a shader graph.
     pub fn samples_textures(&self) -> bool {
-        self.sampled_textures().next().is_some()
+        self.shader.is_some() || self.sampled_textures().next().is_some()
     }
 
-    /// The textures [`Self::textured`] applies, in slab then op order (may repeat).
+    /// The shader graph's textures, in the order [`Self::driven`]'s `sample` numbers them.
+    pub fn shader_textures(&self) -> &[AssetRef] {
+        &self.shader_textures
+    }
+
+    /// The textures [`Self::textured`] and [`Self::driven`] read, in slab, op then shader order
+    /// (may repeat).
     pub fn sampled_textures(&self) -> impl Iterator<Item = &AssetRef> {
         let slabs = self.slabs.iter().flat_map(|(_, s)| {
             [
@@ -254,7 +275,7 @@ impl MaterialProgram {
             Op::Horizontal { mix_texture, .. } => mix_texture,
             _ => &None,
         });
-        slabs.chain(mixes).flatten()
+        slabs.chain(mixes).flatten().chain(&self.shader_textures)
     }
 
     /// Whether slab alpha is coverage (alpha-blended materials).

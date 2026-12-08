@@ -744,6 +744,11 @@ fn make_renderer(
     renderer.set_vsm_settings(shadows.vsm)?;
     renderer.set_gi(gi)?;
     renderer.set_fog(fog)?;
+    renderer.set_material_shader_dir(
+        concordia_core::ddc::Ddc::new(ddc.clone())
+            .root()
+            .join("material-shaders"),
+    );
     renderer.set_sparx_kernel_store(concordia_sparx::codegen::KernelStore::in_ddc(
         &concordia_core::ddc::Ddc::new(ddc),
     ));
@@ -774,14 +779,21 @@ pub(crate) fn scene_update(
     }
     let delta = delta?;
     let steps = particle_steps(engine, sel);
-    shipped_update(
+    let time = engine
+        .world(sel)
+        .ok()
+        .and_then(|w| w.resource::<concordia_terra::SimClock>())
+        .map_or(0.0, |c| c.time as f32);
+    let mut update = shipped_update(
         engine,
         slot,
         delta,
         tick,
         steps,
         &mut MemoryAssets::default(),
-    )
+    )?;
+    update.time = time;
+    Ok(update)
 }
 
 /// A world's delta as a render-thread update: with the asset data it needs that the thread
@@ -807,6 +819,7 @@ pub(crate) fn shipped_update(
             delta,
             assets,
             tick,
+            time: 0.0,
             particle_steps,
         }),
         Err(e) => {

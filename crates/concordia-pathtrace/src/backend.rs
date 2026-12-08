@@ -27,14 +27,15 @@ impl Backend {
     }
 }
 
-/// Renders `scene` on `backend`.
+/// Renders `scene` on `backend`; a scene with shader-graph materials renders on the CPU, which
+/// evaluates them (the GPU kernel doesn't yet; ADR-0386).
 pub fn render(
     scene: &Scene,
     settings: &Settings,
     backend: &Backend,
 ) -> Result<HdrImage, PathTraceError> {
     match backend {
-        Backend::Cpu => render_cpu(scene, settings),
-        Backend::Gpu(gpu) => gpu.render(scene, settings),
+        Backend::Gpu(gpu) if !scene.has_shader_graphs() => gpu.render(scene, settings),
+        _ => render_cpu(scene, settings),
     }
 }

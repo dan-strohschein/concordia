@@ -318,6 +318,8 @@ struct Sample {
     y: u32,
     n: Vec3,
     v: Vec3,
+    /// The world point the pixel shows.
+    p: Vec3,
 }
 
 /// The pixel nearest each tile's center, with the exact point on the tile it shows.
@@ -333,8 +335,9 @@ fn samples() -> Vec<Sample> {
             let wx = ((x as f32 + 0.5) / W as f32 - 0.5) * world_w;
             let wy = (0.5 - (y as f32 + 0.5) / H as f32) * ORTHO_H;
             let wz = c.z - (n.x * (wx - c.x) + n.y * (wy - c.y)) / n.z;
-            let v = (EYE - Vec3::new(wx, wy, wz)).normalize();
-            Sample { x, y, n, v }
+            let p = Vec3::new(wx, wy, wz);
+            let v = (EYE - p).normalize();
+            Sample { x, y, n, v, p }
         })
         .collect()
 }
@@ -926,4 +929,61 @@ fn feature_views_show_only_materials_with_the_feature() {
             }
         }
     }
+}
+
+/// Two unlit layers: fBm noise drives the blend, a Fresnel rim the first layer's emission and a
+/// second noise the second layer's colour (M18 18.27b, ADR-0386).
+const DRIVEN: &str = r#"(
+    nodes: {
+        "a": Slab((base_color: (0.9, 0.2, 0.1, 1.0))),
+        "b": Slab((base_color: (0.1, 0.3, 0.9, 1.0))),
+        "mix": Horizontal(a: "a", b: "b", mix: 0.5),
+    },
+    root: "mix",
+    unlit: true,
+    shader: (
+        nodes: {
+            "n": (op: "noise.fbm", inputs: {"scale": Value(Float(0.8))}),
+            "rim": (op: "view.fresnel", inputs: {"exponent": Value(Float(2.0))}),
+            "glow": (op: "math.mul", inputs: {"a": Link("rim", "out"), "b": Value(Vec3((0.2, 0.6, 1.0)))}),
+            "v": (op: "noise.value", inputs: {"scale": Value(Float(2.0))}),
+            "tint": (op: "math.lerp", inputs: {"a": Value(Vec3((0.1, 0.3, 0.9))), "b": Value(Vec3((0.9, 0.9, 0.2))), "t": Link("v", "out")}),
+        },
+        drives: {
+            "mix.mix": Link("n", "out"),
+            "a.emissive": Link("glow", "out"),
+            "b.base_color": Link("tint", "out"),
+        },
+    ),
+)"#;
+
+#[test]
+fn shader_graph_drives_match_the_cpu() {
+    let Some(mut r) = renderer() else { return };
+    let material = concordia_assets::read_material(DRIVEN).unwrap();
+    let program = MaterialProgram::compile(&material).unwrap();
+    let mut s = tiles(material, 3.0);
+    let image = s.render(&mut r, W, H);
+    let expected = |at: &Sample| {
+        let point = concordia_material_graph::ShaderIn {
+            world: at.p.to_array(),
+            normal: at.n.to_array(),
+            view: at.v.to_array(),
+            camera: EYE.to_array(),
+            ..Default::default()
+        };
+        let shaded = program.driven(&point, &|_, _| [1.0; 4]).program.unlit();
+        shaded.color + shaded.emissive
+    };
+    compare("driven unlit", &image, expected, MAX_STEPS);
+    // Values are data: another noise scale draws with the same variant.
+    let before = r.material_variants();
+    let other =
+        concordia_assets::read_material(&DRIVEN.replace("Float(0.8)", "Float(1.7)")).unwrap();
+    tiles(other, 3.0).render(&mut r, W, H);
+    assert_eq!(
+        r.material_variants(),
+        before,
+        "a changed value compiles nothing"
+    );
 }
