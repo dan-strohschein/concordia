@@ -803,5 +803,8 @@ fn dof_with_msaa_works_without_min_depth_resolves() {
     let (left, _) = post_columns(&sharp);
     set_dof(&mut scene, id, focused(WALL, 1.4));
     let blurred = render(&mut r, &mut scene);
-    assert!(spreads(&sharp, &blurred, left), "the post blurs past its edge");
+    assert!(
+        spreads(&sharp, &blurred, left),
+        "the post blurs past its edge"
+    );
 }
